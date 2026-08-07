@@ -1,13 +1,16 @@
 import { useAuth } from '~/composables/account/useAuth'
+import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-share-2'
-// Real tabs are 'discover' | 'you' | 'dao'. The rest are accepted for backward
-// compat (old deep links / callers) and routed by CommunityPanel: 'following'
-// → Discover in following scope, 'people' → Discover with the search popover
-// open, 'messages'/'inbox' → the floating dock popups.
-export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
-/** The You tab's fixed inner sections (boards add their own ids at runtime). */
-export type YouSection = 'feed' | 'inbox' | 'requests' | 'saved' | 'badges'
+// Real tabs are 'discover' | 'chat' | 'dao'. The rest are accepted for
+// backward compat (old deep links / callers) and routed by CommunityPanel /
+// openCommunityTab: 'you' → Account → Profile, 'following' → Discover in
+// following scope, 'people' → Discover with the search popover open,
+// 'messages'/'inbox' → the floating dock popups (1:1/group DMs — distinct
+// from the 'chat' tab's community rooms).
+export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+/** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
+export type YouSection = ProfileSection
 
 let profileNavigationTimer: number | null = null
 
@@ -31,13 +34,6 @@ export function useCommunity() {
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
   const targetTabRequest = useState<{ tab: CommunityOpenTarget, nonce: number } | null>('nexow-community-target-tab-request', () => null)
-  // "Open the You tab AT this section" intent. The You tab's inner tab is its own
-  // component state; this is the only channel outside surfaces (a notification
-  // row, a deep link) have to point at one. Nonce so repeat requests re-fire.
-  const youSectionRequest = useState<{ section: YouSection, nonce: number } | null>(
-    'nexow-community-you-section-request',
-    () => null
-  )
   const profileNavigationPending = useState('nexow-community-profile-navigation-pending', () => false)
   const profileNavigationHandle = useState<string | null>('nexow-community-profile-navigation-handle', () => null)
   const profileNavigation = {
@@ -52,21 +48,21 @@ export function useCommunity() {
   }
 
   function openCommunityTab(tab: CommunityOpenTarget) {
+    // Legacy: Community → You moved to Account → Profile. Close Community so
+    // the two side panels don't stack.
+    if (tab === 'you') {
+      closeCommunity()
+      useAccount().openAccountTab('profile')
+      return
+    }
     communityOpen.value = true
     communityActiveTab.value = tab
     targetTabRequest.value = { tab, nonce: Date.now() }
   }
 
-  /** Open Community → You already scrolled to one of its sections. */
+  /** @deprecated Use openProfileSection from useAccount. */
   function openYouSection(section: YouSection) {
-    openCommunityTab('you')
-    youSectionRequest.value = { section, nonce: Date.now() }
-  }
-
-  /** The You tab clears the request once it has honoured it — otherwise the
-   *  next mount would replay a months-old intent and override the user's tab. */
-  function clearYouSectionRequest() {
-    youSectionRequest.value = null
+    useAccount().openProfileSection(section)
   }
 
   function closeCommunity() {
@@ -89,10 +85,9 @@ export function useCommunity() {
   }
 
   /** Route a profile click by context. On the dashboard: your own profile opens
-   *  Community → You (your profile + editor live there now), any other profile
-   *  opens the in-panel peek — the feed stays where it was. Off the dashboard
-   *  (public /community, /p/<id>, profile pages) it navigates to the full
-   *  profile page as before. */
+   *  Account → Profile, any other profile opens the in-panel peek — the feed
+   *  stays where it was. Off the dashboard (public /community, /p/<id>, profile
+   *  pages) it navigates to the full profile page as before. */
   function openCommunityProfile(username: string | null | undefined) {
     const handle = username?.trim().replace(/^@/, '')
     if (!handle) return
@@ -102,7 +97,8 @@ export function useCommunity() {
     if (window.location.pathname === '/') {
       const own = auth.profile.value?.username?.toLowerCase()
       if (own && own === handle.toLowerCase()) {
-        openCommunityTab('you')
+        closeCommunity()
+        useAccount().openAccountTab('profile')
         return
       }
       communityOpen.value = true
@@ -136,13 +132,11 @@ export function useCommunity() {
     communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),
-    youSectionRequest: readonly(youSectionRequest),
     profileNavigation,
     profilePeekHandle: readonly(profilePeekHandle),
     requestCompose,
     openCommunityTab,
     openYouSection,
-    clearYouSectionRequest,
     closeCommunity,
     closeProfilePeek,
     clearProfileNavigation,

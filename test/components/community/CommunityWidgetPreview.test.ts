@@ -89,6 +89,7 @@ const mount = (props: {
   postId: string
   artifact: WidgetArtifact
   compact?: boolean
+  eager?: boolean
 }): Promise<VueWrapper> =>
   mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>
 
@@ -131,6 +132,14 @@ describe('CommunityWidgetPreview', () => {
     const wrapper = await mount({ postId: 'p1', artifact: artifact() })
     expect(wrapper.find('iframe').exists()).toBe(true)
     expect(resumeData).toHaveBeenCalled()
+  })
+
+  it('boots immediately when eager (modals / listing pages)', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
+    expect(wrapper.find('iframe').exists()).toBe(true)
+    expect(resumeData).toHaveBeenCalled()
+    // No observer — the host asked for the widget up front.
+    expect(FakeIntersectionObserver.instances).toHaveLength(0)
   })
 
   it('says so when the published payload has no runnable code', async () => {

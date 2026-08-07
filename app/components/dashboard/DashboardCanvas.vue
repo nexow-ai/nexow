@@ -5,9 +5,18 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import type { BoardElementKind } from '~/utils/dashboard/boardElement'
-import { claimDashboardImagePasteEvent, clipboardImageFiles, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
+import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import {
+  claimDashboardImagePasteEvent,
+  clipboardImageFiles,
+  DASHBOARD_IMAGE_ACCEPT,
+  DASHBOARD_VIDEO_ACCEPT,
+  isDashboardImageFile,
+  isDashboardVideoFile,
+  isEditablePasteTarget
+} from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -17,7 +26,10 @@ const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean 
 // reload), but only the active screen should POLL data. Narrow the pane's workspace
 // flag to this screen and provide it as the DATA gate; WidgetRuntime pauses an
 // off-screen widget's live subscriptions until its screen is shown again
-// (SCALABILITY_FINDINGS #13). Links are intra-screen, so both endpoints gate together.
+// (SCALABILITY_FINDINGS #13). A Link CAN now cross screens/workspaces (see
+// useLinkableWidgets.ts) — when it does, delivery to the far endpoint only happens
+// while that endpoint is actually mounted (the same live-only limitation bot/agent
+// signals already have via useWidgetBus.broadcast), not a guarantee this gate breaks.
 const workspaceActive = useWidgetsActive()
 const screenVisible = computed(() => workspaceActive.value && props.active)
 provideWidgetVisible(screenVisible)
@@ -25,8 +37,12 @@ provideWidgetVisible(screenVisible)
 const { t } = useI18n({ useScope: 'global' })
 
 const {
+  dashboards,
+  workspaces,
+  activeWorkspace,
   updateWidget,
   removeWidget,
+  removeDashboard,
   addWidget,
   resizeWidget,
   swapBoxes,
@@ -49,8 +65,13 @@ const {
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
-  endGesture
+  endGesture,
+  undo
 } = useDashboards()
+
+const shareHost = useShareHost()
+
+const toast = useToast()
 
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -235,6 +256,53 @@ const linkLines = computed(() => {
     })
   }
   return out
+})
+
+// Where every widget in the account lives, for resolving a Link endpoint that isn't
+// on THIS screen (linkLines' anchor() only knows this screen's widgets). First
+// dashboard/workspace found wins — a widget id is unique across the account.
+const globalWidgetLocation = computed(() => {
+  const m = new Map<string, { title: string, dashboardId: string, workspaceId: string }>()
+  for (const ws of workspaces.value) {
+    for (const d of ws.dashboards) {
+      for (const w of d.widgets) {
+        if (!m.has(w.id)) m.set(w.id, { title: w.title, dashboardId: d.id, workspaceId: ws.id })
+      }
+    }
+  }
+  return m
+})
+
+// Enabled links with exactly one endpoint on this screen — nothing to draw a line
+// between (linkLines skips them), but the local widget still gets a small edge badge
+// pointing at where the wiring actually goes (see WidgetBox.vue's off-screen-links
+// prop). Keyed by the LOCAL free-widget id; a local endpoint that's a grouped member
+// is skipped — grouped widgets render inside GroupBox with no box of their own to
+// anchor a badge to.
+const offScreenLinksByWidget = computed(() => {
+  const map = new Map<string, OffScreenLinkEntry[]>()
+  const idx = byId.value
+  for (const l of links.value) {
+    if (!l.enabled) continue
+    const localIsSource = idx.has(l.sourceWidgetId)
+    const localIsTarget = idx.has(l.targetWidgetId)
+    if (localIsSource === localIsTarget) continue // both here (drawn as a line) or neither here
+    const localId = localIsSource ? l.sourceWidgetId : l.targetWidgetId
+    if (idx.get(localId)?.groupId) continue
+    const otherId = localIsSource ? l.targetWidgetId : l.sourceWidgetId
+    const loc = globalWidgetLocation.value.get(otherId)
+    const entry = {
+      linkId: l.id,
+      otherId,
+      otherTitle: loc?.title ?? t('links.unknownWidget'),
+      otherDashboardId: loc?.dashboardId ?? '',
+      otherWorkspaceId: loc?.workspaceId ?? ''
+    }
+    const list = map.get(localId)
+    if (list) list.push(entry)
+    else map.set(localId, [entry])
+  }
+  return map
 })
 
 // The live line drawn while dragging from a widget's rhombus port: from the
@@ -647,15 +715,60 @@ watch(focusedWidgetId, (v) => {
 })
 const menuClientPoint = ref<{ x: number; y: number } | null>(null)
 
-function insertBoardElement(kind: BoardElementKind) {
+function insertBoardElement(kind: BoardElementKind, src?: string) {
   const p = menuClientPoint.value
   const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
-  const id = addBoardElement({ kind, at }, props.dashboard.id)
+  const id = addBoardElement({ kind, at, src }, props.dashboard.id)
+  if (!id) return
   selectedBoardId.value = id
-  autoEditBoardId.value = id
+  // Media has no text to type into — skip the auto-edit handoff.
+  autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
+}
+
+function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    // Cancel leaves the dialog with no change event in some browsers — clear
+    // after the next tick so a dismissed picker doesn't hang forever.
+    input.addEventListener('cancel', () => resolve(null), { once: true })
+    input.click()
+  })
+}
+
+async function insertBoardMedia(kind: 'image' | 'video') {
+  const userId = auth.userId.value
+  if (!userId) {
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
+    return
+  }
+  const file = await pickBoardMediaFile(kind)
+  if (!file) return
+  const ok = kind === 'image' ? isDashboardImageFile(file) : isDashboardVideoFile(file)
+  if (!ok) {
+    notify({ level: 'warn', title: t('widget.board.mediaUnsupported'), force: true })
+    return
+  }
+  if (imageDropUploading.value) return
+  imageDropUploading.value = true
+  try {
+    const src = await uploadDashboardImage(file, userId)
+    insertBoardElement(kind, src)
+  } catch {
+    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } finally {
+    imageDropUploading.value = false
+  }
 }
 
 const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
+  { kind: 'image', icon: 'i-lucide-image' },
+  { kind: 'video', icon: 'i-lucide-video' },
   { kind: 'text', icon: 'i-lucide-type' },
   { kind: 'note', icon: 'i-lucide-sticky-note' },
   { kind: 'rect', icon: 'i-lucide-square' },
@@ -681,7 +794,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       children: BOARD_MENU.map(({ kind, icon }) => ({
         label: t(`widget.board.${kind}`),
         icon,
-        onSelect: () => insertBoardElement(kind)
+        onSelect: () => {
+          if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
+          else insertBoardElement(kind)
+        }
       }))
     },
     {
@@ -745,6 +861,21 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   ],
   [
     {
+      // Same ShareAssetModal the screen-tab / workspace-rail menus open.
+      label: t('widget.publishScreen'),
+      icon: 'i-lucide-share-2',
+      disabled: !props.dashboard.widgets.length,
+      onSelect: () => { void shareHost.shareLiveScreen(props.dashboard) }
+    },
+    {
+      label: t('widget.publishWorkspace'),
+      icon: 'i-lucide-share-2',
+      disabled: !activeWorkspace.value.dashboards.some((d) => d.widgets.length),
+      onSelect: () => { void shareHost.shareLiveWorkspace(activeWorkspace.value) }
+    }
+  ],
+  [
+    {
       label: t('common.reportBug'),
       icon: 'i-lucide-bug',
       onSelect: () => showReportBugModal()
@@ -756,6 +887,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       disabled: locked.value || !props.dashboard.widgets.length,
       onSelect: () => {
         confirmClearOpen.value = true
+      }
+    },
+    {
+      label: t('widget.removeDashboard'),
+      icon: 'i-lucide-trash-2',
+      color: 'error',
+      // The last remaining screen can't be removed.
+      disabled: dashboards.value.length <= 1,
+      onSelect: () => {
+        confirmRemoveOpen.value = true
       }
     }
   ]
@@ -806,15 +947,43 @@ function confirmClear() {
   clearWidgets(props.dashboard.id)
 }
 
-// Single-widget removal confirmation. Every removal path (header close button,
-// widget context menu, the remove-widget shortcut) funnels through WidgetBox's
-// `remove` emit, so gating it here covers all three with one modal instead of
-// mounting one per widget. `pendingRemove` holds the widget until the user
-// answers so the dialog can name it.
+const confirmRemoveOpen = ref(false)
+
+function confirmRemoveDashboard() {
+  removeDashboard(props.dashboard.id)
+}
+
+// Single-widget removal. Every removal path (header close button, widget context
+// menu, the remove-widget shortcut) funnels through WidgetBox's `remove` emit.
+// Phones keep a confirm modal (easy to mis-tap the close control); desktop closes
+// immediately and offers a short undo toast — same undo stack the toolbar uses.
 const pendingRemove = ref<Widget | null>(null)
 
+function showWidgetClosedToast(widget: Widget) {
+  toast.add({
+    title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
+    icon: 'i-lucide-trash-2',
+    color: 'neutral',
+    duration: 5000,
+    actions: [
+      {
+        label: t('header.toolbar.undo'),
+        icon: 'i-lucide-undo-2',
+        color: 'neutral',
+        variant: 'outline',
+        onClick: async () => { await undo() }
+      }
+    ]
+  })
+}
+
 function requestRemoveWidget(widget: Widget) {
-  pendingRemove.value = widget
+  if (isPhone.value) {
+    pendingRemove.value = widget
+    return
+  }
+  removeWidget(props.dashboard.id, widget.id)
+  showWidgetClosedToast(widget)
 }
 
 function confirmRemoveWidget() {
@@ -883,6 +1052,7 @@ function confirmRemoveWidget() {
         :widget="w"
         :active="focusedWidgetId === w.id"
         :locked="locked"
+        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? []"
         @focus="focusedWidgetId = w.id"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
@@ -983,6 +1153,14 @@ function confirmRemoveWidget() {
     :description="$t('widget.cleanDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
     :confirm-label="$t('widget.removeAll')"
     @confirm="confirmClear"
+  />
+
+  <UiConfirmModal
+    v-model:open="confirmRemoveOpen"
+    :title="$t('widget.removeDashboardConfirm')"
+    :description="$t('widget.removeDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
+    :confirm-label="$t('widget.removeDashboard')"
+    @confirm="confirmRemoveDashboard"
   />
 
   <UiConfirmModal

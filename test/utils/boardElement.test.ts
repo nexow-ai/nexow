@@ -3,7 +3,8 @@ import {
   BOARD_ELEMENT_KINDS,
   BOARD_ELEMENT_SIZES,
   BOARD_NOTE_COLORS,
-  boardElementDefaults
+  boardElementDefaults,
+  isBoardMediaKind
 } from '~/utils/dashboard/boardElement'
 
 describe('boardElement', () => {
@@ -19,9 +20,17 @@ describe('boardElement', () => {
       const d = boardElementDefaults(kind)
       expect(d.kind).toBe(kind)
       expect(d.content).toBe('')
+      expect(d.src).toBe('')
       expect(d.color).toBe(kind === 'note' ? BOARD_NOTE_COLORS[0] : '')
       expect(d.fontSize).toBeGreaterThan(0)
       expect(d.thickness).toBeGreaterThan(0)
     }
   })
+
+  it('treats image and video as media kinds', () => {
+    expect(isBoardMediaKind('image')).toBe(true)
+    expect(isBoardMediaKind('video')).toBe(true)
+    expect(isBoardMediaKind('text')).toBe(false)
+  })
 })
+

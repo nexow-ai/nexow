@@ -16,6 +16,7 @@ import { defineComponent } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useGenerationStatus } from '~/composables/codegen/useGenerationStatus'
 import { useWidgetGeneration, clearWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 
 const WIDGET_ID = 'w-status'
 
@@ -32,6 +33,7 @@ const Harness = defineComponent({
 beforeEach(async () => {
   clearWidgetGeneration(WIDGET_ID)
   gen = useWidgetGeneration(WIDGET_ID)
+  useWidgetBuildState().value = {}
   await mountSuspended(Harness)
 })
 
@@ -139,5 +141,43 @@ describe('useGenerationStatus web search', () => {
     gen.phase.value = 'writing'
     expect(status.searching.value).toBe(true)
     expect(status.statusLabel.value).toBe('Writing the widget…')
+  })
+})
+
+// The gap this closes: the server already pushes a coarse phase into the job row
+// during a detached run (pushPhase, mirrored client-side into useWidgetBuildState), but
+// nothing read it — so a reconnect or another device's build always showed "Thinking…"
+// (the local default) no matter what was actually happening server-side.
+describe('useGenerationStatus — remote/background phase', () => {
+  it('uses the mirrored remote phase when nothing is streaming locally', () => {
+    expect(gen.generating.value).toBe(false)
+    useWidgetBuildState().value = {
+      [WIDGET_ID]: { jobId: 'j', status: 'running', phase: 'writing', updatedAt: Date.now() }
+    }
+    expect(status.statusLabel.value).toBe('Writing the widget…')
+    expect(status.busy.value).toBe(true)
+  })
+
+  it('prefers the LOCAL phase over a stale remote one while actually streaming here', () => {
+    gen.generating.value = true
+    gen.phase.value = 'writing'
+    useWidgetBuildState().value = {
+      [WIDGET_ID]: { jobId: 'j', status: 'running', phase: 'thinking', updatedAt: Date.now() }
+    }
+    expect(status.statusLabel.value).toBe('Writing the widget…')
+  })
+
+  it('ignores an unrecognized/null remote phase and falls back to local idle', () => {
+    useWidgetBuildState().value = {
+      [WIDGET_ID]: { jobId: 'j', status: 'running', phase: null, updatedAt: Date.now() }
+    }
+    expect(status.statusLabel.value).toBe('Thinking…')
+  })
+
+  it('a remote phase for a DIFFERENT widget never leaks into this one', () => {
+    useWidgetBuildState().value = {
+      'some-other-widget': { jobId: 'j', status: 'running', phase: 'writing', updatedAt: Date.now() }
+    }
+    expect(status.statusLabel.value).toBe('Thinking…')
   })
 })

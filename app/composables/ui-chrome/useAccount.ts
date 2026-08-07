@@ -1,10 +1,26 @@
-/** Tabs of the account side panel (AccountPanel). The editable profile moved
- *  to Community → You; its slot became Reputation. Notices is the account's durable
- *  platform-notice history — badges, promos, tips, alerts, errors — charted over
- *  time (useNoticeHistory over app/account/noticeDb). */
-export type AccountPanelTab = 'reputation' | 'usage' | 'notices' | 'tokenPacks' | 'plans'
+/** Tabs of the account side panel (AccountPanel). Profile is first — the same
+ *  public self-surface the world sees, plus editing and board creation for the
+ *  owner. Inbox groups the owner-only surfaces Profile used to carry (answerable
+ *  notifications, connection requests, saved links) as subtabs. Reputation is
+ *  the deep dive; Store is the marketplace seller/buyer ledger (listings,
+ *  purchases, earnings); Notices is durable platform-notice history
+ *  (useNoticeHistory over app/account/noticeDb). */
+export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'store' | 'notices' | 'tokenPacks' | 'plans'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['reputation', 'usage', 'notices', 'tokenPacks', 'plans']
+/** Inner sections of Account → Profile (boards add their own ids at runtime).
+ *  'feed' is the legacy name of Posts — kept so older callers still land right. */
+export type ProfileSection = 'feed'
+
+/** Subtabs of Account → Inbox. */
+export type InboxSection = 'inbox' | 'requests' | 'saved'
+
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'store', 'notices', 'tokenPacks', 'plans']
+
+/** Legacy `mine` deep links (`/?account=mine`, `/?marketplace=mine`) resolve to Store. */
+export function resolveAccountTab(value: string): AccountPanelTab | null {
+  if (value === 'mine') return 'store'
+  return isAccountTab(value) ? value : null
+}
 
 export function isAccountTab(value: string): value is AccountPanelTab {
   return (ACCOUNT_TABS as readonly string[]).includes(value)
@@ -15,12 +31,24 @@ export function useAccount() {
   // Which tab the panel is showing. SHARED rather than local to AccountPanel so
   // the URL can mirror it (`/?account=plans`) — a deep link needs to both set it
   // and read it back, and a ref inside the component can do neither.
-  const accountTab = useState<AccountPanelTab>('nexow-account-tab', () => 'reputation')
+  const accountTab = useState<AccountPanelTab>('nexow-account-tab', () => 'profile')
   // Outside surfaces (e.g. clicking your own profile in the Community feed) can
   // open the panel on a specific tab; AccountPanel watches this (nonce so
   // repeat requests re-fire).
   const accountTabRequest = useState<{ tab: AccountPanelTab, nonce: number } | null>(
     'nexow-account-tab-request',
+    () => null
+  )
+  // "Open Profile AT this section" intent. ProfileTab's inner tab is its own
+  // component state; this is the only channel outside surfaces (a notification
+  // row, a deep link) have to point at one. Nonce so repeat requests re-fire.
+  const profileSectionRequest = useState<{ section: ProfileSection, nonce: number } | null>(
+    'nexow-account-profile-section-request',
+    () => null
+  )
+  // Same idea for Account → Inbox's subtabs.
+  const inboxSectionRequest = useState<{ section: InboxSection, nonce: number } | null>(
+    'nexow-account-inbox-section-request',
     () => null
   )
 
@@ -30,5 +58,39 @@ export function useAccount() {
     accountTabRequest.value = { tab, nonce: Date.now() }
   }
 
-  return { accountOpen, accountTab, accountTabRequest: readonly(accountTabRequest), openAccountTab }
+  /** Open Account → Profile already scrolled to one of its sections. */
+  function openProfileSection(section: ProfileSection) {
+    openAccountTab('profile')
+    profileSectionRequest.value = { section, nonce: Date.now() }
+  }
+
+  /** Open Account → Inbox already on one of its subtabs. */
+  function openInboxSection(section: InboxSection) {
+    openAccountTab('inbox')
+    inboxSectionRequest.value = { section, nonce: Date.now() }
+  }
+
+  /** ProfileTab / InboxTab clear their request once they've honoured it —
+   *  otherwise the next mount would replay a months-old intent and override
+   *  the user's tab. */
+  function clearProfileSectionRequest() {
+    profileSectionRequest.value = null
+  }
+
+  function clearInboxSectionRequest() {
+    inboxSectionRequest.value = null
+  }
+
+  return {
+    accountOpen,
+    accountTab,
+    accountTabRequest: readonly(accountTabRequest),
+    profileSectionRequest: readonly(profileSectionRequest),
+    inboxSectionRequest: readonly(inboxSectionRequest),
+    openAccountTab,
+    openProfileSection,
+    openInboxSection,
+    clearProfileSectionRequest,
+    clearInboxSectionRequest
+  }
 }

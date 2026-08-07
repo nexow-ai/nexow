@@ -51,6 +51,7 @@ import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel
 import { useMessagesPopup } from '~/composables/ui-chrome/useMessagesPopup'
 import { useNotificationsPopup } from '~/composables/ui-chrome/useNotificationsPopup'
 import { useSettings } from '~/composables/settings/useSettings'
+import { useUrlBehavior } from '~/composables/settings/useUrlBehavior'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useAppearance } from '~/composables/settings/useAppearance'
@@ -85,6 +86,7 @@ const appearance = () => useAppearance()
 const hashtag = () => useCommunityHashtag()
 const authModal = () => useAuthModal()
 const boards = () => useDashboards()
+const urlBehavior = () => useUrlBehavior()
 
 /** Every surface closed and every one-shot cleared — useState is file-global. */
 function closeAll() {
@@ -99,6 +101,7 @@ function closeAll() {
   authModal().open.value = false
   auth.user.value = null
   auth.session.value = null
+  urlBehavior().urlSync.value = true
 }
 
 /** Let the queued microtask (the signup gate) and any watcher run. */
@@ -133,10 +136,16 @@ describe('URL → state: surfaces', () => {
     expect(account().accountTab.value).toBe('plans')
   })
 
-  it('still honours the pre-bare-key form, ?panel=community&tab=you', () => {
+  it('routes legacy Community → You deep links to Account → Profile', () => {
     links.applyQuery({ panel: 'community', tab: 'you' })
-    expect(community().communityOpen.value).toBe(true)
-    expect(community().communityActiveTab.value).toBe('you')
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('profile')
+    expect(community().communityOpen.value).toBe(false)
+
+    closeAll()
+    links.applyQuery({ community: 'you' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('profile')
   })
 
   it('opens community with no tab at all', () => {
@@ -164,16 +173,20 @@ describe('URL → state: surfaces', () => {
     expect(settings().settingsOpen.value).toBe(true)
   })
 
-  it('opens a marketplace shelf by asset kind, and "mine"', () => {
+  it('opens a marketplace shelf by asset kind', () => {
     links.applyQuery({ marketplace: 'theme' })
     expect(marketplace().marketplaceTab.value).toBe('theme')
 
-    links.applyQuery({ marketplace: 'mine' })
-    expect(marketplace().marketplaceTab.value).toBe('mine')
-
     // Not a shelf → open the catalogue where it already was.
     links.applyQuery({ marketplace: 'nonsense' })
-    expect(marketplace().marketplaceTab.value).toBe('mine')
+    expect(marketplace().marketplaceTab.value).toBe('theme')
+  })
+
+  it('routes legacy Marketplace → Mine deep links to Account → Store', () => {
+    links.applyQuery({ marketplace: 'mine' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('store')
+    expect(marketplace().marketplaceOpen.value).toBe(false)
   })
 
   it('opens a listing page without opening the catalogue behind it', () => {
@@ -450,6 +463,49 @@ describe('bindDeepLinks — ordering', () => {
     library().libraryOpen.value = true
     await settle()
     expect(replace).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  // Settings → General "URL sync" off: links still DO what they say, but the
+  // address bar is scrubbed of this module's keys instead of mirroring state.
+  it('with URL sync off, an incoming link still applies — and is then scrubbed', async () => {
+    urlBehavior().urlSync.value = false
+    const { replace, scope } = bind({ marketplace: null, code: 'keep-me' })
+
+    expect(marketplace().marketplaceOpen.value).toBe(true)
+    // The boot scrub runs as soon as the link has settled.
+    expect(replace).toHaveBeenCalled()
+    const written = replace.mock.calls[0]![0].query
+    expect('marketplace' in written).toBe(false)
+    // Somebody else's key still survives the scrub.
+    expect(written.code).toBe('keep-me')
+    scope.stop()
+  })
+
+  it('never mirrors state into the URL while sync is off', async () => {
+    urlBehavior().urlSync.value = false
+    const { replace, scope } = bind({})
+    library().libraryOpen.value = true
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('toggling the switch strips the keys at once and writes them back on re-enable', async () => {
+    const { rt, scope } = bind({})
+    library().libraryOpen.value = true
+    await settle()
+    expect(rt.query.library).toBeDefined()
+
+    urlBehavior().urlSync.value = false
+    await settle()
+    expect('library' in rt.query).toBe(false)
+    expect('w' in rt.query).toBe(false)
+
+    urlBehavior().urlSync.value = true
+    await settle()
+    expect(rt.query.library).toBeDefined()
+    expect(rt.query.w).toBe(boards().activeWorkspace.value.name)
     scope.stop()
   })
 

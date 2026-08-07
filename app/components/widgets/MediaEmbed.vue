@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
+import { youtubeWatchUrl } from '~/widgets/embedMedia'
 
 const props = defineProps<{ media: EmbeddedMedia }>()
 const { t } = useI18n()
@@ -53,6 +54,20 @@ const cameraStream = ref<MediaStream | null>(null)
 const cameraLoading = ref(false)
 const cameraError = ref('')
 const cameraFacingMode = ref<'user' | 'environment'>('user')
+const embedFrameEl = ref<HTMLIFrameElement | null>(null)
+const youtubeErrorCode = ref<number | null>(null)
+/** Bumped to force a fresh iframe when the viewer retries a refused video. */
+const youtubeAttempt = ref(0)
+const directVideoEl = ref<HTMLVideoElement | null>(null)
+const videoError = ref('')
+const videoLoading = ref(false)
+/** Set once a load has fallen back to the server relay — so a second fatal error
+ *  is reported as a real failure instead of retried forever. */
+const videoUsingRelay = ref(false)
+// Type-only import: hls.js itself is loaded dynamically (see setupDirectVideo), so
+// it never lands in the initial bundle for widgets that don't embed HLS video.
+type HlsInstance = import('hls.js').default
+let hlsPlayer: HlsInstance | null = null
 const webZoom = ref(1)
 const embedSize = ref({ width: 960, height: 640 })
 let checkSeq = 0
@@ -232,6 +247,201 @@ async function startCamera(mode = cameraFacingMode.value): Promise<void> {
 
 async function switchCamera(): Promise<void> {
   await startCamera(cameraFacingMode.value === 'user' ? 'environment' : 'user')
+}
+
+const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
+const isDirectHls = computed(() => props.media.kind === 'video' && props.media.contentType === HLS_CONTENT_TYPE)
+
+/** Route an HLS URL through the server relay (see server/utils/hlsRelay.ts) —
+ *  the "ask our server for help" fallback for a stream whose CORS policy blocks
+ *  the browser from reaching it directly. */
+function relayVideoUrl(url: string): string {
+  return `/api/connections/video-relay?u=${encodeURIComponent(url)}`
+}
+
+function teardownDirectVideo(): void {
+  hlsPlayer?.destroy()
+  hlsPlayer = null
+  if (directVideoEl.value) {
+    directVideoEl.value.removeAttribute('src')
+    directVideoEl.value.load()
+  }
+}
+
+/**
+ * Mount an HLS (.m3u8) stream into `directVideoEl`. Safari plays HLS natively off
+ * a plain `src`; every other engine has no native HLS support at all, so this is
+ * what actually makes a live camera/TV stream play there instead of silently
+ * spinning forever (see the codegen VIDEO/EMBEDDED MEDIA prompt sections — this
+ * is the host-level ctx.embed.media() path, unrestricted by the widget sandbox's
+ * CSP, which is why the fix belongs here and not inside the sandbox).
+ *
+ * `viaRelay` is the "ask our server for help" fallback: a fatal hls.js load error
+ * (most commonly the upstream's CORS policy not allowing this origin) retries
+ * ONCE through the server relay, which fetches server-to-server and rewrites the
+ * manifest so CORS no longer applies. A second fatal error is reported for real.
+ */
+async function setupDirectVideo(viaRelay = false): Promise<void> {
+  const media = props.media
+  if (media.kind !== 'video') return
+  teardownDirectVideo()
+  videoError.value = ''
+  videoUsingRelay.value = viaRelay
+  const el = directVideoEl.value
+  if (!el) return
+  if (media.contentType !== HLS_CONTENT_TYPE) {
+    // Plain MP4/WebM/Ogg — the <source> element in the template handles this
+    // natively, no JS needed.
+    return
+  }
+  const sourceUrl = viaRelay ? relayVideoUrl(media.url) : media.url
+  if (el.canPlayType(HLS_CONTENT_TYPE)) {
+    // Safari (and any engine with genuine native HLS support) — a plain src does
+    // everything hls.js would, without the extra ~150KB dependency.
+    el.src = sourceUrl
+    return
+  }
+  videoLoading.value = true
+  try {
+    const { default: Hls } = await import('hls.js')
+    if (!Hls.isSupported()) {
+      videoError.value = t('widget.video.unsupported')
+      return
+    }
+    // Re-check: the embed may have moved on (media changed, component unmounted)
+    // while the dynamic import was in flight.
+    if (props.media !== media || directVideoEl.value !== el) return
+    const hls = new Hls()
+    hlsPlayer = hls
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return
+      if (!viaRelay) {
+        // First failure — most often CORS. Ask the server for help once before
+        // giving up.
+        void setupDirectVideo(true)
+        return
+      }
+      videoError.value = t('widget.video.failed')
+      hls.destroy()
+      hlsPlayer = null
+    })
+    hls.loadSource(sourceUrl)
+    hls.attachMedia(el)
+  } catch (err) {
+    videoError.value = errorText(err) || t('widget.video.failed')
+  } finally {
+    videoLoading.value = false
+  }
+}
+
+function retryDirectVideo(): void {
+  void setupDirectVideo(false)
+}
+
+// --- YouTube playability ------------------------------------------------------
+//
+// A cross-origin iframe tells the host nothing about what it is showing, so a
+// dead video used to render as YouTube's own black "Video unavailable" card:
+// no explanation, no way out, and identical to a bug in our embed pipeline.
+//
+// YouTube's IFrame API is a postMessage channel, and it is enough on its own —
+// send the player a `listening` handshake and it answers with its events,
+// `onError` among them. Loading YouTube's iframe_api script would do the same,
+// but this way nothing third-party executes on our origin, and unlike a
+// server-side preflight the check runs in the viewer's own browser with their
+// own session, where the answer is the one they will actually get.
+
+const YOUTUBE_ORIGIN_RE = /^https:\/\/([\w-]+\.)*youtube(-nocookie)?\.com$/
+const YOUTUBE_HANDSHAKE_INTERVAL = 400
+const YOUTUBE_HANDSHAKE_TIMEOUT = 10000
+
+const isYoutubeEmbed = computed(() => props.media.kind === 'iframe' && props.media.provider === 'youtube')
+
+/**
+ * The src actually given to the iframe. YouTube needs `enablejsapi` plus our
+ * `origin` before it will talk back; every other provider gets its URL
+ * untouched. `media.url` stays the canonical one — it is what the widgets panel
+ * records and what "open original" points at.
+ */
+const iframeSrc = computed(() => {
+  if (props.media.kind !== 'iframe') return ''
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return props.media.url
+  const url = new URL(props.media.url)
+  url.searchParams.set('enablejsapi', '1')
+  url.searchParams.set('origin', window.location.origin)
+  return url.toString()
+})
+
+const youtubeFallbackUrl = computed(() =>
+  isYoutubeEmbed.value ? youtubeWatchUrl(props.media.url) : null
+)
+
+/** YouTube's documented onError codes. 101 and 150 are the same refusal and
+ *  cover the stale-live-stream case that started all this: a broadcast that has
+ *  ended, whose recording the owner never published. */
+const youtubeErrorText = computed(() => {
+  switch (youtubeErrorCode.value) {
+    case null: return ''
+    case 2: return t('widget.web.youtube.badId')
+    case 5: return t('widget.web.youtube.playerFailed')
+    case 100: return t('widget.web.youtube.gone')
+    case 101:
+    case 150: return t('widget.web.youtube.notEmbeddable')
+    default: return t('widget.web.youtube.unknown')
+  }
+})
+
+let youtubeHandshakeTimer: ReturnType<typeof setInterval> | null = null
+let youtubeHandshakeStopper: ReturnType<typeof setTimeout> | null = null
+
+function stopYoutubeHandshake(): void {
+  if (youtubeHandshakeTimer) clearInterval(youtubeHandshakeTimer)
+  if (youtubeHandshakeStopper) clearTimeout(youtubeHandshakeStopper)
+  youtubeHandshakeTimer = null
+  youtubeHandshakeStopper = null
+}
+
+function sendYoutubeHandshake(): void {
+  const frame = embedFrameEl.value?.contentWindow
+  if (!frame) return
+  frame.postMessage(
+    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+    new URL(props.media.url).origin
+  )
+}
+
+/** Called on the iframe's load event: the player only answers a handshake once
+ *  its document is up, and it may need a few tries before it is listening. */
+function watchYoutubeFrame(): void {
+  stopYoutubeHandshake()
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return
+  sendYoutubeHandshake()
+  youtubeHandshakeTimer = setInterval(sendYoutubeHandshake, YOUTUBE_HANDSHAKE_INTERVAL)
+  // The player answers within a second or two when it is going to answer at
+  // all; past that it is either happy or mute, and either way there is nothing
+  // left to ask.
+  youtubeHandshakeStopper = setTimeout(stopYoutubeHandshake, YOUTUBE_HANDSHAKE_TIMEOUT)
+}
+
+function onFrameMessage(event: MessageEvent): void {
+  const frame = embedFrameEl.value
+  if (!frame || event.source !== frame.contentWindow) return
+  if (!YOUTUBE_ORIGIN_RE.test(event.origin)) return
+  let payload: { event?: string, info?: unknown }
+  try {
+    payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+  } catch {
+    return
+  }
+  if (payload?.event === 'onReady') stopYoutubeHandshake()
+  // onError arrives just after onReady — the player initialises and only then
+  // reports that it has nothing to play.
+  if (payload?.event === 'onError') youtubeErrorCode.value = Number(payload.info)
+}
+
+function retryYoutube(): void {
+  youtubeErrorCode.value = null
+  youtubeAttempt.value++
 }
 
 function clampDimension(value: number, min: number, max: number): number {
@@ -426,6 +636,12 @@ async function toggleRemoteViewportMode(): Promise<void> {
   if (remoteUrl.value) await useRemoteBrowser()
 }
 
+// Declared before the immediate watch below, which reads it synchronously
+// during setup (immediate:true fires the callback as part of the watch() call
+// itself, before this script has reached the `let isMounted` line further
+// down) — a `let` after that point would still be in its temporal dead zone.
+let isMounted = false
+
 watch(
   () => props.media,
   () => {
@@ -442,12 +658,28 @@ watch(
     accessError.value = null
     needsOwnKey.value = false
     webZoom.value = 1
+    youtubeErrorCode.value = null
+    stopYoutubeHandshake()
     cameraError.value = ''
     cameraLoading.value = false
     if (props.media.kind === 'camera') {
       cameraFacingMode.value = props.media.facingMode ?? 'user'
     } else {
       stopCamera()
+    }
+    videoError.value = ''
+    videoLoading.value = false
+    if (props.media.kind === 'video') {
+      // The <video ref> only exists after the DOM updates for the new v-if
+      // branch. On the very FIRST run (this watcher is `immediate`, so it fires
+      // during setup — before the component has mounted at all) a bare
+      // nextTick() is not a reliable enough guarantee that the ref has attached
+      // in every host environment; onMounted below covers that case instead,
+      // since Vue guarantees it fires after the initial DOM commit. This branch
+      // only needs to act for a LATER media change, once already mounted.
+      if (isMounted) void nextTick().then(() => setupDirectVideo(false))
+    } else {
+      teardownDirectVideo()
     }
     void checkWebBlock()
   },
@@ -461,10 +693,16 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(updateEmbedSize)
     resizeObserver.observe(rootEl.value)
   }
+  window.addEventListener('message', onFrameMessage)
+  isMounted = true
+  if (props.media.kind === 'video') void setupDirectVideo(false)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('message', onFrameMessage)
+  stopYoutubeHandshake()
   stopCamera()
+  teardownDirectVideo()
   // The widget is going away; the metered browser behind it should too.
   void releaseRemote()
   resizeObserver?.disconnect()
@@ -622,21 +860,58 @@ onBeforeUnmount(() => {
     </div>
 
     <div
+      v-else-if="isYoutubeEmbed && youtubeErrorCode !== null"
+      class="flex h-full w-full items-center justify-center bg-default px-5 text-center text-default"
+    >
+      <div class="max-w-[22rem] space-y-3">
+        <span class="mx-auto flex size-10 items-center justify-center rounded-lg border border-default bg-elevated text-muted">
+          <UIcon name="i-lucide-video-off" class="size-5" />
+        </span>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.youtube.blocked') }}</p>
+          <p class="text-xs leading-5 text-muted">{{ youtubeErrorText }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <a
+            v-if="youtubeFallbackUrl"
+            class="web-embed-action-btn web-embed-action-btn--server"
+            :href="youtubeFallbackUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.youtube.openOnYoutube') }}</span>
+          </a>
+          <button
+            type="button"
+            class="web-embed-action-btn"
+            @click="retryYoutube"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.video.retry') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
       v-else-if="media.kind === 'iframe'"
       class="web-embed-viewport"
       :style="webZoomStyle"
     >
       <div class="web-embed-scaled">
         <iframe
-          :key="`${media.provider}:${media.url}`"
+          :key="`${media.provider}:${media.url}:${youtubeAttempt}`"
+          ref="embedFrameEl"
           class="web-embed-frame border-0"
-          :src="media.url"
+          :src="iframeSrc"
           :title="media.title"
           :allow="media.allow"
           :sandbox="media.sandbox"
           :allowfullscreen="!media.allow.includes('fullscreen')"
           loading="lazy"
           :referrerpolicy="media.referrerPolicy || 'strict-origin-when-cross-origin'"
+          @load="watchYoutubeFrame"
         />
       </div>
     </div>
@@ -649,86 +924,98 @@ onBeforeUnmount(() => {
         v-if="remoteUrl || serverHtml || !blockedWeb"
         class="web-embed-zoom-group"
       >
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom out"
-          aria-label="Zoom out"
-          :disabled="webZoom <= WEB_ZOOM_MIN"
-          @click="changeWebZoom(-WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
-          title="Reset zoom"
-          aria-label="Reset zoom"
-          @click="resetWebZoom"
-        >
-          {{ webZoomLabel }}
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom in"
-          aria-label="Zoom in"
-          :disabled="webZoom >= WEB_ZOOM_MAX"
-          @click="changeWebZoom(WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
-        </button>
+        <UTooltip :text="t('widget.zoomOut')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomOut')"
+            :disabled="webZoom <= WEB_ZOOM_MIN"
+            @click="changeWebZoom(-WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
+            :aria-label="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })"
+            @click="resetWebZoom"
+          >
+            {{ webZoomLabel }}
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.zoomIn')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomIn')"
+            :disabled="webZoom >= WEB_ZOOM_MAX"
+            @click="changeWebZoom(WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
       </div>
 
-      <button
+      <UTooltip
         v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        :title="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :aria-label="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :disabled="remoteLoading"
-        @click="toggleRemoteViewportMode"
+        :text="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
       >
-        <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
+          :disabled="remoteLoading"
+          @click="toggleRemoteViewportMode"
+        >
+          <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
-        v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        title="Reload remote browser"
-        aria-label="Reload remote browser"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
-      >
-        <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-      </button>
+      <UTooltip v-if="remoteUrl" :text="t('widget.web.reloadRemote')">
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="t('widget.web.reloadRemote')"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
+      <UTooltip
         v-if="!serverHtml && !remoteUrl && !blockedWeb"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-        :title="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
-        :disabled="serverLoading"
-        @click="useServerService"
+        :text="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
       >
-        <UIcon
-          :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
-          class="size-3.5 shrink-0"
-        />
-        <span>{{ serverActionLabel }}</span>
-      </button>
-      <button
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
+          :disabled="serverLoading"
+          @click="useServerService"
+        >
+          <UIcon
+            :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+            class="size-3.5 shrink-0"
+          />
+          <span>{{ serverActionLabel }}</span>
+        </button>
+      </UTooltip>
+      <UTooltip
         v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
-        :title="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
+        :text="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
       >
-        <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
-        <span>{{ remoteActionLabel }}</span>
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
+          <span>{{ remoteActionLabel }}</span>
+        </button>
+      </UTooltip>
       <a
         class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral"
         :href="media.url"
@@ -736,21 +1023,44 @@ onBeforeUnmount(() => {
         rel="noopener noreferrer"
       >
         <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
-        <span>Open original</span>
+        <span>{{ t('widget.web.openOriginal') }}</span>
       </a>
     </div>
 
-    <video
-      v-if="media.kind === 'video'"
-      :key="`${media.provider}:${media.url}`"
-      class="h-full w-full bg-black"
-      :title="media.title"
-      controls
-      playsinline
-      preload="metadata"
-    >
-      <source :src="media.url" :type="media.contentType">
-    </video>
+    <div v-if="media.kind === 'video'" class="relative h-full w-full">
+      <video
+        ref="directVideoEl"
+        :key="`${media.provider}:${media.url}`"
+        class="h-full w-full bg-black"
+        :title="media.title"
+        controls
+        playsinline
+        preload="metadata"
+      >
+        <source v-if="!isDirectHls" :src="media.url" :type="media.contentType">
+      </video>
+      <div
+        v-if="videoLoading || videoError"
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 px-5 text-center text-white"
+      >
+        <template v-if="videoLoading">
+          <UIcon name="i-lucide-loader-2" class="size-5 animate-spin" />
+          <p class="text-xs leading-5 text-white/70">{{ videoUsingRelay ? t('widget.video.loadingViaRelay') : t('widget.video.loading') }}</p>
+        </template>
+        <template v-else>
+          <UIcon name="i-lucide-video-off" class="size-5 text-white/70" />
+          <p class="text-xs leading-5 text-white/70">{{ videoError }}</p>
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral pointer-events-auto"
+            @click="retryDirectVideo"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.video.retry') }}</span>
+          </button>
+        </template>
+      </div>
+    </div>
   </div>
 </template>
 

@@ -198,16 +198,15 @@ describe('useTileResize', () => {
     expect(api.justResized.value).toBeNull()
   })
 
-  it('cycles small → medium → large → small on tap, from any size', () => {
+  it('cycles the mixed span ladder on tap', () => {
     const api = build()
 
     api.cycle('a')
+    expect(committed.a).toEqual({ x: 1, y: 2 })
+    api.cycle('a')
+    expect(committed.a).toEqual({ x: 2, y: 1 })
+    api.cycle('a')
     expect(committed.a).toEqual({ x: 2, y: 2 })
-    api.cycle('a')
-    expect(committed.a).toEqual({ x: 3, y: 3 })
-    // …and back round, so maximum and minimum are always two taps apart.
-    api.cycle('a')
-    expect(committed.a).toEqual({ x: 1, y: 1 })
   })
 
   it('cycle abandons any live preview, so a tap after a drag is not double-counted', () => {
@@ -219,7 +218,8 @@ describe('useTileResize', () => {
     api.cycle('a')
 
     expect(api.resizing.value).toBeNull()
-    expect(committed.a).toEqual({ x: 2, y: 2 })
+    // Cycle reads the committed span (still 1×1), not the abandoned preview.
+    expect(committed.a).toEqual({ x: 1, y: 2 })
   })
 
   it('steps one axis at a time on the keyboard and clamps at both ends', () => {

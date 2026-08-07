@@ -3,11 +3,12 @@
 // interactive twin is dashboard/BoardElementBox.vue; this one only paints —
 // no drag, no resize, no editing — and sizes its SVG in percentages so it
 // needs no live pixel measurements (the shared canvas is %-positioned).
-import type { BoardElement } from '~/utils/dashboard/boardElement'
+import { isBoardMediaKind, type BoardElement } from '~/utils/dashboard/boardElement'
 
 const props = defineProps<{ element: BoardElement }>()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
+const isMedia = computed(() => isBoardMediaKind(props.element.kind))
 const isLinear = computed(() => props.element.kind === 'line' || props.element.kind === 'arrow')
 
 const ink = computed(() =>
@@ -16,6 +17,7 @@ const ink = computed(() =>
 const fontSize = computed(() => props.element.fontSize ?? 16)
 const thickness = computed(() => props.element.thickness ?? 2)
 const hasContent = computed(() => !!(props.element.content ?? '').trim())
+const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 
 // Percentage endpoints per orientation (the read-only trade-off: a hair less
 // padding fidelity than the live canvas, but zero measuring).
@@ -39,8 +41,30 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
       :style="{ background: element.color || '#fef08a' }"
     />
 
+    <!-- Uploaded image / video -->
+    <div
+      v-if="isMedia && hasSrc"
+      class="absolute inset-0 overflow-hidden rounded-lg"
+    >
+      <img
+        v-if="element.kind === 'image'"
+        :src="element.src"
+        alt=""
+        class="h-full w-full object-contain"
+        draggable="false"
+      >
+      <video
+        v-else
+        :src="element.src"
+        class="h-full w-full object-contain"
+        controls
+        playsinline
+        preload="metadata"
+      />
+    </div>
+
     <!-- Shape / line drawing -->
-    <svg v-if="!isText" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+    <svg v-else-if="!isText" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
       <rect
         v-if="element.kind === 'rect'"
         x="2%"
@@ -58,7 +82,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
         ry="48%"
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
-      <template v-else>
+      <template v-else-if="isLinear || element.kind === 'line' || element.kind === 'arrow'">
         <defs v-if="element.kind === 'arrow'">
           <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto">
             <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
@@ -81,7 +105,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
       :style="{ fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink }"
     >{{ element.content }}</div>
     <div
-      v-else-if="!isText && hasContent"
+      v-else-if="!isText && !isMedia && hasContent"
       class="absolute inset-0 flex items-center justify-center"
     >
       <div

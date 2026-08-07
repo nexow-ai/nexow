@@ -6,6 +6,7 @@ import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
@@ -40,6 +41,20 @@ vi.mock('~/composables/library/useWidgetLibrary', () => ({
     library: ref([]),
     loadLibrary,
     saveWidgetToLibrary
+  }))
+}))
+
+// Publish waits on a live iframe capture (up to ~7s). Stub it so share tests
+// open the dialog immediately instead of timing out on a missing runtime.
+vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
+  useWidgetThumbnails: vi.fn(() => ({
+    captureThumbnailFor: vi.fn(async () => null),
+    thumbnailFor: () => undefined,
+    loadThumbnails: vi.fn(async () => {}),
+    setThumbnail: vi.fn(async () => {}),
+    removeThumbnail: vi.fn(async () => {}),
+    isFresh: () => false,
+    thumbnails: ref({})
   }))
 }))
 
@@ -105,9 +120,9 @@ beforeEach(() => {
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
-async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget> } = {}) {
+async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: OffScreenLinkEntry[] } = {}) {
   return mountSuspended(WidgetBox, {
-    props: { widget: { ...widget, ...opts.widget } },
+    props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
     global: {
       stubs,
       provide: {
@@ -421,5 +436,40 @@ describe('WidgetBox', () => {
 
     const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
     expect(patches.some((p) => p.title === 'Renamed')).toBe(true)
+  })
+
+  // A Link can now cross screens/workspaces; DashboardCanvas can't draw a line to a
+  // widget that isn't on this canvas, so it hands WidgetBox a small edge badge
+  // instead (see offScreenLinksByWidget in DashboardCanvas.vue).
+  describe('off-screen link badge', () => {
+    it('stays hidden with nothing off-screen', async () => {
+      const wrapper = await mount()
+      expect(wrapper.find('.off-screen-link-badge').exists()).toBe(false)
+    })
+
+    it('shows a count and the target title once a Link points off-screen', async () => {
+      const wrapper = await mount({
+        offScreenLinks: [
+          { linkId: 'L1', otherId: 'w9', otherTitle: 'Ticker', otherDashboardId: 'd9', otherWorkspaceId: 'ws9' }
+        ]
+      })
+
+      const badge = wrapper.find('.off-screen-link-badge')
+      expect(badge.exists()).toBe(true)
+      await badge.trigger('click')
+      expect(document.body.textContent).toContain('Ticker')
+      expect(document.body.textContent).toContain('Jump to screen')
+    })
+
+    it('shows the badge count once more than one Link points off-screen', async () => {
+      const wrapper = await mount({
+        offScreenLinks: [
+          { linkId: 'L1', otherId: 'w9', otherTitle: 'Ticker', otherDashboardId: 'd9', otherWorkspaceId: 'ws9' },
+          { linkId: 'L2', otherId: 'w8', otherTitle: 'News', otherDashboardId: 'd8', otherWorkspaceId: 'ws9' }
+        ]
+      })
+
+      expect(wrapper.find('.off-screen-link-badge').text()).toContain('2')
+    })
   })
 })

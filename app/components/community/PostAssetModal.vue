@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Asset-first post modal — Explore desktop click + inbox/activity popups.
+// Asset-first post modal — Explore desktop click + inbox/activity popups for
+// posts that are NOT marketplace listings (text/media/link, or legacy widget
+// shares without an assetId). Listing-backed posts open MarketplaceAssetPage
+// instead so community and catalogue share one shell.
 //
-// Ordinary PostCard-in-a-tall-dialog left widget previews stranded in empty
-// glass: the shell was ~92vh while the preview capped at 360px. This shell
-// sizes to the viewport when the post has a widget/media/asset, and the card
-// uses variant="focus" so that asset claims the leftover height. Text-only
-// posts keep a content-hugging dialog so they don't inherit a hollow stage.
+// Sized like an Explore tile: compact width, content-hugging height (theme
+// body is flex-1 — pin grow-0 so the dialog doesn't hollow out). The focus
+// PostCard fills a square preview stage inside.
 import type { PostCardPost } from '~/types/profileFeed'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -29,7 +30,7 @@ const props = withDefaults(defineProps<{
   authorAvatar: null,
   authorCountryCode: null,
   authorAccentColor: null,
-  authorProfileTheme: null,
+  // Omit authorProfileTheme default — `unknown` rejects `null` in withDefaults.
   showFollow: false,
   following: false,
   dismissible: true,
@@ -54,16 +55,16 @@ const hasAsset = computed(() => {
 })
 
 const modalUi = computed(() => {
-  if (hasAsset.value) {
-    return {
-      // Fixed height so the focus card's flex-1 asset stage has a real budget.
-      content: 'max-w-[min(96vw,72rem)] w-full h-[min(92vh,920px)] p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,72rem)]',
-      body: 'flex min-h-0 flex-1 flex-col overflow-hidden p-0'
-    }
-  }
+  // Default modal is already max-w-lg; keep asset posts in that band so a
+  // square preview reads as one tile. Explicit flex-none beats theme body
+  // flex-1, which was stretching the dialog to max-h and leaving a void
+  // under short chrome.
+  const shell = 'w-full max-w-md p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-md'
+  const body = 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(85dvh,40rem)]'
+  if (hasAsset.value) return { content: shell, body }
   return {
-    content: 'max-w-[min(96vw,40rem)] w-full p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,40rem)]',
-    body: 'max-h-[min(80vh,720px)] overflow-y-auto p-0'
+    content: 'w-full max-w-sm p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-sm',
+    body: 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(80dvh,36rem)]'
   }
 })
 </script>
@@ -95,7 +96,6 @@ const modalUi = computed(() => {
         :show-follow="showFollow"
         :following="following"
         class="rounded-none border-0 shadow-none"
-        :class="hasAsset ? 'h-full min-h-0' : ''"
         @follow="emit('follow')"
         @delete="emit('delete')"
       />

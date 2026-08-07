@@ -50,8 +50,16 @@ const h = vi.hoisted(() => ({
   /** Make persistence explode SYNCHRONOUSLY (a rejected promise is already handled). */
   breakPersist: false,
   /** Threads handed to setWidgetChat, newest last. */
-  persisted: [] as WidgetChatMessage[][]
+  persisted: [] as WidgetChatMessage[][],
+  /** Called by the useWidgetBuildJobs mock's refresh(): tests override this to simulate
+   *  the async build-job mirror catching up (or not) while send()'s catch is racing it. */
+  refreshBuilds: async (_builds: { value: Record<string, unknown> }, _userId: string) => {}
 }))
+
+/** Cloud-mode flag and the signed-in user id, both controllable per test — the
+ *  mirror-refresh race (Fix 2) only runs in cloud mode with a known user. */
+const syncMode = vi.hoisted(() => ({ cloud: false }))
+const authState = vi.hoisted(() => ({ userId: '' }))
 
 // The shared per-widget state. In the real app useWidgetChat and useWidgetAI reach the
 // SAME refs through this module, which is what makes send()'s "did the user press
@@ -132,7 +140,11 @@ vi.mock('~/composables/widgets/useWidgetChatPrefs', async () => {
 vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
   const { ref } = await import('vue')
   const builds = ref({} as Record<string, unknown>)
-  return { useWidgetBuildState: () => builds, markWidgetTurnSettled: (id: string) => settledTurns.push(id) }
+  return {
+    useWidgetBuildState: () => builds,
+    useWidgetBuildJobs: () => ({ refresh: (userId: string) => h.refreshBuilds(builds, userId) }),
+    markWidgetTurnSettled: (id: string) => settledTurns.push(id)
+  }
 })
 /** Turns the chat declared finished-and-committed, so their job row stops gating the
  *  composer while its ack is still in flight. */
@@ -185,11 +197,16 @@ vi.mock('~/widgets/db', () => ({
 }))
 
 vi.mock('~/sync/outbox', () => ({ flushOutbox: async () => true }))
-vi.mock('~/sync/mode', () => ({ isCloudMode: () => false }))
+vi.mock('~/sync/mode', () => ({ isCloudMode: () => syncMode.cloud }))
 vi.mock('~/composables/widgets/useWidgetThread', () => ({ hydrateWidgetThread: vi.fn(async () => {}) }))
+vi.mock('~/composables/account/useAuth', async () => {
+  const { computed } = await import('vue')
+  return { useAuth: () => ({ userId: computed(() => authState.userId), profile: computed(() => null) }) }
+})
 
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { AiStreamInterruptedError, AiUnavailableError } from '~/codegen/credits'
 
 const WID = 'widget-1'
@@ -217,6 +234,10 @@ beforeEach(() => {
   h.breakPersist = false
   h.persisted = []
   h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
+  h.refreshBuilds = async () => {}
+  syncMode.cloud = false
+  authState.userId = ''
+  useWidgetBuildState().value = {}
   settledTurns.length = 0
   vi.stubGlobal('$fetch', vi.fn(async () => ({})))
 })
@@ -352,6 +373,69 @@ describe('useWidgetChat.send — a turn that comes back empty', () => {
     await chat().send('Build it')
     expect(assistant()).toMatchObject({ error: true, retryable: true, aiUnavailable: true })
     expect(assistant()!.emptyReply).toBeUndefined()
+  })
+})
+
+describe('useWidgetChat.send — an unclassified transport failure', () => {
+  it('never leaks the raw exception text into the card', async () => {
+    h.throws = new TypeError('Failed to fetch')
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ content: '', error: true, retryable: true })
+  })
+})
+
+describe('useWidgetChat.send — the build-job mirror race (cloud mode)', () => {
+  // The stall watchdog can throw right after a background resume, before the async
+  // build-job mirror (useWidgetBuildJobs.refresh) has caught up — even though a real
+  // durable job exists server-side. Painting an error card in that window used to be
+  // able to poison the turn's idempotency key (Fix 1) and always looked like a dead end
+  // to the user (the actual bug report). The catch now gives the mirror one more,
+  // time-boxed chance to answer before deciding.
+  it('a late-populated mirror still wins the race: drops the bubble instead of an error card', async () => {
+    syncMode.cloud = true
+    authState.userId = 'u1'
+    h.throws = new AiStreamInterruptedError()
+    h.refreshBuilds = async (builds: { value: Record<string, unknown> }) => {
+      builds.value = { [WID]: { jobId: 'job-1', status: 'running', phase: 'writing', updatedAt: Date.now() } }
+    }
+    await chat().send('Build it')
+    // The turn is not dead — the background-build UI owns the tail, not an error card.
+    expect(assistant()).toBeUndefined()
+  })
+
+  it('a refresh that throws still settles safely — no hang, no leaked error, no crash', async () => {
+    syncMode.cloud = true
+    authState.userId = 'u1'
+    h.throws = new AiStreamInterruptedError()
+    h.refreshBuilds = async () => { throw new Error('offline') }
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ error: true, retryable: true, emptyReply: true })
+  })
+
+  it('outside cloud mode, the mirror is never consulted mid-catch', async () => {
+    syncMode.cloud = false
+    authState.userId = 'u1'
+    const spy = vi.fn(async (builds: { value: Record<string, unknown> }) => {
+      builds.value = { [WID]: { jobId: 'job-1', status: 'running', phase: 'writing', updatedAt: Date.now() } }
+    })
+    h.refreshBuilds = spy
+    h.throws = new AiStreamInterruptedError()
+    await chat().send('Build it')
+    expect(spy).not.toHaveBeenCalled()
+    expect(assistant()).toMatchObject({ error: true, retryable: true, emptyReply: true })
+  })
+
+  it('skips the refresh round trip entirely when the mirror already says building', async () => {
+    syncMode.cloud = true
+    authState.userId = 'u1'
+    const spy = vi.fn(async () => {})
+    h.refreshBuilds = spy
+    h.throws = new AiStreamInterruptedError()
+    // Pre-populate the mirror as if a prior refresh already caught it.
+    useWidgetBuildState().value = { [WID]: { jobId: 'job-1', status: 'running', phase: 'writing', updatedAt: Date.now() } }
+    await chat().send('Build it')
+    expect(spy).not.toHaveBeenCalled()
+    expect(assistant()).toBeUndefined()
   })
 })
 

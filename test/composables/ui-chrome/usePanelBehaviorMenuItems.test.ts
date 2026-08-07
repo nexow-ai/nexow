@@ -4,11 +4,11 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { usePanelBehaviorMenuItems } from '~/composables/ui-chrome/usePanelBehaviorMenuItems'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 
-// The three panel-layout checkboxes, shared verbatim by the panel bar's context
-// menu and each panel surface's own. Two of them can be FORCED by the viewport
-// (a phone can't fit two panels side by side, and push mode can't leave the
-// header under 560px) — a forced item shows the forced value and refuses the
-// click, so the menu never lies about what the layout is actually doing.
+// The panel-layout checkboxes, shared verbatim by the panel bar's context menu
+// and each panel surface's own. Two of them can be FORCED by the viewport (a
+// phone can't fit two panels side by side, and push mode can't leave the header
+// under 560px) — a forced item shows the forced value and refuses the click, so
+// the menu never lies about what the layout is actually doing.
 
 /** The subset of ContextMenuItem this composable populates. */
 interface CheckboxItem {
@@ -39,18 +39,19 @@ function pick(list: CheckboxItem[], i: number): CheckboxItem {
 
 describe('usePanelBehaviorMenuItems', () => {
   beforeEach(() => {
-    const { panelSwitcher, panelOverlay, panelResizable } = usePanelBehavior()
+    const { panelSwitcher, panelOverlay, panelResizable, panelSameSize } = usePanelBehavior()
     panelSwitcher.value = true
     panelOverlay.value = false
     panelResizable.value = true
+    panelSameSize.value = false
     // Desktop, wide enough that push mode never force-enables overlay.
     useState<boolean>('nexow-panels-small-screen').value = false
     useState<number>('nexow-panels-viewport-w').value = 1600
   })
 
-  it('offers switcher, overlay and resizable as checkboxes in that order', async () => {
+  it('offers switcher, overlay, resizable and same-size as checkboxes in that order', async () => {
     const list = (await items()).value
-    expect(list).toHaveLength(3)
+    expect(list).toHaveLength(4)
     for (const item of list) {
       expect(item).toMatchObject({ type: 'checkbox' })
       // Real translations, not raw keys leaking into the menu.
@@ -61,19 +62,23 @@ describe('usePanelBehaviorMenuItems', () => {
 
   it('mirrors the live behaviour flags', async () => {
     const list = await items()
-    const { panelOverlay } = usePanelBehavior()
+    const { panelOverlay, panelSameSize } = usePanelBehavior()
 
     expect(pick(list.value, 0).checked).toBe(true) // switcher
     expect(pick(list.value, 1).checked).toBe(false) // overlay
     expect(pick(list.value, 2).checked).toBe(true) // resizable
+    expect(pick(list.value, 3).checked).toBe(false) // same-size
 
     panelOverlay.value = true
     expect(pick(list.value, 1).checked).toBe(true)
+
+    panelSameSize.value = true
+    expect(pick(list.value, 3).checked).toBe(true)
   })
 
   it('toggles each flag on select', async () => {
     const list = await items()
-    const { panelSwitcher, panelOverlay, panelResizable } = usePanelBehavior()
+    const { panelSwitcher, panelOverlay, panelResizable, panelSameSize } = usePanelBehavior()
 
     pick(list.value, 0).onSelect?.(new Event('select'))
     expect(panelSwitcher.value).toBe(false)
@@ -83,6 +88,9 @@ describe('usePanelBehaviorMenuItems', () => {
 
     pick(list.value, 2).onSelect?.(new Event('select'))
     expect(panelResizable.value).toBe(false)
+
+    pick(list.value, 3).onSelect?.(new Event('select'))
+    expect(panelSameSize.value).toBe(true)
   })
 
   // On a phone the switcher AND overlay are forced on. The menu must show them
@@ -105,7 +113,8 @@ describe('usePanelBehaviorMenuItems', () => {
     expect(panelSwitcher.value).toBe(false)
     expect(panelOverlay.value).toBe(false)
 
-    // Resizable is never forced — it stays live on a phone.
+    // Resizable and same-size are never forced — they stay live on a phone.
     expect(pick(list.value, 2).disabled).toBeFalsy()
+    expect(pick(list.value, 3).disabled).toBeFalsy()
   })
 })

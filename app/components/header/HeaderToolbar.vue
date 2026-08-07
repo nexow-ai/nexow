@@ -65,7 +65,11 @@ const layoutOpen = ref(false)
 const arrangeableCount = computed(() => {
   const d = activeDashboard.value
   if (!d) return 0
-  return d.widgets.filter(w => !w.groupId).length + (d.groups?.length ?? 0)
+  return (
+    d.widgets.filter(w => !w.groupId).length
+    + (d.groups?.length ?? 0)
+    + (d.boardElements?.length ?? 0)
+  )
 })
 
 function runLayout(style: LayoutStyle) {

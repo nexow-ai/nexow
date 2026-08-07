@@ -402,19 +402,22 @@ onBeforeUnmount(() => {
 
         <!-- Chip answers live inside the screen, under the live question. -->
         <div v-if="step === 'color'" class="term-chips">
-          <button
+          <UTooltip
             v-for="c in COLOR_CHOICES"
             :key="c.id"
-            type="button"
-            class="swatch"
-            :style="{ '--s': c.hex }"
-            :disabled="busy"
-            :title="t(`account.onboarding.colors.${c.id}`)"
-            @click="submitColor(c.hex, t(`account.onboarding.colors.${c.id}`))"
+            :text="t(`account.onboarding.colors.${c.id}`)"
           >
-            <span class="swatch-dot" />
-            <span>{{ t(`account.onboarding.colors.${c.id}`) }}</span>
-          </button>
+            <button
+              type="button"
+              class="swatch"
+              :style="{ '--s': c.hex }"
+              :disabled="busy"
+              @click="submitColor(c.hex, t(`account.onboarding.colors.${c.id}`))"
+            >
+              <span class="swatch-dot" />
+              <span>{{ t(`account.onboarding.colors.${c.id}`) }}</span>
+            </button>
+          </UTooltip>
         </div>
 
         <div v-else-if="step === 'country'" class="term-chips">

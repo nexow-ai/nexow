@@ -29,7 +29,7 @@ import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/cod
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { loadServerDoc } from './connectionDocs'
-import { openCreditGateForUser, estimateTokens } from './billing/credits'
+import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
 type Db = SupabaseClient<Database>
@@ -297,8 +297,19 @@ export async function persistBuildResult(
   // never fired (silent TCP death, device sleep), leaving the row 'running' until its
   // lease expired and the sweep re-ran the whole turn. De-duping "only the user turn" was
   // not enough, because the give-away is the ASSISTANT side. The turn id makes it explicit.
+  //
+  // `!m.retryable` matters: the client stamps a failed/interrupted turn's own stub
+  // assistant message with the SAME turnId and `retryable: true` before it can know a
+  // detached rescue is still in flight (see useWidgetChat.ts's send() catch racing
+  // useWidgetBuildJobs' async mirror refresh). Treating that stub as "already persisted"
+  // silently discarded the real, successful rescue result underneath it — the job still
+  // flipped to 'done', but nothing durable ever got the real answer. No genuinely-settled
+  // turn (ask-only or built, with or without lint warnings) ever sets `retryable`, so this
+  // stays a clean discriminator between "really done" and "a client gave up on this turn."
   if (args.turnId) {
-    const already = (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'assistant')
+    const already = (record.chat ?? []).some(
+      (m) => m.turnId === args.turnId && m.role === 'assistant' && !m.retryable
+    )
     if (already) {
       const built = (record.chat ?? []).find((m) => m.turnId === args.turnId && m.versionId)
       return { versionId: built?.versionId ?? null }
@@ -338,8 +349,19 @@ export async function persistBuildResult(
     })
   }
 
-  const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
-  if (args.userText && (!last || last.role !== 'user' || last.content !== args.userText)) {
+  // Was "is the LAST message this user turn" — safe only while a rescue only ever ran
+  // against a thread still ending on the user turn. Now that the idempotency check above
+  // can see past a poisoned retryable stub, that stub (an assistant message) can be the
+  // last one, so the old check would re-append a duplicate user turn underneath it. Scan
+  // by turnId instead wherever we have one; keep the old positional check as the fallback
+  // for the (theoretical) turnId-less caller.
+  const hasUserTurn = args.turnId
+    ? (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'user')
+    : (() => {
+        const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
+        return !!last && last.role === 'user' && last.content === args.userText
+      })()
+  if (args.userText && !hasUserTurn) {
     chatDoc({ id: newId(), role: 'user', content: args.userText, ...(args.turnId ? { turnId: args.turnId } : {}) })
   }
   const { content, options } = parseAssistantOptions(args.text)
@@ -405,6 +427,72 @@ export async function persistBuildResult(
   )
   if (error) throw new Error(`widget doc write failed: ${error.message}`)
   return { versionId: version?.id ?? null }
+}
+
+/**
+ * Finish a generation whose LLM call has already resolved: settle the credit gate,
+ * reject a genuinely empty turn (nothing to persist), persist the result, and mark
+ * the job done.
+ *
+ * Extracted from runBuildJob's own success/catch tail so the sweep's detached re-run
+ * and the route's bounded "finish it here instead of throwing the work away and
+ * waiting for the next sweep tick" path (see generate.post.ts's cancel() handler) share
+ * ONE implementation — including the turn-id idempotency guarantee in persistBuildResult.
+ * `gate.finish` is idempotent (safe to call more than once; only the first call settles
+ * anything), so the caller's own catch calling it again after this rethrows is harmless.
+ */
+export async function finishGenerationResult(
+  db: Db,
+  gate: CreditGate,
+  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null },
+  args: {
+    label: string
+    userText: string
+    model?: string
+    turnId?: string | null
+    text: string
+    code: string | null
+    thinking: string
+    actions: WidgetChatAction[]
+    usage: TokenUsage
+    outChars: number
+    durationMs: number
+  }
+): Promise<{ versionId: string | null }> {
+  try {
+    await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
+
+    // NOTHING came back — no prose, no code. Recording that as a finished build writes
+    // a blank assistant turn into the durable thread and marks the job done, so every
+    // device hydrates an empty bubble that nothing will ever repair: the sweep only
+    // rescues jobs that are queued or whose lease expired. Throw instead, so this
+    // attempt is retried and, if it keeps coming back empty, ends as a stated failure
+    // the user can retry from the chat.
+    if (!args.text.trim() && !args.code) {
+      throw new Error('the model produced no reply and no widget code')
+    }
+
+    const { versionId } = await persistBuildResult(db, {
+      userId: job.user_id,
+      widgetId: job.widget_id,
+      // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
+      // as already recorded and appends nothing (rather than a duplicate version + reply).
+      turnId: job.turn_id ?? args.turnId ?? null,
+      model: args.model ?? DEFAULT_CODEGEN_MODEL,
+      userText: args.userText,
+      text: args.text,
+      code: args.code ? sanitizeCode(args.code) : null,
+      thinking: args.thinking,
+      actions: args.actions,
+      usage: totalTokens(args.usage) > 0 ? args.usage : null,
+      durationMs: args.durationMs
+    })
+    await markJobDone(db, job.id, versionId)
+    return { versionId }
+  } catch (err) {
+    await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
+    throw err
+  }
 }
 
 /**
@@ -540,34 +628,19 @@ async function runBuildJob(
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),
       onUsage: (u) => { usage = addUsage(usage, u) }
     })
-    await gate.finish({ usage, outChars, label })
-
-    // NOTHING came back — no prose, no code. Recording that as a finished build writes
-    // a blank assistant turn into the durable thread and marks the job done, so every
-    // device hydrates an empty bubble that nothing will ever repair: the sweep only
-    // rescues jobs that are queued or whose lease expired. Throw instead, so this
-    // attempt is retried and, if it keeps coming back empty, ends as a stated failure
-    // the user can retry from the chat.
-    if (!text.trim() && !capturedCode) {
-      throw new Error('the model produced no reply and no widget code')
-    }
-
-    const { versionId } = await persistBuildResult(db, {
-      userId: job.user_id,
-      widgetId: job.widget_id,
-      // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
-      // as already recorded and appends nothing (rather than a duplicate version + reply).
-      turnId: job.turn_id ?? payload.turnId ?? null,
-      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+    await finishGenerationResult(db, gate, job, {
+      label,
       userText: (payload.userText ?? '').trim(),
+      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+      turnId: payload.turnId,
       text,
-      code: capturedCode ? sanitizeCode(capturedCode) : null,
+      code: capturedCode,
       thinking,
       actions,
-      usage: totalTokens(usage) > 0 ? usage : null,
+      usage,
+      outChars,
       durationMs: Date.now() - startedAt
     })
-    await markJobDone(db, job.id, versionId)
   } catch (err) {
     await gate.finish({ usage, outChars, label })
     throw err

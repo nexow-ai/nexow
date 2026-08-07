@@ -27,8 +27,8 @@ const LEGACY_KEYS = ['nexow-toolbar-offset', 'nexow-toolbar-side'] as const
 
 // Breathing room between the tray and the ring corners.
 const EDGE_GAP = 6
-// Fallback chrome bar size (1.75rem @ 16px root) until the first live measure.
-const FALLBACK_BAR = 28
+// Fallback chrome bar size (1.5rem @ 16px root) until the first live measure.
+const FALLBACK_BAR = 24
 
 export type ToolbarEdge = 'top' | 'right' | 'bottom' | 'left'
 
@@ -120,7 +120,7 @@ function build(): ToolbarPositionApi {
   function measureBar() {
     if (typeof document === 'undefined') return
     const fs = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    barSize.value = Math.round(1.75 * fs)
+    barSize.value = Math.round(1.5 * fs)
   }
 
   function measure() {

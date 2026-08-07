@@ -3,20 +3,16 @@
 // touching this widget (LinksTabList) and the per-link editor (LinksTabEditor),
 // and owns the canvas "Link to…" prefill flow that opens straight into the editor.
 // An auto-created but never-described link is discarded when the editor is left.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Widget } from '~/composables/widgets/useDashboards'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
+import { useLinkableWidgets } from '~/composables/links/useLinkableWidgets'
 
-const props = withDefaults(
-  defineProps<{
-    widgetId: string
-    widgetTitle: string
-    siblings?: Widget[]
-    /** When set (canvas "Link to…" gesture), prefill the new-link target. */
-    prefillTargetId?: string
-  }>(),
-  { siblings: () => [] }
-)
+const props = defineProps<{
+  widgetId: string
+  widgetTitle: string
+  /** When set (canvas "Link to…" gesture), prefill the new-link target. */
+  prefillTargetId?: string
+}>()
 
 // `consumed` — the prefilled target has been handled, so the host can clear it
 // (one-shot). `generated` — a link's code finished generating; the host returns to
@@ -26,14 +22,23 @@ const emit = defineEmits<{ consumed: [], generated: [] }>()
 const links = useLinks()
 onMounted(links.load)
 
-// Siblings on the same dashboard, excluding self — the linkable targets.
-const linkable = computed(() => props.siblings.filter((w) => w.id !== props.widgetId))
+const { byId: linkableById } = useLinkableWidgets(() => props.widgetId)
 
 const view = ref<'list' | 'edit'>('list')
 const editingId = ref<string | null>(null)
+// A prompt the list already resolved from a sentence (LinksNlComposer): the editor
+// runs it on open, so "describe it → wired" is one step rather than two.
+const autoPrompt = ref('')
 
 function openEdit(id: string) {
   editingId.value = id
+  autoPrompt.value = ''
+  view.value = 'edit'
+}
+
+function openGenerated(id: string, prompt: string) {
+  editingId.value = id
+  autoPrompt.value = prompt
   view.value = 'edit'
 }
 
@@ -57,7 +62,7 @@ async function openForTarget(targetId: string) {
 watch(
   () => props.prefillTargetId,
   (id) => {
-    if (id && linkable.value.some((w) => w.id === id)) {
+    if (id && linkableById.value.has(id)) {
       emit('consumed')
       void openForTarget(id)
     }
@@ -78,6 +83,7 @@ async function backToList() {
   const id = editingId.value
   view.value = 'list'
   editingId.value = null
+  autoPrompt.value = ''
   await discardEmpty(id)
 }
 
@@ -92,14 +98,15 @@ onBeforeUnmount(() => {
   <LinksTabList
     v-if="view === 'list'"
     :widget-id="widgetId"
-    :siblings="siblings"
+    :widget-title="widgetTitle"
     @edit="openEdit"
+    @auto-generate="openGenerated"
   />
   <LinksTabEditor
     v-else-if="editingId"
     :link-id="editingId"
     :widget-id="widgetId"
-    :siblings="siblings"
+    :auto-prompt="autoPrompt"
     @back="backToList"
     @generated="emit('generated')"
   />

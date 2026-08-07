@@ -3,7 +3,13 @@
 // module. Kept out of the component so all three are testable without mounting it.
 
 import { describe, expect, it } from 'vitest'
-import { embedWidgetCode, embedWidgetTitle, normalizeEmbedUrl, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
+import {
+  embedWidgetCode,
+  embedWidgetTitle,
+  normalizeEmbedUrl,
+  parseEmbedUrl,
+  readEmbedWidget
+} from '~/utils/dashboard/embedWidget'
 
 describe('normalizeEmbedUrl', () => {
   it('fills in https for a bare host', () => {
@@ -60,5 +66,50 @@ describe('embedWidgetCode', () => {
     const code = embedWidgetCode({ url: 'https://example.com/' })
     expect(code).toContain('ctx.embed.media(embed)')
     expect(code).toContain('ctx.embed.web(embed)')
+  })
+})
+
+// What decides whether "Edit widget" shows a URL field or the AI builder. The
+// answer has to be exact in BOTH directions: a website widget sent to the builder
+// makes the user argue with a model about a URL they typed, and anything else sent
+// to the URL field would have its real code thrown away by the next save.
+describe('readEmbedWidget', () => {
+  it('reads back what the Insert website tile wrote', () => {
+    const code = embedWidgetCode({ url: 'https://www.bloomberg.com/markets' })
+
+    expect(readEmbedWidget(code)).toEqual({
+      url: 'https://www.bloomberg.com/markets',
+      title: 'bloomberg.com'
+    })
+  })
+
+  it('keeps a title the user chose over the host it defaults to', () => {
+    const code = embedWidgetCode({ url: 'https://example.com/', title: 'My dashboard' })
+
+    expect(readEmbedWidget(code)?.title).toBe('My dashboard')
+  })
+
+  // The widget it would be wrong to reduce to a URL field: real code that happens
+  // to embed a site.
+  it('refuses a hand-written or generated widget that merely embeds something', () => {
+    expect(readEmbedWidget(`export async function render(ctx) {
+  const rows = await ctx.data.fetch('/quotes');
+  await ctx.embed.web({ url: 'https://example.com/', title: 'Example' });
+}
+`)).toBeNull()
+  })
+
+  // Same module shape, one extra statement — round-tripping is what catches it.
+  it('refuses starter code that was edited afterwards', () => {
+    const tampered = embedWidgetCode({ url: 'https://example.com/' })
+      .replace('const embed =', 'ctx.mount.dataset.x = "1";\n  const embed =')
+
+    expect(readEmbedWidget(tampered)).toBeNull()
+  })
+
+  it('has nothing to read in an empty or codeless widget', () => {
+    expect(readEmbedWidget('')).toBeNull()
+    expect(readEmbedWidget(null)).toBeNull()
+    expect(readEmbedWidget(undefined)).toBeNull()
   })
 })

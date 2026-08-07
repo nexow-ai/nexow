@@ -52,6 +52,14 @@ const EMPTY_STATS: StoredAccountStats = {
   reputation: 0
 }
 
+/** Compact social counts under each row's identity (plan + reputation stay on the right). */
+const STAT_ITEMS = [
+  { key: 'friends' as const, icon: 'i-lucide-users', labelKey: 'account.switcher.stats.friends' },
+  { key: 'followers' as const, icon: 'i-lucide-user-check', labelKey: 'account.switcher.stats.followers' },
+  { key: 'likes' as const, icon: 'i-lucide-heart', labelKey: 'account.switcher.stats.likes' },
+  { key: 'posts' as const, icon: 'i-lucide-file-text', labelKey: 'account.switcher.stats.posts' }
+]
+
 function accountLabel(a: StoredAccount): string {
   if (a.username) return `@${a.username}`
   return a.displayName || a.email || t('account.switcher.unnamed')
@@ -231,7 +239,7 @@ const removeLabel = computed(() => {
     class="flex shrink-0 flex-col"
     :class="embedded ? '' : 'gap-1'"
   >
-    <UiPanelSubheader v-if="embedded" class="!items-center">
+    <UiPanelSubheader v-if="embedded" class="accounts-switcher-subheader !items-center">
       <button
         type="button"
         class="flex h-4 w-full min-w-0 px-2 rounded-lg items-center justify-between gap-2 text-left transition-colors hover:bg-elevated/50"
@@ -287,20 +295,26 @@ const removeLabel = computed(() => {
           class="accounts-body flex flex-col gap-1"
           :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
-          <!-- Compact rows (avatar · identity · plan · reputation), not
-               stat-heavy cards: several parked accounts stay scannable. -->
+          <!-- Rows: avatar · identity + social counts · plan · reputation.
+               Social strip stays one line so several parked accounts remain
+               scannable (friends are owner-only — parked rows keep cache). -->
           <div
             v-for="(a, i) in accounts"
             :key="a.userId"
             class="group relative min-w-0 overflow-hidden rounded-lg border transition-colors"
             :class="isActive(a.userId)
-              ? 'border-primary/35 bg-primary/[0.06]'
+              ? 'account-row--active border-primary/35 bg-primary/[0.06]'
               : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
             :style="{ '--stagger': `${i * 40}ms` }"
           >
+            <span
+              v-if="isActive(a.userId)"
+              class="account-row-shine pointer-events-none absolute inset-0"
+              aria-hidden="true"
+            />
             <button
               type="button"
-              class="flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
+              class="relative z-[1] flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
               :aria-current="isActive(a.userId) ? 'true' : undefined"
@@ -310,19 +324,19 @@ const removeLabel = computed(() => {
                 :src="a.avatarUrl ?? undefined"
                 :alt="accountLabel(a)"
                 size="sm"
-                class="shrink-0"
+                class="shrink-0 self-start"
               />
-              <span class="flex min-w-0 flex-1 flex-col">
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="flex min-w-0 items-center gap-1">
                   <span class="truncate text-xs font-semibold text-highlighted">
                     {{ accountTitle(a) }}
                   </span>
-                  <UIcon
-                    v-if="isActive(a.userId)"
-                    name="i-lucide-badge-check"
-                    class="size-3.5 shrink-0 text-primary"
-                    :title="t('account.switcher.active')"
-                  />
+                  <UTooltip v-if="isActive(a.userId)" :text="t('account.switcher.active')">
+                    <UIcon
+                      name="i-lucide-badge-check"
+                      class="size-3.5 shrink-0 text-primary"
+                    />
+                  </UTooltip>
                 </span>
                 <span
                   v-if="accountSubtitle(a)"
@@ -336,8 +350,25 @@ const removeLabel = computed(() => {
                 >
                   {{ a.email }}
                 </span>
+                <span class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <UTooltip
+                    v-for="item in STAT_ITEMS"
+                    :key="item.key"
+                    :text="t(item.labelKey)"
+                  >
+                    <span
+                      class="inline-flex items-center gap-0.5 text-[10px] text-dimmed"
+                      :aria-label="`${t(item.labelKey)}: ${fmtCount(statsFor(a.userId)[item.key])}`"
+                    >
+                      <UIcon :name="item.icon" class="size-3 shrink-0" />
+                      <span class="font-medium tabular-nums text-muted">
+                        {{ fmtCount(statsFor(a.userId)[item.key]) }}
+                      </span>
+                    </span>
+                  </UTooltip>
+                </span>
               </span>
-              <span class="inline-flex shrink-0 items-center gap-1.5">
+              <span class="inline-flex shrink-0 items-center gap-1.5 self-start pt-0.5">
                 <UTooltip :text="t(`account.plans.items.${planFor(a)}.name`)">
                   <span
                     class="inline-flex shrink-0"
@@ -367,7 +398,7 @@ const removeLabel = computed(() => {
               variant="ghost"
               size="xs"
               square
-              class="absolute right-1 top-1/2 -translate-y-1/2 bg-elevated opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              class="absolute right-1 top-1/2 z-[1] -translate-y-1/2 bg-elevated opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
               :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
@@ -423,6 +454,11 @@ const removeLabel = computed(() => {
 </template>
 
 <style scoped>
+/* Disclosure toggle is not a tab strip — keep the chrome rule, drop the primary glow. */
+:deep(.accounts-switcher-subheader) {
+  border-bottom-color: var(--ui-border);
+  box-shadow: none;
+}
 /* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as PlansTab / AgentsHarnessDrawer). */
 .accounts-slot {
   display: grid;
@@ -463,6 +499,32 @@ const removeLabel = computed(() => {
     transform: translateY(0) scale(1);
   }
 }
+/* Active account — soft primary sheen that sweeps across the row. */
+.account-row--active {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 18%, transparent),
+    0 0 18px -10px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+}
+.account-row-shine {
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    color-mix(in oklch, var(--ui-primary) 22%, transparent) 42%,
+    rgb(255 255 255 / 0.22) 50%,
+    color-mix(in oklch, var(--ui-primary) 18%, transparent) 58%,
+    transparent 72%
+  );
+  transform: translateX(-130%);
+  animation: account-row-shine 3.8s ease-in-out infinite;
+}
+@keyframes account-row-shine {
+  0%, 52% {
+    transform: translateX(-130%);
+  }
+  78%, 100% {
+    transform: translateX(130%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .accounts-slot,
   .accounts-body {
@@ -473,6 +535,12 @@ const removeLabel = computed(() => {
   }
   .accounts-slot--open .accounts-body > * {
     animation: none;
+  }
+  .account-row-shine {
+    display: none;
+  }
+  .account-row--active {
+    box-shadow: none;
   }
 }
 </style>

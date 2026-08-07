@@ -242,10 +242,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   // pulling the new value into the in-memory singleton that actually renders it.
   // A key without an entry below still syncs; it just takes effect on next boot.
   //
-  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active' and
-  // 'nexow-copilot-tabs'. They replicate (so a fresh device opens where you left off)
-  // but yanking the panel's tab, its open threads or the active conversation out from
-  // under someone mid-sentence because another device moved is hostile, not helpful.
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active',
+  // 'nexow-copilot-tabs', 'nexow-active-workspace' and 'nexow-active-screen'. They
+  // replicate (so a fresh device/tab opens where you left off) but yanking the panel's
+  // tab, its open threads, the active conversation, or the on-screen workspace out from
+  // under someone because another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
     const has = (k: string) => keys.includes(k)
     try {
@@ -257,6 +258,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-panels-switcher')) reloadPersistedBooleanState('nexow-panels-switcher', true)
       if (has('nexow-panels-overlay')) reloadPersistedBooleanState('nexow-panels-overlay', false)
       if (has('nexow-panels-resizable')) reloadPersistedBooleanState('nexow-panels-resizable', true)
+      if (has('nexow-panels-same-size')) reloadPersistedBooleanState('nexow-panels-same-size', false)
       if (has('nexow-workspace-rail-autohide')) reloadBooleanLocalState('nexow-workspace-rail-autohide', false)
       // The dock's five keys land as separate docs but share one reload (it re-reads
       // all of them), so a customize-menu change that touches two keys costs one pass.
@@ -470,7 +472,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Keep the switcher @username in sync after the claim-username gate. Refreshing the
   // switcher card is cosmetic, so a failure here must stay contained: nothing awaits
   // this, and an escaping rejection would surface as an unhandled one far from here.
-  watch(() => profile.value?.username, (username, prev) => {
+  watch(() => profile?.value?.username, (username, prev) => {
     if (username && username !== prev && user.value) {
       accounts.refreshActiveProfile(user.value, profile.value).catch((e) => {
         console.warn('[nexow] could not refresh the active account card', e)

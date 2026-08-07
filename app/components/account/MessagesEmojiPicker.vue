@@ -88,19 +88,22 @@ function pickSticker(sticker: string) {
       <div class="flex h-[17rem] w-[19rem] max-w-[90vw] flex-col">
         <!-- Category rail -->
         <div class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default px-1 py-1">
-          <button
+          <UTooltip
             v-for="tab in tabs"
             :key="tab.key"
-            type="button"
-            class="flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
-            :class="active.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
-            :title="tab.label"
-            :aria-label="tab.label"
-            :aria-pressed="active.key === tab.key"
-            @click="activeKey = tab.key"
+            :text="tab.label"
           >
-            <UIcon :name="tab.icon" class="size-4" />
-          </button>
+            <button
+              type="button"
+              class="flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
+              :class="active.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
+              :aria-label="tab.label"
+              :aria-pressed="active.key === tab.key"
+              @click="activeKey = tab.key"
+            >
+              <UIcon :name="tab.icon" class="size-4" />
+            </button>
+          </UTooltip>
         </div>
 
         <!-- Grid -->

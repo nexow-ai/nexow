@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // The owner's profile editor: banner, avatar, username, name, bio, country,
-// accent and profile theme, with a live theme preview while the form is open.
+// accent, profile theme and which earned badges to pin on the public profile.
 //
 // It is a form, not a profile view — the profile itself is rendered by
-// AccountProfileSurface everywhere it appears (the public page, the You tab,
-// the panel peek). The You tab expands this in place over the surface and
+// AccountProfileSurface everywhere it appears (the public page, Account →
+// Profile, the panel peek). Profile expands this in place over the surface and
 // collapses it again on save or cancel.
 import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 import { countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { parseShowcaseBadges, type ShowcaseBadge } from '~/utils/profile/showcaseBadges'
 import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
 import { canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import type { Json } from '~/types/database.types'
@@ -37,6 +38,7 @@ const showAccentOnPosts = ref(true)
 const profileThemePreset = ref<string | null>(null)
 // Full theme snapshot (canonical) — preferred over the preset id everywhere.
 const profileTheme = ref<AppearancePrefs | null>(null)
+const showcaseBadges = ref<ShowcaseBadge[]>([])
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 const profile = computed(() => auth.profile.value)
@@ -66,6 +68,7 @@ interface ProfileFormSnapshot {
   showAccentOnPosts: boolean
   profileThemePreset: string | null
   profileTheme: string | null
+  showcaseBadges: string
   pendingAvatar: boolean
   pendingBanner: boolean
 }
@@ -81,6 +84,7 @@ function snapshotFromForm(): ProfileFormSnapshot {
     showAccentOnPosts: showAccentOnPosts.value,
     profileThemePreset: profileThemePreset.value,
     profileTheme: profileTheme.value ? JSON.stringify(profileTheme.value) : null,
+    showcaseBadges: JSON.stringify(showcaseBadges.value),
     pendingAvatar: !!pendingAvatarFile.value,
     pendingBanner: !!pendingBannerFile.value
   }
@@ -114,6 +118,9 @@ function fillFromProfile() {
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
   profileThemePreset.value = p?.profile_theme_preset ?? null
   profileTheme.value = profileThemeFromRow((p as { profile_theme?: unknown } | null)?.profile_theme)
+  // Cast through unknown: Profile.showcase_badges is already unknown, but
+  // optional chaining on the auth row still risks deep Json instantiation.
+  showcaseBadges.value = parseShowcaseBadges((p as { showcase_badges?: unknown } | null)?.showcase_badges)
 }
 
 // Seed the form from the profile, and re-seed if it arrives late — but never
@@ -195,7 +202,8 @@ async function save() {
     show_country_on_posts: showCountryOnPosts.value,
     show_accent_on_posts: showAccentOnPosts.value,
     profile_theme_preset: profileThemePreset.value,
-    profile_theme: profileTheme.value ? (canonicalLook(profileTheme.value) as unknown as Json) : null
+    profile_theme: profileTheme.value ? (canonicalLook(profileTheme.value) as unknown as Json) : null,
+    showcase_badges: showcaseBadges.value as unknown as Json
   })
   saving.value = false
   if (error) {
@@ -233,7 +241,7 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
       : 'border-default'"
   >
     <div
-      class="relative h-36 bg-elevated bg-cover bg-center sm:h-44"
+      class="relative h-64 bg-elevated bg-cover bg-center sm:h-80"
       :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
@@ -250,13 +258,13 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
     </div>
 
     <div class="relative px-3 pb-4 sm:px-4">
-      <div class="-mt-10 flex items-end justify-between gap-3 sm:-mt-12">
+      <div class="-mt-12 flex items-end justify-between gap-3 sm:-mt-14">
         <div class="relative z-10">
           <UAvatar
             :src="displayAvatarUrl"
             :alt="displayName"
             size="3xl"
-            class="size-20 rounded-full text-2xl ring-4 ring-default sm:size-24"
+            class="size-24 rounded-full text-2xl ring-4 ring-default sm:size-28"
             :style="accentStyle"
           />
           <UButton
@@ -330,6 +338,9 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
         </UFormField>
         <UFormField :label="t('account.profile.theme')" :hint="t('account.profile.themePreview')">
           <AccountProfileThemePicker v-model="themeSelection" />
+        </UFormField>
+        <UFormField :label="t('account.profile.showcase.title')">
+          <AccountShowcaseBadgePicker v-model="showcaseBadges" />
         </UFormField>
         <div class="flex min-h-8 items-center justify-end gap-2">
           <UButton

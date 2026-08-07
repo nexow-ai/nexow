@@ -15,7 +15,7 @@ import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { markWidgetTurnSettled, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { markWidgetTurnSettled, useWidgetBuildJobs, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   attachmentBlocks,
@@ -195,6 +195,35 @@ export function useWidgetChat(widgetId: () => string) {
     const next = { ...builds.value }
     delete next[widgetId()]
     builds.value = next
+  }
+
+  /**
+   * Give the build-job mirror a fair chance to be right before the catch below paints a
+   * terminal error card.
+   *
+   * `builds.value[widgetId()]` is populated by an async Supabase round trip
+   * (app-mount, a realtime event, or a device wake — see useWidgetBuildJobs) that is NOT
+   * ordered against this catch. A stream that dies right after resuming from background
+   * (the stall watchdog's deadline having already elapsed in wall-clock time) can reach
+   * here before the mirror has caught up, even though a real durable job exists — and
+   * without this, the client used to persist a "network error" stub under the turn's live
+   * id, which (before the server-side idempotency fix) could even discard the real result.
+   * Best-effort and time-boxed: if the network really is down (the same failure being
+   * handled), this must not make the error card itself hang.
+   */
+  async function refreshBuildMirrorBeforeErrorCard(): Promise<void> {
+    if (!isCloudMode() || builds.value[widgetId()]) return
+    try {
+      const { userId } = useAuth()
+      const id = userId.value
+      if (!id) return
+      await Promise.race([
+        useWidgetBuildJobs().refresh(id),
+        new Promise((resolve) => setTimeout(resolve, 4000))
+      ])
+    } catch {
+      // Falls through to the existing branches below with whatever the mirror already had.
+    }
   }
 
   /** A detached (server-side) build is running for this widget — started here before
@@ -625,6 +654,7 @@ export function useWidgetChat(widgetId: () => string) {
       // pending assistant so the background-build bubble can own the tail. Painting a
       // "Failed to fetch" card here used to disable Retry for as long as the job mirror
       // stayed set (send/retry both no-op while `builds[widgetId]` is truthy).
+      await refreshBuildMirrorBeforeErrorCard()
       if (builds.value[widgetId()]) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId)
         persist()
@@ -640,7 +670,9 @@ export function useWidgetChat(widgetId: () => string) {
       }
       // A transport/network failure with nothing running server-side is transient —
       // flag it retryable so the UI can offer a Retry button instead of a dead end.
-      patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
+      // Content stays empty (never the raw exception text, e.g. "Failed to fetch") —
+      // the UI supplies friendly generic copy for an error card with no other flag set.
+      patch(asstId, { content: '', pending: false, error: true, retryable: true })
       persist()
       return null
     } finally {

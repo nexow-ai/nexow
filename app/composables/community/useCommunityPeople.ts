@@ -20,6 +20,7 @@ export interface CommunityPerson {
 
 const MIN_CHARS = 2
 const RPC_LIMIT = 20
+const SUGGEST_LIMIT = 8
 
 const RELATION_RANK: Record<NonNullable<ProfileRelation>, number> = {
   self: 0,
@@ -140,11 +141,15 @@ export function useCommunityPeople() {
 
   const query = ref('')
   const results = ref<CommunityPerson[]>([])
+  const suggestions = ref<CommunityPerson[]>([])
   const loading = ref(false)
+  const suggestionsLoading = ref(false)
   const searched = ref(false)
 
   let searchSeq = 0
+  let suggestSeq = 0
   let graphPrefetchStarted = false
+  let suggestionsLoaded = false
 
   function prefetchGraph(): void {
     if (!import.meta.client || graphPrefetchStarted || !auth.userId.value) return
@@ -201,12 +206,35 @@ export function useCommunityPeople() {
     }
   }
 
+  /** Prefetch "who to follow" rows for the search empty state. Idempotent. */
+  async function loadSuggestions(force = false): Promise<void> {
+    if (suggestionsLoaded && !force) return
+    const seq = ++suggestSeq
+    suggestionsLoading.value = true
+    try {
+      const { data, error } = await supabase.rpc('suggested_profiles', {
+        p_limit: SUGGEST_LIMIT
+      })
+      if (seq !== suggestSeq) return
+      if (error) {
+        suggestions.value = []
+        return
+      }
+      suggestions.value = (data ?? []).map(mapRpcRow)
+      suggestionsLoaded = true
+    } finally {
+      if (seq === suggestSeq) suggestionsLoading.value = false
+    }
+  }
+
   async function toggleFollow(person: CommunityPerson): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     if (person.relation === 'self' || person.id === uid) return {}
     const next = !person.following
     person.following = next
+    // Keep the empty-state list in sync when following from recommendations.
+    if (next) suggestions.value = suggestions.value.filter((row) => row.id !== person.id)
     const { error } = next
       ? await supabase.from('profile_follows').insert({ follower_id: uid, following_id: person.id })
       : await supabase.from('profile_follows').delete().eq('follower_id', uid).eq('following_id', person.id)
@@ -217,5 +245,15 @@ export function useCommunityPeople() {
     return {}
   }
 
-  return { query, results, loading, searched, search, toggleFollow }
+  return {
+    query,
+    results,
+    suggestions,
+    loading,
+    suggestionsLoading,
+    searched,
+    search,
+    loadSuggestions,
+    toggleFollow
+  }
 }

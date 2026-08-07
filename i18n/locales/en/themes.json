@@ -307,8 +307,8 @@
       "couldNotReadFile": "Could not read file",
       "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
     },
-    "shareUpdate": "Share update",
-    "shareSummary": "Shares this theme’s colours, fonts and spacing",
+    "shareUpdate": "Publish update",
+    "shareSummary": "Publishes this theme’s colours, fonts and spacing",
     "discoverMovedTitle": "Community themes live in the Marketplace",
     "discoverMovedBody": "Themes now sit in the same catalogue as widgets, screens, bots and agents — with version history, credit to their creator, and the option to be free or priced in USDC.",
     "browseMarketplace": "Browse themes",

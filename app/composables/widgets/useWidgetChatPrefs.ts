@@ -9,15 +9,25 @@
 //                     says (the automatic relevance match only covers venues the
 //                     message plausibly names — see useWidgetChat).
 //
-// Fast is the DEFAULT and is now the only level the composer produces: the dial cost
-// a row of the toolbar for a choice that added many seconds to every build for little
-// gain on the typical "make me a chart" widget. `reasoningLevel` stays in the model —
-// it is synced across devices and still drives the request — so a widget that was set
-// to Deep before keeps building that way.
+// Fast (reasoning off) is the DEFAULT — builds stay snappy unless the user opts in.
+// The composer's old 3-way dial (Fast/Balanced/Deep) cost a toolbar row for a choice
+// that mostly meant "how much do I want to watch it think", so it was replaced by a
+// single Reasoning button (see toggleReasoning) — a plain on/off next to Web. On is
+// Balanced: thinking at the model's own adaptive budget, which is what streams into
+// the pending chat bubble live and, once the turn settles, persists onto the message
+// as `thinking` (see useWidgetChat) — so turning it on is also what makes a build show
+// up with reasoning in the chat history. Off is Fast: no thinking requested, nothing
+// to show or store. Neither costs Deep's elevated output effort, which is the part
+// that actually added the many extra seconds that motivated removing the dial in the
+// first place. `reasoningLevel` stays in the model — synced across devices and still
+// driving the request — so a widget already set to Deep (only reachable today via old
+// data; no UI writes it) keeps building that way until the Reasoning button is
+// toggled, which normalizes it to Balanced.
 //
-// The dial replaces an earlier pair of mutually-exclusive `fastResponse`/`deepThink`
-// booleans (which could express "neither", a state with no name) and mirrors the
-// Copilot's dial, so the two AI surfaces read the same.
+// The three-level type predates the button and mirrors the Copilot's own dial, so the
+// two AI surfaces' stored preference shapes read the same; it also replaced an even
+// earlier pair of mutually-exclusive `fastResponse`/`deepThink` booleans (which could
+// express "neither", a state with no name).
 
 import { computed, watch } from 'vue'
 
@@ -43,7 +53,11 @@ interface LegacyChatPrefs {
 }
 
 const STORAGE_KEY = 'nexow-widget-chat-prefs'
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+// webSearch defaults ON, same as Copilot (useCopilotPrefs) — a build that needs a
+// live camera URL, a current API shape, or "what's the endpoint for X" should not
+// require the user to discover and flip a toggle first. Reasoning defaults OFF
+// (Fast): opt-in via the Reasoning button when the user wants to watch it think.
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: true, venueIds: [] }
 let _initialized = false
 
 /**
@@ -51,16 +65,17 @@ let _initialized = false
  * `reasoningLevel` IS the migration marker — no separate flag to keep in sync, and the
  * conversion is idempotent.
  *
- * Legacy entries map deep → 'deep' and everything else → 'fast': every widget the user
- * ever touched carries an explicit `fastResponse: false` written under the OLD default,
- * so honoring it literally would pin those widgets to slow builds forever. An explicit
- * deep-think choice is the one signal worth preserving.
+ * Legacy entries map deep → 'deep' and everything else → DEFAULTS (Fast). An explicit
+ * deep-think choice is the one signal worth preserving; a bare `fastResponse: false`
+ * from the old default is not a deliberate "turn reasoning on" and lands on Fast with
+ * the current product default. Widgets that already store `reasoningLevel: 'balanced'`
+ * keep that choice across reloads.
  */
 function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): ChatPrefs {
   if (!raw) return { ...DEFAULTS }
   const level = isWidgetReasoningLevel(raw.reasoningLevel)
     ? raw.reasoningLevel
-    : raw.deepThink ? 'deep' : 'fast'
+    : raw.deepThink ? 'deep' : DEFAULTS.reasoningLevel
   return {
     reasoningLevel: level,
     webSearch: raw.webSearch ?? DEFAULTS.webSearch,
@@ -102,6 +117,15 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     all.value = { ...all.value, [id()]: { ...prefs.value, reasoningLevel: level } }
   }
 
+  /** The composer's Reasoning button: a plain on/off next to Web, not the old 3-way
+   *  dial. On is Balanced (thinking shown, no elevated effort); off is Fast. Deep only
+   *  exists in the model for a legacy widget that had it explicitly set — flipping the
+   *  button off and back on normalizes to Balanced rather than remembering Deep, since
+   *  there is no UI path left to have chosen it on purpose. */
+  function toggleReasoning(): void {
+    setReasoning(prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast')
+  }
+
   function toggle(key: 'webSearch'): void {
     all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
   }
@@ -117,7 +141,7 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     all.value = { ...all.value, [id()]: { ...prefs.value, venueIds: [] } }
   }
 
-  return { prefs, toggle, setReasoning, toggleVenue, clearVenues }
+  return { prefs, toggle, setReasoning, toggleReasoning, toggleVenue, clearVenues }
 }
 
 /** Re-read the whole widgetId → prefs map from localStorage — account switch, or

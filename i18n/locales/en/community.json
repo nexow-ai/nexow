@@ -24,6 +24,7 @@
     },
     "tabs": {
       "discover": "Discover",
+      "rooms": "Rooms",
       "you": "You",
       "dao": "DAO",
       "following": "Following",
@@ -214,17 +215,23 @@
     },
     "filters": {
       "discover": "Discover",
+      "mosaic": "Mosaic",
       "all": "All",
       "explore": "Explore",
       "images": "Images",
       "videos": "Videos",
       "widgets": "Widgets",
-      "reels": "Reels"
+      "bots": "Bots",
+      "agents": "Agents",
+      "reels": "Reels",
+      "views": "Discover views",
+      "contentKinds": "Content filters",
+      "emptyKinds": "Nothing matches these filters."
     },
     "explore": {
       "resizeTile": "Resize tile",
       "resizeTileHint": "Drag to resize. Tap or use arrow keys when against the edge.",
-      "backToGrid": "Back to grid",
+      "backToGrid": "Back to mosaic",
       "mute": "Mute",
       "unmute": "Unmute",
       "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here."
@@ -285,6 +292,7 @@
       "mentionConfirmed": "{'@'}{name} will be notified",
       "stagedImage": "Added a screenshot of {name} to your post",
       "stagedData": "Added data from {name} to your post",
+      "stagedRoom": "Added {name} to your post",
       "sendError": "Couldn't send to post",
       "widget": "widget",
       "errors": {
@@ -308,13 +316,13 @@
       "widget": "Widget",
       "versions": "{n} versions",
       "installs": "{n} installs",
-      "add": "Add",
-      "addedShort": "Added",
-      "added": "Widget saved to your library.",
-      "addFailed": "Could not add the widget.",
-      "addToCanvas": "Add to canvas",
-      "deployed": "Widget added to your canvas.",
-      "deployFailed": "Could not add the widget to your canvas.",
+      "add": "Save",
+      "addedShort": "Saved",
+      "added": "Saved to your library.",
+      "addFailed": "Could not save the widget.",
+      "addToCanvas": "Fork",
+      "deployed": "Forked into your workspace — edit freely as your own version.",
+      "deployFailed": "Could not fork the widget into your workspace.",
       "previewUnavailable": "This widget preview is unavailable.",
       "openDashboard": "Open dashboard",
       "connect": "Connect",
@@ -357,6 +365,7 @@
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",
       "hint": "Search for people to follow.",
+      "suggested": "Suggested",
       "empty": "No people found.",
       "followFailed": "Could not update follow."
     },
@@ -484,6 +493,103 @@
       },
       "loadFailed": "Could not load this conversation.",
       "retry": "Try again"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "No messages yet."
+      },
+      "directory": {
+        "title": "Browse rooms",
+        "browse": "Browse public rooms",
+        "searchPlaceholder": "Search rooms…",
+        "empty": "No public rooms yet. Start one!",
+        "memberCount": "{n} members",
+        "join": "Join",
+        "open": "Open"
+      },
+      "create": {
+        "title": "New room",
+        "publicLabel": "Public",
+        "publicHint": "Anyone in the community can find and join it.",
+        "privateLabel": "Private",
+        "privateHint": "Invite-only — you add people from your friends.",
+        "titlePlaceholder": "Room name",
+        "descriptionPlaceholder": "What's this room about? (optional)",
+        "pickFriends": "Add friends",
+        "noFriends": "You need at least one friend to add to a private room.",
+        "addCover": "Add a cover",
+        "removeCover": "Remove cover",
+        "cancel": "Cancel",
+        "confirm": "Create room"
+      },
+      "stats": {
+        "online": "{n} online",
+        "assets": "{n} shared",
+        "messages": "{n} messages",
+        "createdAgo": "Created {time}"
+      },
+      "thread": {
+        "back": "Back to rooms",
+        "roomMenu": "Room options",
+        "postToCommunity": "Post to Community",
+        "memberCount": "{n} members",
+        "placeholder": "Write a message…",
+        "attach": "Attach a photo or video",
+        "empty": "No messages yet. Say hello!",
+        "loadFailed": "Could not load this room.",
+        "retry": "Try again",
+        "deleted": "Message deleted",
+        "deleteMessage": "Delete message",
+        "leave": "Leave room",
+        "deleteRoom": "Delete room",
+        "deleteRoomConfirm": "This permanently deletes the room and its messages for everyone. This can't be undone."
+      },
+      "members": {
+        "title": "Members",
+        "owner": "Owner",
+        "add": "Add a friend",
+        "remove": "Remove member",
+        "leave": "Leave room"
+      },
+      "gif": {
+        "open": "Add a GIF",
+        "searchPlaceholder": "Search GIFs…",
+        "empty": "No results.",
+        "error": "Could not load GIFs.",
+        "attribution": "GIFs via Tenor"
+      },
+      "media": {
+        "tooLarge": "That file is too large.",
+        "unsupportedType": "That file type isn't supported.",
+        "videoTooLong": "Videos can be at most 60 seconds.",
+        "failed": "Could not upload that file."
+      },
+      "errors": {
+        "notSignedIn": "Sign in to use Rooms.",
+        "notAFriend": "You can only add friends to a private room.",
+        "tooManyMembers": "This room is at its member limit.",
+        "invalidCover": "That cover file isn't supported.",
+        "invalidKind": "That room type isn't available.",
+        "notAPublicRoom": "This room isn't open to join.",
+        "notAPrivateRoom": "This room isn't private.",
+        "notAMember": "Join this room to do that.",
+        "roomNotFound": "That room no longer exists.",
+        "emptyBody": "Write something to send.",
+        "missingMedia": "That attachment didn't upload correctly.",
+        "rateLimited": "You're doing that too much — try again in a bit.",
+        "failed": "Something went wrong."
+      }
+    },
+    "roomPage": {
+      "title": "{title} on Nexow",
+      "notFoundTitle": "Room not found",
+      "notFound": "This room doesn't exist or is private.",
+      "fallbackDescription": "A community room on Nexow.",
+      "createdBy": "Created by {name}",
+      "signInToJoin": "Sign in to join",
+      "open": "Open in Nexow",
+      "join": "Join room",
+      "openApp": "Open Nexow"
     },
     "postPage": {
       "title": "Post by {name} on Nexow",

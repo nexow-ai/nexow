@@ -3,7 +3,10 @@ import {
   claimDashboardImagePasteEvent,
   clipboardImageFiles,
   dashboardImageFileExtension,
+  dashboardMediaFileExtension,
+  dashboardVideoFileExtension,
   isDashboardImageFile,
+  isDashboardVideoFile,
   isEditablePasteTarget
 } from '~/utils/dashboard/mediaInput'
 
@@ -14,10 +17,23 @@ describe('dashboard media input helpers', () => {
     expect(isDashboardImageFile(new File(['x'], 'notes.txt', { type: 'text/plain' }))).toBe(false)
   })
 
+  it('accepts dashboard video files by mime type or known extension', () => {
+    expect(isDashboardVideoFile(new File(['x'], 'clip', { type: 'video/mp4' }))).toBe(true)
+    expect(isDashboardVideoFile(new File(['x'], 'take.mov', { type: '' }))).toBe(true)
+    expect(isDashboardVideoFile(new File(['x'], 'notes.txt', { type: 'text/plain' }))).toBe(false)
+  })
+
   it('uses the safest image extension for uploaded clipboard files', () => {
     expect(dashboardImageFileExtension(new File(['x'], 'clip', { type: 'image/webp' }))).toBe('webp')
     expect(dashboardImageFileExtension(new File(['x'], 'Screenshot 2026.07.14.png', { type: '' }))).toBe('png')
     expect(dashboardImageFileExtension(new File(['x'], 'clipboard', { type: '' }))).toBe('png')
+  })
+
+  it('uses the safest video / media extension for uploads', () => {
+    expect(dashboardVideoFileExtension(new File(['x'], 'clip', { type: 'video/quicktime' }))).toBe('mov')
+    expect(dashboardVideoFileExtension(new File(['x'], 'take.webm', { type: '' }))).toBe('webm')
+    expect(dashboardMediaFileExtension(new File(['x'], 'pic.png', { type: 'image/png' }))).toBe('png')
+    expect(dashboardMediaFileExtension(new File(['x'], 'clip.mp4', { type: 'video/mp4' }))).toBe('mp4')
   })
 
   it('reads copied images from clipboard file lists', () => {

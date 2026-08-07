@@ -46,11 +46,46 @@ export function embedWidgetTitle(url: string): string {
   }
 }
 
-export function embedWidgetCode(input: EmbedWidgetInput): string {
-  const embed = {
+function embedWidgetPayload(input: EmbedWidgetInput): Required<EmbedWidgetInput> {
+  return {
     url: input.url,
     title: (input.title ?? '').trim() || embedWidgetTitle(input.url)
   }
+}
+
+/** The `const embed = {…};` line embedWidgetCode writes, on its own line. */
+const EMBED_PAYLOAD_RE = /^ {2}const embed = (\{.*\});$/m
+
+/**
+ * The URL and title of a widget that is EXACTLY the "Insert website" starter — or
+ * null for anything else.
+ *
+ * The check is a round trip (parse the payload back out, re-generate, compare)
+ * rather than a pattern match, because the answer decides whether "Edit widget"
+ * shows a URL field instead of the AI builder. A widget that merely calls
+ * ctx.embed.web somewhere in code the model wrote has logic a URL field cannot
+ * express, and reducing it to one would silently throw that logic away on save.
+ * Only code this module itself could have produced round-trips.
+ */
+export function readEmbedWidget(code: string | null | undefined): EmbedWidgetInput | null {
+  if (!code) return null
+  const payload = EMBED_PAYLOAD_RE.exec(code)?.[1]
+  if (!payload) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(payload)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object') return null
+  const { url, title } = parsed as { url?: unknown; title?: unknown }
+  if (typeof url !== 'string' || typeof title !== 'string') return null
+  const input: EmbedWidgetInput = { url, title }
+  return embedWidgetCode(input) === code ? input : null
+}
+
+export function embedWidgetCode(input: EmbedWidgetInput): string {
+  const embed = embedWidgetPayload(input)
 
   return `export async function render(ctx) {
   const embed = ${JSON.stringify(embed)};

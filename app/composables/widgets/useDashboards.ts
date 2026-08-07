@@ -181,6 +181,16 @@ export interface Workspace {
 const STORAGE_KEY = 'nexow:workspaces:v1'
 const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 
+// Device-durable "last used" pointers, mirrored from `view` (see loadWindowView below).
+// WINDOW_VIEW_KEY (sessionStorage) only survives THIS tab's own reloads; these two live
+// in localStorage so a brand-new tab/window, or a PWA relaunch (fresh sessionStorage
+// either way), resumes on the same workspace/screen instead of always landing on the
+// first one. Replicated as settings docs (SETTINGS_DOC_KEYS) so a signed-in device opens
+// where another device left off — same "opens where you left off" contract as
+// nexow-copilot-active, and likewise not live-applied to an already-open window.
+const LAST_ACTIVE_WORKSPACE_KEY = 'nexow-active-workspace'
+const LAST_ACTIVE_SCREEN_KEY = 'nexow-active-screen'
+
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
@@ -396,6 +406,20 @@ export function loadWindowView(): WindowView {
         }
       }
     } catch {
+      /* fall through to the device-durable fallback below */
+    }
+    // No view for THIS window yet — a brand-new tab/window, or a PWA relaunch (fresh
+    // sessionStorage either way). Fall back to wherever this device was last left
+    // instead of always landing on the first workspace/screen.
+    try {
+      const workspaceId = localStorage.getItem(LAST_ACTIVE_WORKSPACE_KEY)
+      const screenRaw = localStorage.getItem(LAST_ACTIVE_SCREEN_KEY)
+      const activeScreen = screenRaw ? (JSON.parse(screenRaw) as unknown) : {}
+      return {
+        activeWorkspaceId: workspaceId || null,
+        activeScreen: activeScreen && typeof activeScreen === 'object' ? activeScreen as Record<string, string> : {}
+      }
+    } catch {
       /* fall through to a fresh view */
     }
   }
@@ -598,6 +622,12 @@ export function useDashboards() {
         view,
         (v) => {
           try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+          // Mirror the device-durable "last used" pointers too (see loadWindowView)
+          // so the NEXT window/tab/PWA relaunch on this device resumes here.
+          try {
+            if (v.activeWorkspaceId) localStorage.setItem(LAST_ACTIVE_WORKSPACE_KEY, v.activeWorkspaceId)
+            localStorage.setItem(LAST_ACTIVE_SCREEN_KEY, JSON.stringify(v.activeScreen))
+          } catch { /* storage unavailable */ }
         },
         { deep: true }
       )
@@ -1072,10 +1102,11 @@ export function useDashboards() {
 
   /**
    * The toolbar's layout tool: re-arrange the whole screen into a balanced,
-   * gapless composition. Every top-level box (free widget or group) is re-ordered
-   * in reading order and re-sized to fill the canvas edge to edge; group members
-   * follow their box for free (their fractions are group-relative). Individually
-   * locked boxes stay exactly where they are and the rest are packed around them.
+   * gapless composition. Every top-level box (free widget, group, or board
+   * element — images, videos, notes, shapes…) is re-ordered in reading order
+   * and re-sized to fill the canvas edge to edge; group members follow their
+   * box for free (their fractions are group-relative). Individually locked
+   * boxes stay exactly where they are and the rest are packed around them.
    * One undo step, no cascade. Returns how many boxes actually moved.
    */
   function applyAutoLayout(
@@ -1087,22 +1118,25 @@ export function useDashboards() {
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
     const groups = d.groups ?? []
+    const board = d.boardElements ?? []
     const boxes: LayoutBox[] = [
       // A tiled widget is pinned like a locked one: it's an app-icon square, and
       // the arranger would inflate it to MIN_PX like any other box, quietly
       // undoing the collapse. It still acts as an obstacle, so nothing lands
       // on top of it.
       ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
-      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
+      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked })),
+      ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
     ]
     // The toolbar tool refuses a one-box screen (arranging it would just inflate a
     // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
     // whose only widget it just generated should be filled by it, not framed by gaps.
     if (boxes.length < (opts?.single ? 1 : 2)) return 0
 
-    const byId = new Map<string, Widget | Group>()
+    const byId = new Map<string, Widget | Group | BoardElement>()
     for (const w of free) byId.set(w.id, w)
     for (const g of groups) byId.set(g.id, g)
+    for (const e of board) byId.set(e.id, e)
 
     const same = (a: FracGeom, p: FracGeom) =>
       Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
@@ -1339,7 +1373,7 @@ export function useDashboards() {
    * on `at` when given, else on the canvas centre. Returns the new id.
    */
   function addBoardElement(
-    input: { kind: BoardElementKind; at?: { x: number; y: number } },
+    input: { kind: BoardElementKind; at?: { x: number; y: number }; src?: string },
     dashboardId?: string
   ): string | null {
     const d = getDashboard(dashboardId)
@@ -1351,7 +1385,8 @@ export function useDashboards() {
     const el: BoardElement = {
       id: uid(),
       ...boardElementDefaults(input.kind),
-      ...dropGeometry(at, b, size)
+      ...dropGeometry(at, b, size),
+      ...(input.src ? { src: input.src } : {})
     }
     ;(d.boardElements ??= []).push(el)
     return el.id

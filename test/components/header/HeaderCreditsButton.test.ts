@@ -11,8 +11,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, type Ref } from 'vue'
 import { defineComponent } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import HeaderCreditsButton from '~/components/header/HeaderCreditsButton.vue'
 import { CREDIT_PACKS } from '~/billing/plans'
+
+enableAutoUnmount(afterEach)
 
 interface CreditsState {
   loaded: Ref<boolean>
@@ -68,8 +71,6 @@ const PopoverStub = defineComponent({
 const post = vi.fn(async (_url: string, _init: unknown): Promise<{ url: string | null }> =>
   ({ url: 'https://checkout.stripe/x' }))
 
-const mounted: { unmount: () => void }[] = []
-
 beforeEach(() => {
   state.loaded.value = true
   state.available.value = 120_000
@@ -79,19 +80,21 @@ beforeEach(() => {
   vi.clearAllMocks()
   post.mockResolvedValue({ url: 'https://checkout.stripe/x' })
   vi.stubGlobal('$fetch', post)
+  // Checkout success assigns window.location.href; keep that assignment local so
+  // happy-dom doesn't queue navigation/console work past the worker teardown
+  // (vitest EnvironmentTeardownError: onUserConsoleLog pending).
+  vi.stubGlobal('location', { href: 'http://localhost/', assign: vi.fn(), replace: vi.fn() })
 })
 
-afterEach(() => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount()
+afterEach(async () => {
+  await flushPromises()
   vi.unstubAllGlobals()
 })
 
 async function mount() {
-  const wrapper = await mountSuspended(HeaderCreditsButton, {
+  return mountSuspended(HeaderCreditsButton, {
     global: { stubs: { UPopover: PopoverStub } }
   })
-  mounted.push(wrapper)
-  return wrapper
 }
 
 const packButtons = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('button.pack')
@@ -212,12 +215,14 @@ describe('HeaderCreditsButton', () => {
       const wrapper = await mount()
       await packButtons(wrapper)[0]!.trigger('click')
       await vi.waitFor(() => expect(post).toHaveBeenCalled())
+      await flushPromises()
 
       expect(post.mock.calls[0]![0]).toBe('/api/billing/checkout-credits')
       expect(post.mock.calls[0]![1]).toMatchObject({
         method: 'POST',
         body: { packId: CREDIT_PACKS[0]!.id }
       })
+      expect((globalThis.location as { href: string }).href).toBe('https://checkout.stripe/x')
     })
 
     // Two clicks would open two Stripe sessions for the same intent.
@@ -233,6 +238,7 @@ describe('HeaderCreditsButton', () => {
       await packButtons(wrapper)[1]!.trigger('click')
       release({ url: null })
       await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+      await flushPromises()
       expect(post).toHaveBeenCalledTimes(1)
     })
 

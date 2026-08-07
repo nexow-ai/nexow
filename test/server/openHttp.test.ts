@@ -80,6 +80,35 @@ describe('parseOpenHttpUrl — the SSRF boundary', () => {
     expect(() => parseOpenHttpUrl('https://11.0.0.1/x')).not.toThrow()
   })
 
+  it('rejects an IPv4-mapped IPv6 literal wrapping a blocked address — a live SSRF bypass', () => {
+    // new URL('https://[::ffff:127.0.0.1]/').hostname normalizes to the
+    // compressed HEX form '[::ffff:7f00:1]' (never the dotted form) — a real
+    // fetch() for that host still connects to plain IPv4 127.0.0.1 on the wire.
+    // Confirmed live: a raw TCP listener on 127.0.0.1 answered a fetch() for
+    // this exact host before the isBlockedIpLiteral fix.
+    for (const host of [
+      '[::ffff:127.0.0.1]', // hex form the URL parser actually produces
+      '[::ffff:7f00:1]', // the same address, already hex-normalized
+      '[::ffff:169.254.169.254]', // AWS/GCP metadata, dotted input
+      '[::ffff:a9fe:a9fe]', // same metadata address, hex-normalized
+      '[::ffff:192.168.1.1]',
+      '[::ffff:10.0.0.5]'
+    ]) {
+      expect(() => parseOpenHttpUrl(`https://${host}/x`), host).toThrow(OpenHttpError)
+    }
+  })
+
+  it('still allows a public IPv4-mapped IPv6 literal', () => {
+    expect(() => parseOpenHttpUrl('https://[::ffff:8.8.8.8]/x')).not.toThrow()
+  })
+
+  it('does not false-positive on an ordinary compressed IPv6 host lacking the ffff: marker', () => {
+    // A bare `::xxxx:yyyy` is ambiguous with the deprecated "IPv4-compatible"
+    // form — deliberately NOT treated as IPv4 (see decodeIpv4MappedIpv6's
+    // comment), so a ordinary public IPv6 address must not be blocked.
+    expect(() => parseOpenHttpUrl('https://[::abcd:1234]/x')).not.toThrow()
+  })
+
   it('refuses credentials in the URL rather than silently stripping them', () => {
     // Stripping would hand back an unauthenticated response the author didn't expect;
     // forwarding would leak a credential through a keyless capability.

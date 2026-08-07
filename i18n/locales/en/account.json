@@ -3,7 +3,14 @@
     "title": "Account",
     "close": "Close account",
     "moreActions": "Account options",
+    "tabProfile": "Profile",
+    "tabInbox": "Inbox",
     "tabReputation": "Reputation",
+    "profileTab": {
+      "signedOutTitle": "Your profile",
+      "signedOutBody": "Sign in to see your profile, posts and interactions.",
+      "signIn": "Sign in"
+    },
     "reputation": {
       "pointsLabel": "Reputation",
       "pts": "pts",
@@ -111,6 +118,18 @@
           "desc": "You're generous with likes — celebrating other people's work.",
           "how": "Like posts you enjoy. Bronze at {bronze}, silver at {silver}, gold at {gold} likes given.",
           "why": "Supportive energy makes the community warmer, and every like still adds points."
+        },
+        "greenLight": {
+          "title": "Green light",
+          "desc": "You're marking widget builds that landed cleanly in chat.",
+          "how": "Tap Went well under a build reply that worked. Bronze at {bronze}, silver at {silver}, gold at {gold} build likes.",
+          "why": "Positive build signals help train what good looks like — and they count toward reputation."
+        },
+        "buildFlagger": {
+          "title": "Build flagger",
+          "desc": "You're flagging widget builds that went wrong in chat.",
+          "how": "Use Report build under a broken reply. Bronze at {bronze}, silver at {silver}, gold at {gold} build reports.",
+          "why": "Honest failure reports make codegen better for everyone — stewardship that pays in reputation."
         },
         "emojiSommelier": {
           "title": "Emoji sommelier",
@@ -338,6 +357,7 @@
       }
     },
     "tabUsage": "Usage",
+    "tabStore": "Store",
     "tabNotices": "Notices",
     "tabTokenPacks": "Packs",
     "tabPlans": "Plans",
@@ -1033,6 +1053,14 @@
       "theme": "Profile theme",
       "themeHint": "Applied on your public profile page",
       "themePreview": "Live preview",
+      "showcase": {
+        "title": "Badges on profile",
+        "label": "Profile badges",
+        "hint": "Pick up to {max} earned badges to show on your public profile.",
+        "empty": "Earn badges in Reputation, then pick which ones to show here.",
+        "openReputation": "Open Reputation",
+        "showing": "{n} / {max} showing"
+      },
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",

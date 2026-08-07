@@ -280,8 +280,8 @@ export function useMarketplaceAssets() {
   /** Everything the caller has published, with sales and earnings per listing. */
   async function myListings(): Promise<MyListing[]> {
     const { data, error } = await supabase.rpc('marketplace_my_listings')
-    if (error || !data) return []
-    return data.map((row) => ({
+    if (error) throw error
+    return (data ?? []).map((row) => ({
       assetId: row.asset_id,
       kind: row.kind as AssetKind,
       rootId: row.root_id,
@@ -302,8 +302,8 @@ export function useMarketplaceAssets() {
   /** Everything the caller has bought (settled and still-open orders). */
   async function myPurchases(): Promise<MyPurchase[]> {
     const { data, error } = await supabase.rpc('marketplace_my_purchases')
-    if (error || !data) return []
-    return data.map((row) => ({
+    if (error) throw error
+    return (data ?? []).map((row) => ({
       orderId: row.order_id,
       assetId: row.asset_id,
       rootId: row.root_id,
@@ -332,7 +332,9 @@ export function useMarketplaceAssets() {
       supabase.rpc('marketplace_royalties_earned'),
       supabase.rpc('marketplace_royalties_total')
     ])
-    const rows = (list.error || !list.data ? [] : list.data).map((row) => ({
+    if (list.error) throw list.error
+    if (total.error) throw total.error
+    const rows = (list.data ?? []).map((row) => ({
       orderId: row.order_id,
       assetId: row.asset_id,
       title: row.title,
@@ -344,7 +346,7 @@ export function useMarketplaceAssets() {
       paidAt: row.paid_at,
       txSignature: row.tx_signature
     }))
-    return { rows, total: total.error ? 0 : Number(total.data ?? 0) }
+    return { rows, total: Number(total.data ?? 0) }
   }
 
   /**

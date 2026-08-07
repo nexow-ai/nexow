@@ -232,11 +232,14 @@ async function onSignUp() {
   const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, normalizeUsername(username.value))
   busy.value = false
   if (err) { error.value = err; return }
-  // A brand-new account: greet it with the tour once the workspace mounts.
-  onboarding.markNewAccount()
   if (needsConfirmation) {
     step.value = 'check-email'
   } else {
+    // Confirmations are off: this IS the new account, signed in immediately (no
+    // risk of it being some OTHER account already live in this browser — see the
+    // check-email path below, where that risk is real). Greet it with the tour
+    // once the workspace mounts.
+    onboarding.markNewAccount()
     notify({ level: 'success', title: t('account.auth.accountCreated') })
     closeAuth()
   }
@@ -297,6 +300,10 @@ async function onEmailConfirmed() {
   if (password.value) {
     const { error: err } = await auth.signInWithPassword(email.value, password.value)
     if (!err) {
+      // The server-side poll (checkEmailConfirmed) just confirmed THIS address, and
+      // signInWithPassword above only succeeds for it — so, unlike the cross-tab
+      // watcher below, no identity check is needed here.
+      onboarding.markNewAccount()
       notify({ level: 'success', title: t('account.auth.welcome') })
       closeAuth()
       return
@@ -324,14 +331,24 @@ watch([step, open], ([s, isOpen]) => {
   }
 })
 
-// The link may complete in another tab of THIS browser: the session syncs over,
-// so skip the poll round-trip and finish immediately.
+// The link may complete in another tab of THIS browser: the session syncs over
+// (shared cookie), so skip the poll round-trip and finish immediately.
+//
+// auth.user gets a brand-new object reference on every claims refresh/token
+// rotation — including a plain tab-focus refresh of an account that was ALREADY
+// signed in behind this modal (e.g. mid "Add account" flow, or a stale/reused
+// confirmation link that GoTrue deliberately leaves the old session in place
+// for). A bare reference-change here used to treat that as "the new account
+// confirmed" and close the modal over the WRONG, already-live account — so this
+// only fires once `u` is actually the address being confirmed. If it's someone
+// else's refresh, this is a no-op and the poll above keeps waiting.
 watch(auth.user, (u) => {
-  if (u && step.value === 'check-email' && open.value) {
-    stopWaitingRoom()
-    notify({ level: 'success', title: t('account.auth.welcome') })
-    closeAuth()
-  }
+  if (!u || step.value !== 'check-email' || !open.value) return
+  if ((u.email ?? '').trim().toLowerCase() !== email.value.trim().toLowerCase()) return
+  stopWaitingRoom()
+  onboarding.markNewAccount()
+  notify({ level: 'success', title: t('account.auth.welcome') })
+  closeAuth()
 })
 
 // The gate: a signed-in user with no handle yet (e.g. a Google sign-up) must

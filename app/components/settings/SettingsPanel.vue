@@ -18,13 +18,80 @@ const tabItems = computed(() => [
 interface ShortcutRow {
   id: string
   label: string
+  icon: string
   configurable: boolean
   kbds: string[]
 }
 
 interface ShortcutGroupDisplay {
   title: string
+  icon: string
   items: ShortcutRow[]
+}
+
+// Mirrors the iconography already used for these concepts elsewhere in the
+// chrome (the Settings tab strip, the header tray, the Themes editor), so a
+// shortcut group reads as "the same Widgets" rather than introducing a new symbol.
+const GROUP_ICONS: Record<(typeof SHORTCUT_GROUPS)[number], string> = {
+  General: 'i-lucide-sliders-horizontal',
+  Widgets: 'i-lucide-box',
+  Screens: 'i-lucide-layout-dashboard',
+  Panels: 'i-lucide-panel-right',
+  Copilot: 'i-lucide-sparkles'
+}
+
+// Per-shortcut icon, keyed by the same id used in SHORTCUT_DEFS (or
+// `fixed-<key>` for FIXED_SHORTCUTS). Picked to match the icon already used
+// for that exact action elsewhere (toolbar, widget menu, header tray, copilot
+// composer) rather than inventing a new symbol per row.
+const SHORTCUT_ICONS: Record<string, string> = {
+  'undo': 'i-lucide-undo-2',
+  'redo': 'i-lucide-redo-2',
+  'toggle-color-mode': 'i-lucide-sun-moon',
+  'toggle-lock': 'i-lucide-lock',
+  'toggle-header-autohide': 'i-lucide-panel-top-dashed',
+  'toggle-workspace-autohide': 'i-lucide-panel-left-dashed',
+  'toggle-toolbar': 'i-lucide-sliders-horizontal',
+  'lock-app': 'i-lucide-lock-keyhole',
+
+  'add-widget': 'i-lucide-plus',
+  'toggle-edit': 'i-lucide-wand-sparkles',
+  'toggle-widget-lock': 'i-lucide-lock',
+  'toggle-maximize': 'i-lucide-maximize-2',
+  'toggle-header': 'i-lucide-panel-top',
+  'remove-widget': 'i-lucide-trash-2',
+  'deselect-widget': 'i-lucide-x',
+
+  'add-screen': 'i-lucide-plus',
+  'prev-screen': 'i-lucide-chevron-left',
+  'next-screen': 'i-lucide-chevron-right',
+
+  'toggle-connectors': 'i-lucide-plug',
+  'toggle-library': 'i-lucide-box',
+  'toggle-bots': 'i-lucide-bot',
+  'toggle-mission-control': 'i-lucide-radar',
+  'toggle-agents': 'i-lucide-brain-circuit',
+  'toggle-copilot': 'i-lucide-sparkles',
+  'toggle-account': 'i-lucide-circle-user',
+  'toggle-community': 'i-lucide-share-2',
+  'toggle-marketplace': 'i-lucide-store',
+  'toggle-themes': 'i-lucide-swatch-book',
+  'toggle-settings': 'i-lucide-settings',
+
+  'copilot-new-chat': 'i-lucide-plus',
+  'copilot-toggle-controls': 'i-lucide-settings-2',
+  'copilot-toggle-connectors': 'i-lucide-plug',
+  'copilot-toggle-widgets': 'i-lucide-layout-dashboard',
+  'copilot-toggle-web': 'i-lucide-globe',
+  'copilot-toggle-trading': 'i-lucide-trending-up',
+  'copilot-toggle-crt': 'i-lucide-scan-line',
+  'copilot-reasoning-fast': 'i-lucide-zap',
+  'copilot-reasoning-balanced': 'i-lucide-scale',
+  'copilot-reasoning-deep': 'i-lucide-telescope',
+
+  'fixed-toggle-fullscreen': 'i-lucide-maximize',
+  'fixed-screen-1-9': 'i-lucide-hash',
+  'fixed-submit-prompt': 'i-lucide-corner-down-left'
 }
 
 const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
@@ -35,17 +102,30 @@ const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
 
     for (const def of SHORTCUT_DEFS) {
       if (def.group === groupName) {
-        items.push({ id: def.id, label: t(`settings.shortcuts.defs.${def.id}`), configurable: true, kbds: kbdsFor(def.id) })
+        items.push({
+          id: def.id,
+          label: t(`settings.shortcuts.defs.${def.id}`),
+          icon: SHORTCUT_ICONS[def.id] ?? 'i-lucide-keyboard',
+          configurable: true,
+          kbds: kbdsFor(def.id)
+        })
       }
     }
 
     for (const fixed of FIXED_SHORTCUTS) {
       if (fixed.group === groupName) {
-        items.push({ id: `fixed-${fixed.key}`, label: t(`settings.shortcuts.fixed.${fixed.key}`), configurable: false, kbds: [...fixed.kbds] })
+        const id = `fixed-${fixed.key}`
+        items.push({
+          id,
+          label: t(`settings.shortcuts.fixed.${fixed.key}`),
+          icon: SHORTCUT_ICONS[id] ?? 'i-lucide-keyboard',
+          configurable: false,
+          kbds: [...fixed.kbds]
+        })
       }
     }
 
-    if (items.length) groups.push({ title: t(`settings.shortcuts.groups.${groupName}`), items })
+    if (items.length) groups.push({ title: t(`settings.shortcuts.groups.${groupName}`), icon: GROUP_ICONS[groupName], items })
   }
 
   return groups
@@ -145,18 +225,22 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
-          <div v-for="group in shortcutGroups" :key="group.title" class="mb-3">
-            <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
+          <div v-for="group in shortcutGroups" :key="group.title" class="mb-4 last:mb-0">
+            <div class="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-semibold text-muted">
+              <UIcon :name="group.icon" class="size-4 shrink-0" />
               {{ group.title }}
             </div>
-            <div class="flex flex-col">
+            <div class="divide-y divide-default overflow-hidden rounded-lg border border-default">
               <div
                 v-for="s in group.items"
                 :key="s.id"
-                class="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm text-highlighted"
+                class="flex items-center justify-between gap-2 px-2.5 py-2 text-[13px] text-highlighted transition-colors hover:bg-elevated/50"
               >
-                <span :class="{ 'text-muted': !s.configurable }">{{ s.label }}</span>
-                <span class="flex items-center gap-1">
+                <span class="flex min-w-0 items-center gap-2">
+                  <UIcon :name="s.icon" class="size-3.5 shrink-0 text-dimmed" />
+                  <span class="truncate" :class="{ 'text-muted': !s.configurable }">{{ s.label }}</span>
+                </span>
+                <span class="flex shrink-0 items-center gap-1">
                   <!-- Reset button for customized shortcuts -->
                   <UButton
                     v-if="s.configurable && isCustomized(s.id) && recording !== s.id"
@@ -173,7 +257,7 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
                   <button
                     v-if="s.configurable"
                     class="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-colors"
-                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-elevated'"
+                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-accented'"
                     @click="recording = s.id"
                   >
                     <template v-if="recording === s.id">

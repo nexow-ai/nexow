@@ -172,8 +172,13 @@ describe('runWidgetToolLoop chat mode', () => {
     ]
     const out = await runWidgetToolLoop({ ...chatBase, client, history, executeTool: async () => '', onDelta: () => {} })
     expect(out).toBe('Sure — which venue?')
-    // The conversation the client sent is the loop's starting messages, verbatim.
-    expect(streamArgs[0]!.messages).toEqual(history)
+    // The conversation the client sent seeds the loop verbatim, except the LAST
+    // message carries a cache breakpoint (see the caching describe block below).
+    const sent = streamArgs[0]!.messages as { role: string; content: unknown }[]
+    expect(sent).toHaveLength(3)
+    expect(sent[0]).toEqual(history[0])
+    expect(sent[1]).toEqual(history[1])
+    expect(sent[2]!.content).toEqual([{ type: 'text', text: 'OANDA', cache_control: { type: 'ephemeral' } }])
   })
 
   it('captures write_widget code via the executor and returns the confirmation turn', async () => {
@@ -243,6 +248,73 @@ function fakeClientWithOpts(turns: { text: string[]; inputJson?: { partial: stri
   } as unknown as AnthropicLike
   return { client, optsSeen }
 }
+
+describe('runWidgetToolLoop conversation caching', () => {
+  // Only the system prompt was cached before this — every round of every turn, and
+  // every retry, re-sent and re-billed the whole growing conversation at full price.
+  const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'make a chart', tools: WIDGET_DOC_TOOLS }
+
+  it('marks the LAST block of the LAST message with an ephemeral breakpoint', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['code'] }])
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => '', onDelta: () => {} })
+    const msgs = streamArgs[0]!.messages as { role: string; content: unknown }[]
+    expect(msgs).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'make a chart', cache_control: { type: 'ephemeral' } }] }
+    ])
+  })
+
+  it('re-marks the NEW last message each round, without stacking markers on earlier ones', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] },
+      { text: ['code'], content: [] }
+    ])
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => 'doc', onDelta: () => {} })
+
+    // Round 2's request: 3 messages (user prompt, assistant tool_use, user tool_result).
+    // Only the LAST one carries the marker — the earlier two are untouched.
+    const round2 = streamArgs[1]!.messages as { role: string; content: unknown }[]
+    expect(round2).toHaveLength(3)
+    // Round 1's user prompt and the assistant tool_use echo were each the "last
+    // message" only in an EARLIER (or no) request — untouched here, still their raw shape.
+    expect(round2[0]!.content).toEqual('make a chart')
+    expect((round2[1]!.content as { cache_control?: unknown }[]).some((b) => 'cache_control' in b)).toBe(false)
+    const toolResultBlock = (round2[2]!.content as { cache_control?: unknown }[])[0]!
+    expect(toolResultBlock.cache_control).toEqual({ type: 'ephemeral' })
+  })
+
+  it('annotates content-block-array messages (attachments) without disturbing earlier blocks', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['ok'], content: [] }])
+    const history = [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'x' } },
+          { type: 'text', text: 'what is this chart showing?' }
+        ]
+      }
+    ]
+    await runWidgetToolLoop({ ...base, history, client, executeTool: async () => '', onDelta: () => {} })
+    const sent = streamArgs[0]!.messages as { content: unknown[] }[]
+    expect(sent[0]!.content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'x' } })
+    expect(sent[0]!.content[1]).toEqual({
+      type: 'text',
+      text: 'what is this chart showing?',
+      cache_control: { type: 'ephemeral' }
+    })
+  })
+
+  it('never mutates the original messages array used for bookkeeping across rounds', async () => {
+    const { client } = fakeClient([
+      { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] },
+      { text: ['code'], content: [] }
+    ])
+    // If withCacheBreakpoint mutated in place, the tool_use echo pushed after round 1
+    // would carry a stray cache_control from round 1's marker instead of the raw
+    // content the model actually returned.
+    const out = await runWidgetToolLoop({ ...base, client, executeTool: async () => 'doc', onDelta: () => {} })
+    expect(out).toBe('code')
+  })
+})
 
 describe('runWidgetToolLoop abort handling', () => {
   const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'go', tools: WIDGET_DOC_TOOLS }

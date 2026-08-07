@@ -93,6 +93,83 @@ describe('AgentsPanel (end-to-end flow)', () => {
   })
 })
 
+describe('AgentsPanel (agent picker rail)', () => {
+  /** happy-dom has no layout, so hand the rail a scrollable geometry by hand. */
+  function stubRail(el: HTMLElement, { scrollWidth = 600, clientWidth = 200 } = {}) {
+    let scrollLeft = 0
+    Object.defineProperty(el, 'scrollWidth', { value: scrollWidth, configurable: true })
+    Object.defineProperty(el, 'clientWidth', { value: clientWidth, configurable: true })
+    Object.defineProperty(el, 'scrollLeft', {
+      get: () => scrollLeft,
+      set: (v: number) => { scrollLeft = v },
+      configurable: true
+    })
+    return el
+  }
+
+  function wheel(el: HTMLElement, init: WheelEventInit) {
+    const ev = new WheelEvent('wheel', { cancelable: true, bubbles: true, ...init })
+    el.dispatchEvent(ev)
+    return ev
+  }
+
+  async function railEl(wrapper: Awaited<ReturnType<typeof openPanel>>) {
+    const rail = wrapper.find('.agents-picker-subheader > div')
+    expect(rail.exists()).toBe(true)
+    return rail.element as HTMLElement
+  }
+
+  // The picker is one chrome-height row with a hidden scrollbar, so a plain
+  // vertical wheel is the only way a mouse can reach agents past the right edge.
+  it('scrolls the rail sideways on a vertical wheel', async () => {
+    const wrapper = await openPanel()
+    await createFirstAgent(wrapper)
+    const el = stubRail(await railEl(wrapper))
+
+    const ev = wheel(el, { deltaY: 120 })
+    expect(el.scrollLeft).toBe(120)
+    expect(ev.defaultPrevented).toBe(true)
+  })
+
+  it('clamps at the ends and lets the wheel through once there is nowhere left to go', async () => {
+    const wrapper = await openPanel()
+    await createFirstAgent(wrapper)
+    const el = stubRail(await railEl(wrapper))
+
+    // Overshoot stops at the last pill rather than scrolling into empty space.
+    wheel(el, { deltaY: 5000 })
+    expect(el.scrollLeft).toBe(400)
+
+    // Pinned at the end the row must NOT swallow the gesture, or the panel body
+    // underneath becomes unscrollable whenever the pointer crosses the picker.
+    const past = wheel(el, { deltaY: 240 })
+    expect(el.scrollLeft).toBe(400)
+    expect(past.defaultPrevented).toBe(false)
+
+    const back = wheel(el, { deltaY: -5000 })
+    expect(el.scrollLeft).toBe(0)
+    expect(back.defaultPrevented).toBe(true)
+
+    const beforeStart = wheel(el, { deltaY: -240 })
+    expect(beforeStart.defaultPrevented).toBe(false)
+  })
+
+  it('follows a trackpad horizontal delta and ignores a rail that fits', async () => {
+    const wrapper = await openPanel()
+    await createFirstAgent(wrapper)
+    const el = stubRail(await railEl(wrapper))
+
+    wheel(el, { deltaX: 150, deltaY: 20 })
+    expect(el.scrollLeft).toBe(150)
+
+    // A single agent fits, so the row has no business claiming the wheel at all.
+    stubRail(el, { scrollWidth: 200, clientWidth: 200 })
+    const ev = wheel(el, { deltaY: 120 })
+    expect(el.scrollLeft).toBe(0)
+    expect(ev.defaultPrevented).toBe(false)
+  })
+})
+
 describe('useAgents store (local persistence)', () => {
   it('writes a harness enable through to IndexedDB (survives a reload)', async () => {
     const store = useAgents()

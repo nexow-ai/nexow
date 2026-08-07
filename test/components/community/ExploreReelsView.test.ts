@@ -145,7 +145,7 @@ describe('CommunityExploreReelsView', () => {
     await wrapper.find('button[aria-label="Comment"]').trigger('click')
     expect(wrapper.emitted('open-post')?.[0]).toEqual([items[0]])
 
-    await wrapper.find('button[aria-label="Back to grid"]').trigger('click')
+    await wrapper.find('button[aria-label="Back to mosaic"]').trigger('click')
     expect(wrapper.emitted('close')).toBeTruthy()
   })
 

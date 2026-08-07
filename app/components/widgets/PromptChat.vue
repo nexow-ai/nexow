@@ -7,7 +7,6 @@ import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetThread'
 import {
   ATTACHMENT_ACCEPT,
   useWidgetChatAttachments,
@@ -43,7 +42,7 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
-const { prefs, toggle, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
+const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 /** Files staged for the next turn (top-level so the template unwraps it). */
 const staged = attachments.staged
@@ -120,9 +119,27 @@ const jumpableVersionIds = computed(() => (
 const flashMessageId = ref<string | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 
-// Anthropic's web_search server tool during a build.
+// Web: Anthropic's web_search server tool during a build. Reasoning: whether the
+// turn asks the model to think out loud at all — on shows it live in the pending
+// bubble and, once the turn settles, persists it onto the message (see
+// toggleReasoning in useWidgetChatPrefs for why that's the same switch).
 const toggleButtons = computed(() => [
-  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
+  {
+    key: 'webSearch' as const,
+    icon: 'i-lucide-globe',
+    on: prefs.value.webSearch,
+    label: t('widget.chat.toggles.web'),
+    hint: t('widget.chat.toggles.webHint'),
+    onClick: () => toggle('webSearch')
+  },
+  {
+    key: 'reasoning' as const,
+    icon: 'i-lucide-brain',
+    on: prefs.value.reasoningLevel !== 'fast',
+    label: t('widget.chat.toggles.reasoning'),
+    hint: t('widget.chat.toggles.reasoningHint'),
+    onClick: () => toggleReasoning()
+  }
 ])
 
 // ── the "+" menu: what this turn carries besides the text ──
@@ -494,7 +511,10 @@ function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
-  return m.content
+  // send()'s catch no longer stamps the raw exception text here (e.g. "Failed to
+  // fetch") — but a message stored before that fix still might, so this stays a
+  // fallback rather than always showing the friendly copy.
+  return m.content || t('widget.chat.errorBody')
 }
 
 function toggleThinking(id: string) {
@@ -851,6 +871,54 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
   return [actions]
 })
+
+// "Report this build" modal target. The version (for its prompt + code) is
+// resolved from `history` by the message's versionId — the same lookup
+// resolveAssistantUsage already does — rather than carried on the message
+// itself, since code lives on the version, not the chat turn.
+const reportModalOpen = ref(false)
+const reportTarget = ref<WidgetChatMessage | null>(null)
+
+const reportTargetVersion = computed(() => {
+  const id = reportTarget.value?.versionId
+  return id ? history.value.find((v) => v.id === id) ?? null : null
+})
+
+function openReportModal(m: WidgetChatMessage) {
+  reportTarget.value = m
+  reportModalOpen.value = true
+}
+
+// "Went well" — the positive counterpart to Report, for a turn that actually built
+// a version. One click, no modal: POSTs straight to /api/widgets/like and stores
+// the id here so the button can flip to its checked state. Session-only, like the
+// report flow's own lack of persisted state — a reload shows the button unchecked
+// again even though the server already has the row (its unique constraint keeps a
+// repeat click from writing a duplicate).
+const likedMessageIds = ref<Set<string>>(new Set())
+const likingMessageIds = ref<Set<string>>(new Set())
+
+async function likeBuild(m: WidgetChatMessage) {
+  if (!m.versionId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
+  likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
+  try {
+    await $fetch('/api/widgets/like', {
+      method: 'POST',
+      body: { widgetId: props.widgetId, messageId: m.id, turnId: m.turnId, versionId: m.versionId }
+    })
+    likedMessageIds.value = new Set(likedMessageIds.value).add(m.id)
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('widget.chat.like.failed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  } finally {
+    const next = new Set(likingMessageIds.value)
+    next.delete(m.id)
+    likingMessageIds.value = next
+  }
+}
 </script>
 
 <template>
@@ -892,10 +960,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <!-- Files this turn was sent with. Metadata only — the bytes are never
                    stored on the widget record (see WidgetChatAttachment). -->
               <div v-if="m.attachments?.length" class="chat-bubble chat-bubble--user flex flex-wrap justify-end gap-1">
-                <span v-for="a in m.attachments" :key="a.id" class="context-chip" :title="a.name">
-                  <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-                  <span class="max-w-32 truncate">{{ a.name }}</span>
-                </span>
+                <UTooltip v-for="a in m.attachments" :key="a.id" :text="a.name">
+                  <span class="context-chip">
+                    <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-32 truncate">{{ a.name }}</span>
+                  </span>
+                </UTooltip>
               </div>
             </div>
 
@@ -911,7 +981,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" />
 
               <!-- Auth gate: platform mode without a session -->
-              <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" />
+              <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" @resolved="onRetry" />
 
               <!-- Friendly error card with a Retry affordance (transient failures) -->
               <div
@@ -938,25 +1008,22 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </UButton>
               </div>
 
-              <!-- Live activity while this reply is still streaming with no text yet -->
+              <!-- Live activity while this reply is still streaming with no text yet.
+                   ONE path regardless of where the work is actually happening: a detached
+                   build (this device reconnected mid-build, or another device started it)
+                   looks exactly like a build streaming in this tab — same compact dots,
+                   same phase-aware label (useGenerationStatus falls back to the mirrored
+                   remote phase once nothing is streaming locally). No separate "running on
+                   our servers" card: the user shouldn't need to know or care where. -->
               <div
                 v-else-if="m.pending && !m.content"
                 class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
                 @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
               >
-                <!-- Detached build: the turn is running server-side (this device may have
-                     reconnected mid-build, or another device started it). Safe to close. -->
-                <div v-if="m.id === BACKGROUND_BUILD_MSG_ID" class="flex items-start gap-2">
-                  <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-3.5 shrink-0 animate-spin text-primary/80" />
-                  <div class="min-w-0">
-                    <p class="text-[12.5px] font-medium text-highlighted">{{ t('widget.chat.backgroundBuildingTitle') }}</p>
-                    <p class="mt-0.5 text-[11px] leading-relaxed text-muted">{{ t('widget.chat.backgroundBuildingBody') }}</p>
-                  </div>
-                </div>
                 <!-- One line only: the composer below has grown into the build stage,
                      which carries the reasoning, the reference chips and the code. Two
                      readouts of one run, clipped differently, read as two runs. -->
-                <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code compact />
+                <WidgetsGenerationActivity :widget-id="widgetId" hide-code compact />
               </div>
 
               <!-- The reply text (streams in) -->
@@ -1008,18 +1075,18 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </div>
 
                 <!-- Built-a-version button: renders that version + shows short id/time -->
-                <button
-                  v-if="m.builtVersion"
-                  type="button"
-                  class="version-chip mt-1.5"
-                  :title="$t('widget.chat.viewVersion')"
-                  @click="onShowVersion(m.versionId)"
-                >
-                  <UIcon name="i-lucide-check-circle" class="size-3" />
-                  <span>{{ $t('widget.chat.built') }}</span>
-                  <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
-                  <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
-                </button>
+                <UTooltip v-if="m.builtVersion" :text="$t('widget.chat.viewVersion')">
+                  <button
+                    type="button"
+                    class="version-chip mt-1.5"
+                    @click="onShowVersion(m.versionId)"
+                  >
+                    <UIcon name="i-lucide-check-circle" class="size-3" />
+                    <span>{{ $t('widget.chat.built') }}</span>
+                    <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
+                    <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
+                  </button>
+                </UTooltip>
 
                 <!-- What is actually wrong with the code this turn produced. These findings were
                      computed and then discarded: the bubble turned red and said nothing, so a
@@ -1060,14 +1127,39 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </button>
               </div>
 
-              <!-- What this reply cost: wall-clock + tokens -->
-              <p
-                v-if="turnMetaById[m.id]"
-                class="inline-flex items-center gap-1 pl-1 text-[10px] tabular-nums text-dimmed"
-              >
-                <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
-                {{ turnMetaById[m.id] }}
-              </p>
+              <!-- What this reply cost (wall-clock + tokens), plus a way to say the
+                   build went well (only once it actually built a version) or flag
+                   it as broken. Shown once the turn has settled — never while a
+                   reply is still streaming, and never on the sign-in gate (there's
+                   no build yet to report). -->
+              <div v-if="!m.pending && !m.authRequired" class="flex items-center gap-2 pl-1">
+                <p
+                  v-if="turnMetaById[m.id]"
+                  class="inline-flex items-center gap-1 text-[10px] tabular-nums text-dimmed"
+                >
+                  <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                  {{ turnMetaById[m.id] }}
+                </p>
+                <button
+                  v-if="m.builtVersion && m.versionId"
+                  type="button"
+                  class="like-build-btn"
+                  :class="{ 'is-liked': likedMessageIds.has(m.id) }"
+                  :disabled="likedMessageIds.has(m.id) || likingMessageIds.has(m.id)"
+                  @click="likeBuild(m)"
+                >
+                  <UIcon :name="likedMessageIds.has(m.id) ? 'i-lucide-check' : 'i-lucide-thumbs-up'" class="size-3" />
+                  {{ likedMessageIds.has(m.id) ? t('widget.chat.like.sentButton') : t('widget.chat.like.button') }}
+                </button>
+                <button
+                  type="button"
+                  class="report-build-btn"
+                  @click="openReportModal(m)"
+                >
+                  <UIcon name="i-lucide-flag" class="size-3" />
+                  {{ t('widget.chat.report.button') }}
+                </button>
+              </div>
 
               <!-- Quick-reply options: the answers to the question just asked.
                    selectedOption is persisted so the pick stays checked in history. -->
@@ -1102,14 +1194,17 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             />
           </div>
           <div
-            class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
+            class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default focus-within:border-primary/60"
             :class="{ 'composer-box--anim': !composerResizing, 'composer-box--building': busy }"
             :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
           >
+            <!-- Fill on a clipped child: bg on the bordered node paints square
+                 ears past the radius under the widget shell's backdrop-blur. -->
+            <div class="pointer-events-none absolute inset-0 bg-default/40" aria-hidden="true" />
             <CommonPlaceholdersAndVanishInput
               ref="composer"
               :model-value="draft"
-              class="composer-input"
+              class="composer-input relative"
               @update:model-value="setDraft"
               :class="{ 'composer-input--folded': busy }"
               :placeholders="busy ? [] : widgetChatPlaceholders"
@@ -1129,61 +1224,63 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <!-- What this turn carries: pinned connections + staged files. Stays put
                    while the input folds away mid-build. -->
               <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
-                <span
+                <UTooltip
                   v-for="v in pinnedVenues"
                   :key="v.id"
-                  class="context-chip"
-                  :title="$t('widget.chat.connections.pinnedHint', { name: v.name })"
+                  :text="$t('widget.chat.connections.pinnedHint', { name: v.name })"
                 >
-                  <span
-                    class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
-                    :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
-                  >
-                    <img
-                      v-if="v.logoUrl"
-                      :src="v.logoUrl"
-                      :alt="v.name"
-                      class="size-full"
-                      :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                  <span class="context-chip">
+                    <span
+                      class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+                      :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
                     >
-                    <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+                      <img
+                        v-if="v.logoUrl"
+                        :src="v.logoUrl"
+                        :alt="v.name"
+                        class="size-full"
+                        :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                      >
+                      <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+                    </span>
+                    <span class="max-w-24 truncate">{{ v.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
+                      @click="toggleVenue(v.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
                   </span>
-                  <span class="max-w-24 truncate">{{ v.name }}</span>
-                  <button
-                    v-if="!busy"
-                    type="button"
-                    class="context-chip-x"
-                    :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
-                    @click="toggleVenue(v.id)"
-                  >
-                    <UIcon name="i-lucide-x" class="size-2.5" />
-                  </button>
-                </span>
+                </UTooltip>
 
-                <span
+                <UTooltip
                   v-for="a in staged"
                   :key="a.id"
-                  class="context-chip"
-                  :title="a.name"
+                  :text="a.name"
                 >
-                  <img
-                    v-if="a.kind === 'image' && a.url"
-                    :src="a.url"
-                    :alt="a.name"
-                    class="size-3.5 shrink-0 rounded-[3px] object-cover"
-                  >
-                  <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-                  <span class="max-w-24 truncate">{{ a.name }}</span>
-                  <button
-                    v-if="!busy"
-                    type="button"
-                    class="context-chip-x"
-                    :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
-                    @click="attachments.remove(a.id)"
-                  >
-                    <UIcon name="i-lucide-x" class="size-2.5" />
-                  </button>
-                </span>
+                  <span class="context-chip">
+                    <img
+                      v-if="a.kind === 'image' && a.url"
+                      :src="a.url"
+                      :alt="a.name"
+                      class="size-3.5 shrink-0 rounded-[3px] object-cover"
+                    >
+                    <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-24 truncate">{{ a.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
+                      @click="attachments.remove(a.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
+                  </span>
+                </UTooltip>
               </div>
 
               <div class="flex items-center justify-between gap-2">
@@ -1191,16 +1288,17 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                      carries and the way to stop it. -->
                 <div v-if="!busy" class="composer-toggles flex flex-wrap items-center gap-1">
                   <UPopover v-model:open="plusOpen" :content="{ side: 'top', align: 'start', sideOffset: 6 }" :ui="{ content: 'w-72 p-1.5' }">
-                    <button
-                      type="button"
-                      class="composer-plus"
-                      :class="{ 'composer-toggle-on': plusOpen }"
-                      :disabled="disabled"
-                      :aria-label="$t('widget.chat.attach.add')"
-                      :title="$t('widget.chat.attach.add')"
-                    >
-                      <UIcon name="i-lucide-plus" class="size-3.5" />
-                    </button>
+                    <UTooltip :text="$t('widget.chat.attach.add')">
+                      <button
+                        type="button"
+                        class="composer-plus"
+                        :class="{ 'composer-toggle-on': plusOpen }"
+                        :disabled="disabled"
+                        :aria-label="$t('widget.chat.attach.add')"
+                      >
+                        <UIcon name="i-lucide-plus" class="size-3.5" />
+                      </button>
+                    </UTooltip>
 
                     <template #content>
                       <!-- Step 1: what to add. -->
@@ -1245,20 +1343,23 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                     </template>
                   </UPopover>
 
-                  <button
+                  <UTooltip
                     v-for="b in toggleButtons"
                     :key="b.key"
-                    type="button"
-                    class="composer-toggle"
-                    :class="{ 'composer-toggle-on': b.on }"
-                    :aria-pressed="b.on"
-                    :aria-label="b.label"
-                    :title="`${b.label} — ${b.hint}`"
-                    @click="toggle(b.key)"
+                    :text="`${b.label} — ${b.hint}`"
                   >
-                    <UIcon :name="b.icon" class="size-3.5" />
-                    <span class="composer-toggle-label">{{ b.label }}</span>
-                  </button>
+                    <button
+                      type="button"
+                      class="composer-toggle"
+                      :class="{ 'composer-toggle-on': b.on }"
+                      :aria-pressed="b.on"
+                      :aria-label="b.label"
+                      @click="b.onClick()"
+                    >
+                      <UIcon :name="b.icon" class="size-3.5" />
+                      <span class="composer-toggle-label">{{ b.label }}</span>
+                    </button>
+                  </UTooltip>
 
                   <!-- Dictation. Renders only where the browser has speech
                        recognition; describing a widget out loud beats typing it on a
@@ -1362,6 +1463,18 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         </div>
       </template>
     </UiContextMenu>
+
+    <WidgetsReportBuildModal
+      v-model:open="reportModalOpen"
+      :widget-id="widgetId"
+      :message-id="reportTarget?.id ?? null"
+      :turn-id="reportTarget?.turnId ?? null"
+      :version-id="reportTarget?.versionId ?? null"
+      :prompt="reportTargetVersion?.prompt ?? null"
+      :code="reportTargetVersion?.code ?? null"
+      :response="reportTarget?.content ?? null"
+      :thinking="reportTarget?.thinking ?? null"
+    />
   </div>
 </template>
 
@@ -1549,6 +1662,52 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   cursor: default;
 }
 
+/* "Report this build" — quiet by default; only reads as a warning affordance on
+   hover, since it's the one action here that flags something as broken. */
+.report-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.report-build-btn:hover {
+  color: var(--ui-error);
+}
+
+/* "Went well" — the positive counterpart, same quiet-by-default treatment but
+   reading as a confirmation (primary) on hover/liked instead of a warning. */
+.like-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.like-build-btn:hover:not(:disabled) {
+  color: var(--ui-primary);
+}
+
+.like-build-btn.is-liked {
+  color: var(--ui-primary);
+}
+
+.like-build-btn:disabled {
+  cursor: default;
+}
+
 /* Git-style "Widget updated" chip button */
 .version-chip {
   display: inline-flex;
@@ -1624,7 +1783,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
 /* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
    — insets must scale with them or the text, toggles and send button sink
-   into the curves. Current values are the floor. */
+   into the curves. Current values are the floor. The shell clips; keep the
+   textarea square so a second radius can't fight the overflow mask. */
 /* The bottom inset tracks the toolbar's measured height (--composer-toolbar-h),
    because a wrapped row of context chips makes it taller than the button row
    alone — a fixed inset would let the text slide under the chips. */
@@ -1632,7 +1792,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   height: 100%;
   min-height: 100%;
   border: none;
-  border-radius: var(--radius-xl);
+  border-radius: 0;
   background: transparent;
   padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2))
     max(3.25rem, calc(var(--composer-toolbar-h, 3.25rem) + 0.5rem));
@@ -1652,8 +1812,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   pointer-events: none;
   padding-inline: max(0.625rem, calc(var(--ui-radius) * 1.05));
   padding-bottom: max(0.5rem, calc(var(--ui-radius) * 0.75));
-  border-bottom-left-radius: var(--radius-xl);
-  border-bottom-right-radius: var(--radius-xl);
+  /* Parent overflow clips the fill; no bottom radius here — a second curve
+     on an opaque foot was reading as square ears outside the green border. */
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,

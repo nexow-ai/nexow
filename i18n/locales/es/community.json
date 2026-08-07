@@ -24,6 +24,7 @@
     },
     "tabs": {
       "discover": "Descubrir",
+      "rooms": "Salas",
       "you": "Tú",
       "dao": "DAO",
       "following": "Siguiendo",
@@ -214,17 +215,23 @@
     },
     "filters": {
       "discover": "Descubrir",
+      "mosaic": "Mosaico",
       "all": "Todo",
       "explore": "Explorar",
       "images": "Imágenes",
       "videos": "Vídeos",
       "widgets": "Widgets",
-      "reels": "Reels"
+      "bots": "Bots",
+      "agents": "Agentes",
+      "reels": "Reels",
+      "views": "Vistas de descubrir",
+      "contentKinds": "Filtros de contenido",
+      "emptyKinds": "Nada coincide con estos filtros."
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
       "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde.",
-      "backToGrid": "Volver a la cuadrícula",
+      "backToGrid": "Volver al mosaico",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
       "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."
@@ -285,6 +292,7 @@
       "mentionConfirmed": "{'@'}{name} recibirá una notificación",
       "stagedImage": "Se añadió una captura de {name} a tu publicación",
       "stagedData": "Se añadieron datos de {name} a tu publicación",
+      "stagedRoom": "Se añadió {name} a tu publicación",
       "sendError": "No se pudo enviar a la publicación",
       "widget": "widget",
       "errors": {
@@ -308,13 +316,13 @@
       "widget": "Widget",
       "versions": "{n} versiones",
       "installs": "{n} instalaciones",
-      "add": "Añadir",
-      "addedShort": "Añadido",
-      "added": "Widget guardado en tu biblioteca.",
-      "addFailed": "No se pudo añadir el widget.",
-      "addToCanvas": "Añadir al lienzo",
-      "deployed": "Widget añadido a tu lienzo.",
-      "deployFailed": "No se pudo añadir el widget al lienzo.",
+      "add": "Guardar",
+      "addedShort": "Guardado",
+      "added": "Guardado en tu biblioteca.",
+      "addFailed": "No se pudo guardar el widget.",
+      "addToCanvas": "Bifurcar",
+      "deployed": "Bifurcado en tu espacio de trabajo — edítalo libremente como tu propia versión.",
+      "deployFailed": "No se pudo bifurcar el widget en tu espacio de trabajo.",
       "previewUnavailable": "La vista previa de este widget no está disponible.",
       "openDashboard": "Abrir el panel",
       "connect": "Conectar",
@@ -357,6 +365,7 @@
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
       "hint": "Busca personas para seguir.",
+      "suggested": "Sugeridos",
       "empty": "No se encontraron personas.",
       "followFailed": "No se pudo actualizar el seguimiento."
     },
@@ -484,6 +493,103 @@
       },
       "loadFailed": "No se pudo cargar esta conversación.",
       "retry": "Reintentar"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "Aún no hay mensajes."
+      },
+      "directory": {
+        "title": "Explorar salas",
+        "browse": "Explorar salas públicas",
+        "searchPlaceholder": "Buscar salas…",
+        "empty": "Aún no hay salas públicas. ¡Crea una!",
+        "memberCount": "{n} miembros",
+        "join": "Unirse",
+        "open": "Abrir"
+      },
+      "create": {
+        "title": "Nueva sala",
+        "publicLabel": "Pública",
+        "publicHint": "Cualquiera en la comunidad puede encontrarla y unirse.",
+        "privateLabel": "Privada",
+        "privateHint": "Solo por invitación: añades personas de tus amigos.",
+        "titlePlaceholder": "Nombre de la sala",
+        "descriptionPlaceholder": "¿De qué trata esta sala? (opcional)",
+        "pickFriends": "Añadir amigos",
+        "noFriends": "Necesitas al menos un amigo para añadir a una sala privada.",
+        "addCover": "Añadir portada",
+        "removeCover": "Quitar portada",
+        "cancel": "Cancelar",
+        "confirm": "Crear sala"
+      },
+      "stats": {
+        "online": "{n} en línea",
+        "assets": "{n} compartidos",
+        "messages": "{n} mensajes",
+        "createdAgo": "Creada {time}"
+      },
+      "thread": {
+        "back": "Volver a las salas",
+        "roomMenu": "Opciones de la sala",
+        "postToCommunity": "Publicar en la comunidad",
+        "memberCount": "{n} miembros",
+        "placeholder": "Escribe un mensaje…",
+        "attach": "Adjuntar una foto o vídeo",
+        "empty": "Aún no hay mensajes. ¡Saluda!",
+        "loadFailed": "No se pudo cargar esta sala.",
+        "retry": "Reintentar",
+        "deleted": "Mensaje eliminado",
+        "deleteMessage": "Eliminar mensaje",
+        "leave": "Salir de la sala",
+        "deleteRoom": "Eliminar sala",
+        "deleteRoomConfirm": "Esto elimina la sala y sus mensajes para siempre y para todos. No se puede deshacer."
+      },
+      "members": {
+        "title": "Miembros",
+        "owner": "Propietario",
+        "add": "Añadir un amigo",
+        "remove": "Quitar miembro",
+        "leave": "Salir de la sala"
+      },
+      "gif": {
+        "open": "Añadir un GIF",
+        "searchPlaceholder": "Buscar GIFs…",
+        "empty": "Sin resultados.",
+        "error": "No se pudieron cargar los GIFs.",
+        "attribution": "GIFs vía Tenor"
+      },
+      "media": {
+        "tooLarge": "Ese archivo es demasiado grande.",
+        "unsupportedType": "Ese tipo de archivo no es compatible.",
+        "videoTooLong": "Los vídeos pueden durar hasta 60 segundos.",
+        "failed": "No se pudo subir ese archivo."
+      },
+      "errors": {
+        "notSignedIn": "Inicia sesión para usar Salas.",
+        "notAFriend": "Solo puedes añadir amigos a una sala privada.",
+        "tooManyMembers": "Esta sala alcanzó su límite de miembros.",
+        "invalidCover": "Ese archivo de portada no es compatible.",
+        "invalidKind": "Ese tipo de sala no está disponible.",
+        "notAPublicRoom": "Esta sala no está abierta para unirse.",
+        "notAPrivateRoom": "Esta sala no es privada.",
+        "notAMember": "Únete a esta sala para hacer eso.",
+        "roomNotFound": "Esa sala ya no existe.",
+        "emptyBody": "Escribe algo para enviar.",
+        "missingMedia": "Ese archivo adjunto no se subió correctamente.",
+        "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
+        "failed": "Algo salió mal."
+      }
+    },
+    "roomPage": {
+      "title": "{title} en Nexow",
+      "notFoundTitle": "Sala no encontrada",
+      "notFound": "Esta sala no existe o es privada.",
+      "fallbackDescription": "Una sala de la comunidad en Nexow.",
+      "createdBy": "Creada por {name}",
+      "signInToJoin": "Inicia sesión para unirte",
+      "open": "Abrir en Nexow",
+      "join": "Unirse a la sala",
+      "openApp": "Abrir Nexow"
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",

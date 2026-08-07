@@ -372,4 +372,43 @@ describe('useCommunityPeople', () => {
 
     expect(api.results.value.map((p) => p.id)).toEqual(['u1'])
   })
+
+  it('loads suggested profiles once for the empty-state recommendations', async () => {
+    state.rows = [
+      remoteRow('s1', 'satoshi', { display_name: 'Satoshi', relation: 'follower' }),
+      remoteRow('s2', 'grace', { display_name: 'Grace Hopper' })
+    ]
+
+    const api = await people()
+    await api.loadSuggestions()
+
+    expect(state.rpcCalls[0]!.fn).toBe('suggested_profiles')
+    expect(lastRpcArgs()).toEqual({ p_limit: 8 })
+    expect(api.suggestions.value.map((p) => p.username)).toEqual(['satoshi', 'grace'])
+    expect(api.suggestions.value[0]!.relation).toBe('follower')
+
+    // Second call is a no-op until forced.
+    state.rpcCalls = []
+    state.rows = [remoteRow('s3', 'new')]
+    await api.loadSuggestions()
+    expect(state.rpcCalls).toHaveLength(0)
+    expect(api.suggestions.value.map((p) => p.username)).toEqual(['satoshi', 'grace'])
+
+    await api.loadSuggestions(true)
+    expect(state.rpcCalls[0]!.fn).toBe('suggested_profiles')
+    expect(api.suggestions.value.map((p) => p.username)).toEqual(['new'])
+  })
+
+  it('following a suggested person removes them from the recommendations list', async () => {
+    const api = await people()
+    const person: CommunityPerson = {
+      id: 'u1', username: 'ada', display_name: null, avatar_url: null, following: false, relation: null
+    }
+    api.suggestions.value = [person, {
+      id: 'u2', username: 'grace', display_name: null, avatar_url: null, following: false, relation: null
+    }]
+
+    expect(await api.toggleFollow(person)).toEqual({})
+    expect(api.suggestions.value.map((p) => p.id)).toEqual(['u2'])
+  })
 })

@@ -14,7 +14,7 @@ vi.mock('~/widgets/db', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 
@@ -342,6 +342,48 @@ describe('useDashboards', () => {
     // A locked screen refuses outright.
     d.locked = true
     expect(applyAutoLayout('auto', d.id)).toBe(0)
+  })
+
+  it('applyAutoLayout includes board elements (images, videos, notes…) with widgets', () => {
+    const { addDashboard, addWidget, addBoardElement, applyAutoLayout, arrangeWidgets, setCanvasSize }
+      = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const imgId = addBoardElement({ kind: 'image', src: 'https://cdn.example/a.png' }, d.id)!
+    const vidId = addBoardElement({ kind: 'video', src: 'https://cdn.example/b.mp4' }, d.id)!
+    const noteId = addBoardElement({ kind: 'note' }, d.id)!
+    const [w] = d.widgets
+    arrangeWidgets([{ id: w!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 }], d.id)
+    // Scatter board elements so Arrange has something to do.
+    for (const [id, fx, fy] of [[imgId, 0.4, 0.1], [vidId, 0.5, 0.4], [noteId, 0.7, 0.6]] as const) {
+      const el = d.boardElements!.find((e) => e.id === id)!
+      Object.assign(el, { fx, fy, fw: 0.2, fh: 0.2 })
+    }
+
+    const moved = applyAutoLayout('grid', d.id)
+    expect(moved).toBe(4) // 1 widget + 3 board elements
+    const all = [w!, ...d.boardElements!]
+    for (const box of all) {
+      expect(box.fx).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fy).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fx + box.fw).toBeLessThanOrEqual(1 + 1e-6)
+      expect(box.fy + box.fh).toBeLessThanOrEqual(1 + 1e-6)
+    }
+    const area = all.reduce((s, x) => s + x.fw * x.fh, 0)
+    expect(area).toBeGreaterThan(0.98)
+    expect(area).toBeLessThan(1.03)
+
+    // Locked board elements stay put and act as obstacles.
+    const img = d.boardElements!.find((e) => e.id === imgId)!
+    const pinned = { fx: 0, fy: 0, fw: 0.25, fh: 1 }
+    Object.assign(img, { ...pinned, locked: true })
+    for (const el of d.boardElements!) {
+      if (el.id !== imgId) Object.assign(el, { fx: 0.4, fy: 0.4, fw: 0.2, fh: 0.2 })
+    }
+    Object.assign(w!, { fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.2 })
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    expect(img).toMatchObject(pinned)
   })
 
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
@@ -1296,5 +1338,53 @@ describe('useDashboards — board elements', () => {
     toggleLock(d.id)
     expect(addBoardElement({ kind: 'line' }, d.id)).toBeNull()
     expect(d.boardElements ?? []).toEqual([])
+  })
+
+  it('addBoardElement stores a media src for image/video kinds', () => {
+    const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = addBoardElement({ kind: 'image', src: 'https://cdn.example/pic.png' }, d.id)
+    expect(id).toBeTruthy()
+    expect(d.boardElements![0]).toMatchObject({
+      id,
+      kind: 'image',
+      src: 'https://cdn.example/pic.png'
+    })
+  })
+})
+
+
+// A reload of the SAME tab already worked via sessionStorage (WINDOW_VIEW_KEY); the gap
+// was a brand-new tab/window or a PWA relaunch, which starts with an empty sessionStorage
+// and used to always land on the first workspace/screen. loadWindowView is a pure
+// function, so these test it directly rather than fighting the module-singleton `view`
+// useState (already initialized by earlier tests in this file).
+describe('loadWindowView — device-durable last-active fallback', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  it('falls back to the last-active workspace/screen from localStorage when this window has no session view', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', JSON.stringify({ 'ws-2': 'screen-5' }))
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: 'ws-2', activeScreen: { 'ws-2': 'screen-5' } })
+  })
+
+  it('prefers this window\'s own sessionStorage view over the durable fallback', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    sessionStorage.setItem('nexow-window-view', JSON.stringify({ activeWorkspaceId: 'ws-1', activeScreen: {} }))
+    expect(loadWindowView().activeWorkspaceId).toBe('ws-1')
+  })
+
+  it('defaults to a fresh view when neither session nor durable storage has anything', () => {
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
+  })
+
+  it('ignores a corrupt durable screen map instead of throwing', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', '{not json')
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
   })
 })

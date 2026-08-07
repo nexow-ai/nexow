@@ -32,17 +32,49 @@ const linksApi = {
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => linksApi }))
 vi.mock('~/composables/links/useLinkLogs', () => ({ useLinkLogs: () => ({ get: () => [], clear: vi.fn(), append: vi.fn() }) }))
 vi.mock('~/widgets/db', () => ({ getWidgetRecord: vi.fn(async () => null) }))
+// A two-widget (w1 = self, w2 = peer) linkable-set standing in for the old
+// `siblings` prop, so LinksTab's prefill/openForTarget logic and
+// LinksTabList/LinksTabEditor's endpoint-title lookups all resolve the same way.
+vi.mock('~/composables/links/useLinkableWidgets', () => ({
+  useLinkableWidgets: () => ({
+    titleFor: (id: string) => ({ w1: 'W1', w2: 'W2' } as Record<string, string>)[id],
+    byId: ref(new Map([['w1', { id: 'w1', title: 'W1' }], ['w2', { id: 'w2', title: 'W2' }]]))
+  })
+}))
+vi.mock('~/composables/links/useWidgetAttachments', () => ({
+  useWidgetAttachments: () => ({ attachments: ref([]), remove: vi.fn(), setEnabled: vi.fn() })
+}))
+// The hub's inventory reaches into connections/bots/agents (Supabase, IndexedDB) —
+// none of which this file is about. One peer widget is enough for the routing tests.
+vi.mock('~/composables/links/useLinkInventory', () => ({
+  useLinkInventory: () => ({
+    widgets: ref([{ id: 'w2', title: 'W2', scope: 'screen', dashboardId: 'd1', workspaceId: 'ws1' }]),
+    sources: ref([]),
+    load: vi.fn(async () => {}),
+    titleFor: (id: string) => ({ w1: 'W1', w2: 'W2' } as Record<string, string>)[id],
+    sourceFor: () => undefined
+  })
+}))
 
 // The code editor / version history / log panel have their own suites; stub them
 // so the editor view stays light. The prompt <textarea> is the view discriminator.
-const stubs = { CodeTab: true, WidgetsVersionHistory: true, WidgetsLogPanel: true, CodeBlock: true }
-
-const self = { id: 'w1', title: 'W1', fx: 0, fy: 0, fw: 1, fh: 1 }
-const peer = { id: 'w2', title: 'W2', fx: 0, fy: 0, fw: 1, fh: 1 }
+// The new hub's picker/art children have their own suites too — stub them here so
+// this file stays about LinksTab's list<->edit routing, not picker internals.
+const stubs = {
+  CodeTab: true,
+  WidgetsVersionHistory: true,
+  WidgetsLogPanel: true,
+  CodeBlock: true,
+  LinksRadialArt: true,
+  LinksNlComposer: true,
+  LinksWidgetPicker: true,
+  LinksSourcePicker: true,
+  LinksRebuildBar: true
+}
 
 function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(LinksTab, {
-    props: { widgetId: 'w1', widgetTitle: 'W1', siblings: [self, peer], ...props },
+    props: { widgetId: 'w1', widgetTitle: 'W1', ...props },
     global: { stubs }
   })
 }
@@ -53,10 +85,12 @@ beforeEach(() => {
 })
 
 describe('LinksTab', () => {
-  it('starts on the list view with the new-link form', async () => {
+  it('starts on the list view with the picker hub', async () => {
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('New link')
-    expect(wrapper.text()).toContain('No links yet. Link this widget to another so they react to each other.')
+    expect(wrapper.text()).toContain('Widgets')
+    expect(wrapper.text()).toContain('Connections')
+    expect(wrapper.text()).toContain('What are Links?')
+    expect(wrapper.text()).toContain('wires events between two widgets')
     // List view has no prompt textarea.
     expect(wrapper.find('textarea').exists()).toBe(false)
   })

@@ -499,33 +499,37 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         >
           <div v-if="copilotPrefs.controlsOpen" class="controls-panel flex flex-col gap-2 pt-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
-              <button
+              <UTooltip
                 v-for="b in toolToggles"
                 :key="b.key"
-                type="button"
-                class="composer-toggle"
-                :class="{ 'composer-toggle-on': b.on }"
-                :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
-                :aria-pressed="b.on"
-                :aria-label="b.label"
-                :title="`${b.label} — ${b.hint}`"
-                @click="toggle(b.key)"
+                :text="`${b.label} — ${b.hint}`"
               >
-                <UIcon :name="b.icon" class="size-3.5" />
-                <span class="composer-toggle-label">{{ b.label }}</span>
-              </button>
-              <button
-                type="button"
-                class="composer-toggle"
-                :class="{ 'composer-toggle-on': copilotCrt }"
-                :aria-pressed="copilotCrt"
-                :aria-label="$t('copilot.crtMode')"
-                :title="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')"
-                @click="copilotCrt = !copilotCrt"
-              >
-                <UIcon name="i-lucide-scan-line" class="size-3.5" />
-                <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': b.on }"
+                  :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
+                  :aria-pressed="b.on"
+                  :aria-label="b.label"
+                  @click="toggle(b.key)"
+                >
+                  <UIcon :name="b.icon" class="size-3.5" />
+                  <span class="composer-toggle-label">{{ b.label }}</span>
+                </button>
+              </UTooltip>
+              <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': copilotCrt }"
+                  :aria-pressed="copilotCrt"
+                  :aria-label="$t('copilot.crtMode')"
+                  @click="copilotCrt = !copilotCrt"
+                >
+                  <UIcon name="i-lucide-scan-line" class="size-3.5" />
+                  <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
+                </button>
+              </UTooltip>
             </div>
 
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">

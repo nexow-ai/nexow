@@ -3391,6 +3391,67 @@
       }
     },
     {
+      "id": "custom_api",
+      "name": "Custom API",
+      "kind": "service",
+      "venue_type": "custom_api_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Bring your own REST API. Point a widget at any base URL — with an optional header, bearer, or query-parameter API key — and read it with ctx.data.customApi({ path, params }). GET-only; the request never leaves the base URL you configure here.",
+      "status": "available",
+      "logo": null,
+      "docs": [],
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://api.example.com"
+          },
+          {
+            "key": "authType",
+            "label": "Authentication",
+            "type": "select",
+            "value": "none",
+            "options": [
+              { "label": "None", "value": "none" },
+              { "label": "Header", "value": "header" },
+              { "label": "Bearer token", "value": "bearer" },
+              { "label": "Query parameter", "value": "query" }
+            ]
+          },
+          {
+            "key": "authHeaderName",
+            "label": "Header name",
+            "type": "text",
+            "placeholder": "X-API-Key",
+            "optional": true
+          },
+          {
+            "key": "authQueryParam",
+            "label": "Query parameter name",
+            "type": "text",
+            "placeholder": "api_key",
+            "optional": true
+          },
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Optional — leave blank if the API needs no key",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
       "id": "browser_use",
       "name": "Browser Use",
       "kind": "service",

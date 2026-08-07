@@ -9,10 +9,15 @@
 // reach and reached for demo data instead, which is exactly what "the builder is
 // only focused on trading" looks like from the outside. Nothing failed.
 //
-// The rule now is one line: a service venue is exposed IFF it needs no key.
-// Keyed services stay hidden ON PURPOSE — `ctx.data.http()` attaches no
-// credentials, so a widget cannot call Tavily or FRED even after the user
-// connects one, and offering it would only produce code that 401s.
+// The rule now is: a service venue is exposed when it needs no key, OR when it has
+// a typed capability of its own beyond keyless http — today that's 'custom_api'
+// (its restCustomApi is genuinely usable once connected, unlike Tavily/FRED, which
+// would need a credential ctx.data.http() has no way to attach) and 'firecrawl'
+// (its scrape is genuinely usable, but ONLY once connected — unlike custom_api,
+// which is generic/self-describing and shown even disconnected). Every OTHER keyed
+// service stays hidden ON PURPOSE — `ctx.data.http()` attaches no credentials, so a
+// widget cannot call Tavily or FRED even after the user connects one, and offering
+// them would only produce code that 401s.
 //
 // This file asserts that rule against the REAL catalog and the REAL registry
 // (only storage and the doc globs are stubbed), so it fails if the filter is
@@ -41,9 +46,12 @@ import { PROVIDERS } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
 
 /** Every venue with a real adapter whose catalog kind is `service`, split by
- *  whether the ADAPTER (not the catalog) says it needs a credential. */
+ *  whether the ADAPTER (not the catalog) says it needs a credential. `custom_api`
+ *  and `firecrawl` are excluded from the keyed bucket: they're the DELIBERATE
+ *  exceptions (see the dedicated tests below), not something this split should
+ *  flag as a leak. */
 function serviceVenues() {
-  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service')
+  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service' && id !== 'custom_api' && id !== 'firecrawl')
   return {
     keyless: entries.filter(([, p]) => p!.requiresKey === false).map(([id]) => id).sort(),
     keyed: entries.filter(([, p]) => p!.requiresKey !== false).map(([id]) => id).sort()
@@ -121,6 +129,47 @@ describe('which venues reach the widget builder', () => {
       // The description is the ONLY place the builder learns which host to call.
       expect(card.description, `${id} has no description — the builder cannot know what to fetch`).toBeTruthy()
       expect(card.description!.length, `${id}'s description is too thin to name an endpoint`).toBeGreaterThan(40)
+    }
+  })
+
+  it('exposes custom_api as the one deliberate keyed-service exception, flagged as customApi not http', () => {
+    const info = useConnections().providerInfo()
+    const card = info.find((p) => p.id === 'custom_api')
+    expect(card, 'custom_api has a real typed capability (restCustomApi) and must reach the builder').toBeTruthy()
+    expect(card!.capabilities?.customApi, 'custom_api must be flagged as the customApi capability').toBe(true)
+    // Distinct from the open-data services above: it is keyed/per-connection, has
+    // no fixed endpoint to describe, and must NOT be told to use ctx.data.http()
+    // (which sends no credentials) instead of ctx.data.customApi().
+    expect(card!.capabilities?.http, 'custom_api is keyed, not a keyless open-data source').toBeFalsy()
+    for (const cap of ['data', 'query', 'vector', 'social', 'trading', 'account'] as const) {
+      expect(card!.capabilities?.[cap], `custom_api must not advertise "${cap}"`).toBeFalsy()
+    }
+  })
+
+  it('hides firecrawl while disconnected, but exposes it once connected — flagged as scrape, not http', () => {
+    const disconnected = useConnections().providerInfo()
+    expect(disconnected.some((p) => p.id === 'firecrawl'), 'firecrawl must stay hidden with no key on file').toBe(false)
+
+    useConnections().connections.value = {
+      fc1: {
+        id: 'fc1',
+        venueId: 'firecrawl',
+        label: 'Firecrawl',
+        environment: null,
+        scope: 'data',
+        credentials: { apiKey: 'fc-test-key' },
+        status: 'active',
+        connectedAt: 1
+      }
+    }
+    const connected = useConnections().providerInfo()
+    const card = connected.find((p) => p.id === 'firecrawl')
+    expect(card, 'a connected firecrawl must reach the builder — ctx.data.scrape() genuinely works now').toBeTruthy()
+    expect(card!.connected).toBe(true)
+    expect(card!.capabilities?.scrape, 'firecrawl must be flagged as the scrape capability').toBe(true)
+    expect(card!.capabilities?.http, 'firecrawl is not a keyless open-data source').toBeFalsy()
+    for (const cap of ['data', 'query', 'vector', 'social', 'trading', 'account', 'customApi'] as const) {
+      expect(card!.capabilities?.[cap], `firecrawl must not advertise "${cap}"`).toBeFalsy()
     }
   })
 

@@ -1,122 +1,348 @@
 <script setup lang="ts">
-// The list view of the Links tab: the "new link" form (pick a sibling, one/two-way)
-// plus every Link touching this widget, each openable for editing. Reads the Links
-// store directly; opening or creating a link asks the parent to switch to the editor.
-import type { Widget } from '~/composables/widgets/useDashboards'
+// The Links tab hub: say what you want in plain language, or browse everything this
+// widget could be wired to and pick it yourself.
+//
+// The picker used to be split across two sub-tabs — "Widgets" and "Sources" — which
+// meant half your inventory was always hidden behind a toggle you had to know to
+// press, and a widget alone on its screen showed an empty grid with no hint that
+// bots, agents and connections existed at all. They share one search box and one row
+// of kind filters now; "All" really does show everything.
+//
+// Two genuinely different mechanisms still live behind that one picker:
+//   - Widgets: an AI-generated glue Link (see LinksTabEditor).
+//   - Sources (Connections/Bots/Agents): a lightweight WidgetAttachment (no glue
+//     code) that only exists after an AI rebuild teaches this widget's OWN code to
+//     use it (see LinksRebuildBar). Staged, not automatic.
+// The natural-language composer picks between them for you (see LinksNlComposer);
+// the picker still lets you choose directly.
+import { computed, onMounted, ref } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
+import { useLinkInventory } from '~/composables/links/useLinkInventory'
+import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
+import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
+import type { AttachmentKind, StagedAttachment } from '~/widgets/db/attachmentDb'
+import type { LinksRadialNode } from './radialTypes'
 
-const props = withDefaults(
-  defineProps<{ widgetId: string, siblings?: Widget[] }>(),
-  { siblings: () => [] }
-)
-const emit = defineEmits<{ edit: [id: string] }>()
+const props = defineProps<{ widgetId: string, widgetTitle: string }>()
+const emit = defineEmits<{
+  edit: [id: string]
+  /** A link was created from a sentence — open it and generate straight away. */
+  autoGenerate: [id: string, prompt: string]
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 const links = useLinks()
+const attachmentsStore = useWidgetAttachments()
+const inventory = useLinkInventory(() => props.widgetId)
+const { titleFor } = inventory
 
-// Siblings on the same dashboard, excluding self — the linkable targets.
-const linkable = computed(() => props.siblings.filter((w) => w.id !== props.widgetId))
-const titleById = computed(() => {
-  const m = new Map<string, string>()
-  for (const w of props.siblings) m.set(w.id, w.title)
-  return m
+onMounted(() => {
+  void inventory.load()
 })
-const selectItems = computed(() => linkable.value.map((w) => ({ label: w.title, value: w.id })))
+
+type KindFilter = 'all' | 'widget' | AttachmentKind
+
+const FILTERS: { key: KindFilter, labelKey: string }[] = [
+  { key: 'all', labelKey: 'links.filterAll' },
+  { key: 'widget', labelKey: 'links.filterWidgets' },
+  { key: 'connection', labelKey: 'links.filterConnections' },
+  { key: 'bot', labelKey: 'links.filterBots' },
+  { key: 'agent', labelKey: 'links.filterAgents' }
+]
+
+const query = ref('')
+const filter = ref<KindFilter>('all')
+const staged = ref<StagedAttachment[]>([])
+/** Seeded by an 'attach' plan so the rebuild bar opens with the AI's instruction. */
+const rebuildInstruction = ref('')
+
+const needle = computed(() => query.value.trim().toLowerCase())
+const showWidgets = computed(() => filter.value === 'all' || filter.value === 'widget')
+
+const widgetMatches = computed(() => {
+  if (!showWidgets.value) return []
+  const q = needle.value
+  return q ? inventory.widgets.value.filter((w) => w.title.toLowerCase().includes(q)) : inventory.widgets.value
+})
+
+const sourceMatches = computed(() => {
+  const q = needle.value
+  return inventory.sources.value.filter((c) => {
+    if (filter.value !== 'all' && c.kind !== filter.value) return false
+    return !q || c.label.toLowerCase().includes(q)
+  })
+})
+
+const hasAnything = computed(() => inventory.widgets.value.length > 0 || inventory.sources.value.length > 0)
+const hasMatches = computed(() => widgetMatches.value.length > 0 || sourceMatches.value.length > 0)
+/** Filtered to Widgets with none to show: "no matches" would suggest the search is
+ *  at fault, when the real answer is that this account has only one widget. */
+const noWidgetsAtAll = computed(
+  () => filter.value === 'widget' && !needle.value && inventory.widgets.value.length === 0
+)
 
 const myLinks = computed(() =>
   links.links.value.filter((l) => l.sourceWidgetId === props.widgetId || l.targetWidgetId === props.widgetId)
 )
+const myAttachments = computed(() => attachmentsStore.attachments.value.filter((a) => a.widgetId === props.widgetId))
 
-// The other endpoint + a direction glyph, from THIS widget's point of view.
 function other(link: Link) {
   const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
-  return { id, title: titleById.value.get(id) ?? t('links.unknownWidget') }
+  return { id, title: titleFor(id) ?? t('links.unknownWidget') }
 }
 function arrow(link: Link): string {
   if (link.bidirectional) return '↔'
   return link.sourceWidgetId === props.widgetId ? '→' : '←'
 }
 
-const newTargetId = ref<string>('')
-const newBidirectional = ref(false)
-async function createLink() {
-  if (!newTargetId.value) return
-  const link = await links.create({
-    sourceWidgetId: props.widgetId,
-    targetWidgetId: newTargetId.value,
-    bidirectional: newBidirectional.value
-  })
-  newTargetId.value = ''
-  newBidirectional.value = false
-  emit('edit', link.id)
+const KIND_ICON: Record<AttachmentKind, string> = {
+  connection: 'i-lucide-plug',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit'
 }
+
 async function removeLink(id: string) {
   await links.remove(id)
 }
+async function removeAttachment(id: string) {
+  await attachmentsStore.remove(id)
+}
+
+// --- Widget picker -> hand off to the existing create-or-open flow in LinksTab.vue.
+async function onPickWidget(targetId: string) {
+  const link = await links.create({ sourceWidgetId: props.widgetId, targetWidgetId: targetId })
+  emit('edit', link.id)
+}
+
+// --- Source picker -> stage/unstage (the actual rebuild lives in LinksRebuildBar).
+function onToggleSource(payload: StagedAttachment) {
+  const i = staged.value.findIndex((s) => s.kind === payload.kind && s.targetId === payload.targetId)
+  if (i >= 0) staged.value = staged.value.filter((_, idx) => idx !== i)
+  else staged.value = [...staged.value, payload]
+}
+function onRemoveStaged(index: number) {
+  staged.value = staged.value.filter((_, i) => i !== index)
+}
+function onRebuilt() {
+  staged.value = []
+  rebuildInstruction.value = ''
+}
+
+// --- Natural language. A resolved plan is applied, not just displayed: a 'link'
+// plan creates the link and asks the host to generate its code immediately (the
+// editor shows the stream and owns the Stop button), while an 'attach' plan stages
+// its sources with the instruction pre-filled — that one still costs a widget
+// rebuild, so it waits for a deliberate click.
+async function onPlannedLink(plan: LinkPlanLink) {
+  const link = await links.create({
+    sourceWidgetId: props.widgetId,
+    targetWidgetId: plan.targetWidgetId,
+    bidirectional: plan.bidirectional,
+    title: plan.title
+  })
+  emit('autoGenerate', link.id, plan.instruction)
+}
+
+function onPlannedAttach(plan: LinkPlanAttach) {
+  const resolved = plan.sources
+    .map((s) => inventory.sourceFor(s.kind, s.id))
+    .filter((card): card is NonNullable<typeof card> => !!card)
+    .map((card) => ({ kind: card.kind, targetId: card.id, label: card.label }))
+  if (!resolved.length) return
+  staged.value = resolved
+  rebuildInstruction.value = plan.instruction
+  // Reveal what was picked: an "all" list scrolled elsewhere would hide the change.
+  filter.value = resolved[0]!.kind
+  query.value = ''
+}
+
+// --- The live map: enabled links + attachments, as radial nodes.
+const radialNodes = computed<LinksRadialNode[]>(() => [
+  ...myLinks.value.filter((l) => l.enabled).map((l) => ({ id: l.id, kind: 'widget' as const, label: other(l).title })),
+  ...myAttachments.value.filter((a) => a.enabled).map((a) => ({ id: a.id, kind: a.kind, label: a.label }))
+])
+
+const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value.length > 0)
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <!-- New link -->
-    <div class="shrink-0 rounded-lg border border-default bg-default/40 p-2">
-      <div class="mb-1.5 text-xs font-medium text-muted">{{ $t('links.newLink') }}</div>
-      <p v-if="!linkable.length" class="text-xs text-dimmed">
-        {{ $t('links.addWidgetToLink') }}
+    <LinksRadialArt :nodes="radialNodes" />
+
+    <LinksNlComposer
+      :widget-id="widgetId"
+      :widget-title="widgetTitle"
+      @link="onPlannedLink"
+      @attach="onPlannedAttach"
+    />
+
+    <p class="text-center text-[11px] leading-snug text-muted">
+      {{ t('links.explainAll') }}
+    </p>
+
+    <UInput
+      v-model="query"
+      size="xs"
+      icon="i-lucide-search"
+      class="shrink-0"
+      :placeholder="t('links.searchEverything')"
+    />
+
+    <div class="flex shrink-0 flex-wrap gap-1">
+      <button
+        v-for="f in FILTERS"
+        :key="f.key"
+        type="button"
+        class="filter-chip"
+        :class="{ 'filter-chip-on': filter === f.key }"
+        @click="filter = f.key"
+      >
+        {{ t(f.labelKey) }}
+      </button>
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <p v-if="!hasAnything" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
+        {{ t('links.nothingToWire') }}
+      </p>
+      <p v-else-if="noWidgetsAtAll" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
+        {{ t('links.noWidgetsToLink') }}
+      </p>
+      <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
+        {{ t('links.noMatches') }}
       </p>
       <div v-else class="flex flex-col gap-2">
-        <USelect
-          v-model="newTargetId"
-          :items="selectItems"
-          size="xs"
-          :placeholder="$t('links.linkToWidget')"
-        />
-        <div class="flex items-center justify-between gap-2">
-          <USwitch v-model="newBidirectional" size="xs" :label="$t('links.twoWay')" />
-          <UButton
+        <LinksWidgetPicker v-if="widgetMatches.length" :entries="widgetMatches" @pick="onPickWidget" />
+        <LinksSourcePicker v-if="sourceMatches.length" :cards="sourceMatches" :staged="staged" @toggle="onToggleSource" />
+      </div>
+    </div>
+
+    <LinksRebuildBar
+      v-if="staged.length"
+      :widget-id="widgetId"
+      :staged="staged"
+      :instruction="rebuildInstruction"
+      @remove="onRemoveStaged"
+      @rebuilt="onRebuilt"
+    />
+
+    <!-- My wiring -->
+    <div class="min-h-32 shrink-0 border-t border-default pt-2">
+      <p class="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+        {{ t('links.myWiring') }}
+      </p>
+      <div
+        v-if="!hasWiring"
+        class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
+        role="status"
+      >
+        <LinksEmptyArt />
+        <div class="flex max-w-[15rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ t('links.emptyTitle') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ t('links.emptyBody') }}
+          </p>
+        </div>
+      </div>
+      <div v-else class="flex flex-col gap-1">
+        <div
+          v-for="l in myLinks"
+          :key="l.id"
+          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
+          :class="l.enabled ? '' : 'opacity-60'"
+        >
+          <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
+            <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
+            <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
+            <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
+          </button>
+          <USwitch
+            :model-value="l.enabled"
             size="xs"
-            color="primary"
-            icon="i-lucide-link"
-            :label="$t('links.create')"
-            :disabled="!newTargetId"
-            @click="createLink"
+            :aria-label="l.enabled ? t('links.disableLink') : t('links.enableLink')"
+            @update:model-value="links.toggle(l.id, $event)"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('links.deleteLink')"
+            @click="removeLink(l.id)"
+          />
+        </div>
+
+        <div
+          v-for="a in myAttachments"
+          :key="a.id"
+          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
+          :class="a.enabled ? '' : 'opacity-60'"
+        >
+          <span class="flex min-w-0 flex-1 items-center gap-1.5">
+            <UIcon :name="KIND_ICON[a.kind]" class="size-3.5 shrink-0 text-dimmed" />
+            <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
+          </span>
+          <USwitch
+            :model-value="a.enabled"
+            size="xs"
+            :aria-label="a.enabled ? t('links.disableAttachment') : t('links.enableAttachment')"
+            @update:model-value="attachmentsStore.setEnabled(a.id, $event)"
+          />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('links.removeAttachment')"
+            @click="removeAttachment(a.id)"
           />
         </div>
       </div>
     </div>
-
-    <!-- Existing links -->
-    <div class="min-h-40 flex-1 overflow-auto">
-      <p v-if="!myLinks.length" class="text-xs text-dimmed">
-        {{ $t('links.noLinksForWidget') }}
-      </p>
-      <div
-        v-for="l in myLinks"
-        :key="l.id"
-        class="mb-1 flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-        :class="l.enabled ? '' : 'opacity-60'"
-      >
-        <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
-          <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
-          <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
-          <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
-        </button>
-        <USwitch
-          :model-value="l.enabled"
-          size="xs"
-          :aria-label="l.enabled ? $t('links.disableLink') : $t('links.enableLink')"
-          @update:model-value="links.toggle(l.id, $event)"
-        />
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('links.deleteLink')"
-          @click="removeLink(l.id)"
-        />
-      </div>
-    </div>
   </div>
 </template>
+
+<style scoped>
+.filter-chip {
+  border-radius: 9999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-elevated);
+  transition: background 0.12s, color 0.12s;
+}
+.filter-chip:hover {
+  background: color-mix(in oklch, var(--ui-primary) 10%, var(--ui-bg-elevated));
+}
+.filter-chip-on {
+  background: color-mix(in oklch, var(--ui-primary) 16%, transparent);
+  color: var(--ui-primary);
+}
+
+.links-empty {
+  animation: links-empty-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes links-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .links-empty {
+    animation: none;
+  }
+}
+</style>

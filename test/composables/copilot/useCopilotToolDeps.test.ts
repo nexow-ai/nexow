@@ -621,8 +621,10 @@ describe('order confirmation', () => {
     const pending = deps.requestOrderConfirm({ kind: 'order', venue: 'oanda', symbol: 'EUR_USD', side: 'buy', units: 1000 })
 
     const gate = useOrderConfirm()
-    expect(gate.current.value?.symbol).toBe('EUR_USD')
-    expect(gate.current.value?.venue).toBe('oanda')
+    // The queue now carries a union of request kinds — narrow to the broker one.
+    const head = gate.current.value
+    expect(head && 'symbol' in head ? head.symbol : null).toBe('EUR_USD')
+    expect(head && 'venue' in head ? head.venue : null).toBe('oanda')
 
     gate.resolveCurrent(false)
     await expect(pending).resolves.toBe(false)

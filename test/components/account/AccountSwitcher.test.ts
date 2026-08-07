@@ -254,6 +254,54 @@ describe('AccountSwitcher — removing an account from this device', () => {
   })
 })
 
+describe('AccountSwitcher — social stats', () => {
+  it('shows friends, followers, likes and posts on each row', async () => {
+    fetchStatsMock.mockRejectedValue(new Error('offline'))
+    registry.accounts.value = [
+      account({
+        stats: stats({ friends: 12, followers: 1400, likes: 89, posts: 5, reputation: 100 })
+      }),
+      account({
+        userId: 'u2',
+        username: 'bob',
+        displayName: null,
+        stats: stats({ friends: 3, followers: 2400, likes: 10, posts: 2, reputation: 50 })
+      })
+    ]
+    const wrapper = await mount()
+    const text = wrapper.text()
+    expect(text).toContain('12')
+    expect(text).toContain('1.4k')
+    expect(text).toContain('89')
+    expect(text).toContain('5')
+    expect(text).toContain('2.4k')
+    expect(wrapper.find('[aria-label="Friends: 12"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Followers: 1.4k"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Likes: 89"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Posts: 5"]').exists()).toBe(true)
+  })
+
+  it('keeps a parked row\'s cached friends rather than writing the owner-only 0', async () => {
+    registry.accounts.value = [
+      account(),
+      account({
+        userId: 'u2',
+        username: 'bob',
+        displayName: null,
+        stats: stats({ friends: 7, reputation: 1500 })
+      })
+    ]
+    fetchStatsMock.mockImplementation(async (_client, userId) =>
+      userId === 'u1'
+        ? stats({ friends: 11, reputation: 9999 })
+        : stats({ friends: 0, reputation: 0 })
+    )
+    const wrapper = await mount()
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Friends: 11"]').exists()).toBe(true))
+    expect(wrapper.find('[aria-label="Friends: 7"]').exists()).toBe(true)
+  })
+})
+
 describe('AccountSwitcher — plan and reputation', () => {
   it('shows the live plan for the signed-in account and the cached one for parked rows', async () => {
     registry.accounts.value = [

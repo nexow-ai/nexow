@@ -105,14 +105,12 @@ async function buy(view: PackView): Promise<void> {
       <span class="hero-glow hero-glow--gold" />
       <span class="hero-glow hero-glow--violet" />
 
-      <div
-        v-if="credits.loaded.value"
-        class="balance-chip"
-        :title="t('account.tokenPacks.balance')"
-      >
-        <UIcon name="i-lucide-coins" class="size-3" />
-        {{ formatTokens(credits.available.value) }}
-      </div>
+      <UTooltip v-if="credits.loaded.value" :text="t('account.tokenPacks.balance')">
+        <div class="balance-chip">
+          <UIcon name="i-lucide-coins" class="size-3" />
+          {{ formatTokens(credits.available.value) }}
+        </div>
+      </UTooltip>
 
       <div class="relative flex flex-col items-center gap-2 text-center">
         <div class="vault-stage" aria-hidden="true">

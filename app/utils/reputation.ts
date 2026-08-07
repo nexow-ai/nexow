@@ -44,6 +44,10 @@ export interface ReputationStats extends FriendTagStats {
   likesGiven: number
   reactionsGiven: number
   reportsFiled: number
+  /** "Went well" thumbs-ups on widget chat build turns. */
+  buildLikesGiven: number
+  /** "Report build" flags filed from widget chat build turns. */
+  buildReportsFiled: number
   /** Posts created between 00:00–04:59 UTC. */
   nightPosts: number
   dmThreads: number
@@ -118,6 +122,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'bugHunter', icon: 'i-lucide-bug', stat: 'reportsFiled', tiers: [1, 5, 25] },
   { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
+  // Widget chat build feedback — the "Went well" / "Report build" row under
+  // settled assistant turns in PromptChat. Separate from community likes/reports
+  // so Cheerleader and Bug hunter stay about the feed, not codegen QA.
+  { id: 'greenLight', icon: 'i-lucide-thumbs-up', stat: 'buildLikesGiven', tiers: [1, 10, 50] },
+  { id: 'buildFlagger', icon: 'i-lucide-flag', stat: 'buildReportsFiled', tiers: [1, 5, 25] },
   { id: 'nightOwl', icon: 'i-lucide-moon', stat: 'nightPosts', tiers: [1, 15, 75] },
   { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] },
   ...friendTagAchievements()
@@ -191,6 +200,11 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   likesGiven: 1,
   reactionsGiven: 1,
   reportsFiled: 10,
+  // Build likes are one-click but version-unique and rate-capped, so they pay
+  // a little more than a feed like. Build reports take a written message — same
+  // weight as community reports.
+  buildLikesGiven: 2,
+  buildReportsFiled: 10,
   dmThreads: 5
 }
 

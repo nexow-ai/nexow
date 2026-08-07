@@ -2,7 +2,7 @@
 // Account → Reputation: the signed-in user's points, level and achievement
 // badges — GitHub-achievements style, three tiers per badge (bronze → silver →
 // gold), computed client-side from their own activity (useReputation). The wall
-// itself is AccountBadgeGrid, shared with Community → You so a badge reads the
+// itself is AccountBadgeGrid, shared with Account → Profile so a badge reads the
 // same in both places. Signed out it keeps the sign-in pitch the old Profile tab
 // carried.
 

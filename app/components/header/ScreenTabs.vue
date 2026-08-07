@@ -123,17 +123,21 @@ function confirmRemove() {
   if (pendingRemove.value) removeDashboard(pendingRemove.value.id)
 }
 
-// Screen sharing: the modal handles publish / update / unshare; the menu label
-// reflects whether this screen already has a public copy, and shared tabs carry
-// a globe so the live ones are visible at a glance.
+// Public-profile links (shared_screens): "Manage" only once a copy exists.
+// New shares always open THE share dialog (ShareAssetModal) — marketplace +
+// community — the same one widgets and workspaces use. A competing
+// "Share publicly…" create door opened a different modal and made screen share
+// look unlike every other kind.
 const sharing = useSharedScreens()
 onMounted(() => { void sharing.loadOwn() })
 const shareTarget = ref<Dashboard | null>(null)
 
 const isShared = (id: string) => !!sharing.shareFor(id)
 
-// Right-click menu for a screen tab.
+// Right-click menu for a screen tab — same shape as the workspace rail:
+// rename / copy link / Publish / remove (+ manage public link when one exists).
 function tabMenu(d: Dashboard): ContextMenuItem[][] {
+  const publiclyShared = !!sharing.shareFor(d.id)
   return [
     [
       {
@@ -142,11 +146,13 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
       },
-      {
-        label: sharing.shareFor(d.id) ? t('screens.share.manage') : t('screens.share.action'),
-        icon: 'i-lucide-globe',
-        onSelect: () => { shareTarget.value = d }
-      }
+      ...(publiclyShared
+        ? [{
+            label: t('screens.share.manage'),
+            icon: 'i-lucide-globe',
+            onSelect: () => { shareTarget.value = d }
+          }]
+        : [])
     ],
     [
       {
@@ -163,9 +169,9 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => { void copyCanvasLink(activeWorkspace.value.name, d.name) }
       },
       {
-        // Share the screen from the tab it lives on, rather than making people
-        // save it to the Library first and find it there.
-        label: t('common.share'),
+        // Same ShareAssetModal widgets and workspaces open — marketplace shelf
+        // and/or community feed — from the tab the screen lives on.
+        label: t('common.publish'),
         icon: 'i-lucide-share-2',
         disabled: !d.widgets.length,
         onSelect: () => { void shareHost.shareLiveScreen(d) }
@@ -349,12 +355,12 @@ onBeforeUnmount(() => {
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
-          <UIcon
-            v-if="isShared(d.id)"
-            name="i-lucide-globe"
-            class="size-3 shrink-0 text-primary"
-            :title="t('screens.share.liveBadge')"
-          />
+          <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+            <UIcon
+              name="i-lucide-globe"
+              class="size-3 shrink-0 text-primary"
+            />
+          </UTooltip>
           <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
         </div>
       </div>
@@ -366,16 +372,17 @@ onBeforeUnmount(() => {
       v-model:open="overflowOpen"
       :content="{ side: 'bottom', align: 'start' }"
     >
-      <UButton
-        :label="`+${overflowDashboards.length}`"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        class="mb-1 shrink-0"
-        :class="overflowOpen ? 'bg-elevated' : ''"
-        :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
-        :title="t('screens.moreScreens', { count: overflowDashboards.length })"
-      />
+      <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })">
+        <UButton
+          :label="`+${overflowDashboards.length}`"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          class="mb-1 shrink-0"
+          :class="overflowOpen ? 'bg-elevated' : ''"
+          :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
+        />
+      </UTooltip>
 
       <template #content>
         <div class="flex max-h-80 w-52 flex-col overflow-y-auto p-1">
@@ -390,12 +397,12 @@ onBeforeUnmount(() => {
             @pointerdown="onTabPointerDown($event, d)"
           >
             <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
-            <UIcon
-              v-if="isShared(d.id)"
-              name="i-lucide-globe"
-              class="size-3.5 shrink-0 text-primary"
-              :title="t('screens.share.liveBadge')"
-            />
+            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+              <UIcon
+                name="i-lucide-globe"
+                class="size-3.5 shrink-0 text-primary"
+              />
+            </UTooltip>
             <span class="flex-1 truncate">{{ d.name }}</span>
           </button>
         </div>
@@ -452,7 +459,8 @@ onBeforeUnmount(() => {
       @confirm="confirmRemove"
     />
 
-    <!-- Share this screen publicly (context menu → Share). -->
+    <!-- Manage an existing public-profile copy only. New shares go through
+         MarketplaceShareHost → ShareAssetModal (marketplace + community). -->
     <ShareScreenModal
       v-if="shareTarget"
       :open="!!shareTarget"

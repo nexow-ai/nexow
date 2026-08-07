@@ -11,7 +11,17 @@ import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
-const props = defineProps<{ code: string; widgetId: string; zoom?: number; paused?: boolean }>()
+const props = defineProps<{
+  code: string
+  widgetId: string
+  zoom?: number
+  paused?: boolean
+  /** Published lineage id, for hosts whose widgetId is synthetic (marketplace /
+   *  community previews) — lets ctx.room find the live room without a record. */
+  lineageId?: string | null
+  /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
+  title?: string
+}>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -99,6 +109,8 @@ const bridge = useWidgetBridge({
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
+  lineageId: () => props.lineageId ?? null,
+  title: () => props.title ?? '',
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window

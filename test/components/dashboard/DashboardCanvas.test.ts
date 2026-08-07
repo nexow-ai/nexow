@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
+import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
+
+const toastAdd = vi.fn()
+mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
@@ -13,6 +17,13 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
 }
 
 describe('DashboardCanvas', () => {
+  beforeEach(() => {
+    toastAdd.mockReset()
+    // Default to desktop: phone-only confirm modal must stay off unless a case
+    // opts in via usePhoneLayout().isPhone.
+    usePhoneLayout().isPhone.value = false
+  })
+
   it('shows the empty state and an add button when the dashboard has no widgets', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },
@@ -82,12 +93,65 @@ describe('DashboardCanvas', () => {
     expect(addBtn).toBeFalsy()
   })
 
-  // Removing a widget is one click away from three places (header close button,
-  // widget context menu, the backspace shortcut), so the canvas gates every
-  // `remove` emit behind a confirmation instead of acting on it directly.
-  it('asks for confirmation before removing a widget, and only removes it on confirm', async () => {
-    // A real store screen (not just a prop object) so removeWidget has something
-    // to mutate once the dialog is confirmed.
+  // Desktop: close is one click away from three places (header close, context
+  // menu, backspace), so the canvas removes immediately and toasts an undo.
+  it('removes a widget immediately on desktop and toasts an undo action', async () => {
+    const { addDashboard, dashboards } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[2]!
+    expect(removeModal().props('open')).toBe(false)
+
+    wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
+    await wrapper.vm.$nextTick()
+
+    expect(dashboard.widgets).toEqual([])
+    expect(removeModal().props('open')).toBe(false)
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    const toast = toastAdd.mock.calls[0]![0] as {
+      title: string
+      actions?: Array<{ label: string; onClick: () => void | Promise<void> }>
+    }
+    expect(toast.title).toContain('Prices')
+    expect(toast.actions?.[0]?.label).toBe('Undo')
+
+    // Toast undo uses the same stack as the toolbar undo button. Undo swaps in a
+    // fresh state tree, so re-lookup the screen rather than the stale prop object.
+    await toast.actions![0]!.onClick()
+    await wrapper.vm.$nextTick()
+    const restored = dashboards.value.find((d) => d.id === dashboard.id)!
+    expect(restored.widgets.map((w) => w.id)).toEqual(['w1'])
+  })
+
+  it('restores a closed widget via the shared undo stack (toolbar undo)', async () => {
+    const { addDashboard, dashboards, undo, canUndo } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
+    await wrapper.vm.$nextTick()
+    expect(dashboard.widgets).toEqual([])
+    expect(canUndo.value).toBe(true)
+
+    expect(await undo()).toBe(true)
+    const restored = dashboards.value.find((d) => d.id === dashboard.id)!
+    expect(restored.widgets.map((w) => w.id)).toEqual(['w1'])
+  })
+
+  // Phone: keep the confirm modal — the close control is easy to mis-tap.
+  it('asks for confirmation before removing a widget on phone, and only removes it on confirm', async () => {
+    usePhoneLayout().isPhone.value = true
     const { addDashboard } = useDashboards()
     const dashboard = addDashboard()
     dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
@@ -97,28 +161,27 @@ describe('DashboardCanvas', () => {
       global: { stubs: { DashboardWidgetBox: true } }
     })
 
-    // The widget-removal dialog is the second confirm modal on the canvas (the
-    // first is "Clean dashboard"). It starts closed.
-    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[1]!
+    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[2]!
     expect(removeModal().props('open')).toBe(false)
 
-    const box = wrapper.findComponent({ name: 'DashboardWidgetBox' })
-    box.vm.$emit('remove')
+    wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
     await wrapper.vm.$nextTick()
 
-    // Dialog is up, names the widget, and nothing has been removed yet.
     expect(removeModal().props('open')).toBe(true)
     expect(removeModal().props('description')).toContain('Prices')
     expect(dashboard.widgets.map((w) => w.id)).toEqual(['w1'])
+    expect(toastAdd).not.toHaveBeenCalled()
 
     removeModal().vm.$emit('confirm')
     await wrapper.vm.$nextTick()
 
     expect(dashboard.widgets).toEqual([])
     expect(removeModal().props('open')).toBe(false)
+    // Phone confirm path does not toast — undo still works via the toolbar.
+    expect(toastAdd).not.toHaveBeenCalled()
   })
 
-  it('keeps the widget when the removal dialog is dismissed', async () => {
+  it('offers Publish screen and Publish workspace on the canvas context menu', async () => {
     const { addDashboard } = useDashboards()
     const dashboard = addDashboard()
     dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
@@ -128,7 +191,60 @@ describe('DashboardCanvas', () => {
       global: { stubs: { DashboardWidgetBox: true } }
     })
 
-    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[1]!
+    const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; disabled?: boolean }>> }).menuItems
+    const labels = menuItems.flat().map((i) => i.label)
+    expect(labels).toContain('Publish screen')
+    expect(labels).toContain('Publish workspace')
+    expect(menuItems.flat().find((i) => i.label === 'Publish screen')?.disabled).toBe(false)
+  })
+
+  it('asks for confirmation before removing the dashboard, and only removes it on confirm', async () => {
+    const { addDashboard, dashboards } = useDashboards()
+    // Seed a second screen so removeDashboard is allowed (last screen is protected).
+    addDashboard()
+    const dashboard = addDashboard()
+    dashboard.name = 'To remove'
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+    const before = dashboards.value.length
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const removeDashModal = () => wrapper.findAllComponents(UiConfirmModal)[1]!
+    expect(removeDashModal().props('open')).toBe(false)
+
+    // Open via the context-menu item (same path the UI uses).
+    const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; onSelect?: () => void }>> }).menuItems
+    const removeItem = menuItems.flat().find((i) => i.label === 'Remove dashboard')
+    expect(removeItem).toBeTruthy()
+    removeItem!.onSelect?.()
+    await wrapper.vm.$nextTick()
+
+    expect(removeDashModal().props('open')).toBe(true)
+    expect(removeDashModal().props('description')).toContain('To remove')
+    expect(dashboards.value.length).toBe(before)
+
+    removeDashModal().vm.$emit('confirm')
+    await wrapper.vm.$nextTick()
+
+    expect(dashboards.value.length).toBe(before - 1)
+    expect(dashboards.value.some((d) => d.id === dashboard.id)).toBe(false)
+  })
+
+  it('keeps the widget when the phone removal dialog is dismissed', async () => {
+    usePhoneLayout().isPhone.value = true
+    const { addDashboard } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[2]!
     wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
     await wrapper.vm.$nextTick()
     expect(removeModal().props('open')).toBe(true)

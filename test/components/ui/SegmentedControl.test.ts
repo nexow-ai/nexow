@@ -61,22 +61,35 @@ describe('SegmentedControl', () => {
     expect(b.findAll('button')).toHaveLength(items.length)
   })
 
-  it('renders icon-only fill tabs with aria-labels when labels do not fit', async () => {
+  it('keeps the selected fill-tab label when others fall back to icons', async () => {
     const fillItems = [
       { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
       { value: 'b', label: 'Beta', icon: 'i-lucide-b' }
     ]
     const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 'a', items: fillItems, fill: true }
+      props: { modelValue: 'a', items: fillItems, fill: true },
+      attachTo: document.body
     })
-    const root = wrapper.find('.w-full')
-    const buttons = root.findAll('button').filter(
+    const root = wrapper.find('.w-full').element as HTMLElement
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 120 })
+    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+      Object.defineProperty(mirrored, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+      })
+    }
+    await wrapper.setProps({ items: [...fillItems] })
+    await wrapper.vm.$nextTick()
+
+    const buttons = wrapper.findAll('button').filter(
       b => !b.element.closest('[aria-hidden="true"]')
     )
     expect(buttons).toHaveLength(fillItems.length)
-    expect(buttons[0]!.attributes('aria-label')).toBe('Alpha')
+    // Selected tab keeps its readable name; the rest stay icon-only.
+    expect(buttons[0]!.text()).toContain('Alpha')
+    expect(buttons[1]!.text()).not.toContain('Beta')
     expect(buttons[1]!.attributes('aria-label')).toBe('Beta')
-    expect(wrapper.find('.w-full').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('shows fill tab labels without tooltips when the row is wide enough', async () => {
@@ -136,8 +149,9 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     await wrapper.setProps({ items: [...manyTabs] })
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
-    // The slot each tab sits in — the element the row's flex rules act on.
-    const slot = (wrapper.find('button[aria-label="Tab 0"]').element as HTMLElement)
+    // An unselected tab's slot — the selected one keeps its label and claims
+    // natural width, so the rail/equal-share rules live on the others.
+    const slot = (wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement)
       .parentElement as HTMLElement
     return { wrapper, root, slot }
   }
@@ -149,7 +163,12 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     expect(slot.className).toContain('min-w-8')
     expect(slot.className).not.toContain('flex-1')
     // All twelve stay reachable — the row scrolls, it does not drop any.
-    expect(wrapper.findAll('button[aria-label^="Tab "]')).toHaveLength(manyTabs.length)
+    const visible = wrapper.findAll('button[aria-label^="Tab "]')
+      .filter(b => !b.element.closest('[aria-hidden="true"]'))
+    expect(visible).toHaveLength(manyTabs.length)
+    // Selected tab still spells its name out while the rest are icon-only.
+    expect(visible[0]!.text()).toContain('Tab 0')
+    expect(visible[1]!.text()).not.toContain('Tab 1')
     wrapper.unmount()
   })
 

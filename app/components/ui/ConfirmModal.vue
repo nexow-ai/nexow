@@ -6,7 +6,7 @@ import type { ButtonProps } from '@nuxt/ui'
  * Replaces the near-identical confirm UModal duplicated in:
  *   - AppHeader.vue          (close screen)
  *   - WidgetLibraryPanel.vue (delete saved widget)
- *   - DashboardCanvas.vue    (clean dashboard)
+ *   - DashboardCanvas.vue    (clean / remove dashboard)
  *
  * Each call site only differs by title/description/labels, so those are props.
  * Parents control visibility via v-model:open and react to the action via @confirm.

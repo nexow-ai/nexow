@@ -163,6 +163,7 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
       ...(active.provenance ? { provenance: publicProvenance(active.provenance) } : {})
     }],
     connectors: (artifact.connectors ?? []).slice(0, 20),
+    ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
@@ -291,6 +292,7 @@ export function publishWidgetArtifact(
       ...(version.provenance ? { provenance: publicProvenance(version.provenance) } : {})
     })),
     connectors: (artifact.connectors ?? []).slice(0, 20),
+    ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
     ...(chat.length ? { chat } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),

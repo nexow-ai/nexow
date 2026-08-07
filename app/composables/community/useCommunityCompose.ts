@@ -203,6 +203,15 @@ export function useCommunityCompose() {
     artifact.value = { ...artifact.value, ...patch }
   }
 
+  /** The mosaic tile's picture, captured by the composer right after attaching (see
+   *  ThumbnailStage) — best-effort, so a failed/slow capture just leaves the tile on
+   *  its placeholder card rather than blocking the post. Ignored if the attachment
+   *  changed (a different widget, or cleared) while the capture was in flight. */
+  function setArtifactThumbnail(dataUrl: string, forVersionId: string | null) {
+    if (artifact.value?.kind !== 'widget' || artifact.value.activeVersionId !== forVersionId) return
+    artifact.value = { ...artifact.value, thumbnail: dataUrl }
+  }
+
   function clearArtifact() {
     artifact.value = null
   }
@@ -226,6 +235,41 @@ export function useCommunityCompose() {
     const file = await dataUrlToFile(opts.dataUrl, `${slug(opts.title, opts.fallback ?? 'widget')}.png`)
     addFiles([file])
     notify({ level: 'success', title: t('community.compose.stagedImage', { name: opts.title || t('community.compose.widget') }) })
+  }
+
+  /** "Post to Community" from a chat room's Share menu: title + description +
+   *  the room's public link become the draft text, and the cover (image or
+   *  video) is fetched and staged as real post media — not a link-preview
+   *  card, so a video cover plays inline instead of sitting behind a static
+   *  thumbnail. The room URL would otherwise trigger the composer's own
+   *  debounced auto-unfurl (refreshLinkPreview) and produce a second, mostly
+   *  duplicate card repeating the same title/thumbnail — pre-marking it
+   *  dismissed (the same mechanism a real dismiss click uses) suppresses
+   *  that without touching the URL's plain-text visibility in the body. */
+  async function shareRoomAnnouncement(room: {
+    title: string
+    description: string | null
+    coverUrl: string | null
+    coverKind: 'image' | 'video' | null
+    url: string
+  }) {
+    open()
+    const parts = [room.title]
+    if (room.description) parts.push(room.description)
+    parts.push(room.url)
+    body.value = parts.join('\n\n')
+    dismissedLinkUrl.value = room.url
+    linkPreview.value = null
+    if (room.coverUrl) {
+      try {
+        const ext = room.coverKind === 'video' ? 'mp4' : 'jpg'
+        const file = await dataUrlToFile(room.coverUrl, `${slug(room.title, 'room')}.${ext}`)
+        addFiles([file])
+      } catch {
+        // Cover fetch failed — the post still ships with title/description/link staged.
+      }
+    }
+    notify({ level: 'success', title: t('community.compose.stagedRoom', { name: room.title }) })
   }
 
   /** "Send image to new post": rasterize the widget and stage it as media. */
@@ -350,6 +394,7 @@ export function useCommunityCompose() {
     removeFile,
     attachWidget,
     updateArtifactMeta,
+    setArtifactThumbnail,
     metaPending,
     clearArtifact,
     linkPreview,
@@ -360,6 +405,7 @@ export function useCommunityCompose() {
     submit,
     open,
     stageImage,
+    shareRoomAnnouncement,
     sendWidgetImage,
     sendWidgetData
   }

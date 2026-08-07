@@ -12,7 +12,7 @@
 // So one relocation makes them per-window AND device-local with no extra plumbing.
 //
 // The set is deliberately NARROW. Only genuine per-window VIEW state qualifies; per
-// account PREFERENCES (panel button visibility, overlay/switcher/resizable behaviour,
+// account PREFERENCES (panel button visibility, overlay/switcher/resizable/same-size behaviour,
 // toolbar action visibility / header chrome, appearance, locale, AI model) stay in
 // localStorage and keep syncing. The toolbar tray's EDGE POSITION is the exception
 // among chrome geometry — device-local on purpose (see useToolbarPosition). The

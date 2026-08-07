@@ -140,15 +140,16 @@ async function onCta(p: PlanMeta): Promise<void> {
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
       <span class="hero-glow hero-glow--violet" />
-      <span
-        class="current-plan-chip"
-        :style="{ '--a': currentPlanMeta.accent }"
-        :title="t('account.plans.currentPlan')"
-        :aria-label="t('account.plans.currentPlan')"
-      >
-        <ThemesTierMark :tier="currentPlanMeta.key" :size="12" />
-        {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
-      </span>
+      <UTooltip :text="t('account.plans.currentPlan')">
+        <span
+          class="current-plan-chip"
+          :style="{ '--a': currentPlanMeta.accent }"
+          :aria-label="t('account.plans.currentPlan')"
+        >
+          <ThemesTierMark :tier="currentPlanMeta.key" :size="12" />
+          {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
+        </span>
+      </UTooltip>
       <div class="relative flex flex-col items-center gap-2 text-center">
         <h3 class="plans-heading text-xl font-bold tracking-tight">{{ t('account.plans.heading') }}</h3>
         <div class="tier-icons flex items-center justify-center gap-1.5">

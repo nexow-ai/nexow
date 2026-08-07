@@ -379,7 +379,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             :key="activeMember.id"
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
-            :siblings="members"
             @request-maximize="toggleMaximize"
             @contextmenu="showGroupMenuAt($event)"
           />
@@ -406,7 +405,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             <WidgetsView
               :widget="m"
               :is-locked="memberLocked(m)"
-              :siblings="members"
               @request-maximize="toggleMaximize"
               @contextmenu="showGroupMenuAt($event)"
             />

@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
+import {
+  resolveCameraEmbed,
+  resolveMediaEmbed,
+  resolveWebEmbed,
+  sameEmbeddedMedia,
+  youtubeWatchUrl
+} from '~/widgets/embedMedia'
 
 describe('resolveMediaEmbed', () => {
   it('converts YouTube watch URLs to nocookie embeds', () => {
@@ -16,6 +22,34 @@ describe('resolveMediaEmbed', () => {
   it('supports short YouTube and Shorts URLs', () => {
     expect(resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
     expect(resolveMediaEmbed('https://www.youtube.com/shorts/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
+  })
+
+  it('keeps the channel on a YouTube live-stream URL instead of reading it as a video id', () => {
+    const channel = 'UCLA_DiR1FfKNvjuUpBHmylQ'
+    for (const source of [
+      `https://www.youtube.com/embed/live_stream?channel=${channel}`,
+      `https://www.youtube.com/channel/${channel}/live`
+    ]) {
+      const media = resolveMediaEmbed(source)
+      const url = new URL(media.url)
+      expect(url.origin).toBe('https://www.youtube-nocookie.com')
+      expect(url.pathname).toBe('/embed/live_stream')
+      expect(url.searchParams.get('channel')).toBe(channel)
+      expect(media.title).toBe('YouTube live stream')
+    }
+
+    // Without a channel there is nothing to play, so it is not a media URL at all.
+    expect(() => resolveMediaEmbed('https://www.youtube.com/embed/live_stream')).toThrow(
+      'not an embeddable media source'
+    )
+  })
+
+  it('points the YouTube fallback link at the page behind an embed', () => {
+    expect(youtubeWatchUrl(resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE').url))
+      .toBe('https://www.youtube.com/watch?v=M7lc1UVf-VE')
+    expect(youtubeWatchUrl(resolveMediaEmbed('https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ/live').url))
+      .toBe('https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ/live')
+    expect(youtubeWatchUrl('https://player.vimeo.com/video/123456789')).toBeNull()
   })
 
   it('converts SRG SSR Play URLs with URNs to their official embed URL', () => {

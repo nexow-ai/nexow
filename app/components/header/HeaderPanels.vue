@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Account / Community / Marketplace / Copilot / …),
+// The header's sidebar panel toggles (Widgets / Bots / Agents / Copilot / …),
 // moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
 // the visible buttons merge into a single trigger + popover; the trigger carries an
 // active dot when any panel is open. Each button can be hidden/shown from the strip's

@@ -115,6 +115,21 @@ describe('useWidgetBridge', () => {
     )
   })
 
+  it('seeds ctx.user (null when signed out) and an absolute appOrigin on init', async () => {
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() =>
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __nexow: true,
+          type: 'init',
+          user: null,
+          appOrigin: expect.any(String)
+        }),
+        '*'
+      )
+    )
+  })
+
   it('persists widget state from a state:set message (flushed on dispose)', async () => {
     const { getWidgetState } = await import('~/widgets/db')
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { symbol: 'ETHUSDT' } }))

@@ -2,6 +2,14 @@
   "native": {
     "title": "Device",
     "intro": "What Nexow can do with this device. Everything here depends on your browser — the list at the bottom shows exactly what it supports.",
+    "install": {
+      "title": "Install Nexow",
+      "hint": "Add Nexow to your home screen or taskbar for quick, full-screen access — and to unlock push notifications on iOS.",
+      "button": "Install",
+      "installed": "Nexow is installed on this device.",
+      "stepsIos": "In Safari, tap the Share button, then choose “Add to Home Screen”.",
+      "stepsMenu": "No one-tap install in this browser — open its menu and look for “Install app”."
+    },
     "notifications": {
       "title": "Notifications",
       "push": "Push notifications",

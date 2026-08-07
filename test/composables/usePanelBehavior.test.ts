@@ -146,7 +146,7 @@ describe('usePanelBehavior panel overflow', () => {
   })
 
   it('closes older panels when a new open would overflow', async () => {
-    // 900 viewport − 28 docked rail = 872 budget in overlay mode.
+    // 900 viewport − 24 docked rail = 876 budget in overlay mode.
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
     p.libraryOpen.value = true // 320
@@ -188,6 +188,87 @@ describe('usePanelBehavior panel overflow', () => {
     useThemesPanel().themesOpen.value = true
     await nextTick()
     expect(p.openPanelsWidth.value).toBe(320)
+  })
+})
+
+describe('usePanelBehavior same-size panels', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1600 })
+    useState<Record<string, number>>('nexow-panels-width').value = {}
+    useState<boolean>('nexow-panels-same-size').value = false
+  })
+
+  interface SameSizeProbe {
+    setWidth: (id: string, px: number) => void
+    widthFor: (id: string) => number
+    panelSameSize: Ref<boolean>
+    libraryOpen: Ref<boolean>
+    botsOpen: Ref<boolean>
+  }
+
+  async function mountSameSize(): Promise<SameSizeProbe> {
+    let probe!: SameSizeProbe
+    const Harness = defineComponent({
+      setup() {
+        resetOverlayState(1600)
+        resetAllPanels()
+        useState<Record<string, number>>('nexow-panels-width').value = {}
+        const pb = usePanelBehavior()
+        probe = {
+          setWidth: pb.setWidth,
+          widthFor: pb.widthFor,
+          panelSameSize: pb.panelSameSize,
+          libraryOpen: useWidgetLibrary().libraryOpen,
+          botsOpen: useBotsPanel().botsOpen
+        }
+        return () => h('div')
+      }
+    })
+    await mountSuspended(Harness)
+    await nextTick()
+    return probe
+  }
+
+  it('writes one resize to every panel while same-size is on', async () => {
+    const p = await mountSameSize()
+    p.panelSameSize.value = true
+    await nextTick()
+
+    p.setWidth('library', 500)
+    await nextTick()
+
+    expect(p.widthFor('library')).toBe(500)
+    expect(p.widthFor('bots')).toBe(500)
+    expect(p.widthFor('agents')).toBe(500)
+    expect(p.widthFor('settings')).toBe(500)
+  })
+
+  it('equalizes all panels to the open panel when the pref turns on', async () => {
+    const p = await mountSameSize()
+    p.setWidth('bots', 480)
+    p.botsOpen.value = true
+    await nextTick()
+
+    expect(p.widthFor('library')).not.toBe(480)
+
+    p.panelSameSize.value = true
+    await nextTick()
+
+    expect(p.widthFor('bots')).toBe(480)
+    expect(p.widthFor('library')).toBe(480)
+    expect(p.widthFor('connectors')).toBe(480)
+  })
+
+  it('keeps per-panel widths independent when same-size is off', async () => {
+    const p = await mountSameSize()
+    p.setWidth('library', 300)
+    p.setWidth('bots', 500)
+    await nextTick()
+
+    expect(p.widthFor('library')).toBe(300)
+    expect(p.widthFor('bots')).toBe(500)
   })
 })
 

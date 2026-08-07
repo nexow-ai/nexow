@@ -87,7 +87,7 @@ describe('AccountPublicProfileHero — identity', () => {
     expect(wrapper.text()).toContain('@ada')
     expect(wrapper.text()).toContain('Building engines.')
     // The flag is emoji text; the accent is an inline-styled dot.
-    expect(wrapper.find('h1 span[title="United Kingdom"]').exists()).toBe(true)
+    expect(wrapper.find('h1 [title="United Kingdom"]').exists()).toBe(true)
     expect(wrapper.html()).toMatch(/background-color:\s*(#14b8a6|rgb\(\s*20,\s*184,\s*166\))/)
   })
 

@@ -42,13 +42,24 @@ const emit = defineEmits<{
 const starterDoc = computed(() =>
   !props.activeVersion && !props.modelValue.trim() ? WIDGET_STARTER_TEMPLATE : undefined
 )
+
+// While a rebuild is in flight the stream buffer is cleared first — keep the current
+// version on screen until the first new line lands, instead of flashing "// Generating…".
+const currentCode = computed(
+  () => props.modelValue || props.activeVersion?.code || ''
+)
+const previewCode = computed(() => props.streamedCode || currentCode.value)
+const waitingForFirstCode = computed(
+  () => props.generating && !props.streamedCode.trim() && !currentCode.value.trim()
+)
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
     <!-- Live stream while codegen is in flight (write_widget tool input). -->
     <div v-if="generating" class="min-h-0 flex-1 overflow-auto">
-      <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
+      <CodeStreamWaitingAscii v-if="waitingForFirstCode" />
+      <CodeBlock v-else :code="previewCode" />
     </div>
     <LazyCodeEditor
       v-else

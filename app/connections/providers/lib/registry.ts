@@ -69,6 +69,7 @@ import { lemmy } from '../lemmy'
 import { devto } from '../devto'
 import { strava } from '../strava'
 import { browserbase } from '../browserbase'
+import { customApi } from '../custom-api'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
 import { coinbaseWallet } from '../coinbase-wallet'
@@ -163,6 +164,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   devto,
   strava,
   browserbase,
+  custom_api: customApi,
   metamask,
   phantom,
   coinbase_wallet: coinbaseWallet,
@@ -254,6 +256,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   devto,
   strava,
   browserbase,
+  customApi,
   metamask,
   phantom,
   coinbaseWallet,

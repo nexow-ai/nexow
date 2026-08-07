@@ -36,8 +36,10 @@ const {
 const { relativeTime } = useRelativeTime(() => t('settings.devices.justNow'), { locale: () => locale.value })
 
 onMounted(() => {
-  // Realtime keeps it current from here; this is the one read that fills it.
-  if (!loaded.value) void load()
+  // Re-read on every open: Realtime never replays what a dead socket missed, and
+  // a phone that checked in while this tab's channel was asleep would otherwise
+  // stay invisible until a full reload. Live patches cover the steady state.
+  void load()
 })
 
 const busy = ref<string | null>(null)

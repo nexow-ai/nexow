@@ -9,7 +9,8 @@
 //   what does it LOOK like    the gallery (screenshots, a demo clip) then the live
 //                             preview — a widget actually runs here
 //   what IS it                title, kind, category · subcategory, description, tags
-//   what does it COST         the price, and one button that either buys or installs
+//   what does it COST         the price, and Save / Fork (paid listings open the
+//                             purchase gate before checkout)
 //   who MADE it               avatar, name, @handle, their words, a link to them,
 //                             and — on a paid listing — the wallet the money goes to
 //   can I TRUST it            version, lineage, installs, and the payout address
@@ -50,7 +51,9 @@ const { userId } = useAuth()
 const wallet = useSolanaWallet()
 
 const busy = ref(false)
+const gateOpen = ref(false)
 const checkoutOpen = ref(false)
+const pendingTarget = ref<'canvas' | 'library'>('canvas')
 const historyOpen = ref(false)
 /** The "what forked from this" sheet. */
 const lineageOpen = ref(false)
@@ -71,11 +74,9 @@ function onOpenAsset(assetId: string) {
   if (assetId !== item.value?.assetId) openMarketItem(assetId)
 }
 /** Index into the gallery. -1 = the live preview tile is selected. */
-const shot = ref(0)
-
-watch(() => item.value?.assetId, () => {
-  shot.value = item.value?.media.length ? 0 : -1
-})
+const shot = ref(-1)
+/** Live widget stage: large square by default; the corner control folds it down. */
+const previewExpanded = ref(true)
 
 const open = computed(() => !!item.value || loading.value || missing.value)
 
@@ -110,6 +111,14 @@ const themePreview = computed(() =>
 const hasLivePreview = computed(
   () => !!widgetPreview.value || !!screenPreview.value || !!workspacePreview.value || !!themePreview.value
 )
+
+watch(() => item.value?.assetId, () => {
+  // Prefer the running widget when there is one — screenshots are the fallback
+  // strip, not the opening view. Otherwise a listing with a cover shot looked
+  // like the live preview was broken.
+  shot.value = hasLivePreview.value ? -1 : (item.value?.media.length ? 0 : -1)
+  previewExpanded.value = true
+})
 
 const gallery = computed<AssetMedia[]>(() => item.value?.media ?? [])
 const shown = computed<AssetMedia | null>(() => (shot.value >= 0 ? (gallery.value[shot.value] ?? null) : null))
@@ -159,9 +168,9 @@ async function install(target: 'canvas' | 'library') {
   busy.value = true
   try {
     const { kind: installed, payment } = await installOrPrice(current.assetId, target)
-    // The server says this one has to be bought — that's the checkout, not a failure.
+    // The server says this one has to be bought — warning gate, then checkout.
     if (payment) {
-      checkoutOpen.value = true
+      openPurchaseGate(target)
       return
     }
     if (!installed) throw new Error('unavailable')
@@ -181,12 +190,23 @@ function installedTitle(installed: AssetKind, target: 'canvas' | 'library'): str
   return target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
 }
 
-function buy() {
+function openPurchaseGate(target: 'canvas' | 'library' = 'canvas') {
   if (!userId.value) {
     notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
     return
   }
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
   checkoutOpen.value = true
+}
+
+function onAction(target: 'canvas' | 'library') {
+  if (locked.value) openPurchaseGate(target)
+  else void install(target)
 }
 
 // Coming back from the Phantom app on a phone.
@@ -223,10 +243,11 @@ watch(
   { immediate: true }
 )
 
-/** Settled: nobody pays 20 USDC to then hunt for an Add button. */
+/** Settled: land it where they asked (Save vs Fork). */
 async function onPurchased() {
   await refresh()
-  await install(isSingleTarget.value ? 'library' : 'canvas')
+  const target = pendingTarget.value ?? (isSingleTarget.value ? 'library' : 'canvas')
+  await install(target)
 }
 
 const copied = ref(false)
@@ -245,7 +266,7 @@ async function copyLink() {
 
 // Escape closes the page. Captured, so it wins over anything beneath it.
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && open.value && !checkoutOpen.value && !historyOpen.value) {
+  if (e.key === 'Escape' && open.value && !gateOpen.value && !checkoutOpen.value && !historyOpen.value) {
     e.stopPropagation()
     close()
   }
@@ -330,7 +351,7 @@ onBeforeUnmount(() => {
                   v-if="shown.type === 'image'"
                   :src="shown.url"
                   :alt="shown.caption ?? item.title"
-                  class="max-h-[22rem] w-full bg-black/5 object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black/5 object-contain"
                 >
                 <iframe
                   v-else-if="shownEmbed"
@@ -344,7 +365,7 @@ onBeforeUnmount(() => {
                 <video
                   v-else
                   :src="shown.url"
-                  class="max-h-[22rem] w-full bg-black object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black object-contain"
                   controls
                   playsinline
                 />
@@ -354,14 +375,46 @@ onBeforeUnmount(() => {
                 >{{ shown.caption }}</p>
               </template>
 
-              <!-- Otherwise the live preview — a widget really runs here. -->
+              <!-- Otherwise the live preview — a widget really runs here.
+                   The stage is a sized square BOX; the preview fills it with
+                   h-full. Putting aspect-square on CommunityWidgetPreview itself
+                   fought its own h-full against an unsized parent and collapsed
+                   the iframe to zero height (widgets looked like they never
+                   loaded). -->
               <template v-else>
-                <CommunityWidgetPreview
+                <div
                   v-if="widgetPreview"
-                  :post-id="`${item.assetId}:page`"
-                  :artifact="widgetPreview"
-                  class="h-[20rem] w-full"
-                />
+                  class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+                  :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+                >
+                  <div class="aspect-square w-full">
+                    <CommunityWidgetPreview
+                      :post-id="`${item.assetId}:page`"
+                      :artifact="widgetPreview"
+                      compact
+                      eager
+                      class="size-full"
+                    />
+                  </div>
+                  <UTooltip
+                    :text="previewExpanded
+                      ? t('marketplace.item.minimizePreview')
+                      : t('marketplace.item.expandPreview')"
+                  >
+                    <UButton
+                      :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                      color="neutral"
+                      variant="soft"
+                      size="xs"
+                      square
+                      class="absolute right-2 top-2 z-10 shadow-sm"
+                      :aria-label="previewExpanded
+                        ? t('marketplace.item.minimizePreview')
+                        : t('marketplace.item.expandPreview')"
+                      @click="previewExpanded = !previewExpanded"
+                    />
+                  </UTooltip>
+                </div>
                 <div v-else-if="screenPreview" class="p-2">
                   <MarketplaceLayoutPreview :boxes="screenPreview.boxes" />
                 </div>
@@ -387,7 +440,7 @@ onBeforeUnmount(() => {
               <!-- The paywall, stated on the artwork rather than hidden. -->
               <div
                 v-if="locked"
-                class="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
+                class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
               >
                 <UIcon name="i-lucide-lock" class="size-3" />
                 {{ t('marketplace.item.lockedBadge') }}
@@ -456,32 +509,26 @@ onBeforeUnmount(() => {
                 <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
                 {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
               </p>
-              <UButton
-                v-if="locked"
-                :label="t('marketplace.buyFor', { price: formatUsdc(item.priceUsdc) })"
-                icon="i-lucide-coins"
-                color="primary"
-                :disabled="busy"
-                @click="buy"
-              />
-              <div v-else class="flex gap-1.5">
+              <div class="flex gap-1.5">
                 <UButton
                   v-if="!isSingleTarget"
                   :label="t('community.artifact.add')"
-                  icon="i-lucide-library"
+                  icon="i-lucide-bookmark"
                   color="neutral"
                   variant="soft"
                   size="sm"
                   :loading="busy"
-                  @click="install('library')"
+                  :disabled="busy"
+                  @click="onAction('library')"
                 />
                 <UButton
                   :label="isSingleTarget ? t('marketplace.item.install') : t('community.artifact.addToCanvas')"
-                  icon="i-lucide-plus"
+                  :icon="isSingleTarget ? 'i-lucide-bookmark' : 'i-lucide-git-fork'"
                   color="primary"
                   size="sm"
                   :loading="busy"
-                  @click="install(isSingleTarget ? 'library' : 'canvas')"
+                  :disabled="busy"
+                  @click="onAction(isSingleTarget ? 'library' : 'canvas')"
                 />
               </div>
               <p v-if="item.priceUsdc > 0 && item.owned" class="text-[10px] text-dimmed">
@@ -668,6 +715,16 @@ onBeforeUnmount(() => {
     :asset-id="item?.assetId ?? null"
     :kind="item?.kind ?? 'widget'"
     :current-asset-id="item?.assetId ?? null"
+  />
+
+  <MarketplacePurchaseGateModal
+    v-model:open="gateOpen"
+    :kind="item?.kind ?? 'widget'"
+    :title="item?.title ?? ''"
+    :seller="authorName"
+    :price-usdc="item?.priceUsdc ?? 0"
+    :intent="pendingTarget"
+    @continue="continueToCheckout"
   />
 
   <MarketplaceCheckoutModal

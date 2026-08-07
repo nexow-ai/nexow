@@ -3,7 +3,14 @@
     "title": "Cuenta",
     "close": "Cerrar cuenta",
     "moreActions": "Opciones de cuenta",
+    "tabProfile": "Perfil",
+    "tabInbox": "Buzón",
     "tabReputation": "Reputación",
+    "profileTab": {
+      "signedOutTitle": "Tu perfil",
+      "signedOutBody": "Inicia sesión para ver tu perfil, publicaciones e interacciones.",
+      "signIn": "Iniciar sesión"
+    },
     "reputation": {
       "pointsLabel": "Reputación",
       "pts": "pts",
@@ -111,6 +118,18 @@
           "desc": "Eres generoso/a con los me gusta: celebras el trabajo de otros.",
           "how": "Dale me gusta a posts que te gusten. Bronce a {bronze}, plata a {silver}, oro a {gold} me gusta dados.",
           "why": "Esa energía hace la comunidad más cálida, y cada like también suma puntos."
+        },
+        "greenLight": {
+          "title": "Luz verde",
+          "desc": "Marcas builds de widgets que salieron bien en el chat.",
+          "how": "Pulsa Quedó bien bajo una respuesta de build que funcionó. Bronce a {bronze}, plata a {silver}, oro a {gold} likes de build.",
+          "why": "Las señales positivas ayudan a entrenar qué se ve bien — y suman reputación."
+        },
+        "buildFlagger": {
+          "title": "Señalizador de builds",
+          "desc": "Marcas builds de widgets que fallaron en el chat.",
+          "how": "Usa Reportar build bajo una respuesta rota. Bronce a {bronze}, plata a {silver}, oro a {gold} reportes de build.",
+          "why": "Reportar fallos con honestidad mejora el codegen para todos — y también suma reputación."
         },
         "emojiSommelier": {
           "title": "Sumiller de emojis",
@@ -338,6 +357,7 @@
       }
     },
     "tabUsage": "Uso",
+    "tabStore": "Tienda",
     "tabNotices": "Avisos",
     "tabTokenPacks": "Packs",
     "tabPlans": "Planes",
@@ -1033,6 +1053,14 @@
       "theme": "Tema del perfil",
       "themeHint": "Se aplica en tu página pública de perfil",
       "themePreview": "Vista previa en vivo",
+      "showcase": {
+        "title": "Insignias en el perfil",
+        "label": "Insignias del perfil",
+        "hint": "Elige hasta {max} insignias ganadas para mostrar en tu perfil público.",
+        "empty": "Gana insignias en Reputación y elige aquí cuáles mostrar.",
+        "openReputation": "Abrir Reputación",
+        "showing": "{n} / {max} visibles"
+      },
       "avatar": "Foto de perfil",
       "banner": "Portada",
       "change": "Cambiar",

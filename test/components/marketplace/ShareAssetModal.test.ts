@@ -6,7 +6,7 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: () => ({
-    profile: ref({ marketplace_terms_version: 1, payout_wallet: null }),
+    profile: ref({ marketplace_terms_version: 1, payout_wallet: null, default_post_visibility: 'public' }),
     user: ref({ id: 'u1' })
   })
 }))
@@ -99,10 +99,11 @@ describe('MarketplaceShareAssetModal', () => {
     expect(bodyText()).not.toContain('Remake of')
   })
 
-  it('says where it goes: always the marketplace, the feed post opt-in', async () => {
+  it('says where it goes: marketplace and community feed, both on by default', async () => {
     await mount()
-    expect(bodyText()).toContain('Listed in the Marketplace')
-    expect(bodyText()).toContain('Also post to the community feed')
+    expect(bodyText()).toContain('List in the Marketplace')
+    expect(bodyText()).toContain('Share to community')
+    expect(bodyText()).toContain('Public')
   })
 
   it('emits the reviewed metadata free by default, with tags normalized', async () => {
@@ -123,9 +124,10 @@ describe('MarketplaceShareAssetModal', () => {
       category: 'markets',
       // deduped, lowercased, '#' stripped
       tags: ['btc', 'desk', 'eth'],
-      // The feed announcement is a deliberate opt-in — sharing lists the asset in
-      // the marketplace only.
-      shareToFeed: false,
+      // Both destinations are on by default.
+      listInMarketplace: true,
+      shareToFeed: true,
+      feedVisibility: 'public',
       // Free unless someone actually sets a price.
       priceUsdc: 0,
       sellerWallet: ''

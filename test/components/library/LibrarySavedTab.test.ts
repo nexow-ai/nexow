@@ -103,11 +103,14 @@ const META = {
   subcategory: '',
   tags: ['x'],
   body: '',
+  listInMarketplace: true,
   shareToFeed: false,
+  feedVisibility: 'public' as const,
   priceUsdc: 0,
   sellerWallet: null,
   media: [],
-  scope: { versions: 'head', chat: false }
+  scope: { versions: 'head', chat: false },
+  royaltyBps: 0
 }
 
 beforeEach(() => {
@@ -123,7 +126,12 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const mount = () => mountSuspended(LibrarySavedTab)
+// The off-screen capture stage is real infrastructure (mounts a live widget
+// runtime to rasterize a picture) that has nothing to do with what this file
+// tests — publish projection — so it's stubbed out rather than given a fake
+// runtime to drive. onPublish's optional chaining (`captureCode?.(code)`)
+// handles the stub not exposing the method, and just skips the capture.
+const mount = () => mountSuspended(LibrarySavedTab, { global: { stubs: { WidgetsThumbnailStage: true } } })
 const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryRow' })
 const titles = (w: Awaited<ReturnType<typeof mount>>) => rows(w).map(r => r.props('title'))
 const share = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'MarketplaceShareAssetModal' })

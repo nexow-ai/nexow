@@ -1,20 +1,23 @@
 <script setup lang="ts">
 // Instagram-Explore-style mosaic over the Discover feed: a dense grid mixing
-// photos, videos, widgets and text posts, with a large feature tile woven in
-// every few rows. Tiles are user-resizable: a corner grip drags a tile between
+// photos, videos, widgets and text posts, with mixed square/rectangle feature
+// tiles woven in. Tiles are user-resizable: a corner grip drags a tile between
 // 1×1 and 3×3 spans (live reflow while dragging, committed to a local per-post
-// store on release), and TAPS through small → medium → large for tiles sitting
+// store on release), and TAPS through the mixed size ladder for tiles sitting
 // against the panel edge, where there is no room to drag. The hover overlay carries live quick
 // actions — like, react, comment. Clicking a tile opens the FULL POST in a
 // big modal over the grid (media carousel, live widget, reactions, comments);
-// cmd/middle-click still opens the permalink. The grid pages through the feed
-// via a bottom sentinel.
+// marketplace-backed widget/screen/workspace posts open the listing page instead
+// so they match the catalogue. Cmd/middle-click still opens the permalink. The
+// grid pages through the feed via a bottom sentinel.
 // Layout note: rows come from grid-auto-rows in container-query units (one row
 // = one column track), so any span combination keeps tile edges aligned.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { postListingAssetId } from '~/utils/community/postAssetId'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import type { TileSpan } from '~/utils/community/tileSpan'
+import { quoteDisplay, quoteMaxChars } from '~/utils/community/contentKindFilter'
 import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
@@ -37,6 +40,7 @@ const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
 const { isPhone } = usePhoneLayout()
+const { openMarketItem } = useMarketplacePanel()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const { spanFor, setSpan } = useExploreTileSpans()
 
@@ -77,6 +81,13 @@ function openPost(item: CommunityFeedItem) {
     void navigateTo({ path: publicPostPath(item.id), query: { from: 'discover' } })
     return
   }
+  // Same modal the Marketplace catalogue opens — taller live preview, install/
+  // buy, room, activity. Legacy shares without a listing stay on the post modal.
+  const listingId = postListingAssetId(item)
+  if (listingId) {
+    openMarketItem(listingId)
+    return
+  }
   focused.value = item.id
 }
 
@@ -91,6 +102,16 @@ watch(focused, (id) => {
 const focusedItem = computed(() =>
   focused.value ? props.items.find((item) => item.id === focused.value) ?? null : null
 )
+
+// Deep links (`?post=<id>`) set `focused` before we know whether the post is a
+// marketplace listing. Once the feed row lands, hand listings to AssetPage.
+watch(focusedItem, (item) => {
+  if (!item || isPhone.value) return
+  const listingId = postListingAssetId(item)
+  if (!listingId) return
+  focused.value = null
+  openMarketItem(listingId)
+})
 
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
@@ -171,6 +192,11 @@ function excerpt(body: string | null): string {
   return (body ?? '').replace(/\s+/g, ' ').trim()
 }
 
+/** Quote-style text tile: length drives type size; overflow ends in … */
+function textQuote(item: CommunityFeedItem) {
+  return quoteDisplay(item.body, quoteMaxChars(tileSpan(item)))
+}
+
 /** Link posts: the unfurled preview snapshot, so the tile shows the page's
  *  thumbnail + title instead of a raw URL quote. */
 function linkTile(item: CommunityFeedItem) {
@@ -229,14 +255,27 @@ function linkTile(item: CommunityFeedItem) {
             />
           </template>
 
-          <!-- Widget tile: live (non-interactive) preview, title banner on top -->
+          <!-- Widget tile: the author's captured screenshot wins when there is
+               one — cheap to draw across a whole mosaic. Posts from before capture
+               existed (or whose capture never landed) fall back to the widget
+               itself, running non-interactively, so the tile always shows real
+               content rather than a placeholder. -->
           <div
             v-else-if="item.kind === 'widget' && item.artifact"
-            class="relative h-full w-full"
+            class="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
           >
+            <img
+              v-if="item.artifact.thumbnail"
+              :src="item.artifact.thumbnail"
+              :alt="item.artifact.title"
+              class="h-full w-full object-cover"
+              loading="lazy"
+            >
             <CommunityWidgetPreview
+              v-else
               :post-id="item.id"
               :artifact="item.artifact"
+              compact
               class="pointer-events-none h-full w-full"
             />
             <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
@@ -291,7 +330,7 @@ function linkTile(item: CommunityFeedItem) {
             </div>
           </template>
 
-          <!-- Text tile: quote card -->
+          <!-- Text tile: quote-style "text image" — shorter copy, bigger type. -->
           <div
             v-else
             class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
@@ -304,8 +343,8 @@ function linkTile(item: CommunityFeedItem) {
             />
             <p
               class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
-              :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
-            >{{ excerpt(item.body) }}</p>
+              :class="textQuote(item).fontClass"
+            >{{ textQuote(item).text }}</p>
             <div class="mt-2 flex min-w-0 items-center gap-1.5">
               <UAvatar
                 :src="item.author_avatar_url ?? undefined"

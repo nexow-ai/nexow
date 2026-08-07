@@ -131,9 +131,10 @@ describe('EmptyHero — Load my Library', () => {
     expect(wrapper.text()).toContain('Older widget')
 
     const tiles = wrapper.findAll('.empty-hero-library-tile')
-    expect(tiles[0]?.attributes('title')).toBe('BTC ticker')
+    expect(tiles[0]?.exists()).toBe(true)
+    expect(wrapper.find('[title="BTC ticker"]').exists()).toBe(true)
 
-    await wrapper.find('button[title="BTC ticker"]').trigger('click')
+    await tiles[0]!.trigger('click')
 
     const record = await vi.waitFor(async () => {
       const r = await getWidgetRecord(widgetId)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
-import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
+import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { type WidgetLogEntry } from '~/widgets/db'
@@ -11,11 +11,10 @@ const props = withDefaults(
     widgetId: string
     widgetTitle: string
     logs?: WidgetLogEntry[]
-    siblings?: Widget[]
     /** Prefill the Links tab's new-link target (canvas "Link to…" gesture). */
     linkTargetId?: string
   }>(),
-  { logs: () => [], siblings: () => [] }
+  { logs: () => [] }
 )
 
 const { t } = useI18n({ useScope: 'global' })
@@ -252,7 +251,6 @@ function onCancelCode() {
               <LinksTab
                 :widget-id="widgetId"
                 :widget-title="widgetTitle"
-                :siblings="siblings"
                 :prefill-target-id="linkTargetId"
                 @consumed="emit('linkConsumed')"
                 @generated="emit('linkGenerated')"

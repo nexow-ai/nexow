@@ -35,6 +35,7 @@ export interface Database {
           // makes ref/spread instantiation over profile rows explode (TS2589),
           // and readers sanitize the snapshot anyway. Insert/Update keep Json.
           profile_theme: unknown
+          showcase_badges: unknown
           storage_mode: string
           payout_wallet: string | null
           marketplace_terms_version: number | null
@@ -57,6 +58,7 @@ export interface Database {
           default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
           payout_wallet?: string | null
           marketplace_terms_version?: number | null
@@ -79,6 +81,7 @@ export interface Database {
           default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
           payout_wallet?: string | null
           marketplace_terms_version?: number | null
@@ -702,6 +705,145 @@ export interface Database {
           turn_id?: string | null
           byok?: boolean
           cancelled_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      widget_build_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string | null
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      widget_build_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Public-widget live rooms: per-lineage shared board config (0127). */
+      widget_rooms: {
+        Row: {
+          lineage_id: string
+          owner_id: string
+          enabled: boolean
+          audience: string
+          audience_tag: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          owner_id: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          owner_id?: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Shared mutable key/value board behind ctx.room (0127). Removals are
+       *  tombstones (deleted = true), never row deletes — Realtime does not
+       *  apply RLS to DELETE events. */
+      widget_room_items: {
+        Row: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by: string | null
+          deleted: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by?: string | null
+          deleted?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          key?: string
+          value?: Json
+          author_id?: string
+          updated_by?: string | null
+          deleted?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -1529,6 +1671,142 @@ export interface Database {
         }
         Relationships: []
       }
+      chat_rooms: {
+        Row: {
+          id: string
+          kind: string
+          title: string
+          description: string | null
+          creator_id: string | null
+          member_count: number
+          cover_url: string | null
+          cover_kind: string | null
+          message_count: number
+          asset_count: number
+          created_at: string
+          last_message_at: string
+          last_message_preview: string | null
+          last_message_sender_id: string | null
+        }
+        Insert: {
+          id?: string
+          kind: string
+          title: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Update: {
+          id?: string
+          kind?: string
+          title?: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_presence: {
+        Row: {
+          room_id: string
+          profile_id: string
+          last_active_at: string
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          last_active_at?: string
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          last_active_at?: string
+        }
+        Relationships: []
+      }
+      chat_room_members: {
+        Row: {
+          room_id: string
+          profile_id: string
+          role: string
+          added_by: string | null
+          joined_at: string
+          last_read_at: string | null
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_messages: {
+        Row: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          // `unknown`, not Json, on the read side: the recursive Json type
+          // makes ref/spread instantiation over message rows explode
+          // (TS2589) once held in a Vue ref — see profiles.profile_theme for
+          // the same workaround. Insert/Update keep Json.
+          media_meta: unknown
+          created_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          sender_id?: string
+          kind?: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
       shared_themes: {
         Row: {
           id: string
@@ -1904,6 +2182,25 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Confirmed PWA installs (0128). Append-only — the count is `count(*)`.
+      user_pwa_installs: {
+        Row: {
+          id: string
+          user_id: string
+          installed_at: string
+          platform: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          installed_at?: string
+          platform?: string | null
+          user_agent?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
       user_ip_blocks: {
         Row: {
           id: string
@@ -2254,6 +2551,10 @@ export interface Database {
           /** Basis points (0-3000) this author collects on sales of listings descended
            *  from this one. Clamped server-side; frozen once published. */
           p_royalty_bps?: number
+          /** False creates an unlisted asset (off the Marketplace shelf). */
+          p_list_in_marketplace?: boolean
+          /** Audience for the announcement post. */
+          p_visibility?: string
         }
         Returns: {
           asset_id: string
@@ -2450,6 +2751,47 @@ export interface Database {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
         Returns: number
       }
+      /** ctx.usage.record — upserts the caller's own row; false when the
+       *  lineage isn't published (0118). */
+      record_widget_usage: {
+        Args: { p_lineage_id: string; p_data: Json }
+        Returns: boolean
+      }
+      /** ctx.usage.list — every recorded entry for a published widget lineage,
+       *  joined with the recording player's public profile fields (0118). */
+      widget_usage_list: {
+        Args: { p_lineage_id: string; p_limit?: number }
+        Returns: {
+          user_id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          data: Json
+          updated_at: string
+        }[]
+      }
+      /** ctx.room — room config + the caller's standing, audience_tag withheld
+       *  from non-owners (0127). */
+      widget_room_info: {
+        Args: { p_lineage: string }
+        Returns: Json
+      }
+      /** Enable/retune/disable a public widget's live room; author-only,
+       *  raises exact-string errors mapped to i18n (0127). */
+      widget_room_configure: {
+        Args: { p_lineage: string; p_enabled: boolean; p_audience: string; p_tag?: string | null }
+        Returns: Json
+      }
+      /** ctx.room.put — upsert one shared key; false when it did not apply (0127). */
+      widget_room_put: {
+        Args: { p_lineage: string; p_key: string; p_value: Json }
+        Returns: boolean
+      }
+      /** ctx.room.delete — remove one shared key; false when it did not apply (0127). */
+      widget_room_delete: {
+        Args: { p_lineage: string; p_key: string }
+        Returns: boolean
+      }
       /** Every published version of a widget lineage, plus everything forked off it. */
       widget_lineage: {
         Args: { p_lineage_id: string }
@@ -2506,6 +2848,19 @@ export interface Database {
       search_profiles: {
         Args: {
           p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          following: boolean
+          relation: string | null
+        }[]
+      }
+      suggested_profiles: {
+        Args: {
           p_limit?: number
         }
         Returns: {
@@ -2643,6 +2998,53 @@ export interface Database {
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
         Returns: string
+      }
+      create_chat_room: {
+        Args: {
+          p_kind: string
+          p_title: string
+          p_description?: string | null
+          p_member_ids?: string[]
+          p_cover_url?: string | null
+          p_cover_kind?: string | null
+        }
+        Returns: string
+      }
+      join_public_room: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      add_private_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      touch_room_presence: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      send_chat_message: {
+        Args: {
+          p_room: string
+          p_kind: string
+          p_body?: string | null
+          p_media_url?: string | null
+          p_media_meta?: Json | null
+        }
+        Returns: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          media_meta: unknown
+          created_at: string
+          deleted_at: string | null
+        }
+      }
+      delete_chat_message: {
+        Args: { p_message: string }
+        Returns: undefined
       }
       send_connection_request: {
         Args: { p_recipient: string; p_note?: string | null; p_email?: string | null }

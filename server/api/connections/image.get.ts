@@ -1,0 +1,60 @@
+// The image proxy behind ctx.image(): lets a widget display an external photo it
+// has no other way to load (see ../../utils/openImage for why — sandbox CSP blocks
+// a raw <img src="https://..."> and connect-src blocks fetch()).
+//
+// Sits under /api/connections/* alongside http.post.ts, the same proxy family — but
+// this is a GET (an <img> tag can only issue GET), and server/middleware/0.guard.ts
+// only guards POSTs (to avoid 401'ing a CORS preflight on the guarded routes), so it
+// is NOT covered by the shared per-IP limiter. It keeps its own coarse one below.
+//
+// All SSRF / redirect / size / timeout safety lives in ../../utils/openImage, which
+// reuses openHttp's URL validation rather than duplicating it.
+
+import { OpenHttpError } from '../../utils/openHttp'
+import { openImageFetch } from '../../utils/openImage'
+import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../utils/rateLimit'
+import { readBoolEnv } from '../../utils/runtimeEnv'
+
+// Generous on purpose: a dashboard can hold many widgets, each with several
+// images, all loading around the same time — and the long Cache-Control below
+// means a repeat view of the same widget rarely reaches this route at all.
+const RATE_LIMIT = 300
+const RATE_WINDOW_MS = 60_000
+const rateStore = new Map<string, RateLimitState>()
+
+export default defineEventHandler(async (event) => {
+  const raw = getQuery(event).u
+  const url = typeof raw === 'string' ? raw.trim() : ''
+  if (!url) {
+    throw createError({ statusCode: 400, statusMessage: 'A url is required' })
+  }
+  if (url.length > 2000) {
+    throw createError({ statusCode: 414, statusMessage: 'That URL is too long' })
+  }
+
+  const now = Date.now()
+  if (rateStore.size > 10_000) pruneRateLimit(rateStore, now)
+  const ip = getRequestIP(event, { xForwardedFor: readBoolEnv(event, 'NEXOW_TRUST_PROXY') }) || 'unknown'
+  const rl = hitRateLimit(rateStore, ip, RATE_LIMIT, RATE_WINDOW_MS, now)
+  setResponseHeader(event, 'x-ratelimit-limit', String(RATE_LIMIT))
+  setResponseHeader(event, 'x-ratelimit-remaining', String(rl.remaining))
+  if (!rl.allowed) {
+    setResponseHeader(event, 'retry-after', rl.retryAfter)
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
+  }
+
+  try {
+    const { contentType, body } = await openImageFetch(url)
+    setResponseHeader(event, 'content-type', contentType)
+    // Images are immutable per source URL from a widget's point of view — cache
+    // aggressively so a widget re-rendering (rerender button, reload, a second
+    // install of the same widget) rarely re-crosses this proxy at all.
+    setResponseHeader(event, 'cache-control', 'public, max-age=86400, immutable')
+    return Buffer.from(body)
+  } catch (err) {
+    if (err instanceof OpenHttpError) {
+      throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+    }
+    throw createError({ statusCode: 502, statusMessage: 'The request failed' })
+  }
+})

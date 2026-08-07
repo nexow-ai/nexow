@@ -189,18 +189,21 @@ function onConnect(venueId: string) {
           <span v-else-if="v.keyless" class="picker-tag picker-tag-open">
             {{ $t('widget.chat.connections.keyless') }}
           </span>
-          <span
+          <UTooltip
             v-else
-            class="picker-tag picker-tag-warn"
-            role="button"
-            tabindex="0"
-            :title="$t('widget.chat.connections.addKeyHint')"
-            @click.stop="onConnect(v.id)"
-            @keydown.enter.stop="onConnect(v.id)"
-            @keydown.space.prevent.stop="onConnect(v.id)"
+            :text="$t('widget.chat.connections.addKeyHint')"
           >
-            {{ $t('widget.chat.connections.needsKey') }}
-          </span>
+            <span
+              class="picker-tag picker-tag-warn"
+              role="button"
+              tabindex="0"
+              @click.stop="onConnect(v.id)"
+              @keydown.enter.stop="onConnect(v.id)"
+              @keydown.space.prevent.stop="onConnect(v.id)"
+            >
+              {{ $t('widget.chat.connections.needsKey') }}
+            </span>
+          </UTooltip>
 
           <UIcon
             :name="isSelected(v.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
@@ -218,16 +221,18 @@ function onConnect(venueId: string) {
           {{ $t('widget.chat.connections.groupPublicApis') }}
           <span class="picker-count">{{ apiMatches.total }}</span>
         </p>
-        <button
+        <UTooltip
           v-for="api in apiMatches.rows"
           :key="api.name"
-          type="button"
-          class="picker-row"
-          :class="{ 'picker-row-on': isSelected(publicApiPinId(api)) }"
-          :aria-pressed="isSelected(publicApiPinId(api))"
-          :title="api.description"
-          @click="onToggleApi(api)"
+          :text="api.description"
         >
+          <button
+            type="button"
+            class="picker-row"
+            :class="{ 'picker-row-on': isSelected(publicApiPinId(api)) }"
+            :aria-pressed="isSelected(publicApiPinId(api))"
+            @click="onToggleApi(api)"
+          >
           <span class="flex size-5 shrink-0 items-center justify-center rounded bg-elevated">
             <UIcon name="i-lucide-globe" class="size-3 text-muted" />
           </span>
@@ -244,7 +249,8 @@ function onConnect(venueId: string) {
             class="size-3.5 shrink-0"
             :class="isSelected(publicApiPinId(api)) ? 'text-primary' : 'text-dimmed/50'"
           />
-        </button>
+          </button>
+        </UTooltip>
 
         <!-- Never silently truncate: say what the search is hiding. -->
         <p v-if="apiMatches.total > apiMatches.rows.length" class="px-1 py-1 text-[10px] text-dimmed">

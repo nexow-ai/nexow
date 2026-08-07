@@ -33,6 +33,12 @@ const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
+const toggle = vi.fn((key: 'webSearch') => {
+  prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
+})
+const toggleReasoning = vi.fn(() => {
+  prefs.value = { ...prefs.value, reasoningLevel: prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast' }
+})
 const stagedAttachments = ref<any[]>([])
 const removeAttachment = vi.fn()
 
@@ -46,8 +52,9 @@ vi.mock('~/composables/account/useAuth', () => ({
 vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
   useWidgetChatPrefs: vi.fn(() => ({
     prefs,
-    toggle: vi.fn(),
+    toggle,
     setReasoning: vi.fn(),
+    toggleReasoning,
     toggleVenue,
     clearVenues: vi.fn()
   }))
@@ -62,6 +69,16 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async (importOriginal)
     clear: vi.fn()
   }))
 }))
+
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
+
+// "Went well" — the like button POSTs straight to $fetch (no modal), so it's
+// stubbed globally the same way ReportBuildModal.test.ts stubs it for the report send.
+const likeFetch = vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
@@ -114,7 +131,15 @@ const stubs = {
       <button class="rail-jump" @click="$emit('jump', history[0].id)" />
     </div>`
   },
-  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
+  // The real modal touches IndexedDB (getVersionLogs) the moment it opens — stubbed
+  // here to a findable marker so this suite can assert what the host feeds it
+  // without a fake IDB. Tested on its own in ReportBuildModal.test.ts.
+  WidgetsReportBuildModal: {
+    name: 'WidgetsReportBuildModal',
+    props: ['open', 'widgetId', 'messageId', 'turnId', 'versionId', 'prompt', 'code', 'response', 'thinking'],
+    template: '<div class="report-build-modal-stub" />'
+  }
 }
 
 beforeEach(() => {
@@ -130,6 +155,9 @@ beforeEach(() => {
   userId.value = 'me'
   vi.clearAllMocks()
   generateTitle.mockResolvedValue('BTC Candles')
+  likeFetch.mockReset()
+  likeFetch.mockResolvedValue({ ok: true })
+  vi.stubGlobal('$fetch', likeFetch)
 })
 
 async function mount(props: Record<string, unknown> = {}) {
@@ -254,13 +282,40 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.text()).not.toContain('671ms')
   })
 
-  // The composer offers CONTEXT (files + connections) rather than a reasoning dial:
-  // how hard to think is a knob that cost a toolbar row for little gain, so it went.
-  it('offers the "+" context menu and no reasoning dial', async () => {
+  // The composer offers CONTEXT (files + connections) and a plain Reasoning on/off,
+  // rather than the old 3-way Fast/Balanced/Deep dial — how hard to think was a knob
+  // that cost a toolbar row for little gain, so only "show it or don't" survived.
+  it('offers the "+" context menu and a plain Reasoning toggle, not the old dial', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button.composer-plus').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Fast"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Balanced"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
+  })
+
+  describe('the Reasoning toggle', () => {
+    it('sits after Web in the toolbar', async () => {
+      const wrapper = await mount()
+      const labels = wrapper.findAll('.composer-toggle').map((b) => b.attributes('aria-label'))
+      expect(labels).toEqual(['Web', 'Reasoning'])
+    })
+
+    it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
+      prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+      const off = await mount()
+      expect(off.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('false')
+
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, venueIds: [] }
+      const on = await mount()
+      expect(on.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('true')
+    })
+
+    it('flips reasoning on click — the switch that also decides what lands in chat history', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Reasoning"]').trigger('click')
+      expect(toggleReasoning).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('chips the connections pinned to this conversation, and unpins one on click', async () => {
@@ -296,6 +351,7 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.context-chip-x').exists()).toBe(false)
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
     // Tips and the textarea itself fold away — the stage + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
@@ -369,6 +425,168 @@ describe('WidgetsPromptChat', () => {
     const wrapper = await mount()
     expect(wrapper.text()).not.toContain('3.2s')
   })
+
+  // ---- "Went well" ----------------------------------------------------------
+  describe('like build button', () => {
+    it('shows a "Went well" button on a turn that built a version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the button on a turn that built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Which symbol?', options: ['BTC', 'ETH'] }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true, builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('sends this turn\'s ids and flips to a disabled "Thanks!" state on success', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(likeFetch).toHaveBeenCalledWith('/api/widgets/like', {
+        method: 'POST',
+        body: { widgetId: 'w1', messageId: 'a1', turnId: 't1', versionId: 'v1' }
+      })
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeDefined()
+      expect(btn.text()).toContain('Thanks!')
+    })
+
+    it('leaves the button clickable and notifies on failure, without marking it liked', async () => {
+      likeFetch.mockRejectedValueOnce(new Error('network down'))
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeUndefined()
+      expect(btn.text()).not.toContain('Thanks!')
+    })
+  })
+
+  // ---- "Report this build" ------------------------------------------------
+  describe('report build button', () => {
+    function reportModal(wrapper: Awaited<ReturnType<typeof mount>>) {
+      return wrapper.findComponent({ name: 'WidgetsReportBuildModal' })
+    }
+
+    it('shows a Report button under every settled assistant turn', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'done' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the Report button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the Report button on the sign-in gate — there is no build yet to report', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: '', error: true, authRequired: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('still offers Report on a retryable error card — that is exactly when a user wants to flag it', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('opens the modal with this turn\'s ids and the built version\'s prompt/code', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'built it',
+          thinking: 'reasoned about it',
+          turnId: 't1',
+          builtVersion: true,
+          versionId: 'v1'
+        }
+      ]
+      history.value = [{ id: 'v1', prompt: 'chart', code: 'export default {}', createdAt: 1 }]
+      const wrapper = await mount()
+
+      const modal = reportModal(wrapper)
+      expect(modal.props('open')).toBe(false)
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(modal.props()).toMatchObject({
+        open: true,
+        widgetId: 'w1',
+        messageId: 'a1',
+        turnId: 't1',
+        versionId: 'v1',
+        prompt: 'chart',
+        code: 'export default {}',
+        response: 'built it',
+        thinking: 'reasoned about it'
+      })
+    })
+
+    it('opens the modal with null prompt/code when the turn built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(reportModal(wrapper).props()).toMatchObject({
+        open: true,
+        versionId: null,
+        prompt: null,
+        code: null,
+        response: 'Failed to fetch'
+      })
+    })
+  })
+
   // ---- The composer while a turn runs ------------------------------------
   // It used to fold away to the bare Stop row, hiding the build. It now GROWS
   // into the live code stage instead; these lock in the direction of travel.

@@ -5,16 +5,19 @@
 // VersionHistory / WidgetLogPanel since a Link's history has the same shape as a
 // widget's. Generation hands control back to the host via the `generated` event.
 import { computed, ref, watch } from 'vue'
-import type { Widget } from '~/composables/widgets/useDashboards'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
+import { useLinkableWidgets } from '~/composables/links/useLinkableWidgets'
 import { getWidgetRecord } from '~/widgets/db'
 import { activeLinkCode, type Link } from '~/widgets/db/linkDb'
 
-const props = withDefaults(
-  defineProps<{ linkId: string, widgetId: string, siblings?: Widget[] }>(),
-  { siblings: () => [] }
-)
+const props = defineProps<{
+  linkId: string
+  widgetId: string
+  /** A prompt the natural-language composer already resolved (LinksNlComposer):
+   *  generation starts on open instead of waiting for the user to retype it. */
+  autoPrompt?: string
+}>()
 const emit = defineEmits<{ back: [], generated: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -39,17 +42,13 @@ const errorText = computed(() => {
   return key ? t(key) : raw
 })
 
-const titleById = computed(() => {
-  const m = new Map<string, string>()
-  for (const w of props.siblings) m.set(w.id, w.title)
-  return m
-})
+const { titleFor } = useLinkableWidgets(() => props.widgetId)
 const editing = computed(() => links.links.value.find((l) => l.id === props.linkId) ?? null)
 
 // The other endpoint + a direction glyph, from THIS widget's point of view.
 function other(link: Link) {
   const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
-  return { id, title: titleById.value.get(id) ?? t('links.unknownWidget') }
+  return { id, title: titleFor(id) ?? t('links.unknownWidget') }
 }
 function arrow(link: Link): string {
   if (link.bidirectional) return '↔'
@@ -71,6 +70,9 @@ const endpointsNeedEvents = ref(false)
 // second click can't fire a duplicate generation.
 const submitting = ref(false)
 const busy = computed(() => submitting.value || generating.value)
+// The planner already named this link, so the auto-title step below would spend a
+// call to rename it to something less specific.
+const preNamed = ref(false)
 
 function syncDraft() {
   const l = editing.value
@@ -101,10 +103,23 @@ async function checkEndpoints(link: Link) {
 // Re-init whenever the edited link changes (covers mount + switching links).
 watch(() => props.linkId, () => {
   promptText.value = ''
+  preNamed.value = false
   editTab.value = 'code'
   syncDraft()
   const l = editing.value
   if (l) void checkEndpoints(l)
+}, { immediate: true })
+
+// Arriving from a sentence: the link exists and is named, and the instruction is
+// ready — generate straight away so the user lands on the stream, not on a form
+// pre-filled with words they already wrote. Registered after the reset above so it
+// wins on mount.
+watch(() => props.autoPrompt, (text) => {
+  const seed = text?.trim()
+  if (!seed || busy.value) return
+  promptText.value = seed
+  preNamed.value = true
+  void onGenerate()
 }, { immediate: true })
 
 async function onGenerate() {
@@ -115,7 +130,7 @@ async function onGenerate() {
   try {
     const l = editing.value
     // Auto-name the link from its first prompt.
-    if (l && !l.versions.length) {
+    if (l && !l.versions.length && !preNamed.value) {
       const title = await links.generateTitle(text)
       if (title) await links.rename(l.id, title)
     }

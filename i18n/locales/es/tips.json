@@ -240,7 +240,7 @@
       },
       "installApp": {
         "title": "Instala Nexow",
-        "description": "Ajustes → General → Instalar app añade un acceso en la pantalla de inicio o la barra de tareas si el navegador lo permite."
+        "description": "Ajustes → Este dispositivo → Instalar añade un acceso en la pantalla de inicio o la barra de tareas si el navegador lo permite."
       },
       "screenshotCropPublish": {
         "title": "Recorta y comparte capturas",

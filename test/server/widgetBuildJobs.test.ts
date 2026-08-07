@@ -307,6 +307,163 @@ describe('persistBuildResult — idempotency on the turn id', () => {
   })
 })
 
+describe('persistBuildResult — a poisoned client failure-stub must not swallow a real rescue', () => {
+  // The race this guards: the client's stream watchdog can fire on app resume before its
+  // build-job mirror has refreshed, so useWidgetChat's send() catch persists a RETRYABLE
+  // error stub under the turn's real turnId — well before the sweep's detached rescue even
+  // runs. The idempotency check used to treat ANY assistant message under the turnId as
+  // "already done," so it found that stub and silently discarded the real, successful
+  // rescue result underneath it.
+  function seedPoisonedTurn() {
+    store.docs.push({
+      user_id: 'u1', collection: 'widget', doc_id: 'w1',
+      data: { widgetId: 'w1', versions: [], activeVersionId: null }, deleted: false, origin: null
+    })
+    store.docs.push({
+      user_id: 'u1', collection: 'widget-chat', doc_id: 'w1:m-user',
+      data: { widgetId: 'w1', seq: 0, message: { id: 'm-user', role: 'user', content: 'a BTC chart', turnId: 'turn-1' } },
+      deleted: false, origin: null
+    })
+    store.docs.push({
+      user_id: 'u1', collection: 'widget-chat', doc_id: 'w1:m-stub',
+      data: {
+        widgetId: 'w1', seq: 1,
+        message: { id: 'm-stub', role: 'assistant', content: '', error: true, retryable: true, turnId: 'turn-1' }
+      },
+      deleted: false, origin: null
+    })
+  }
+
+  it('the real rescue result still lands, and the user turn is not duplicated', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    seedPoisonedTurn()
+
+    const { versionId } = await persistBuildResult(makeDb(), {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-1',
+      userText: 'a BTC chart',
+      text: 'Built it.',
+      code: 'export async function render(ctx){}',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      durationMs: 1,
+      model: 'claude-test'
+    })
+
+    expect(versionId).toBeTruthy()
+    expect(docsOf('widget-version')).toHaveLength(1)
+
+    const chat = docsOf('widget-chat').map((d) => (d.data as { message: { role: string; content: string } }).message)
+    // The poisoned stub is still there (a display wart, not a data-loss bug) — but the user
+    // turn was NOT duplicated, and the real reply WAS appended alongside it.
+    expect(chat.filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(chat.filter((m) => m.role === 'assistant' && m.content === 'Built it.')).toHaveLength(1)
+  })
+
+  it('a genuinely-settled (non-retryable) turn still blocks a duplicate rescue', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    store.docs.push({
+      user_id: 'u1', collection: 'widget', doc_id: 'w1',
+      data: { widgetId: 'w1', versions: [], activeVersionId: null }, deleted: false, origin: null
+    })
+    store.docs.push({
+      user_id: 'u1', collection: 'widget-chat', doc_id: 'w1:m-user',
+      data: { widgetId: 'w1', seq: 0, message: { id: 'm-user', role: 'user', content: 'a BTC chart', turnId: 'turn-1' } },
+      deleted: false, origin: null
+    })
+    store.docs.push({
+      user_id: 'u1', collection: 'widget-chat', doc_id: 'w1:m-real',
+      data: {
+        widgetId: 'w1', seq: 1,
+        message: { id: 'm-real', role: 'assistant', content: 'Built it.', turnId: 'turn-1', builtVersion: true, versionId: 'v-real' }
+      },
+      deleted: false, origin: null
+    })
+
+    const { versionId } = await persistBuildResult(makeDb(), {
+      userId: 'u1', widgetId: 'w1', turnId: 'turn-1', userText: 'a BTC chart',
+      text: 'Built it AGAIN.', code: 'DUPLICATE', thinking: '', actions: [], usage: null, durationMs: 1
+    })
+
+    expect(versionId).toBe('v-real')
+    expect(docsOf('widget-version')).toHaveLength(0)
+    const chat = docsOf('widget-chat').map((d) => (d.data as { message: { role: string } }).message)
+    expect(chat.filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(chat.filter((m) => m.role === 'assistant')).toHaveLength(1)
+  })
+})
+
+describe('finishGenerationResult — the shared success/catch tail', () => {
+  // Extracted from runBuildJob's own success/catch tail so the sweep's detached
+  // re-run and the route's bounded late-disconnect finish path (generate.post.ts's
+  // cancel() handler) share ONE implementation — this is that refactor's regression
+  // guard: runBuildJob's existing tests above already cover it end-to-end, this
+  // exercises the extracted function directly.
+  function fakeGate() {
+    const calls: unknown[] = []
+    return {
+      gate: {
+        userId: 'u1',
+        holdId: 'hold-1',
+        granted: 1000,
+        cappedMaxTokens: 1000,
+        finish: vi.fn(async (result: unknown) => { calls.push(result) })
+      },
+      calls
+    }
+  }
+
+  it('settles the gate once, persists the version + reply, and marks the job done', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const job = seedJob({ id: 'job-1', turn_id: 'turn-1' })
+    const { gate } = fakeGate()
+
+    const { versionId } = await finishGenerationResult(db, gate as never, job, {
+      label: 'a BTC chart',
+      userText: 'a BTC chart',
+      model: 'claude-test',
+      turnId: 'turn-1',
+      text: 'Built it.',
+      code: 'export async function render(){}',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      outChars: 20,
+      durationMs: 5
+    })
+
+    expect(versionId).toBeTruthy()
+    expect(gate.finish).toHaveBeenCalledTimes(1)
+    expect(docsOf('widget-version')).toHaveLength(1)
+    expect(job.status).toBe('done')
+    expect(job.version_id).toBe(versionId)
+  })
+
+  it('a genuinely empty result throws and never marks the job done', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const job = seedJob({ id: 'job-2', turn_id: 'turn-2' })
+    const { gate } = fakeGate()
+
+    await expect(
+      finishGenerationResult(db, gate as never, job, {
+        label: 'x', userText: 'x', turnId: 'turn-2', text: '', code: null,
+        thinking: '', actions: [], usage: { inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outChars: 0, durationMs: 1
+      })
+    ).rejects.toThrow(/no reply and no widget code/i)
+
+    // Settled ONCE despite the internal try-then-catch double call site — gate.finish
+    // is idempotent, but this still proves it was actually invoked, not skipped.
+    expect(gate.finish).toHaveBeenCalled()
+    expect(job.status).not.toBe('done')
+    expect(docsOf('widget-version')).toHaveLength(0)
+  })
+})
+
 describe('job lifecycle', () => {
   it('requeueJob hands a disconnected run back to the sweep', async () => {
     const { requeueJob } = await import('~~/server/utils/widgetBuildJobs')

@@ -72,6 +72,7 @@ const PROFILE = {
   default_post_visibility: 'public',
   profile_theme_preset: null,
   profile_theme: null,
+  showcase_badges: [],
   storage_mode: 'cloud',
   payout_wallet: null,
   marketplace_terms_version: null,
@@ -147,13 +148,14 @@ describe('AccountProfileSurface — a visitor', () => {
   it('offers the public tab set — and none of the owner surfaces', async () => {
     const wrapper = await mountPeek()
 
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Replies', 'Likes']) {
+    // Replies/Likes folded into Activity; boards/dashboards only when present.
+    for (const label of ['Posts', 'Widgets', 'Activity']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     // No boards and no shared dashboards in this snapshot → no empty tabs.
     expect(wrapper.find('button[aria-label="Boards"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Dashboards"]').exists()).toBe(false)
-    // Inbox / Requests / Saved are yours alone.
+    // Inbox / Requests / Saved moved to Account → Inbox — Profile never renders them.
     for (const label of ['Inbox', 'Requests', 'Saved']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
@@ -162,19 +164,18 @@ describe('AccountProfileSurface — a visitor', () => {
     expect(wrapper.findAll('button').some((b) => b.text().includes('Edit profile'))).toBe(false)
   })
 
-  it('loads liked posts through the profile_activity rpc when Likes opens', async () => {
+  it('loads profile activity through the profile_activity rpc when Activity opens', async () => {
     const wrapper = await mountPeek()
     state.rpcCalls = []
 
-    await wrapper.find('button[aria-label="Likes"]').trigger('click')
+    await wrapper.find('button[aria-label="Activity"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
     expect(state.rpcCalls.some(
       (call) => call.name === 'profile_activity'
-        && (call.args as { p_type?: string }).p_type === 'like'
+        && (call.args as { p_type?: string | null }).p_type == null
     )).toBe(true)
-    expect(wrapper.text()).toContain('No liked posts yet.')
   })
 })
 
@@ -206,5 +207,22 @@ describe('AccountProfileSurface — the counts', () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
     await nextTick()
     expect(counts()).toContain('4 followers')
+  })
+
+  it('offers the same public tab set on your own profile too — no Inbox/Requests/Saved here', async () => {
+    const wrapper = await mountSuspended(ProfileSurface, {
+      props: { username: 'ada', profile: PROFILE, own: true, variant: 'panel' as const }
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Ada Lovelace'))
+
+    // Owner always gets Boards (create affordance); replies/likes live in Activity.
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
+    for (const label of ['Inbox', 'Requests', 'Saved']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
+    // The owner still gets to edit and add boards.
+    expect(wrapper.find('button[aria-label="Edit profile"]').exists()).toBe(true)
   })
 })

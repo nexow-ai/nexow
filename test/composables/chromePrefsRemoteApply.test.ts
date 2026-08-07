@@ -51,6 +51,7 @@ beforeEach(() => {
   useState('nexow-panels-switcher').value = true
   useState('nexow-panels-overlay').value = false
   useState('nexow-panels-resizable').value = true
+  useState('nexow-panels-same-size').value = false
   useState('nexow-workspace-rail-autohide').value = false
   useState('nexow-toolbar-edge').value = 'right'
   useState('nexow-toolbar-pos').value = 0.5
@@ -86,12 +87,14 @@ describe('a peer\'s chrome preference takes effect live', () => {
       settingsRow('nexow-panels-switcher', 'false'),
       settingsRow('nexow-panels-overlay', 'true'),
       settingsRow('nexow-panels-resizable', 'false'),
+      settingsRow('nexow-panels-same-size', 'true'),
       settingsRow('nexow-workspace-rail-autohide', 'true')
     ])
 
     expect(panels.panelSwitcher.value).toBe(false)
     expect(panels.panelOverlay.value).toBe(true)
     expect(panels.panelResizable.value).toBe(false)
+    expect(panels.panelSameSize.value).toBe(true)
     expect(rail.railAutoHide.value).toBe(true)
   })
 

@@ -20,7 +20,7 @@
 
 import { BORDER_MERGE_PX, MIN_PX, type Bounds, type FracGeom } from '~/utils/dashboard/layout'
 
-/** A canvas-level box (free widget or group) as the arranger sees it. */
+/** A canvas-level box (free widget, group, or board element) as the arranger sees it. */
 export interface LayoutBox extends FracGeom {
   id: string
   /** Locked boxes keep their exact geometry and act as obstacles. */

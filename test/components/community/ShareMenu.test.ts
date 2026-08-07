@@ -131,4 +131,24 @@ describe('CommunityShareMenu', () => {
     await wrapper.find('[data-share="Copy link"]').trigger('click')
     expect(writeTextMock).toHaveBeenCalledWith('https://nexow.ai/p/post-2')
   })
+
+  it('prepends caller-supplied extra rows ahead of the external targets', async () => {
+    const onSelect = vi.fn()
+    const wrapper = await mount({ extraItems: [{ label: 'Post to Community', icon: 'i-lucide-megaphone', onSelect }] })
+
+    expect(labels(wrapper)).toEqual([
+      'Post to Community', 'WhatsApp', 'Telegram', 'X', 'Facebook', 'LinkedIn', 'Reddit', 'Email', 'Copy link'
+    ])
+    await wrapper.find('[data-share="Post to Community"]').trigger('click')
+    expect(onSelect).toHaveBeenCalledTimes(1)
+    // An extra row is a caller-owned action, not a share target — it must
+    // never also fire window.open() or the clipboard write.
+    expect(openMock).not.toHaveBeenCalled()
+    expect(writeTextMock).not.toHaveBeenCalled()
+  })
+
+  it('has no extra rows by default', async () => {
+    const wrapper = await mount()
+    expect(labels(wrapper)).not.toContain('Post to Community')
+  })
 })

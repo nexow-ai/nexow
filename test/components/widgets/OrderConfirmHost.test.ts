@@ -1,4 +1,7 @@
-// The consent gate between LLM-authored widget code and a live broker account.
+// The consent gate between LLM-authored widget code and a live broker account —
+// and, since Public widgets, everything else consequential a widget can ask of
+// the host: joining a live shared room, revealing the wallet address, approving
+// a real on-chain transfer.
 //
 // This is a security surface, so the properties matter more than the layout:
 //
@@ -8,8 +11,9 @@
 //     and the confirm button, and BOTH resolve the pending promise, so a request
 //     can never be left hanging (a widget awaiting it would sit forever).
 //   * IT SHOWS WHAT WILL ACTUALLY HAPPEN. The venue, account, symbol, side, size
-//     and price are the whole basis for informed consent; a field silently
-//     dropped is a confirmation for an order the user did not read.
+//     and price — or the room audience, or the transfer recipient and amount —
+//     are the whole basis for informed consent; a field silently dropped is a
+//     confirmation for an action the user did not read.
 //   * ANY PATH THAT IS NOT THE CONFIRM BUTTON IS A DECLINE. Defensive by design.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -19,26 +23,43 @@ import OrderConfirmHost from '~/components/widgets/OrderConfirmHost.vue'
 
 interface OrderRequest {
   kind?: string
-  venue: string
+  venue?: string
   account?: string
-  symbol: string
+  symbol?: string
   side?: string
   units?: number
   type?: string
   price?: number
+  // Public-widget kinds (roomJoin / walletAddress / walletTransfer).
+  widgetTitle?: string
+  audience?: string | null
+  ownerName?: string | null
+  to?: string
+  amountUsdc?: number
+  reason?: string
 }
 
 const { state } = vi.hoisted(() => ({
-  state: {} as { current: Ref<OrderRequest | null>, resolveCurrent: ReturnType<typeof vi.fn> }
+  state: {} as {
+    current: Ref<OrderRequest | null>
+    resolveCurrent: ReturnType<typeof vi.fn>
+    registerConfirmHost: ReturnType<typeof vi.fn>
+    unregister: ReturnType<typeof vi.fn>
+  }
 }))
 state.current = ref<OrderRequest | null>(null)
 state.resolveCurrent = vi.fn()
+// The host announces itself on mount so requests raised on a route without one
+// are declined rather than left hanging — see useOrderConfirm.
+state.unregister = vi.fn()
+state.registerConfirmHost = vi.fn(() => state.unregister)
 
 vi.mock('~/composables/widgets/useOrderConfirm', () => ({
   useOrderConfirm: () => ({
     current: state.current,
     hasPending: computed(() => !!state.current.value),
-    resolveCurrent: state.resolveCurrent
+    resolveCurrent: state.resolveCurrent,
+    registerConfirmHost: state.registerConfirmHost
   })
 }))
 
@@ -214,6 +235,96 @@ describe('OrderConfirmHost', () => {
     })
   })
 
+  describe('joining a public widget live session (roomJoin)', () => {
+    // Joining a room publishes the viewer's presence and board writes to the
+    // host's audience — the dialog must say who that audience is.
+    it('frames the ask and names exactly who will see you', async () => {
+      const wrapper = await mount()
+      state.current.value = {
+        kind: 'roomJoin', widgetTitle: 'Momentum Radar', audience: 'friends', ownerName: null
+      }
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Join live session?')
+      expect(body().textContent).not.toContain('real funds')
+      expect(fields()).toEqual({
+        Widget: 'Momentum Radar',
+        'Shared with': "The host's friends"
+      })
+    })
+
+    it('confirms through a button labelled after the action: Join', async () => {
+      const wrapper = await mount()
+      state.current.value = {
+        kind: 'roomJoin', widgetTitle: 'Momentum Radar', audience: 'friends', ownerName: null
+      }
+      await wrapper.vm.$nextTick()
+
+      clickButton('Join')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('revealing the wallet address (walletAddress)', () => {
+    // The address is public-key material, not funds — the copy must say so, or
+    // the user is consenting to something scarier (or tamer) than reality.
+    it('asks before sharing and pins the "public address" framing', async () => {
+      const wrapper = await mount()
+      state.current.value = { kind: 'walletAddress', widgetTitle: 'Tip Jar' }
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Share wallet address?')
+      expect(body().textContent).toContain('public address')
+      expect(fields()).toEqual({ Widget: 'Tip Jar' })
+
+      clickButton('Share address')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('approving an on-chain transfer (walletTransfer)', () => {
+    const transfer = (): OrderRequest => ({
+      kind: 'walletTransfer',
+      widgetTitle: 'Tip Jar',
+      to: 'Fh3kSoLbAsE58AddR',
+      amountUsdc: 1.5,
+      reason: 'Monthly supporter tip'
+    })
+
+    // The recipient, the amount, and the fact that this is real money are the
+    // entire basis for consent; the widget's reason is shown as ITS claim.
+    it('spells out the transfer: real money, recipient, amount, claimed reason', async () => {
+      const wrapper = await mount()
+      state.current.value = transfer()
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Approve transaction')
+      expect(body().textContent).toContain('real money')
+      const f = fields()
+      expect(f.To).toBe('Fh3kSoLbAsE58AddR')
+      expect(f.Amount).toBe('1.5 USDC')
+      expect(f.Says).toBe('Monthly supporter tip')
+    })
+
+    it('approves only through the Approve transfer button', async () => {
+      const wrapper = await mount()
+      state.current.value = transfer()
+      await wrapper.vm.$nextTick()
+
+      clickButton('Approve transfer')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+
+    it('declines a transfer on Cancel', async () => {
+      const wrapper = await mount()
+      state.current.value = transfer()
+      await wrapper.vm.$nextTick()
+
+      clickButton('Cancel')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(false)
+    })
+  })
+
   // Escape or a backdrop click would be a one-keystroke way past a live-money
   // gate, and a close button is a third exit that skips the decision.
   it('cannot be dismissed and offers no close button', async () => {
@@ -224,5 +335,19 @@ describe('OrderConfirmHost', () => {
     const modal = wrapper.findComponent({ name: 'UiModal' })
     expect(modal.props('dismissible')).toBe(false)
     expect(modal.props('close')).toBe(false)
+  })
+
+  // Sandboxed widgets also run on routes this component may not be on (a public
+  // post page). Announcing itself is what lets useOrderConfirm decline requests
+  // that nothing could render, instead of leaving the widget awaiting an answer
+  // forever — and stop declining once a host is up.
+  it('announces itself while mounted and stands down on unmount', async () => {
+    const wrapper = await mount()
+    expect(state.registerConfirmHost).toHaveBeenCalledTimes(1)
+    expect(state.unregister).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    mounted.length = 0
+    expect(state.unregister).toHaveBeenCalledTimes(1)
   })
 })

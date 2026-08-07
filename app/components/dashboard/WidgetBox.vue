@@ -2,6 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -24,6 +25,10 @@ const props = defineProps<{
   widget: Widget
   active?: boolean
   locked?: boolean
+  /** Enabled Links whose other endpoint isn't on this screen (see DashboardCanvas's
+   *  offScreenLinksByWidget) — rendered as a small edge badge since there's nowhere
+   *  on this canvas to draw a line to. */
+  offScreenLinks?: OffScreenLinkEntry[]
 }>()
 
 // Canvas size + sibling set come from the canvas context (provided by
@@ -66,9 +71,23 @@ const {
   dashboards,
   workspaces,
   activeId,
-  activeWorkspaceId
+  activeWorkspaceId,
+  setActiveWorkspace,
+  focusWidget
 } = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
+
+// Jump to an off-screen link's other endpoint: switch workspace first if it's in a
+// different one, then focusWidget does the screen switch + highlight-ring + timer.
+const offScreenMenuOpen = ref(false)
+function jumpToLink(entry: OffScreenLinkEntry) {
+  offScreenMenuOpen.value = false
+  if (!entry.otherDashboardId) return
+  if (entry.otherWorkspaceId && entry.otherWorkspaceId !== activeWorkspaceId.value) {
+    setActiveWorkspace(entry.otherWorkspaceId)
+  }
+  focusWidget(entry.otherDashboardId, entry.otherId)
+}
 
 // ---- Teleport: drag the box onto a screen tab / workspace square to move it ----
 // The gesture is the ordinary header drag; useWidgetTeleport resolves what is under
@@ -773,7 +792,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="maximized"
-      :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"
@@ -879,15 +897,46 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
          half outside the widget). Drag it onto another widget to connect them.
          Rendered OUTSIDE the clipping shell so its lower half isn't cut off. -->
-    <div
-      v-if="canLink"
-      class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
-      :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
-      :aria-label="$t('widget.dragToLink')"
-      :title="$t('widget.dragToLink')"
-      @pointerdown="onLinkPortDown"
-      @click.stop
-    />
+    <UTooltip v-if="canLink" :text="$t('widget.dragToLink')">
+      <div
+        class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
+        :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
+        :aria-label="$t('widget.dragToLink')"
+        @pointerdown="onLinkPortDown"
+        @click.stop
+      />
+    </UTooltip>
+
+    <!-- Off-screen link badge: this widget has an enabled Link whose other end isn't
+         on this screen, so there's no line to draw — a small corner pill + jump menu
+         instead. -->
+    <UPopover v-if="offScreenLinks?.length" v-model:open="offScreenMenuOpen">
+      <UTooltip :text="t('links.linkedElsewhere')">
+        <button
+          type="button"
+          class="off-screen-link-badge absolute right-1 top-1 z-30 flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
+        >
+          <UIcon name="i-lucide-corner-up-right" class="size-3" />
+          <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
+        </button>
+      </UTooltip>
+      <template #content>
+        <div class="flex flex-col gap-0.5 p-1">
+          <button
+            v-for="entry in offScreenLinks"
+            :key="entry.linkId"
+            type="button"
+            class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
+            @click="jumpToLink(entry)"
+          >
+            <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+            <span class="truncate">{{ entry.otherTitle }}</span>
+            <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
+            <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
+          </button>
+        </div>
+      </template>
+    </UPopover>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 

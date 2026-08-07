@@ -463,25 +463,29 @@ async function onAdd() {
             </p>
             <!-- Accounts this credential reaches. >1 -> click to set the default. -->
             <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
-              <button
+              <UTooltip
                 v-for="a in c.accounts"
                 :key="a.id"
-                type="button"
-                class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
-                :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                :text="$t('connections.detail.setDefaultAccount')"
                 :disabled="c.accounts.length <= 1"
-                :title="c.accounts.length > 1 ? $t('connections.detail.setDefaultAccount') : undefined"
-                @click="setDefaultAccount(c.id, a.id)"
               >
-                <UIcon
-                  :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
-                  class="size-3 shrink-0"
-                  :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
-                />
-                <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
-                <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
-                <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
+                  :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                  :disabled="c.accounts.length <= 1"
+                  @click="setDefaultAccount(c.id, a.id)"
+                >
+                  <UIcon
+                    :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
+                    class="size-3 shrink-0"
+                    :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
+                  />
+                  <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
+                  <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
+                  <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
+                </button>
+              </UTooltip>
             </div>
           </div>
           <UButton

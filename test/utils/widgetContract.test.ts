@@ -13,6 +13,13 @@ import { widgetTheme } from '~/widgets/theme'
 const SEP = '\n\n---\n\n'
 
 describe('WIDGET_CONTRACT_PROMPT', () => {
+  it('states that any source is reachable through ctx — no curated host allowlist', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('VISUALIZE DATA OR MEDIA FROM ANY SOURCE')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('not a curated list, literally any public https endpoint')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('it works for any public image URL, not a fixed set of hosts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('an in-widget MAP with your own drawing layers -> ctx.map.tileUrl()')
+  })
+
   it('documents the persisted-state API so generated widgets restore selections', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
@@ -28,6 +35,62 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('host error message as-is')
     expect(WIDGET_CONTRACT_PROMPT).toContain('do not hard-code or explain a fixed platform whitelist')
     expect(WIDGET_CONTRACT_PROMPT).toContain('Never render a black placeholder')
+  })
+
+  it('documents ctx.image, ctx.user, and ctx.usage', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.image(url)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.user')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.usage.record')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.usage.list')
+  })
+
+  it('documents ctx.video, when to prefer it over ctx.embed.media, and the crossOrigin requirement', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.video(url)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("crossOrigin = 'anonymous'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('tainted-canvas')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('HLS/DASH')
+  })
+
+  it('documents ctx.data.customApi and how it differs from ctx.data.http', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.data.customApi(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('CUSTOM API CONNECTIONS')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("provider: 'custom_api'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('never pass your own')
+  })
+
+  it('documents ctx.data.scrape, that it throws (unlike ctx.data.http), and the no-polling rule', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.data.scrape(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('SCRAPING VENUES')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('scrape (ctx.data.scrape)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('THROWS on failure')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('do not poll a scrape on an interval')
+  })
+
+  it('documents ctx.map, the Leaflet CDN path, and the icon/attribution gotchas', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.tileUrl(style)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/leaflet@1.9.4')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('L.Icon.Default.mergeOptions')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.attribution')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('leaflet-draw')
+  })
+
+  it('documents that map tiles are theme-aware and how to repaint an already-mounted map', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ALREADY light/dark themed')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('tiles.setUrl(ctx.map.tileUrl())')
+  })
+
+  it('warns against fetching map tiles directly and confirms the map is interactive by default', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('do not `fetch()`/`XMLHttpRequest` it either')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('interactive out of the box')
+  })
+
+  it('recommends a charting library per chart type and forbids library-owned network calls', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('lightweight-charts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/chart.js')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/echarts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/d3')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('the library renders; ctx fetches')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('registerMap()')
   })
 
   it('builds deterministic host-side web embeds for explicit web page requests', () => {
@@ -232,6 +295,56 @@ describe('lintWidgetCode', () => {
     const issues = lintWidgetCode("export async function render(ctx) { ctx.mount.textContent = 'We don't'; }", providers)
 
     expect(issues.some((i) => i.includes('not valid JavaScript'))).toBe(true)
+  })
+
+  it('flags a raw external image src and points the fix at ctx.image()', () => {
+    const issues = lintWidgetCode(r('img.src = "https://photos.example.com/cat.jpg"'), providers)
+    expect(issues.some((i) => i.includes('ctx.image'))).toBe(true)
+  })
+
+  it('does not flag an image src already routed through ctx.image()', () => {
+    const issues = lintWidgetCode(r('img.src = ctx.image(url)'), providers)
+    expect(issues.some((i) => i.includes('ctx.image'))).toBe(false)
+  })
+
+  it('flags a raw external video src and points the fix at ctx.video()', () => {
+    const issues = lintWidgetCode(r('videoEl.src = "https://cdn.example.com/clip.mp4"'), providers)
+    expect(issues.some((i) => i.includes('ctx.video'))).toBe(true)
+  })
+
+  it('does not flag a video src already routed through ctx.video()', () => {
+    const issues = lintWidgetCode(r('videoEl.src = ctx.video(url)'), providers)
+    expect(issues.some((i) => i.includes('ctx.video'))).toBe(false)
+  })
+
+  it('flags a direct fetch() and points the fix at every ctx escape hatch, including maps', () => {
+    // A model that reaches for fetch() could have been after venue data, a public
+    // API, an image, a video, OR a map tile (the exact bug that shipped a blank
+    // map — see ctx.map.tileUrl() in widgetPrompt.ts) — the repair message must
+    // name all of them, not just the two that existed when this check was added.
+    const issues = lintWidgetCode(r('const res = await fetch(ctx.map.tileUrl())'), providers)
+    expect(issues.some((i) => i.includes('fetch()'))).toBe(true)
+    const issue = issues.find((i) => i.includes('fetch()'))!
+    expect(issue).toContain('ctx.data.http')
+    expect(issue).toContain('ctx.image(url)')
+    expect(issue).toContain('ctx.video(url)')
+    expect(issue).toContain('ctx.map.tileUrl()')
+    expect(issue).toContain('L.tileLayer()')
+  })
+
+  it('flags a hard-coded tile host and points the fix at ctx.map.tileUrl()', () => {
+    const issues = lintWidgetCode(r("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)"), providers)
+    expect(issues.some((i) => i.includes('ctx.map.tileUrl()'))).toBe(true)
+  })
+
+  it('does not flag the blessed ctx.map.tileUrl() tile layer', () => {
+    const issues = lintWidgetCode(r('L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map)'), providers)
+    expect(issues.some((i) => i.includes('L.tileLayer(...) or registerMap') || i.includes('img-src CSP has no allowance'))).toBe(false)
+  })
+
+  it('flags a Mapbox GL / MapLibre GL map as structurally unsupported', () => {
+    const issues = lintWidgetCode(r('new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })'), providers)
+    expect(issues.some((i) => i.includes('Mapbox GL') && i.includes('Leaflet'))).toBe(true)
   })
 })
 

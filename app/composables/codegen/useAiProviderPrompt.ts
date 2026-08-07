@@ -113,7 +113,9 @@ export function initAiProviderPrompt() {
   const authModal = useAuthModal()
 
   watch(
-    () => [auth.isAuthenticated.value, authModal.open.value, _pending.value] as const,
+    // Optional chaining: component tests often stub useAuthModal with only
+    // `openAuth`, and a hard `.value` here blows the Nuxt app init for the suite.
+    () => [auth.isAuthenticated.value, authModal.open?.value, _pending.value] as const,
     () => { void tryOpen() }
   )
 }

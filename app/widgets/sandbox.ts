@@ -9,6 +9,64 @@
 import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 
+/** The person currently viewing/running a widget — sourced from the host's own
+ *  auth session, never something widget code can set. Absent fields are null
+ *  rather than omitted, so widget code can rely on the shape without a guard on
+ *  each property (only on ctx.user itself, which is null when signed out). */
+export interface WidgetUser {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** One recorded ctx.usage entry, joined with the recording player's public
+ *  profile fields — enough to render a leaderboard row and link to their profile
+ *  (e.g. `/${username}`). */
+export interface WidgetUsageEntry {
+  userId: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+  data: Record<string, unknown>
+  updatedAt: number
+}
+
+/** One shared key on a public widget's live room board. */
+export interface WidgetRoomItem {
+  key: string
+  value: unknown
+  /** Who created the key (a profile id) — null when that account is gone. */
+  authorId: string | null
+  updatedAt: number
+}
+
+/** A participant currently present in a public widget's live room. Same
+ *  all-null-not-omitted shape as WidgetUser. */
+export interface WidgetRoomMember {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** The room's standing for the CURRENT viewer. audience is null when the
+ *  widget has no room at all (not published, or never enabled). */
+export interface WidgetRoomInfo {
+  enabled: boolean
+  audience: 'everyone' | 'followers' | 'friends' | 'friend_tag' | null
+  canJoin: boolean
+}
+
+/** Outcome of a widget-proposed wallet transaction. 'declined' (the user said
+ *  no) and 'unavailable' (no signing wallet in this browser) are expected
+ *  states a widget must render gracefully, not errors. */
+export interface WalletTransferResult {
+  status: 'approved' | 'declined' | 'unavailable' | 'failed'
+  signature?: string
+  error?: string
+}
+
 /** The context object passed to a widget's exported `render` function. */
 export interface RenderCtx {
   mount: HTMLElement
@@ -59,6 +117,114 @@ export interface RenderCtx {
   emit: (topic: string, payload?: unknown) => void
   /** Subscribe to events delivered from a linked widget. Returns an unsubscribe. */
   on: (topic: string, handler: (payload: unknown) => void) => () => void
+  /** Build a safe, CSP-allowed URL for an external image, so `<img src="...">` (or a
+   *  CSS background-image / canvas drawImage) actually loads. A raw
+   *  `<img src="https://some-external-host/...">` is BLOCKED by the sandbox CSP and
+   *  renders broken — always wrap an external image URL through this before using
+   *  it as a src. Synchronous: it just builds a URL, no network round trip here. */
+  image: (url: string) => string
+  /** Build a safe, CSP-allowed URL for an external VIDEO file, so a widget can mount
+   *  its OWN `<video>` (custom player, frame-synced overlay, canvas frame analysis)
+   *  instead of the host-rendered `ctx.embed.media()` overlay. A raw
+   *  `<video src="https://some-external-host/...">` is BLOCKED by the sandbox CSP
+   *  (there is no media-src allowance for arbitrary hosts) and never plays — always
+   *  wrap an external video URL through this first. Synchronous: it just builds a
+   *  URL: `<video>` does the actual fetching/buffering/range-requests itself once
+   *  given the src, same as any normal video load. Supports Range requests, so
+   *  scrubbing works. The response is CORS-open, so `ctx2d.drawImage(videoEl, ...)`
+   *  + `getImageData()` work without a tainted-canvas error — set
+   *  `video.crossOrigin = 'anonymous'` before setting `src` to read pixels. */
+  video: (url: string) => string
+  /** In-widget raster maps (Leaflet or similar), with your own drawing layers —
+   *  markers, polygons, heatmaps — via that library's own APIs. Distinct from
+   *  ctx.embed.web(), which renders a full external map PAGE with no programmatic
+   *  access. Like ctx.image()/ctx.video(), this is always present — a deployment
+   *  with no map tile provider configured fails at the PER-TILE request (a broken
+   *  tile), not by making ctx.map itself absent; handle that the same way you would
+   *  any other empty/error data state. */
+  map: {
+    /** A tile URL TEMPLATE with literal `{z}`/`{x}`/`{y}` tokens — exactly what
+     *  `L.tileLayer(url, opts)` expects; Leaflet substitutes them per tile. Pass an
+     *  optional style id (see the MAPS section of your instructions for the
+     *  allowed list); omitting it uses the deployment default. Synchronous — it
+     *  just builds a URL string, no await needed. ALREADY THEME-AWARE: it folds in
+     *  the app's current light/dark mode automatically, so a first render is
+     *  correctly themed with no extra code. It is NOT reactive on its own — a tile
+     *  layer created from an earlier call keeps its original URL until you refresh
+     *  it; call this again and `layer.setUrl(...)` the result inside
+     *  ctx.onThemeChange to repaint an already-mounted map when the mode flips. */
+    tileUrl: (style?: string) => string
+    /** Attribution text you MUST pass to the tile layer's `attribution` option —
+     *  required by the tile provider's terms, not optional polish. */
+    attribution: string
+  }
+  /** The person currently viewing/running THIS widget — not necessarily its
+   *  author. For a published widget someone else installed, this is that
+   *  installer's identity. null when nobody is signed in (a public preview on a
+   *  community/profile page reachable while signed out). Always guard for null. */
+  user: WidgetUser | null
+  /** Cross-player data for a PUBLISHED widget — the channel behind a
+   *  leaderboard/ranking. A no-op for a private or not-yet-published widget:
+   *  record() resolves false and list() resolves [] rather than rejecting, since
+   *  that is an expected state, not an error. */
+  usage: {
+    /** Upsert THIS viewer's own entry (e.g. `{ score, level }`). Must be
+     *  JSON-safe and small (a few KB). Resolves false when it did not apply —
+     *  nobody signed in, or this widget is not a published lineage. */
+    record: (data: Record<string, unknown>) => Promise<boolean>
+    /** Every recorded entry across ALL players of this published widget — what a
+     *  leaderboard renders. Empty for a private/unpublished widget. */
+    list: (opts?: { limit?: number }) => Promise<WidgetUsageEntry[]>
+  }
+  /** The LIVE ROOM of a public widget: one shared key/value board plus realtime
+   *  events and presence, shared by everyone running any installed copy of the
+   *  same published widget (the audience is scoped by its author). Unlike
+   *  ctx.store (private to this viewer) and ctx.usage (one self-written row per
+   *  player), room keys are SHARED MUTABLE state any participant may overwrite
+   *  or delete. Every call resolves false/[]/null — never rejects — when there
+   *  is no active room (unpublished widget, room disabled, viewer outside the
+   *  audience, nobody signed in). */
+  room: {
+    /** Whether this widget has a live room and whether THIS viewer may join. */
+    info: () => Promise<WidgetRoomInfo>
+    /** One shared key as an ITEM (read `.value`) — null when absent/removed. */
+    get: (key: string) => Promise<WidgetRoomItem | null>
+    /** Shared keys as items, `key`-ordered. At most 200 rows (default 100). */
+    list: (opts?: { prefix?: string; limit?: number }) => Promise<WidgetRoomItem[]>
+    /** Upsert one shared key (JSON-safe, ≤8 KB). First active call asks the
+     *  viewer to join the live session; resolves false if they decline — or if
+     *  the room already holds its maximum of 400 live keys. */
+    put: (key: string, value: unknown) => Promise<boolean>
+    delete: (key: string) => Promise<boolean>
+    /** Fire an ephemeral event to everyone currently in the room (not stored,
+     *  not replayed — use put() for anything that must survive a reload). The
+     *  event name must be ≤64 chars; longer resolves false. */
+    send: (event: string, payload?: unknown) => Promise<boolean>
+    /** Receive ephemeral events from OTHER participants — your own send() is
+     *  never echoed back. Returns unsubscribe. */
+    on: (event: string, handler: (payload: unknown, from: WidgetRoomMember | null) => void) => () => void
+    /** Fires when any participant puts/deletes a shared key. The delivered item
+     *  carries `deleted: true` for removals. Returns unsubscribe. */
+    onChange: (handler: (item: WidgetRoomItem & { deleted?: boolean }) => void) => () => void
+    /** Who is in the room right now (participants who consented to presence). */
+    members: () => Promise<WidgetRoomMember[]>
+    /** Fires with the full roster whenever someone joins or leaves. */
+    onMembers: (handler: (members: WidgetRoomMember[]) => void) => () => void
+  }
+  /** The viewer's connected crypto wallet. Reading the address requires the
+   *  viewer's one-time consent for this widget; proposeTransfer shows a host
+   *  approval sheet OUTSIDE the sandbox for EVERY call — widget code can never
+   *  sign, send, or fake an approval; it only receives the outcome. */
+  wallet: {
+    /** The connected wallet's public address, or null (no wallet, or the
+     *  viewer declined to share it with this widget). */
+    address: () => Promise<string | null>
+    /** Propose a REAL USDC transfer on Solana. The host renders the approval
+     *  sheet and, on approval, builds + signs + sends via the viewer's own
+     *  wallet. Resolves 'unavailable' when no signing wallet exists in this
+     *  browser (common on mobile). */
+    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string }) => Promise<WalletTransferResult>
+  }
 }
 
 export type WidgetModule = {
@@ -94,7 +260,31 @@ export function hash(s: string): string {
 // Bump when the static sandbox document changes in a way that should rebuild
 // already-mounted iframes during HMR or long-lived sessions.
 // v4: CSP resource directives narrowed from wildcard https to ASSET_ORIGINS.
-export const SANDBOX_VERSION = 'sandbox-v4'
+// v5: added ctx.image()/ctx.user, and the app's own origin to img-src for the
+// image proxy behind ctx.image().
+// v6: added ctx.video() and a media-src directive (previously absent entirely, so
+// <video> always fell back to default-src 'none') allowing the same origins as
+// img-src, for the video proxy behind ctx.video().
+// v7: forward 'securitypolicyviolation' events to the Logs tab — a blocked resource
+// (raw external img/video src, disallowed import(), a direct fetch()) previously
+// failed with nothing to see there, since it isn't a thrown 'error' or
+// 'unhandledrejection'.
+// v8: added ctx.map (tileUrl()/attribution) for an in-widget Leaflet map — no CSP
+// change needed, tiles load as plain <img> requests against the app's own origin,
+// already allowed in img-src for ctx.image().
+// v9: added ctx.data.customApi() (the 'custom_api' venue) — reuses the existing
+// data:request RPC, no new message type or CSP change.
+// v10: ctx.map.tileUrl() now folds in the widget's live currentTheme.dark as a
+// `dark=1` query flag — the tile proxy resolves the actual light/dark MapTiler
+// style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts), so a widget gets
+// correctly-themed tiles on first render with zero extra code. No CSP change.
+// v11: added ctx.room (the shared live board + realtime deliveries of a public
+// widget — room:request/room:subscribe up, room:deliver down) and ctx.wallet
+// (host-approved transaction proposals — wallet:request). No CSP change: both
+// are pure postMessage RPCs, the host owns every credential and approval.
+// v12: added ctx.data.scrape() (a SCRAPING venue, e.g. Firecrawl) — reuses the
+// existing data:request RPC, no new message type or CSP change.
+export const SANDBOX_VERSION = 'sandbox-v12'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -156,8 +346,10 @@ const ASSET_ORIGINS = [
   'https://fonts.gstatic.com'
 ].join(' ')
 
-/** The CSP, with optional extra img-src origins (leading-space separated). */
-function sandboxCsp(extraImgOrigins = ''): string {
+/** The CSP, with optional extra origins (leading-space separated) applied to BOTH
+ *  img-src and media-src — see sandboxSrcdoc, which is the only real caller and
+ *  supplies the app's own origin(s) so ctx.image()/ctx.video() actually load. */
+function sandboxCsp(extraOrigins = ''): string {
   return [
     "default-src 'none'",
     // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
@@ -170,7 +362,11 @@ function sandboxCsp(extraImgOrigins = ''): string {
     // The one exception is the app's OWN storage origin (see sandboxSrcdoc): dropped-image
     // widgets render the file the user just uploaded there, and an image request to our own
     // infrastructure is not an exfiltration channel — nothing an attacker controls can read it.
-    `img-src data: blob: ${ASSET_ORIGINS}${extraImgOrigins}`,
+    `img-src data: blob: ${ASSET_ORIGINS}${extraOrigins}`,
+    // Same reasoning as img-src, for <video>/<audio> src loads. Absent entirely before this,
+    // which is why ctx.video() couldn't exist yet: a <video src> fell back to default-src
+    // 'none' and never played, no matter the host.
+    `media-src data: blob: ${ASSET_ORIGINS}${extraOrigins}`,
     `font-src data: ${ASSET_ORIGINS}`,
     // Still 'none': widget code has no network of its own. Data comes through ctx (postMessage,
     // which CSP does not govern), and arbitrary endpoints through ctx.data.http() on the host.
@@ -206,6 +402,24 @@ function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'lo
 });
 window.addEventListener('error', (e) => { sendLog('error', [e.message + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '')]); });
 window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhandled rejection: ' + fmt(e.reason)]); });
+// A blocked resource (a raw external <img>/<video> src, a disallowed import() host, a
+// direct fetch()) is a BROWSER-level CSP violation, not a thrown error — 'error' and
+// 'unhandledrejection' above never see it, so it used to be completely invisible: the
+// widget just rendered broken with nothing in the Logs tab to explain why. This
+// forwards every violation as a log entry, with a one-line hint at the ctx capability
+// that actually works for that directive.
+var CSP_HINTS = {
+  'img-src': ' — wrap an external image URL with ctx.image(url)',
+  'media-src': ' — wrap an external video/audio URL with ctx.video(url)',
+  'connect-src': ' — widgets have no network of their own; use ctx.data.http({ url }) or a connected venue',
+  'script-src': ' — only import() from an allowed CDN is supported (esm.sh, cdn.jsdelivr.net, unpkg.com, cdn.skypack.dev, ga.jspm.io, esm.run)',
+  'font-src': ' — only data: URLs or fonts.gstatic.com are allowed'
+};
+window.addEventListener('securitypolicyviolation', (e) => {
+  var directive = e.effectiveDirective || e.violatedDirective || '';
+  var hint = CSP_HINTS[directive] || '';
+  sendLog('error', ['Blocked by the sandbox security policy (' + directive + '): ' + (e.blockedURI || 'inline') + hint]);
+});
 function request(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
@@ -232,6 +446,75 @@ const store = {
   list: () => storeRequest('list'),
   delete: (key) => storeRequest('delete', key)
 };
+// ctx.usage — cross-player data for a PUBLISHED widget (the leaderboard channel).
+// Same postMessage-RPC shape as store above; the host resolves 'record'/'list'
+// against the widget's lineage id, which this document never sees directly.
+function usageRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'usage:request', reqId, method, params }, '*');
+  });
+}
+const usage = {
+  record: (data) => usageRequest('record', data),
+  list: (opts) => usageRequest('list', opts || {})
+};
+// ctx.room — the shared live board of a PUBLIC widget. Same postMessage-RPC
+// shape as usage above; the host resolves every call against the widget's
+// lineage id and the viewer's audience standing — this document never sees
+// either. Realtime deliveries (shared-key changes, ephemeral events, the
+// presence roster) arrive as 'room:deliver' messages and fan out to the local
+// handler registries below.
+function roomRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'room:request', reqId, method, params }, '*');
+  });
+}
+let roomSubscribed = false;
+const roomEventHandlers = new Map();
+let roomChangeHandlers = [];
+let roomMemberHandlers = [];
+function roomEnsureSubscribed(){ if (!roomSubscribed){ roomSubscribed = true; parent.postMessage({ __nexow:true, type:'room:subscribe' }, '*'); } }
+function roomOn(event, cb){
+  if (typeof cb !== 'function') return () => {};
+  let set = roomEventHandlers.get(event); if(!set){ set = new Set(); roomEventHandlers.set(event, set); }
+  set.add(cb); roomEnsureSubscribed();
+  return () => { const s = roomEventHandlers.get(event); if(s) s.delete(cb); };
+}
+function roomOnChange(cb){ if (typeof cb !== 'function') return () => {}; roomChangeHandlers.push(cb); roomEnsureSubscribed(); return () => { const i = roomChangeHandlers.indexOf(cb); if (i >= 0) roomChangeHandlers.splice(i, 1); }; }
+function roomOnMembers(cb){ if (typeof cb !== 'function') return () => {}; roomMemberHandlers.push(cb); roomEnsureSubscribed(); return () => { const i = roomMemberHandlers.indexOf(cb); if (i >= 0) roomMemberHandlers.splice(i, 1); }; }
+function roomDeliver(m){
+  if (m.kind === 'event'){ const set = roomEventHandlers.get(m.event); if(set) set.forEach(cb => { try{ cb(m.payload, m.from || null); }catch(e){ console.error(e); } }); }
+  else if (m.kind === 'change'){ roomChangeHandlers.forEach(cb => { try{ cb(m.item); }catch(e){ console.error(e); } }); }
+  else if (m.kind === 'members'){ roomMemberHandlers.forEach(cb => { try{ cb(m.members || []); }catch(e){ console.error(e); } }); }
+}
+const room = {
+  info: () => roomRequest('info', {}),
+  get: (key) => roomRequest('get', { key }),
+  list: (opts) => roomRequest('list', opts || {}),
+  put: (key, value) => roomRequest('put', { key, value }),
+  delete: (key) => roomRequest('delete', { key }),
+  send: (event, payload) => roomRequest('send', { event, payload }),
+  members: () => roomRequest('members', {}),
+  on: roomOn,
+  onChange: roomOnChange,
+  onMembers: roomOnMembers
+};
+// ctx.wallet — every call round-trips to the host, which owns the one-time
+// address consent, the per-transaction approval sheet (rendered OUTSIDE this
+// iframe) and the actual signing wallet. This document can neither see keys
+// nor fake an approval.
+function walletRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'wallet:request', reqId, method, params }, '*');
+  });
+}
+const wallet = {
+  address: () => walletRequest('address', {}),
+  proposeTransfer: (params) => walletRequest('proposeTransfer', params || {})
+};
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -251,6 +534,8 @@ const data = {
   optionsChain: (params) => request('optionsChain', params),
   economy: (params) => request('economy', params),
   venueGet: (params) => request('venueGet', params),
+  scrape: (params) => request('scrape', params),
+  customApi: (params) => request('customApi', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
@@ -337,6 +622,22 @@ let currentTheme = {}; let themeCbs = [];
 // off-screen — see the host bridge's resumeData() and ctx.onResume.
 let resumeCbs = [];
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
+// The host's own origin, seeded from the init message. Static for the iframe's
+// whole lifetime (does not change on a code regeneration), so it lives outside
+// boot() rather than being re-threaded through it every time.
+let appOrigin = '';
+function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+// A URL TEMPLATE (literal {z}/{x}/{y} tokens, not substituted here) — Leaflet's
+// L.tileLayer() does the per-tile substitution itself. The key never appears here:
+// it's attached server-side by /api/maps/tile. 'dark' rides along as a flag, not a
+// style id — the sandbox never learns the actual dark-variant id, the tile proxy
+// resolves it (see DARK_STYLE_VARIANT server-side).
+function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : ''); }
+var map = {
+  tileUrl: ctxMapTileUrl,
+  attribution: '© MapTiler © OpenStreetMap contributors'
+};
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
 function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
@@ -364,9 +665,13 @@ function cleanModuleCode(raw, mode){
   }
   return code;
 }
-async function boot(code, theme, mode, state){
+async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  // Room handler registries reset with the module; the host resets its own
+  // "widget wants room deliveries" flag on each 'ready', so the next handler
+  // registration re-sends room:subscribe.
+  roomEventHandlers.clear(); roomChangeHandlers = []; roomMemberHandlers = []; roomSubscribed = false;
   themeCbs = []; resumeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
@@ -388,18 +693,18 @@ async function boot(code, theme, mode, state){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
 }
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
-  if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
+  if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; boot(m.code, m.theme, m.mode, m.state, m.user); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with
@@ -408,6 +713,7 @@ window.addEventListener('message', (e) => {
   // unaffected — they simply keep ignoring it.
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); try { cb(null, { message: String(m.error) }); } catch(e){ console.error(e); } console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
+  else if (m.type === 'room:deliver'){ roomDeliver(m); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
 });
 window.addEventListener('pointerdown', () => {
@@ -431,10 +737,15 @@ parent.postMessage({ __nexow:true, type:'ready' }, '*');
 let _appSrcdoc: string | null = null
 
 /**
- * The sandbox document with the app's own Supabase storage origin allowed in
- * img-src — this is what lets a dropped-image widget (imageWidgetCode) actually
- * display the file it just uploaded to our storage. Falls back to the static
- * SANDBOX_SRCDOC when runtime config isn't reachable (unit tests).
+ * The sandbox document with the app's own origin(s) allowed in BOTH img-src and
+ * media-src:
+ * - the Supabase storage origin, so a dropped-image widget (imageWidgetCode) can
+ *   display the file it just uploaded there;
+ * - the app's own origin, so ctx.image(url)/ctx.video(url) — which route through
+ *   /api/connections/image and /api/connections/video on THIS origin — actually
+ *   load. window is guarded because this module is also imported by unit tests
+ *   with no DOM.
+ * Falls back to the static SANDBOX_SRCDOC when neither is reachable.
  */
 export function sandboxSrcdoc(): string {
   if (_appSrcdoc) return _appSrcdoc
@@ -442,9 +753,12 @@ export function sandboxSrcdoc(): string {
   try {
     // Lazy + guarded: this module is imported by unit tests with no Nuxt app.
     const url = (useRuntimeConfig().public as { supabase?: { url?: string } }).supabase?.url
-    if (typeof url === 'string' && url) extra = ` ${new URL(url).origin}`
+    if (typeof url === 'string' && url) extra += ` ${new URL(url).origin}`
   } catch {
     // Outside a Nuxt app context — the static doc is the right answer there.
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    extra += ` ${window.location.origin}`
   }
   _appSrcdoc = extra ? SANDBOX_SRCDOC.replace(SANDBOX_CSP, sandboxCsp(extra)) : SANDBOX_SRCDOC
   return _appSrcdoc

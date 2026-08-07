@@ -233,6 +233,7 @@ const CHROME_PREFS: [string, string][] = [
   ['nexow-panels-switcher', 'false'],
   ['nexow-panels-overlay', 'true'],
   ['nexow-panels-resizable', 'false'],
+  ['nexow-panels-same-size', 'true'],
   ['nexow-workspace-rail-autohide', 'true'],
   ['nexow-copilot-tabs', JSON.stringify(['c-1', 'c-2'])]
 ]

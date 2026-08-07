@@ -4,10 +4,11 @@
 
 import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
 import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
-import { reloadPersistedBooleanState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
+import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
+import { emptyAnswers, isOnboardingAnswers } from '~/onboarding/script'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -167,6 +168,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-panels-switcher', true)
   reloadPersistedBooleanState('nexow-panels-overlay', false)
   reloadPersistedBooleanState('nexow-panels-resizable', true)
+  reloadPersistedBooleanState('nexow-panels-same-size', false)
   reloadPersistedBooleanState('nexow-tips-enabled', true)
   reloadPersistedBooleanState('nexow-library-open')
   reloadPersistedBooleanState('nexow-connectors-open')
@@ -180,6 +182,12 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-community-open')
   reloadPersistedBooleanState('nexow-settings-open')
   reloadPersistedNullableStringState('nexow-copilot-active')
+  // Onboarding is per-ACCOUNT (see useOnboarding.ts), not per-device — without this
+  // an in-place account switch (e.g. finishAdd's add-account boot) kept showing the
+  // OUTGOING account's already-onboarded `seen` flag, so a genuinely new account's
+  // tour (armed by markNewAccount) silently never started.
+  reloadPersistedBooleanState('nexow-onboarding-seen')
+  reloadPersistedJsonState('nexow-onboarding-answers', emptyAnswers, isOnboardingAnswers)
 
   await useConnections().reloadFromStorage()
 

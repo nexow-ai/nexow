@@ -10,6 +10,7 @@ import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -24,9 +25,8 @@ const props = withDefaults(
     isLocked?: boolean
     dashboardLocked?: boolean
     maximized?: boolean
-    siblings?: Widget[]
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false, siblings: () => [] }
+  { isLocked: false, dashboardLocked: false, maximized: false }
 )
 
 const emit = defineEmits<{
@@ -278,6 +278,28 @@ function openPromptFromWelcome() {
   emit('focus')
 }
 
+// ---- Website widgets edit their URL, not their code ----
+// A widget the "Insert website" tile wrote is a fixed module around one URL, so
+// "Edit widget" on it means "show me a different site" — the builder would put a
+// language model between the user and a field they typed themselves. Routing the
+// SAME prompt view here (rather than giving the menu a second entry) keeps every
+// existing door — context menu, header button, the toggle-edit shortcut, a
+// group's fan-out — landing on the right editor.
+const embedTarget = computed(() => readEmbedWidget(activeCode.value))
+// Escape hatch: someone who wants to turn their website widget into something
+// else asks for the builder explicitly, and gets it until they leave edit mode.
+const forceBuilder = ref(false)
+const editingEmbed = computed(() => !!embedTarget.value && !forceBuilder.value)
+
+watch(viewMode, (mode) => {
+  if (mode !== 'prompt') forceBuilder.value = false
+})
+
+function openBuilderFromEmbed() {
+  forceBuilder.value = true
+  emit('focus')
+}
+
 // The empty-hero's photo/camera/embed tiles write a starter version straight
 // onto this (already codeless) widget via the dashboards store — bypassing the
 // AI codegen flow entirely, so neither the `revision` watcher nor the prompt
@@ -382,13 +404,22 @@ watch(
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative min-h-0 flex-1" :data-widget-body="widget.id">
+    <WidgetsEmbedEditor
+      v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
+      class="widget-body-panel"
+      :widget-id="widget.id"
+      :embed="embedTarget"
+      @saved="onGenerated({ savedVersion: true })"
+      @cancel="view.set(widget.id, 'ui')"
+      @open-builder="openBuilderFromEmbed"
+      @rename="emit('update', { title: $event })"
+    />
     <WidgetsPromptPanel
-      v-if="viewMode === 'prompt' && !isLocked"
+      v-else-if="viewMode === 'prompt' && !isLocked"
       class="widget-body-panel"
       :widget-id="widget.id"
       :widget-title="widget.title"
       :logs="logs"
-      :siblings="siblings"
       :link-target-id="linkTargetId"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
@@ -403,6 +434,7 @@ watch(
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
+      :title="widget.title"
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"

@@ -39,7 +39,8 @@ describe('CommunityTileResizeGrip', () => {
   it('labels itself and says how else it can be driven', async () => {
     const wrapper = await mount()
     expect(grip(wrapper).attributes('aria-label')).toBe('Resize tile')
-    expect(grip(wrapper).attributes('title')).toContain('arrow keys')
+    // Hint lives on UTooltip (stubbed as a titled wrapper in test/setup.ts).
+    expect(wrapper.findComponent({ name: 'UTooltip' }).props('text')).toContain('arrow keys')
   })
 
   it('reports a drag as start → live deltas → commit', async () => {

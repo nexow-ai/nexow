@@ -175,7 +175,7 @@ const overflowMenu = computed(() => [[
     <div
       class="relative w-full bg-cover bg-center"
       :class="[
-        dense ? 'h-28' : 'h-36 sm:h-44',
+        dense ? 'h-56' : 'h-64 sm:h-80',
         profile.banner_url ? '' : 'bg-elevated/60'
       ]"
       :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
@@ -199,7 +199,7 @@ const overflowMenu = computed(() => [[
       <div class="flex items-end justify-between gap-3">
         <span
           class="relative z-10 inline-block shrink-0 rounded-full ring-4 ring-default"
-          :class="dense ? '-mt-8' : '-mt-10 sm:-mt-12'"
+          :class="dense ? '-mt-10' : '-mt-12 sm:-mt-14'"
           :style="accentStyle"
         >
           <UAvatar
@@ -207,7 +207,7 @@ const overflowMenu = computed(() => [[
             :alt="displayName"
             size="3xl"
             class="text-2xl"
-            :class="dense ? 'size-16' : 'size-20 sm:size-24'"
+            :class="dense ? 'size-20' : 'size-24 sm:size-28'"
           />
           <UButton
             v-if="isSelf"
@@ -322,7 +322,9 @@ const overflowMenu = computed(() => [[
           :class="dense ? 'text-base' : 'text-lg'"
         >
           <span class="truncate">{{ displayName }}</span>
-          <span v-if="countryEmoji" class="shrink-0 text-base leading-none" :title="countryTitle">{{ countryEmoji }}</span>
+          <UTooltip v-if="countryEmoji" :text="countryTitle">
+            <span class="shrink-0 text-base leading-none">{{ countryEmoji }}</span>
+          </UTooltip>
           <span
             v-if="profile.accent_color"
             class="size-2.5 shrink-0 rounded-full"
@@ -339,6 +341,8 @@ const overflowMenu = computed(() => [[
         >
           {{ profile.description }}
         </p>
+        <!-- Owner-picked badges (responsive rail — container queries, not viewport). -->
+        <AccountShowcaseBadges :badges="profile.showcase_badges" :dense="dense" />
       </div>
 
       <!-- flex-wrap: three counts + their nouns run past a 240px column in any

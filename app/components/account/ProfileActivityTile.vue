@@ -192,12 +192,15 @@ const showPostQuote = computed(() =>
           <template v-else>{{ actionText }}</template>
         </span>
         <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
-        <UIcon
+        <UTooltip
           v-if="postVisibility !== 'public' && item.activity_type === 'post'"
-          :name="POST_VISIBILITY_ICONS[postVisibility]"
-          class="size-3 shrink-0"
-          :title="$t(`community.visibility.${postVisibility}`)"
-        />
+          :text="$t(`community.visibility.${postVisibility}`)"
+        >
+          <UIcon
+            :name="POST_VISIBILITY_ICONS[postVisibility]"
+            class="size-3 shrink-0"
+          />
+        </UTooltip>
       </div>
       <UDropdownMenu v-if="canEditVisibility" :items="visibilityItems" :content="{ align: 'end' }">
         <UButton
@@ -254,13 +257,13 @@ const showPostQuote = computed(() =>
         <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
         <span class="shrink-0">{{ authorCountryEmoji }}</span>
       </div>
-      <p
-        v-if="item.post_body"
-        class="line-clamp-3 cursor-pointer whitespace-pre-wrap text-xs leading-5 text-muted transition-colors hover:text-default"
-        role="button"
-        :title="t('community.you.inbox.openPost')"
-        @click="postModalId = item.post_id"
-      ><CommunityRichText :body="item.post_body" /></p>
+      <UTooltip v-if="item.post_body" :text="t('community.you.inbox.openPost')">
+        <p
+          class="line-clamp-3 cursor-pointer whitespace-pre-wrap text-xs leading-5 text-muted transition-colors hover:text-default"
+          role="button"
+          @click="postModalId = item.post_id"
+        ><CommunityRichText :body="item.post_body" /></p>
+      </UTooltip>
       <!-- Quoted link post: one compact row to the original (links out; the
            body click above still opens the post popup). -->
       <a
@@ -293,16 +296,17 @@ const showPostQuote = computed(() =>
         <div class="flex items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1">
           <UIcon name="i-lucide-box" class="size-3 shrink-0 text-primary" />
           <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-          <UButton
-            icon="i-lucide-maximize-2"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
-            :aria-label="t('account.profile.community.viewWidget')"
-            :title="t('account.profile.community.viewWidget')"
-            @click="widgetModalOpen = true"
-          />
+          <UTooltip :text="t('account.profile.community.viewWidget')">
+            <UButton
+              icon="i-lucide-maximize-2"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('account.profile.community.viewWidget')"
+              @click="widgetModalOpen = true"
+            />
+          </UTooltip>
         </div>
         <CommunityWidgetPreview
           :post-id="`quote:${item.activity_id}`"
@@ -354,16 +358,17 @@ const showPostQuote = computed(() =>
       <div class="flex items-center gap-1.5 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-1.5">
         <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
         <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-        <UButton
-          icon="i-lucide-maximize-2"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="t('account.profile.community.viewWidget')"
-          :title="t('account.profile.community.viewWidget')"
-          @click="widgetModalOpen = true"
-        />
+        <UTooltip :text="t('account.profile.community.viewWidget')">
+          <UButton
+            icon="i-lucide-maximize-2"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="t('account.profile.community.viewWidget')"
+            @click="widgetModalOpen = true"
+          />
+        </UTooltip>
       </div>
       <CommunityWidgetPreview
         :post-id="item.post_id"

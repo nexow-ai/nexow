@@ -1,12 +1,12 @@
-// CommunityYouTab: the signed-out prompt, and the signed-in profile surface —
-// the public hero + public tab set, plus the owner-only tabs and the in-place
-// profile editor.
+// AccountProfileTab: the signed-out prompt, and the signed-in profile surface —
+// the public hero + public tab set, plus the in-place profile editor and board
+// creation. Owner-only surfaces (Inbox/Requests/Saved) live in Account → Inbox.
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
-import YouTab from '~/components/community/YouTab.vue'
+import ProfileTab from '~/components/account/ProfileTab.vue'
 import { useProfileBoards } from '~/composables/account/useProfileBoards'
 
 enableAutoUnmount(afterEach)
@@ -86,14 +86,14 @@ function signIn() {
 }
 
 /** Mount, then let the snapshot fetch, the board load and the feed read settle. */
-async function mountYouTab() {
-  const wrapper = await mountSuspended(YouTab)
+async function mountProfileTab() {
+  const wrapper = await mountSuspended(ProfileTab)
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()
   return wrapper
 }
 
-describe('CommunityYouTab', () => {
+describe('AccountProfileTab', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = false
     authMock.userId.value = null
@@ -109,58 +109,42 @@ describe('CommunityYouTab', () => {
   })
 
   it('prompts anonymous viewers to sign in', async () => {
-    const wrapper = await mountSuspended(YouTab)
-    expect(wrapper.text()).toContain('Your corner of the community')
+    const wrapper = await mountSuspended(ProfileTab)
+    expect(wrapper.text()).toContain('Your profile')
     await wrapper.find('button').trigger('click')
     expect(openAuthMock).toHaveBeenCalledWith('email')
   })
 
-  it('signed in: the public hero and the public tab set, plus the owner tabs', async () => {
+  it('signed in: the same public hero and public tab set the world sees, plus editing', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
 
     // The same hero the public page shows: identity + social counts.
     expect(wrapper.text()).toContain('Ada')
     expect(wrapper.text()).toContain('@ada')
     expect(wrapper.text()).toContain('followers')
 
-    // The public tab set, in the public order…
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
+    // The public tab set, in the public order — nothing more, nothing less.
+    // Replies/Likes folded into Activity.
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // …then the owner surfaces that have no public equivalent. Badges is one of
-    // them by necessity: reputation is computed from data only the owner can read.
-    for (const label of ['Inbox', 'Requests', 'Saved', 'Badges']) {
-      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    for (const label of ['Replies', 'Likes']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
-    // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.
+    // Owner-only surfaces with no public equivalent moved to Account → Inbox;
+    // badges live in Account → Reputation (and optionally pinned via Edit profile).
+    for (const label of ['Inbox', 'Requests', 'Saved']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
+    expect(wrapper.find('button[aria-label="Badges"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="All"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
 
     // Posts is the landing tab: the owner's empty-feed prompt.
     expect(wrapper.text()).toContain('Your public feed is empty')
-
-    // The reputation strip still sits under the hero (spans supabase mocks + an
-    // IndexedDB library read — poll). Its chrome opens the Badges tab of this same
-    // surface, so it is labelled for that rather than for the Account panel.
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
-    expect(wrapper.text()).toContain('pts')
-  })
-
-  it('opens the badges wall from the strip, without leaving Community', async () => {
-    signIn()
-    const wrapper = await mountYouTab()
-
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
-    await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
-    await nextTick()
-
-    // The trophy case takes over the tab body: the wall's own chrome plus the
-    // badges themselves. The feed is gone, so nothing navigated away — the
-    // section opened right here.
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Storyteller'))
-    expect(wrapper.find('input[aria-label="Search badges"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Your public feed is empty')
+    // Reputation strip left Profile — trophy case is Account → Reputation.
+    expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(false)
   })
 
   it('lists the owner boards under the Boards tab, private ones included', async () => {
@@ -182,7 +166,7 @@ describe('CommunityYouTab', () => {
       board('b2', 'Références', 'public')
     ]
 
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     await wrapper.find('button[aria-label="Boards"]').trigger('click')
     await nextTick()
 
@@ -192,25 +176,26 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('Références')
   })
 
-  it('loads replies through the profile_activity rpc', async () => {
+  it('loads comments and likes through the activity tab', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     client.rpc.mockClear()
 
-    await wrapper.find('button[aria-label="Replies"]').trigger('click')
+    await wrapper.find('button[aria-label="Activity"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
     expect(client.rpc).toHaveBeenCalledWith(
       'profile_activity',
-      expect.objectContaining({ p_type: 'comment' })
+      expect.objectContaining({ p_type: null })
     )
-    expect(wrapper.text()).toContain('No replies yet.')
+    expect(wrapper.find('button[aria-label="Replies"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Likes"]').exists()).toBe(false)
   })
 
   it('expands the profile editor full-panel — the surface hides until done', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
 
     expect(wrapper.find('button[aria-label="Posts"]').exists()).toBe(true)
 
@@ -252,7 +237,7 @@ describe('CommunityYouTab', () => {
       created_at: 'x'
     }]
 
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     expect(wrapper.text()).toContain('my own post')
 
     const remove = wrapper.find('button[aria-label="Delete post"]')

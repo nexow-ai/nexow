@@ -240,7 +240,7 @@
       },
       "installApp": {
         "title": "Install Nexow",
-        "description": "Settings → General → Install app adds a home-screen or taskbar shortcut where your browser supports it."
+        "description": "Settings → This device → Install adds a home-screen or taskbar shortcut where your browser supports it."
       },
       "screenshotCropPublish": {
         "title": "Crop & share captures",

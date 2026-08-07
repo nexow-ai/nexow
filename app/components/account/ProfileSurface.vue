@@ -3,14 +3,16 @@
 //
 // Three hosts share this component:
 //   · /<username>            — the public page (SSR snapshot + live room around it)
-//   · Community → You        — your own profile inside the app panel
+//   · Account → Profile      — your own profile inside the app panel
 //   · Community profile peek — someone else's profile, slid over the panel
 //
 // The public page is the reference: hero (banner, identity, social stats, the
 // Connect/Follow/Message row) then the tab set — Posts, Widgets, Activity,
-// Dashboards, Boards, Replies, Likes. The panel gets exactly that at panel
-// scale, plus, on your own profile, three surfaces that have no public
-// equivalent: the answer Inbox, connection Requests and Saved links.
+// Dashboards, Boards. Activity carries marketplace events plus this profile's
+// comments and likes. The panel gets exactly that at panel scale, plus, on
+// your own profile, in-place editing and board creation. Owner-only surfaces
+// with no public equivalent — the answer Inbox, connection Requests, Saved
+// links — live in Account → Inbox instead.
 //
 // Data comes from the same snapshot endpoint the page SSRs (`managed` hosts
 // hand theirs down; the panel fetches its own). Posts are seeded from the
@@ -22,7 +24,6 @@ import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { useAppearance } from '~/composables/settings/useAppearance'
-import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -401,7 +402,7 @@ const authorProps = computed(() => ({
   authorProfileTheme: profile.value?.profile_theme
 }))
 
-// --- activity (Replies / Likes) ---------------------------------------------
+// --- activity (comments + likes; marketplace feed is separate below) --------
 const activity = useProfileActivity()
 
 // One interactions store for everything on screen: the feed, search hits and
@@ -511,18 +512,6 @@ async function createBoard() {
 // --- shared dashboards ------------------------------------------------------
 const sharedScreens = computed(() => snapshot.value?.sharedScreens ?? [])
 
-// --- owner-only surfaces ----------------------------------------------------
-// Chips on the owner tabs: answerable notifications, and connection asks still
-// waiting. Both read the shared live stores the dock already loads.
-const notifications = useCommunityNotifications()
-const inboxUnread = computed(() =>
-  props.own
-    ? notifications.items.value.filter(
-        (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
-      ).length
-    : 0
-)
-
 // --- tabs -------------------------------------------------------------------
 const innerTab = ref<ProfileTab>('posts')
 
@@ -538,34 +527,13 @@ function selectTab(next: ProfileTab) {
 const tabItems = computed(() => [
   { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
   { value: 'widgets' as const, label: t('account.profile.hero.tabs.widgets'), icon: 'i-lucide-box' },
-  // What they have been DOING in the marketplace, as opposed to what they own:
-  // their publications, the widgets they installed, and what they forked.
+  // Marketplace publications / installs / forks, plus comments and likes.
   { value: 'activity' as const, label: t('account.profile.hero.tabs.activity'), icon: 'i-lucide-activity' },
   ...(sharedScreens.value.length
     ? [{ value: 'dashboards' as const, label: t('account.profile.hero.tabs.dashboards'), icon: 'i-lucide-monitor' }]
     : []),
   ...(boards.value.length || props.own
     ? [{ value: 'boards' as const, label: t('account.profile.hero.tabs.boards'), icon: 'i-lucide-layout-dashboard' }]
-    : []),
-  { value: 'replies' as const, label: t('account.profile.hero.tabs.replies'), icon: 'i-lucide-message-circle' },
-  { value: 'likes' as const, label: t('account.profile.hero.tabs.likes'), icon: 'i-lucide-heart' },
-  ...(props.own
-    ? [
-        {
-          value: 'inbox' as const,
-          label: t('community.you.inboxTab'),
-          icon: 'i-lucide-at-sign',
-          chip: { show: inboxUnread.value > 0 }
-        },
-        {
-          value: 'requests' as const,
-          label: t('community.connect.requests.tab'),
-          icon: 'i-lucide-user-round-plus',
-          chip: { show: connectionRequests.incomingCount.value > 0 }
-        },
-        { value: 'saved' as const, label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
-        { value: 'badges' as const, label: t('community.you.badgesTab'), icon: 'i-lucide-award' }
-      ]
     : [])
 ])
 
@@ -575,11 +543,10 @@ watch(tabItems, (items) => {
   if (!items.some((item) => item.value === innerTab.value)) selectTab('posts')
 })
 
-// Replies/Likes share one activity instance, loaded lazily per tab.
+// Social comments + likes load with the Activity tab (unfiltered stream).
 watch([innerTab, profileId], ([current, id]) => {
   if (!import.meta.client || !id) return
-  if (current === 'replies') void activity.loadInitial(id, 'comment')
-  else if (current === 'likes') void activity.loadInitial(id, 'like')
+  if (current === 'activity') void activity.loadInitial(id, null)
 })
 
 const activitySentinel = ref<HTMLElement | null>(null)
@@ -646,8 +613,7 @@ onBeforeUnmount(() => observer?.disconnect())
         <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'banners')">
       </template>
 
-      <!-- Whatever the host wants between the hero and the tabs (the You tab's
-           reputation strip). -->
+      <!-- Whatever the host wants between the hero and the tabs. -->
       <slot name="under-hero" />
 
       <div
@@ -763,7 +729,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </p>
       </div>
 
-      <!-- Marketplace activity -->
+      <!-- Activity: marketplace events + comments / likes -->
       <div v-else-if="innerTab === 'activity'" class="flex flex-col gap-3" :class="contentClass">
         <MarketplaceActivityFeed
           :actor-id="profileId ?? undefined"
@@ -771,6 +737,25 @@ onBeforeUnmount(() => observer?.disconnect())
           :dense="panel"
           @open="openMarketItem"
         />
+        <div v-if="activity.loading.value && !activity.items.value.length" class="flex justify-center py-6">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        </div>
+        <template v-else-if="activity.items.value.length">
+          <AccountProfileActivityTile
+            v-for="item in activity.items.value"
+            :key="item.activity_id"
+            :item="item"
+            :owner-name="authorProps.authorName"
+            :owner-username="authorProps.authorUsername"
+            :owner-avatar="authorProps.authorAvatar"
+            :owner-accent-color="authorProps.authorAccentColor"
+            :interactive="own"
+          />
+        </template>
+        <div ref="activitySentinel" class="h-px" />
+        <div v-if="activity.loadingMore.value" class="flex justify-center py-3">
+          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+        </div>
       </div>
 
       <!-- Shared dashboards -->
@@ -822,55 +807,6 @@ onBeforeUnmount(() => observer?.disconnect())
         <p v-else class="py-12 text-center text-sm text-muted">
           {{ t('community.boards.emptyList') }}
         </p>
-      </div>
-
-      <!-- The three owner surfaces. Each is wrapped in a plain block: they were
-           written as `flex-1` panes of a full-height panel, and a flex item with
-           `min-h-0 flex-1` inside this auto-height column collapses to nothing. -->
-      <!-- Answer inbox -->
-      <div v-else-if="innerTab === 'inbox'" class="min-h-48">
-        <CommunityYouInbox />
-      </div>
-
-      <!-- Connection requests -->
-      <div v-else-if="innerTab === 'requests'" class="min-h-48">
-        <CommunityConnectionRequests />
-      </div>
-
-      <!-- Everything saved in from other platforms, across every board -->
-      <div v-else-if="innerTab === 'saved'" class="min-h-48">
-        <CommunitySavedLinksGrid />
-      </div>
-
-      <!-- The trophy case: every badge, what it means, and since when -->
-      <div v-else-if="innerTab === 'badges'" class="min-h-48">
-        <CommunityYouBadges />
-      </div>
-
-      <!-- Replies / Likes -->
-      <div v-else class="flex flex-col gap-3" :class="contentClass">
-        <div v-if="activity.loading.value && !activity.items.value.length" class="flex justify-center py-10">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-        </div>
-        <template v-else-if="activity.items.value.length">
-          <AccountProfileActivityTile
-            v-for="item in activity.items.value"
-            :key="item.activity_id"
-            :item="item"
-            :owner-name="authorProps.authorName"
-            :owner-username="authorProps.authorUsername"
-            :owner-avatar="authorProps.authorAvatar"
-            :owner-accent-color="authorProps.authorAccentColor"
-            :interactive="own"
-          />
-        </template>
-        <p v-else class="py-12 text-center text-sm text-muted">
-          {{ innerTab === 'replies' ? t('account.profile.hero.emptyReplies') : t('account.profile.hero.emptyLikes') }}
-        </p>
-        <div ref="activitySentinel" class="h-px" />
-        <div v-if="activity.loadingMore.value" class="flex justify-center py-3">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
-        </div>
       </div>
     </template>
 

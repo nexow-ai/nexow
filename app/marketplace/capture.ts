@@ -95,6 +95,7 @@ export async function captureScreenPayload(
     fh: e.fh,
     ...(e.above ? { above: true } : {}),
     ...(e.content ? { content: e.content } : {}),
+    ...(e.src ? { src: e.src } : {}),
     ...(e.color ? { color: e.color } : {}),
     ...(typeof e.fontSize === 'number' ? { fontSize: e.fontSize } : {}),
     ...(typeof e.thickness === 'number' ? { thickness: e.thickness } : {}),

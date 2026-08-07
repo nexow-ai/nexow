@@ -7,6 +7,7 @@
 //
 //   /?marketplace                open the Marketplace panel
 //   /?connectors=binance         open Connections, focused on Binance
+//   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
 //   /?notifications              open the dock's notifications bubble
 //   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
@@ -86,7 +87,8 @@ export type IntentKey = (typeof INTENT_KEYS)[number]
 
 /** The pre-bare-key form, still honoured: `/?panel=marketplace`. */
 export const LEGACY_PANEL_KEY = 'panel'
-/** Sub-state of the legacy form: `/?panel=community&tab=you`. */
+/** Sub-state of the legacy form: `/?panel=community&tab=discover`.
+ *  (`tab=you` still resolves via the deep-link engine → Account → Profile.) */
 export const LEGACY_TAB_KEY = 'tab'
 
 /**
@@ -310,6 +312,20 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   delete next[LEGACY_PANEL_KEY]
   delete next[LEGACY_TAB_KEY]
 
+  return next
+}
+
+/**
+ * The current query with every key this module owns removed and everything else
+ * untouched — what the URL writer pushes instead of the mirror when the user has
+ * turned "show my location in the address bar" off in Settings. Incoming links
+ * are still APPLIED with the setting off (a shared link keeps working); this is
+ * only about what the address bar shows afterwards.
+ */
+export function stripDeepLink(query: DeepLinkQuery): DeepLinkQuery {
+  const next: DeepLinkQuery = { ...query }
+  for (const key of DEEP_LINK_KEYS) delete next[key]
+  delete next[LEGACY_TAB_KEY]
   return next
 }
 

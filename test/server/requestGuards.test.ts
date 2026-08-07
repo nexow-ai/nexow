@@ -10,7 +10,9 @@ import {
   validateWidgetChatBody,
   validateLinkGenerateBody,
   validateTitleBody,
-  validateReportBody
+  validateReportBody,
+  validateWidgetReportBody,
+  validateWidgetLikeBody
 } from '~~/server/utils/requestGuards'
 
 describe('guardScope', () => {
@@ -22,9 +24,23 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/title')).toBe('title')
     expect(guardScope('/api/widgets/title?x=1')).toBe('title')
   })
+  it('maps the build-report route to its own scope, not the codegen catch-all', () => {
+    expect(guardScope('/api/widgets/report')).toBe('buildReport')
+    expect(guardScope('/api/widgets/report?x=1')).toBe('buildReport')
+  })
+  it('maps the build-like route to its own scope, not the codegen catch-all', () => {
+    expect(guardScope('/api/widgets/like')).toBe('buildLike')
+    expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
+  })
   it('maps connection routes to the connection scope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
     expect(guardScope('/api/connections/oanda')).toBe('connection')
+  })
+  it('carves the Firecrawl scrape route into its own scope, separate from trading connectors', () => {
+    // A spamming ctx.data.scrape loop must not exhaust the same budget a real
+    // trading call (oanda, alpaca, …) on the same dashboard/IP depends on.
+    expect(guardScope('/api/connections/firecrawl')).toBe('scrape')
+    expect(guardScope('/api/connections/firecrawl?x=1')).toBe('scrape')
   })
   it('maps web embed routes to the embed scope', () => {
     expect(guardScope('/api/embeds/web/check')).toBe('embed')
@@ -235,5 +251,79 @@ describe('validateReportBody', () => {
     expect(
       validateReportBody({ title: 'ok', description: 'ok', diagnostics: 'x'.repeat(FIELD_CAPS.reportDiagnostics + 1) })!.message
     ).toContain('diagnostics')
+  })
+})
+
+describe('validateWidgetReportBody', () => {
+  it('passes a plain report with no debug payload', () => {
+    expect(validateWidgetReportBody({ widgetId: 'w1', message: 'Blank screen after it built.' })).toBeNull()
+  })
+  it('passes a report with a full debug payload', () => {
+    expect(
+      validateWidgetReportBody({
+        widgetId: 'w1',
+        messageId: 'm1',
+        turnId: 't1',
+        versionId: 'v1',
+        message: 'Crashes on load.',
+        includeDebug: true,
+        debug: {
+          prompt: 'a btc chart',
+          code: 'export default { render() {} }',
+          response: 'Built it!',
+          thinking: 'reasoned about it',
+          logs: [{ level: 'error', message: 'TypeError: x is undefined', time: 1 }]
+        }
+      })
+    ).toBeNull()
+  })
+  it('caps the message with 413', () => {
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'x'.repeat(FIELD_CAPS.reportMessage + 1) })!.message
+    ).toContain('message')
+  })
+  it('caps each debug field independently, naming it in the violation', () => {
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'ok', debug: { prompt: 'x'.repeat(FIELD_CAPS.prompt + 1) } })!.message
+    ).toContain('debug.prompt')
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'ok', debug: { code: 'x'.repeat(FIELD_CAPS.code + 1) } })!.message
+    ).toContain('debug.code')
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'ok', debug: { response: 'x'.repeat(FIELD_CAPS.reportResponse + 1) } })!.message
+    ).toContain('debug.response')
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'ok', debug: { thinking: 'x'.repeat(FIELD_CAPS.reportThinking + 1) } })!.message
+    ).toContain('debug.thinking')
+  })
+  it('caps the log array and each log line, so an opted-in report cannot smuggle an unbounded write', () => {
+    const tooManyLogs = Array.from({ length: FIELD_CAPS.reportLogs + 1 }, (_, i) => ({ level: 'log', message: `${i}`, time: i }))
+    expect(
+      validateWidgetReportBody({ widgetId: 'w1', message: 'ok', debug: { logs: tooManyLogs } })!.message
+    ).toContain('debug.logs')
+    expect(
+      validateWidgetReportBody({
+        widgetId: 'w1',
+        message: 'ok',
+        debug: { logs: [{ level: 'log', message: 'x'.repeat(FIELD_CAPS.reportLogMessage + 1), time: 1 }] }
+      })!.message
+    ).toContain('debug.logs.message')
+  })
+})
+
+describe('validateWidgetLikeBody', () => {
+  it('passes a plain like', () => {
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1' })).toBeNull()
+  })
+  it('passes a like with message/turn ids', () => {
+    expect(
+      validateWidgetLikeBody({ widgetId: 'w1', messageId: 'm1', turnId: 't1', versionId: 'v1' })
+    ).toBeNull()
+  })
+  it('caps each id field independently, naming it in the violation', () => {
+    expect(validateWidgetLikeBody({ widgetId: 'x'.repeat(129), versionId: 'v1' })!.message).toContain('widgetId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'x'.repeat(129) })!.message).toContain('versionId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', messageId: 'x'.repeat(129) })!.message).toContain('messageId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', turnId: 'x'.repeat(129) })!.message).toContain('turnId')
   })
 })

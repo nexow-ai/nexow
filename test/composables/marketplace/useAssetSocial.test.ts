@@ -450,4 +450,60 @@ describe('useAssetSocial', () => {
       expect(room.removed).toBe(1)
     })
   })
+
+  // The listing page mounts the provenance row (counts) and the live room (presence
+  // + chat) at once, and both watch the same asset id. Two independent
+  // `channel('asset:<id>')` calls racing to `.on(...)` the same topic is what used to
+  // throw "cannot add postgres_changes callbacks ... after subscribe()" and take the
+  // whole page down with it — see the module doc.
+  describe('two consumers watching the same asset', () => {
+    let wrapperA: VueWrapper | null = null
+    let wrapperB: VueWrapper | null = null
+
+    afterEach(() => {
+      wrapperA?.unmount()
+      wrapperB?.unmount()
+      wrapperA = null
+      wrapperB = null
+    })
+
+    it('shares one real channel, and only tears it down once both are gone', async () => {
+      let apiA: ReturnType<typeof useAssetSocial> | undefined
+      let apiB: ReturnType<typeof useAssetSocial> | undefined
+      const HarnessA = defineComponent({
+        setup() {
+          apiA = useAssetSocial(() => assetId.value)
+          return () => null
+        }
+      })
+      const HarnessB = defineComponent({
+        setup() {
+          apiB = useAssetSocial(() => assetId.value)
+          return () => null
+        }
+      })
+
+      wrapperA = await mountSuspended(HarnessA)
+      await flush()
+      const joinsAfterFirst = client.channel.mock.calls.filter((c) => String(c[0]).startsWith(ASSET)).length
+      wrapperB = await mountSuspended(HarnessB)
+      await flush()
+
+      // The second consumer must not open a second subscription to the same topic.
+      expect(client.channel.mock.calls.filter((c) => String(c[0]).startsWith(ASSET)).length).toBe(joinsAfterFirst)
+      expect(joinsAfterFirst).toBe(1)
+
+      fire('postgres_changes:UPDATE', { new: { view_count: 11, install_count: 4 } })
+      expect(apiA!.viewCount.value).toBe(11)
+      expect(apiB!.viewCount.value).toBe(11)
+
+      wrapperA.unmount()
+      wrapperA = null
+      expect(room.removed).toBe(0) // B is still watching — the channel stays up
+
+      wrapperB!.unmount()
+      wrapperB = null
+      expect(room.removed).toBe(1) // last one out tears it down
+    })
+  })
 })

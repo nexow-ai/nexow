@@ -16,6 +16,12 @@ export interface WidgetArtifact {
   activeVersionId: string | null
   /** Sanitized community feed payloads carry the count without full history. */
   versionCount?: number
+  /** A small downscaled screenshot (JPEG data URL), captured client-side once at
+   *  share/publish time — never re-derived from live code. Lets a mosaic tile or
+   *  catalogue card show a real picture without mounting the widget's runtime;
+   *  absent on legacy artifacts and on captures that failed (falls back to a
+   *  placeholder card). */
+  thumbnail?: string
   /**
    * WHO this widget is, and everyone who has committed to it (see ~/widgets/lineage
    * and ~/widgets/history).

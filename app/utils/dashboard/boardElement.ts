@@ -1,12 +1,13 @@
 // Whiteboard board elements: freeform annotations (text, sticky notes, shapes,
-// lines and arrows) that live in their own layer on a screen — NOT widgets.
-// They render natively (no sandbox iframe), may overlap each other and the
-// widgets freely (no drag collision), and each one paints either UNDER the
-// widget boxes or ABOVE them (`above`). Stored on the Dashboard as an optional
-// `boardElements` array so older persisted payloads load unchanged, and ride
-// the same whole-tree persistence / undo / sync as the rest of the layout.
+// lines, arrows, uploaded images/videos) that live in their own layer on a
+// screen — NOT widgets. They render natively (no sandbox iframe), may overlap
+// each other and the widgets freely (no drag collision), and each one paints
+// either UNDER the widget boxes or ABOVE them (`above`). Stored on the
+// Dashboard as an optional `boardElements` array so older persisted payloads
+// load unchanged, and ride the same whole-tree persistence / undo / sync as
+// the rest of the layout.
 
-export const BOARD_ELEMENT_KINDS = ['text', 'note', 'rect', 'ellipse', 'line', 'arrow'] as const
+export const BOARD_ELEMENT_KINDS = ['text', 'note', 'rect', 'ellipse', 'line', 'arrow', 'image', 'video'] as const
 export type BoardElementKind = (typeof BOARD_ELEMENT_KINDS)[number]
 
 /** Orientation of a line/arrow inside its box. */
@@ -26,6 +27,8 @@ export interface BoardElement {
   above?: boolean
   /** Text content: the text itself, a note's body, a shape's centred label. */
   content?: string
+  /** Public media URL for image/video elements (Supabase profile-posts). */
+  src?: string
   /** Ink (stroke/text) color; for notes, the paper color. Empty = theme ink. */
   color?: string
   fontSize?: number
@@ -45,7 +48,9 @@ export const BOARD_ELEMENT_SIZES: Record<BoardElementKind, { w: number; h: numbe
   rect: { w: 260, h: 180 },
   ellipse: { w: 240, h: 180 },
   line: { w: 280, h: 100 },
-  arrow: { w: 280, h: 100 }
+  arrow: { w: 280, h: 100 },
+  image: { w: 320, h: 240 },
+  video: { w: 360, h: 240 }
 }
 
 /** Ink swatches ('' = follow the theme's text color). */
@@ -58,14 +63,19 @@ export const BOARD_FONT_SIZES = { min: 10, max: 48, step: 2 } as const
 export const BOARD_THICKNESS = { min: 1, max: 12, step: 1 } as const
 
 /** Fresh element of `kind` with per-kind defaults (geometry filled by caller). */
-export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement, 'kind' | 'content' | 'color' | 'fontSize' | 'thickness' | 'filled' | 'dir'> {
+export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement, 'kind' | 'content' | 'src' | 'color' | 'fontSize' | 'thickness' | 'filled' | 'dir'> {
   return {
     kind,
     content: '',
+    src: '',
     color: kind === 'note' ? BOARD_NOTE_COLORS[0] : '',
     fontSize: 16,
     thickness: 2,
     filled: true,
     dir: 'h'
   }
+}
+
+export function isBoardMediaKind(kind: BoardElementKind): kind is 'image' | 'video' {
+  return kind === 'image' || kind === 'video'
 }

@@ -454,7 +454,10 @@ const DB_NAME = 'nexow-widgets'
 //   v10    added the widgetData store (+ widgetId index): durable ctx.store items.
 //   v11    added the notices store (+ at index): the account's platform-notice
 //          history — badges, promos, tips, alerts, errors (see app/account/noticeDb.ts).
-const DB_VERSION = 11
+//   v12    added the attachments store (+ widgetId index): lightweight, non-versioned
+//          declarations that a widget is wired to a data Connection, Bot, or Agent (see
+//          app/widgets/db/attachmentDb.ts). Distinct from links: no glue code, no history.
+const DB_VERSION = 12
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -493,6 +496,11 @@ const WORKSPACE_LIBRARY_STORE = 'workspaceLibrary'
 // Co-located with usage for the same reason: the account's own history travels with
 // the rest of the local state through backup export/import.
 const NOTICE_STORE = 'notices'
+// Widget Attachments — declared (Connection|Bot|Agent) wiring with no glue code of its
+// own, keyed by their own id and indexed by widgetId (see attachmentDb.ts). Co-located
+// so cascade-deleting a widget's attachments happens against the same connection, same
+// as links.
+const ATTACHMENT_STORE = 'attachments'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
 // The chat plain-data sanitizers live in ./plainChat for the same reason, and are now
@@ -573,6 +581,14 @@ export function getDb(): Promise<IDBPDatabase> {
           : database.createObjectStore(NOTICE_STORE, { keyPath: 'id' })
         if (!noticeStore.indexNames.contains('at')) {
           noticeStore.createIndex('at', 'at')
+        }
+        // v12: widget attachments, indexed by widgetId — same access shape as the
+        // link endpoint indexes (per-widget lookup + cascade delete without a scan).
+        const attachmentStore = database.objectStoreNames.contains(ATTACHMENT_STORE)
+          ? tx.objectStore(ATTACHMENT_STORE)
+          : database.createObjectStore(ATTACHMENT_STORE, { keyPath: 'id' })
+        if (!attachmentStore.indexNames.contains('widgetId')) {
+          attachmentStore.createIndex('widgetId', 'widgetId')
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -810,7 +826,10 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   // fully cascades or not at all. The link cascade uses the v6 endpoint indexes
   // instead of scanning the whole links store. Done inline (rather than importing
   // linkDb) to keep this the single DB-schema owner and avoid a module cycle.
-  const tx = database.transaction([STORE, LOG_STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, THUMBNAIL_STORE], 'readwrite')
+  const tx = database.transaction(
+    [STORE, LOG_STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, THUMBNAIL_STORE, ATTACHMENT_STORE],
+    'readwrite'
+  )
   const record = (await tx.objectStore(STORE).get(widgetId)) as WidgetRecord | undefined
   await tx.objectStore(STORE).delete(widgetId)
   // Drop each version's logs so deleting a widget leaves nothing orphaned.
@@ -828,6 +847,11 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
     ...(await linkStore.index('targetWidgetId').getAllKeys(widgetId))
   ])
   for (const id of ids) await linkStore.delete(id)
+  // Drop the widget's attachments (via the widgetId index) — same cascade as links.
+  const attachmentStore = tx.objectStore(ATTACHMENT_STORE)
+  for (const id of await attachmentStore.index('widgetId').getAllKeys(widgetId)) {
+    await attachmentStore.delete(id)
+  }
   await tx.done
 }
 
@@ -847,9 +871,10 @@ export interface RecycledWidget {
   record: WidgetRecord
   state: Record<string, unknown>
   links: unknown[]
+  attachments: unknown[]
 }
 
-/** Snapshot a widget's record + runtime state + links, or null if it has no record. */
+/** Snapshot a widget's record + runtime state + links + attachments, or null if it has no record. */
 export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
   if (isCloudMode()) return cloud.snapshotWidgetForRecycle(widgetId)
   const database = await db()
@@ -861,17 +886,23 @@ export async function snapshotWidgetForRecycle(widgetId: string): Promise<Recycl
     ...(await linkStore.index('targetWidgetId').getAllKeys(widgetId))
   ])
   const links = (await Promise.all([...ids].map((id) => database.get(LINK_STORE, id)))).filter(Boolean)
-  return { record, state: await getWidgetState(widgetId), links }
+  const attachmentStore = database.transaction(ATTACHMENT_STORE).objectStore(ATTACHMENT_STORE)
+  const attachmentIds = await attachmentStore.index('widgetId').getAllKeys(widgetId)
+  const attachments = (
+    await Promise.all(attachmentIds.map((id) => database.get(ATTACHMENT_STORE, id)))
+  ).filter(Boolean)
+  return { record, state: await getWidgetState(widgetId), links, attachments }
 }
 
-/** Restore a recycled widget (record + state + links) in one transaction. */
+/** Restore a recycled widget (record + state + links + attachments) in one transaction. */
 export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
   if (isCloudMode()) return cloud.restoreWidgetFromRecycle(snap)
   const database = await db()
-  const tx = database.transaction([STORE, STATE_STORE, LINK_STORE], 'readwrite')
+  const tx = database.transaction([STORE, STATE_STORE, LINK_STORE, ATTACHMENT_STORE], 'readwrite')
   await tx.objectStore(STORE).put(snap.record)
   await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
   for (const l of snap.links) await tx.objectStore(LINK_STORE).put(l)
+  for (const a of snap.attachments ?? []) await tx.objectStore(ATTACHMENT_STORE).put(a)
   await tx.done
 }
 

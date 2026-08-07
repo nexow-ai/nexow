@@ -155,14 +155,19 @@ describe('useAssetPublish', () => {
     expect(args.p_price_usdc).toBe(0)
     expect(args.p_seller_wallet).toBeNull()
     expect(args.p_subcategory).toBe('options flow')
-    // Sharing to the feed is the default — only an explicit false opts out.
+    // Sharing to the feed and listing on the shelf are the defaults — only an
+    // explicit false opts out of either.
     expect(args.p_share_to_feed).toBe(true)
+    expect(args.p_list_in_marketplace).toBe(true)
+    expect(args.p_visibility).toBe('public')
   })
 
   it('passes the parent version through, which is what makes a lineage a chain', async () => {
     await useAssetPublish().publish(input({
       parentAssetId: 'parent-7',
       shareToFeed: false,
+      listInMarketplace: false,
+      feedVisibility: 'friends',
       body: '  look at this  ',
       tags: ['btc'],
       connectors: ['binance'],
@@ -174,6 +179,8 @@ describe('useAssetPublish', () => {
     const args = lastArgs()
     expect(args.p_parent_id).toBe('parent-7')
     expect(args.p_share_to_feed).toBe(false)
+    expect(args.p_list_in_marketplace).toBe(false)
+    expect(args.p_visibility).toBe('friends')
     expect(args.p_body).toBe('look at this')
     expect(args.p_tags).toEqual(['btc'])
     expect(args.p_connectors).toEqual(['binance'])

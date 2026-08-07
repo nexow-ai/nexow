@@ -73,6 +73,10 @@ const SRG_SSR_VENDOR_BY_DOMAIN = {
 } as const
 const VIMEO_HOSTS = ['vimeo.com']
 const YOUTUBE_PATH_PREFIXES = new Set(['embed', 'shorts', 'live'])
+// `live_stream` sits where a video id normally would (/embed/live_stream?channel=…)
+// but is a keyword, not an id — see youtubeChannelFrom.
+const YOUTUBE_LIVE_STREAM_PATH = 'live_stream'
+const YOUTUBE_CHANNEL_ID_RE = /^UC[\w-]{20,30}$/
 const SRG_SSR_URN_RE = /^urn:(rts|srf|rsi|rtr|swi):(video|audio):[a-zA-Z0-9-]+$/
 const SUPPORTED_MEDIA_ERROR =
   'This URL is not an embeddable media source. Use an embeddable media link or a direct HTTPS video file.'
@@ -112,8 +116,30 @@ function youtubeIdFrom(url: URL): string | null {
   if (!hostMatches(host, YOUTUBE_HOSTS)) return null
   if (url.pathname === '/watch') return url.searchParams.get('v')
   const parts = url.pathname.split('/').filter(Boolean)
-  if (YOUTUBE_PATH_PREFIXES.has(parts[0] ?? '')) return parts[1] ?? null
-  return null
+  if (!YOUTUBE_PATH_PREFIXES.has(parts[0] ?? '')) return null
+  const id = parts[1] ?? null
+  return id === YOUTUBE_LIVE_STREAM_PATH ? null : id
+}
+
+/**
+ * The channel id behind a "whatever this channel is streaming right now" URL.
+ *
+ * YouTube serves that at /embed/live_stream?channel=<UC…>, and it is the only
+ * YouTube URL for a live broadcast that does not go stale: a video id points at
+ * ONE broadcast, and once that broadcast ends the player answers "this live
+ * stream recording is not available" forever (every well-known NASA/ISS live id
+ * is in exactly that state). Accepts the embed form and the channel permalink
+ * (/channel/<UC…>/live) that a browser address bar shows.
+ */
+function youtubeChannelFrom(url: URL): string | null {
+  if (!hostMatches(url.hostname, YOUTUBE_HOSTS)) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  const channel = parts[0] === 'channel' && parts[2] === 'live'
+    ? parts[1]
+    : parts.at(-1) === YOUTUBE_LIVE_STREAM_PATH
+      ? url.searchParams.get('channel')?.trim()
+      : null
+  return channel && YOUTUBE_CHANNEL_ID_RE.test(channel) ? channel : null
 }
 
 function normalizeYoutubeId(id: string | null): string | null {
@@ -135,9 +161,11 @@ function parseStartSeconds(raw: string | null): number | null {
 }
 
 function youtubeEmbed(url: URL, title?: string): EmbeddedMedia | null {
-  const id = normalizeYoutubeId(youtubeIdFrom(url))
-  if (!id) return null
-  const embed = new URL(`https://www.youtube-nocookie.com/embed/${id}`)
+  const channel = youtubeChannelFrom(url)
+  const id = channel ? null : normalizeYoutubeId(youtubeIdFrom(url))
+  if (!channel && !id) return null
+  const embed = new URL(`https://www.youtube-nocookie.com/embed/${channel ? YOUTUBE_LIVE_STREAM_PATH : id}`)
+  if (channel) embed.searchParams.set('channel', channel)
   embed.searchParams.set('rel', '0')
   const start = parseStartSeconds(url.searchParams.get('start') ?? url.searchParams.get('t'))
   if (start) embed.searchParams.set('start', String(start))
@@ -145,9 +173,29 @@ function youtubeEmbed(url: URL, title?: string): EmbeddedMedia | null {
     kind: 'iframe',
     provider: 'youtube',
     url: embed.toString(),
-    title: title?.trim() || 'YouTube video',
+    title: title?.trim() || (channel ? 'YouTube live stream' : 'YouTube video'),
     allow: YOUTUBE_ALLOW
   }
+}
+
+/**
+ * The public YouTube page behind one of our embed URLs — the escape hatch we
+ * offer when the player refuses to play a video in place. Returns null for
+ * anything that is not a YouTube embed.
+ */
+export function youtubeWatchUrl(embedUrl: string): string | null {
+  let url: URL
+  try {
+    url = new URL(embedUrl)
+  } catch {
+    return null
+  }
+  if (!hostMatches(url.hostname, YOUTUBE_HOSTS)) return null
+  const [prefix, id] = url.pathname.split('/').filter(Boolean)
+  if (prefix !== 'embed' || !id) return null
+  if (id !== YOUTUBE_LIVE_STREAM_PATH) return `https://www.youtube.com/watch?v=${id}`
+  const channel = url.searchParams.get('channel')
+  return channel ? `https://www.youtube.com/channel/${channel}/live` : null
 }
 
 function vimeoEmbed(url: URL, title?: string): EmbeddedMedia | null {

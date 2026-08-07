@@ -27,6 +27,14 @@ const toaster = { position: 'bottom-left' as const }
   <NuxtPwaManifest />
   <UApp :toaster="toaster">
     <NuxtPage />
+    <!-- Host-side consent gate for the consequential things untrusted widget
+         code can ask for — broker orders, joining a public widget's live room,
+         revealing a wallet address, approving a transfer (SCALABILITY_BACKLOG
+         #6). It lives at the app root, not in the workspace: sandboxed widget
+         runtimes also render on public post and profile routes, and a request
+         raised where nothing can display it would leave the widget awaiting an
+         answer forever. Renders in host chrome, never inside an iframe. -->
+    <WidgetsOrderConfirmHost />
     <UiDock />
     <CommunityProfileNavigationOverlay />
     <CopilotTransferFly />

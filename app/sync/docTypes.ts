@@ -23,6 +23,7 @@ export type DocCollection =
   | 'screen-lib'
   | 'workspace-lib'
   | 'link' // Link (inter-widget glue code)
+  | 'attachment' // WidgetAttachment (declared Connection/Bot/Agent wiring, no glue code)
   | 'state' // per-widget ctx.setState payload
   // Durable per-widget key/value items (ctx.store): one doc per key
   // (doc_id = widgetId:key), so concurrent devices merge per item instead of
@@ -126,6 +127,8 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   'screen-lib': 1000,
   'workspace-lib': 1000,
   link: 1000,
+  // Same rarity/weight profile as link — a declared wiring change, not per-keystroke churn.
+  attachment: 1000,
   // ctx.store items are user-authored (a to-do, a note) — unlike ctx.setState
   // they are NOT re-derivable, so they get an interactive tier.
   'widget-data': 400,
@@ -171,6 +174,7 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'screen-lib',
   'workspace-lib',
   'link',
+  'attachment',
   'widget-data',
   'settings',
   'agent',
@@ -221,6 +225,7 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-panels-switcher',
   'nexow-panels-overlay',
   'nexow-panels-resizable',
+  'nexow-panels-same-size',
   'nexow-workspace-rail-autohide',
   // The dock pill, whose own docstring calls it "a per-account preference": which
   // shortcuts it hosts, its button size, its position fraction along the edge,
@@ -254,6 +259,13 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-copilot-crt',
   'nexow-copilot-active',
   'nexow-copilot-tab',
+  // Last active workspace + per-workspace active screen (useDashboards' `view`,
+  // mirrored to localStorage — see LAST_ACTIVE_WORKSPACE_KEY/LAST_ACTIVE_SCREEN_KEY).
+  // Same "opens where you left off, not live-applied" contract as the copilot pointers
+  // just above: a fresh device/tab boots onto them, but a peer's move never yanks an
+  // already-open window to another screen.
+  'nexow-active-workspace',
+  'nexow-active-screen',
   // The open thread tabs. Replicated for the same reason as the active pointer (a
   // fresh device opens where you left off) and, like it, deliberately NOT re-applied
   // live — see the applier in supabase-auth.client.ts.

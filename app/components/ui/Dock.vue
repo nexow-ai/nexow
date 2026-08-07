@@ -43,9 +43,9 @@ const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
 
 // Sit above the fast-action toolbar when it docks to the window floor (same
-// 1.75rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
+// 1.5rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
 const DOCK_BOTTOM_GAP = 12
-const TOOLBAR_BAR_SIZE = 28
+const TOOLBAR_BAR_SIZE = 24
 const dockBottom = computed(() =>
   toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
     ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP

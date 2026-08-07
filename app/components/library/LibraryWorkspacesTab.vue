@@ -103,7 +103,10 @@ async function onPublish(meta: ShareMeta) {
     connectors: detectPayloadConnectors(entry.screens),
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
+    listInMarketplace: meta.listInMarketplace,
     shareToFeed: meta.shareToFeed,
+    feedVisibility: meta.feedVisibility,
+    royaltyBps: meta.royaltyBps,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
     media: meta.media
