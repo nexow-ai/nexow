@@ -40,6 +40,7 @@ const { updateBoardElement, removeBoardElement, beginGesture, endGesture } = use
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
+const { arranging } = useLayoutChoreography()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
 const isMedia = computed(() => isBoardMediaKind(props.element.kind))
@@ -48,6 +49,9 @@ const isLinear = computed(() => props.element.kind === 'line' || props.element.k
 const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 /** Nothing on this element may move/resize/edit (screen or element lock). */
 const frozen = computed(() => !!props.locked || !!props.element.locked)
+/** Live drag/resize — kills the glide transition so the pointer stays glued. */
+const interacting = ref(false)
+const isArranging = computed(() => !interacting.value && arranging.value.includes(props.element.id))
 const mediaUploading = ref(false)
 // Native <video controls> steal pointer events and block canvas drag. Default:
 // video is pointer-inert; a small bottom button reveals controls, which auto-
@@ -231,6 +235,7 @@ function maxFy(): number {
 
 function startGesture(e: PointerEvent, mode: Gesture['mode'], edge: BoardResizeEdge = 'bottom-right') {
   if (frozen.value || editing.value || e.button !== 0) return
+  interacting.value = true
   gesture = {
     mode,
     edge,
@@ -335,6 +340,7 @@ function onPointerUp() {
   }
   if (gesture?.moved) endGesture()
   gesture = null
+  interacting.value = false
 }
 
 // ---- Text editing -----------------------------------------------------------
@@ -462,7 +468,9 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     :class="[
       frozen || editing ? '' : 'cursor-move',
       // Keep media drags clean — no native blue text/image selection flash.
-      isMedia || !editing ? 'select-none' : ''
+      isMedia || !editing ? 'select-none' : '',
+      interacting ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out',
+      isArranging ? 'board-element--arranging' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -900,6 +908,19 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
 </template>
 
 <style scoped>
+/* Gliding to a composed slot during Arrange — same spring as WidgetBox/GroupBox
+   so a mixed screen (widgets + board media) re-composes as one motion. */
+.board-element--arranging {
+  transition-duration: 560ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-element--arranging {
+    transition-duration: 0ms !important;
+  }
+}
+
 /* Kill the browser's native image/video drag ghost + blue selection flash. */
 .board-media {
   -webkit-user-drag: none;

@@ -1102,10 +1102,11 @@ export function useDashboards() {
 
   /**
    * The toolbar's layout tool: re-arrange the whole screen into a balanced,
-   * gapless composition. Every top-level box (free widget or group) is re-ordered
-   * in reading order and re-sized to fill the canvas edge to edge; group members
-   * follow their box for free (their fractions are group-relative). Individually
-   * locked boxes stay exactly where they are and the rest are packed around them.
+   * gapless composition. Every top-level box (free widget, group, or board
+   * element — images, videos, notes, shapes…) is re-ordered in reading order
+   * and re-sized to fill the canvas edge to edge; group members follow their
+   * box for free (their fractions are group-relative). Individually locked
+   * boxes stay exactly where they are and the rest are packed around them.
    * One undo step, no cascade. Returns how many boxes actually moved.
    */
   function applyAutoLayout(
@@ -1117,22 +1118,25 @@ export function useDashboards() {
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
     const groups = d.groups ?? []
+    const board = d.boardElements ?? []
     const boxes: LayoutBox[] = [
       // A tiled widget is pinned like a locked one: it's an app-icon square, and
       // the arranger would inflate it to MIN_PX like any other box, quietly
       // undoing the collapse. It still acts as an obstacle, so nothing lands
       // on top of it.
       ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
-      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
+      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked })),
+      ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
     ]
     // The toolbar tool refuses a one-box screen (arranging it would just inflate a
     // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
     // whose only widget it just generated should be filled by it, not framed by gaps.
     if (boxes.length < (opts?.single ? 1 : 2)) return 0
 
-    const byId = new Map<string, Widget | Group>()
+    const byId = new Map<string, Widget | Group | BoardElement>()
     for (const w of free) byId.set(w.id, w)
     for (const g of groups) byId.set(g.id, g)
+    for (const e of board) byId.set(e.id, e)
 
     const same = (a: FracGeom, p: FracGeom) =>
       Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4

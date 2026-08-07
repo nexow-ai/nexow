@@ -344,6 +344,48 @@ describe('useDashboards', () => {
     expect(applyAutoLayout('auto', d.id)).toBe(0)
   })
 
+  it('applyAutoLayout includes board elements (images, videos, notes…) with widgets', () => {
+    const { addDashboard, addWidget, addBoardElement, applyAutoLayout, arrangeWidgets, setCanvasSize }
+      = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const imgId = addBoardElement({ kind: 'image', src: 'https://cdn.example/a.png' }, d.id)!
+    const vidId = addBoardElement({ kind: 'video', src: 'https://cdn.example/b.mp4' }, d.id)!
+    const noteId = addBoardElement({ kind: 'note' }, d.id)!
+    const [w] = d.widgets
+    arrangeWidgets([{ id: w!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 }], d.id)
+    // Scatter board elements so Arrange has something to do.
+    for (const [id, fx, fy] of [[imgId, 0.4, 0.1], [vidId, 0.5, 0.4], [noteId, 0.7, 0.6]] as const) {
+      const el = d.boardElements!.find((e) => e.id === id)!
+      Object.assign(el, { fx, fy, fw: 0.2, fh: 0.2 })
+    }
+
+    const moved = applyAutoLayout('grid', d.id)
+    expect(moved).toBe(4) // 1 widget + 3 board elements
+    const all = [w!, ...d.boardElements!]
+    for (const box of all) {
+      expect(box.fx).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fy).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fx + box.fw).toBeLessThanOrEqual(1 + 1e-6)
+      expect(box.fy + box.fh).toBeLessThanOrEqual(1 + 1e-6)
+    }
+    const area = all.reduce((s, x) => s + x.fw * x.fh, 0)
+    expect(area).toBeGreaterThan(0.98)
+    expect(area).toBeLessThan(1.03)
+
+    // Locked board elements stay put and act as obstacles.
+    const img = d.boardElements!.find((e) => e.id === imgId)!
+    const pinned = { fx: 0, fy: 0, fw: 0.25, fh: 1 }
+    Object.assign(img, { ...pinned, locked: true })
+    for (const el of d.boardElements!) {
+      if (el.id !== imgId) Object.assign(el, { fx: 0.4, fy: 0.4, fw: 0.2, fh: 0.2 })
+    }
+    Object.assign(w!, { fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.2 })
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    expect(img).toMatchObject(pinned)
+  })
+
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
     const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
