@@ -23,6 +23,12 @@ for offline use.
   `closePosition(...)` exactly as for any broker. There is **no raw-REST surface** —
   the endpoint table below is reference for what the proxy *routes*; a widget cannot
   cancel orders or read `/instrument`.
+- **Trading gotchas:** `order()` sends a **signed `orderQty`** (no `side` field) and
+  **ignores `takeProfit`/`stopLoss`** — no bracket legs. `closePosition()` sends a
+  `Market` order with `execInst: 'Close'`, which BitMEX sizes from the open position
+  itself, so `params.side` is ignored and there is **no pre-read** — calling it on a
+  symbol with nothing open just returns BitMEX's own response.
+- **Always-0 fields:** `account().openPositionCount` and `.openTradeCount`.
 
 ## Sizing, settlement & P/L (important)
 

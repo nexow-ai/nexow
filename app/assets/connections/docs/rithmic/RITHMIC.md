@@ -29,6 +29,11 @@ stored**. The gateway host is locked to `*.rithmic.com`.
   intraday, ~15s slower intraday, ~60s for daily+.
 - **Multi-account:** one login reaches several trading accounts; they're discovered at
   connect. Target one with the optional `account` field, or omit it for the default.
+- **Always-0 / derived fields:** `account().nav` is **computed** as
+  `balance + openPnl` (Rithmic returns no equity), `realizedPL` is the **day** P&L,
+  and `openTradeCount` is 0; every position's `realizedPL` and `marginUsed` are 0.
+  `closePosition()` always returns `pending` with **`units: 0`** and ignores `side`.
+  `takeProfit`/`stopLoss` are ignored by `order()`.
 
 ## Connection
 

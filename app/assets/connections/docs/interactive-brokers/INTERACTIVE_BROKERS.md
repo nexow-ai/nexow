@@ -29,6 +29,9 @@ and trimmed for offline use.
   (3s ≤2min bars, 5s ≤30min, 15s otherwise).
 - **No demo/live selector.** IB has no environment field — a paper login simply
   surfaces its paper account(s) (`DU…`) in the discovered account list.
+- **Always-0 fields:** `account().openPositionCount` / `.openTradeCount` and every
+  position's `marginUsed`. Positions come from **page 0 only** (~30 rows), so a
+  larger portfolio is silently truncated.
 - **Multi-account:** one IB login can reach several accounts (e.g. a paper `DU…`
   and a live `U…`). They are discovered at connect; target one with the optional
   `account` field, or omit it for the default.

@@ -15,6 +15,8 @@ All requests authenticate with two headers — `APCA-API-KEY-ID` and `APCA-API-S
 
 **Capabilities:** `ctx.data.history(...)`, `subscribe(...)`, `account(...)`, `positions(...)`, `order(...)`, `closePosition(...)`. There is no raw-REST surface, so widgets can only reach the endpoints below. Live candles **poll** the bars endpoint (2s for `1Min`/`2Min`, 5s for other minute frames, 15s otherwise) — Alpaca's streaming API is not used. One key = one account, so there is no `account` selector.
 
+> ⚠️ **Field caveats.** Alpaca exposes no aggregate P/L, so `account().unrealizedPL` is the **equity delta vs the prior close** (`equity - last_equity`) and `realizedPL`, `openPositionCount`, `openTradeCount` are **always 0**; every position's `realizedPL` and `marginUsed` are 0 too. `takeProfit`/`stopLoss` become bracket/OTO legs on **equities only** — on crypto they are **silently dropped**. Equity bars are always the free **`iex`** feed.
+
 ## Symbols
 
 - **Equities** — plain ticker, e.g. `AAPL`, `SPY`, `TSLA`.

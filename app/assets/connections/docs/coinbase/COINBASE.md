@@ -26,6 +26,15 @@ A Coinbase connection is **required for all six**, including `subscribe` — the
 stream itself is keyless, but history (which the chart also needs) is not, so the
 adapter gates both.
 
+> ⚠️ **Gotchas.** Spot only — there is no margin, position or P/L data: `account()`
+> and `positions()` return **0 for `unrealizedPL`, `realizedPL`, `marginUsed` and
+> every position's `averagePrice`**. `order()` always reports `pending` with the
+> *requested* units (Coinbase acks asynchronously) and **ignores `tif`,
+> `takeProfit` and `stopLoss`**. `closePosition()` market-sells only the
+> `available_balance` of the base asset — coins on `hold` (open resting orders) are
+> **not** closed. Live candles are synthesized from ticks, so their **`volume` is
+> always 0**.
+
 ## Auth (CDP API key)
 
 A Coinbase **Cloud Developer Platform** key has two parts, both collected at

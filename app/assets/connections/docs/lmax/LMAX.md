@@ -9,7 +9,13 @@ FX, metals and equity-index venue (LMAX Group). Two surfaces:
   key id + secret) to place/close orders and read positions and balances.
 
 True historical candles are only available over FIX / LMAX's legacy Java/.NET API
-(neither browser-reachable), so charts are built from the live trade stream.
+(neither browser-reachable), so charts are built from the live trade stream:
+**`history()` returns a single seed bar**, and live candles are synthesized from
+ticks so their **`volume` is always 0**.
+
+`account()` reports the **largest wallet only** and leaves **`unrealizedPL`,
+`realizedPL` and `marginUsed` at 0**, as does every position; `order()` ignores
+`takeProfit`/`stopLoss`.
 
 ## Hosts
 

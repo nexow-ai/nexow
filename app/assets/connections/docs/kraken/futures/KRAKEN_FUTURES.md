@@ -15,8 +15,19 @@ key-pair. Derived from the official documentation and cleaned for offline use.
 | **Demo** | `demo-futures.kraken.com` | Testnet network with its own keys. |
 
 All REST calls route through the Nexow Nitro proxy (`/api/connections/kraken` with
-`market: "futures"`): Kraken serves no usable CORS headers, so even keyless charts
-are proxied. The live chart streams **browser-direct** over the public WebSocket.
+`market: "futures"`, which accepts GET/POST on `/api/charts/v1/` unsigned and
+`/derivatives/api/v3/` signed): Kraken serves no usable CORS headers, so even keyless
+charts are proxied. The live chart streams **browser-direct** over the public
+WebSocket.
+
+> ⚠️ **`history()`/`subscribe()` route by SYMBOL** (a `PI_`/`PF_`/`FI_`/`FF_` prefix
+> means Futures), but `account()`, `positions()`, `order()` and `closePosition()`
+> route by the **connection's selected account** (`spot` / `futures`) and never look
+> at the symbol. Keep the two in agreement, or an order lands on the wrong platform.
+>
+> ⚠️ **`positions()` returns no P&L**: `unrealizedPL`, `realizedPL` and `marginUsed`
+> are **always 0** here — read them from `account()`. `account().realizedPL` is 0 too.
+> `order()` ignores `tif`, `takeProfit` and `stopLoss`.
 
 ## Auth (Futures API key)
 
