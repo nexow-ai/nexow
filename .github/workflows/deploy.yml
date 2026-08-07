@@ -62,7 +62,7 @@ jobs:
               echo "Deploying nexow → x.nexow.ai"
               # Explicit empty env selects the top-level worker when multiple
               # envs are defined (wrangler warns / may refuse otherwise).
-              bunx wrangler deploy --keep-vars --env=""
+              bunx wrangler deploy --keep-vars --env ''
               ;;
             *)
               echo "Unexpected branch: $BRANCH" >&2
