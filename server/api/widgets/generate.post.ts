@@ -16,7 +16,13 @@ import {
   WEB_SEARCH_TOOL,
   type ChatTurn
 } from '../../../app/codegen/widgetToolLoop'
-import { formatProbeFailure, formatProbeResult, probeHostLabel } from '../../../app/codegen/probe'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
+} from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
@@ -208,6 +214,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // The endpoints probe_url actually fetched this turn, so write_widget can call
+  // out any ctx.data.http() URL the code ships UNVERIFIED (once per turn).
+  const probedUrls: string[] = []
+  let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -215,12 +225,16 @@ export default defineEventHandler(async (event) => {
         capturedCode = code
         emitWidgetCode(code)
       }
-      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      const unprobed = unprobedHttpUrls(code, probedUrls)
+      const result = writeWidgetToolResult(unprobed, probeWarned)
+      if (unprobed.length) probeWarned = true
+      return result
     }
     if (name === 'probe_url') {
       // Endpoint verification: same fetch path (and same SSRF rules) as the runtime
       // ctx.data.http() proxy, so what the model verified is what the widget gets.
       const url = String((input as { url?: unknown })?.url ?? '')
+      probedUrls.push(url)
       try {
         const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
         return formatProbeResult(res)

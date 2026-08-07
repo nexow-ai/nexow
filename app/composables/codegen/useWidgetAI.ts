@@ -13,7 +13,14 @@ import {
   type GenProvider
 } from '~/codegen/widgetPrompt'
 import { widgetGenerationTools, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
-import { formatProbeFailure, formatProbeResult, probeHostLabel, type ProbeHttpResponse } from '~/codegen/probe'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult,
+  type ProbeHttpResponse
+} from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
@@ -305,6 +312,10 @@ export function useWidgetAI(widgetId: string) {
 
     let capturedCode: string | null = null
     const docExec = makeDocExecutor(input.docIndex)
+    // Probe bookkeeping (mirrors the server executors): write_widget flags any
+    // ctx.data.http() endpoint the code ships unverified, once per turn.
+    const probedUrls: string[] = []
+    let probeWarned = false
     // Private-mode executor: reads docs in-browser and captures write_widget's code.
     const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
       if (name === 'write_widget') {
@@ -315,8 +326,12 @@ export function useWidgetAI(widgetId: string) {
           recordWrite()
         }
         phase.value = 'writing'
-        return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+        const unprobed = unprobedHttpUrls(code, probedUrls)
+        const result = writeWidgetToolResult(unprobed, probeWarned)
+        if (unprobed.length) probeWarned = true
+        return result
       }
+      if (name === 'probe_url') probedUrls.push(String((toolInput as { url?: unknown })?.url ?? ''))
       return docExec(name, toolInput)
     }
 

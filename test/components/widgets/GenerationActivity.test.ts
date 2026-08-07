@@ -15,12 +15,14 @@ import GenerationActivity from '~/components/widgets/GenerationActivity.vue'
 
 interface DocRead { path: string, done: boolean }
 interface Search { query?: string, done: boolean }
+interface Probe { host: string, done: boolean }
 
 interface GenState {
   phase: Ref<string>
   thinking: Ref<string>
   docReads: Ref<DocRead[]>
   searches: Ref<Search[]>
+  probes: Ref<Probe[]>
   streamedCode: Ref<string>
   statusLabel: Ref<string>
   busy: Ref<boolean>
@@ -32,6 +34,7 @@ state.phase = ref('writing')
 state.thinking = ref('')
 state.docReads = ref<DocRead[]>([])
 state.searches = ref<Search[]>([])
+state.probes = ref<Probe[]>([])
 state.streamedCode = ref('')
 state.statusLabel = ref('Writing the widget…')
 state.busy = ref(true)
@@ -44,6 +47,7 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
       thinking: state.thinking,
       docReads: state.docReads,
       searches: state.searches,
+      probes: state.probes,
       streamedCode: state.streamedCode
     }
   }
@@ -57,6 +61,7 @@ beforeEach(() => {
   state.thinking.value = ''
   state.docReads.value = []
   state.searches.value = []
+  state.probes.value = []
   state.streamedCode.value = ''
   state.statusLabel.value = 'Writing the widget…'
   state.busy.value = true
@@ -172,6 +177,15 @@ describe('GenerationActivity', () => {
 
       expect(chips(wrapper)[0]!.find('.text-success').exists()).toBe(true)
       expect(chips(wrapper)[1]!.find('.animate-spin').exists()).toBe(true)
+    })
+
+    // Naming the host is the trust signal — "tested api.open-meteo.com" tells the
+    // user the endpoint their widget depends on was actually verified.
+    it('shows which endpoint the model probed', async () => {
+      state.probes.value = [{ host: 'api.open-meteo.com', done: true }]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('api.open-meteo.com')
     })
 
     it('shows what the model searched the web for', async () => {

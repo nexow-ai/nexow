@@ -24,7 +24,13 @@ import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/wid
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
-import { formatProbeFailure, formatProbeResult, probeHostLabel } from '../../app/codegen/probe'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
+} from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
@@ -575,6 +581,10 @@ async function runBuildJob(
     }
   }
 
+  // Mirrors the generate route: probe bookkeeping so write_widget flags any
+  // ctx.data.http() endpoint the code ships unverified (once per turn).
+  const probedUrls: string[] = []
+  let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -582,12 +592,16 @@ async function runBuildJob(
         capturedCode = code
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
-      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      const unprobed = unprobedHttpUrls(code, probedUrls)
+      const result = writeWidgetToolResult(unprobed, probeWarned)
+      if (unprobed.length) probeWarned = true
+      return result
     }
     if (name === 'probe_url') {
       // Same fetch path (and SSRF rules) as the runtime ctx.data.http() proxy — see
       // the generate route's executor, which this mirrors for detached re-runs.
       const url = String((input as { url?: unknown })?.url ?? '')
+      probedUrls.push(url)
       try {
         const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
         return formatProbeResult(res)

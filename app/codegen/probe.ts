@@ -67,3 +67,75 @@ export function probeHostLabel(url: string): string {
     return url.slice(0, 40)
   }
 }
+
+// ---------------------------------------------------------------------------
+// The write_widget probe check — the enforcement half of "VERIFY BEFORE YOU
+// SHIP". The prompt asks the model to probe every ctx.data.http() endpoint it is
+// not certain of; this is the part that NOTICES when it didn't. The write_widget
+// executor knows both sides deterministically — the module source it was just
+// handed and which URLs probe_url fetched this turn — so it can hand back a
+// one-time "these are unverified, probe them now and rewrite" result while the
+// tool loop still has rounds to act on it. Chat/sweep only: one-shot generation
+// has no write_widget (code arrives as the text turn).
+// ---------------------------------------------------------------------------
+
+/** Comparable identity of an endpoint: origin + pathname, query dropped (params
+ *  vary per call without changing the shape), template literals cut at their
+ *  first interpolation so a static prefix still compares. Null if unparseable. */
+function urlKeyPrefix(url: string): string | null {
+  const literal = url.split('${')[0]!
+  try {
+    const u = new URL(literal)
+    return u.origin + u.pathname
+  } catch {
+    return null
+  }
+}
+
+/** The https URL literals the code passes to ctx.data.http(). Deliberately scoped
+ *  to http() call sites — CDN imports, ctx.image()/ctx.video() args and doc links
+ *  are URLs too, but none of them is a data endpoint worth probing. */
+export function extractHttpCallUrls(code: string): string[] {
+  const out = new Set<string>()
+  const call = /ctx\s*\.\s*data\s*\.\s*http\s*\(/g
+  for (let m = call.exec(code); m; m = call.exec(code)) {
+    // The url literal sits inside the call's argument object, within a short
+    // window of the opening paren (a widget assembling the URL earlier in a
+    // variable is out of reach — this check is best-effort, not a gate).
+    const window = code.slice(m.index, m.index + 400)
+    const url = window.match(/https:\/\/[^'"`\s\\]+/)
+    if (url) out.add(url[0])
+  }
+  return [...out]
+}
+
+/** Which of the code's ctx.data.http() endpoints were never probed this turn.
+ *  Prefix-matched both ways on origin+path so a probe of the concrete URL covers
+ *  a templated call to the same endpoint (and vice versa). */
+export function unprobedHttpUrls(code: string, probedUrls: Iterable<string>): string[] {
+  const probed = [...probedUrls].map(urlKeyPrefix).filter((k): k is string => !!k)
+  return extractHttpCallUrls(code).filter((url) => {
+    const key = urlKeyPrefix(url)
+    if (!key) return false
+    return !probed.some((p) => p.startsWith(key) || key.startsWith(p))
+  })
+}
+
+/** The write_widget tool result. Clean case: the exact acknowledgement the three
+ *  executors have always returned. Unprobed case (sent at most once per turn —
+ *  pass `alreadyWarned`): the same acknowledgement plus a directive to verify the
+ *  named endpoints and rewrite while the loop still has rounds. */
+export function writeWidgetToolResult(unprobed: string[], alreadyWarned: boolean): string {
+  const saved = 'Widget saved. It is now rendering in the panel.'
+  if (!unprobed.length || alreadyWarned) {
+    return `${saved} Now tell the user briefly what you built or changed.`
+  }
+  const list = unprobed.slice(0, 3).join(' , ')
+  return (
+    `${saved} WARNING: the code calls ${unprobed.length} endpoint(s) you never probed this turn: ${list}. ` +
+    'Unverified endpoints are the most common way a widget ships broken. Unless you are already CERTAIN ' +
+    'each one works and returns exactly the shape your code parses (you probed it in an earlier turn, or a ' +
+    'reference doc pins it down), call probe_url on them NOW and then write_widget again with any fixes. ' +
+    'If they check out, just tell the user briefly what you built or changed.'
+  )
+}
