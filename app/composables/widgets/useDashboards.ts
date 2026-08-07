@@ -174,6 +174,16 @@ export interface Dashboard {
 }
 
 /**
+ * The synthetic workspace holding screens other people have shared with us.
+ *
+ * A REAL entry in the reactive tree — so the rail, the workspace pane and the
+ * header need no special case — but never persisted: contentBlob drops it by id.
+ * That is what keeps a workspace the guest does not own, cannot rename and cannot
+ * reorder out of their own durable layout row.
+ */
+export const COLLAB_WORKSPACE_ID = 'collab:shared'
+
+/**
  * A Workspace is a named collection of screens (dashboards) with its own active
  * screen. Workspaces stack on the VERTICAL axis (switched from the left rail; the
  * canvas area slides vertically between them), while screens within a workspace
@@ -448,7 +458,12 @@ export function loadWindowView(): WindowView {
 function contentBlob(state: PersistedState): { schemaVersion?: number; workspaces: Omit<Workspace, 'activeDashboardId'>[] } {
   return {
     schemaVersion: state.schemaVersion,
-    workspaces: state.workspaces.map(({ activeDashboardId: _drop, ...ws }) => ({
+    workspaces: state.workspaces
+      // Screens shared WITH us live in a synthetic workspace that is not ours to
+      // keep. Dropping it here is why leaving every session leaves no empty
+      // workspace behind.
+      .filter((ws) => ws.id !== COLLAB_WORKSPACE_ID)
+      .map(({ activeDashboardId: _drop, ...ws }) => ({
       ...ws,
       dashboards: ws.dashboards
         // A screen someone else shared with us is EPHEMERAL. Keeping it out of
@@ -732,7 +747,7 @@ export function useDashboards() {
   const { copyThumbnailTo } = useWidgetThumbnails()
   const {
     snapshot: _snapshot,
-    beginGesture: _beginGesture,
+    beginGesture,
     endGesture,
     undo,
     redo,
@@ -753,6 +768,11 @@ export function useDashboards() {
    *
    * Only the ACTIVE screen matters: undo on your own screens keeps working while a
    * different screen is live.
+   *
+   * `beginGesture` is deliberately NOT disabled. It owns `isGesturing()`, which
+   * gates the layout-push hold and the parking of peer edits that arrive mid-drag
+   * — the two things a shared screen needs MOST during a gesture. Only the undo
+   * snapshot is skipped.
    */
   const collabActive = computed(() => {
     const ws = persisted.value.workspaces.find((w) => w.id === activeWorkspaceId.value)
@@ -761,10 +781,6 @@ export function useDashboards() {
   const snapshot: typeof _snapshot = (...args) => {
     if (collabActive.value) return
     return _snapshot(...args)
-  }
-  const beginGesture: typeof _beginGesture = (...args) => {
-    if (collabActive.value) return
-    return _beginGesture(...args)
   }
   const canUndo = computed(() => !collabActive.value && _canUndo.value)
   const canRedo = computed(() => !collabActive.value && _canRedo.value)

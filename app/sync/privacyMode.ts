@@ -66,6 +66,7 @@ export type PrivacyProgressStep =
   | 'import'
   | 'verify'
   | 'bots'
+  | 'collab'
   | 'profile'
   | 'wipe-cloud'
   // deactivation (local → cloud)
@@ -77,6 +78,36 @@ export type PrivacyProgressStep =
   | 'hydrate'
 
 export type PrivacyProgress = (step: PrivacyProgressStep) => void
+
+/**
+ * End every session this account hosts and leave every one it joined.
+ *
+ * Ending is a tombstone, not a delete (migration 0129), so the owner keeps
+ * everything — their client has been mirroring the projection into their own
+ * docs throughout. Guests simply lose access, which is the correct outcome: the
+ * account is going local and can no longer participate.
+ *
+ * Throws on failure, so activation aborts rather than half-completing.
+ */
+async function endLiveCollabSessions(
+  client: NonNullable<ReturnType<typeof syncClient>>,
+  userId: string
+): Promise<void> {
+  const { data, error } = await client
+    .from('screen_collab_sessions')
+    .select('id, owner_id')
+    .neq('status', 'ended')
+  if (error) {
+    throw new Error('Could not close your live shared screens — check your connection and try again')
+  }
+  for (const row of data ?? []) {
+    const rpc = row.owner_id === userId
+      ? client.rpc('end_collab_session', { p_session: row.id })
+      : client.rpc('leave_collab_session', { p_session: row.id })
+    const { error: err } = await rpc
+    if (err) throw new Error('Could not close your live shared screens — try again')
+  }
+}
 
 export interface ActivatePrivacySummary {
   /** Vault rows that could not be decrypted server-side (key rotation) — these
@@ -314,6 +345,17 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   if (!client) throw new Error('Not connected — reload and try again')
   const userId = await liveUid()
   if (!userId) throw new Error('Your session expired — sign in again to change storage')
+
+  // 0. LIVE SHARED SCREENS COME DOWN FIRST.
+  //
+  //    A local-only account must not leave its own widget code and build
+  //    conversations sitting in cloud projection rows — that is precisely what
+  //    privacy mode promises not to do. Ending owned sessions and leaving joined
+  //    ones before the data move (rather than after) means a failure here aborts
+  //    the whole activation, instead of switching the account local while its
+  //    work is still readable by other people.
+  onProgress?.('collab')
+  await endLiveCollabSessions(client, userId)
 
   // 1. Everything the user just edited must be IN the cloud rows before we treat
   //    them as the source of truth.

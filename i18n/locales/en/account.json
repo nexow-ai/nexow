@@ -1483,6 +1483,7 @@
       },
       "progress": "Moving your data — keep this tab open…",
       "steps": {
+        "collab": "Closing your live shared screens",
         "flush": "Delivering your latest changes",
         "secrets": "Fetching your encrypted keys",
         "snapshot": "Saving a recovery snapshot",

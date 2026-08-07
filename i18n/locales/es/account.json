@@ -1483,6 +1483,7 @@
       },
       "progress": "Moviendo tus datos — mantén esta pestaña abierta…",
       "steps": {
+        "collab": "Cerrando tus pantallas compartidas en vivo",
         "flush": "Entregando tus últimos cambios",
         "secrets": "Recuperando tus claves cifradas",
         "snapshot": "Guardando una copia de recuperación",

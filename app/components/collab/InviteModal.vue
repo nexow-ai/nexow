@@ -14,6 +14,7 @@
 import type { CollabErrorKey, CollabMember, CollabSessionInfo } from '~/composables/collab/useScreenCollab'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { absoluteCollabLink } from '~/deeplink/params'
+import { finalizeCollabMirror } from '~/sync/collabMirror'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{ dashboard: Dashboard | null; workspaceId: string }>()
@@ -23,6 +24,7 @@ const { t } = useI18n({ useScope: 'global' })
 const collab = useScreenCollab()
 const access = useCollabAccess()
 const friendsStore = useCommunityFriends()
+const screens = useCollabScreens()
 
 const session = computed(() => (props.dashboard ? collab.sessionForScreen(props.dashboard.id) : undefined))
 const live = computed(() => !!session.value)
@@ -117,6 +119,20 @@ async function goLive() {
     })
     if (res.error) return fail(res.error, t('collab.toast.startFailed'))
     picked.value = []
+    // Tag the screen and attach the two feeds NOW, rather than waiting for the
+    // next boot: from this moment the screen's geometry is authoritative in
+    // screen_collab_layout, and until it is bound the local tree would keep
+    // pushing the same node to workspace_layouts as if nothing had changed.
+    if (res.id) {
+      await screens.join(res.id, (node) => {
+        Object.assign(dashboard, node, {
+          id: dashboard.id,
+          name: dashboard.name,
+          collabId: res.id,
+          collabOwned: true
+        })
+      })
+    }
     await reload()
     notify({
       level: 'success',
@@ -193,8 +209,19 @@ async function onEnd() {
   const current = session.value
   confirmEnd.value = false
   if (!current) return
+  // Final mirror sweep BEFORE the row becomes a tombstone: after that the
+  // projection is unreadable, and the continuous mirror is up to ~2s behind.
+  await finalizeCollabMirror(current.id)
   const { error } = await collab.endSession(current.id)
   if (error) return fail(error, t('collab.errors.generic'))
+  await screens.leave(current.id)
+  // The screen goes back to being an ordinary one: its geometry is already in
+  // the local tree (the projection has been adopting into it all along), so
+  // dropping the tags is all that is needed to hand it back to workspace_layouts.
+  if (props.dashboard) {
+    delete (props.dashboard as { collabId?: string }).collabId
+    delete (props.dashboard as { collabOwned?: boolean }).collabOwned
+  }
   info.value = null
   notify({ level: 'info', kind: 'system', source: 'collab', title: t('collab.toast.endedOwn') })
 }

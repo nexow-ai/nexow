@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Workspace } from '~/composables/widgets/useDashboards'
+import { COLLAB_WORKSPACE_ID, type Workspace } from '~/composables/widgets/useDashboards'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -273,6 +273,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   if (!id) return []
   const ws = workspaces.value.find((w) => w.id === id)
   if (!ws) return []
+  // "Shared" is not ours: it holds screens other people invited us to. Renaming,
+  // publishing or removing it are all meaningless, and removing it would strand
+  // live sessions with nowhere to render. Leaving is per-SCREEN, from the tab.
+  if (ws.id === COLLAB_WORKSPACE_ID) {
+    return [[{
+      label: t('collab.guest.workspaceTitle'),
+      icon: 'i-lucide-users',
+      disabled: true,
+      onSelect: () => {}
+    }]]
+  }
   return [
     [
       { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },

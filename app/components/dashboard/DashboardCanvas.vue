@@ -448,6 +448,7 @@ const scrollContentStyle = computed(() => {
 // workspace would be streaming pointers. Presence keeps running either way (your
 // avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
 const collab = useScreenCollab()
+const collabScreens = useCollabScreens()
 const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
 // Reflow throws fraction geometry away entirely (the same rule that makes
 // linkLines return [] on a phone), so a cursor drawn from fractions would land
@@ -556,7 +557,18 @@ onBeforeUnmount(() => {
   clearDropPreview()
 })
 
-const locked = computed(() => !!props.dashboard.locked)
+/**
+ * Read-only, for either of the two reasons the canvas has.
+ *
+ * A viewer on a live shared screen is stopped by the SAME mechanism as a locked
+ * screen — one behaviour to reason about, one to test, and the drag engine's
+ * existing `blocked()` gate gives it for free. What a viewer gets that a locked
+ * screen doesn't is a way out: the role chip's "Ask to edit".
+ */
+const collabViewer = computed(() =>
+  !!props.dashboard.collabId && !collabScreens.canWrite(props.dashboard.collabId)
+)
+const locked = computed(() => !!props.dashboard.locked || collabViewer.value)
 const fileDragging = ref(false)
 const imageDropUploading = ref(false)
 
@@ -1157,6 +1169,10 @@ function confirmRemoveWidget() {
         layer-class="pointer-events-none absolute left-0 top-0 z-30 overflow-visible"
         :style="{ width: `${size.w}px`, height: `${size.h}px` }"
       />
+
+      <!-- Shared screen: what your role is, or why it's paused. Above the
+           cursors so it stays readable, below the pick/drop shields. -->
+      <CollabScreenStatus v-if="dashboard.collabId" :dashboard="dashboard" />
 
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />

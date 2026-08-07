@@ -49,6 +49,8 @@ const EVENT_PAYLOAD_MAX = 4096
 /** Cursor cadence. Fast enough to feel like the other person's hand, slow
  *  enough that ten people don't saturate the socket. */
 const CURSOR_THROTTLE_MS = 40
+/** Event names are bounded so a peer cannot flood the switch below with noise. */
+const EVENT_NAME_MAX = 32
 /** A pointer nobody has moved for this long is gone, not still. */
 const CURSOR_STALE_MS = 8_000
 const CURSOR_SWEEP_MS = 2_000
@@ -84,6 +86,10 @@ interface Entry {
   } | null
   pendingCursor: { x: number; y: number } | null
   cursorTimer: ReturnType<typeof setTimeout> | null
+  /** Consumers of the generic ephemeral event channel (`ask`, and whatever the
+   *  canvas grows next). Kept per-entry so two consumers of one session both
+   *  hear everything. */
+  listeners: Set<(event: string, payload: Record<string, unknown>, from: CollabPresence | null) => void>
 }
 
 const registry = new Map<string, Entry>()
@@ -207,6 +213,20 @@ function subscribe(entry: Entry, client: SupabaseClientT): void {
       if (JSON.stringify(payload ?? null).length > EVENT_PAYLOAD_MAX) return
       applyCursor(entry, payload, entry.self?.id ?? null)
     })
+    .on('broadcast', { event: 'evt' }, ({ payload }) => {
+      if (gen !== entry.gen || entry.channel !== channel) return
+      if (JSON.stringify(payload ?? null).length > EVENT_PAYLOAD_MAX) return
+      const raw = (payload ?? {}) as Record<string, unknown>
+      const name = typeof raw.e === 'string' ? raw.e.slice(0, EVENT_NAME_MAX) : ''
+      const from = entry.people.value.find((p) => p.id === raw.u) ?? null
+      // An event from someone not on the roster has no sender to name and no
+      // standing to act on — presence is the only identity this channel has.
+      if (!name || !from) return
+      const body = (raw.p && typeof raw.p === 'object' ? raw.p : {}) as Record<string, unknown>
+      for (const fn of entry.listeners) {
+        try { fn(name, body, from) } catch (err) { console.error('[nexow] collab event', err) }
+      }
+    })
     .on('presence', { event: 'sync' }, () => {
       if (gen !== entry.gen || entry.channel !== channel) return
       rebuildPresence(entry, channel)
@@ -300,7 +320,8 @@ function acquire(sessionId: string): Entry {
     cursors: ref(new Map()),
     self: null,
     pendingCursor: null,
-    cursorTimer: null
+    cursorTimer: null,
+    listeners: new Set()
   }
   registry.set(sessionId, entry)
   return entry
@@ -475,7 +496,32 @@ export function useCollabSession(
     detach()
   })
 
-  return { connected, people, roster, cursors, sendCursor, markActive }
+  /** Fire an ephemeral, named event to everyone else in the session. */
+  function sendEvent(event: string, payload: Record<string, unknown> = {}): void {
+    const entry = active.value
+    if (!entry?.channel || !entry.self) return
+    void entry.channel.send({
+      type: 'broadcast',
+      event: 'evt',
+      payload: { u: entry.self.id, e: event.slice(0, EVENT_NAME_MAX), p: payload }
+    })
+  }
+
+  /** Listen for those events. Unbound automatically with the calling scope. */
+  function onEvent(
+    fn: (event: string, payload: Record<string, unknown>, from: CollabPresence) => void
+  ): void {
+    const wrapped = (event: string, payload: Record<string, unknown>, from: CollabPresence | null) => {
+      if (from) fn(event, payload, from)
+    }
+    const entry = active.value
+    entry?.listeners.add(wrapped)
+    onScopeDispose(() => {
+      active.value?.listeners.delete(wrapped)
+    })
+  }
+
+  return { connected, people, roster, cursors, sendCursor, markActive, sendEvent, onEvent }
 }
 
 /** Test/teardown hook: drop every channel. Exported because the registry is
