@@ -66,15 +66,15 @@ function stripComments(code: string): string {
       i++
       while (i < n && code[i] !== quote) {
         if (code[i] === '\\' && i + 1 < n) {
-          out += code[i] + code[i + 1]
+          out += code[i]! + code[i + 1]!
           i += 2
           continue
         }
-        out += code[i]
+        out += code[i]!
         i++
       }
       if (i < n) {
-        out += code[i]
+        out += code[i]!
         i++
       }
       continue
