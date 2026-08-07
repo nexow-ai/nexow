@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import LinksRebuildBar from '~/components/links/LinksRebuildBar.vue'
+import type { StagedAttachment } from '~/widgets/db/attachmentDb'
 
 const prefsRef = ref<{ venueIds: string[] }>({ venueIds: [] })
 const toggleVenue = vi.fn((id: string) => {
@@ -20,10 +21,10 @@ vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
   useWidgetChatPrefs: () => ({ prefs: prefsRef, toggleVenue })
 }))
 
-const generating = ref(false)
-const send = vi.fn(async () => ({ builtVersion: true }))
+const sending = ref(false)
+const send = vi.fn<() => Promise<{ builtVersion: boolean } | null>>(async () => ({ builtVersion: true }))
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
-  useWidgetChat: () => ({ generating, send })
+  useWidgetChat: () => ({ sending, send })
 }))
 
 const createAttachment = vi.fn(async () => {})
@@ -31,7 +32,7 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
   useWidgetAttachments: () => ({ create: createAttachment })
 }))
 
-function mount(staged: { kind: string, targetId: string, label: string }[]) {
+function mount(staged: StagedAttachment[]) {
   return mountSuspended(LinksRebuildBar, { props: { widgetId: 'w1', staged } })
 }
 
@@ -39,7 +40,7 @@ const rebuildButton = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent(
 
 beforeEach(() => {
   prefsRef.value = { venueIds: [] }
-  generating.value = false
+  sending.value = false
   vi.clearAllMocks()
 })
 
@@ -63,7 +64,7 @@ describe('LinksRebuildBar', () => {
   })
 
   it('disables Rebuild while the widget is already generating', async () => {
-    generating.value = true
+    sending.value = true
     const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
 
     expect(rebuildButton(wrapper).props('disabled')).toBe(true)

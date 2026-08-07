@@ -53,7 +53,7 @@ function onInput() {
 }
 
 const canRebuild = computed(() => props.staged.length > 0 && instruction.value.trim().length > 0)
-const busy = computed(() => chat.generating.value)
+const busy = computed(() => chat.sending.value)
 
 async function onRebuild() {
   if (!canRebuild.value || busy.value) return

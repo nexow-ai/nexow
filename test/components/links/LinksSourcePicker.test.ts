@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LinksSourcePicker from '~/components/links/LinksSourcePicker.vue'
+import type { StagedAttachment } from '~/widgets/db/attachmentDb'
 
 const connected = new Set<string>()
 vi.mock('~/composables/connections/useConnections', () => ({
@@ -25,7 +26,7 @@ const loadAgents = vi.fn(async () => {})
 vi.mock('~/composables/bots/useBots', () => ({ useBots: () => ({ bots: botsArr, load: loadBots }) }))
 vi.mock('~/composables/agents/useAgents', () => ({ useAgents: () => ({ agents: agentsArr, load: loadAgents }) }))
 
-function mount(staged: { kind: string, targetId: string }[] = []) {
+function mount(staged: StagedAttachment[] = []) {
   return mountSuspended(LinksSourcePicker, { props: { staged } })
 }
 
@@ -77,7 +78,7 @@ describe('LinksSourcePicker', () => {
   })
 
   it('marks an already-staged card as pressed', async () => {
-    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1' }])
+    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
 
     expect(cardFor(wrapper, 'Price Alert').attributes('aria-pressed')).toBe('true')
     expect(cardFor(wrapper, 'Research').attributes('aria-pressed')).toBe('false')
