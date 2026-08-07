@@ -177,58 +177,65 @@ function browseMarketplace() {
 
 <template>
   <div class="store flex h-full min-h-0 flex-col gap-2 p-2">
-    <!-- Header -->
-    <div class="store-header shrink-0 rounded-xl border px-3 py-2.5">
+    <!-- Header + store sub-tabs live in one card so the chrome reads as one block. -->
+    <div class="store-header shrink-0 rounded-xl border px-3 pb-2.5 pt-2.5">
       <div class="flex items-start gap-2">
         <span class="store-ico mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg">
           <UIcon name="i-lucide-store" class="size-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <h3 class="text-sm font-semibold tracking-tight text-highlighted">
-            {{ t('marketplace.store.heading') }}
-          </h3>
-          <p class="mt-0.5 text-[11px] leading-4 text-muted">
+          <div class="flex items-center gap-2">
+            <h3 class="shrink-0 text-sm font-semibold tracking-tight text-highlighted">
+              {{ t('marketplace.store.heading') }}
+            </h3>
+            <div class="ml-auto flex shrink-0 items-center gap-0.5">
+              <UButton
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :loading="loading"
+                :aria-label="t('marketplace.store.refresh')"
+                @click="load()"
+              />
+              <UButton
+                :label="t('marketplace.store.browse')"
+                icon="i-lucide-store"
+                color="primary"
+                variant="soft"
+                size="xs"
+                class="hidden sm:inline-flex"
+                @click="browseMarketplace"
+              />
+              <UButton
+                icon="i-lucide-store"
+                color="primary"
+                variant="soft"
+                size="xs"
+                square
+                class="sm:hidden"
+                :aria-label="t('marketplace.store.browse')"
+                @click="browseMarketplace"
+              />
+            </div>
+          </div>
+          <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
             {{ t('marketplace.store.subheading') }}
           </p>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
-          <UButton
-            icon="i-lucide-refresh-cw"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :loading="loading"
-            :aria-label="t('marketplace.store.refresh')"
-            @click="load()"
-          />
-          <UButton
-            :label="t('marketplace.store.browse')"
-            icon="i-lucide-store"
-            color="primary"
-            variant="soft"
-            size="xs"
-            class="hidden sm:inline-flex"
-            @click="browseMarketplace"
-          />
-          <UButton
-            icon="i-lucide-store"
-            color="primary"
-            variant="soft"
-            size="xs"
-            square
-            class="sm:hidden"
-            :aria-label="t('marketplace.store.browse')"
-            @click="browseMarketplace"
-          />
-        </div>
       </div>
+      <UiSegmentedControl
+        v-model="tab"
+        :items="tabItems"
+        fill
+        size="xs"
+        class="mt-2.5"
+      />
     </div>
 
     <!-- Stranded payments surface here so a buyer never has to remember which listing. -->
     <MarketplacePendingPayments />
-
-    <UiSegmentedControl v-model="tab" :items="tabItems" fill size="xs" class="shrink-0" />
 
     <!-- Loading -->
     <div v-if="loading && !listings.length && !purchases.length && !royalties.length" class="flex flex-col gap-2">
