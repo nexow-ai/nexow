@@ -41,6 +41,14 @@ A symbol is a **market ticker** in the form `SERIES-EVENT-STRIKE`, e.g.
 dash, `KXBTCD`) is derived automatically — a widget only ever passes the market
 ticker. Tickers are upper-cased.
 
+> **Market tickers EXPIRE**, and the widget surface has no discovery call: the
+> adapter exposes `history`/`subscribe`/`account`/`positions`/`order`/`closePosition`
+> only — there is **no `ctx.data.venueGet()`** for Kalshi, so `/markets` and
+> `/events` are unreachable from generated code. Never hardcode a dated ticker as
+> a widget's only symbol: take it from the user (or from a held position via
+> `ctx.data.positions()`), and render a clear empty state when a ticker returns no
+> candles.
+
 ## Candles (market data)
 
 `GET /series/{series}/markets/{ticker}/candlesticks?start_ts={s}&end_ts={s}&period_interval={m}`
@@ -100,7 +108,28 @@ Both were verified live and both make a perfectly healthy market look dead:
 - **Positions:** `GET /portfolio/positions` → `{ market_positions: [ { ticker,
   position, market_exposure, realized_pnl } ] }`. `position` is net contracts,
   signed: **positive = long YES, negative = long NO**. `market_exposure` /
-  `realized_pnl` are in cents.
+  `realized_pnl` are in cents. Flat rows (`position === 0`) are dropped.
+
+### Normalized field semantics — MIND THE UNITS
+
+Kalshi has no cost-basis or margin concept, so the shared `AccountSummary` /
+`Position` fields are filled as follows. **Units are mixed on purpose** — do not
+assume one currency scale across a row:
+
+| Field | Meaning here |
+| --- | --- |
+| `account.currency` | always `'USD'` |
+| `account.balance` / `marginAvailable` | cash, **dollars** (`balance / 100`) |
+| `account.marginUsed` | summed market exposure, **dollars** |
+| `account.nav` | `balance + exposure` — an approximation, not a Kalshi-reported NAV |
+| `account.unrealizedPL` | **always 0** — Kalshi's positions payload carries no open P&L |
+| `account.openTradeCount` | **always 0** |
+| `account.realizedPL` | summed `realized_pnl`, **dollars** |
+| `position.units` | net contracts, signed (+ YES / − NO) |
+| `position.averagePrice` | **CENTS** per contract (`market_exposure` ÷ abs(contracts)) — the only cents field in the row |
+| `position.marginUsed` | market exposure, **dollars** |
+| `position.unrealizedPL` | **always 0** — never render as "break-even" |
+| `position.realizedPL` | **dollars** |
 - **Place order:** `POST /portfolio/orders` with
   `{ ticker, action: 'buy'|'sell', side: 'yes'|'no', count, type: 'market'|'limit',
   client_order_id, yes_price?|no_price? }` → `{ order: { order_id, status } }`.

@@ -79,15 +79,26 @@ price ticks into a bucket of the requested interval length. Consequences:
   `{ accounts: [ { uuid, currency, available_balance: { value, currency }, hold: { value } } ] }`.
   Wallets are per-currency, not one trading account; Nexow presents a single
   synthetic `spot` account (USD-denominated). Stablecoin balances (USD, USDC,
-  USDT, DAI, PYUSD) are treated as cash; other holdings as long pseudo-positions.
+  USDT, DAI, PYUSD) are treated as cash; other holdings as long pseudo-positions
+  with `symbol = <ASSET>-USD` and quantity `available_balance + hold`.
+  **Field caveats:** `balance`, `nav` and `marginAvailable` are all the same cash
+  total; `openPositionCount` is the held-asset count; and **`unrealizedPL`,
+  `realizedPL`, `marginUsed`, `openTradeCount` are always 0** — as are every
+  position's `averagePrice`, `unrealizedPL`, `realizedPL` and `marginUsed`
+  (Coinbase exposes no per-wallet cost basis).
 - **Place order:** `POST /api/v3/brokerage/orders` with
   `{ client_order_id, product_id, side: 'BUY'|'SELL', order_configuration }`.
   Market: `{ market_market_ioc: { base_size } }`; limit:
-  `{ limit_limit_gtc: { base_size, limit_price, post_only } }`. The response acks
-  asynchronously — `{ success, success_response: { order_id, product_id } }` with no
-  fill detail — so Nexow reports the order as `pending`.
-- **Close position:** spot has no position; Nexow market-sells the full available
-  base balance.
+  `{ limit_limit_gtc: { base_size, limit_price, post_only: false } }`. `base_size`
+  is `|units|` and `side` comes from the sign. The response acks asynchronously —
+  `{ success, success_response: { order_id, product_id } }` with no fill detail — so
+  Nexow **always** reports `pending` with the *requested* units and no price. A
+  rejection (`success: false` / `error_response`) is thrown, not returned.
+  **`params.tif` and `params.takeProfit`/`stopLoss` are ignored** — market orders
+  are always IOC and limit orders always GTC, with no bracket legs.
+- **Close position:** spot has no position; Nexow market-sells the full
+  `available_balance` of the base asset (note: **`hold` is excluded here**, so an
+  asset with open resting orders closes only the free part) and throws when it is 0.
 
 ## External references
 
