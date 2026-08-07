@@ -49,7 +49,10 @@
     "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",
     "release": "semantic-release",
-    "prepare": "husky"
+    "prepare": "husky",
+    "deploy:dev": "bun run build && wrangler deploy --env dev --keep-vars",
+    "deploy:stg": "bun run build && wrangler deploy --env stg --keep-vars",
+    "deploy:prod": "bun run build && wrangler deploy --env=\"\" --keep-vars"
   },
   "trustedDependencies": [
     "@parcel/watcher",

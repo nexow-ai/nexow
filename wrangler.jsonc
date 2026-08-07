@@ -23,6 +23,8 @@
   "observability": {
     "enabled": true
   },
+  // Keep the *.<subdomain>.workers.dev URL as a fallback alongside custom domains.
+  "workers_dev": true,
   // Scheduled sweeps. Nitro's `scheduledTasks` wires a `scheduled()` handler that
   // runs the task(s) mapped to the firing cron expression, but because
   // nitro.cloudflare.deployConfig is false the deploy uses THIS file (not Nitro's
@@ -32,12 +34,31 @@
   "triggers": {
     "crons": ["* * * * *", "*/5 * * * *"]
   },
-  // Dev/staging worker (nexow-dev → x.nexow.ai). Deploy with:
-  //   npx wrangler deploy --env dev
-  // Top-level "nexow" stays the production worker (app.nexow.ai).
+  // Custom domains (Workers Custom Domains):
+  //   main → nexow      → x.nexow.ai
+  //   stg  → nexow-stg  → x-stg.nexow.ai
+  //   dev  → nexow-dev  → x-dev.nexow.ai
+  "routes": [
+    { "pattern": "x.nexow.ai", "custom_domain": true }
+  ],
   "env": {
+    // Workers Free allows 5 cron triggers per account. Production keeps the
+    // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.
     "dev": {
-      "name": "nexow-dev"
+      "name": "nexow-dev",
+      "workers_dev": true,
+      "triggers": { "crons": [] },
+      "routes": [
+        { "pattern": "x-dev.nexow.ai", "custom_domain": true }
+      ]
+    },
+    "stg": {
+      "name": "nexow-stg",
+      "workers_dev": true,
+      "triggers": { "crons": [] },
+      "routes": [
+        { "pattern": "x-stg.nexow.ai", "custom_domain": true }
+      ]
     }
   }
 }

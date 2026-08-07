@@ -159,6 +159,36 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    // Baseline security headers on every response the worker serves.
+    //
+    // FRAMING. Nothing here is meant to be embedded by another site, and almost
+    // every destructive action in the app is one click behind a modal — the order
+    // confirmation, privacy-mode activation, revoke/remove in Devices and
+    // Security, wallet connect. Without frame-ancestors any page on the internet
+    // could stack an invisible copy of the app under its own UI and harvest those
+    // clicks. It is also the backstop for the web-embed rule in
+    // app/widgets/embedMedia.ts (isAppOrigin): a WEB_SANDBOX frame carries
+    // `allow-same-origin`, so an app-origin target would not be sandboxed from us
+    // at all. That is refused at the source; this makes the browser refuse it too.
+    // X-Frame-Options repeats it for anything that still predates CSP2.
+    //
+    // The CSP deliberately carries ONLY frame-ancestors. A srcdoc iframe INHERITS
+    // the embedding document's CSP, so a script-src/default-src here would be
+    // inherited by every widget sandbox (app/widgets/sandbox.ts ships its own,
+    // deliberately tighter policy in the srcdoc's own meta tag) and would break
+    // generated widget code. Sandbox policy belongs there, not here.
+    '/**': {
+      headers: {
+        'content-security-policy': "frame-ancestors 'none'",
+        'x-frame-options': 'DENY',
+        // Stop a text/plain or user-supplied upload being re-interpreted as HTML
+        // or script because a sniffer liked the look of its bytes.
+        'x-content-type-options': 'nosniff',
+        // Never leak a full path (which carries ids: ?w=, ?screen=, /r/<id>) to a
+        // third-party host in a Referer.
+        'referrer-policy': 'strict-origin-when-cross-origin'
+      }
+    },
     '/': { ssr: false },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
@@ -224,8 +254,13 @@ export default defineNuxtConfig({
     // its MEXC protobuf module needs `protobufjs/minimal`, which isn't installed, so
     // the bundle step fails outright. Stub it server-side: correct semantically and
     // keeps the Worker small. (MEXC isn't in the connector's CORS allow-list anyway.)
+    // `xlsx` is likewise client-only (widget composer spreadsheet attachments via
+    // dynamic import in app/utils/widgets/spreadsheet.ts). The shared app graph
+    // still pulls it into the Worker bundle (~500 KiB raw / ~160 KiB gzip) and
+    // tips a Free-plan deploy over the 3 MiB script limit — stub it the same way.
     alias: {
       ccxt: 'unenv/mock/empty',
+      xlsx: 'unenv/mock/empty',
       'pg-native': 'unenv/mock/empty',
       '@aws-sdk/credential-providers': 'unenv/mock/empty',
       'gcp-metadata': 'unenv/mock/empty',
@@ -280,13 +315,14 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
-    // Platform-held map tile provider key, behind the /api/maps/tile proxy (ctx.map
-    // in the widget sandbox). Override with NUXT_MAP_TILER_API_KEY or
-    // MAPTILER_API_KEY. Never exposed to the browser — see server/utils/mapTileAccess.
-    // When empty, the tile route fails closed (503) rather than silently serving
-    // unauthenticated (and likely rate-limited to nothing) requests.
-    mapTilerApiKey: '',
-    mapTilerStyle: 'streets-v2',
+    // Platform-held Google Maps API key, behind the /api/maps/tile proxy (ctx.map
+    // in the widget sandbox — Google's Map Tiles API). Override with
+    // NUXT_GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_API_KEY, or the generic GOOGLE_API_KEY
+    // (one Google Cloud API key can back multiple APIs). Never exposed to the
+    // browser — see server/utils/mapTileAccess. When empty, the tile route fails
+    // closed (503) rather than silently serving unauthenticated requests.
+    googleMapsApiKey: '',
+    mapDefaultStyle: 'streets-v2',
     // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy
     // (GIF/sticker search for the Community Chat tab). Override with
     // NUXT_TENOR_API_KEY or TENOR_API_KEY. Never exposed to the browser — see
