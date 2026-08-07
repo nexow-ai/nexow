@@ -176,6 +176,9 @@ describe('isNoticeEvent', () => {
     expect(isNoticeEvent(null)).toBe(false)
     expect(isNoticeEvent({ id: 'a', at: 1, level: 'info' })).toBe(false)
     expect(isNoticeEvent({ id: 'a', level: 'info', title: 't' })).toBe(false)
+    // title+level alone are not enough — kind and source drive the Notices chart.
+    expect(isNoticeEvent({ id: 'a', at: 1, level: 'info', title: 't' })).toBe(false)
+    expect(isNoticeEvent({ id: 'a', at: 1, level: 'info', kind: 'system', title: 't' })).toBe(false)
   })
 })
 
