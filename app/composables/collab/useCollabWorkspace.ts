@@ -121,7 +121,7 @@ export function useCollabWorkspace() {
   async function saveCopy(sessionId: string): Promise<void> {
     const source = joinedScreens.value.find((d) => d.collabId === sessionId)
     if (!source) return
-    const { addDashboard, renameDashboard, placeCopy, setActiveWorkspace: activate } = useDashboards()
+    const { addDashboard, renameDashboard, deployWidgetArtifact, setActiveWorkspace: activate } = useDashboards()
 
     // Leave the synthetic workspace FIRST: addDashboard appends to whichever
     // workspace is active, and appending an owned screen to "Shared" would put it
@@ -133,9 +133,21 @@ export function useCollabWorkspace() {
     const screen = addDashboard()
     renameDashboard(screen.id, source.name || t('collab.guest.workspaceTitle'))
     for (const box of source.widgets) {
+      // Read while the widget is still ROUTED to the session — this resolves
+      // through the projection, which is the only place its code exists for a
+      // guest. deployWidgetArtifact then mints fresh ids into their own store, so
+      // the copy is an ordinary widget with no tie to the session.
       const rec = await getWidgetRecord(box.id)
       if (!rec) continue
-      await placeCopy(box.title, rec.versions, rec.activeVersionId, undefined, box.id)
+      await deployWidgetArtifact({
+        title: box.title,
+        versions: rec.versions,
+        activeVersionId: rec.activeVersionId,
+        ...(rec.meta ? { meta: rec.meta } : {}),
+        // Lineage travels; the CONVERSATION does not. A build chat is the
+        // collaborators' talk, not an artifact the copier is entitled to keep.
+        ...(rec.lineage ? { lineage: rec.lineage } : {})
+      })
     }
     notify({
       level: 'success',

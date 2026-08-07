@@ -150,6 +150,7 @@ const isShared = (id: string) => !!sharing.shareFor(id)
 const collab = useScreenCollab()
 const collabTarget = ref<Dashboard | null>(null)
 const collabSession = (id: string) => collab.sessionForScreen(id)
+const collabWorkspace = useCollabWorkspace()
 onMounted(() => { void collab.refresh() })
 
 // Roomy header → two faces and a "+N"; compact or phone → a "👥3" chip. The
@@ -164,6 +165,26 @@ const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : T
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
 function tabMenu(d: Dashboard): ContextMenuItem[][] {
+  // A screen someone else shared with us is not ours to rename, publish or
+  // close. The two things a guest CAN do with it are leaving, and keeping a copy
+  // of what they helped build.
+  if (d.collabId && !d.collabOwned) {
+    return [[
+      {
+        label: t('collab.guest.keepCopy'),
+        icon: 'i-lucide-copy-plus',
+        disabled: !d.widgets.length,
+        onSelect: () => { void collabWorkspace.saveCopy(d.collabId!) }
+      },
+      {
+        label: t('collab.guest.leave'),
+        icon: 'i-lucide-log-out',
+        color: 'error',
+        onSelect: () => { void collabWorkspace.close(d.collabId!) }
+      }
+    ]]
+  }
+
   const publiclyShared = !!sharing.shareFor(d.id)
   return [
     [
