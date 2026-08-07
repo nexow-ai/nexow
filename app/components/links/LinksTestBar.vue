@@ -11,7 +11,7 @@
 // this exercises the real generated connect(ctx) — not a simulation of it — and the
 // verdict below distinguishes the three ways it can come up empty.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useWidgetBus } from '~/composables/links/useWidgetBus'
+import { useWidgetBus, type LinkDelivery } from '~/composables/links/useWidgetBus'
 import type { Link } from '~/widgets/db/linkDb'
 
 const props = defineProps<{
@@ -68,7 +68,9 @@ const SETTLE_MS = 700
 async function send() {
   if (!canSend.value) return
   verdict.value = 'sending'
-  bus.lastDelivery.value = null
+  // Re-arming the recorder is also how it's cleared, so a verdict is never read off the
+  // previous run's delivery.
+  bus.watchLinkDeliveries(props.link.id)
   const sentTopic = topic.value.trim()
   const running = bus.simulateForLink(props.link.id, from.value, sentTopic, parseValue(value.value))
   if (!running) {
@@ -76,7 +78,7 @@ async function send() {
     return
   }
   await new Promise((r) => setTimeout(r, SETTLE_MS))
-  const out = bus.lastDelivery.value
+  const out: LinkDelivery | null = bus.lastDelivery.value
   if (!out) {
     verdict.value = 'noForward'
     return

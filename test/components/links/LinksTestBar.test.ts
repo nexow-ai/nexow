@@ -25,7 +25,9 @@ import type { Link } from '~/widgets/db/linkDb'
 
 const lastDelivery = ref<LinkDelivery | null>(null)
 const simulateForLink = vi.fn(() => true)
-const watchLinkDeliveries = vi.fn()
+// Mirrors the real one: arming the recorder is also what clears it, which is how a
+// verdict avoids being read off the previous run's delivery.
+const watchLinkDeliveries = vi.fn(() => { lastDelivery.value = null })
 vi.mock('~/composables/links/useWidgetBus', () => ({
   useWidgetBus: () => ({ simulateForLink, watchLinkDeliveries, lastDelivery })
 }))
