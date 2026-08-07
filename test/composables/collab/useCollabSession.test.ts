@@ -262,7 +262,14 @@ describe('useCollabSession', () => {
     fire('broadcast', 'cur', { payload: { u: 'bea', x: 0.5, y: 0.5 } })
     expect(room.cursors.value).toHaveLength(1)
 
-    vi.advanceTimersByTime(9_000)
+    // Someone reading a chart is still there — a pointer that stops for a few
+    // seconds must not vanish.
+    vi.advanceTimersByTime(6_000)
+    expect(room.cursors.value).toHaveLength(1)
+
+    // Past the idle window (checked on the sweep tick after it, since the sweep
+    // runs on its own 2s cadence).
+    vi.advanceTimersByTime(6_000)
     expect(room.cursors.value).toHaveLength(0)
   })
 

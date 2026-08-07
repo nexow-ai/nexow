@@ -175,6 +175,30 @@ function pointFrac(clientX: number, clientY: number): { fx: number; fy: number }
   return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
+// ---- Live collaboration ----------------------------------------------------
+// Cursors ride the session's private channel, in the SAME 0..1 fraction space
+// the canvas already stores widget geometry in — so nothing needs converting and
+// a pointer lands beside the same widget on a phone and a 4K monitor.
+//
+// `enabled: screenVisible` is the cost model, not an optimisation: off-screen
+// screens stay MOUNTED in this app, so without it every screen in every
+// workspace would be streaming pointers. Presence keeps running either way (your
+// avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
+const collab = useScreenCollab()
+const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
+// Reflow throws fraction geometry away entirely (the same rule that makes
+// linkLines return [] on a phone), so a cursor drawn from fractions would land
+// on nothing.
+const collabLive = computed(() => screenVisible.value && !reflow.value)
+const collabRoom = useCollabSession(collabSessionId, { enabled: collabLive })
+const collabCursors = computed(() => (collabLive.value ? collabRoom.cursors.value : []))
+
+function onCollabPointerMove(e: PointerEvent) {
+  if (!collabSessionId.value || !collabLive.value) return
+  const p = pointFrac(e.clientX, e.clientY)
+  if (p) collabRoom.sendCursor(p.fx, p.fy)
+}
+
 // Free, visible widget under the pointer (members live inside groups, not on
 // the canvas, so they're excluded). Used by link-pick and multi-select.
 // While reflowing, boxes are laid out by pixel rects — fraction geometry would
@@ -1017,6 +1041,7 @@ function confirmRemoveWidget() {
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
     :class="[canvasOverflowClass, `canvas-pattern--${canvasPattern}`]"
+    @pointermove="onCollabPointerMove"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"
@@ -1112,6 +1137,20 @@ function confirmRemoveWidget() {
         :selected="selectedBoardId === be.id"
         :auto-edit="autoEditBoardId === be.id"
         @select="selectedBoardId = be.id"
+      />
+
+      <!-- Other people's pointers on a live screen.
+           z-30: above the widget boxes, below the link-pick (z-50) and drop
+           (z-40) shields — while YOU are dragging something, your own gesture
+           should be the top layer, not somebody else's cursor.
+           Sized to the VIEWPORT (size.w × size.h), not to the scroll content:
+           canvas fractions are relative to the viewport, so an inset-0 layer
+           would put every cursor in the wrong place on a scrollable screen. -->
+      <UiLiveCursors
+        v-if="collabCursors.length"
+        :cursors="collabCursors"
+        layer-class="pointer-events-none absolute left-0 top-0 z-30 overflow-visible"
+        :style="{ width: `${size.w}px`, height: `${size.h}px` }"
       />
 
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
