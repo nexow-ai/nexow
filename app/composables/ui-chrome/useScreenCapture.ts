@@ -175,6 +175,10 @@ export function __resetCaptureSessionForTests() {
 export function useScreenCapture() {
   /** Frame waiting for the crop overlay (full image or a region). */
   const cropSession = useState<ScreenCaptureFrame | null>('nexow-screenshot-crop', () => null)
+  // Resolved here, in setup, rather than inside download(): that runs from a toast
+  // action long after the component's setup has finished, where a composable call
+  // has no instance to resolve against.
+  const { saveFile } = useFilePicker()
 
   function clearSession() {
     revokeCaptureFrame(cropSession.value)
@@ -255,7 +259,6 @@ export function useScreenCapture() {
    * claims, and a cancelled dialog is neither).
    */
   function download(file: File): Promise<SaveOutcome> {
-    const { saveFile } = useFilePicker()
     return saveFile(file, {
       suggestedName: file.name,
       mimeType: file.type || 'image/jpeg',

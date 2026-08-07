@@ -143,6 +143,12 @@ let unloadGuard: ((e: BeforeUnloadEvent) => void) | null = null
 let visibilityGuard: (() => void) | null = null
 let heldWakeLock = false
 
+// Captured while the composable runs in setup, because teardown() is reached from
+// places that have no component instance for a composable call to resolve against:
+// a track's `ended` event, a cap being hit on a timer, and the account switch in
+// rehydrateWorkspace.
+let wakeLock: ReturnType<typeof useWakeLock> | null = null
+
 // ---------------------------------------------------------------------------
 // Teardown — the one place devices are released.
 // ---------------------------------------------------------------------------
@@ -225,7 +231,7 @@ function teardown() {
   }
 
   if (heldWakeLock) {
-    useWakeLock().releaseHold(WAKE_LOCK_TAG)
+    wakeLock?.releaseHold(WAKE_LOCK_TAG)
     heldWakeLock = false
   }
 
@@ -377,6 +383,10 @@ function renderTick() {
 export function useScreenRecorder() {
   const { isSupported } = useNativeCapabilities()
   const { t } = useI18n({ useScope: 'global' })
+  // Both are resolved HERE, in setup, and used from click handlers and event
+  // listeners later — see the note on `wakeLock` above.
+  wakeLock = useWakeLock()
+  const { saveFile } = useFilePicker()
 
   const supported = computed(() => isSupported('displayCapture'))
   const recording = computed(() => state.value === 'recording' || state.value === 'paused')
@@ -639,6 +649,14 @@ export function useScreenRecorder() {
         if (state.value === 'recording' || state.value === 'paused') void stop()
       }
       recorder.onstop = () => {
+        // Re-read the mime here, not just at construction: Chrome resolves it
+        // lazily. Asking for bare `video/mp4` reports `video/mp4` up front and
+        // `video/mp4;codecs=vp9,opus` by the time recording has started — so the
+        // early value understates what is actually in the file. The container
+        // (and therefore the extension) never changes, but the Blob's type is
+        // what reaches `canShare({ files })` and the Storage upload's
+        // contentType, and both deserve the truth.
+        recordedMime = recorder?.mimeType || recordedMime
         // Built here, not after stop() returns: a final `dataavailable` fires
         // between the two.
         const blob = new Blob(chunks, { type: recordedMime })
@@ -659,7 +677,7 @@ export function useScreenRecorder() {
       }
       document.addEventListener('visibilitychange', visibilityGuard)
 
-      useWakeLock().requestHold(WAKE_LOCK_TAG)
+      wakeLock?.requestHold(WAKE_LOCK_TAG)
       heldWakeLock = true
 
       // A 1s timeslice keeps `bytes` live for the HUD and the size guard, and caps
@@ -802,7 +820,6 @@ export function useScreenRecorder() {
   async function save(): Promise<SaveOutcome> {
     const current = result.value
     if (!current) return 'failed'
-    const { saveFile } = useFilePicker()
     return saveFile(current.file, {
       suggestedName: current.file.name,
       mimeType: current.file.type,

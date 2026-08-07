@@ -14,7 +14,19 @@
 // Pure and DOM-free apart from the `MediaRecorder` probe, which is injected so
 // the ladder can be unit-tested without a browser.
 
-/** Ordered best-first. The first supported entry wins. */
+/**
+ * Ordered best-first. The first supported entry wins.
+ *
+ * Measured in Chrome 151: the explicit `avc1`/`mp4a` entry is NOT supported, but
+ * bare `video/mp4` is — and it produces an MP4 container holding **VP9 + Opus**.
+ * That plays in every Chromium and Firefox but not in QuickTime or on iOS, so
+ * "mp4 means H.264" is not a safe assumption to build on. Safari, which does
+ * support the explicit entry, is the one that yields a genuinely universal file.
+ *
+ * The practical consequence is downstream: `recorder.mimeType` must be read after
+ * recording starts, because Chrome reports the unresolved `video/mp4` at
+ * construction time.
+ */
 export const RECORDER_MIME_LADDER = [
   'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
   'video/mp4',

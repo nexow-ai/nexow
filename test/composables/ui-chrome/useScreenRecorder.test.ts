@@ -86,25 +86,34 @@ let cameraTrack: FakeTrack
 let micTrack: FakeTrack
 let captureTrack: FakeTrack
 
-const getDisplayMedia = vi.fn(async () => makeStream([displayVideoTrack, displayAudioTrack]))
+const getDisplayMedia = vi.fn(async (_options?: DisplayMediaStreamOptions) =>
+  makeStream([displayVideoTrack, displayAudioTrack]))
 const getUserMedia = vi.fn(async (c: MediaStreamConstraints) =>
   c.video ? makeStream([cameraTrack]) : makeStream([micTrack]))
 
 // --- the fake encoder ------------------------------------------------------
 
+/** What a bare container request resolves to once recording actually starts. */
+const RESOLVED_MIME = 'video/webm;codecs=vp9,opus'
+
 class FakeMediaRecorder {
   static instances: FakeMediaRecorder[] = []
-  static isTypeSupported = vi.fn((mime: string) => mime === 'video/webm;codecs=vp9,opus')
+  // Only the bare container is "supported", so the requested string and the one
+  // the recorder ends up using differ — as they do in Chrome.
+  static isTypeSupported = vi.fn((mime: string) => mime === 'video/webm')
   state: 'inactive' | 'recording' | 'paused' = 'inactive'
-  /** Deliberately NOT the requested string: the recorder must trust this one. */
-  mimeType = 'video/webm;codecs=vp9,opus'
+  mimeType: string
   ondataavailable: ((e: { data: Blob }) => void) | null = null
   onstop: (() => void) | null = null
   onerror: (() => void) | null = null
   constructor(public stream: MediaStream, public options?: MediaRecorderOptions) {
+    // At construction it still echoes the request…
+    this.mimeType = options?.mimeType ?? ''
     FakeMediaRecorder.instances.push(this)
   }
-  start() { this.state = 'recording' }
+  // …and only resolves the real codecs once recording begins, which is exactly
+  // the lag that made an early read report the wrong codecs.
+  start() { this.state = 'recording'; this.mimeType = RESOLVED_MIME }
   pause() { this.state = 'paused' }
   resume() { this.state = 'recording' }
   stop() {
@@ -226,7 +235,7 @@ beforeEach(() => {
   // mockReset, not mockClear: a case that forces "nothing supported" would
   // otherwise leave that implementation in place for every test after it.
   FakeMediaRecorder.isTypeSupported.mockReset()
-  FakeMediaRecorder.isTypeSupported.mockImplementation(mime => mime === 'video/webm;codecs=vp9,opus')
+  FakeMediaRecorder.isTypeSupported.mockImplementation(mime => mime === 'video/webm')
   getDisplayMedia.mockClear()
   getDisplayMedia.mockImplementation(async () => makeStream([displayVideoTrack, displayAudioTrack]))
   getUserMedia.mockClear()
@@ -274,7 +283,7 @@ describe('starting', () => {
     const api = await mountRecorder()
     await startWith(api)
 
-    const options = getDisplayMedia.mock.calls[0]?.[0] as DisplayMediaStreamOptions
+    const options = getDisplayMedia.mock.calls[0]![0]!
     // This — not preferCurrentTab — is what stops "Entire Screen at native
     // resolution", the pick that OOM-killed Chrome the last time this app used
     // getDisplayMedia.
@@ -285,15 +294,21 @@ describe('starting', () => {
     expect(options.surfaceSwitching).toBe('exclude')
   })
 
-  it('records what the encoder chose, not what we asked for', async () => {
+  it('labels the file with the codecs the encoder settled on, not the ones requested', async () => {
     const api = await mountRecorder()
     await startWith(api)
+
+    // The request was for a bare container…
+    expect(recorderInstance().options?.mimeType).toBe('video/webm')
     recorderInstance().push(2048)
     await api.stop()
 
-    // isTypeSupported saying yes doesn't guarantee the recorder used it, and the
-    // Community upload derives the stored object's extension from the file name.
-    expect(api.result.value?.file.type).toBe('video/webm;codecs=vp9,opus')
+    // …but Chrome resolves the codecs lazily, so reading mimeType at construction
+    // understates what is in the file. The Blob's type reaches canShare({files})
+    // and the Storage upload's contentType, so it has to be the resolved value.
+    expect(api.result.value?.file.type).toBe(RESOLVED_MIME)
+    // The container — and so the extension the Community upload derives from the
+    // file name — is the same either way.
     expect(api.result.value?.file.name).toMatch(/\.webm$/)
     expect(api.result.value?.needsDurationFix).toBe(true)
   })
