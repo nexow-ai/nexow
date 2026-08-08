@@ -1024,6 +1024,9 @@ function confirmRemoveDashboard() {
 const pendingRemove = ref<Widget | null>(null)
 
 function showWidgetClosedToast(widget: Widget) {
+  // Horizontal puts Undo beside the close control; items-start + flex-col-reverse
+  // restore the original top-aligned trash/X and stack Undo under X next to the
+  // description (DOM order is Undo then Close, so reverse puts X on top).
   toast.add({
     title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
     description: t('widget.widgetClosedToastSaved'),
@@ -1031,7 +1034,11 @@ function showWidgetClosedToast(widget: Widget) {
     color: 'neutral',
     duration: 5000,
     orientation: 'horizontal',
-    ui: { description: 'text-xs text-muted' },
+    ui: {
+      root: 'items-start',
+      description: 'text-xs text-muted',
+      actions: 'flex-col-reverse items-end gap-1.5'
+    },
     actions: [
       {
         label: t('header.toolbar.undo'),

@@ -4,8 +4,9 @@
 // edge is nearest the pointer — top (under the header), bottom (window floor), left
 // (rail's right border) or right (panels' left border) — and slides along it.
 // Orientation follows the edge. useToolbarPosition owns the geometry + drag math; this
-// component is the surface: a fully bordered rounded tray, flanked by grab grips,
-// with the right-click show/hide + dock menu.
+// component is the surface: a fully bordered tray rounded to --ui-radius (the
+// Themes → app radius setting), flanked by grab grips, with the right-click
+// show/hide + dock menu.
 //
 // It sits at z-30 — under the panels (z-[70]) and the two chrome bars — so an open panel
 // always paints over it, and it's constrained to the panels' left border anyway so the
@@ -85,7 +86,7 @@ onBeforeUnmount(() => reportTrayEl(null))
 <template>
   <div
     ref="trayEl"
-    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center rounded-(--nexow-chrome-radius) border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform,box-shadow] duration-200 ease-out hover:shadow-[0_0_28px_-2px_color-mix(in_oklch,var(--ui-primary)_55%,transparent),0_0_48px_-8px_color-mix(in_oklch,var(--ui-primary)_35%,transparent)]"
+    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center rounded-[var(--ui-radius)] border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform,box-shadow] duration-200 ease-out hover:shadow-[0_0_28px_-2px_color-mix(in_oklch,var(--ui-primary)_55%,transparent),0_0_48px_-8px_color-mix(in_oklch,var(--ui-primary)_35%,transparent)]"
     :class="[
       vertical ? 'w-(--nexow-chrome-bar-size) flex-col py-1' : 'h-(--nexow-chrome-bar-size) px-1',
       dragging ? 'cursor-grabbing transition-none' : 'cursor-grab',

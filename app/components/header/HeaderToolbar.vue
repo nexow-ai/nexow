@@ -319,7 +319,10 @@ onBeforeUnmount(() => {
   <div
     class="toolbar-grid flex shrink-0 items-center gap-1 transition-[width,height,opacity,padding] duration-200 ease-out"
     :class="[
-      vertical ? 'w-6 flex-col' : 'h-6',
+      // Fill the tray's content box — a fixed w-6/h-6 overflows the 1px border
+      // on each side and paints over it, which is why only the grip caps showed
+      // an outline.
+      vertical ? 'w-full flex-col' : 'h-full',
       toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
     ]"
   >
