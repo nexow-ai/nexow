@@ -27,7 +27,7 @@ const props = defineProps<{
   active?: boolean
   locked?: boolean
   /** Enabled Links whose other endpoint isn't on this screen (see DashboardCanvas's
-   *  offScreenLinksByWidget) — rendered as a small edge badge since there's nowhere
+   *  offScreenLinksByWidget) — header pill + jump menu, since there's nowhere
    *  on this canvas to draw a line to. */
   offScreenLinks?: OffScreenLinkEntry[]
 }>()
@@ -80,9 +80,7 @@ const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Jump to an off-screen link's other endpoint: switch workspace first if it's in a
 // different one, then focusWidget does the screen switch + highlight-ring + timer.
-const offScreenMenuOpen = ref(false)
 function jumpToLink(entry: OffScreenLinkEntry) {
-  offScreenMenuOpen.value = false
   if (!entry.otherDashboardId) return
   if (entry.otherWorkspaceId && entry.otherWorkspaceId !== activeWorkspaceId.value) {
     setActiveWorkspace(entry.otherWorkspaceId)
@@ -829,6 +827,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-prompt="isPrompt"
       :widget-locked="widget.locked"
       :dashboard-locked="locked"
+      :off-screen-links="offScreenLinks"
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
@@ -839,6 +838,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
+      @jump-off-screen="jumpToLink"
     />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
@@ -964,37 +964,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         @click.stop
       />
     </UTooltip>
-
-    <!-- Off-screen link badge: this widget has an enabled Link whose other end isn't
-         on this screen, so there's no line to draw — a small corner pill + jump menu
-         instead. -->
-    <UPopover v-if="offScreenLinks?.length" v-model:open="offScreenMenuOpen">
-      <UTooltip :text="t('links.linkedElsewhere')">
-        <button
-          type="button"
-          class="off-screen-link-badge absolute right-1 top-1 z-30 flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
-        >
-          <UIcon name="i-lucide-corner-up-right" class="size-3" />
-          <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
-        </button>
-      </UTooltip>
-      <template #content>
-        <div class="flex flex-col gap-0.5 p-1">
-          <button
-            v-for="entry in offScreenLinks"
-            :key="entry.linkId"
-            type="button"
-            class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
-            @click="jumpToLink(entry)"
-          >
-            <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
-            <span class="truncate">{{ entry.otherTitle }}</span>
-            <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
-            <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
-          </button>
-        </div>
-      </template>
-    </UPopover>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 

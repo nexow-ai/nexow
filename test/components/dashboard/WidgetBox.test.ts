@@ -439,7 +439,7 @@ describe('WidgetBox', () => {
   })
 
   // A Link can now cross screens/workspaces; DashboardCanvas can't draw a line to a
-  // widget that isn't on this canvas, so it hands WidgetBox a small edge badge
+  // widget that isn't on this canvas, so it hands WidgetBox a header pill
   // instead (see offScreenLinksByWidget in DashboardCanvas.vue).
   describe('off-screen link badge', () => {
     it('stays hidden with nothing off-screen', async () => {

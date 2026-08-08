@@ -4,6 +4,7 @@
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
 defineProps<{
   widgetId: string
@@ -15,6 +16,9 @@ defineProps<{
   isPrompt: boolean
   widgetLocked?: boolean
   dashboardLocked?: boolean
+  /** Enabled Wires whose other end isn't on this screen — pill + jump menu,
+   *  leading the control cluster (no canvas line to draw to). */
+  offScreenLinks?: OffScreenLinkEntry[]
 }>()
 
 const emit = defineEmits<{
@@ -28,9 +32,17 @@ const emit = defineEmits<{
   share: []
   remove: []
   toggleLock: []
+  jumpOffScreen: [entry: OffScreenLinkEntry]
 }>()
 
 const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n({ useScope: 'global' })
+
+const offScreenMenuOpen = ref(false)
+function jumpToLink(entry: OffScreenLinkEntry) {
+  offScreenMenuOpen.value = false
+  emit('jumpOffScreen', entry)
+}
 
 // Double-click the bar to maximize/restore — the window-title-bar convention,
 // and the only place it fires. The body deliberately doesn't claim it: widgets
@@ -94,23 +106,55 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Controls fade in only while the widget is hovered, keeping the header
-         clean at rest. -->
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-      <!-- Content actions sit left of the window chrome (collapse / minimize /
-           maximize / close): re-boot, edit, then publish. -->
-      <UTooltip :text="$t('widget.rerender')">
+    <!-- Trailing controls. The off-screen wire pill leads them and stays
+         visible at rest (it's a status mark, not chrome); the rest fade in
+         on hover so the header stays quiet when you're not using it. -->
+    <div class="flex items-center gap-1">
+      <UPopover
+        v-if="offScreenLinks?.length"
+        v-model:open="offScreenMenuOpen"
+      >
+        <UTooltip :text="t('links.linkedElsewhere')">
+          <button
+            type="button"
+            class="off-screen-link-badge flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
+            @pointerdown.stop
+          >
+            <UIcon name="i-lucide-corner-up-right" class="size-3" />
+            <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
+          </button>
+        </UTooltip>
+        <template #content>
+          <div class="flex flex-col gap-0.5 p-1">
+            <button
+              v-for="entry in offScreenLinks"
+              :key="entry.linkId"
+              type="button"
+              class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
+              @click="jumpToLink(entry)"
+            >
+              <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+              <span class="truncate">{{ entry.otherTitle }}</span>
+              <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
+              <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
+            </button>
+          </div>
+        </template>
+      </UPopover>
+
+      <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+      <!-- Content actions, then window chrome: publish → edit → re-boot →
+           collapse / minimize / maximize / close. -->
+      <UTooltip :text="$t('widget.shareToCommunity')">
         <UButton
-          icon="i-lucide-refresh-cw"
+          icon="i-lucide-share-2"
           color="neutral"
           variant="ghost"
           size="xs"
           square
-          :class="spinning ? 'widget-rerender-spin' : ''"
-          :disabled="isPrompt"
-          :aria-label="$t('widget.rerenderWidget')"
+          :aria-label="$t('widget.shareToCommunity')"
           @pointerdown.stop
-          @click="onRerender"
+          @click="emit('share')"
         />
       </UTooltip>
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
@@ -125,16 +169,18 @@ onBeforeUnmount(() => {
           @click="emit('toggleView')"
         />
       </UTooltip>
-      <UTooltip :text="$t('widget.shareToCommunity')">
+      <UTooltip :text="$t('widget.rerender')">
         <UButton
-          icon="i-lucide-share-2"
+          icon="i-lucide-refresh-cw"
           color="neutral"
           variant="ghost"
           size="xs"
           square
-          :aria-label="$t('widget.shareToCommunity')"
+          :class="spinning ? 'widget-rerender-spin' : ''"
+          :disabled="isPrompt"
+          :aria-label="$t('widget.rerenderWidget')"
           @pointerdown.stop
-          @click="emit('share')"
+          @click="onRerender"
         />
       </UTooltip>
       <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
@@ -192,6 +238,7 @@ onBeforeUnmount(() => {
           @unlock="emit('toggleLock')"
         />
       </UTooltip>
+      </div>
     </div>
   </div>
 </template>
