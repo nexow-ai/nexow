@@ -552,7 +552,7 @@ function linkTile(item: CommunityFeedItem) {
 
 .tile-action:hover {
   transform: scale(1.12);
-  background-color: rgb(255 255 255 / 0.14);
+  background-color: color-mix(in oklch, var(--ui-color-neutral-400) 22%, transparent);
 }
 
 .tile-action:active {

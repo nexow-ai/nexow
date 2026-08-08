@@ -501,12 +501,13 @@ export const PRESETS: AppearancePreset[] = [
         dark: theme({
           accent: hex('#ffd400'),
           neutral: 'gray',
-          surfaces: { bg: '#000000', elevated: '#000000', border: '#ffffff' },
+          // Hard light-gray strokes — still high-contrast, never pure white.
+          surfaces: { bg: '#000000', elevated: '#000000', border: '#a3a3a3' },
           text: { heading: '#ffffff', body: '#ffffff', muted: '#d0d0d0' },
-          canvas: { bg: '#000000', grid: '#ffffff' },
-          panels: { bg: '#000000', border: '#ffffff', header: '#000000' },
-          modal: { bg: '#000000', border: '#ffffff', overlay: '#000000' },
-          widgets: { up: '#00e676', down: '#ff5252', grid: '#ffffff' }
+          canvas: { bg: '#000000', grid: '#a3a3a3' },
+          panels: { bg: '#000000', border: '#a3a3a3', header: '#000000' },
+          modal: { bg: '#000000', border: '#a3a3a3', overlay: '#000000' },
+          widgets: { up: '#00e676', down: '#ff5252', grid: '#a3a3a3' }
         })
       },
       radius: 'none',
