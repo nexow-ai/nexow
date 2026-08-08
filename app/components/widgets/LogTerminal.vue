@@ -183,13 +183,16 @@ async function run(): Promise<void> {
   if (pending.value) return print('system', t('widget.terminal.busy'))
 
   print('input', source)
-  history.push(source)
   draft.value = ''
   nextTick(autoGrow)
   // Typing means you want to see the answer, wherever you had scrolled to.
   stuck = true
 
   const builtin = asBuiltin(source)
+  // Builtins stay out of the ring: they are three keystrokes to retype, and
+  // keeping them out means Up walks straight back through real expressions
+  // instead of the `help` you typed in between.
+  if (!builtin) history.push(source)
   if (builtin) return runBuiltin(builtin)
 
   if (!term.value || !sandboxReady.value) return print('system', t('widget.terminal.unavailable'))

@@ -231,30 +231,42 @@ function inspect(v){
 }
 
 var replCtx = null;
-var armRepl = function(){};
-// Resolves once this document knows what it is: the ctx for a repl frame, null
-// for a widget/link frame. So an eval:request that arrives before the init
-// round-trip WAITS rather than failing, and one sent to a widget frame gets a
-// real error back instead of hanging until the host's timeout.
-var replArmed = new Promise(function(resolve){
-  armRepl = function(ctx){
-    replCtx = ctx || null;
-    if (ctx) {
-      // Non-writable: eval below is SLOPPY mode, so a typo 'ctx = 5' would
-      // otherwise silently clobber the session's only handle. Configurable so a
-      // re-boot can redefine it.
-      try { Object.defineProperty(globalThis, 'ctx', { value: ctx, writable: false, configurable: true, enumerable: true }); } catch(e){}
-    }
-    resolve(!!ctx);
-  };
-});
+// What this document is, as of its latest boot: 0 unknown, 1 a repl frame,
+// -1 a widget/link frame. Deliberately NOT a one-shot promise — boot() runs
+// again on every 'init', so a document that first came up as a widget must
+// still be able to arm later, and vice versa. A promise that resolved once
+// would latch the first answer forever.
+var replMode = 0;
+var replWaiters = [];
+
+function armRepl(ctx){
+  replCtx = ctx || null;
+  replMode = ctx ? 1 : -1;
+  if (ctx) {
+    // Non-writable: eval below is SLOPPY mode, so a typo 'ctx = 5' would
+    // otherwise silently clobber the session's only handle. Configurable so a
+    // re-boot can redefine it.
+    try { Object.defineProperty(globalThis, 'ctx', { value: ctx, writable: false, configurable: true, enumerable: true }); } catch(e){}
+  }
+  var waiting = replWaiters;
+  replWaiters = [];
+  waiting.forEach(function(resolve){ try { resolve(replMode === 1); } catch(e){} });
+}
+
+/** Settles once this document knows what it is, so an eval:request that beats
+ *  the init round-trip WAITS instead of failing, and one sent to a widget frame
+ *  gets a real error rather than hanging until the host's timeout. */
+function whenArmed(){
+  if (replMode !== 0) return Promise.resolve(replMode === 1);
+  return new Promise(function(resolve){ replWaiters.push(resolve); });
+}
 
 function replReply(reqId, ok, kind, value){
   try { parent.postMessage({ __nexow:true, type:'eval:result', reqId: reqId, ok: ok, kind: kind, value: value }, '*'); } catch(e){}
 }
 
 async function runEval(reqId, source){
-  var isRepl = await replArmed;
+  var isRepl = await whenArmed();
   if (!isRepl) return replReply(reqId, false, 'error', 'Terminal is not available in this frame');
   var src = String(source == null ? '' : source);
   try {

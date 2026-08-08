@@ -1,7 +1,11 @@
 import { beforeEach, describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
 import LogsTab from '~/components/widgets/LogsTab.vue'
-import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
+import {
+  __resetPersistedStateBindingsForTests,
+  reloadPersistedBooleanState
+} from '~/composables/ui-chrome/usePersistedState'
 
 const KEY = 'nexow-widget-log-terminal'
 
@@ -21,7 +25,7 @@ const stubs = {
 
 const props = { entries: [], widgetId: 'w1', widgetTitle: 'Chart', versionId: 'v1' }
 
-function toggleButton(wrapper: Awaited<ReturnType<typeof mountSuspended>>) {
+function toggleButton(wrapper: VueWrapper) {
   return wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Terminal mode')!
 }
 
@@ -29,6 +33,10 @@ describe('LogsTab', () => {
   beforeEach(() => {
     __resetPersistedStateBindingsForTests()
     localStorage.clear()
+    // The bind guard and storage are not enough: the toggle is backed by
+    // useState, which is shared for the whole file, so the VALUE has to be reset
+    // too or each case inherits the previous one's mode.
+    reloadPersistedBooleanState(KEY, false)
   })
 
   it('shows the plain log list by default', async () => {
@@ -54,6 +62,7 @@ describe('LogsTab', () => {
 
   it('opens straight into the terminal when that was the last choice', async () => {
     localStorage.setItem(KEY, 'true')
+    reloadPersistedBooleanState(KEY, false)
     const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
     expect(wrapper.find('.term-body').exists()).toBe(true)
   })
@@ -62,6 +71,7 @@ describe('LogsTab', () => {
     // Only a toggle CLICK should focus the composer; otherwise opening the Logs
     // tab would pull focus off the canvas every single time.
     localStorage.setItem(KEY, 'true')
+    reloadPersistedBooleanState(KEY, false)
     const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
     expect(wrapper.find('.term-body').attributes('data-autofocus')).toBe('false')
   })
@@ -74,6 +84,7 @@ describe('LogsTab', () => {
 
   it('passes the widget identity through to the terminal', async () => {
     localStorage.setItem(KEY, 'true')
+    reloadPersistedBooleanState(KEY, false)
     const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
     const term = wrapper.find('.term-body')
     expect(term.attributes('data-widget')).toBe('w1')

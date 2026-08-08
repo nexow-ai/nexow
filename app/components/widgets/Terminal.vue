@@ -90,10 +90,19 @@ onBeforeUnmount(() => {
   unregisterMsg?.()
 })
 
-defineExpose({
-  run: (source: string): Promise<WidgetEvalResult> => bridge.evaluate(source),
-  restart: () => { restarts.value++ }
-})
+/** Run one command in the terminal's sandbox. */
+function run(source: string): Promise<WidgetEvalResult> {
+  return bridge.evaluate(source)
+}
+
+/** Throw the document away and boot a fresh one. */
+function restart(): void {
+  restarts.value++
+}
+
+// Declared as top-level bindings, not inline in the object: only then do they
+// land in setupState, which is how a test reaches them off the wrapper.
+defineExpose({ run, restart })
 </script>
 
 <template>

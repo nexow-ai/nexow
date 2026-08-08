@@ -313,6 +313,24 @@ describe('runEval', () => {
     expect(posted[0]).toMatchObject({ ok: false, value: 'Terminal is not available in this frame' })
   })
 
+  it('can be re-armed, because boot() runs again on every init', async () => {
+    // A one-shot promise here would latch the first boot's answer forever, so a
+    // document that came up as a widget could never become a terminal.
+    const { api, posted } = makeRepl()
+    api.armRepl(null)
+    await api.runEval(1, '1 + 1')
+    expect(posted[0]).toMatchObject({ ok: false })
+
+    api.armRepl({ state: { a: 1 } })
+    await api.runEval(2, 'ctx.state')
+    expect(posted[1]).toMatchObject({ ok: true, value: '{ a: 1 }' })
+
+    // ...and back again.
+    api.armRepl(null)
+    await api.runEval(3, '1 + 1')
+    expect(posted[2]).toMatchObject({ ok: false })
+  })
+
   it('echoes the request id so the host can correlate', async () => {
     const { api, posted } = makeRepl()
     api.armRepl({})

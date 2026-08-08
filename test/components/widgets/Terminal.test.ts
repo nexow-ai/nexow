@@ -60,8 +60,7 @@ describe('WidgetsTerminal', () => {
 
   it('runs a command through the bridge', async () => {
     const wrapper = await mountSuspended(WidgetsTerminal, { props: { widgetId: 'w1' } })
-    // mountSuspended nests the subject, so the exposed API lives on the child.
-    const api = wrapper.findComponent(WidgetsTerminal).vm as unknown as { run: (s: string) => Promise<unknown> }
+    const api = wrapper.vm as unknown as { run: (s: string) => Promise<unknown> }
     await expect(api.run('1 + 1')).resolves.toMatchObject({ ok: true, value: '2' })
     expect(evaluate).toHaveBeenCalledWith('1 + 1')
   })
@@ -69,7 +68,7 @@ describe('WidgetsTerminal', () => {
   it('swaps the document on restart, which is the only way out of a wedged session', async () => {
     const wrapper = await mountSuspended(WidgetsTerminal, { props: { widgetId: 'w1' } })
     const before = wrapper.find('iframe').attributes('srcdoc')
-    ;(wrapper.findComponent(WidgetsTerminal).vm as unknown as { restart: () => void }).restart()
+    ;(wrapper.vm as unknown as { restart: () => void }).restart()
     await wrapper.vm.$nextTick()
     // Same document, but a new key forces Vue to recreate the element.
     expect(wrapper.find('iframe').attributes('srcdoc')).toBe(before)
