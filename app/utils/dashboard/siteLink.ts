@@ -128,17 +128,22 @@ export function classifySiteLink(rawHref: string, appOrigin: string): SiteLinkIn
 
   if (HAS_SCHEME_RE.test(candidate)) {
     const lower = candidate.toLowerCase()
-    // http:// is handed to a real tab rather than silently upgraded — the same
-    // rule normalizeEmbedUrl's docblock states for typed URLs.
-    if (lower.startsWith('http://')) return { kind: 'external', href: candidate }
-    if (!lower.startsWith('https://')) return { kind: 'ignore', reason: 'scheme' }
+    if (!lower.startsWith('https://') && !lower.startsWith('http://')) {
+      return { kind: 'ignore', reason: 'scheme' }
+    }
     let u: URL
     try {
       u = new URL(candidate)
     } catch {
       return { kind: 'ignore', reason: 'unparseable' }
     }
+    // Our own origin is checked BEFORE the http rule, not after: a dev server runs
+    // on http://localhost, and there an in-app link would otherwise be handed to a
+    // browser tab instead of routed.
     if (u.origin === appOrigin) return appIntent(candidate, appOrigin)
+    // Otherwise http:// goes to a real tab rather than being silently upgraded —
+    // the same rule normalizeEmbedUrl's docblock states for typed URLs.
+    if (lower.startsWith('http://')) return { kind: 'external', href: candidate }
     return siteIntent(candidate)
   }
 

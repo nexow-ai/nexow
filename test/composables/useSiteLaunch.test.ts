@@ -13,7 +13,9 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
 const { h } = vi.hoisted(() => ({
   h: {
-    addSiteWidget: vi.fn(async () => 'new-widget'),
+    // Explicitly nullable: null is the store's "locked, or no room without
+    // resizing something the user placed by hand" answer, and it has a case below.
+    addSiteWidget: vi.fn(async (): Promise<string | null> => 'new-widget'),
     focusWidget: vi.fn(),
     dashboards: [] as { id: string; widgets: { id: string }[] }[],
     activeDashboard: null as { id: string; widgets: { id: string }[] } | null,
@@ -68,7 +70,10 @@ vi.mock('~/utils/motion/flight', async (orig) => ({
 
 import { useSiteLaunch, __resetSiteLaunch } from '~/composables/widgets/useSiteLaunch'
 
-const APP_ORIGIN = 'http://localhost:3000'
+// Read the real origin rather than stubbing window.location: the composable
+// compares against it live, and a stub that doesn't take makes this case pass
+// for the wrong reason.
+const APP_ORIGIN = window.location.origin
 
 function click(over: Partial<{ href: string; text: string; alt: boolean; sourceWidgetId: string }> = {}) {
   return useSiteLaunch().openFromWidget({
@@ -97,7 +102,6 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({
     ok: true, json: async () => ({ embeddable: h.embeddable })
   })) as unknown as typeof fetch)
-  Object.defineProperty(window, 'location', { value: { origin: APP_ORIGIN }, writable: true })
 })
 
 describe('classification', () => {

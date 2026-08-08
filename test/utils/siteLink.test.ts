@@ -53,6 +53,13 @@ describe('classifySiteLink', () => {
     expect(classifySiteLink('http://example.com', APP)).toEqual({ kind: 'external', href: 'http://example.com' })
   })
 
+  it('routes in-app even when the app itself is on http — the dev-server case', () => {
+    // The own-origin check has to beat the http rule, or every in-app link on a
+    // local dev server escapes to a browser tab.
+    const dev = 'http://localhost:3000'
+    expect(classifySiteLink('http://localhost:3000/alice', dev)).toEqual({ kind: 'app', path: '/alice' })
+  })
+
   it('ignores empty, dot-relative and non-hostname hrefs', () => {
     expect(classifySiteLink('', APP)).toEqual({ kind: 'ignore', reason: 'empty' })
     expect(classifySiteLink('   ', APP)).toEqual({ kind: 'ignore', reason: 'empty' })
