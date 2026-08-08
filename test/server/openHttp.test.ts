@@ -296,12 +296,16 @@ describe('POST — the query APIs whose query does not fit in a URL', () => {
     expect(b.data).toEqual({ n: 2 })
   })
 
-  it('refuses an oversized request body', async () => {
+  it('refuses an oversized request body, but comfortably fits a real query', async () => {
     const spy = mockFetch(() => json({}))
     await expect(
-      openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: 'x'.repeat(300 * 1024) })
+      openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: 'x'.repeat(33 * 1024) })
     ).rejects.toThrow(/too large/i)
     expect(spy).not.toHaveBeenCalled()
+    // A real SPARQL/Overpass query is a few KB — the cap must never be the thing that
+    // stops one.
+    await openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: 'x'.repeat(8 * 1024) })
+    expect(spy).toHaveBeenCalledTimes(1)
   })
 
   it('drops a content-type on a bodyless GET', async () => {

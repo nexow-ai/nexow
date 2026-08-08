@@ -24,9 +24,16 @@
  * memory once the text + its parsed JSON are both live.
  */
 const MAX_BODY_BYTES = 5 * 1024 * 1024
-/** Cap on a request body a widget may POST (see OpenHttpRequest.body). Generous for a
- *  SPARQL/Overpass/GraphQL query, small enough that this is not a bulk upload channel. */
-const MAX_REQUEST_BODY_BYTES = 256 * 1024
+/** Cap on a request body a widget may POST (see OpenHttpRequest.body). Ample for a
+ *  SPARQL/Overpass/GraphQL query (those run a few KB at most), small enough that this is
+ *  not a bulk upload channel.
+ *
+ *  Deliberately matched to `MAX_BODY_BYTES.connection` in ./requestGuards: this route
+ *  lives under /api/connections/*, so the guard middleware already 413s a larger body
+ *  before it reaches here. Setting a bigger number here would be a lie — it could never
+ *  be reached through the HTTP path. This check still earns its place for a server-side
+ *  caller that invokes openHttpFetch() directly, bypassing the middleware. */
+const MAX_REQUEST_BODY_BYTES = 32 * 1024
 /** Upstream timeout. Short: a widget is a live UI, and a hung request is worse than none.
  *  Opt-in-able up to MAX_TIMEOUT_MS for a one-shot load — a big analytical query
  *  (Wikidata SPARQL across 25 years, a wide Overpass area) routinely runs past 10s, and
