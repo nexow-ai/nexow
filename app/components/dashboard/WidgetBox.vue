@@ -11,6 +11,7 @@ import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
@@ -145,6 +146,7 @@ const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
 // Shortcut hints for menu items / tooltips, read reactively so they reflect
 // any custom rebinding done in the settings panel.
 const { kbdsFor } = useShortcutConfig()
+const { registerHandler, unregisterHandler } = useWidgetFocus()
 
 // User pref: resizing a widget pushes adjacent widgets (default on).
 const { resizeNeighbors } = useWidgetBehavior()
@@ -550,13 +552,53 @@ function withBody(action: () => void) {
   }
 }
 
+// The body (and its focus handler) unmounts while tiled. Keep a thin handler so
+// Collapse/Open (and the other withBody actions) still work from the keyboard.
+function handleTiledShortcut(action: WidgetAction) {
+  switch (action) {
+    case 'toggle-tile':
+      if (!isLocked.value) toggleTile()
+      break
+    case 'toggle-maximize':
+      withBody(toggleMaximize)()
+      break
+    case 'toggle-edit':
+      if (!isLocked.value) withBody(() => view.toggle(props.widget.id))()
+      break
+    case 'toggle-header':
+      withBody(() => emit('toggleHeader'))()
+      break
+    case 'toggle-lock':
+      if (!props.locked) emit('toggleLock')
+      break
+    case 'remove':
+      if (!isLocked.value) requestRemove()
+      break
+    // Minimize is a no-op on a tile (already as small as the box goes).
+  }
+}
+
+watch(
+  isTiled,
+  (tiled) => {
+    if (tiled) registerHandler(props.widget.id, handleTiledShortcut)
+    // Untile: WidgetsView remounts and reclaims the handler in onMounted.
+  },
+  { flush: 'post' }
+)
+
+onBeforeUnmount(() => {
+  if (isTiled.value) unregisterHandler(props.widget.id)
+})
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     ...(isLocked.value
       ? []
       : [{
           label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-panels-top-left',
+          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
+          kbds: kbdsFor('toggle-tile'),
           onSelect: toggleTile
         }]),
     ...(isLocked.value
@@ -567,6 +609,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           // A tile is already as small as the box goes; halving it again would
           // just shrink the icon.
           disabled: isTiled.value || (!maximized.value && isMinimized.value),
+          kbds: kbdsFor('minimize-widget'),
           onSelect: minimize
         }]),
     // Only while the canvas is a phone stack, and only once this box actually
@@ -582,7 +625,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-minimize' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: withBody(toggleMaximize)
     },
@@ -810,6 +853,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
+      @request-minimize="minimize"
+      @request-toggle-tile="toggleTile"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"

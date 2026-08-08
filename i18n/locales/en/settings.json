@@ -125,6 +125,8 @@
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
         "toggle-widget-lock": "Lock / unlock widget",
+        "toggle-tile": "Collapse / open tile",
+        "minimize-widget": "Minimize widget",
         "toggle-maximize": "Maximize / restore",
         "toggle-header": "Toggle header",
         "remove-widget": "Remove widget",

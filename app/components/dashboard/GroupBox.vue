@@ -7,8 +7,11 @@ import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
+
+const { kbdsFor } = useShortcutConfig()
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -226,6 +229,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           label: t('widget.minimize'),
           icon: 'i-lucide-minimize-2',
           disabled: !maximized.value && isMinimized.value,
+          kbds: kbdsFor('minimize-widget'),
           onSelect: minimize
         }]),
     // Drop a phone-only height so the box follows the desktop layout again
@@ -239,7 +243,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-minimize' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
+      kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
     },
     // Hidden while the dashboard owns the lock — unlock the dashboard first.
@@ -380,6 +385,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
             @request-maximize="toggleMaximize"
+            @request-minimize="minimize"
             @contextmenu="showGroupMenuAt($event)"
           />
         </div>
@@ -406,6 +412,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
               :widget="m"
               :is-locked="memberLocked(m)"
               @request-maximize="toggleMaximize"
+              @request-minimize="minimize"
               @contextmenu="showGroupMenuAt($event)"
             />
           </div>
