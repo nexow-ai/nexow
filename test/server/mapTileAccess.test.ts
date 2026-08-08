@@ -27,8 +27,12 @@ import {
   DARK_STYLE_VARIANT,
   attributionForStyle,
   buildCelestialTileUrl,
+  buildGibsTileUrl,
   isCelestialStyle,
+  isGibsStyle,
+  isKeylessStyle,
   maxZoomForStyle,
+  tileGridFor,
   resolveUpstreamStyle,
   parseTileCoords,
   buildMapTileUpstreamUrl,
@@ -43,18 +47,18 @@ function fakeEvent(cloudflareEnv?: Record<string, string>): H3Event {
 
 describe('parseTileCoords', () => {
   it('accepts valid coordinates and defaults the style, dark off, scale 1', () => {
-    expect(parseTileCoords({ z: '4', x: '3', y: '2' })).toEqual({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1 })
+    expect(parseTileCoords({ z: '4', x: '3', y: '2' })).toEqual({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1, date: '' })
   })
 
   it('accepts an explicit allowed style', () => {
     expect(parseTileCoords({ z: '4', x: '3', y: '2', style: 'satellite' })).toEqual({
-      z: 4, x: 3, y: 2, style: 'satellite', dark: false, scale: 1
+      z: 4, x: 3, y: 2, style: 'satellite', dark: false, scale: 1, date: ''
     })
   })
 
   it('accepts dark=1, seeded from the widget\'s live ctx.theme.dark', () => {
     expect(parseTileCoords({ z: '4', x: '3', y: '2', dark: '1' })).toEqual({
-      z: 4, x: 3, y: 2, style: 'streets-v2', dark: true, scale: 1
+      z: 4, x: 3, y: 2, style: 'streets-v2', dark: true, scale: 1, date: ''
     })
   })
 
@@ -98,7 +102,7 @@ describe('parseTileCoords', () => {
   })
 
   it('accepts x/y at the edge of the grid', () => {
-    expect(parseTileCoords({ z: '2', x: '3', y: '3' })).toEqual({ z: 2, x: 3, y: 3, style: 'streets-v2', dark: false, scale: 1 })
+    expect(parseTileCoords({ z: '2', x: '3', y: '3' })).toEqual({ z: 2, x: 3, y: 3, style: 'streets-v2', dark: false, scale: 1, date: '' })
   })
 
   it('rejects an unknown style rather than passing it through', () => {
@@ -175,6 +179,69 @@ describe('celestial styles', () => {
   })
 })
 
+describe('NASA GIBS Earth-observation styles', () => {
+  it('is keyless, like the celestial bodies', () => {
+    expect(isGibsStyle('earth')).toBe(true)
+    expect(isKeylessStyle('earth')).toBe(true)
+    expect(isKeylessStyle('moon')).toBe(true)
+    expect(isKeylessStyle('hybrid')).toBe(false)
+  })
+
+  it('uses the REAL GIBS matrix, which is not a power-of-two pyramid at low zoom', () => {
+    // Read from its WMTS GetCapabilities: 2x1, 3x2, 5x3, 10x5, then doubling.
+    // Deriving these with 2^z rejects real tiles (z1 col 2) and accepts impossible
+    // ones (z1 col 3) — both silent, both wrong-looking-map bugs.
+    expect(tileGridFor('earth', 0)).toEqual([2, 1])
+    expect(tileGridFor('earth', 1)).toEqual([3, 2])
+    expect(tileGridFor('earth', 2)).toEqual([5, 3])
+    expect(tileGridFor('earth', 3)).toEqual([10, 5])
+    expect(parseTileCoords({ z: '1', x: '2', y: '1', style: 'earth' }).x).toBe(2)
+    expect(() => parseTileCoords({ z: '1', x: '3', y: '0', style: 'earth' })).toThrow(MapTileError)
+    // Verified live: row 5 at z3 is a 400 upstream (grid is 10x5).
+    expect(() => parseTileCoords({ z: '3', x: '0', y: '5', style: 'earth' })).toThrow(MapTileError)
+  })
+
+  it('caps zoom by TileMatrixSet depth — 250m 0-8, 500m 0-7, 1km 0-6', () => {
+    expect(maxZoomForStyle('earth')).toBe(8)
+    expect(maxZoomForStyle('bluemarble')).toBe(7)
+    expect(maxZoomForStyle('earth-sst')).toBe(6)
+    expect(() => parseTileCoords({ z: '9', x: '0', y: '0', style: 'earth' })).toThrow(MapTileError)
+  })
+
+  it('defaults a dated layer to yesterday, not today', () => {
+    // GIBS publishes a day's imagery only once that day has ended somewhere on Earth,
+    // so defaulting to "today" would routinely serve an empty map.
+    const d = parseTileCoords({ z: '0', x: '0', y: '0', style: 'earth' }).date
+    expect(d).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(d).toBe(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
+  })
+
+  it('accepts an explicit date and rejects a malformed one', () => {
+    expect(parseTileCoords({ z: '0', x: '0', y: '0', style: 'earth', date: '2005-08-29' }).date).toBe('2005-08-29')
+    expect(() => parseTileCoords({ z: '0', x: '0', y: '0', style: 'earth', date: 'yesterday' })).toThrow(MapTileError)
+    expect(() => parseTileCoords({ z: '0', x: '0', y: '0', style: 'earth', date: '29/08/2005' })).toThrow(MapTileError)
+  })
+
+  it('carries no date for a layer with no time dimension', () => {
+    expect(parseTileCoords({ z: '0', x: '0', y: '0', style: 'bluemarble' }).date).toBe('')
+    // ...and every non-GIBS style is likewise dateless.
+    expect(parseTileCoords({ z: '0', x: '0', y: '0', style: 'moon' }).date).toBe('')
+  })
+
+  it('builds the WMTS URL with row before column, and omits the date segment when absent', () => {
+    expect(buildGibsTileUrl(parseTileCoords({ z: '3', x: '5', y: '2', style: 'earth', date: '2026-08-01' })))
+      .toBe('https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2026-08-01/250m/3/2/5.jpg')
+    expect(buildGibsTileUrl(parseTileCoords({ z: '3', x: '5', y: '2', style: 'bluemarble' })))
+      .toBe('https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/BlueMarble_ShadedRelief_Bathymetry/default/500m/3/2/5.jpg')
+  })
+
+  it('attributes NASA, never Google', () => {
+    expect(attributionForStyle('earth')).toMatch(/NASA/)
+    expect(attributionForStyle('earth-night')).toMatch(/NASA/)
+    expect(attributionForStyle('earth')).not.toMatch(/Google/)
+  })
+})
+
 describe('DARK_STYLE_VARIANT / resolveUpstreamStyle', () => {
   it('has a dark counterpart for every allowed style except the imagery-backed ones', () => {
     expect(DARK_STYLE_VARIANT['streets-v2']).toBe('streets-v2-dark')
@@ -201,13 +268,13 @@ describe('DARK_STYLE_VARIANT / resolveUpstreamStyle', () => {
 
 describe('buildMapTileUpstreamUrl', () => {
   it('builds the Google 2D tile URL from z/x/y, with the session and key URL-encoded', () => {
-    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1 }, 'a b&c', 'sess ion')
+    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1, date: '' }, 'a b&c', 'sess ion')
     expect(url).toBe('https://tile.googleapis.com/v1/2dtiles/4/3/2?session=sess%20ion&key=a%20b%26c')
   })
 
   it('does not itself encode style/dark/scale — those are already baked into the session', () => {
-    const dark = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: true, scale: 2 }, 'key', 'sess')
-    const light = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1 }, 'key', 'sess')
+    const dark = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: true, scale: 2, date: '' }, 'key', 'sess')
+    const light = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false, scale: 1, date: '' }, 'key', 'sess')
     expect(dark).toBe(light)
   })
 })

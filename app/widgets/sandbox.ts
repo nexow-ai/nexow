@@ -166,7 +166,7 @@ export interface RenderCtx {
      *  layer created from an earlier call keeps its original URL until you refresh
      *  it; call this again and `layer.setUrl(...)` the result inside
      *  ctx.onThemeChange to repaint an already-mounted map when the mode flips. */
-    tileUrl: (style?: string, opts?: { scale?: 1 | 2 }) => string
+    tileUrl: (style?: string, opts?: { scale?: 1 | 2; date?: string }) => string
     /** Attribution text you MUST pass to the tile layer's `attribution` option —
      *  required by the tile provider's terms, not optional polish. This is the EARTH
      *  attribution; for a non-Earth body use attributionFor(style), since crediting
@@ -185,6 +185,15 @@ export interface RenderCtx {
     maxZoomFor: (style: string) => number
     /** Non-Earth bodies ctx.map can render, e.g. ['moon', 'mars']. */
     bodies: string[]
+    /** NASA Earth-observation layers, e.g. ['earth', 'earth-night', 'earth-sst',
+     *  'bluemarble']. 'earth' and 'earth-sst' take an ISO `date` in tileUrl's options
+     *  and have daily imagery back to 2000. */
+    earthLayers: string[]
+    /** True when a style's tiles are EPSG:4326 512px rather than Web Mercator 256px —
+     *  i.e. every body and Earth-observation layer. Those need Leaflet
+     *  `crs: L.CRS.EPSG4326` AND `tileSize: 512`; without both the map renders with
+     *  wrong geometry while still looking plausible. */
+    isGeographic: (style: string) => boolean
     /** Deep-sky survey ids ctx.map can serve, e.g. ['dss', '2mass', 'wise', …]. */
     skySurveys: string[]
     /** The HiPS BASE url for a sky survey. Hand it to a HiPS client (Aladin Lite),
@@ -411,7 +420,14 @@ export function hash(s: string): string {
 // here it returns a survey BASE url, not a {z}/{x}/{y} template: the sky is tiled with
 // HEALPix (Norder/Dir/Npix), so it belongs in a HiPS client (Aladin Lite) and cannot
 // go into L.tileLayer at all.
-export const SANDBOX_VERSION = 'sandbox-v21'
+// v22: NASA GIBS Earth-observation layers — 'earth' (MODIS true colour), 'earth-night'
+// (VIIRS Black Marble), 'earth-sst', 'bluemarble'. Also keyless. The new thing they
+// bring is a TIME dimension: tileUrl(style, { date: '2005-08-29' }) serves the imagery
+// for that day, daily back to 2000, so the same tile is different imagery on different
+// dates. Their grid is EPSG:4326 with 512px tiles and is NOT a power-of-two pyramid at
+// low zoom (2x1, 3x2, 5x3, 10x5, then doubling) — hence ctx.map.isGeographic(style),
+// which tells a widget it needs crs: L.CRS.EPSG4326 AND tileSize: 512.
+export const SANDBOX_VERSION = 'sandbox-v22'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -911,7 +927,9 @@ function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeU
 // resolves it (see DARK_STYLE_VARIANT server-side).
 function ctxMapTileUrl(style, opts){
   var scale = opts && Number(opts.scale) === 2 ? '&scale=2' : '';
-  return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : '') + scale;
+  // Only meaningful for the dated NASA GIBS layers; ignored server-side otherwise.
+  var date = opts && opts.date ? '&date=' + encodeURIComponent(opts.date) : '';
+  return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : '') + scale + date;
 }
 // Street View is an IMAGE URL, not an RPC — same shape as ctxImage, so it drops
 // straight into an <img src> in a popup with no await. heading is only sent when the
@@ -933,7 +951,12 @@ function ctxStreetViewUrl(p){
 // Google is simply wrong, so it has to vary by style rather than being one constant.
 var MAP_BODIES = {
   moon: { attribution: 'NASA/GSFC/ASU — LRO WAC global mosaic', maxZoom: 8 },
-  mars: { attribution: 'NASA/JPL/USGS — Viking MDIM 2.1 colour mosaic', maxZoom: 7 }
+  mars: { attribution: 'NASA/JPL/USGS — Viking MDIM 2.1 colour mosaic', maxZoom: 7 },
+  // NASA GIBS Earth-observation layers. 512px tiles and EPSG:4326, same as the bodies.
+  earth: { attribution: 'MODIS Terra corrected reflectance — NASA EOSDIS GIBS/Worldview', maxZoom: 8, dated: true },
+  'earth-night': { attribution: 'VIIRS Black Marble — NASA EOSDIS GIBS/Worldview', maxZoom: 7 },
+  'earth-sst': { attribution: 'GHRSST L4 MUR SST — NASA EOSDIS GIBS/Worldview', maxZoom: 6, dated: true },
+  bluemarble: { attribution: 'Blue Marble shaded relief — NASA EOSDIS GIBS/Worldview', maxZoom: 7 }
 };
 // Mirrors SKY_SURVEYS server-side (see skyTileAccess.ts) — keep in sync by hand.
 var SKY_ATTRIB = {
@@ -954,6 +977,13 @@ var map = {
   maxZoomFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22; },
   // The non-Earth bodies, so a widget can offer them without hard-coding the list.
   bodies: ['moon', 'mars'],
+  // NASA Earth-observation layers. 'earth' and 'earth-sst' accept an ISO { date } in
+  // tileUrl's options, back to 2000 — the same tile on a different day is different
+  // imagery, which is the whole point of them.
+  earthLayers: ['earth', 'earth-night', 'earth-sst', 'bluemarble'],
+  // Every style whose tiles are EPSG:4326 512px rather than Web Mercator 256px. A
+  // widget MUST give Leaflet crs: L.CRS.EPSG4326 and tileSize: 512 for these.
+  isGeographic: function(style){ return !!MAP_BODIES[style]; },
   // Deep-sky surveys. skyUrl() returns a HiPS survey BASE url — hand it straight to a
   // HiPS client (Aladin Lite), which appends Norder/Dir/Npix itself. This is NOT an
   // {z}/{x}/{y} template and will not work in L.tileLayer: the sky is tiled with

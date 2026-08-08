@@ -19,8 +19,11 @@
 import {
   MapTileError,
   buildCelestialTileUrl,
+  buildGibsTileUrl,
   buildMapTileUpstreamUrl,
   isCelestialStyle,
+  isGibsStyle,
+  isKeylessStyle,
   mapTileProviderConfig,
   parseTileCoords,
   resolveMapSession,
@@ -58,12 +61,12 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  // Celestial styles (Moon/Mars) come from NASA Trek and are KEYLESS, so they must not
-  // be gated on the Google key — they are the one part of ctx.map that works on a
-  // deployment with no Maps billing at all.
-  const celestial = isCelestialStyle(coords.style)
-  const { apiKey } = celestial ? { apiKey: '' } : mapTileProviderConfig(event)
-  if (!celestial && !apiKey) {
+  // Moon/Mars (NASA Trek) and the Earth-observation layers (NASA GIBS) are KEYLESS, so
+  // they must not be gated on the Google key — they are the part of ctx.map that works
+  // on a deployment with no Maps billing at all.
+  const keyless = isKeylessStyle(coords.style)
+  const { apiKey } = keyless ? { apiKey: '' } : mapTileProviderConfig(event)
+  if (!keyless && !apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'Maps are not configured on this deployment' })
   }
 
@@ -88,9 +91,11 @@ export default defineEventHandler(async (event) => {
     if (hit) return hit
   }
 
-  // NASA Trek serves plain WMTS tiles with no session handshake; Google needs one.
+  // The NASA services serve plain WMTS tiles with no session handshake; Google needs one.
   let upstreamUrl: string
-  if (celestial) {
+  if (isGibsStyle(coords.style)) {
+    upstreamUrl = buildGibsTileUrl(coords)
+  } else if (isCelestialStyle(coords.style)) {
     upstreamUrl = buildCelestialTileUrl(coords)
   } else {
     let session: string
