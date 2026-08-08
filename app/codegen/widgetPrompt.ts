@@ -345,7 +345,21 @@ export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DI
 export interface GenProvider {
   id: string
   name: string
+  /** Usable at all: a stored connection OR a keyless venue (see `credentialed`). */
   connected: boolean
+  /** Whether the user actually has a credential stored for this venue.
+   *
+   *  `connected` is true for every keyless venue, because its PUBLIC half genuinely
+   *  needs no credential — but the same adapter's PRIVATE half does. Binance, Kraken,
+   *  Bybit, OKX, KuCoin, BitMEX, Deribit and Kalshi all serve candles anonymously and
+   *  all expose placeOrder, so `connected: true, capabilities.trading: true` used to be
+   *  the card for a user holding no Binance key whatsoever — and the model had no way
+   *  to tell that apart from a fully authenticated one. This field is that distinction:
+   *  false means public reads work and anything account/order-shaped will 401.
+   *
+   *  Optional for back-compat: a payload built before this existed leaves it undefined,
+   *  and both the card and the summary then render exactly as they did before. */
+  credentialed?: boolean
   description?: string
   /** Market data needs no key (public) when false. */
   requiresKey?: boolean
@@ -483,7 +497,17 @@ export function buildSimpleWebEmbedCode(request: SimpleWebEmbedRequest): string 
 
 /** One venue's capability card — the structured "knobs" the model targets. */
 function formatProviderCard(p: GenProvider): string {
-  const lines = [`### ${p.id} (${p.name}) — ${p.connected ? 'CONNECTED' : 'not connected'}`]
+  // Three states, not two. A keyless venue reports `connected` because its public
+  // data really is available — but if the user stored no key, the same adapter's
+  // account/order half still 401s, and "CONNECTED · can: trading" was reading as a
+  // promise the venue could not keep. Say which half is actually open.
+  const keylessOnly = p.connected && p.requiresKey === false && p.credentialed === false
+  const status = keylessOnly
+    ? 'KEYLESS (public data works — no key stored)'
+    : p.connected
+      ? 'CONNECTED'
+      : 'not connected'
+  const lines = [`### ${p.id} (${p.name}) — ${status}`]
   if (p.description) lines.push(p.description)
   if (p.spec?.symbolExamples?.length) {
     const fmt = p.spec.symbolFormat ? ` (${p.spec.symbolFormat})` : ''
@@ -493,9 +517,14 @@ function formatProviderCard(p: GenProvider): string {
   // `data` defaults on for market venues; a database venue sets it false and lists
   // `query (SQL)` instead — so the card never tells the model to chart a database.
   const can: string[] = []
+  // The private half of a keyless adapter. Tagging it here (rather than dropping it)
+  // keeps the capability discoverable — the model may still build against it behind
+  // the "Connect <venue>" prompt the DATA STATES section requires — while removing
+  // the read that it works right now.
+  const needsKey = keylessOnly ? ' (needs key)' : ''
   if (p.capabilities?.data !== false) can.push('data')
-  if (p.capabilities?.account) can.push('account')
-  if (p.capabilities?.trading) can.push('trading')
+  if (p.capabilities?.account) can.push(`account${needsKey}`)
+  if (p.capabilities?.trading) can.push(`trading${needsKey}`)
   if (p.capabilities?.query) can.push('query (SQL)')
   if (p.capabilities?.vector) can.push('vector search')
   if (p.capabilities?.social) can.push('social feed')
@@ -583,12 +612,36 @@ export function buildGenerationPrompt(opts: {
  *  cards already mark each venue connected/not, but calling it out up front makes
  *  the agent reliably connection-aware. */
 export function connectedSummary(providers?: GenProvider[]): string {
-  const connected = (providers ?? []).filter((p) => p.connected)
+  const all = providers ?? []
+  const connected = all.filter((p) => p.connected)
   if (!connected.length) {
     return 'The user has no data connections connected yet. If the widget needs live market or account data, briefly suggest connecting one — but you can still build with public/keyless venues or clearly-labelled demo data.'
   }
-  const list = connected.map((p) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)).join(', ')
-  return `Connected data connections (prefer these; ask which to use when several fit): ${list}.`
+  const label = (p: GenProvider) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)
+  // A payload built before `credentialed` existed carries no key information at all,
+  // so bucketing it would silently drop every venue out of the keyed list. Fall back
+  // to the single undifferentiated line instead.
+  if (!all.some((p) => p.credentialed !== undefined)) {
+    return `Connected data connections (prefer these; ask which to use when several fit): ${connected.map(label).join(', ')}.`
+  }
+  // Split the two senses of "connected" so the agent advises accurately: it can offer
+  // to build the account/orders half only where a key actually exists, and elsewhere
+  // say plainly that connecting one is what would unlock it.
+  const keyed = connected.filter((p) => p.credentialed)
+  const keyless = connected.filter((p) => !p.credentialed)
+  const parts: string[] = []
+  if (keyed.length) {
+    parts.push(
+      `Connections the user has a key stored for (full access, including account/orders where the card lists them): ${keyed.map(label).join(', ')}.`
+    )
+  }
+  if (keyless.length) {
+    parts.push(
+      `Keyless venues — public market data works with no key, but account and order calls WILL fail until the user connects one: ${keyless.map(label).join(', ')}.`
+    )
+  }
+  parts.push('Prefer these; ask which to use when several fit.')
+  return parts.join(' ')
 }
 
 /** Build the current user turn for a chat request: the connected-connections
