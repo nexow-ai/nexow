@@ -219,6 +219,7 @@ export interface PostCardPost {
   like_count: number
   comment_count: number
   install_count: number
+  view_count: number
   pinned_at?: string | null
   created_at: string
   updated_at: string

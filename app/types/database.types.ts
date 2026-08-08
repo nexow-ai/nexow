@@ -103,6 +103,9 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          /** Distinct viewers who have OPENED this post (permalink, post modal,
+           *  focus panel) — not feed impressions. Maintained by record_post_view. */
+          view_count: number
           /** False for listing-backing posts that must not be advertised in the
            *  discover feed (bots/agents/themes, withdrawn listings). They stay
            *  readable, likeable and commentable on the listing itself. */
@@ -121,6 +124,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          view_count?: number
           feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
@@ -136,6 +140,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          view_count?: number
           feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
@@ -2699,6 +2704,7 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          view_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
@@ -2728,6 +2734,7 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          view_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
@@ -3050,9 +3057,16 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
-      /** Idempotent per viewer; returns the resulting total (0103). */
+      /** Idempotent per viewer; returns the resulting total (0103). Since 0135 it
+       *  also records a view on the listing's backing post. */
       record_asset_view: {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
+        Returns: number
+      }
+      /** Idempotent per viewer; returns the resulting total. Counts post OPENS,
+       *  never feed impressions (0135). */
+      record_post_view: {
+        Args: { p_post_id: string; p_viewer_key?: string | null }
         Returns: number
       }
       /** ctx.usage.record — upserts the caller's own row; false when the
@@ -3137,6 +3151,7 @@ export interface Database {
           post_created_at: string
           like_count: number
           comment_count: number
+          view_count: number
           is_own_post: boolean
           author_id: string
           author_username: string | null

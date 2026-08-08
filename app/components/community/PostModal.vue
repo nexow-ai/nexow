@@ -24,6 +24,7 @@ const postId = defineModel<string | null>('postId', { default: null })
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
 const { openMarketItem } = useMarketplacePanel()
+const { recordPostView } = useRecordPostView()
 
 const loading = ref(false)
 // artifact widened to unknown: the recursive Json type trips TS2589 in spreads.
@@ -59,6 +60,9 @@ watch(postId, async (id) => {
     if (postId.value !== id) return
     post.value = { ...(row as unknown as Omit<PostRow, 'artifact'> & { artifact: unknown }), media: (media ?? []) as ProfileFeedMedia[] }
     author.value = (authorRow as AuthorRow | null) ?? null
+    // Opened, not merely scrolled past. The listing branch above returned already:
+    // record_asset_view counts the backing post's view on that path.
+    void recordPostView(id)
   } finally {
     loading.value = false
   }

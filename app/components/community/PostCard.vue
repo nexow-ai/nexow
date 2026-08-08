@@ -1319,6 +1319,7 @@ function commentsLeave(el: Element) {
       v-if="showInteractions"
       :post="post"
       :comment-count="post.comment_count"
+      :view-count="post.view_count"
       :comments-active="showComments"
       class="shrink-0 text-dimmed"
       :class="isFocus ? '' : 'mt-2'"

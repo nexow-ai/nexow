@@ -23,6 +23,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
+const { recordPostView } = useRecordPostView()
 
 type LoadedPost = Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact'> & {
   artifact: unknown
@@ -42,6 +43,9 @@ watch(
   async ([id, item]) => {
     fetched.value = null
     fetchedAuthor.value = null
+    // Before the feed-item shortcut below: an item handed over from the feed window
+    // was still OPENED, and skipping the fetch must not skip the view.
+    void recordPostView(id)
     if (item?.id === id) return
     if (!id) return
     loading.value = true

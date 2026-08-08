@@ -31,8 +31,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Ref } from 'vue'
 import type { Database } from '~/types/database.types'
-
-const VIEWER_KEY_STORAGE = 'nexow-viewer-key'
+import { viewerKey } from '~/utils/viewerKey'
 
 export interface AssetViewer {
   userId: string
@@ -64,22 +63,6 @@ export interface AssetFloatingReaction {
 export const ROOM_MESSAGE_MAX = 240
 /** Messages kept on screen. */
 const ROOM_BACKLOG = 40
-
-/** The device's anonymous viewer token, minted once and kept. */
-function viewerKey(): string {
-  if (!import.meta.client) return ''
-  try {
-    const existing = localStorage.getItem(VIEWER_KEY_STORAGE)
-    if (existing) return existing
-    const minted = (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)).replace(/-/g, '')
-    localStorage.setItem(VIEWER_KEY_STORAGE, minted)
-    return minted
-  } catch {
-    // Private-mode storage refusal: the view still counts for signed-in users, and an
-    // anonymous one simply isn't deduped. Better than throwing on a listing view.
-    return ''
-  }
-}
 
 type SupabaseClientT = ReturnType<typeof useSupabaseClient<Database>>
 type Auth = ReturnType<typeof useAuth>

@@ -57,6 +57,11 @@ const post = computed(() => data.value?.post ?? restricted.value?.post ?? null)
 const author = computed(() => data.value?.author ?? restricted.value?.author ?? null)
 const postLoading = computed(() => pending.value && !data.value)
 
+// Client-side only (the composable guards): the SSR render of this page is what a
+// crawler or an unfurler fetches, and neither of those read a post.
+const { recordPostView } = useRecordPostView()
+watch(post, (value) => { void recordPostView(value?.id) }, { immediate: true })
+
 const postIds = computed(() => post.value ? [post.value.id] : [])
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))
 
