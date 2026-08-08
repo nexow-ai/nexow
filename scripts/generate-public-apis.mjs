@@ -113,7 +113,12 @@ const directory = {
 writeFileSync(JSON_OUT, JSON.stringify(directory, null, 2) + '\n')
 
 // --- docs -------------------------------------------------------------------
-rmSync(DOCS_DIR, { recursive: true, force: true })
+// Rebuild ONLY what this script owns. The categories tree is replaced wholesale, so
+// a category that disappears upstream leaves no stale doc behind — but DOCS_DIR also
+// holds HAND-AUTHORED files (POPULAR_ENDPOINTS.md, curated verified endpoints that
+// PUBLIC_APIS.md points at), and the blanket `rmSync(DOCS_DIR)` this replaces deleted
+// them silently on every regeneration.
+rmSync(join(DOCS_DIR, 'categories'), { recursive: true, force: true })
 mkdirSync(join(DOCS_DIR, 'categories'), { recursive: true })
 
 const categoryFlow = categories.map((c) => `${c.id} (${c.count})`).join(' · ')
@@ -127,6 +132,13 @@ The community [public-apis](${SOURCE_REPO}) list filtered to the ${apis.length} 
 - The links in the category tables are documentation/homepage pages, NOT endpoint URLs. Derive the real endpoint from what you know of the API; when unsure, say so in the widget instead of guessing wildly.
 - Ignore the CORS column for fetching — requests go through the server proxy, so CORS never blocks a widget. It only matters for future browser-direct modes.
 - This is a community-curated list: an entry can be stale, moved, or rate-limited. Handle failures gracefully and prefer a connected venue when one covers the same data.
+
+## Start with the verified shortlist
+
+\`public_apis/POPULAR_ENDPOINTS.md\` (in the doc index) carries the most-requested keyless APIs
+with their REAL endpoints and response shapes — crypto prices, countries, ISS position, TV/books/art,
+GitHub repos, test data — plus the dedicated-venue topics to prefer. Check it before deriving an
+endpoint from a docs link, and verify anything else with probe_url.
 
 ## Categories
 
