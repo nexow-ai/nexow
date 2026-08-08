@@ -143,101 +143,101 @@ onBeforeUnmount(() => {
       </UPopover>
 
       <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-      <!-- Content actions, then window chrome: publish → edit → re-boot →
-           collapse / minimize / maximize / close. -->
-      <UTooltip :text="$t('widget.shareToCommunity')">
-        <UButton
-          icon="i-lucide-share-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.shareToCommunity')"
-          @pointerdown.stop
-          @click="emit('share')"
-        />
-      </UTooltip>
-      <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
-        <UButton
-          :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
-          @pointerdown.stop
-          @click="emit('toggleView')"
-        />
-      </UTooltip>
-      <UTooltip :text="$t('widget.rerender')">
-        <UButton
-          icon="i-lucide-refresh-cw"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :class="spinning ? 'widget-rerender-spin' : ''"
-          :disabled="isPrompt"
-          :aria-label="$t('widget.rerenderWidget')"
-          @pointerdown.stop
-          @click="onRerender"
-        />
-      </UTooltip>
-      <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
-           the box smaller — this unmounts the widget until you click it open. -->
-      <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
-        <UButton
-          icon="i-lucide-minimize"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.collapseToTile')"
-          @pointerdown.stop
-          @click="emit('collapseToTile')"
-        />
-      </UTooltip>
-      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
-        <UButton
-          icon="i-lucide-minimize-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :disabled="!maximized && !!minimized"
-          :aria-label="$t('widget.minimizeWidget')"
-          @pointerdown.stop
-          @click="emit('minimize')"
-        />
-      </UTooltip>
-      <!-- Restore uses shrink — fullscreen-exit is not a Lucide icon and left an
-           empty hole when maximized. -->
-      <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
-        <UButton
-          :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
-          @pointerdown.stop
-          @click="emit('toggleMaximize')"
-        />
-      </UTooltip>
-      <UTooltip
-        v-if="!isLocked || (widgetLocked && !dashboardLocked)"
-        :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
-        :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
-      >
-        <UiLockCloseButton
-          :locked="!!widgetLocked"
-          :closable="!isLocked"
-          :close-label="$t('widget.removeWidget')"
-          :unlock-label="$t('widget.unlockWidget')"
-          @close="emit('remove')"
-          @unlock="emit('toggleLock')"
-        />
-      </UTooltip>
+        <!-- Content actions, then window chrome: publish → edit → re-boot →
+             collapse / minimize / maximize / close. -->
+        <UTooltip :text="$t('widget.shareToCommunity')">
+          <UButton
+            icon="i-lucide-share-2"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.shareToCommunity')"
+            @pointerdown.stop
+            @click="emit('share')"
+          />
+        </UTooltip>
+        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
+            @pointerdown.stop
+            @click="emit('toggleView')"
+          />
+        </UTooltip>
+        <UTooltip :text="$t('widget.rerender')">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :class="spinning ? 'widget-rerender-spin' : ''"
+            :disabled="isPrompt"
+            :aria-label="$t('widget.rerenderWidget')"
+            @pointerdown.stop
+            @click="onRerender"
+          />
+        </UTooltip>
+        <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
+             the box smaller — this unmounts the widget until you click it open. -->
+        <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
+          <UButton
+            icon="i-lucide-minimize"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.collapseToTile')"
+            @pointerdown.stop
+            @click="emit('collapseToTile')"
+          />
+        </UTooltip>
+        <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
+          <UButton
+            icon="i-lucide-minimize-2"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :disabled="!maximized && !!minimized"
+            :aria-label="$t('widget.minimizeWidget')"
+            @pointerdown.stop
+            @click="emit('minimize')"
+          />
+        </UTooltip>
+        <!-- Restore uses shrink — fullscreen-exit is not a Lucide icon and left an
+             empty hole when maximized. -->
+        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
+          <UButton
+            :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
+            @pointerdown.stop
+            @click="emit('toggleMaximize')"
+          />
+        </UTooltip>
+        <UTooltip
+          v-if="!isLocked || (widgetLocked && !dashboardLocked)"
+          :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
+          :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
+        >
+          <UiLockCloseButton
+            :locked="!!widgetLocked"
+            :closable="!isLocked"
+            :close-label="$t('widget.removeWidget')"
+            :unlock-label="$t('widget.unlockWidget')"
+            @close="emit('remove')"
+            @unlock="emit('toggleLock')"
+          />
+        </UTooltip>
       </div>
     </div>
   </div>
