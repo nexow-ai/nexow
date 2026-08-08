@@ -43,7 +43,7 @@ function plainUsage(value: unknown): TokenUsage | undefined {
 function plainChatAction(value: unknown): WidgetChatAction | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
+  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'api-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
   const action: WidgetChatAction = { kind: raw.kind }
   if (typeof raw.detail === 'string') action.detail = raw.detail
   if (typeof raw.done === 'boolean') action.done = raw.done

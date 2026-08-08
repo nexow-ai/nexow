@@ -120,10 +120,11 @@ export interface WidgetVersionProvenance {
  *  sync, not just the live "what it's doing" feed. */
 export interface WidgetChatAction {
   /** Drives the icon/label. 'connector' = read a venue reference (recognized a
-   *  connector); 'web-search' = an Anthropic web_search; 'probe' = verified a
+   *  connector); 'web-search' = an Anthropic web_search; 'api-search' = looked a
+   *  topic up in the keyless Public APIs directory; 'probe' = verified a
    *  public endpoint with probe_url; 'writing' = wrote the widget module;
    *  'thinking' = a reasoning pass. */
-  kind: 'connector' | 'web-search' | 'probe' | 'writing' | 'thinking'
+  kind: 'connector' | 'web-search' | 'api-search' | 'probe' | 'writing' | 'thinking'
   /** Short detail: venue name, search query, probed host, etc. */
   detail?: string
   /** Web-search results, when kind === 'web-search'. */

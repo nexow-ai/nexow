@@ -23,7 +23,7 @@ import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion }
 import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
-import { venueFromDocPath } from '../../app/codegen/activity'
+import { toolInputLabel, venueFromDocPath } from '../../app/codegen/activity'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -42,6 +42,8 @@ import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/cod
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { loadServerDoc } from './connectionDocs'
+import { loadServerPublicApiDirectory } from './publicApiDirectory'
+import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
@@ -636,6 +638,11 @@ async function runBuildJob(
         return formatProbeFailure(err)
       }
     }
+    if (name === 'search_public_apis') {
+      const query = String((input as { query?: unknown })?.query ?? '')
+      const { apis } = await loadServerPublicApiDirectory()
+      return formatApiSearchResults(query, searchPublicApis(apis, query))
+    }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -682,10 +689,14 @@ async function runBuildJob(
           const url = String((input as { url?: unknown })?.url ?? '')
           actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
         }
+        if (name === 'search_public_apis') {
+          actions.push({ kind: 'api-search', detail: toolInputLabel(input), done: false })
+        }
       },
       onToolEnd: ({ name }) => {
         if (name === 'get_venue_doc') finishAction('connector')
         if (name === 'probe_url') finishAction('probe')
+        if (name === 'search_public_apis') finishAction('api-search')
       },
       onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),

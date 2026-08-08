@@ -75,10 +75,42 @@ export const PROBE_URL_TOOL: ToolDef = {
   }
 }
 
-/** One-shot generation toolset: reference docs (when any are indexed) + the probe.
- *  Shared by the Nitro route and the BYOK client so the two modes can't drift. */
+/** The directory-search tool: find a keyless public API by topic across all ~700
+ *  entries at once. The prompt can only afford to carry the 47 category NAMES, so
+ *  without this the model has to guess which category owns its subject before it can
+ *  read one — and most real requests ("tide times", "air quality") sit under a
+ *  category nobody would guess. Result formatting lives in codegen/publicApiSearch.ts
+ *  (shared by all three executors). */
+export const SEARCH_PUBLIC_APIS_TOOL: ToolDef = {
+  name: 'search_public_apis',
+  description:
+    'Search the Public APIs directory — ~700 authentication-free https APIs across ~47 categories — ' +
+    'by topic, matching each entry\'s name AND description. Use it whenever no venue capability card ' +
+    'covers the request and you need a keyless source, INSTEAD of guessing which category doc to read ' +
+    'or inventing an endpoint from memory. Returns name, category, description and a DOCUMENTATION ' +
+    'link (not an endpoint): derive the endpoint from those docs, then confirm it with probe_url ' +
+    'before writing code. Every result is keyless, so the widget calls it with ctx.data.http({ url }).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description:
+          "One or two topic words, e.g. 'earthquake', 'holidays', 'air quality'. Matched as a " +
+          'substring against name and description, so prefer a broad word over a long phrase.'
+      }
+    },
+    required: ['query']
+  }
+}
+
+/** One-shot generation toolset: reference docs (when any are indexed) + the probe +
+ *  the directory search. Shared by the Nitro route and the BYOK client so the two
+ *  modes can't drift. */
 export function widgetGenerationTools(hasDocs: boolean): ToolDef[] {
-  return hasDocs ? [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL] : [PROBE_URL_TOOL]
+  return hasDocs
+    ? [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL, SEARCH_PUBLIC_APIS_TOOL]
+    : [PROBE_URL_TOOL, SEARCH_PUBLIC_APIS_TOOL]
 }
 
 /** The tool the CHAT loop calls to create or replace the widget's code. Separating
@@ -104,7 +136,12 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
 
 /** Chat-mode toolset: read references and probe endpoints on demand AND write the
  *  widget via a tool so prose and code stay on separate channels. */
-export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL, WRITE_WIDGET_TOOL]
+export const WIDGET_CHAT_TOOLS: ToolDef[] = [
+  ...WIDGET_DOC_TOOLS,
+  PROBE_URL_TOOL,
+  SEARCH_PUBLIC_APIS_TOOL,
+  WRITE_WIDGET_TOOL
+]
 
 /** An Anthropic server tool spec (executed by Anthropic, not by our executor). */
 export interface ServerToolSpec {

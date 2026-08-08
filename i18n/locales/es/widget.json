@@ -404,6 +404,8 @@
         "connectorGeneric": "Leer referencia del conector",
         "webSearch": "Búsqueda en la web",
         "webSearchQuery": "Buscado: {query}",
+        "apiSearch": "Buscó APIs públicas: {query}",
+        "apiSearchGeneric": "Buscó APIs públicas",
         "probe": "Probó {host}",
         "probeGeneric": "Probó una fuente de datos",
         "writing": "Escribió el widget",
