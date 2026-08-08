@@ -12,6 +12,11 @@
 //   - 'attach' — the widget's own code should be rebuilt against a Connection /
 //                Bot / Agent. The instruction seeds the rebuild bar.
 //
+// NAMING: the UI calls a 'link' a "Wire" (ES "Cable"). The prompt below says WIRE in
+// prose so the model's wording matches the UI, but the ACTION TOKENS it must emit are
+// still `"link"` / `"attach"` — parseLinkPlan matches on those literals. Never rename
+// a quoted token here without changing the parser with it.
+//
 // It never writes code and never touches widget source, so it stays small, fast and
 // cheap. DOM-free so the Nitro route can import it.
 
@@ -71,7 +76,7 @@ export const LINK_PLAN_SYSTEM_PROMPT = `You route one natural-language wiring re
 
 The user is looking at ONE widget (called "this widget") and has described how they want it wired up. There are exactly two mechanisms, and your only real job is to pick the right one, pick the right counterpart from the inventory you are given, and restate the request as a clear instruction for the stage that does the actual work.
 
-MECHANISM 1 — "link": glue between THIS widget and ONE OTHER widget.
+MECHANISM 1 — "link" (what the user sees is called a WIRE): glue between THIS widget and ONE OTHER widget.
 Choose this when the request is about two widgets reacting to each other: a selection, symbol, timeframe, filter, hover or click in one driving the other.
 
 MECHANISM 2 — "attach": rebuild THIS widget's own code against a data Connection, a Bot or an Agent.
@@ -79,13 +84,14 @@ Choose this when the request is about where this widget's DATA or SIGNALS come f
 
 OUTPUT — exactly one JSON object, no markdown, no code fences, no prose:
 
-{ "action": "link", "targetWidgetId": "<id from the widget inventory>", "bidirectional": <true|false>, "title": "<3-5 word name for the link>", "instruction": "<one or two sentences telling a code generator exactly what to wire>" }
+{ "action": "link", "targetWidgetId": "<id from the widget inventory>", "bidirectional": <true|false>, "title": "<3-5 word name for the wire>", "instruction": "<one or two sentences telling a code generator exactly what to wire>" }
 
 { "action": "attach", "sources": [{ "kind": "connection"|"bot"|"agent", "id": "<id from the source inventory>" }], "instruction": "<one or two sentences telling a code generator how this widget should use them>" }
 
 { "action": "unsupported", "reason": "<one short sentence, addressed to the user, saying what is missing>" }
 
 RULES
+- The "action" value is one of the literal tokens "link", "attach" or "unsupported". Write "link" — never "wire" — even though the user-facing name for it is a wire.
 - ids MUST be copied verbatim from the inventory. Never invent one, never use a title as an id, never guess at an id that is not listed.
 - Match on meaning, not on exact wording: "the chart", "the price panel" and "candles" can all name the same widget. Prefer candidates whose scope is "screen" over "workspace" over "other" when several fit equally well.
 - Set "bidirectional": true only when the user asks for both directions ("sync", "both ways", "keep them in step", "and vice-versa"). Otherwise false.
@@ -163,20 +169,20 @@ export function parseLinkPlan(raw: string, input: LinkPlanInput): LinkPlan {
   const instruction = str(p.instruction)
 
   if (action === 'unsupported' || str(p.reason)) {
-    return { action: 'unsupported', reason: str(p.reason) || 'That request could not be turned into a link.' }
+    return { action: 'unsupported', reason: str(p.reason) || 'That request could not be turned into a wire.' }
   }
 
   if (action === 'link') {
     const targetWidgetId = str(p.targetWidgetId)
     const known = input.widgets.some((w) => w.id === targetWidgetId)
     if (!known || targetWidgetId === input.self.id || !instruction) {
-      return { action: 'unsupported', reason: 'Could not tell which widget to link with. Name it and try again.' }
+      return { action: 'unsupported', reason: 'Could not tell which widget to wire with. Name it and try again.' }
     }
     return {
       action: 'link',
       targetWidgetId,
       bidirectional: p.bidirectional === true,
-      title: str(p.title).slice(0, 80) || 'New link',
+      title: str(p.title).slice(0, 80) || 'New wire',
       instruction
     }
   }

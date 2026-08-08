@@ -1,6 +1,10 @@
 // The Link contract — shared between the AI codegen (server system prompt) and
 // the client runtime loader (LinksRuntime.vue / the sandbox 'link' mode).
 //
+// NAMING: the UI calls these "Wires" (ES "Cables"); every identifier here stays
+// `link*`. The PROMPT text below says "Wire" so the model's own prose matches what
+// the user sees; the JSON/API tokens it emits must keep saying `link`.
+//
 // A Link is an ES module that exports `connect(ctx)`. It runs in a sandboxed
 // iframe with NO DOM and NO data access — only four wires between two widgets
 // (A = source, B = target). Its job is to translate semantic events emitted by
@@ -10,7 +14,7 @@
 // The runtime `LinkCtx` type lives in ~/widgets/sandbox (alongside RenderCtx)
 // so this file stays DOM-free.
 
-export const LINK_CONTRACT_PROMPT = `You generate the source code of a single "Link" — a small piece of glue that connects two dashboard widgets so an interaction in one drives the other.
+export const LINK_CONTRACT_PROMPT = `You generate the source code of a single "Wire" — a small piece of glue that connects two dashboard widgets so an interaction in one drives the other.
 
 OUTPUT FORMAT
 - Output ONLY raw JavaScript source for one ES module. No markdown, no code fences, no prose, no explanation.
@@ -23,8 +27,8 @@ EXECUTION ENVIRONMENT
 THE ctx OBJECT (the only capabilities you have)
 - ctx.fromA(topic, handler): subscribe to events EMITTED BY widget A. handler receives the payload. Returns an unsubscribe function.
 - ctx.toB(topic, payload): deliver an event INTO widget B (B's matching ctx.on(topic) handlers fire).
-- ctx.fromB(topic, handler): subscribe to events emitted by widget B. (Use ONLY for a bidirectional link.)
-- ctx.toA(topic, payload): deliver an event into widget A. (Use ONLY for a bidirectional link.)
+- ctx.fromB(topic, handler): subscribe to events emitted by widget B. (Use ONLY for a bidirectional wire.)
+- ctx.toA(topic, payload): deliver an event into widget A. (Use ONLY for a bidirectional wire.)
 - ctx.onCleanup(fn): register teardown (unsubscribe handlers, clear timers). Always clean up what you set up.
 
 SEMANTIC TOPICS (the standard event vocabulary widgets use)
@@ -38,10 +42,10 @@ REQUIREMENTS
 - Keep it tiny and synchronous. No DOM, no imports, no data calls.
 - Translate topics/payloads between the two widgets as the user describes. If the two widgets speak the same topic, often you just forward: \`ctx.fromA('symbol', s => ctx.toB('symbol', s))\`.
 - Payloads cross a structured-clone boundary, so only pass JSON-safe values (strings, numbers, plain objects/arrays).
-- For a one-way link, wire only A -> B (ctx.fromA + ctx.toB). For a bidirectional link, ALSO wire B -> A (ctx.fromB + ctx.toA). Do not echo a value straight back to its origin within the same handler (the host already suppresses simple echoes, but keep handlers idempotent).
+- For a one-way wire, connect only A -> B (ctx.fromA + ctx.toB). For a bidirectional wire, ALSO connect B -> A (ctx.fromB + ctx.toA). Do not echo a value straight back to its origin within the same handler (the host already suppresses simple echoes, but keep handlers idempotent).
 - Do not throw at module top-level; do all work inside connect().`
 
-/** Build the user message for a Link generation request. Includes both endpoint
+/** Build the user message for a Wire generation request. Includes both endpoint
  *  widgets' code so the model can infer which topics each emits/accepts. */
 export function buildLinkPrompt(opts: {
   prompt: string
@@ -53,7 +57,7 @@ export function buildLinkPrompt(opts: {
 }): string {
   const parts: string[] = []
 
-  parts.push(`Link direction: ${opts.bidirectional ? 'BIDIRECTIONAL (A <-> B)' : 'ONE-WAY (A -> B)'}.`)
+  parts.push(`Wire direction: ${opts.bidirectional ? 'BIDIRECTIONAL (A <-> B)' : 'ONE-WAY (A -> B)'}.`)
 
   const endpoint = (label: 'A' | 'B', ep: { code: string; history?: { prompt: string }[] }) => {
     const lines = [`Widget ${label}${label === 'A' ? ' (source)' : ' (target)'}:`]
@@ -76,13 +80,13 @@ export function buildLinkPrompt(opts: {
 
   if (opts.history?.length) {
     parts.push(
-      'Earlier prompts for this link (most recent last):\n' +
+      'Earlier prompts for this wire (most recent last):\n' +
         opts.history.map((h, i) => `${i + 1}. ${h.prompt}`).join('\n')
     )
   }
   if (opts.previousCode) {
     parts.push(
-      'Here is the current link code. Modify it to satisfy the new request; keep what still works:\n\n' +
+      'Here is the current wire code. Modify it to satisfy the new request; keep what still works:\n\n' +
         opts.previousCode
     )
   }
