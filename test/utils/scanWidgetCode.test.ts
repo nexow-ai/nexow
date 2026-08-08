@@ -35,13 +35,20 @@ describe('detectDirectNetworkCalls', () => {
     expect(detectDirectNetworkCalls('')).toEqual([])
   })
 
-  it('allows a same-origin fetch of our OWN proxy URLs', () => {
-    // connect-src allows the app's own origin, so reading tile/image BYTES (a canvas
+  it('allows a same-origin fetch of our OWN fetchable proxy URLs', () => {
+    // connect-src allows the app's own origin, so reading image BYTES (a canvas
     // composite, a WebGL texture upload) works and must not cost a repair round.
     expect(detectDirectNetworkCalls('const blob = await fetch(ctx.image(url)).then(r => r.blob())')).toEqual([])
-    expect(detectDirectNetworkCalls('await fetch(ctx.map.tileUrl())')).toEqual([])
+    expect(detectDirectNetworkCalls('await fetch(ctx.map.streetViewUrl({ lat, lng }))')).toEqual([])
     // ...but an external host is still a defect, even in the same module.
     expect(detectDirectNetworkCalls("fetch(ctx.image(u)); fetch('https://api.example.com')")).toEqual(['fetch()'])
+  })
+
+  it('still flags a fetch of ctx.map.tileUrl() — it is a TEMPLATE, not a URL', () => {
+    // Same-origin, so no longer a CSP problem, but still a real defect: the literal
+    // {z}/{x}/{y} tokens are never substituted, so the tile route is asked for zoom
+    // level "{z}" and always 400s.
+    expect(detectDirectNetworkCalls('await fetch(ctx.map.tileUrl())')).toEqual(['fetch()'])
   })
 })
 

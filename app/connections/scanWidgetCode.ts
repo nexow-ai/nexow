@@ -167,12 +167,17 @@ const TILE_TEMPLATE_THROUGH_IMAGE_RE = /ctx\s*\.\s*image\s*\([^)]*\{\s*[zxy]\s*\
 const LEAFLET_USE_RE = /\bL\s*\.\s*map\s*\(|\bleaflet(?:@[\d.]+)?['"`]\s*\)/
 const LEAFLET_CSS_RE = /leaflet[\w@./-]*\.css/
 
-/** A fetch whose URL is unambiguously one of OUR OWN proxy URLs —
- *  `fetch(ctx.image(u))`, `fetch(ctx.map.tileUrl())`. The sandbox's connect-src allows
- *  the app's own origin, so these WORK and must not be flagged; they are how a widget
- *  reads tile/image BYTES (a canvas composite, a WebGL texture upload) rather than only
- *  displaying them. Anything else is still blocked and still a defect. */
-const SAME_ORIGIN_FETCH_RE = /\b(?:fetch|XMLHttpRequest)\s*\(\s*ctx\s*\.\s*(?:image|video|map)\b/g
+/** A fetch whose URL is unambiguously one of OUR OWN proxy URLs and is a REAL,
+ *  fetchable URL — `fetch(ctx.image(u))`, `fetch(ctx.map.streetViewUrl(p))`. The
+ *  sandbox's connect-src allows the app's own origin, so these WORK and must not be
+ *  flagged; they are how a widget reads image BYTES (a canvas composite, a WebGL
+ *  texture upload) rather than only displaying them.
+ *
+ *  `ctx.map.tileUrl()` is DELIBERATELY excluded even though it is same-origin: it
+ *  returns a URL TEMPLATE with literal `{z}/{x}/{y}` tokens, so fetching it directly
+ *  asks the tile route for zoom level "{z}" and always 400s. It is a real defect, just
+ *  no longer a CSP one — keep flagging it. */
+const SAME_ORIGIN_FETCH_RE = /\b(?:fetch|XMLHttpRequest)\s*\(\s*ctx\s*\.\s*(?:image|video|map\s*\.\s*streetViewUrl)\b/g
 
 /** Each direct network primitive the code uses, named for a diagnostic.
  *
