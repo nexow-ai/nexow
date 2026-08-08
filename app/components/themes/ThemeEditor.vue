@@ -381,14 +381,16 @@ function customized(section: ResettableSection): boolean {
          component header) — every edit below lands here first. -->
     <ThemesPreviewStage />
 
-    <!-- Domain tabs -->
+    <!-- Domain tabs — rounded accent track so the row reads as one control. -->
     <div class="px-2 pt-2">
-      <UiSegmentedControl
-        fill
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as EditorTab"
-      />
+      <div class="rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
+        <UiSegmentedControl
+          fill
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as EditorTab"
+        />
+      </div>
     </div>
 
     <!-- ======================= General (base look) ======================= -->

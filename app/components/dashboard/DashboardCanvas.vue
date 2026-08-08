@@ -946,7 +946,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     },
     {
       label: t('widget.cleanDashboard'),
-      icon: 'i-lucide-trash-2',
+      icon: 'i-lucide-brush-cleaning',
       color: 'error',
       disabled: locked.value || !props.dashboard.widgets.length,
       onSelect: () => {
@@ -1026,9 +1026,12 @@ const pendingRemove = ref<Widget | null>(null)
 function showWidgetClosedToast(widget: Widget) {
   toast.add({
     title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
+    description: t('widget.widgetClosedToastSaved'),
     icon: 'i-lucide-trash-2',
     color: 'neutral',
     duration: 5000,
+    orientation: 'horizontal',
+    ui: { description: 'text-xs text-muted' },
     actions: [
       {
         label: t('header.toolbar.undo'),

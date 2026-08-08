@@ -555,6 +555,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     ...(isLocked.value
       ? []
       : [{
+          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
+          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-panels-top-left',
+          onSelect: toggleTile
+        }]),
+    ...(isLocked.value
+      ? []
+      : [{
           label: t('widget.minimize'),
           icon: 'i-lucide-minimize-2',
           // A tile is already as small as the box goes; halving it again would
@@ -573,16 +580,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           onSelect: () => emit('resetMobileHeight')
         }]
       : []),
-    ...(isLocked.value
-      ? []
-      : [{
-          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-grid-2x2',
-          onSelect: toggleTile
-        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-minimize' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: withBody(toggleMaximize)
     },
@@ -752,11 +752,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.enter.prevent="toggleTile"
       @keydown.space.prevent="toggleTile"
     >
-      <!-- Website tiles wear the site favicon; everything else keeps the
-           generic app-icon glyph. -->
+      <!-- Tile mark, in priority order: site favicon (embed) → connection
+           logos → TV (a parked widget is a screen you can open again). -->
       <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
         <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
-          <UIcon name="i-lucide-layout-dashboard" class="size-6 text-primary" />
+          <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
+            <UIcon name="i-lucide-tv" class="size-6 text-primary" />
+          </WidgetsConnectionsIcons>
         </WidgetsEmbedSiteIcon>
       </span>
       <!-- Click is swallowed here so renaming the tile doesn't also open it;

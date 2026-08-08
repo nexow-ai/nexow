@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
       </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-minimize' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

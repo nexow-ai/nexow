@@ -137,6 +137,20 @@ onBeforeUnmount(() => {
           @click="emit('toggleView')"
         />
       </UTooltip>
+      <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
+           the box smaller — this unmounts the widget until you click it open. -->
+      <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')">
+        <UButton
+          icon="i-lucide-panels-top-left"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('widget.collapseToTile')"
+          @pointerdown.stop
+          @click="emit('collapseToTile')"
+        />
+      </UTooltip>
       <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
         <UButton
           icon="i-lucide-minimize-2"
@@ -150,23 +164,12 @@ onBeforeUnmount(() => {
           @click="emit('minimize')"
         />
       </UTooltip>
-      <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
-           the box smaller — this unmounts the widget until you click it open. -->
-      <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')">
-        <UButton
-          icon="i-lucide-grid-2x2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.collapseToTile')"
-          @pointerdown.stop
-          @click="emit('collapseToTile')"
-        />
-      </UTooltip>
+      <!-- Restore uses lucide-minimize (corner brackets). fullscreen-exit is not
+           a Lucide icon — it rendered as an empty button and left a hole when
+           maximized. -->
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-minimize' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

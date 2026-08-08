@@ -239,7 +239,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-minimize' : 'i-lucide-maximize-2',
       onSelect: toggleMaximize
     },
     // Hidden while the dashboard owns the lock — unlock the dashboard first.

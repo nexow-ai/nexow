@@ -14,10 +14,27 @@ import { computed, ref, watch } from 'vue'
 import { getActiveVersion } from '~/widgets/db'
 import { useWidgetConnectionRows, type VenueRow, type WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 
-const props = defineProps<{ widgets: { id: string; title: string }[] }>()
+const props = withDefaults(defineProps<{
+  widgets: { id: string; title: string }[]
+  /** Header logos are `sm` (16px). Collapsed tiles use `lg` so a single venue
+   *  mark reads as the app icon. */
+  size?: 'sm' | 'lg'
+}>(), {
+  size: 'sm'
+})
 
 const { buildRows } = useWidgetConnectionRows()
 const { hydrateFor } = useWidgetConnections()
+
+const LOGO = { sm: 'size-4', lg: 'size-6' } as const
+const GLOBE = { sm: 'size-2.5', lg: 'size-3.5' } as const
+const CHIP = { sm: 'h-4 text-[9px] px-1', lg: 'h-6 text-[10px] px-1.5' } as const
+const logoClass = computed(() => LOGO[props.size])
+const globeClass = computed(() => GLOBE[props.size])
+const chipClass = computed(() => CHIP[props.size])
+// A tile is only ~92px wide — keep the cluster to a couple of marks so the
+// title below still has room.
+const MAX_VISIBLE = computed(() => (props.size === 'lg' ? 3 : 5))
 
 // Active code per widget. Loaded on mount and whenever the widget set changes so
 // the static scan has something to read even for members whose iframe isn't
@@ -25,6 +42,9 @@ const { hydrateFor } = useWidgetConnections()
 // a regeneration is reflected right before the user hovers a detail. Cheap IDB
 // reads.
 const codes = ref<Record<string, string>>({})
+// First load settled — the default-slot fallback (tile TV icon) must wait for
+// this, or a connected widget flashes the TV for a frame before logos arrive.
+const ready = ref(false)
 
 async function loadCodes() {
   const entries = await Promise.all(
@@ -36,6 +56,7 @@ async function loadCodes() {
   // widget — the popover previously fell back to the static code scan alone, which misses every
   // call that lets the host pick the venue.
   await Promise.all(props.widgets.map((w) => hydrateFor(w.id)))
+  ready.value = true
 }
 
 watch(() => props.widgets.map((w) => w.id).join('|'), loadCodes, { immediate: true })
@@ -87,9 +108,14 @@ const units = computed<Unit[]>(() => {
 
 // Keep the header tidy: past a small count, collapse the tail behind a "+N" chip
 // whose hover popover lists the remainder.
-const MAX_VISIBLE = 5
-const visible = computed(() => (units.value.length <= MAX_VISIBLE ? units.value : units.value.slice(0, MAX_VISIBLE - 1)))
-const overflow = computed(() => (units.value.length <= MAX_VISIBLE ? [] : units.value.slice(MAX_VISIBLE - 1)))
+const visible = computed(() => {
+  const max = MAX_VISIBLE.value
+  return units.value.length <= max ? units.value : units.value.slice(0, max - 1)
+})
+const overflow = computed(() => {
+  const max = MAX_VISIBLE.value
+  return units.value.length <= max ? [] : units.value.slice(max - 1)
+})
 const overflowVenues = computed(() => overflow.value.flatMap((u) => (u.type === 'venue' ? [u.venue] : [])))
 const overflowCustom = computed(() => overflow.value.find((u) => u.type === 'custom')?.custom ?? null)
 
@@ -106,7 +132,7 @@ function isMissing(v: VenueRow): boolean {
 <template>
   <div
     v-if="units.length"
-    class="flex shrink-0 items-center gap-0.5"
+    class="flex shrink-0 items-center justify-center gap-0.5"
     :aria-label="$t('widget.connections.title')"
     @pointerenter="loadCodes"
     @pointerdown.stop
@@ -122,12 +148,15 @@ function isMissing(v: VenueRow): boolean {
       :ui="{ content: 'w-60 p-2' }"
     >
       <!-- Venue logo, or a globe for custom fetches. -->
-      <span v-if="u.type === 'venue'" class="relative flex size-4 shrink-0">
+      <span v-if="u.type === 'venue'" class="relative flex shrink-0" :class="logoClass">
         <span
-          class="flex size-4 items-center justify-center overflow-hidden rounded-sm"
-          :class="u.venue.venue?.logoUrl
-            ? u.venue.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-            : 'bg-elevated'"
+          class="flex items-center justify-center overflow-hidden rounded-sm"
+          :class="[
+            logoClass,
+            u.venue.venue?.logoUrl
+              ? u.venue.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+              : 'bg-elevated'
+          ]"
         >
           <img
             v-if="u.venue.venue?.logoUrl"
@@ -136,15 +165,19 @@ function isMissing(v: VenueRow): boolean {
             class="size-full"
             :class="u.venue.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
           >
-          <span v-else class="text-[9px] font-semibold text-muted">{{ u.venue.name.charAt(0) }}</span>
+          <span v-else class="font-semibold text-muted" :class="size === 'lg' ? 'text-xs' : 'text-[9px]'">{{ u.venue.name.charAt(0) }}</span>
         </span>
         <span
           v-if="isMissing(u.venue)"
           class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning"
         />
       </span>
-      <span v-else class="flex size-4 shrink-0 items-center justify-center rounded-sm bg-elevated">
-        <UIcon name="i-lucide-globe" class="size-2.5 text-muted" />
+      <span
+        v-else
+        class="flex shrink-0 items-center justify-center rounded-sm bg-elevated"
+        :class="logoClass"
+      >
+        <UIcon name="i-lucide-globe" class="text-muted" :class="globeClass" />
       </span>
 
       <template #content>
@@ -165,7 +198,10 @@ function isMissing(v: VenueRow): boolean {
       :content="popoverContent"
       :ui="{ content: 'w-64 p-2' }"
     >
-      <span class="relative flex h-4 shrink-0 items-center rounded-sm bg-elevated px-1 text-[9px] font-semibold text-muted">
+      <span
+        class="relative flex shrink-0 items-center rounded-sm bg-elevated font-semibold text-muted"
+        :class="chipClass"
+      >
         +{{ overflow.length }}
         <span
           v-if="overflowVenues.some(isMissing)"
@@ -178,4 +214,9 @@ function isMissing(v: VenueRow): boolean {
       </template>
     </UPopover>
   </div>
+  <!-- Empty: callers that need a glyph when there are no venues (collapsed
+       tiles) pass one as the default slot. Wait for the first code load so a
+       connected widget doesn't flash that glyph before its logos resolve.
+       The header leaves this empty. -->
+  <slot v-else-if="ready" />
 </template>
