@@ -8052,6 +8052,206 @@
           }
         ]
       }
+    },
+    {
+      "id": "wikidata",
+      "name": "Wikidata",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Wikidata SPARQL — structured facts about almost any notable entity on Earth, most carrying coordinates, dates, counts and an image. The general-purpose source for \"map every X\" when no topic-specific venue covers the request.",
+      "status": "available",
+      "docs": [
+        "wikidata/WIKIDATA.md"
+      ],
+      "keywords": [
+        "wikidata",
+        "sparql",
+        "knowledge graph",
+        "structured data",
+        "facts",
+        "entities",
+        "coordinates",
+        "history",
+        "events",
+        "people",
+        "places",
+        "dataset",
+        "open data",
+        "query"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/queries",
+          "label": "Wikidata SPARQL query service"
+        },
+        "website": {
+          "url": "https://query.wikidata.org/",
+          "label": "Wikidata Query Service"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "gdelt",
+      "name": "GDELT",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "GDELT — worldwide news and event monitoring, machine-extracted and geocoded, updated every 15 minutes across 100+ languages. Returns GeoJSON you can map directly.",
+      "status": "available",
+      "docs": [
+        "gdelt/GDELT.md"
+      ],
+      "keywords": [
+        "gdelt",
+        "news",
+        "events",
+        "world",
+        "global",
+        "geojson",
+        "conflict",
+        "protest",
+        "sentiment",
+        "tone",
+        "monitoring",
+        "realtime",
+        "media"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/",
+          "label": "GDELT DOC 2.0 API documentation"
+        },
+        "website": {
+          "url": "https://www.gdeltproject.org/",
+          "label": "The GDELT Project"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "overpass",
+      "name": "Overpass (OpenStreetMap)",
+      "kind": "service",
+      "venue_type": "geo_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Overpass API — query OpenStreetMap's raw feature database: every node, way and relation matching a tag filter inside an area. Fair-use endpoint: bound every query and cache the result.",
+      "status": "available",
+      "docs": [
+        "overpass/OVERPASS.md"
+      ],
+      "keywords": [
+        "overpass",
+        "openstreetmap",
+        "osm",
+        "map",
+        "maps",
+        "features",
+        "poi",
+        "places",
+        "buildings",
+        "roads",
+        "boundaries",
+        "geodata",
+        "spatial",
+        "query"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://wiki.openstreetmap.org/wiki/Overpass_API",
+          "label": "Overpass API documentation"
+        },
+        "website": {
+          "url": "https://overpass-turbo.eu/",
+          "label": "Overpass Turbo"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "acled",
+      "name": "ACLED",
+      "kind": "service",
+      "venue_type": "data_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "ACLED — systematically coded political violence, conflict and protest events worldwide since 1997, with coordinates, actors and fatalities. Free key on registration.",
+      "status": "available",
+      "docs": [
+        "acled/ACLED.md"
+      ],
+      "keywords": [
+        "acled",
+        "conflict",
+        "violence",
+        "protest",
+        "war",
+        "terrorism",
+        "events",
+        "fatalities",
+        "coordinates",
+        "geodata",
+        "research",
+        "dataset"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://acleddata.com/register/",
+          "label": "Register for a free ACLED API key"
+        },
+        "officialDocs": {
+          "url": "https://acleddata.com/resources/general-guides/",
+          "label": "ACLED API guides"
+        },
+        "website": {
+          "url": "https://acleddata.com/",
+          "label": "ACLED"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your ACLED API key"
+          }
+        ]
+      }
     }
   ]
 }
