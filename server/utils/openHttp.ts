@@ -12,24 +12,53 @@
 // Because the URL comes from model-written code, this is an SSRF boundary. The rules below
 // are enforced here, server-side, and are not overridable by the caller.
 
-/** Absolute cap on a response body we will buffer and hand back. */
-const MAX_BODY_BYTES = 512 * 1024
-/** Upstream timeout. Short: a widget is a live UI, and a hung request is worse than none. */
+/**
+ * Absolute cap on a response body we will buffer and hand back.
+ *
+ * This was 512 KB, which turned out to be the single hardest limit on what a widget
+ * could visualize. It is smaller than one country-boundaries GeoJSON, smaller than a
+ * month of USGS earthquakes, and far smaller than any real-world dataset query — so
+ * "map every X since 2000" was not merely slow, it was structurally impossible, and
+ * the only way to answer such a request was a hand-curated sample. 5 MB covers the
+ * datasets people actually ask for while staying well inside a Workers isolate's
+ * memory once the text + its parsed JSON are both live.
+ */
+const MAX_BODY_BYTES = 5 * 1024 * 1024
+/** Cap on a request body a widget may POST (see OpenHttpRequest.body). Generous for a
+ *  SPARQL/Overpass/GraphQL query, small enough that this is not a bulk upload channel. */
+const MAX_REQUEST_BODY_BYTES = 256 * 1024
+/** Upstream timeout. Short: a widget is a live UI, and a hung request is worse than none.
+ *  Opt-in-able up to MAX_TIMEOUT_MS for a one-shot load — a big analytical query
+ *  (Wikidata SPARQL across 25 years, a wide Overpass area) routinely runs past 10s, and
+ *  before this it was indistinguishable from a broken endpoint. Polling widgets keep the
+ *  short default, where a hung request really is worse than none. */
 const TIMEOUT_MS = 10_000
+const MAX_TIMEOUT_MS = 30_000
 /** Cache bounds. Ten widgets polling one endpoint should make one request. */
 const DEFAULT_CACHE_SECONDS = 15
 const MAX_CACHE_SECONDS = 300
 
 /** Request headers a widget may influence. Everything else — above all anything that could
  *  carry a credential — is dropped, so a generated widget cannot be tricked into
- *  authenticating as anybody. */
-const ALLOWED_HEADERS = new Set(['accept', 'accept-language', 'user-agent'])
+ *  authenticating as anybody. `content-type` is here only because a POST body is
+ *  meaningless without it (a SPARQL endpoint needs
+ *  `application/sparql-query`, a GraphQL one `application/json`). */
+const ALLOWED_HEADERS = new Set(['accept', 'accept-language', 'user-agent', 'content-type'])
 
 export interface OpenHttpRequest {
   url: string
   as?: 'json' | 'text'
   headers?: Record<string, string>
   cacheSeconds?: number
+  /** GET (default) or POST. POST exists for the query APIs that cannot express a real
+   *  query in a URL — Overpass QL, GraphQL, SPARQL, ArcGIS `query` endpoints. It is NOT
+   *  a new exfiltration channel: an arbitrary GET URL already carries whatever a widget
+   *  wants to put in a query string, and every SSRF rule below applies identically. */
+  method?: 'GET' | 'POST'
+  /** Request body, POST only. String or JSON-serializable value. */
+  body?: unknown
+  /** Upstream timeout override in ms, clamped to [1000, MAX_TIMEOUT_MS]. */
+  timeoutMs?: number
 }
 
 export interface OpenHttpResponse {
@@ -143,21 +172,52 @@ export function parseOpenHttpUrl(raw: string): URL {
   return url
 }
 
-function safeHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+function safeHeaders(headers: Record<string, string> | undefined, hasBody = false): Record<string, string> {
   const out: Record<string, string> = {
     accept: 'application/json, text/plain;q=0.9, */*;q=0.8',
     // A default identifying UA (overridable via ALLOWED_HEADERS): open-data providers'
     // usage policies — Nominatim's above all — require callers to identify themselves,
     // and compliance must not depend on generated widget code remembering to send one.
-    'user-agent': 'nexow-widget-proxy/1.0 (+https://nexow.ai)'
+    'user-agent': 'nexow-widget-proxy/1.0 (+https://nexow.ai)',
+    // Only meaningful with a body, and defaulted so a widget POSTing JSON (the common
+    // case: GraphQL, ArcGIS) does not have to remember the header.
+    ...(hasBody ? { 'content-type': 'application/json' } : {})
   }
   for (const [k, v] of Object.entries(headers ?? {})) {
     const key = k.toLowerCase()
     if (!ALLOWED_HEADERS.has(key)) continue
+    // content-type on a bodyless request is noise at best and changes how some
+    // upstreams route at worst — drop it rather than forward it.
+    if (key === 'content-type' && !hasBody) continue
     if (typeof v !== 'string' || v.length > 200) continue
     out[key] = v
   }
   return out
+}
+
+/**
+ * Normalize a widget-supplied POST body to a string, or throw if it is too large.
+ *
+ * A string passes through untouched — that is what a SPARQL query or an Overpass QL
+ * program is, and JSON-encoding it would corrupt it. Anything else is JSON-encoded,
+ * which is what a GraphQL/ArcGIS caller means by passing an object.
+ */
+function encodeRequestBody(body: unknown): string | undefined {
+  if (body === undefined || body === null) return undefined
+  let text: string
+  if (typeof body === 'string') {
+    text = body
+  } else {
+    try {
+      text = JSON.stringify(body)
+    } catch {
+      throw new OpenHttpError('That request body could not be serialized')
+    }
+  }
+  if (text.length > MAX_REQUEST_BODY_BYTES) {
+    throw new OpenHttpError('That request body is too large for a widget to send', 413)
+  }
+  return text
 }
 
 // ---------------------------------------------------------------------------------
@@ -173,11 +233,22 @@ interface CacheEntry {
   at: number
   ttlMs: number
   value: OpenHttpResponse
+  /** Retained body size, so eviction can bound MEMORY rather than entry count. */
+  bytes: number
 }
 
 const _cache = new Map<string, CacheEntry>()
 const _inflight = new Map<string, Promise<OpenHttpResponse>>()
-/** Bound the map so a widget generating unique URLs cannot grow it without limit. */
+/**
+ * Bound the cache so a widget generating unique URLs cannot grow it without limit.
+ *
+ * This is now a BYTE budget, not only an entry count. 200 entries was a safe bound
+ * while a body could not exceed 512 KB; at the 5 MB cap it is not — 200 × 5 MB is a
+ * gigabyte of retained response text, enough to take the isolate down on a handful of
+ * large-dataset widgets. The entry cap stays as a secondary bound so a flood of tiny
+ * responses still cannot grow the map without limit.
+ */
+const MAX_CACHE_BYTES = 32 * 1024 * 1024
 const MAX_CACHE_ENTRIES = 200
 
 function cacheKey(url: string, headers: Record<string, string>): string {
@@ -185,13 +256,13 @@ function cacheKey(url: string, headers: Record<string, string>): string {
 }
 
 function pruneCache(): void {
-  if (_cache.size <= MAX_CACHE_ENTRIES) return
+  let bytes = 0
+  for (const entry of _cache.values()) bytes += entry.bytes
   // Oldest-first: Map preserves insertion order, and entries are re-inserted on write.
-  const excess = _cache.size - MAX_CACHE_ENTRIES
-  let i = 0
-  for (const key of _cache.keys()) {
-    if (i++ >= excess) break
+  for (const [key, entry] of _cache) {
+    if (bytes <= MAX_CACHE_BYTES && _cache.size <= MAX_CACHE_ENTRIES) break
     _cache.delete(key)
+    bytes -= entry.bytes
   }
 }
 
@@ -210,11 +281,20 @@ export function __resetOpenHttpCache(): void {
  */
 export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpResponse> {
   const url = parseOpenHttpUrl(req.url)
-  const headers = safeHeaders(req.headers)
-  const ttlMs = Math.min(
-    MAX_CACHE_SECONDS,
-    Math.max(0, req.cacheSeconds ?? DEFAULT_CACHE_SECONDS)
-  ) * 1000
+  const method = req.method === 'POST' ? 'POST' : 'GET'
+  const body = method === 'POST' ? encodeRequestBody(req.body) : undefined
+  const headers = safeHeaders(req.headers, body !== undefined)
+  const timeoutMs = Math.min(MAX_TIMEOUT_MS, Math.max(1000, req.timeoutMs ?? TIMEOUT_MS))
+  // A POST is never cached or coalesced. Two POSTs to one URL are two different
+  // questions (the query is in the BODY, which is not part of the cache key), so
+  // serving one from the other's answer would be silently wrong — the exact class of
+  // bug that is hardest to notice, since the response looks perfectly valid.
+  const ttlMs = method === 'POST'
+    ? 0
+    : Math.min(
+      MAX_CACHE_SECONDS,
+      Math.max(0, req.cacheSeconds ?? DEFAULT_CACHE_SECONDS)
+    ) * 1000
   const key = cacheKey(url.toString(), headers)
 
   if (ttlMs > 0) {
@@ -229,11 +309,12 @@ export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpRespo
 
   const run = (async (): Promise<OpenHttpResponse> => {
     const ac = new AbortController()
-    const timer = setTimeout(() => ac.abort(), TIMEOUT_MS)
+    const timer = setTimeout(() => ac.abort(), timeoutMs)
     try {
       const res = await fetch(url, {
-        method: 'GET',
+        method,
         headers,
+        ...(body !== undefined ? { body } : {}),
         signal: ac.signal,
         // Never follow a redirect into somewhere the URL rules just rejected: a 302 to
         // http://169.254.169.254 would otherwise walk straight past every check above.
@@ -244,8 +325,17 @@ export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpRespo
         const location = res.headers.get('location')
         if (!location) throw new OpenHttpError('The upstream redirected without a destination', 502)
         // Re-validate the destination under the same rules, then follow exactly once.
+        // The body is replayed on the hop: a 307/308 preserves the method by
+        // definition, and dropping it would turn a real query into an empty one that
+        // "succeeds" with the wrong answer.
         const next = parseOpenHttpUrl(new URL(location, url).toString())
-        const hop = await fetch(next, { method: 'GET', headers, signal: ac.signal, redirect: 'error' })
+        const hop = await fetch(next, {
+          method,
+          headers,
+          ...(body !== undefined ? { body } : {}),
+          signal: ac.signal,
+          redirect: 'error'
+        })
         return await readBody(hop, req.as)
       }
       return await readBody(res, req.as)
@@ -262,7 +352,7 @@ export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpRespo
   if (ttlMs > 0) _inflight.set(key, run)
   const value = await run
   if (ttlMs > 0) {
-    _cache.set(key, { at: Date.now(), ttlMs, value })
+    _cache.set(key, { at: Date.now(), ttlMs, value, bytes: value.text.length })
     pruneCache()
   }
   return value

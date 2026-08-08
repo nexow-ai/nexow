@@ -211,7 +211,7 @@ describe('openHttpFetch', () => {
   })
 
   it('refuses a body that lies about its size (chunked responses omit content-length)', async () => {
-    const huge = 'y'.repeat(600 * 1024)
+    const huge = 'y'.repeat(6 * 1024 * 1024)
     mockFetch(() => new Response(huge, { status: 200 }))
     await expect(
       openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
@@ -224,25 +224,110 @@ describe('openHttpFetch', () => {
     // 200 status — indistinguishable from "the API returned nothing". USGS's
     // monthly earthquake feed is megabytes and sends no content-length, so a
     // widget rendered "no earthquakes" instead of an error.
-    const huge = JSON.stringify({ features: Array.from({ length: 60_000 }, (_, i) => ({ id: i })) })
-    expect(huge.length).toBeGreaterThan(512 * 1024)
+    const huge = JSON.stringify({ features: Array.from({ length: 700_000 }, (_, i) => ({ id: i })) })
+    expect(huge.length).toBeGreaterThan(5 * 1024 * 1024)
     mockFetch(() => new Response(huge, { status: 200 }))
     await expect(
       openHttpFetch({ url: 'https://api.example.com/quakes', cacheSeconds: 0 })
     ).rejects.toThrow(/too large/i)
   })
 
+  it('loads a multi-megabyte dataset — the size a real geo query actually is', async () => {
+    // The cap used to be 512 KB, which is smaller than one country-boundaries
+    // GeoJSON. That made "map every X since 2000" structurally impossible, not
+    // merely slow: the only available answer was a hand-curated sample.
+    const rows = Array.from({ length: 20_000 }, (_, i) => ({ id: i, lat: 40 + i / 1e5, lng: -3 - i / 1e5 }))
+    const payload = JSON.stringify({ rows })
+    expect(payload.length).toBeGreaterThan(512 * 1024)
+    mockFetch(() => new Response(payload, { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/dataset', cacheSeconds: 0 })
+    expect((res.data as { rows: unknown[] }).rows).toHaveLength(20_000)
+  })
+
   it('a body just under the cap still parses normally', async () => {
-    const padded = JSON.stringify({ pad: 'z'.repeat(500 * 1024) })
-    expect(padded.length).toBeLessThan(512 * 1024)
+    const padded = JSON.stringify({ pad: 'z'.repeat(4 * 1024 * 1024) })
+    expect(padded.length).toBeLessThan(5 * 1024 * 1024)
     mockFetch(() => new Response(padded, { status: 200 }))
     const res = await openHttpFetch({ url: 'https://api.example.com/justfits', cacheSeconds: 0 })
-    expect((res.data as { pad: string }).pad.length).toBe(500 * 1024)
+    expect((res.data as { pad: string }).pad.length).toBe(4 * 1024 * 1024)
   })
 
   it('surfaces a blocked URL as a refusal before any request is made', async () => {
     const spy = mockFetch(() => json({}))
     await expect(openHttpFetch({ url: 'https://127.0.0.1/x' })).rejects.toThrow(OpenHttpError)
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST — the query APIs whose query does not fit in a URL', () => {
+  it('sends a string body verbatim, so a SPARQL/Overpass query is not corrupted', async () => {
+    const spy = mockFetch(() => json({ results: { bindings: [] } }))
+    const sparql = 'SELECT ?item WHERE { ?item wdt:P31 wd:Q2223653 } LIMIT 10'
+    await openHttpFetch({
+      url: 'https://query.wikidata.org/sparql',
+      method: 'POST',
+      body: sparql,
+      headers: { 'content-type': 'application/sparql-query' }
+    })
+    const init = spy.mock.calls[0]![1]!
+    expect(init.method).toBe('POST')
+    // JSON-encoding it would wrap the query in quotes and escape every brace.
+    expect(init.body).toBe(sparql)
+    expect((init.headers as Record<string, string>)['content-type']).toBe('application/sparql-query')
+  })
+
+  it('JSON-encodes a non-string body and defaults its content-type', async () => {
+    const spy = mockFetch(() => json({ data: {} }))
+    await openHttpFetch({ url: 'https://api.example.com/graphql', method: 'POST', body: { query: '{ me { id } }' } })
+    const init = spy.mock.calls[0]![1]!
+    expect(init.body).toBe('{"query":"{ me { id } }"}')
+    expect((init.headers as Record<string, string>)['content-type']).toBe('application/json')
+  })
+
+  it('never caches or coalesces a POST — the query is in the body, not the cache key', async () => {
+    // Two POSTs to one URL are two different questions. Serving one from the
+    // other's answer would look perfectly valid and be silently wrong.
+    let n = 0
+    const spy = mockFetch(() => json({ n: ++n }))
+    const a = await openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: { q: 1 } })
+    const b = await openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: { q: 2 } })
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(a.cached).toBeUndefined()
+    expect(b.data).toEqual({ n: 2 })
+  })
+
+  it('refuses an oversized request body', async () => {
+    const spy = mockFetch(() => json({}))
+    await expect(
+      openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: 'x'.repeat(300 * 1024) })
+    ).rejects.toThrow(/too large/i)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('drops a content-type on a bodyless GET', async () => {
+    const spy = mockFetch(() => json({}))
+    await openHttpFetch({ url: 'https://api.example.com/x', headers: { 'content-type': 'application/xml' }, cacheSeconds: 0 })
+    expect((spy.mock.calls[0]![1]!.headers as Record<string, string>)['content-type']).toBeUndefined()
+  })
+
+  it('still enforces every SSRF rule on a POST', async () => {
+    const spy = mockFetch(() => json({}))
+    await expect(
+      openHttpFetch({ url: 'http://169.254.169.254/latest/meta-data', method: 'POST', body: 'x' })
+    ).rejects.toThrow(OpenHttpError)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('replays the body across the one allowed redirect hop', async () => {
+    // A 307/308 preserves the method by definition; dropping the body would turn a
+    // real query into an empty one that "succeeds" with the wrong answer.
+    const spy = mockFetch((url) =>
+      url.endsWith('/q')
+        ? new Response(null, { status: 307, headers: { location: 'https://api.example.com/final' } })
+        : json({ ok: true })
+    )
+    await openHttpFetch({ url: 'https://api.example.com/q', method: 'POST', body: 'the-query' })
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(spy.mock.calls[1]![1]!.body).toBe('the-query')
   })
 })
