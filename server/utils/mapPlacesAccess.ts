@@ -11,9 +11,10 @@
 //
 // The key resolves through mapTileProviderConfig(): one Google Cloud API key can be
 // enabled for several APIs at once, so Maps, Street View and Geocoding all read the
-// same GOOGLE_MAPS_API_KEY / GOOGLE_API_KEY the tile proxy already uses. A deployment
-// that has the key but hasn't enabled Street View or Geocoding gets a clean upstream
-// refusal, surfaced as a 502 rather than a crash.
+// same NUXT_GOOGLE_MAPS_API_KEY the tile proxy already uses — all three APIs must be
+// enabled on that key's project. A deployment that has the key but hasn't enabled
+// Street View or Geocoding gets a clean upstream refusal, surfaced as a 502 rather
+// than a crash.
 
 import { MapTileError } from './mapTileAccess'
 

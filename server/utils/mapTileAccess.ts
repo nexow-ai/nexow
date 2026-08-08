@@ -32,7 +32,8 @@ export class MapTileError extends Error {
  *  the family id a widget picks (theme-independent) — DARK_STYLE_VARIANT below maps
  *  it to the actual light/dark upstream id; a widget/the sandbox never sees or
  *  requests a `-dark` id directly. */
-export const ALLOWED_MAP_STYLES = new Set([
+/** Earth basemaps, served by Google's Map Tiles API behind the platform key. */
+export const GOOGLE_MAP_STYLES = new Set([
   'streets-v2',
   'satellite',
   // Satellite imagery WITH the road/label layer drawn over it. Distinct from
@@ -45,12 +46,68 @@ export const ALLOWED_MAP_STYLES = new Set([
   'traffic'
 ])
 
-/** The highest zoom a widget may request. Google's 2D tiles go deeper than the 19
- *  this used to cap at, and 19 is roughly "city block" — one or two levels short of
- *  reading a street. Beyond available imagery Google answers 404, which tile.get.ts
- *  already passes through as a normal condition rather than an error, so the ceiling
- *  only needs to bound the tile grid, not guess at coverage. */
+/**
+ * Non-Earth basemaps, served by NASA Trek's public WMTS endpoints.
+ *
+ * These differ from the Google styles in four ways that all have to be handled, and
+ * every one of them is a silent wrong-picture bug if it isn't:
+ *
+ *  1. KEYLESS. No session, no platform key, no billing — so they work on a deployment
+ *     that has no Google key at all, and the route must not 503 them for a missing one.
+ *  2. `{z}/{y}/{x}` — WMTS orders TileRow BEFORE TileCol, the opposite of XYZ. Verified
+ *     against the live service: at z3, /3/7/15 is 200 and /3/15/7 is 404.
+ *  3. EPSG:4326 (equirectangular), NOT Web Mercator. The grid is 2 columns x 1 row at
+ *     level 0, so it is 2^(z+1) x 2^z — twice as wide as the Mercator grid the Google
+ *     styles use. A widget must also give Leaflet `crs: L.CRS.EPSG4326`, or the map
+ *     renders with the wrong geometry while still looking plausible.
+ *  4. Shallow zoom ceilings — these are global mosaics at fixed resolution, not
+ *     Google's street-level pyramid. Verified: Moon 404s past z8, Mars past z7.
+ */
+interface CelestialStyle {
+  /** Upstream template; {z}/{y}/{x} substituted server-side. */
+  base: string
+  maxZoom: number
+  attribution: string
+}
+
+export const CELESTIAL_MAP_STYLES: Record<string, CelestialStyle> = {
+  moon: {
+    base: 'https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm',
+    maxZoom: 8,
+    attribution: 'NASA/GSFC/ASU — LRO WAC global mosaic'
+  },
+  mars: {
+    base: 'https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm',
+    maxZoom: 7,
+    attribution: 'NASA/JPL/USGS — Viking MDIM 2.1 colour mosaic'
+  }
+}
+
+export const ALLOWED_MAP_STYLES = new Set([...GOOGLE_MAP_STYLES, ...Object.keys(CELESTIAL_MAP_STYLES)])
+
+/** True when this style is a NASA Trek body rather than a Google Earth basemap —
+ *  which decides key requirement, grid shape, axis order and upstream URL. */
+export function isCelestialStyle(style: string): boolean {
+  return Object.hasOwn(CELESTIAL_MAP_STYLES, style)
+}
+
+/** The highest zoom a widget may request on an EARTH basemap. Google's 2D tiles go
+ *  deeper than the 19 this used to cap at, and 19 is roughly "city block" — one or two
+ *  levels short of reading a street. Beyond available imagery Google answers 404, which
+ *  tile.get.ts already passes through as a normal condition rather than an error, so the
+ *  ceiling only needs to bound the tile grid, not guess at coverage. */
 export const MAX_TILE_ZOOM = 22
+
+/** The zoom ceiling for a given style. Celestial mosaics are global imagery at a fixed
+ *  resolution, so theirs are far shallower and are a hard 404 past the limit. */
+export function maxZoomForStyle(style: string): number {
+  return CELESTIAL_MAP_STYLES[style]?.maxZoom ?? MAX_TILE_ZOOM
+}
+
+/** The licensing attribution a widget must display for a style. */
+export function attributionForStyle(style: string): string {
+  return CELESTIAL_MAP_STYLES[style]?.attribution ?? '© Google'
+}
 
 /** Retina/high-DPI scale factors a widget may request (1 = ordinary 256px tiles). */
 export const ALLOWED_TILE_SCALES = new Set([1, 2])
@@ -87,16 +144,22 @@ export interface MapTileProviderConfig {
  *  Google Maps API key only — unlike remoteBrowserConfig, there is no caller-supplied
  *  override, since a widget author choosing "bring your own map key" would just be
  *  BYOK'ing a vendor account we could equally support via a Connection, and this
- *  route exists specifically for the case where the platform pays. Falls back to the
- *  bare GOOGLE_API_KEY placeholder (a single Google Cloud API key can be enabled for
- *  multiple APIs, Maps included) when no maps-specific var is set. */
+ *  route exists specifically for the case where the platform pays.
+ *
+ *  ONE key, under one name (plus its unprefixed Workers-binding spelling). A generic
+ *  `GOOGLE_API_KEY` fallback used to sit at the end of this chain, on the theory that
+ *  one Google Cloud key can serve several APIs. In practice it made maps HARDER to
+ *  diagnose, not easier: the two keys belonged to different Cloud projects with
+ *  different APIs enabled, so "which key is actually being used, and is IT the one I
+ *  just configured?" had no answer you could read off the config — and the only
+ *  in-app symptom of picking the wrong one is a blank map. A key that is not
+ *  specifically the maps key should not silently become the maps key. */
 export function mapTileProviderConfig(event: H3Event): MapTileProviderConfig {
   const runtime = useRuntimeConfig(event)
   return {
     apiKey:
       runtime.googleMapsApiKey ||
       readEventEnv(event, 'GOOGLE_MAPS_API_KEY') ||
-      readEventEnv(event, 'GOOGLE_API_KEY') ||
       '',
     defaultStyle: runtime.mapDefaultStyle || 'streets-v2'
   }
@@ -124,17 +187,25 @@ function parseTileInt(raw: unknown, name: string): number {
  *  zoom, which also catches the negative/huge values a malformed widget (or a
  *  scripted abuse attempt) might send. */
 export function parseTileCoords(query: { z?: unknown, x?: unknown, y?: unknown, style?: unknown, dark?: unknown, scale?: unknown }): TileCoords {
-  const z = parseTileInt(query.z, 'z')
-  if (z < 0 || z > MAX_TILE_ZOOM) throw new MapTileError(`'z' must be between 0 and ${MAX_TILE_ZOOM}`)
-  const x = parseTileInt(query.x, 'x')
-  const y = parseTileInt(query.y, 'y')
-  const maxTile = 2 ** z
-  if (x < 0 || x >= maxTile) throw new MapTileError("'x' is out of range for this zoom level")
-  if (y < 0 || y >= maxTile) throw new MapTileError("'y' is out of range for this zoom level")
+  // Style first: it decides the zoom ceiling AND the grid shape, so validating z/x/y
+  // before knowing it would reject legitimate lunar tiles and accept impossible ones.
   const style = typeof query.style === 'string' && query.style ? query.style : 'streets-v2'
   if (!ALLOWED_MAP_STYLES.has(style)) {
     throw new MapTileError(`Unknown map style '${style}' — use one of: ${[...ALLOWED_MAP_STYLES].join(', ')}`)
   }
+  const celestial = isCelestialStyle(style)
+  const zMax = maxZoomForStyle(style)
+  const z = parseTileInt(query.z, 'z')
+  if (z < 0 || z > zMax) throw new MapTileError(`'z' must be between 0 and ${zMax} for the '${style}' map`)
+  const x = parseTileInt(query.x, 'x')
+  const y = parseTileInt(query.y, 'y')
+  // Web Mercator is square (2^z x 2^z); EPSG:4326 is 2 columns x 1 row at level 0, so
+  // it is twice as wide. Using the square bound for a celestial style would 400 the
+  // entire eastern hemisphere.
+  const maxX = celestial ? 2 ** (z + 1) : 2 ** z
+  const maxY = 2 ** z
+  if (x < 0 || x >= maxX) throw new MapTileError("'x' is out of range for this zoom level")
+  if (y < 0 || y >= maxY) throw new MapTileError("'y' is out of range for this zoom level")
   // Set by the sandbox glue from the widget's live ctx.theme.dark — a widget never
   // picks a dark id itself (see DARK_STYLE_VARIANT), only whether it's in dark mode.
   const dark = query.dark === '1' || query.dark === 'true'
@@ -335,4 +406,15 @@ export async function resolveMapSession(upstreamStyle: string, apiKey: string, s
  *  provider swap touches one function. */
 export function buildMapTileUpstreamUrl(coords: TileCoords, apiKey: string, session: string): string {
   return `https://tile.googleapis.com/v1/2dtiles/${coords.z}/${coords.x}/${coords.y}?session=${encodeURIComponent(session)}&key=${encodeURIComponent(apiKey)}`
+}
+
+/** The NASA Trek WMTS tile URL for a celestial style. Note the ORDER: WMTS is
+ *  `{TileMatrix}/{TileRow}/{TileCol}` — row before column, i.e. `{z}/{y}/{x}`, the
+ *  opposite of the XYZ convention every other tile source here uses. Getting it
+ *  backwards yields a plausible-looking but wrong (transposed) map wherever the grid
+ *  happens to be square, and 404s everywhere else. Verified live against the service. */
+export function buildCelestialTileUrl(coords: TileCoords): string {
+  const style = CELESTIAL_MAP_STYLES[coords.style]
+  if (!style) throw new MapTileError(`'${coords.style}' is not a celestial map style`)
+  return `${style.base}/${coords.z}/${coords.y}/${coords.x}.jpg`
 }

@@ -168,12 +168,32 @@ export interface RenderCtx {
      *  ctx.onThemeChange to repaint an already-mounted map when the mode flips. */
     tileUrl: (style?: string, opts?: { scale?: 1 | 2 }) => string
     /** Attribution text you MUST pass to the tile layer's `attribution` option —
-     *  required by the tile provider's terms, not optional polish. */
+     *  required by the tile provider's terms, not optional polish. This is the EARTH
+     *  attribution; for a non-Earth body use attributionFor(style), since crediting
+     *  Google for a NASA lunar mosaic is simply wrong. */
     attribution: string
+    /** Attribution for a specific style — the only correct choice when the style may
+     *  be one of the celestial bodies. */
+    attributionFor: (style: string) => string
     /** The highest zoom the tile source serves — pass it as Leaflet's `maxZoom` so
      *  the map lets the user get all the way down to street level instead of
-     *  stopping at Leaflet's own default of 18. */
+     *  stopping at Leaflet's own default of 18. Earth only; celestial mosaics are
+     *  much shallower, so use maxZoomFor(style) when the style can vary. */
     maxZoom: number
+    /** The zoom ceiling for a specific style (Earth 22, Moon 8, Mars 7). Past it the
+     *  provider 404s every tile. */
+    maxZoomFor: (style: string) => number
+    /** Non-Earth bodies ctx.map can render, e.g. ['moon', 'mars']. */
+    bodies: string[]
+    /** Deep-sky survey ids ctx.map can serve, e.g. ['dss', '2mass', 'wise', …]. */
+    skySurveys: string[]
+    /** The HiPS BASE url for a sky survey. Hand it to a HiPS client (Aladin Lite),
+     *  which appends `Norder<n>/Dir<d>/Npix<p>.jpg` itself. NOT an {z}/{x}/{y}
+     *  template — the sky is tiled with HEALPix, not a rectangular grid, so this
+     *  cannot go into L.tileLayer. */
+    skyUrl: (survey: string) => string
+    /** Attribution for a sky survey — a licensing requirement, like the map ones. */
+    skyAttributionFor: (survey: string) => string
     /** A ground-level Street View image URL for a coordinate, ready to drop into
      *  `<img src="...">` (a popup photo, a detail panel). Synchronous — it just
      *  builds a URL, same as ctx.image(). `heading` is optional and usually best
@@ -378,7 +398,20 @@ export function hash(s: string): string {
 // postMessage RPCs ('mapStreetViewAt'/'mapGeocode' on the existing data:request
 // channel); the rest are URL builders like ctx.image(). No CSP change —
 // /api/maps/streetview is on the app origin, already allowed in img-src.
-export const SANDBOX_VERSION = 'sandbox-v19'
+// v20: ctx.map can render NON-EARTH bodies — 'moon' and 'mars' styles, proxied from
+// NASA Trek's keyless WMTS (so they work with no Google key or billing at all).
+// They are NOT drop-in replacements for an Earth style: the grid is EPSG:4326
+// (2 columns x 1 row at level 0, so twice as wide as Mercator) and the zoom ceilings
+// are shallow (Moon 8, Mars 7). A widget must pass Leaflet `crs: L.CRS.EPSG4326`
+// or the map renders with wrong geometry while still looking plausible. Hence the
+// new attributionFor(style)/maxZoomFor(style)/bodies members — one constant
+// attribution would credit Google for a NASA lunar mosaic.
+// v21: ctx.map.skyUrl(survey) — deep-sky HiPS surveys (DSS, 2MASS, AllWISE, Mellinger)
+// proxied from CDS under our own origin, also keyless. Unlike every other tile source
+// here it returns a survey BASE url, not a {z}/{x}/{y} template: the sky is tiled with
+// HEALPix (Norder/Dir/Npix), so it belongs in a HiPS client (Aladin Lite) and cannot
+// go into L.tileLayer at all.
+export const SANDBOX_VERSION = 'sandbox-v21'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -894,13 +927,40 @@ function ctxStreetViewUrl(p){
   if (p.height) q += '&h=' + encodeURIComponent(Number(p.height));
   return appOrigin + '/api/maps/streetview?' + q;
 }
+// Per-style attribution and zoom ceiling. Mirrors CELESTIAL_MAP_STYLES server-side;
+// keep the two in sync by hand (this file is the srcdoc string, it cannot import).
+// Attribution is a LICENSING requirement, not decoration — a Moon map crediting
+// Google is simply wrong, so it has to vary by style rather than being one constant.
+var MAP_BODIES = {
+  moon: { attribution: 'NASA/GSFC/ASU — LRO WAC global mosaic', maxZoom: 8 },
+  mars: { attribution: 'NASA/JPL/USGS — Viking MDIM 2.1 colour mosaic', maxZoom: 7 }
+};
+// Mirrors SKY_SURVEYS server-side (see skyTileAccess.ts) — keep in sync by hand.
+var SKY_ATTRIB = {
+  dss: 'DSS colour — CDS/aladin.u-strasbg.fr',
+  dss2: 'DSS2 — CDS/aladin.u-strasbg.fr',
+  '2mass': '2MASS — IPAC/Caltech & CDS',
+  wise: 'AllWISE — NASA/JPL-Caltech & CDS',
+  milkyway: 'Mellinger optical survey — CDS'
+};
 var map = {
   tileUrl: ctxMapTileUrl,
   attribution: '© Google',
+  attributionFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].attribution) || '© Google'; },
   // Matches MAX_TILE_ZOOM server-side. Exposed so a widget can pass it as Leaflet's
   // maxZoom instead of silently inheriting Leaflet's default 18 — which is two
   // levels short of reading a street name.
   maxZoom: 22,
+  maxZoomFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22; },
+  // The non-Earth bodies, so a widget can offer them without hard-coding the list.
+  bodies: ['moon', 'mars'],
+  // Deep-sky surveys. skyUrl() returns a HiPS survey BASE url — hand it straight to a
+  // HiPS client (Aladin Lite), which appends Norder/Dir/Npix itself. This is NOT an
+  // {z}/{x}/{y} template and will not work in L.tileLayer: the sky is tiled with
+  // HEALPix, not a rectangular grid.
+  skySurveys: ['dss', 'dss2', '2mass', 'wise', 'milkyway'],
+  skyUrl: function(survey){ return appOrigin + '/api/maps/sky/' + encodeURIComponent(survey || 'dss'); },
+  skyAttributionFor: function(survey){ return SKY_ATTRIB[survey] || 'CDS/aladin.u-strasbg.fr'; },
   streetViewUrl: ctxStreetViewUrl,
   streetViewAt: (p) => request('mapStreetViewAt', p || {}),
   geocode: (q) => request('mapGeocode', { q: q }),

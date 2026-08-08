@@ -25,6 +25,10 @@ import {
   MapTileError,
   ALLOWED_MAP_STYLES,
   DARK_STYLE_VARIANT,
+  attributionForStyle,
+  buildCelestialTileUrl,
+  isCelestialStyle,
+  maxZoomForStyle,
   resolveUpstreamStyle,
   parseTileCoords,
   buildMapTileUpstreamUrl,
@@ -109,9 +113,65 @@ describe('parseTileCoords', () => {
 })
 
 describe('ALLOWED_MAP_STYLES', () => {
-  it('is a fixed, non-empty allow-list', () => {
+  it('is a fixed, non-empty allow-list covering Earth and the celestial bodies', () => {
     expect(ALLOWED_MAP_STYLES.size).toBeGreaterThan(0)
     expect(ALLOWED_MAP_STYLES.has('streets-v2')).toBe(true)
+    expect(ALLOWED_MAP_STYLES.has('moon')).toBe(true)
+    expect(ALLOWED_MAP_STYLES.has('mars')).toBe(true)
+  })
+})
+
+describe('celestial styles', () => {
+  it('classifies moon/mars as celestial and Earth styles as not', () => {
+    expect(isCelestialStyle('moon')).toBe(true)
+    expect(isCelestialStyle('mars')).toBe(true)
+    expect(isCelestialStyle('hybrid')).toBe(false)
+    expect(isCelestialStyle('streets-v2')).toBe(false)
+  })
+
+  it('caps zoom per body — these are global mosaics, not a street-level pyramid', () => {
+    expect(maxZoomForStyle('moon')).toBe(8)
+    expect(maxZoomForStyle('mars')).toBe(7)
+    expect(maxZoomForStyle('hybrid')).toBe(22)
+    // Verified against the live service: Moon 404s at z9, Mars at z8.
+    expect(() => parseTileCoords({ z: '9', x: '0', y: '0', style: 'moon' })).toThrow(MapTileError)
+    expect(() => parseTileCoords({ z: '8', x: '0', y: '0', style: 'mars' })).toThrow(MapTileError)
+    expect(parseTileCoords({ z: '8', x: '0', y: '0', style: 'moon' }).z).toBe(8)
+  })
+
+  it('uses the EPSG:4326 grid — twice as WIDE as Mercator, same height', () => {
+    // 2 columns x 1 row at level 0. Applying the square Mercator bound here would
+    // 400 the entire eastern hemisphere of every lunar map.
+    expect(parseTileCoords({ z: '0', x: '1', y: '0', style: 'moon' }).x).toBe(1)
+    expect(() => parseTileCoords({ z: '0', x: '2', y: '0', style: 'moon' })).toThrow(MapTileError)
+    expect(() => parseTileCoords({ z: '0', x: '0', y: '1', style: 'moon' })).toThrow(MapTileError)
+    // z3 -> 16 cols x 8 rows
+    expect(parseTileCoords({ z: '3', x: '15', y: '7', style: 'moon' }).x).toBe(15)
+    expect(() => parseTileCoords({ z: '3', x: '16', y: '0', style: 'moon' })).toThrow(MapTileError)
+    // ...while Earth stays square: x=1 at z0 is out of range there.
+    expect(() => parseTileCoords({ z: '0', x: '1', y: '0', style: 'hybrid' })).toThrow(MapTileError)
+  })
+
+  it('builds a WMTS URL with row BEFORE column ({z}/{y}/{x})', () => {
+    // The opposite of XYZ. Verified live: /3/7/15 is 200 and /3/15/7 is 404, so a
+    // transposed URL yields a wrong-but-plausible map where the grid is square and
+    // 404s everywhere else.
+    const coords = parseTileCoords({ z: '3', x: '15', y: '7', style: 'moon' })
+    expect(buildCelestialTileUrl(coords)).toBe(
+      'https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/3/7/15.jpg'
+    )
+  })
+
+  it('attributes each body to NASA, never to Google', () => {
+    expect(attributionForStyle('moon')).toMatch(/NASA/)
+    expect(attributionForStyle('mars')).toMatch(/NASA/)
+    expect(attributionForStyle('moon')).not.toMatch(/Google/)
+    expect(attributionForStyle('hybrid')).toBe('© Google')
+  })
+
+  it('refuses to build a celestial URL for an Earth style', () => {
+    const coords = parseTileCoords({ z: '3', x: '1', y: '2', style: 'hybrid' })
+    expect(() => buildCelestialTileUrl(coords)).toThrow(MapTileError)
   })
 })
 
@@ -166,10 +226,21 @@ describe('mapTileProviderConfig', () => {
     expect(cfg.defaultStyle).toBe('streets-v2')
   })
 
-  it('falls back further to the generic GOOGLE_API_KEY when no maps-specific var is set', () => {
+  // CHANGED 2026-08-08: a generic GOOGLE_API_KEY used to be accepted as a last-resort
+  // fallback. Removed — the two keys lived in different Cloud projects with different
+  // APIs enabled, so a misconfigured maps key silently fell through to an unrelated
+  // one and the only symptom was a blank map. A non-maps key must not become the maps
+  // key by accident.
+  it('does NOT fall back to a generic GOOGLE_API_KEY', () => {
     cfgState.runtimeConfig = {}
     const cfg = mapTileProviderConfig(fakeEvent({ GOOGLE_API_KEY: 'generic-key' }))
-    expect(cfg.apiKey).toBe('generic-key')
+    expect(cfg.apiKey).toBe('')
+  })
+
+  it('still accepts the unprefixed GOOGLE_MAPS_API_KEY (the Workers binding spelling)', () => {
+    cfgState.runtimeConfig = {}
+    const cfg = mapTileProviderConfig(fakeEvent({ GOOGLE_MAPS_API_KEY: 'maps-key' }))
+    expect(cfg.apiKey).toBe('maps-key')
   })
 
   it('resolves to an empty key when nothing is configured, rather than throwing', () => {

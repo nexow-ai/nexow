@@ -18,7 +18,9 @@
 
 import {
   MapTileError,
+  buildCelestialTileUrl,
   buildMapTileUpstreamUrl,
+  isCelestialStyle,
   mapTileProviderConfig,
   parseTileCoords,
   resolveMapSession,
@@ -56,8 +58,12 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  const { apiKey } = mapTileProviderConfig(event)
-  if (!apiKey) {
+  // Celestial styles (Moon/Mars) come from NASA Trek and are KEYLESS, so they must not
+  // be gated on the Google key — they are the one part of ctx.map that works on a
+  // deployment with no Maps billing at all.
+  const celestial = isCelestialStyle(coords.style)
+  const { apiKey } = celestial ? { apiKey: '' } : mapTileProviderConfig(event)
+  if (!celestial && !apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'Maps are not configured on this deployment' })
   }
 
@@ -82,17 +88,24 @@ export default defineEventHandler(async (event) => {
     if (hit) return hit
   }
 
-  let session: string
-  try {
-    session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey, coords.scale)
-  } catch (err) {
-    if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
-    throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+  // NASA Trek serves plain WMTS tiles with no session handshake; Google needs one.
+  let upstreamUrl: string
+  if (celestial) {
+    upstreamUrl = buildCelestialTileUrl(coords)
+  } else {
+    let session: string
+    try {
+      session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey, coords.scale)
+    } catch (err) {
+      if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+      throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+    }
+    upstreamUrl = buildMapTileUpstreamUrl(coords, apiKey, session)
   }
 
   let upstream: Response
   try {
-    upstream = await fetch(buildMapTileUpstreamUrl(coords, apiKey, session))
+    upstream = await fetch(upstreamUrl)
   } catch {
     throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
   }
