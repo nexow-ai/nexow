@@ -27,7 +27,7 @@ import { widgetTheme, type WidgetTheme } from '~/widgets/theme'
 import type { AppearanceTier } from '~/billing/entitlements'
 
 const { prefs, activeKey, activeTheme, toggleMode, resetSection, touched } = useAppearance()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // ---- domain tabs -------------------------------------------------------------
 type EditorTab = 'general' | 'canvas' | 'widgets' | 'panels' | 'loader' | 'modal' | 'profile'

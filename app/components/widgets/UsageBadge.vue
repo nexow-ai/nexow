@@ -14,7 +14,7 @@ import { detectsUsageRecording } from '~/connections/scanWidgetCode'
 
 const props = defineProps<{ widgets: { id: string; title: string }[] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const flagged = ref(false)
 

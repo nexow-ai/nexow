@@ -14,7 +14,7 @@ import { useDirectConversations } from '~/composables/community/useDirectConvers
 import type { DmGroup } from '~/composables/community/useDmGroups'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const friends = useCommunityFriends()
 const { load: loadConversations } = useDirectConversations()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)

@@ -4,7 +4,7 @@ import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
 import { youtubeWatchUrl } from '~/widgets/embedMedia'
 
 const props = defineProps<{ media: EmbeddedMedia }>()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { ensureLoaded, runtimeConnFor } = useConnections()

@@ -10,7 +10,7 @@
 // to float into, so the layer hides rather than colliding with the form.
 import { BENEFITS } from './benefits'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 interface FloatPos {
   side: 'left' | 'right'
