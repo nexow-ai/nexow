@@ -3,7 +3,7 @@
 // Settled turns also carry "Went well" / "Report a problem", mirrored from widget chat.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import CopilotChatTab from '~/components/copilot/CopilotChatTab.vue'
 import { zeroUsage } from '~/codegen/usage'
 
@@ -19,9 +19,16 @@ const api = vi.hoisted(() => ({
   stop: vi.fn()
 }))
 
-const { notifyMock, likeFetch } = vi.hoisted(() => ({
+const { notifyMock, likeFetch, onLinkClick } = vi.hoisted(() => ({
   notifyMock: vi.fn(),
-  likeFetch: vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
+  likeFetch: vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true })),
+  onLinkClick: vi.fn()
+}))
+
+// The launcher itself is useSiteLaunch's business (and its own suite's); what this
+// file owns is that a link rendered ANYWHERE in the transcript reaches it.
+mockNuxtImport('useSiteLaunch', () => () => ({
+  openFromWidget: vi.fn(), openFromLink: vi.fn(), onLinkClick
 }))
 
 vi.mock('~/utils/notify', async (importOriginal) => ({
@@ -126,6 +133,7 @@ beforeEach(() => {
   pending.value = []
   status.value = 'ready'
   activeId.value = 'conv-1'
+  onLinkClick.mockClear()
   api.send.mockClear()
   api.regenerate.mockClear()
   notifyMock.mockClear()
