@@ -96,9 +96,13 @@ function nxShort(v, tag){
   return n ? n + ' {…}' : '{…}';
 }
 
-function nxWrap(parts, open, close, prefix, depth){
+// pad=false renders [1, 2] rather than [ 1, 2 ]: braces get inner spaces, square
+// brackets do not, which is what every console does and what reads as an array
+// rather than a set.
+function nxWrap(parts, open, close, prefix, depth, pad){
   if (!parts.length) return prefix + open + close;
-  var one = prefix + open + ' ' + parts.join(', ') + ' ' + close;
+  var gap = pad === false ? '' : ' ';
+  var one = prefix + open + gap + parts.join(', ') + gap + close;
   // Only the top level wraps. Nested values stay on one line so a deep object
   // does not turn into a staircase.
   if (depth > 0 || one.length <= NX_WRAP) return one;
@@ -212,7 +216,7 @@ function nxWalk(v, depth, seen, st){
       var aout = nxItems(slice, depth, seen, st);
       if (len > aout.length) aout.push('… ' + (len - aout.length) + ' more');
       var aprefix = isView ? (nxCtor(v) || 'TypedArray') + '(' + len + ') ' : (len > NX_ITEMS ? '(' + len + ') ' : '');
-      return nxWrap(aout, '[', ']', aprefix, depth);
+      return nxWrap(aout, '[', ']', aprefix, depth, false);
     }
 
     var name = nxCtor(v);
