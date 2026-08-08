@@ -1,10 +1,13 @@
-// What happens when someone clicks a link inside a widget.
+// What happens when someone clicks a link inside a widget — or inside the copilot.
 //
-// The sandbox reports the click (sandbox.ts → 'site:open' → useWidgetBridge), and
-// everything between "a link was clicked" and "a website is on the canvas" is
-// decided here: what the href means, whether this account may open it, whether it
-// is already open, whether the site can even be framed, where the new box goes,
-// and the flight that connects the two.
+// The sandbox reports the widget case (sandbox.ts → 'site:open' → useWidgetBridge)
+// and siteLinkClick.ts reconstructs the host-DOM case from a real MouseEvent, but
+// both arrive here as the same request, and everything between "a link was
+// clicked" and "a website is on the canvas" is decided in one place: what the href
+// means, whether this account may open it, whether it is already open, whether the
+// site can even be framed, where the new box goes, and the flight that connects
+// the two. A link the copilot found and a link a widget rendered must behave
+// identically — same setting, same modifier escape, same dedupe, same paywall.
 //
 // Ordering is the whole design. Nothing is created until every refusal has had its
 // chance, so a refused click leaves no widget, no record, no undo step and no
@@ -17,6 +20,7 @@
 
 import { getCurrentInstance } from 'vue'
 import { classifySiteLink, canonicalSiteUrl } from '~/utils/dashboard/siteLink'
+import { siteLinkClickFromEvent } from '~/utils/dashboard/siteLinkClick'
 import { embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { siteHost, faviconUrl } from '~/utils/dashboard/embedTarget'
 import { markLanding, clearLanding, markSettling } from '~/composables/widgets/useLayoutChoreography'
@@ -36,7 +40,9 @@ import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
  *  thirty of them on screen, and every website widget is a live third-party
  *  iframe. Hand-built web widgets are not counted; only these. */
 const MAX_PER_SCREEN = 8
-/** Ignore a repeat click on the same widget inside this window. */
+/** Ignore a repeat click from the same source inside this window. A widget's
+ *  source is the widget; a transcript link's is the link itself, so a stutter is
+ *  still swallowed while two different links clicked in quick succession are not. */
 const DEBOUNCE_MS = 250
 
 /** Sites opened this session, so a second click finds the first widget even when
@@ -142,7 +148,14 @@ export function useSiteLaunch() {
     }
   }
 
-  async function openFromWidget(p: SiteOpenRequest & { sourceWidgetId: string }): Promise<void> {
+  /**
+   * The whole decision table, for a link from anywhere.
+   *
+   * `sourceKey` is the debounce identity (a widget id, or the link itself) and
+   * `near` the widget the new box should land beside — a copilot answer has no
+   * such parent, so it simply omits it and takes the next free slot.
+   */
+  async function launch(p: SiteOpenRequest & { sourceKey: string; near?: string }): Promise<void> {
     if (!import.meta.client) return
 
     // 1. What does this href even mean? App routes and mailto:/http: never reach
@@ -168,8 +181,8 @@ export function useSiteLaunch() {
 
     // 3. A stuttered click is one click.
     const now = Date.now()
-    if (now - (lastClickAt.get(p.sourceWidgetId) ?? 0) < DEBOUNCE_MS) return
-    lastClickAt.set(p.sourceWidgetId, now)
+    if (now - (lastClickAt.get(p.sourceKey) ?? 0) < DEBOUNCE_MS) return
+    lastClickAt.set(p.sourceKey, now)
     if (inFlight.has(intent.key)) return
 
     // 4. One widget per URL: fly to the one that exists instead of making another.
@@ -240,7 +253,7 @@ export function useSiteLaunch() {
       const id = await dashboards.addSiteWidget({
         url: intent.url,
         title: embedWidgetTitle(intent.url),
-        near: p.sourceWidgetId,
+        near: p.near,
         mode: embeddable ? 'embed' : 'preview'
       }, active.id)
       if (!id) {
@@ -293,5 +306,39 @@ export function useSiteLaunch() {
     }
   }
 
-  return { openFromWidget }
+  /** A link clicked inside a widget: the new box lands beside its parent. */
+  function openFromWidget(p: SiteOpenRequest & { sourceWidgetId: string }): Promise<void> {
+    return launch({ ...p, sourceKey: p.sourceWidgetId, near: p.sourceWidgetId })
+  }
+
+  /** A link clicked in the app's own DOM — a copilot answer, a search result row.
+   *  Debounced per link rather than per source, since one transcript is the source
+   *  of every link in it. */
+  function openFromLink(p: SiteOpenRequest): Promise<void> {
+    return launch({ ...p, sourceKey: `link:${p.href}` })
+  }
+
+  /**
+   * Bind this to a container that renders links of ours (bubble phase, click AND
+   * auxclick) and every link inside it opens on the canvas.
+   *
+   * The classification runs HERE, synchronously, because preventDefault has to
+   * happen before the first await or the browser has already left the app with it.
+   * Only 'ignore' is handed back to the browser untouched — an in-page anchor is
+   * the widget/tab UI idiom and must keep working.
+   */
+  function onLinkClick(e: MouseEvent): void {
+    if (!import.meta.client) return
+    const hit = siteLinkClickFromEvent(e)
+    if (!hit) return
+    // A modifier or middle click already means "open this somewhere else" to the
+    // browser, and unlike inside a sandbox the anchor here is REAL — so let the
+    // browser do it. Cancelling and calling window.open instead risks two tabs.
+    if (hit.alt) return
+    if (classifySiteLink(hit.href, window.location.origin).kind === 'ignore') return
+    e.preventDefault()
+    void openFromLink(hit)
+  }
+
+  return { openFromWidget, openFromLink, onLinkClick }
 }

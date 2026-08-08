@@ -253,3 +253,61 @@ describe('reduced motion', () => {
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'success' }))
   })
 })
+
+// Links the copilot renders reach the same decision table through a real DOM
+// event instead of a sandbox message — there is no source widget, and the anchor
+// is a live one the browser would otherwise follow.
+describe('links in the app\'s own DOM', () => {
+  function linkClick(href: string, init: MouseEventInit = {}) {
+    const a = document.createElement('a')
+    a.setAttribute('href', href)
+    a.textContent = 'Read it'
+    document.body.append(a)
+    const e = new MouseEvent('click', { button: 0, bubbles: true, cancelable: true, ...init })
+    Object.defineProperty(e, 'target', { value: a })
+    return e
+  }
+
+  function open(href = 'https://example.com/story') {
+    return useSiteLaunch().openFromLink({ href, text: 'Read it', alt: false, rect: { x: 10, y: 20, w: 120, h: 18 } })
+  }
+
+  it('opens on the canvas with no parent widget to sit beside', async () => {
+    await open()
+    expect(h.addSiteWidget).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://example.com/story', near: undefined, mode: 'embed' }),
+      'd1'
+    )
+  })
+
+  it('debounces per link, not per transcript', async () => {
+    // Two sources cited in one answer, clicked back to back: a source key shared
+    // by every link in the panel would have swallowed the second.
+    await open('https://example.com/a')
+    await open('https://example.com/b')
+    expect(h.addSiteWidget).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes the click off the browser, so the app is never navigated away', async () => {
+    const e = linkClick('https://example.com/story')
+    useSiteLaunch().onLinkClick(e)
+    expect(e.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(h.addSiteWidget).toHaveBeenCalled())
+  })
+
+  it('leaves a ⌘/Ctrl click to the browser — unlike a sandbox, this anchor is real', () => {
+    const e = linkClick('https://example.com/story', { metaKey: true })
+    useSiteLaunch().onLinkClick(e)
+    // Cancelling it and calling window.open ourselves risks opening two tabs.
+    expect(e.defaultPrevented).toBe(false)
+    expect(h.windowOpen).not.toHaveBeenCalled()
+    expect(h.addSiteWidget).not.toHaveBeenCalled()
+  })
+
+  it('leaves an in-page anchor to the browser', () => {
+    const e = linkClick('#top')
+    useSiteLaunch().onLinkClick(e)
+    expect(e.defaultPrevented).toBe(false)
+    expect(h.addSiteWidget).not.toHaveBeenCalled()
+  })
+})

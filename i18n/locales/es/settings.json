@@ -174,10 +174,10 @@
         "reactivate": "Los consejos están desactivados. Actívalos de nuevo para ver ayudas útiles."
       },
       "links": {
-        "title": "Enlaces en los widgets",
+        "title": "Enlaces",
         "openAsWidget": "Abrir los enlaces como widgets",
-        "hint": "Al hacer clic en un enlace dentro de un widget, ese sitio se añade a tu lienzo. Mantén ⌘/Ctrl para abrir una pestaña del navegador.",
-        "offHint": "Los enlaces dentro de los widgets se abren en una pestaña nueva del navegador."
+        "hint": "Al hacer clic en un enlace dentro de un widget — o en una respuesta del Copilot — ese sitio se añade a tu lienzo. Mantén ⌘/Ctrl para abrir una pestaña del navegador.",
+        "offHint": "Los enlaces dentro de los widgets y de las respuestas del Copilot se abren en una pestaña nueva del navegador."
       },
       "urlSync": {
         "title": "Barra de direcciones",

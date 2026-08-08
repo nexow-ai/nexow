@@ -174,10 +174,10 @@
         "reactivate": "Tips are off. Turn them back on to see helpful hints again."
       },
       "links": {
-        "title": "Links in widgets",
+        "title": "Links",
         "openAsWidget": "Open links as widgets",
-        "hint": "Clicking a link inside a widget puts that site on your canvas. Hold ⌘/Ctrl to open a browser tab instead.",
-        "offHint": "Links inside widgets open in a new browser tab."
+        "hint": "Clicking a link inside a widget — or in a Copilot answer — puts that site on your canvas. Hold ⌘/Ctrl to open a browser tab instead.",
+        "offHint": "Links inside widgets and Copilot answers open in a new browser tab."
       },
       "urlSync": {
         "title": "Address bar",
