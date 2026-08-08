@@ -245,16 +245,30 @@ onMounted(() => {
   }
 })
 
-// ---- Remove (confirm only when it still holds widgets) ---------------------
+// ---- Remove (always confirm; archive to the workspace library first) -------
+// Closing a workspace is easy to trigger by accident, and unlike a screen it
+// can hold several of them. Confirm every time, and snapshot anything runnable
+// into the workspace library so the user can open it again from the panel.
 const pendingRemove = ref<Workspace | null>(null)
+const { saveWorkspace } = useWorkspaceLibrary()
 
 function requestRemove(ws: Workspace) {
-  if (widgetCount(ws) > 0) pendingRemove.value = ws
-  else removeWorkspace(ws.id)
+  pendingRemove.value = ws
 }
 
-function confirmRemove() {
-  if (pendingRemove.value) removeWorkspace(pendingRemove.value.id)
+async function confirmRemove() {
+  const ws = pendingRemove.value
+  if (!ws) return
+  pendingRemove.value = null
+  // Best-effort archive: empty / never-built workspaces return null and we
+  // still remove them. A thrown save aborts so we don't lose the only copy.
+  try {
+    if (widgetCount(ws) > 0) await saveWorkspace(ws)
+  } catch (err) {
+    console.warn('[nexow] could not archive workspace before remove', err)
+    return
+  }
+  removeWorkspace(ws.id)
 }
 
 // ---- Right-click context menu (shared single-overlay system, like the tabs) ----
@@ -303,8 +317,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
+        color: 'error',
         disabled: workspaces.value.length <= 1,
-        onSelect: () => requestRemove(ws)
+        onSelect: () => { close(); requestRemove(ws) }
       }
     ]
   ]
@@ -562,7 +577,7 @@ const railVisible = computed(
       :open="!!pendingRemove"
       :title="$t('workspaces.removeTitle')"
       :description="pendingRemove
-        ? $t('workspaces.removeDescription', { name: pendingRemove.name, count: widgetCount(pendingRemove) })
+        ? $t('workspaces.removeDescription', { name: pendingRemove.name })
         : ''"
       :confirm-label="$t('workspaces.removeConfirm')"
       @update:open="(v) => { if (!v) pendingRemove = null }"
