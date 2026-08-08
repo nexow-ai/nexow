@@ -386,6 +386,7 @@
       "block": "Bloquear",
       "unblock": "Desbloquear",
       "blocked": "Bloqueados",
+      "contactBadge": "Contacto",
       "moreActions": "Más acciones para {name}",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo."
     },
