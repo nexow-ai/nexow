@@ -5,6 +5,8 @@ import type { WidgetLogEntry } from '~/widgets/db'
 const props = defineProps<{ entries: WidgetLogEntry[] }>()
 const emit = defineEmits<{ clear: [] }>()
 
+const { t } = useI18n()
+
 // Optional level filter — null shows everything.
 const filter = ref<'error' | 'warn' | null>(null)
 const copied = ref(false)
@@ -64,20 +66,23 @@ async function copyShown() {
         size="xs"
         :model-value="filter"
         :items="[
-          { value: null, label: $t('widget.logs.all', { count: entries.length }), icon: 'i-lucide-list' },
-          { value: 'error', label: $t('widget.logs.errors', { count: errorCount }), icon: 'i-lucide-circle-x', color: 'error' },
-          { value: 'warn', label: $t('widget.logs.warnings', { count: warnCount }), icon: 'i-lucide-triangle-alert', color: 'warning' },
+          { value: null, label: t('widget.logs.all', { count: entries.length }), icon: 'i-lucide-list' },
+          { value: 'error', label: t('widget.logs.errors', { count: errorCount }), icon: 'i-lucide-circle-x', color: 'error' },
+          { value: 'warn', label: t('widget.logs.warnings', { count: warnCount }), icon: 'i-lucide-triangle-alert', color: 'warning' },
         ]"
         @update:model-value="filter = $event as 'error' | 'warn' | null"
       />
       <div class="ml-auto flex items-center gap-0.5">
+        <!-- Host-supplied extras (the Terminal-mode toggle). Empty on the Wires
+             surface, which reuses this panel with no widget behind it. -->
+        <slot name="toolbar" />
         <UButton
           size="xs"
           :color="copied ? 'success' : 'neutral'"
           variant="ghost"
           :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
           :disabled="!shown.length"
-          :aria-label="$t('widget.logs.copy')"
+          :aria-label="t('widget.logs.copy')"
           @click="copyShown()"
         />
         <UButton
@@ -86,7 +91,7 @@ async function copyShown() {
           variant="ghost"
           icon="i-lucide-trash-2"
           :disabled="!entries.length"
-          :aria-label="$t('widget.logs.clear')"
+          :aria-label="t('widget.logs.clear')"
           @click="emit('clear')"
         />
       </div>
@@ -94,7 +99,7 @@ async function copyShown() {
 
     <!-- Log lines -->
     <div ref="scroller" class="min-h-0 flex-1 overflow-auto p-2 font-mono text-[11px] leading-relaxed">
-      <p v-if="!shown.length" class="text-dimmed">{{ $t('widget.logs.empty') }}</p>
+      <p v-if="!shown.length" class="text-dimmed">{{ t('widget.logs.empty') }}</p>
       <div
         v-for="(e, i) in shown"
         :key="i"

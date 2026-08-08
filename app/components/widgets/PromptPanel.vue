@@ -258,7 +258,13 @@ function onCancelCode() {
             <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
                  made the log taller than the panel and pushed the tabs off screen. -->
             <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-              <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+              <WidgetsLogsTab
+                :entries="logs"
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :version-id="activeVersion?.id ?? null"
+                @clear="emit('clearLogs')"
+              />
             </div>
           </div>
         </Transition>

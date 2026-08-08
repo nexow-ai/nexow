@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash } from '~/widgets/sandbox'
+import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -225,5 +225,77 @@ describe('SANDBOX_SRCDOC', () => {
       "  ctx.mount.textContent = 'ok'",
       '}'
     ].join('\n'))
+  })
+})
+
+describe('sandbox document — Terminal (mode:"repl")', () => {
+  /** The inline module body, which is what actually has to parse in the browser. */
+  const body = (() => {
+    const m = SANDBOX_SRCDOC.match(/<script type="module">([\s\S]*)<\/script>/)
+    if (!m?.[1]) throw new Error('sandbox srcdoc has no module script')
+    return m[1]
+  })()
+
+  it('is syntactically valid after interpolating the REPL runtime', () => {
+    // Compiled as an async function: the body uses top-level await and dynamic
+    // import(), but no static import/export, so this is a faithful parse check.
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+    expect(() => new AsyncFunction(body)).not.toThrow()
+  })
+
+  it('boots a repl frame without ever importing the widget module', () => {
+    // THE invariant: a terminal must not become a second live instance of the
+    // widget. Slice from boot() to the module import and prove the repl branch
+    // returns first.
+    const start = body.indexOf('async function boot(')
+    const end = body.indexOf('const moduleCode', start)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    // Comments stripped: the prose above the import legitimately says "import()".
+    const prologue = body.slice(start, end).replace(/^\s*\/\/.*$/gm, '')
+    expect(prologue).toContain("if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }")
+    expect(prologue).not.toContain('import(')
+  })
+
+  it('builds ctx through one shared builder so repl and widget cannot drift', () => {
+    expect(body).toContain('function buildWidgetCtx(user)')
+    expect(body.match(/mount: root, data, embed, store/g)).toHaveLength(1)
+  })
+
+  it('handles eval:request and replies with eval:result', () => {
+    expect(body).toContain("else if (m.type === 'eval:request'){ runEval(m.reqId, m.source); }")
+    expect(body).toContain("type:'eval:result'")
+  })
+
+  it('evaluates through indirect eval so the bridge internals stay unreachable', () => {
+    expect(body).toContain('(0, eval)')
+    expect(body).not.toContain('(0,eval)')
+  })
+
+  it('publishes ctx as a non-writable global', () => {
+    expect(body).toContain("Object.defineProperty(globalThis, 'ctx'")
+    expect(body).toContain('writable: false')
+  })
+
+  it('accepts messages only from the host frame', () => {
+    expect(body).toContain('if (e.source !== parent) return')
+  })
+
+  it('routes console formatting through the inspector', () => {
+    expect(body).toContain("function fmt(a){ return typeof a === 'string' ? a : inspect(a); }")
+  })
+})
+
+describe('replFrameKey', () => {
+  it('changes when the session is restarted', () => {
+    expect(replFrameKey('w1', 0)).not.toBe(replFrameKey('w1', 1))
+  })
+
+  it('changes when the widget changes, so scratch globals never carry over', () => {
+    expect(replFrameKey('w1', 0)).not.toBe(replFrameKey('w2', 0))
+  })
+
+  it('is versioned with the sandbox, and carries no widget code', () => {
+    expect(replFrameKey('w1', 0)).toBe(`${SANDBOX_VERSION}:repl:w1:0`)
   })
 })

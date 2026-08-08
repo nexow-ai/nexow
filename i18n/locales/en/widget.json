@@ -446,6 +446,47 @@
       "clear": "Clear logs",
       "empty": "No logs yet."
     },
+    "terminal": {
+      "mode": "Terminal mode",
+      "modeOn": "Terminal mode on",
+      "modeOff": "Terminal mode off",
+      "crt": "CRT skin",
+      "crtOn": "CRT skin on",
+      "crtOff": "CRT skin off",
+      "title": "widget repl",
+      "placeholder": "Type an expression, or help",
+      "send": "Run",
+      "region": "Terminal output",
+      "boot": "nexow-repl — {widget}",
+      "bootHint": "Type help for commands.",
+      "starting": "Starting sandbox…",
+      "ready": "Sandbox ready.",
+      "unavailable": "Sandbox unavailable — commands are disabled.",
+      "versionChanged": "The widget code changed. Type reload to restart the sandbox.",
+      "busy": "The previous command is still running.",
+      "timeout": "Timed out after {seconds}s.",
+      "failed": "Command failed: {reason}",
+      "help": {
+        "intro": "Type a JavaScript expression and press Enter.",
+        "ctx": "ctx is in scope: {keys}",
+        "keys": "Top-level await works. Shift+Enter adds a line. Up and Down walk your history.",
+        "commands": "Commands: help, clear, history, version, reload"
+      },
+      "history": {
+        "empty": "No commands yet."
+      },
+      "version": {
+        "line": "Active version {id}.",
+        "none": "No version loaded."
+      },
+      "reload": {
+        "starting": "Restarting the sandbox…"
+      },
+      "a11y": {
+        "warn": "Warning",
+        "error": "Error"
+      }
+    },
     "code": {
       "view": "View",
       "edit": "Edit",

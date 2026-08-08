@@ -446,6 +446,47 @@
       "clear": "Borrar registros",
       "empty": "Aún no hay registros."
     },
+    "terminal": {
+      "mode": "Modo terminal",
+      "modeOn": "Modo terminal activado",
+      "modeOff": "Modo terminal desactivado",
+      "crt": "Aspecto CRT",
+      "crtOn": "Aspecto CRT activado",
+      "crtOff": "Aspecto CRT desactivado",
+      "title": "repl del widget",
+      "placeholder": "Escribe una expresión, o help",
+      "send": "Ejecutar",
+      "region": "Salida del terminal",
+      "boot": "nexow-repl — {widget}",
+      "bootHint": "Escribe help para ver los comandos.",
+      "starting": "Iniciando la sandbox…",
+      "ready": "Sandbox lista.",
+      "unavailable": "Sandbox no disponible: los comandos están desactivados.",
+      "versionChanged": "El código del widget ha cambiado. Escribe reload para reiniciar la sandbox.",
+      "busy": "El comando anterior sigue ejecutándose.",
+      "timeout": "Tiempo agotado tras {seconds} s.",
+      "failed": "El comando ha fallado: {reason}",
+      "help": {
+        "intro": "Escribe una expresión de JavaScript y pulsa Intro.",
+        "ctx": "ctx está disponible: {keys}",
+        "keys": "await de nivel superior funciona. Mayús+Intro añade una línea. Arriba y Abajo recorren tu historial.",
+        "commands": "Comandos: help, clear, history, version, reload"
+      },
+      "history": {
+        "empty": "Aún no hay comandos."
+      },
+      "version": {
+        "line": "Versión activa {id}.",
+        "none": "No hay ninguna versión cargada."
+      },
+      "reload": {
+        "starting": "Reiniciando la sandbox…"
+      },
+      "a11y": {
+        "warn": "Aviso",
+        "error": "Error"
+      }
+    },
     "code": {
       "view": "Ver",
       "edit": "Editar",

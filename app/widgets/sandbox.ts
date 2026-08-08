@@ -7,6 +7,7 @@
 // WidgetRuntime.vue stays thin.
 
 import type { WidgetDataApi } from '~/connections/contract'
+import { REPL_RUNTIME_SRC } from '~/widgets/replRuntime'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The person currently viewing/running a widget — sourced from the host's own
@@ -427,7 +428,21 @@ export function hash(s: string): string {
 // dates. Their grid is EPSG:4326 with 512px tiles and is NOT a power-of-two pyramid at
 // low zoom (2x1, 3x2, 5x3, 10x5, then doubling) — hence ctx.map.isGeographic(style),
 // which tells a widget it needs crs: L.CRS.EPSG4326 AND tileSize: 512.
-export const SANDBOX_VERSION = 'sandbox-v22'
+// v23: Terminal mode (the Logs tab) — a new 'repl' boot mode plus one host->iframe
+// RPC (eval:request / eval:result). A repl frame builds the SAME ctx a widget gets
+// and stops: it never cleans or imports the module and never calls render(), so
+// opening the Logs tab cannot double a subscription or re-run a side effect.
+// Evaluation is INDIRECT eval — global scope, so the command line can neither read
+// nor corrupt this document's bridge internals — wrapped in an async IIFE (top-level
+// await, last-expression value, expression-then-statement fallback), with ctx
+// published as a non-writable global. Results are inspected HERE and posted as a
+// string: a DOM node, a function, a cycle or a huge array is either not
+// structured-cloneable or not something to copy into the host heap. That inspector
+// also re-bases fmt(), so every widget's console.log now prints class instances,
+// Maps, functions and cycles instead of {} / undefined / [object Object]. Finally
+// the inbound listener now requires e.source === parent (see the comment there).
+// No CSP change: script-src already carried 'unsafe-eval'.
+export const SANDBOX_VERSION = 'sandbox-v23'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -443,6 +458,18 @@ export function frameKey(code: string, dark: boolean): string {
   // collide on hash() alone would otherwise share a key and skip a needed iframe
   // rebuild. Length + hash makes an accidental collision vanishingly unlikely.
   return `${SANDBOX_VERSION}:${dark ? 'd' : 'l'}:${code.length}.${hash(code)}`
+}
+
+/** Structural key for a Terminal (mode:'repl') frame. Nothing about the widget's
+ *  CODE belongs in it — a repl frame never imports the module — and neither does
+ *  light/dark, since the frame has no visible surface and takes 'theme:update'
+ *  live. Only the sandbox version (changed glue must rebuild mounted frames), the
+ *  widget it is scoped to (switching widgets must not carry over the previous
+ *  ctx or the scratch globals a session accumulated), and a restart counter,
+ *  which is the escape hatch for a wedged session — a typed `while(true)` can
+ *  only be recovered by throwing the document away. */
+export function replFrameKey(widgetId: string, restart: number): string {
+  return `${SANDBOX_VERSION}:repl:${widgetId}:${restart}`
 }
 
 // The sandbox document. Loaded as the iframe `srcdoc`. The inline module sets up
@@ -656,8 +683,14 @@ var setRafPaused = function(){};
     batch.forEach((e) => { window.requestAnimationFrame(e.cb); });
   };
 })();
+${REPL_RUNTIME_SRC}
 // Forward console output + uncaught errors to the host so it can show a log view.
-function fmt(a){ if (typeof a === 'string') return a; if (a instanceof Error) return a.stack || a.message; try { return JSON.stringify(a); } catch(e){ return String(a); } }
+// Non-strings go through the Terminal's inspector (see replRuntime.ts):
+// JSON.stringify used to print {} for a class instance, undefined for a
+// function, and [object Object] for anything cyclic. Strings still pass through
+// untouched and an Error still yields its stack, so the marker matching in
+// smokeTest.ts is unaffected.
+function fmt(a){ return typeof a === 'string' ? a : inspect(a); }
 function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'log', level, message: Array.prototype.map.call(args, fmt).join(' ') }, '*'); } catch(e){} }
 ['log','info','debug','warn','error'].forEach((name) => {
   const orig = console[name] ? console[name].bind(console) : function(){};
@@ -1023,6 +1056,16 @@ function cleanModuleCode(raw, mode){
   }
   return code;
 }
+// The ONE ctx literal. Extracted so mode:'repl' (below) hands the Terminal the
+// exact object a widget gets — if the two were built separately they would drift,
+// and contractDrift.test.ts only checks that this document MENTIONS each method,
+// so a repl-only omission would pass unnoticed.
+function buildWidgetCtx(user){
+  const root = document.getElementById('root');
+  const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
+  const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
+}
 async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
@@ -1033,6 +1076,16 @@ async function boot(code, theme, mode, state, user){
   themeCbs = []; resumeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
+  // Terminal mode (the Logs tab). Build the SAME ctx a widget gets, publish it
+  // for the REPL, and stop: no cleanModuleCode, no data: URL, no import(), no
+  // render(). This frame exists so ctx.data.history(...) can be typed by hand,
+  // and it must never become a second live instance of the widget — that would
+  // double every subscription, re-run every side effect, and race the real
+  // frame's ctx.store/ctx.setState writes.
+  //
+  // ctx.mount stays the real (empty) #root rather than null, so a pasted widget
+  // snippet doing ctx.mount.appendChild / getBoundingClientRect() still works.
+  if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }
   try {
     // data: URL module import — works inside an opaque-origin sandboxed iframe
     // (blob: URLs are unreliable there). The module may still import() CDN libs.
@@ -1049,16 +1102,26 @@ async function boot(code, theme, mode, state, user){
       await mod.connect(ctx);
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
-      const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
-      const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
-      await mod.render(ctx);
+      await mod.render(buildWidgetCtx(user));
     }
   } catch(err){ showError(err); }
+  // A widget/link frame is NOT a terminal. Settling replArmed with null makes an
+  // eval:request sent here answer with an error instead of hanging until the
+  // host's timeout.
+  finally { armRepl(null); }
 }
 window.addEventListener('message', (e) => {
+  // Only the HOST may drive this document. Without this, any nested browsing
+  // context the widget creates — an iframe it appends, a frame a CDN library
+  // opens — could postMessage up and forge an 'init' (booting arbitrary code
+  // into this frame), a 'data:response' (spoofing an account or market result
+  // the widget then trusts and trades on), or an 'eval:request'. Comparing
+  // WindowProxy identities is allowed cross-origin; it reads no properties.
+  // It also rejects a MessageEvent synthesized inside this document (source null).
+  if (e.source !== parent) return;
   const m = e.data; if(!m || m.__nexow !== true) return;
   if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; boot(m.code, m.theme, m.mode, m.state, m.user); }
+  else if (m.type === 'eval:request'){ runEval(m.reqId, m.source); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ setRafPaused(true); }

@@ -15,11 +15,21 @@ vi.mock('~/composables/connections/useConnections', () => ({
   })
 }))
 
+// Hoisted so the repl-mode cases can assert these are NOT called: a Terminal
+// frame must not stand in for the widget on any shared registry.
+const { connClearSpy, dataCallRecordSpy } = vi.hoisted(() => ({
+  connClearSpy: vi.fn(),
+  dataCallRecordSpy: vi.fn()
+}))
 vi.mock('~/composables/widgets/useWidgetConnections', () => ({
   useWidgetConnections: () => ({
     record: vi.fn(),
-    clear: vi.fn()
+    clear: connClearSpy
   })
+}))
+
+vi.mock('~/composables/widgets/useWidgetDataCalls', () => ({
+  useWidgetDataCalls: () => ({ record: dataCallRecordSpy, list: () => [], clear: vi.fn() })
 }))
 
 const { widgetStates } = vi.hoisted(() => ({ widgetStates: new Map<string, Record<string, unknown>>() }))
@@ -43,10 +53,14 @@ vi.mock('~/connections/dataHub', () => ({
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
 // tests don't pull in the Links store / fetch.
+const { registerBridgeSpy, unregisterBridgeSpy } = vi.hoisted(() => ({
+  registerBridgeSpy: vi.fn(),
+  unregisterBridgeSpy: vi.fn()
+}))
 vi.mock('~/composables/links/useWidgetBus', () => ({
   useWidgetBus: () => ({
-    registerBridge: vi.fn(),
-    unregisterBridge: vi.fn(),
+    registerBridge: registerBridgeSpy,
+    unregisterBridge: unregisterBridgeSpy,
     registerLink: vi.fn(),
     unregisterLink: vi.fn(),
     publish: vi.fn(),
@@ -54,7 +68,7 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
-function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean } = {}) {
+function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean; mode?: 'widget' | 'repl' } = {}) {
   const win = { postMessage: vi.fn() }
   const iframe = {
     contentWindow: win,
@@ -74,7 +88,8 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
     theme: () => widgetTheme(false),
     ...cb,
     ...(extra.onOpenSite ? { onOpenSite: extra.onOpenSite as never } : {}),
-    ...(extra.inertEmbeds ? { inertEmbeds: () => true } : {})
+    ...(extra.inertEmbeds ? { inertEmbeds: () => true } : {}),
+    ...(extra.mode ? { mode: () => extra.mode as 'widget' | 'repl' } : {})
   })
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
   return { bridge, win, cb, evt }
@@ -461,5 +476,170 @@ describe('useWidgetBridge', () => {
       h.bridge.dispose()
       await expect(p).rejects.toThrow('Widget closed')
     })
+  })
+})
+
+describe('useWidgetBridge — Terminal (mode:"repl")', () => {
+  beforeEach(() => {
+    widgetStates.clear()
+    setPremiumTier('supporter')
+    registerBridgeSpy.mockClear()
+    unregisterBridgeSpy.mockClear()
+    connClearSpy.mockClear()
+    dataCallRecordSpy.mockClear()
+  })
+
+  /** Resolve one evaluate() by feeding back the reply the sandbox would send. */
+  function replyTo(h: ReturnType<typeof makeBridge>, reqId: number, msg: Record<string, unknown>) {
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'eval:result', reqId, ...msg }))
+  }
+
+  it('posts eval:request and resolves on the matching reply', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const p = h.bridge.evaluate('1 + 1')
+    expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ __nexow: true, type: 'eval:request', reqId: 1, source: '1 + 1' }),
+      '*'
+    )
+    replyTo(h, 1, { ok: true, kind: 'number', value: '2' })
+    await expect(p).resolves.toEqual({ ok: true, kind: 'number', value: '2' })
+  })
+
+  it('reports a throw as not ok', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const p = h.bridge.evaluate('boom')
+    replyTo(h, 1, { ok: false, kind: 'error', value: 'ReferenceError: boom' })
+    await expect(p).resolves.toMatchObject({ ok: false, value: 'ReferenceError: boom' })
+  })
+
+  it('falls back to object for an unrecognised kind', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const p = h.bridge.evaluate('x')
+    replyTo(h, 1, { ok: true, kind: 'weird', value: '{}' })
+    await expect(p).resolves.toMatchObject({ kind: 'object' })
+  })
+
+  it('ignores a reply for an unknown request id', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const p = h.bridge.evaluate('1')
+    expect(() => replyTo(h, 999, { ok: true, value: 'x' })).not.toThrow()
+    replyTo(h, 1, { ok: true, kind: 'number', value: '1' })
+    await expect(p).resolves.toMatchObject({ value: '1' })
+  })
+
+  it('settles concurrent commands independently', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const a = h.bridge.evaluate('a')
+    const b = h.bridge.evaluate('b')
+    // Out of order on purpose: correlation is by reqId, not arrival.
+    replyTo(h, 2, { ok: true, kind: 'string', value: '"B"' })
+    replyTo(h, 1, { ok: true, kind: 'string', value: '"A"' })
+    await expect(a).resolves.toMatchObject({ value: '"A"' })
+    await expect(b).resolves.toMatchObject({ value: '"B"' })
+  })
+
+  it('rejects an in-flight command when the terminal closes', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    const p = h.bridge.evaluate('slow()')
+    h.bridge.dispose()
+    await expect(p).rejects.toThrow('Terminal closed')
+  })
+
+  it('times out a command that never replies, and ignores a late reply', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = makeBridge({ mode: 'repl' })
+      const p = h.bridge.evaluate('while(true){}')
+      const assertion = expect(p).rejects.toThrow('Evaluation timed out')
+      await vi.advanceTimersByTimeAsync(30000)
+      await assertion
+      expect(() => replyTo(h, 1, { ok: true, value: 'late' })).not.toThrow()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses to evaluate on a widget bridge', async () => {
+    const h = makeBridge()
+    await expect(h.bridge.evaluate('1')).rejects.toThrow('mode:"repl"')
+  })
+
+  it('refuses to evaluate with no live frame', async () => {
+    const bridge = useWidgetBridge({
+      iframe: () => null,
+      widgetId: () => 'w1',
+      code: () => '',
+      theme: () => widgetTheme(false),
+      mode: () => 'repl',
+      onContextMenu: vi.fn(),
+      onFocus: vi.fn(),
+      onShortcutKey: vi.fn(),
+      onLog: vi.fn(),
+      onEmbed: vi.fn()
+    })
+    await expect(bridge.evaluate('1')).rejects.toThrow('Terminal is not running')
+  })
+
+  it('tells the sandbox which mode to boot in', async () => {
+    const repl = makeBridge({ mode: 'repl' })
+    repl.bridge.onMessage(repl.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() =>
+      expect(repl.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'init', mode: 'repl' }),
+        '*'
+      )
+    )
+  })
+
+  it('defaults to widget mode for an ordinary bridge', async () => {
+    const h = makeBridge()
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() =>
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'init', mode: 'widget' }),
+        '*'
+      )
+    )
+  })
+
+  it('does not take over the widget registries on ready', async () => {
+    const h = makeBridge({ mode: 'repl' })
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalled())
+    // Registering would route Wire deliveries into the console; clearing would
+    // wipe the widget's connection chips just for opening the Logs tab.
+    expect(registerBridgeSpy).not.toHaveBeenCalled()
+    expect(connClearSpy).not.toHaveBeenCalled()
+  })
+
+  it('still claims them for a real widget frame', async () => {
+    const h = makeBridge()
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalled())
+    expect(registerBridgeSpy).toHaveBeenCalledWith('w1', expect.any(Function))
+    expect(connClearSpy).toHaveBeenCalledWith('w1')
+  })
+
+  it('does not deregister the live widget when the terminal closes', () => {
+    makeBridge({ mode: 'repl' }).bridge.dispose()
+    expect(unregisterBridgeSpy).not.toHaveBeenCalled()
+    makeBridge().bridge.dispose()
+    expect(unregisterBridgeSpy).toHaveBeenCalledWith('w1')
+  })
+
+  it('does not log terminal data calls as widget reads', async () => {
+    // This log feeds published data APIs and demo snapshots; an exploratory call
+    // typed at a prompt is not part of that contract.
+    const h = makeBridge({ mode: 'repl' })
+    h.bridge.onMessage(h.evt({
+      __nexow: true, type: 'data:request', reqId: 1, method: 'history',
+      params: { symbol: 'BTCUSDT', timeframe: '1h', provider: 'binance' }
+    }))
+    await vi.waitFor(() =>
+      expect(h.win.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'data:response', reqId: 1 }), '*'
+      )
+    )
+    expect(dataCallRecordSpy).not.toHaveBeenCalled()
   })
 })
