@@ -30,7 +30,7 @@ const props = defineProps<{
   dense?: boolean
 }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { tier: current, has, promptUpgrade } = usePremiumUi()
 
 const required = computed<AppearanceTier>(() => props.tier ?? (props.feature ? FEATURE_TIER[props.feature] : 'supporter'))

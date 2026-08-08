@@ -628,11 +628,30 @@ export default defineNuxtConfig({
         '@codemirror/theme-one-dark',
         '@codemirror/view',
         '@lezer/highlight',
+        '@shikijs/langs/bash',
+        '@shikijs/langs/css',
+        '@shikijs/langs/html',
+        '@shikijs/langs/javascript',
+        '@shikijs/langs/json',
+        '@shikijs/langs/markdown',
+        '@shikijs/langs/typescript',
+        '@shikijs/langs/vue',
+        '@shikijs/themes/material-theme-lighter',
+        '@shikijs/themes/material-theme-palenight',
+        '@solana/spl-token',
+        '@solana/web3.js',
         '@vue/devtools-core',
         '@vue/devtools-kit',
+        'buffer',
+        'ccxt',
         'codemirror',
+        'hls.js',
         'idb',
-        'marked'
+        'marked',
+        'shiki/core',
+        'shiki/engine/javascript',
+        'tweetnacl',
+        'xlsx'
       ]
     }
   }

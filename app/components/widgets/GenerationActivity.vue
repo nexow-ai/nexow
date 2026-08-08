@@ -24,7 +24,7 @@ const props = withDefaults(
   }>(),
   { hideCode: false, compact: false }
 )
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { thinking, docReads, searches, probes, agents, streamedCode } = useWidgetGeneration(props.widgetId)
 // `phase` comes from useGenerationStatus, not directly off useWidgetGeneration: it
 // falls back to the mirrored REMOTE phase (a background/cross-device build) whenever

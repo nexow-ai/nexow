@@ -36,7 +36,7 @@ export function useMissingConnectorNotice() {
   // Instance-safe translator (same pattern as useCopilot): install flows also run
   // from async continuations where vue-i18n's useI18n() would throw.
   const t = getCurrentInstance()
-    ? useI18n().t
+    ? useI18n({ useScope: 'global' }).t
     : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { ensureLoaded, isVenueConnected } = useConnections()
   const { openVenueConnector } = useVenueConnectorLink()

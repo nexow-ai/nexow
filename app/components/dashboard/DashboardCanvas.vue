@@ -30,8 +30,14 @@ const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean 
 // useLinkableWidgets.ts) — when it does, delivery to the far endpoint only happens
 // while that endpoint is actually mounted (the same live-only limitation bot/agent
 // signals already have via useWidgetBus.broadcast), not a guarantee this gate breaks.
+//
+// Eager marketplace / community detail previews take a live-preview DETAIL HOLD:
+// park the canvas for the same reason feed tiles park — srcdoc sandboxes share
+// the host main thread, and a listing's 3D game loop on top of a live Oanda
+// screen is what used to freeze the close button.
 const workspaceActive = useWidgetsActive()
-const screenVisible = computed(() => workspaceActive.value && props.active)
+const { detailHeld } = useLivePreviewBudget()
+const screenVisible = computed(() => workspaceActive.value && props.active && !detailHeld.value)
 provideWidgetVisible(screenVisible)
 
 const { t } = useI18n({ useScope: 'global' })

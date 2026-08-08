@@ -13,6 +13,11 @@
 //   global   the whole marketplace (the Discover feed)
 //   actor    one person's activity (their profile)
 //   lineage  one widget's life (its public lineage page)
+//
+// ONE realtime channel serves every mounted feed. Discover and an AssetPage can both
+// show an ActivityFeed at once; each used to call supabase.channel('marketplace-activity')
+// and the second .on() after subscribe() threw. The shared bus below keeps a single
+// subscribed channel and fans inserts out to every live listener.
 
 import type { Database } from '~/types/database.types'
 
@@ -40,6 +45,9 @@ export interface ActivityScope {
 }
 
 type ActivityRow = Database['public']['Tables']['marketplace_activity']['Row']
+type ActivityClient = ReturnType<typeof useSupabaseClient<Database>>
+type ActivityChannel = ReturnType<ActivityClient['channel']>
+type InsertListener = (event: ActivityEvent) => void
 
 function toEvent(row: ActivityRow): ActivityEvent {
   return {
@@ -60,17 +68,55 @@ function toEvent(row: ActivityRow): ActivityEvent {
  *  growing a list nobody scrolls to the bottom of. */
 const MAX_EVENTS = 60
 
+const CHANNEL_TOPIC = 'marketplace-activity'
+
+/** Shared realtime bus — one channel, N listeners (Discover + AssetPage + Profile). */
+const insertListeners = new Set<InsertListener>()
+let sharedChannel: ActivityChannel | null = null
+let sharedClient: ActivityClient | null = null
+
+function ensureSharedChannel(client: ActivityClient): void {
+  if (sharedChannel) return
+  sharedClient = client
+  sharedChannel = client
+    .channel(CHANNEL_TOPIC)
+    .on('postgres_changes', {
+      event: 'INSERT',
+      schema: 'public',
+      table: 'marketplace_activity'
+    }, (payload) => {
+      const event = toEvent(payload.new as ActivityRow)
+      for (const listener of insertListeners) listener(event)
+    })
+    .subscribe()
+}
+
+function releaseSharedChannel(listener: InsertListener): void {
+  insertListeners.delete(listener)
+  if (insertListeners.size > 0 || !sharedChannel || !sharedClient) return
+  void sharedClient.removeChannel(sharedChannel)
+  sharedChannel = null
+  sharedClient = null
+}
+
 export function useMarketplaceActivity(scope: () => ActivityScope = () => ({})) {
   const supabase = useSupabaseClient<Database>()
 
   const events = ref<ActivityEvent[]>([])
   const loading = ref(false)
-  let channel: ReturnType<typeof supabase.channel> | null = null
+  let listening = false
 
   function matchesScope(event: ActivityEvent, current: ActivityScope): boolean {
     if (current.actorId && event.actorId !== current.actorId) return false
     if (current.lineageId && event.lineageId !== current.lineageId) return false
     return true
+  }
+
+  function onInsert(event: ActivityEvent): void {
+    if (!matchesScope(event, scope())) return
+    // Guard against a double-delivery racing the initial load.
+    if (events.value.some((e) => e.id === event.id)) return
+    events.value = [event, ...events.value].slice(0, MAX_EVENTS)
   }
 
   async function load(): Promise<void> {
@@ -95,32 +141,29 @@ export function useMarketplaceActivity(scope: () => ActivityScope = () => ({})) 
   }
 
   function stop(): void {
-    if (!channel) return
-    void supabase.removeChannel(channel)
-    channel = null
+    if (!listening) return
+    listening = false
+    releaseSharedChannel(onInsert)
   }
 
   /** Live tail. Filtering happens client-side because a scope can be either column
    *  (or neither), and one subscription is cheaper than three conditional ones. */
   function start(): void {
-    if (!import.meta.client || channel) return
-    channel = supabase
-      .channel('marketplace-activity')
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'marketplace_activity'
-      }, (payload) => {
-        const event = toEvent(payload.new as ActivityRow)
-        if (!matchesScope(event, scope())) return
-        // Guard against a double-delivery racing the initial load.
-        if (events.value.some((e) => e.id === event.id)) return
-        events.value = [event, ...events.value].slice(0, MAX_EVENTS)
-      })
-      .subscribe()
+    if (!import.meta.client || listening) return
+    listening = true
+    insertListeners.add(onInsert)
+    ensureSharedChannel(supabase)
   }
 
   onBeforeUnmount(stop)
 
   return { events, loading, load, start, stop }
+}
+
+/** Test hook — drop the shared bus between cases. */
+export function __resetMarketplaceActivityBus(): void {
+  insertListeners.clear()
+  if (sharedChannel && sharedClient) void sharedClient.removeChannel(sharedChannel)
+  sharedChannel = null
+  sharedClient = null
 }

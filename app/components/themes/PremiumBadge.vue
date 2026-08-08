@@ -15,7 +15,7 @@ import { TIER_LOOKS } from '~/themes/tiers'
 import type { AppearanceTier } from '~/billing/entitlements'
 
 const { promptUpgrade } = usePremiumUi()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const props = withDefaults(defineProps<{
   variant?: 'chip' | 'corner'

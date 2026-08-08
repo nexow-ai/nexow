@@ -11,7 +11,7 @@ import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const emit = defineEmits<{ open: [peer: Conversation['peer']] }>()
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 const { conversations, loading } = useDirectConversations()
 const { unreadByPeer } = useCommunityFriends()

@@ -109,7 +109,7 @@ export function useCopilot() {
   // (that error, surfaced verbatim on the boot screen, was the add-account crash).
   // The app has no component-local messages, so the global scope is identical.
   const t = getCurrentInstance()
-    ? useI18n().t
+    ? useI18n({ useScope: 'global' }).t
     : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { copilotOpen, copilotTab } = useCopilotPanel()
   const { apiKey, hasKey, mode, whenHydrated } = useApiKey()

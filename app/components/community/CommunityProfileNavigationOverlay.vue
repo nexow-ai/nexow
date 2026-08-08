@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute()
 const { profileNavigation, clearProfileNavigation } = useCommunity()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const pending = computed(() => profileNavigation.pending.value)
 const handle = computed(() => profileNavigation.handle.value)

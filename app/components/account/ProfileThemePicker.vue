@@ -15,7 +15,7 @@ import { resolveProfileThemePreset, type ProfileThemeSelection } from '~/utils/p
 const model = defineModel<ProfileThemeSelection>({ required: true })
 
 const { userThemes } = useAppearance()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // A preset is highlighted when explicitly chosen — or as the resolved default
 // when the profile has neither a preset nor a snapshot (legacy rows).
