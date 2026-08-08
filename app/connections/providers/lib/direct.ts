@@ -13,7 +13,12 @@
  *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
  *  here; the ones that still surface a locked-off toggle with a plain-language
  *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', massive: 'massive', polygon_io: 'polygon', trading_economics: 'te', finnhub: 'finnhub', twelve_data: 'td' } as const
+// NOTE: keys are CANONICAL venue ids. The legacy alias `polygon_io` is deliberately
+// absent — it had its own 'polygon' flag key while the catalog still carried a
+// duplicate Polygon.io tile, so toggling direct mode there wrote `nexow:polygon-direct`
+// while the adapter (which resolves to `massive`) only ever read `nexow:massive-direct`.
+// One venue, one flag key.
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', massive: 'massive', trading_economics: 'te', finnhub: 'finnhub', twelve_data: 'td' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** The single source of truth for the `nexow:<key>-direct` localStorage key. Both

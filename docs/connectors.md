@@ -2,9 +2,9 @@
 
 Nexow calls a "connector" (also "connection" or "venue") any external broker,
 exchange, database, wallet, social platform, or service that a widget can pull
-data from or act on. 161 venues are catalogued as of 2026-08-08 — 95
+data from or act on. 160 venues are catalogued as of 2026-08-09 — 94
 `available` (a real adapter exists, so they can be connected) and 66
-`coming_soon` (browsable in the catalog, no adapter yet). **All 95 connectable
+`coming_soon` (browsable in the catalog, no adapter yet). **All 94 connectable
 venues have a per-venue reference doc.** This page is the map: where the code
 lives, where each layer of documentation lives, and the full venue list with
 doc status. It complements, not replaces, two deeper docs:
@@ -55,7 +55,8 @@ camelCase; it's registered into `PROVIDERS: Record<string, MarketProvider>` in
 `app/connections/providers/lib/registry.ts`. A handful of catalog ids differ
 from the export name via an explicit registry key (`lmax_digital: lmaxDigital`,
 `polygon_io: massive` — a legacy alias kept for connections stored before the
-Polygon.io → Massive rebrand).
+Polygon.io → Massive rebrand; it is a registry key ONLY, with no catalog row of
+its own, so the rebranded venue appears exactly once).
 
 ## The four documentation layers
 
@@ -157,7 +158,6 @@ supplementary detail for the venues it already covers.
 | Intrinio | `intrinio` | keyed |  | [INTRINIO.md](../app/assets/connections/docs/intrinio/INTRINIO.md) |
 | IQFeed (DTN) | `iqfeed` | keyed |  | [IQFEED.md](../app/assets/connections/docs/iqfeed/IQFEED.md) |
 | Massive (ex Polygon.io) | `massive` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
-| Polygon.io | `polygon_io` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Trading Economics | `trading_economics` | keyed |  | [TRADING-ECONOMICS.md](../app/assets/connections/docs/trading-economics/TRADING-ECONOMICS.md) |
 | Twelve Data | `twelve_data` | keyed |  | [TWELVE_DATA.md](../app/assets/connections/docs/twelve_data/TWELVE_DATA.md) |
 

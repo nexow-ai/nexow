@@ -1097,64 +1097,6 @@
       }
     },
     {
-      "id": "polygon_io",
-      "name": "Polygon.io",
-      "venue_type": "data_provider",
-      "region": [
-        "US",
-        "global"
-      ],
-      "connectivity": [
-        "rest",
-        "websocket"
-      ],
-      "asset_classes": [
-        "equities",
-        "indices",
-        "fx",
-        "crypto"
-      ],
-      "instrument_types": [
-        "spot",
-        "option",
-        "etp"
-      ],
-      "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
-      "news": true,
-      "status": "available",
-      "logo": "polygon/polygon-icon.jpg",
-      "bannerLogo": "polygon/polygon-banner.jpeg",
-      "logoFit": "cover",
-      "docs": [
-        "massive/MASSIVE.md"
-      ],
-      "links": {
-        "apiKey": {
-          "url": "https://polygon.io/dashboard/api-keys",
-          "label": "Create a Polygon.io API key"
-        },
-        "officialDocs": {
-          "url": "https://polygon.io/docs/rest/quickstart",
-          "label": "Official Polygon.io API documentation"
-        },
-        "website": {
-          "url": "https://polygon.io/",
-          "label": "Polygon.io"
-        }
-      },
-      "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API Key",
-            "type": "password",
-            "placeholder": "Paste your Polygon.io API key"
-          }
-        ]
-      },
-      "trading": false
-    },
-    {
       "id": "iqfeed",
       "name": "IQFeed (DTN)",
       "venue_type": "data_provider",
