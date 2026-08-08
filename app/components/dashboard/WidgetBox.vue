@@ -796,11 +796,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.space.prevent="toggleTile"
     >
       <!-- Tile mark, in priority order: site favicon (embed) → connection
-           logos → TV (a parked widget is a screen you can open again). -->
+           logos → the widgets-panel cube (same glyph as the library rail). -->
       <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
         <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
           <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
-            <UIcon name="i-lucide-tv" class="size-6 text-primary" />
+            <UIcon name="i-lucide-box" class="size-6 text-primary" />
           </WidgetsConnectionsIcons>
         </WidgetsEmbedSiteIcon>
       </span>

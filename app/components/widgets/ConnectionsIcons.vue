@@ -42,8 +42,8 @@ const MAX_VISIBLE = computed(() => (props.size === 'lg' ? 3 : 5))
 // a regeneration is reflected right before the user hovers a detail. Cheap IDB
 // reads.
 const codes = ref<Record<string, string>>({})
-// First load settled — the default-slot fallback (tile TV icon) must wait for
-// this, or a connected widget flashes the TV for a frame before logos arrive.
+// First load settled — the default-slot fallback (tile cube icon) must wait for
+// this, or a connected widget flashes the cube for a frame before logos arrive.
 const ready = ref(false)
 
 async function loadCodes() {
