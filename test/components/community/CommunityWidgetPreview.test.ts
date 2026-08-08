@@ -227,6 +227,34 @@ describe('CommunityWidgetPreview', () => {
     expect(FakeIntersectionObserver.instances).toHaveLength(MAX_LIVE_PREVIEWS)
   })
 
+  it('parks feed sandboxes while an eager detail preview is open', async () => {
+    const feed = await mount({ postId: 'feed', artifact: artifact() })
+    observer().fire(true)
+    await nextTick()
+    expect(feed.find('iframe').exists()).toBe(true)
+
+    const detail = await mount({ postId: 'detail', artifact: artifact(), eager: true })
+    await nextTick()
+    expect(detail.find('iframe').exists()).toBe(true)
+    // Catalogue / mosaic tiles under the overlay must drop their runtime — they
+    // share the host main thread with the detail sandbox.
+    expect(feed.find('iframe').exists()).toBe(false)
+
+    detail.unmount()
+    await nextTick()
+    // Slot returns with the detail hold; a still-visible feed tile goes live again.
+    await vi.waitFor(() => {
+      expect(feed.find('iframe').exists()).toBe(true)
+    })
+  })
+
+  it('honours a host paused prop on eager surfaces', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
+    expect(wrapper.findComponent(WidgetRuntime).props('paused')).toBe(false)
+    await wrapper.setProps({ paused: true })
+    expect(wrapper.findComponent(WidgetRuntime).props('paused')).toBe(true)
+  })
+
   it('says so when the published payload has no runnable code', async () => {
     const wrapper = await mount({
       postId: 'p1',

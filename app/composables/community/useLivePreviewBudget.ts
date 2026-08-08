@@ -16,14 +16,21 @@
 // instead of accreting. Tiles that can't get a slot show the captured
 // thumbnail, or a static placeholder, instead of a stalled white iframe.
 //
-// Deliberately NOT applied to eager previews (post modals, listing pages):
-// there the widget is the reason the surface opened.
+// Eager previews (listing pages, focused post modals) sit OUTSIDE the numeric
+// budget — the widget is the reason that surface opened — but they take a
+// DETAIL HOLD so every feed tile drops its sandbox while the detail is up.
+// Without that, opening a marketplace listing for a 3D game left the catalogue
+// mosaics + the canvas widgets fighting it for the main thread, and the close
+// button never got a turn.
+
 import { computed, ref, type ComputedRef } from 'vue'
 
 /** How many live preview sandboxes may run at once, app-wide. */
 export const MAX_LIVE_PREVIEWS = 3
 
 const active = ref(0)
+/** Eager detail surfaces currently open (AssetPage, focused post stage, …). */
+const detailHolders = ref(0)
 
 export function useLivePreviewBudget(): {
   /** Claim a slot. True when one was free — the caller now owns it. */
@@ -33,9 +40,16 @@ export function useLivePreviewBudget(): {
   /** Reactive count of running previews — watch it to re-try a failed acquire
    *  when another tile scrolls away and frees its slot. */
   activeCount: ComputedRef<number>
+  /** An eager detail surface is open — feed tiles must not run live. */
+  detailHeld: ComputedRef<boolean>
+  /** Eager preview mounts: park every feed sandbox for the duration. */
+  holdDetail: () => void
+  /** Eager preview unmounts. */
+  releaseDetail: () => void
 } {
   return {
     tryAcquire: () => {
+      if (detailHolders.value > 0) return false
       if (active.value >= MAX_LIVE_PREVIEWS) return false
       active.value++
       return true
@@ -43,11 +57,19 @@ export function useLivePreviewBudget(): {
     release: () => {
       active.value = Math.max(0, active.value - 1)
     },
-    activeCount: computed(() => active.value)
+    activeCount: computed(() => active.value),
+    detailHeld: computed(() => detailHolders.value > 0),
+    holdDetail: () => {
+      detailHolders.value++
+    },
+    releaseDetail: () => {
+      detailHolders.value = Math.max(0, detailHolders.value - 1)
+    }
   }
 }
 
 /** Test hook: drop every claimed slot between cases. */
 export function __resetLivePreviewBudget(): void {
   active.value = 0
+  detailHolders.value = 0
 }

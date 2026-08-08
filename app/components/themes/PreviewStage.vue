@@ -19,7 +19,7 @@ import { TIER_LOOKS } from '~/themes/tiers'
 
 const { prefs, effectivePrefs, activeKey } = useAppearance()
 const { has, promptUpgrade } = usePremiumUi()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const open = ref(true)
 

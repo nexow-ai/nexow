@@ -19,7 +19,7 @@ import { venueFromDocPath } from '~/codegen/activity'
 // references it pulled while writing it.
 const props = defineProps<{ widgetId: string }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { streamedCode, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 

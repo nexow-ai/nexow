@@ -5,7 +5,7 @@
 // page). The modal itself, and every auth step in it, is the ordinary AuthModal.
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { open, step, openAuth, closeAuth, setWallMode } = useAuthModal()
 const user = useSupabaseUser()
 const session = useSupabaseSession()
