@@ -796,6 +796,49 @@ export interface Database {
         }
         Relationships: []
       }
+      /** The curated starter pack: which published assets ship as the built-in
+       *  examples (0136). Written only by `bun run starter:seed` (service role);
+       *  the client reads it to resolve slug → asset id for the environment it is
+       *  actually running against. */
+      widget_templates: {
+        Row: {
+          slug: string
+          asset_id: string
+          root_id: string
+          version: number
+          code_hash: string
+          screen: string
+          sort: number
+          starter: boolean
+          enabled: boolean
+          updated_at: string
+        }
+        Insert: {
+          slug: string
+          asset_id: string
+          root_id: string
+          version?: number
+          code_hash?: string
+          screen?: string
+          sort?: number
+          starter?: boolean
+          enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          slug?: string
+          asset_id?: string
+          root_id?: string
+          version?: number
+          code_hash?: string
+          screen?: string
+          sort?: number
+          starter?: boolean
+          enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       /** Copilot chat turn reports — "Report a problem" (0130). */
       copilot_turn_reports: {
         Row: {
