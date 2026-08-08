@@ -40,6 +40,20 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('sandbox') // references the sandbox concept in comments
   })
 
+  it('intercepts anchor clicks and reports them as site:open', () => {
+    // Bubble phase + defaultPrevented bail is what keeps a widget's own
+    // <a href="#" onclick> tab UI working — assert both, they are the contract.
+    expect(SANDBOX_SRCDOC).toContain("type:'site:open'")
+    expect(SANDBOX_SRCDOC).toContain('a[href], area[href]')
+    expect(SANDBOX_SRCDOC).toContain('e.defaultPrevented')
+    expect(SANDBOX_SRCDOC).toContain('data-nexow-no-embed')
+    expect(SANDBOX_SRCDOC).toContain("getAttribute('href')")
+    expect(SANDBOX_SRCDOC).toContain("addEventListener('auxclick'")
+    // Never capture phase — that would preventDefault before the widget's own
+    // handler ran.
+    expect(SANDBOX_SRCDOC).not.toContain("addEventListener('click', nexowReportSiteOpen, true)")
+  })
+
   it('closes its inline module script tag', () => {
     expect(SANDBOX_SRCDOC).toContain('</script></body></html>')
   })
@@ -97,9 +111,38 @@ describe('SANDBOX_SRCDOC', () => {
   })
 
   it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
-    expect(SANDBOX_SRCDOC).toContain("function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
+    expect(SANDBOX_SRCDOC).toContain("return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
     expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')
     expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
+  })
+
+  it('asks for retina tiles only when the widget passes scale: 2', () => {
+    // Absent means 1 — a widget that never asks must not silently start requesting
+    // (and separately caching, and paying for) 2x tiles.
+    expect(SANDBOX_SRCDOC).toContain("var scale = opts && Number(opts.scale) === 2 ? '&scale=2' : '';")
+  })
+
+  it('exposes the tile source maxZoom so a map is not capped at Leaflet\'s default 18', () => {
+    // Street level is 20-22. Leaflet defaults to 18 and silently stops zooming, which
+    // reads as "the map cannot go closer" rather than "you did not set maxZoom".
+    expect(SANDBOX_SRCDOC).toContain('maxZoom: 22')
+  })
+
+  it('builds ctx.map.streetViewUrl() as a plain same-origin <img> URL, not an RPC', () => {
+    expect(SANDBOX_SRCDOC).toContain("return appOrigin + '/api/maps/streetview?' + q;")
+    expect(SANDBOX_SRCDOC).toContain('streetViewUrl: ctxStreetViewUrl')
+  })
+
+  it('omits heading entirely unless the widget chose one', () => {
+    // Sending 0 means due north, which points most panoramas at a wall; omitting it
+    // lets the provider aim the camera AT the requested coordinate.
+    expect(SANDBOX_SRCDOC).toContain("if (p.heading !== undefined && p.heading !== null) q += '&heading='")
+  })
+
+  it('routes geocode/streetViewAt through the existing data:request RPC (no new message type)', () => {
+    expect(SANDBOX_SRCDOC).toContain("geocode: (q) => request('mapGeocode', { q: q })")
+    expect(SANDBOX_SRCDOC).toContain("reverseGeocode: (lat, lng) => request('mapGeocode', { lat: lat, lng: lng })")
+    expect(SANDBOX_SRCDOC).toContain("streetViewAt: (p) => request('mapStreetViewAt', p || {})")
   })
 
   it('folds the live theme into ctx.map.tileUrl() as a dark=1 flag, not a style id', () => {
@@ -115,6 +158,25 @@ describe('SANDBOX_SRCDOC', () => {
     const csp = cspMatch![1]!
     expect(csp).toContain('media-src')
     expect(csp).toContain('esm.sh')
+  })
+
+  it('keeps connect-src \'none\' in the STATIC doc, where there is no app origin to allow', () => {
+    // sandboxSrcdoc() is the runtime path and widens this to the app's own origin;
+    // the static export has no window/runtimeConfig to read one from, so it must fall
+    // back closed rather than emitting a dangling `connect-src` with no source list
+    // (which CSP treats as "allow nothing" only by accident of parsing).
+    const csp = SANDBOX_SRCDOC.match(/content="([^"]*)"/)![1]!
+    expect(csp).toContain("connect-src 'none'")
+  })
+
+  it('never allows a wildcard or arbitrary host in connect-src', () => {
+    // The point of widening connect-src was same-origin asset reads (canvas textures,
+    // html-to-image inlining), NOT giving widget code the open internet — arbitrary
+    // endpoints still go through ctx.data.http() on the host.
+    const csp = SANDBOX_SRCDOC.match(/content="([^"]*)"/)![1]!
+    const connect = csp.split(';').find((d) => d.trim().startsWith('connect-src'))!
+    expect(connect).not.toContain('*')
+    expect(connect).not.toContain('https:')
   })
 
   it('wires ctx.user from the init message, defaulting to null', () => {

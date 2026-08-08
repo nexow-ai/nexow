@@ -9,6 +9,12 @@ import type { DataParams } from '~/connections/contract'
 
 export type BridgeMessage =
   | { type: 'contextmenu'; x: unknown; y: unknown }
+  // A link was clicked inside the widget. Carries the RAW href attribute (never the
+  // browser-resolved one — see the interception block in sandbox.ts), the link's
+  // iframe-local rect so the host can animate out of it, and `alt` for the
+  // modifier-click escape hatch. Fire-and-forget: the outcome is host chrome the
+  // widget cannot see, so there is no response message.
+  | { type: 'site:open'; href: unknown; text?: unknown; x: unknown; y: unknown; w: unknown; h: unknown; alt?: unknown }
   | { type: 'focus' }
   | { type: 'keydown'; key: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
   | { type: 'log'; level?: unknown; message?: unknown }
@@ -44,6 +50,7 @@ export type BridgeMessageType = BridgeMessage['type']
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'contextmenu',
+  'site:open',
   'focus',
   'keydown',
   'log',

@@ -84,12 +84,30 @@ async function postJson<T>(url: string, body: Record<string, unknown>): Promise<
   return await res.json() as T
 }
 
+/** A link click inside a widget, mapped out of the iframe into viewport space. */
+export interface SiteOpenRequest {
+  /** The RAW href attribute — unresolved, so "/alice" is still distinguishable. */
+  href: string
+  /** The link's own text, echoed on the flyer so it reads as *this* link. */
+  text: string
+  /** A modifier or middle click: open a real browser tab, not a widget. */
+  alt: boolean
+  /** The link's on-screen rect, in viewport coords. */
+  rect: { x: number; y: number; w: number; h: number }
+}
+
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
   code: () => string
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
+  /** A link was clicked inside the widget; `rect` is already in VIEWPORT coords.
+   *  Optional on purpose: this bridge also runs on public post/profile routes, in
+   *  community and marketplace previews, in ThumbnailStage and in collab guest
+   *  sessions — hosts with no writable canvas to open a widget onto. Leave it off
+   *  and the message is dropped, which is exactly today's behaviour. */
+  onOpenSite?: (p: SiteOpenRequest) => void
   onFocus: () => void
   onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
@@ -138,6 +156,8 @@ export function useWidgetBridge(opts: {
   // whether or not there is a current component instance — the gate must never be
   // the reason a widget runtime fails to construct.
   const webAccess = useWebEmbedAccess()
+  // The one-free-website allowance a link click may have minted for THIS widget.
+  const siteQuota = useSiteLaunchQuota()
   const auth = useAuth()
   const supabase = useSupabaseClient()
 
@@ -713,7 +733,12 @@ export function useWidgetBridge(opts: {
     // is a door of its own, and a widget asking for a page is the same product as the
     // Insert web dialog asking for one. Media and camera embeds are deliberately NOT
     // gated — a chart with a YouTube explainer in it is not the feature being sold.
-    if (!webAccess.allows('insert')) throw new Error(webAccess.lockedMessage('insert'))
+    // ...except for a widget holding the one free link-launch grant. That taste is
+    // minted before creation (useSiteLaunchQuota) precisely so it can be honoured
+    // here instead of landing the user a widget that only says "upgrade".
+    if (!webAccess.allows('insert') && !siteQuota.granted(opts.widgetId())) {
+      throw new Error(webAccess.lockedMessage('insert'))
+    }
     const media = resolveWebEmbed(params.url, params)
     try {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return media
@@ -795,6 +820,29 @@ export function useWidgetBridge(opts: {
       opts.onContextMenu({
         x: (rect?.left ?? 0) + Number(m.x) * scale,
         y: (rect?.top ?? 0) + Number(m.y) * scale
+      })
+    },
+    'site:open'(m) {
+      // No writable canvas here (public route, preview tile, thumbnail stage) —
+      // drop it, leaving links as inert as they are today. inertEmbeds() marks
+      // exactly those hosts, and they must never mutate anyone's dashboard.
+      if (!opts.onOpenSite || opts.inertEmbeds?.()) return
+      const el = opts.iframe()
+      const rect = el?.getBoundingClientRect()
+      // Same zoom recovery as contextmenu above, applied to the SIZE as well as the
+      // origin: we morph a card out of this rect, so a zoomed widget's link has to
+      // report the box the user actually sees.
+      const scale = el && el.offsetWidth ? (rect?.width ?? el.offsetWidth) / el.offsetWidth : 1
+      opts.onOpenSite({
+        href: String(m.href ?? ''),
+        text: String(m.text ?? ''),
+        alt: !!m.alt,
+        rect: {
+          x: (rect?.left ?? 0) + Number(m.x) * scale,
+          y: (rect?.top ?? 0) + Number(m.y) * scale,
+          w: Math.max(1, Number(m.w) * scale),
+          h: Math.max(1, Number(m.h) * scale)
+        }
       })
     },
     focus() {
@@ -1363,6 +1411,36 @@ export function useWidgetBridge(opts: {
             reqId: m.reqId,
             // Surface the server's reason (blocked host, timeout, too large) rather than a
             // bare "failed", so the widget — and the agent reading its logs — can act on it.
+            error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
+          }))
+      } else if (m.method === 'mapGeocode' || m.method === 'mapStreetViewAt') {
+        // ctx.map.geocode()/reverseGeocode()/streetViewAt(). Unlike tiles and Street
+        // View IMAGES — which are plain URLs the widget drops into an <img> — these
+        // need an answer back, so they ride the same data:request channel as
+        // ctx.data.http above. The platform's map key is attached server-side and
+        // never reaches this composable, let alone the sandbox.
+        const p = (m.params ?? {}) as { q?: string; lat?: number; lng?: number }
+        const query = new URLSearchParams()
+        if (m.method === 'mapGeocode' && typeof p.q === 'string') query.set('q', p.q)
+        if (typeof p.lat === 'number') query.set('lat', String(p.lat))
+        if (typeof p.lng === 'number') query.set('lng', String(p.lng))
+        const path = m.method === 'mapGeocode' ? '/api/maps/geocode' : '/api/maps/streetview'
+        if (m.method === 'mapStreetViewAt') query.set('meta', '1')
+        $fetch(`${path}?${query.toString()}`)
+          .then((result) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Unwrap the route's envelope so ctx.map.geocode() resolves the array of
+            // places directly, rather than making every widget reach through a
+            // `.results` the type never mentions. streetViewAt is already flat.
+            result: m.method === 'mapGeocode' ? ((result as { results?: unknown })?.results ?? []) : result
+          }))
+          .catch((err) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Same as ctx.data.http: surface the server's own reason ("Maps are not
+            // configured on this deployment", "'lat' must be between -90 and 90") so
+            // the widget — and the agent reading its logs — can act on it.
             error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
           }))
       } else {

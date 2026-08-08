@@ -11,8 +11,10 @@ import { describe, it, expect } from 'vitest'
 import {
   detectDirectNetworkCalls,
   detectHardcodedMapAssetUrl,
+  detectLeafletWithoutStylesheet,
   detectRawExternalImageSrc,
   detectRawExternalVideoSrc,
+  detectTileTemplateThroughImageProxy,
   detectVectorMapLibraryUsage,
   detectsRoomUsage,
   detectsUsageRecording,
@@ -31,6 +33,15 @@ describe('detectDirectNetworkCalls', () => {
     expect(detectDirectNetworkCalls("await import('https://esm.sh/lightweight-charts@4')")).toEqual([])
     expect(detectDirectNetworkCalls('ctx.data.history({ provider: "binance" })')).toEqual([])
     expect(detectDirectNetworkCalls('')).toEqual([])
+  })
+
+  it('allows a same-origin fetch of our OWN proxy URLs', () => {
+    // connect-src allows the app's own origin, so reading tile/image BYTES (a canvas
+    // composite, a WebGL texture upload) works and must not cost a repair round.
+    expect(detectDirectNetworkCalls('const blob = await fetch(ctx.image(url)).then(r => r.blob())')).toEqual([])
+    expect(detectDirectNetworkCalls('await fetch(ctx.map.tileUrl())')).toEqual([])
+    // ...but an external host is still a defect, even in the same module.
+    expect(detectDirectNetworkCalls("fetch(ctx.image(u)); fetch('https://api.example.com')")).toEqual(['fetch()'])
   })
 })
 
@@ -170,9 +181,17 @@ describe('detectHardcodedMapAssetUrl', () => {
 })
 
 describe('detectVectorMapLibraryUsage', () => {
-  it('flags a Mapbox GL / MapLibre GL map, whatever URL it is given', () => {
-    expect(detectVectorMapLibraryUsage("new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })")).toBe(true)
-    expect(detectVectorMapLibraryUsage("new maplibregl.Map({ container: el })")).toBe(true)
+  it('flags a Mapbox GL / MapLibre GL map pointed at a third-party style host', () => {
+    expect(detectVectorMapLibraryUsage("new mapboxgl.Map({ container: el, style: 'mapbox://styles/mapbox/streets-v12' })")).toBe(true)
+    expect(detectVectorMapLibraryUsage("new maplibregl.Map({ container: el, style: 'https://demotiles.maplibre.org/style.json' })")).toBe(true)
+  })
+
+  it('allows a vector map built on an INLINE style over our own tiles', () => {
+    // This works now: connect-src allows the app's own origin, so MapLibre can fetch
+    // its raster tiles from ctx.map.tileUrl(). It is how a widget offers a tilted /
+    // rotated view, which Leaflet cannot do.
+    const code = "new maplibregl.Map({ container: el, style: { version: 8, sources: { base: { type: 'raster', tiles: [ctx.map.tileUrl('hybrid')] } }, layers: [] }, pitch: 60 })"
+    expect(detectVectorMapLibraryUsage(code)).toBe(false)
   })
 
   it('does not flag Leaflet or unrelated code', () => {
@@ -180,12 +199,68 @@ describe('detectVectorMapLibraryUsage', () => {
     expect(detectVectorMapLibraryUsage('')).toBe(false)
   })
 
-  it('does not false-positive on a comment warning against mapboxgl.Map next to correct Leaflet code', () => {
+  it('does not false-positive on a comment warning against a foreign mapboxgl style', () => {
     const code = [
-      '// Do NOT use new mapboxgl.Map(...) here — vector tiles are blocked by the sandbox CSP.',
+      "// Do NOT point maplibregl at style: 'https://demotiles.maplibre.org/style.json' — it is blocked.",
       'const map = L.map(mapDiv).setView([lat, lng], zoom);'
     ].join('\n')
     expect(detectVectorMapLibraryUsage(code)).toBe(false)
+  })
+})
+
+describe('detectTileTemplateThroughImageProxy', () => {
+  it('flags a tile template wrapped in ctx.image()', () => {
+    // The workaround a model invents once it knows ctx.image() bypasses img-src but
+    // has not connected that ctx.map.tileUrl() exists. ctx.image() percent-encodes its
+    // argument immediately, so the {z} tokens never reach Leaflet's substitution.
+    expect(detectTileTemplateThroughImageProxy(
+      "L.tileLayer(ctx.image('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'))"
+    )).toBe(true)
+    expect(detectTileTemplateThroughImageProxy(
+      'const url = ctx.image(base + "/{z}/{x}/{y}.png");'
+    )).toBe(true)
+  })
+
+  it('does not flag a correct tile layer or an ordinary ctx.image() call', () => {
+    expect(detectTileTemplateThroughImageProxy('L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution })')).toBe(false)
+    expect(detectTileTemplateThroughImageProxy("img.src = ctx.image(row.photoUrl)")).toBe(false)
+    expect(detectTileTemplateThroughImageProxy('')).toBe(false)
+  })
+
+  it('does not false-positive on a comment describing the mistake', () => {
+    const code = [
+      "// Never write ctx.image('https://host/{z}/{x}/{y}.png') — tiles have their own capability.",
+      'const tiles = L.tileLayer(ctx.map.tileUrl());'
+    ].join('\n')
+    expect(detectTileTemplateThroughImageProxy(code)).toBe(false)
+  })
+})
+
+describe('detectLeafletWithoutStylesheet', () => {
+  it('flags a Leaflet map built without leaflet.css', () => {
+    // Mounts, pans and zooms perfectly while rendering a blank box — that stylesheet
+    // is what positions the tile layer.
+    const code = [
+      "const L = (await import('https://esm.sh/leaflet@1.9.4')).default;",
+      'const map = L.map(div).setView([0, 0], 2);'
+    ].join('\n')
+    expect(detectLeafletWithoutStylesheet(code)).toBe(true)
+  })
+
+  it('does not flag a map that loads the stylesheet', () => {
+    const code = [
+      "const L = (await import('https://esm.sh/leaflet@1.9.4')).default;",
+      "const link = document.createElement('link');",
+      "link.rel = 'stylesheet'; link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css';",
+      'document.head.appendChild(link);',
+      'const map = L.map(div).setView([0, 0], 2);'
+    ].join('\n')
+    expect(detectLeafletWithoutStylesheet(code)).toBe(false)
+  })
+
+  it('does not flag code that never builds a Leaflet map', () => {
+    expect(detectLeafletWithoutStylesheet('ctx.data.history({ provider: "binance" })')).toBe(false)
+    expect(detectLeafletWithoutStylesheet('')).toBe(false)
   })
 })
 

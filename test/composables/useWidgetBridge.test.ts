@@ -54,7 +54,7 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
-function makeBridge() {
+function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean } = {}) {
   const win = { postMessage: vi.fn() }
   const iframe = {
     contentWindow: win,
@@ -72,7 +72,9 @@ function makeBridge() {
     widgetId: () => 'w1',
     code: () => 'CODE',
     theme: () => widgetTheme(false),
-    ...cb
+    ...cb,
+    ...(extra.onOpenSite ? { onOpenSite: extra.onOpenSite as never } : {}),
+    ...(extra.inertEmbeds ? { inertEmbeds: () => true } : {})
   })
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
   return { bridge, win, cb, evt }
@@ -141,6 +143,33 @@ describe('useWidgetBridge', () => {
   it('offsets forwarded contextmenu coords by the iframe rect', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'contextmenu', x: 5, y: 6 }))
     expect(h.cb.onContextMenu).toHaveBeenCalledWith({ x: 15, y: 26 })
+  })
+
+  it('maps a site:open link rect out of the iframe into viewport coords', () => {
+    const onOpenSite = vi.fn()
+    const b = makeBridge({ onOpenSite })
+    b.bridge.onMessage(b.evt({
+      __nexow: true, type: 'site:open', href: '/alice', text: 'Alice', x: 5, y: 6, w: 100, h: 20, alt: false
+    }))
+    expect(onOpenSite).toHaveBeenCalledWith({
+      href: '/alice', text: 'Alice', alt: false, rect: { x: 15, y: 26, w: 100, h: 20 }
+    })
+  })
+
+  it('drops site:open when the host has no writable canvas', () => {
+    // No onOpenSite at all — public post/profile routes, thumbnail stage. Must not
+    // throw; links there stay as inert as they were before interception existed.
+    expect(() => h.bridge.onMessage(h.evt({
+      __nexow: true, type: 'site:open', href: 'https://example.com', x: 1, y: 1, w: 10, h: 10
+    }))).not.toThrow()
+
+    // ...and an inert-embed host (feed preview) is refused even with a callback.
+    const onOpenSite = vi.fn()
+    const inert = makeBridge({ onOpenSite, inertEmbeds: true })
+    inert.bridge.onMessage(inert.evt({
+      __nexow: true, type: 'site:open', href: 'https://example.com', x: 1, y: 1, w: 10, h: 10
+    }))
+    expect(onOpenSite).not.toHaveBeenCalled()
   })
 
   it('forwards focus, shortcut keys and log/error', () => {
