@@ -171,6 +171,12 @@
         "hint": "Occasional tips while you work. Each tip has an Understood button, or you can turn them off from the tip itself.",
         "reactivate": "Tips are off. Turn them back on to see helpful hints again."
       },
+      "links": {
+        "title": "Links in widgets",
+        "openAsWidget": "Open links as widgets",
+        "hint": "Clicking a link inside a widget puts that site on your canvas. Hold ⌘/Ctrl to open a browser tab instead.",
+        "offHint": "Links inside widgets open in a new browser tab."
+      },
       "urlSync": {
         "title": "Address bar",
         "enabled": "Show my location in the URL",

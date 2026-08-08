@@ -19,6 +19,7 @@ const { themesOpen } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
 const { tipsEnabled } = useTips()
+const linkOpensWidget = useLinkOpensWidget()
 
 /** Replaying the tour needs the chrome to itself — the robot opens and closes the
  *  panels as it goes, and it would immediately close this one anyway. */
@@ -151,6 +152,26 @@ async function test() {
           </p>
         </div>
         <USwitch v-model="tipsEnabled" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+    </section>
+
+    <!-- Links inside widgets. A per-device behaviour switch, not part of the theme
+         snapshot — installing someone's theme must not change what your links do. -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.links.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.links.openAsWidget') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ linkOpensWidget ? t('settings.general.links.hint') : t('settings.general.links.offHint') }}
+          </p>
+        </div>
+        <USwitch
+          v-model="linkOpensWidget"
+          size="sm"
+          class="mt-0.5 shrink-0"
+          :aria-label="t('settings.general.links.openAsWidget')"
+        />
       </div>
     </section>
 

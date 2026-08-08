@@ -39,6 +39,7 @@ const toaster = { position: 'bottom-left' as const }
     <CommunityProfileNavigationOverlay />
     <CopilotTransferFly />
     <WidgetsGhostFly />
+    <WidgetsSiteLaunchFly />
     <HeaderScreenCaptureCropOverlay />
     <!-- Recording controls live at the app root, not in the toolbar: the toolbar
          tray is hideable and undockable, and a user who hid the capture button

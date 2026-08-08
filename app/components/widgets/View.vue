@@ -11,6 +11,8 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
+import { useSiteLaunch } from '~/composables/widgets/useSiteLaunch'
+import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
@@ -115,6 +117,14 @@ const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWi
 // heavy, so it is built lazily inside a detached scope only when a claim
 // succeeds, under runWithContext (a bridge log event has no Nuxt context of its
 // own), and torn down when the turn settles.
+// A link inside this widget was clicked. Only wired here — the canvas host — so
+// the same runtime mounted on a public post, in a marketplace preview or in the
+// thumbnail stage keeps links inert, with no listener and no writable canvas.
+const siteLaunch = useSiteLaunch()
+function onOpenSite(p: SiteOpenRequest): void {
+  void siteLaunch.openFromWidget({ ...p, sourceWidgetId: props.widget.id })
+}
+
 const nuxtApp = useNuxtApp()
 function handleLog(entry: WidgetLogEntry): void {
   onLog(entry)
@@ -469,6 +479,7 @@ watch(
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
       @log="handleLog"
+      @open-site="onOpenSite"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
          Only briefly visible during the workspace slide before it activates. -->

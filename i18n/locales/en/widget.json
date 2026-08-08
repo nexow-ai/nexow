@@ -130,6 +130,16 @@
         "openOnYoutube": "Open on YouTube"
       }
     },
+    "site": {
+      "lockedTitle": "Websites are part of {tier}",
+      "lockedBody": "Open any link from a widget straight onto your canvas.",
+      "seePlans": "See plans",
+      "opened": "Opened {host}",
+      "alreadyOpen": "{host} is already open",
+      "tooMany": "That's a lot of websites on one screen. Close a few before opening more.",
+      "noRoom": "No room left on this screen for another website.",
+      "flyLabel": "Opening {host}"
+    },
     "video": {
       "loading": "Loading stream…",
       "loadingViaRelay": "Asking the server for help streaming this…",

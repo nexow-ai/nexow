@@ -184,9 +184,15 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, toggleTil
 // dashboard is something you watch being arranged rather than a screen that
 // silently re-shuffles. Both marks expire on their own; a live drag/resize wins
 // over either (the gesture must never fight an animation).
-const { arriving, arranging } = useLayoutChoreography()
+const { arriving, arranging, landing, settling } = useLayoutChoreography()
 const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
 const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
+// Landing/settling belong to the link-opens-a-website flight (useSiteLaunch): the
+// box is real and already loading its page, but stays unpainted until the card
+// travelling toward it lands. Not gated on `interacting` — a landing box cannot be
+// under the pointer, and losing the mark mid-flight would flash the widget.
+const isLanding = computed(() => landing.value.includes(props.widget.id))
+const isSettling = computed(() => settling.value.includes(props.widget.id))
 
 // Arrange drag: the box under the pointer shows the "drop here" ring, and
 // releasing there substitutes the two widgets (rects on the free canvas, stack
@@ -681,7 +687,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :class="[
       interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
-      isArriving ? 'widget-box--arriving' : ''
+      isArriving ? 'widget-box--arriving' : '',
+      isLanding ? 'widget-box--landing' : '',
+      isSettling ? 'widget-box--settling' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -1050,6 +1058,32 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 }
 
+/* Waiting for its flyer (useSiteLaunch): the box exists and its runtime is already
+   loading the page, but it is not painted until the card travelling toward it
+   lands — that is what stops the same site being visible twice mid-flight.
+   Opacity, NOT display/visibility: the box must keep participating in layout so
+   the flyer can measure the true destination rect and so neighbours re-tile while
+   it flies. Self-expires via LAND_MS if the flight never finishes. */
+.widget-box--landing > :first-child {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The handoff. Opacity only — see markSettling for why this is not the arrive
+   animation. */
+.widget-box--settling > :first-child {
+  animation: widget-box-settle 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes widget-box-settle {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* Parked over a screen tab / workspace square: the box pulls back and dims, so
    the destination's highlight is what the eye follows. */
 .widget-box--leaving {
@@ -1065,6 +1099,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 
   .widget-box--arriving > :first-child {
+    animation: none;
+  }
+
+  /* No flyer runs under reduced motion (useSiteLaunch bails before animating), so
+     the box must never be left hidden waiting for one. */
+  .widget-box--landing > :first-child {
+    opacity: 1;
+  }
+
+  .widget-box--settling > :first-child {
     animation: none;
   }
 

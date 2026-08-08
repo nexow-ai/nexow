@@ -171,6 +171,12 @@
         "hint": "Consejos ocasionales mientras trabajas. Cada uno tiene un botón Entendido, o puedes desactivarlos desde el propio consejo.",
         "reactivate": "Los consejos están desactivados. Actívalos de nuevo para ver ayudas útiles."
       },
+      "links": {
+        "title": "Enlaces en los widgets",
+        "openAsWidget": "Abrir los enlaces como widgets",
+        "hint": "Al hacer clic en un enlace dentro de un widget, ese sitio se añade a tu lienzo. Mantén ⌘/Ctrl para abrir una pestaña del navegador.",
+        "offHint": "Los enlaces dentro de los widgets se abren en una pestaña nueva del navegador."
+      },
       "urlSync": {
         "title": "Barra de direcciones",
         "enabled": "Mostrar mi ubicación en la URL",

@@ -130,6 +130,16 @@
         "openOnYoutube": "Abrir en YouTube"
       }
     },
+    "site": {
+      "lockedTitle": "Los sitios web forman parte de {tier}",
+      "lockedBody": "Abre cualquier enlace de un widget directamente en tu lienzo.",
+      "seePlans": "Ver planes",
+      "opened": "{host} abierto",
+      "alreadyOpen": "{host} ya está abierto",
+      "tooMany": "Hay demasiados sitios web en esta pantalla. Cierra algunos antes de abrir más.",
+      "noRoom": "No queda espacio en esta pantalla para otro sitio web.",
+      "flyLabel": "Abriendo {host}"
+    },
     "video": {
       "loading": "Cargando transmisión…",
       "loadingViaRelay": "Pidiendo ayuda al servidor para transmitir esto…",
