@@ -23,7 +23,7 @@ import {
   type PrivacyProgressStep
 } from '~/sync/privacyMode'
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 const mode = storageModeRef()
 const isPrivate = computed(() => mode.value === 'local')

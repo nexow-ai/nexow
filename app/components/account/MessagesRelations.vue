@@ -14,7 +14,7 @@ import { useDmPresence } from '~/composables/community/useDmPresence'
 const props = defineProps<{ kind: 'friends' | 'followers' | 'following' | 'blocked' }>()
 const emit = defineEmits<{ open: [person: RelationPerson] }>()
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const {
   friends, followers, following, blocked, unreadByPeer,
   followBack, unfollow, removeFriend, block, unblock, markPeerRead

@@ -2,7 +2,7 @@
 // The dashboard is auth-walled and cloud-hydrated: the boot state (driven by the
 // supabase-auth plugin) decides what this route shows. While 'pending'/'hydrating'
 // the boot splash covers the page; 'wall' and 'error' render their own surfaces.
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 const { bootState, bootError, retryBoot } = useAppBoot()
 const { resumePendingShare } = useShareTarget()
 

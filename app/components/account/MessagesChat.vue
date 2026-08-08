@@ -21,7 +21,7 @@ import { buildChatRows, dayKey } from '~/utils/community/chatRows'
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
 
-const { t, locale } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { isOnline } = useDmPresence()
 const {

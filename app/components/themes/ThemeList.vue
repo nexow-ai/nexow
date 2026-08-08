@@ -18,7 +18,7 @@ const {
   applyUserTheme, addUserTheme, updateUserTheme, renameUserTheme,
   duplicateUserTheme, deleteUserTheme, revertActiveTheme, patchUserTheme
 } = useAppearance()
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'global' })
 
 // Fold away like the editor preview so the colour editor gets the panel height.
 const libraryOpen = ref(true)

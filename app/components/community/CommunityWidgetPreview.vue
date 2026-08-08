@@ -24,8 +24,18 @@ const props = withDefaults(defineProps<{
    * live-preview budget. Use in modals / detail pages where the preview is the
    * reason the surface opened; feed tiles keep the default deferred, budgeted
    * mount so a mosaic doesn't spin up every iframe at once.
+   *
+   * Eager surfaces also take a DETAIL HOLD: every feed tile releases its slot
+   * for the duration, so a listing's game loop isn't stacked on top of the
+   * catalogue mosaics that opened it.
    */
   eager?: boolean
+  /**
+   * Host wants the sandbox parked (minimized preview, etc.). Same pause path
+   * the off-screen feed tiles use — rAF loops freeze instead of burning the
+   * main thread behind a shrunk frame.
+   */
+  paused?: boolean
   /**
    * This post is the VIEWER'S OWN and carries no thumbnail: once the preview has
    * rendered, photograph it and hand the picture to the server so every later
@@ -36,6 +46,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   compact: false,
   eager: false,
+  paused: false,
   backfillPostId: null
 })
 
@@ -53,15 +64,28 @@ const visible = ref(false)
 const live = ref(false)
 /** True once this instance claimed a slot it must hand back. */
 let holdsSlot = false
+/** True once this eager instance claimed the detail hold. */
+let holdsDetail = false
 let observer: IntersectionObserver | null = null
 
 const budget = useLivePreviewBudget()
 
 // Claim/release the budget slot as the tile enters/leaves the viewport. Also
-// re-runs when another preview releases its slot (activeCount drops), so a
-// visible tile that lost the race gets its turn once the viewport moves on.
+// re-runs when another preview releases its slot (activeCount drops), or when
+// an eager detail surface opens/closes (detailHeld), so feed mosaics park for
+// a listing page and wake back up when it closes.
 function syncSlot() {
   if (props.eager) return
+  // A detail surface owns the main thread — drop the feed sandbox even if this
+  // tile is still geometrically intersecting under the overlay.
+  if (budget.detailHeld.value) {
+    if (holdsSlot) {
+      budget.release()
+      holdsSlot = false
+      live.value = false
+    }
+    return
+  }
   if (visible.value && !holdsSlot) {
     if (budget.tryAcquire()) {
       holdsSlot = true
@@ -74,7 +98,7 @@ function syncSlot() {
   }
 }
 
-watch([visible, budget.activeCount], syncSlot)
+watch([visible, budget.activeCount, budget.detailHeld], syncSlot)
 
 // Going live is the only moment a picture can be taken. Gated on the host having
 // asked (their post, no thumbnail yet) — useThumbnailBackfill itself is one-shot
@@ -92,6 +116,8 @@ onMounted(() => {
   if (props.eager || !root.value || typeof IntersectionObserver === 'undefined') {
     visible.value = true
     if (props.eager) {
+      budget.holdDetail()
+      holdsDetail = true
       live.value = true
     } else {
       syncSlot()
@@ -113,6 +139,10 @@ onBeforeUnmount(() => {
     budget.release()
     holdsSlot = false
   }
+  if (holdsDetail) {
+    budget.releaseDetail()
+    holdsDetail = false
+  }
 })
 </script>
 
@@ -127,7 +157,7 @@ onBeforeUnmount(() => {
       v-if="live && code"
       :code="code"
       :widget-id="widgetId"
-      :paused="!visible"
+      :paused="!visible || paused"
       :embeds-inert="!eager"
       :demo-data="demoData"
       :lineage-id="artifact.lineage?.id ?? null"

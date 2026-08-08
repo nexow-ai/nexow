@@ -298,7 +298,10 @@ export function hash(s: string): string {
 // into an invisible canvas. Frame callbacks are also self-timed: a sustained
 // streak of over-budget frames logs once, because the host cannot attribute a
 // long task to an iframe but the iframe can time itself.
-export const SANDBOX_VERSION = 'sandbox-v15'
+// v16: capture() skips <img>/<source> whose URL is not data:/blob:. html-to-image
+// inlines media via fetch(), which connect-src 'none' always blocks for http(s) —
+// including ctx.image() proxy URLs — so attempting them only spammed the console.
+export const SANDBOX_VERSION = 'sandbox-v16'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -684,6 +687,28 @@ function showError(err){
 // @font-face fetches the CSP's connect-src:'none' would block (system fonts
 // render fine). pixelRatio bakes in devicePixelRatio × the widget's zoom so the
 // image matches what's on screen. Canvas-backed charts are inlined by the lib.
+//
+// html-to-image inlines <img> by fetch()-ing their src. The iframe is opaque-origin
+// (no allow-same-origin) AND connect-src is 'none', so EVERY http(s) fetch fails —
+// including our own image proxy and the asset CDNs that img-src allows for display.
+// Only data:/blob: URLs can be inlined without a network round-trip; skip the rest
+// so a widget that used a raw external <img> (or even a legitimate ctx.image() URL)
+// does not spam "Refused to connect because it violates ... connect-src 'none'".
+function captureUrlAllowed(url){
+  if (!url) return true;
+  var s = String(url);
+  return s.startsWith('data:') || s.startsWith('blob:');
+}
+function captureNodeAllowed(node){
+  var t = node && node.tagName;
+  if (!t) return true;
+  if (t === 'IFRAME' || t === 'VIDEO' || t === 'AUDIO' || t === 'OBJECT' || t === 'EMBED') return false;
+  if (t === 'IMG' || t === 'SOURCE' || t === 'USE' || t === 'IMAGE') {
+    var src = node.currentSrc || node.src || (node.href && (node.href.baseVal || node.href)) || '';
+    if (src && !captureUrlAllowed(src)) return false;
+  }
+  return true;
+}
 async function capture(reqId, opts){
   const root = document.getElementById('root');
   try {
@@ -703,9 +728,9 @@ async function capture(reqId, opts){
       backgroundColor: (opts && opts.backgroundColor) || undefined,
       skipFonts: true,
       cacheBust: false,
-      // Skip nodes html-to-image can't safely rasterize: nested iframes/videos
-      // can't be read and trying to inline them risks huge memory / recursion.
-      filter: function(node){ var t = node && node.tagName; return t !== 'IFRAME' && t !== 'VIDEO'; }
+      // Skip nodes html-to-image can't safely rasterize, and media whose URL
+      // would force a connect-src-blocked fetch (see captureUrlAllowed).
+      filter: captureNodeAllowed
     });
     parent.postMessage({ __nexow:true, type:'capture:result', reqId, dataUrl, width: w, height: h }, '*');
   } catch(err){
