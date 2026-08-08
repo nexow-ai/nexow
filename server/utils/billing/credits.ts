@@ -26,7 +26,7 @@ import { serviceRoleClient } from '../supabaseService'
 import type { Database, Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
 import { totalTokens } from '~/codegen/usage'
-import { reserveEstimate, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
+import { reserveBreakdown, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
 import { readBoolEnv, readBoolEnvDefault } from '../runtimeEnv'
 
 // Hold TTL. Must exceed CODEGEN_TIMEOUT_MS (120s) by a wide margin so the reconcile
@@ -135,7 +135,8 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   const rounds = opts.rounds ?? 1
   const strict =
     opts.strict ?? ['1', 'true', 'yes'].includes((process.env.NEXOW_STRICT_RESERVE || '').trim().toLowerCase())
-  const estimate = reserveEstimate({ model: opts.model, maxTokens: opts.maxTokens, inputCap: opts.inputCap, rounds, strict })
+  const reserve = reserveBreakdown({ model: opts.model, maxTokens: opts.maxTokens, inputCap: opts.inputCap, rounds, strict })
+  const estimate = reserve.total
   const min = minReserve(opts.model, opts.inputCap)
 
   const db = serviceRoleClient()
@@ -165,12 +166,15 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
     })
   }
 
-  // Credits set aside for input/cache; the remainder buys output tokens.
-  const inputReserve = creditsFor(
-    { inputTokens: opts.inputCap * rounds, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: opts.inputCap },
-    opts.model
-  )
-  const affordable = affordableMaxTokens(opts.model, granted, inputReserve)
+  // Credits set aside for input/cache; the remainder buys output tokens. Taken from the
+  // same breakdown the hold was opened for, so the two can never drift — this used to
+  // re-derive the input half by hand, and priced every tool-loop round at the full input
+  // rate. On a real account that subtrahend (101,115 credits for a 36,769-token Opus
+  // turn) exceeded the entire hold reserve_credits had granted (97,419, the user's whole
+  // balance), leaving nothing for output: max_tokens clamped to 1, which the routes
+  // refuse as a 402 "insufficient credits" against an account with credit to spare, and
+  // which the build sweep used to run anyway and persist as a one-token reply.
+  const affordable = affordableMaxTokens(opts.model, granted, reserve.input)
   const cappedMaxTokens = Math.max(1, Math.min(opts.maxTokens, affordable))
 
   // A hold that can't buy a usable turn is refused up front (full refund) — see

@@ -8,6 +8,7 @@ import {
   CODEGEN_MAX_TOKENS,
   CODEGEN_MODELS,
   CODEGEN_THINKING_BUDGET,
+  codegenMinOutputTokens,
   isAdaptiveCodegenModel,
   normalizeEffort,
   normalizeThinking
@@ -50,5 +51,18 @@ describe('normalizeEffort', () => {
 describe('isAdaptiveCodegenModel', () => {
   it('treats an unknown model as the current generation', () => {
     expect(isAdaptiveCodegenModel('claude-something-new')).toBe(true)
+  })
+})
+
+describe('codegenMinOutputTokens — the floor a credit gate refuses below', () => {
+  it.each(CODEGEN_MODELS.map((m) => m.id))('%s: leaves room for an answer past the thinking', (model) => {
+    const floor = codegenMinOutputTokens(model, true)
+    expect(floor).toBeGreaterThan(normalizeThinking(true, model)?.budget_tokens ?? 0)
+    expect(floor).toBeLessThan(CODEGEN_MAX_TOKENS)
+    // Thinking off needs no reasoning headroom, so the floor is lower — but never zero:
+    // a gate that grants a 1-token budget produces a one-word reply, billed in full.
+    const fast = codegenMinOutputTokens(model, false)
+    expect(fast).toBeGreaterThan(0)
+    expect(fast).toBeLessThanOrEqual(floor)
   })
 })

@@ -32,7 +32,12 @@ import {
   writeWidgetToolResult
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
-import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
+import {
+  CODEGEN_MAX_TOKENS,
+  DEFAULT_CODEGEN_MODEL,
+  codegenMinOutputTokens,
+  isCodegenModel
+} from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
@@ -573,6 +578,8 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
+  const thinkingOn = !payload.fast
+
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`.
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
@@ -583,7 +590,10 @@ async function runBuildJob(
     // the generate route).
     rounds: maxRounds + 1,
     kind: 'widget',
-    route: 'task:widgets:build'
+    route: 'task:widgets:build',
+    // The same output floor the route enforces. Omitting it here was not a harmless
+    // difference — see codegenMinOutputTokens for what a rescued build did without it.
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
@@ -646,7 +656,7 @@ async function runBuildJob(
       client: new Anthropic({ apiKey }) as never,
       model,
       maxTokens: gate.cappedMaxTokens,
-      thinking: !payload.fast,
+      thinking: thinkingOn,
       effort: payload.deep ? 'high' : undefined,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,

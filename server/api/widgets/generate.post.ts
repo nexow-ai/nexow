@@ -24,8 +24,8 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
-import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity, venueFromDocPath } from '../../../app/codegen/activity'
 import type { WidgetChatAction } from '../../../app/widgets/db'
@@ -162,7 +162,6 @@ export default defineEventHandler(async (event) => {
   // start() AFTER an immediate phase ping flushes headers. Auth still runs here so an
   // anonymous caller gets a real HTTP 401 (status is spent once the stream opens).
   const thinkingOn = !body.fast
-  const fixedThinkingBudget = thinkingOn && !isAdaptiveCodegenModel(model) ? CODEGEN_THINKING_BUDGET : 0
   const user = await serverSupabaseUser(event)
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
@@ -311,11 +310,9 @@ export default defineEventHandler(async (event) => {
     rounds: maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
-    // With thinking on, the turn must afford the reasoning AND an answer — the fixed
-    // budget_tokens models 400 outright when the cap lands at or under the budget, and
-    // the adaptive ones burn a tiny cap entirely on thinking (empty generation, no
-    // error). Refuse with a 402 so the client shows the top-up prompt instead.
-    minOutputTokens: thinkingOn ? Math.max(1024, fixedThinkingBudget + 256) : 512
+    // A hold too small to buy both the reasoning and an answer is refused with a 402, so
+    // the client shows the top-up prompt instead of a turn that thinks and goes silent.
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
   }
   return new ReadableStream({
     async start(controller) {
