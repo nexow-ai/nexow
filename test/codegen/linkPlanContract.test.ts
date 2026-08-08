@@ -143,7 +143,7 @@ describe('parseLinkPlan', () => {
         input()
       )
 
-      expect(plan).toMatchObject({ title: 'New link' })
+      expect(plan).toMatchObject({ title: 'New wire' })
     })
   })
 
