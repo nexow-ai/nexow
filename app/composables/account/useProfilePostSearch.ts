@@ -35,7 +35,7 @@ export function useProfilePostSearch(profileId: () => string | null) {
     try {
       const result = await supabase
         .from('profile_posts')
-        .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
+        .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, view_count, pinned_at, created_at, updated_at')
         .eq('profile_id', owner)
         .ilike('body', `%${text}%`)
         .order('created_at', { ascending: false })
