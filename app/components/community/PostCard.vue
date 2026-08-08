@@ -976,6 +976,7 @@ function commentsLeave(el: Element) {
               :artifact="widgetArtifact"
               compact
               eager
+              :paused="!previewExpanded"
               class="size-full"
             />
           </div>

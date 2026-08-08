@@ -77,8 +77,16 @@ function onOpenAsset(assetId: string) {
 const shot = ref(-1)
 /** Live widget stage: large square by default; the corner control folds it down. */
 const previewExpanded = ref(true)
+/** Drop the sandbox BEFORE clearing the listing — one click can unmount a runaway
+ *  preview even when the rest of close is fighting a saturated main thread. */
+const previewMounted = ref(true)
 
 const open = computed(() => !!item.value || loading.value || missing.value)
+
+function closePage() {
+  previewMounted.value = false
+  close()
+}
 
 /** Locked = priced and not bought: the page shows the pitch, never the product. */
 const locked = computed(() => !!item.value && item.value.priceUsdc > 0 && !item.value.owned)
@@ -118,6 +126,7 @@ watch(() => item.value?.assetId, () => {
   // like the live preview was broken.
   shot.value = hasLivePreview.value ? -1 : (item.value?.media.length ? 0 : -1)
   previewExpanded.value = true
+  previewMounted.value = true
 })
 
 const gallery = computed<AssetMedia[]>(() => item.value?.media ?? [])
@@ -268,7 +277,7 @@ async function copyLink() {
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && open.value && !gateOpen.value && !checkoutOpen.value && !historyOpen.value) {
     e.stopPropagation()
-    close()
+    closePage()
   }
 }
 watch(open, (isOpen) => {
@@ -286,7 +295,7 @@ onBeforeUnmount(() => {
     <div
       v-if="open"
       class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
-      @click.self="close"
+      @click.self="closePage"
     >
       <!-- Fixed corner radius: a themed radius must never clip the header. -->
       <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-default bg-default shadow-2xl">
@@ -318,7 +327,7 @@ onBeforeUnmount(() => {
             size="xs"
             square
             :aria-label="t('common.close')"
-            @click="close"
+            @click="closePage"
           />
         </div>
 
@@ -389,10 +398,12 @@ onBeforeUnmount(() => {
                 >
                   <div class="aspect-square w-full">
                     <CommunityWidgetPreview
+                      v-if="previewMounted"
                       :post-id="`${item.assetId}:page`"
                       :artifact="widgetPreview"
                       compact
                       eager
+                      :paused="!previewExpanded"
                       class="size-full"
                     />
                   </div>
