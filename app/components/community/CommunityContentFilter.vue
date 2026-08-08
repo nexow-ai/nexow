@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Pluggable multi-select chips for Discover content kinds. Each chip toggles
-// independently; none selected means "show everything".
+// Pluggable multi-select chips for Discover content kinds. Icon-only with
+// UTooltip / aria-label for the name. Each chip toggles independently; none
+// selected means "show everything".
 import type { ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 const props = defineProps<{
@@ -42,21 +43,25 @@ function itemClass(value: ContentKindFilter): string {
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-1.5"
+    class="flex flex-wrap items-center gap-1"
     role="group"
     :aria-label="t('community.filters.contentKinds')"
   >
-    <button
+    <UTooltip
       v-for="item in items"
       :key="item.value"
-      type="button"
-      class="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-      :class="itemClass(item.value)"
-      :aria-pressed="selected(item.value)"
-      @click="toggle(item.value)"
+      :text="item.label"
     >
-      <UIcon :name="item.icon" class="size-3.5 shrink-0" />
-      <span>{{ item.label }}</span>
-    </button>
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        :class="itemClass(item.value)"
+        :aria-label="item.label"
+        :aria-pressed="selected(item.value)"
+        @click="toggle(item.value)"
+      >
+        <UIcon :name="item.icon" class="size-3.5 shrink-0" />
+      </button>
+    </UTooltip>
   </div>
 </template>

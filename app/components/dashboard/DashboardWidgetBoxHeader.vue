@@ -97,8 +97,8 @@ onBeforeUnmount(() => {
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-      <!-- Re-boot the widget's sandbox with the same code: the fix for a stalled
-           stream or a render that threw, without touching the prompt. -->
+      <!-- Content actions sit left of the window chrome (collapse / minimize /
+           maximize / close): re-boot, edit, then publish. -->
       <UTooltip :text="$t('widget.rerender')">
         <UButton
           icon="i-lucide-refresh-cw"
@@ -113,18 +113,6 @@ onBeforeUnmount(() => {
           @click="onRerender"
         />
       </UTooltip>
-      <UTooltip :text="$t('widget.shareToCommunity')">
-        <UButton
-          icon="i-lucide-share-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.shareToCommunity')"
-          @pointerdown.stop
-          @click="emit('share')"
-        />
-      </UTooltip>
       <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
         <UButton
           :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
@@ -135,6 +123,18 @@ onBeforeUnmount(() => {
           :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
           @pointerdown.stop
           @click="emit('toggleView')"
+        />
+      </UTooltip>
+      <UTooltip :text="$t('widget.shareToCommunity')">
+        <UButton
+          icon="i-lucide-share-2"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('widget.shareToCommunity')"
+          @pointerdown.stop
+          @click="emit('share')"
         />
       </UTooltip>
       <!-- Park it as an app-icon tile. Distinct from minimize, which just makes

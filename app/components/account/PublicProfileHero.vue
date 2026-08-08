@@ -175,7 +175,7 @@ const overflowMenu = computed(() => [[
     <div
       class="relative w-full bg-cover bg-center"
       :class="[
-        dense ? 'h-56' : 'h-64 sm:h-80',
+        dense ? 'h-48' : 'h-56 sm:h-72',
         profile.banner_url ? '' : 'bg-elevated/60'
       ]"
       :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
