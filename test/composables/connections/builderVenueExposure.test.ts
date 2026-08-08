@@ -123,7 +123,7 @@ describe('which venues reach the widget builder', () => {
         venueId: 'binance',
         label: 'Binance',
         environment: null,
-        scope: 'trade',
+        scope: 'trading',
         credentials: { apiKey: 'bn-test-key', secret: 'bn-test-secret' },
         status: 'active',
         connectedAt: 1
