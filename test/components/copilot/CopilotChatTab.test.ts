@@ -183,6 +183,35 @@ describe('CopilotChatTab composer after a failed turn', () => {
   })
 })
 
+// A URL the copilot answered with — or a source it cited — is a place the user
+// wants ON the canvas, exactly like a link inside a widget. The panel delegates
+// from the scroller so both the answer markdown and the search-result rows are
+// covered by one handler.
+describe('CopilotChatTab links', () => {
+  const mountWithLink = () => mountSuspended(CopilotChatTab, {
+    global: {
+      stubs: {
+        ...stubs,
+        CopilotEventItem: { props: ['event', 'active'], template: '<a class="src" href="https://example.com">source</a>' }
+      }
+    }
+  })
+
+  it('routes a link in the transcript to the site launcher', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mountWithLink()
+    await wrapper.find('a.src').trigger('click')
+    expect(onLinkClick).toHaveBeenCalled()
+  })
+
+  it('routes a middle click too — that is the escape hatch to a real tab', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mountWithLink()
+    await wrapper.find('a.src').trigger('auxclick', { button: 1 })
+    expect(onLinkClick).toHaveBeenCalled()
+  })
+})
+
 describe('CopilotChatTab turn cost', () => {
   it('shows the wall-clock and token count under a settled turn', async () => {
     messages.value = [assistant({ durationMs: 12_400, usage: usage(3000, 200) })]
