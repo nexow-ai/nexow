@@ -43,8 +43,8 @@
         "description": "Shift-click several widgets, then choose Group from the context menu to keep them together."
       },
       "linkWidgets": {
-        "title": "Link widgets together",
-        "description": "Drag from a widget's bottom port onto another, or right-click → Link to… so they can share data."
+        "title": "Wire widgets together",
+        "description": "Drag from a widget's bottom port onto another, or right-click → Wire to… so they can share data."
       },
       "lockDashboard": {
         "title": "Lock the dashboard",
@@ -167,8 +167,8 @@
         "description": "Close a group and it lands under Groups in the library — drag the whole bundle back onto any screen."
       },
       "pauseWidgetLinks": {
-        "title": "Pause a link",
-        "description": "In Widgets → Links, disable a link temporarily without deleting the wiring between widgets."
+        "title": "Pause a wire",
+        "description": "In Widgets → Wires, disable a wire temporarily without deleting the wiring between widgets."
       },
       "resumeDraft": {
         "title": "Resume a draft build",
@@ -395,12 +395,12 @@
         "description": "Store encrypted broker or DB credentials server-side so Tier-2 bots can watch accounts or write sinks with no browser open."
       },
       "linkTopicVocabulary": {
-        "title": "Standard link topics",
-        "description": "Links translate symbol, timeframe, selection, and click:* between widgets — map venue-specific symbol formats in the link glue."
+        "title": "Standard wire topics",
+        "description": "Wires translate symbol, timeframe, selection, and click:* between widgets — map venue-specific symbol formats in the wire glue."
       },
       "linkJsonSafe": {
-        "title": "JSON-safe link payloads",
-        "description": "Link events cross a structured-clone boundary. Pass strings, numbers, and plain objects only — no functions or DOM nodes."
+        "title": "JSON-safe wire payloads",
+        "description": "Wire events cross a structured-clone boundary. Pass strings, numbers, and plain objects only — no functions or DOM nodes."
       },
       "widgetStatePersist": {
         "title": "ctx.setState survives reloads",

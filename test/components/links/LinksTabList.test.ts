@@ -358,7 +358,7 @@ describe('LinksTabList', () => {
       const wrapper = await mount()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
-      expect(wrapper.text()).toContain('What are Links?')
+      expect(wrapper.text()).toContain('What are Wires?')
     })
 
     it('lists links touching this widget, from either end', async () => {
@@ -418,7 +418,7 @@ describe('LinksTabList', () => {
       linksArr.value = [link({ id: 'L7' })]
       const wrapper = await mount()
 
-      await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      await wrapper.find('button[aria-label="Delete wire"]').trigger('click')
       expect(removeLink).not.toHaveBeenCalled()
 
       wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('confirm')
@@ -431,7 +431,7 @@ describe('LinksTabList', () => {
       linksArr.value = [link({ id: 'L7' })]
       const wrapper = await mount()
 
-      await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      await wrapper.find('button[aria-label="Delete wire"]').trigger('click')
       wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('update:open', false)
       await flushPromises()
 
@@ -491,7 +491,8 @@ describe('LinksTabList', () => {
       const html = wrapper.html()
 
       expect(html.indexOf('My wiring')).toBeGreaterThanOrEqual(0)
-      expect(html.indexOf('My wiring')).toBeLessThan(html.indexOf('Add wiring'))
+      expect(html.indexOf('Add wire')).toBeGreaterThanOrEqual(0)
+      expect(html.indexOf('My wiring')).toBeLessThan(html.indexOf('Add wire'))
     })
 
     it('counts everything wired, links and attachments alike', async () => {
@@ -601,7 +602,7 @@ describe('LinksTabList', () => {
       await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(false)
-      expect(wrapper.text()).toContain('What are Links?')
+      expect(wrapper.text()).toContain('What are Wires?')
     })
 
     it('drops the radial map on a short panel too', async () => {

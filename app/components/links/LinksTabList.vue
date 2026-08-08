@@ -479,7 +479,7 @@ function needsSetup(link: Link): boolean {
         </div>
       </section>
 
-      <!-- Add wiring — the full inventory, one search box, one row of kind filters.
+      <!-- The picker — the full inventory, one search box, one row of kind filters.
            The heading/search/chips block owns the section's top border and padding, so
            nothing shows through above it once it sticks: as a `pt-2` on the section, the
            list slid visibly through that 8px gap on every scroll. -->

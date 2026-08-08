@@ -572,7 +572,7 @@
       "items": {
         "credits": {
           "title": "10.000 créditos de IA gratis",
-          "desc": "Genera widgets, links y agentes: sin necesidad de tu propia clave de API."
+          "desc": "Genera widgets, cables y agentes: sin necesidad de tu propia clave de API."
         },
         "signupCredits": {
           "title": "100.000 CRÉDITOS GRATIS",
@@ -722,13 +722,13 @@
       "done": "Listo"
     },
     "usage": {
-      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
       "areaAgents": "Agentes",
       "areaCopilot": "Copilot",
       "areaCommunity": "Comunidad",
-      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
       "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
       "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
       "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
@@ -739,7 +739,7 @@
       "cache": "Caché",
       "tokens": "{tokens} tokens",
       "kindWidget": "Widget",
-      "kindLink": "Link",
+      "kindLink": "Cable",
       "kindTitle": "Título",
       "kindBot": "Bot",
       "kindAgent": "Agente",

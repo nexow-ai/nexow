@@ -182,7 +182,7 @@ describe('UsageTab', () => {
     // Each area's empty state names what would show up there, so a blank tab is
     // not mistaken for a loading one.
     it.each([
-      ['widgets', 'widget, link and title generations'],
+      ['widgets', 'widget, wire and title generations'],
       ['bots', 'your cloud bots'],
       ['agents', 'testing your agents'],
       ['copilot', 'your Copilot chats']
@@ -286,7 +286,7 @@ describe('UsageTab', () => {
 
     it.each([
       ['widget', 'Widget'],
-      ['link', 'Link'],
+      ['link', 'Wire'],
       ['title', 'Title']
     ])('labels a %s row', async (kind, label) => {
       state.events.value = [event({ kind: kind as UsageEvent['kind'] })]

@@ -95,7 +95,7 @@ describe('PanelInfoMenu', () => {
     const header = menu(wrapper).props('header') as { icon: string, title: string, description: string }
 
     expect(header.title).toBe('Widgets')
-    expect(header.description).toBe('Browse widgets, groups and links to add to your dashboard.')
+    expect(header.description).toBe('Browse widgets, groups and wires to add to your dashboard.')
     expect(header.icon).toMatch(/^i-/)
   })
 
