@@ -60,6 +60,10 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("m.type === 'capture:request'") // host asks for a PNG
     expect(SANDBOX_SRCDOC).toContain("type:'capture:result'") // pixels posted back
     expect(SANDBOX_SRCDOC).toContain('html-to-image') // rasterizer pulled from the CDN
+    // connect-src 'none' blocks html-to-image's fetch()-based inlining of http(s)
+    // media — skip those nodes so a PNG shot does not spam the console.
+    expect(SANDBOX_SRCDOC).toContain('captureUrlAllowed')
+    expect(SANDBOX_SRCDOC).toContain('filter: captureNodeAllowed')
   })
 
   it('wires the host-rendered media embed channel', () => {
