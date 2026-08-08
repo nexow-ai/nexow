@@ -34,6 +34,10 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeTruthy()
+    // Same insert-element set as the canvas context menu.
+    for (const label of ['Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
+      expect(wrapper.text()).toContain(label)
+    }
   })
 
   it('renders one stubbed WidgetBox per widget and no empty state', async () => {
@@ -91,6 +95,7 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeFalsy()
+    expect(wrapper.text()).not.toContain('Sticky note')
   })
 
   // Desktop: close is one click away from three places (header close, context

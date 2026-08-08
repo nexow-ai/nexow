@@ -841,6 +841,32 @@ const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
   { kind: 'arrow', icon: 'i-lucide-move-up-right' }
 ]
 
+// Empty-canvas "Add a widget" card — same random accent pair as EmptyHero so the
+// first click on a blank screen feels like the start of a widget, not a toolbar.
+const EMPTY_CTA_COLORS = [
+  '#ec4899',
+  '#ef4444',
+  '#22c55e',
+  '#3b82f6',
+  '#84cc16',
+  '#a855f7',
+  '#22d3ee',
+  '#f97316',
+  '#eab308'
+] as const
+function pickEmptyCtaColor() {
+  return EMPTY_CTA_COLORS[Math.floor(Math.random() * EMPTY_CTA_COLORS.length)]!
+}
+const emptyAddCta = {
+  from: pickEmptyCtaColor(),
+  to: pickEmptyCtaColor()
+}
+
+function onInsertBoardKind(kind: BoardElementKind) {
+  if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
+  else insertBoardElement(kind)
+}
+
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -858,10 +884,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       children: BOARD_MENU.map(({ kind, icon }) => ({
         label: t(`widget.board.${kind}`),
         icon,
-        onSelect: () => {
-          if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
-          else insertBoardElement(kind)
-        }
+        onSelect: () => onInsertBoardKind(kind)
       }))
     },
     {
@@ -1106,19 +1129,56 @@ function confirmRemoveWidget() {
       <!-- Empty state -->
       <div
         v-if="!props.dashboard.widgets.length && !boardElements.length"
-        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center"
+        class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-4 text-center"
       >
-        <UIcon name="i-lucide-layout-dashboard" class="size-10 text-dimmed" />
-        <p class="text-sm text-muted">{{ $t('widget.screenEmpty') }}</p>
-        <UButton
+        <p class="screen-empty__copy text-sm text-muted">{{ $t('widget.screenEmpty') }}</p>
+        <div
           v-if="!locked"
-          class="pointer-events-auto"
-          icon="i-lucide-plus"
-          size="sm"
-          variant="soft"
-          :label="$t('widget.addAWidget')"
-          @click="addWidget(props.dashboard.id)"
-        />
+          class="pointer-events-auto flex max-w-lg flex-col items-center gap-3"
+        >
+          <button
+            type="button"
+            class="screen-empty-add group"
+            :style="{
+              '--screen-empty-cta-from': emptyAddCta.from,
+              '--screen-empty-cta-to': emptyAddCta.to
+            }"
+            @click="addWidget(props.dashboard.id)"
+          >
+            <span class="screen-empty-add__glow" aria-hidden="true" />
+            <span class="screen-empty-add__frame" aria-hidden="true">
+              <span class="screen-empty-add__chrome">
+                <span class="screen-empty-add__dot" />
+                <span class="screen-empty-add__dot" />
+                <span class="screen-empty-add__dot" />
+              </span>
+              <span class="screen-empty-add__mosaic">
+                <span class="screen-empty-add__tile screen-empty-add__tile--a" />
+                <span class="screen-empty-add__tile screen-empty-add__tile--b" />
+                <span class="screen-empty-add__tile screen-empty-add__tile--c" />
+              </span>
+              <span class="screen-empty-add__plus">
+                <UIcon name="i-lucide-plus" class="size-5" />
+              </span>
+            </span>
+            <span class="screen-empty-add__label">
+              <UIcon name="i-lucide-sparkles" class="size-3.5 shrink-0 opacity-90" />
+              {{ $t('widget.addAWidget') }}
+            </span>
+          </button>
+          <div class="flex flex-wrap items-center justify-center gap-1.5">
+            <UButton
+              v-for="{ kind, icon } in BOARD_MENU"
+              :key="kind"
+              :icon="icon"
+              size="sm"
+              color="neutral"
+              variant="soft"
+              :label="$t(`widget.board.${kind}`)"
+              @click="onInsertBoardKind(kind)"
+            />
+          </div>
+        </div>
       </div>
 
       <DashboardWidgetBox
@@ -1264,3 +1324,293 @@ function confirmRemoveWidget() {
     @confirm="confirmRemoveWidget"
   />
 </template>
+
+<style scoped>
+.screen-empty {
+  animation: screen-empty-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.screen-empty__copy {
+  animation: screen-empty-copy-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.screen-empty-add {
+  position: relative;
+  display: flex;
+  width: min(100%, 15.5rem);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: center;
+  cursor: pointer;
+  animation: screen-empty-copy-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.screen-empty-add:focus {
+  outline: none;
+}
+
+.screen-empty-add:focus-visible .screen-empty-add__frame {
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--ui-bg) 80%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--screen-empty-cta-from) 70%, transparent);
+}
+
+.screen-empty-add__glow {
+  position: absolute;
+  inset: 8% 12% 22%;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(
+      circle at 30% 35%,
+      color-mix(in srgb, var(--screen-empty-cta-from) 55%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 72% 68%,
+      color-mix(in srgb, var(--screen-empty-cta-to) 50%, transparent),
+      transparent 60%
+    );
+  filter: blur(22px);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: screen-empty-glow 5.5s ease-in-out infinite;
+}
+
+.screen-empty-add__frame {
+  position: relative;
+  display: flex;
+  aspect-ratio: 16 / 11;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+      color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent),
+      color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent)
+    )
+    padding-box,
+    linear-gradient(135deg, var(--screen-empty-cta-from), var(--screen-empty-cta-to)) border-box;
+  box-shadow:
+    0 18px 40px -28px color-mix(in srgb, var(--screen-empty-cta-from) 70%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 8%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.screen-empty-add:hover .screen-empty-add__frame,
+.screen-empty-add:focus-visible .screen-empty-add__frame {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow:
+    0 24px 48px -26px color-mix(in srgb, var(--screen-empty-cta-to) 75%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
+}
+
+.screen-empty-add__chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
+  background: color-mix(in oklch, var(--ui-bg) 35%, transparent);
+  padding: 0.45rem 0.65rem;
+}
+
+.screen-empty-add__dot {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 55%, transparent);
+}
+
+.screen-empty-add__dot:first-child {
+  background: color-mix(in srgb, var(--screen-empty-cta-from) 70%, #fff);
+}
+
+.screen-empty-add__mosaic {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-rows: 1fr 0.85fr;
+  gap: 0.35rem;
+  padding: 0.55rem;
+}
+
+.screen-empty-add__tile {
+  border-radius: 0.45rem;
+  background: color-mix(in oklch, var(--ui-bg-accented) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-border) 70%, transparent);
+}
+
+.screen-empty-add__tile--a {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--screen-empty-cta-from) 28%, transparent),
+    color-mix(in oklch, var(--ui-bg-accented) 55%, transparent)
+  );
+}
+
+.screen-empty-add__tile--b {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--screen-empty-cta-to) 32%, transparent),
+    color-mix(in oklch, var(--ui-bg-accented) 50%, transparent)
+  );
+}
+
+.screen-empty-add__tile--c {
+  grid-column: 1 / -1;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--screen-empty-cta-from) 18%, transparent),
+    color-mix(in srgb, var(--screen-empty-cta-to) 22%, transparent),
+    color-mix(in oklch, var(--ui-bg-accented) 45%, transparent)
+  );
+}
+
+.screen-empty-add__plus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.screen-empty-add__plus :deep(svg) {
+  filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--screen-empty-cta-from) 55%, transparent));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.screen-empty-add:hover .screen-empty-add__plus :deep(svg),
+.screen-empty-add:focus-visible .screen-empty-add__plus :deep(svg) {
+  transform: scale(1.12) rotate(90deg);
+}
+
+.screen-empty-add__plus::before {
+  content: '';
+  position: absolute;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--screen-empty-cta-from) 88%, #111),
+      color-mix(in srgb, var(--screen-empty-cta-to) 88%, #111)
+    );
+  box-shadow:
+    0 10px 24px -12px color-mix(in srgb, var(--screen-empty-cta-from) 80%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 22%, transparent);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.screen-empty-add:hover .screen-empty-add__plus::before,
+.screen-empty-add:focus-visible .screen-empty-add__plus::before {
+  transform: scale(1.06);
+}
+
+.screen-empty-add__plus :deep(.iconify),
+.screen-empty-add__plus :deep(svg) {
+  position: relative;
+  z-index: 1;
+}
+
+.screen-empty-add__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  align-self: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #fff;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--screen-empty-cta-from) 18%, transparent),
+      color-mix(in srgb, var(--screen-empty-cta-to) 18%, transparent)
+    )
+    padding-box,
+    linear-gradient(135deg, var(--screen-empty-cta-from), var(--screen-empty-cta-to)) border-box;
+  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--screen-empty-cta-to) 85%, transparent);
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.screen-empty-add:hover .screen-empty-add__label,
+.screen-empty-add:focus-visible .screen-empty-add__label {
+  transform: translateY(-1px);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--screen-empty-cta-from) 30%, transparent),
+      color-mix(in srgb, var(--screen-empty-cta-to) 30%, transparent)
+    )
+    padding-box,
+    linear-gradient(135deg, var(--screen-empty-cta-from), var(--screen-empty-cta-to)) border-box;
+  box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--screen-empty-cta-from) 90%, transparent);
+}
+
+@keyframes screen-empty-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes screen-empty-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes screen-empty-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96) translateY(2px);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.04) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-empty,
+  .screen-empty__copy,
+  .screen-empty-add,
+  .screen-empty-add__glow {
+    animation: none !important;
+  }
+
+  .screen-empty-add__frame,
+  .screen-empty-add__plus :deep(svg),
+  .screen-empty-add__plus::before,
+  .screen-empty-add__label {
+    transition: none !important;
+  }
+}
+</style>
