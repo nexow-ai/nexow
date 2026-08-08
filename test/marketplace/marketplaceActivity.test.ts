@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { useMarketplaceActivity } from '~/composables/marketplace/useMarketplaceActivity'
+import { useMarketplaceActivity, __resetMarketplaceActivityBus } from '~/composables/marketplace/useMarketplaceActivity'
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -71,6 +71,7 @@ beforeEach(() => {
   state.rows = [row()]
   state.filters = []
   state.insertHandler = null
+  __resetMarketplaceActivityBus()
   vi.clearAllMocks()
 })
 
@@ -154,6 +155,28 @@ describe('useMarketplaceActivity', () => {
       expect(feed.events.value.length).toBeLessThanOrEqual(60)
       // Newest survives; the tail is what gets dropped.
       expect(feed.events.value[0]!.id).toBe('e79')
+    })
+
+    // Discover + AssetPage mount two feeds at once. They must share ONE channel —
+    // a second .channel().on() after subscribe() throws in @supabase/realtime-js.
+    it('shares one realtime channel across concurrent feeds', async () => {
+      const discover = useMarketplaceActivity()
+      const lineage = useMarketplaceActivity(() => ({ lineageId: 'lin-1' }))
+      discover.start()
+      lineage.start()
+
+      expect(client.channel).toHaveBeenCalledTimes(1)
+      expect(channelMock.on).toHaveBeenCalledTimes(1)
+      expect(channelMock.subscribe).toHaveBeenCalledTimes(1)
+
+      state.insertHandler?.({ new: row({ id: 'e2', lineage_id: 'lin-1', title: 'Shared' }) })
+      expect(discover.events.value.map((e) => e.id)).toContain('e2')
+      expect(lineage.events.value.map((e) => e.id)).toContain('e2')
+
+      discover.stop()
+      expect(client.removeChannel).not.toHaveBeenCalled()
+      lineage.stop()
+      expect(client.removeChannel).toHaveBeenCalledTimes(1)
     })
   })
 })
