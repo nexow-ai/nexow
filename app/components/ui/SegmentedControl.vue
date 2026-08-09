@@ -263,21 +263,42 @@ onBeforeUnmount(() => {
       </UiTabSubShell>
       <template v-else-if="fill && item.icon">
         <!-- Selected tab keeps its label in icon-only mode (same as tabs
-             variant) — it's the one name you need to read, not just recognise. -->
-        <UTooltip
+             variant) — it's the one name you need to read, not just recognise.
+             Slot width lives on a real flex child: UTooltip's root does not
+             honour flex-1, so putting the slot class on it left the row
+             content-sized and overflowing the track. -->
+        <div
           v-if="iconOnly && !isSelected(item)"
-          :text="item.label"
           :class="slotClass"
         >
-          <UChip
-            v-if="item.chip"
-            :show="!!item.chip.show"
-            :color="item.chip.color ?? 'error'"
-            size="sm"
-            :inset="true"
+          <UTooltip
+            :text="item.label"
             :class="slotFillClass"
           >
+            <UChip
+              v-if="item.chip"
+              :show="!!item.chip.show"
+              :color="item.chip.color ?? 'error'"
+              size="sm"
+              :inset="true"
+              :class="slotFillClass"
+            >
+              <UButton
+                :size="size"
+                variant="ghost"
+                color="neutral"
+                :icon="item.icon"
+                square
+                :block="!tight"
+                class="justify-center"
+                :class="[slotFillClass, selectedClass(item)]"
+                :aria-label="item.label"
+                :data-seg-active="isSelected(item) ? 'true' : undefined"
+                @click="emit('update:modelValue', item.value)"
+              />
+            </UChip>
             <UButton
+              v-else
               :size="size"
               variant="ghost"
               color="neutral"
@@ -290,22 +311,8 @@ onBeforeUnmount(() => {
               :data-seg-active="isSelected(item) ? 'true' : undefined"
               @click="emit('update:modelValue', item.value)"
             />
-          </UChip>
-          <UButton
-            v-else
-            :size="size"
-            variant="ghost"
-            color="neutral"
-            :icon="item.icon"
-            square
-            :block="!tight"
-            class="justify-center"
-            :class="[slotFillClass, selectedClass(item)]"
-            :aria-label="item.label"
-            :data-seg-active="isSelected(item) ? 'true' : undefined"
-            @click="emit('update:modelValue', item.value)"
-          />
-        </UTooltip>
+          </UTooltip>
+        </div>
         <div
           v-else
           :class="iconOnly && isSelected(item) ? 'min-w-0 shrink-0' : slotClass"

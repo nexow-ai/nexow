@@ -150,9 +150,10 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
     // An unselected tab's slot — the selected one keeps its label and claims
-    // natural width, so the rail/equal-share rules live on the others.
-    const slot = (wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement)
-      .parentElement as HTMLElement
+    // natural width, so the rail/equal-share rules live on the others. The slot
+    // is the flex child wrapper around the tooltip, not the tooltip root.
+    const btn = wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement
+    const slot = btn.closest('.min-w-8, .flex-1') as HTMLElement
     return { wrapper, root, slot }
   }
 

@@ -384,10 +384,11 @@ function customized(section: ResettableSection): boolean {
          component header) — every edit below lands here first. -->
     <ThemesPreviewStage />
 
-    <!-- Domain tabs — rounded accent track; tab group shrink-wraps and sits on the x-center. -->
+    <!-- Domain tabs — accent track; fill collapses unselected labels to icon+tooltip. -->
     <div class="px-2 pt-2">
-      <div class="flex justify-center rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
+      <div class="rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
         <UiSegmentedControl
+          fill
           :model-value="tab"
           :items="tabItems"
           @update:model-value="tab = $event as EditorTab"
