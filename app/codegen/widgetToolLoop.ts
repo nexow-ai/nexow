@@ -542,10 +542,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   // auto-repair to spend a whole new turn on it.
   if (opts.verify) {
     const maxRepairs = opts.verify.maxRepairRounds ?? 1
-    // Read verifyRun into a local each iteration: assigning `verifyRun = null` inside
-    // a `for (; verifyRun;)` condition makes TS narrow the awaited value to `never`.
+    // `verifyRun` is armed inside nested async helpers; without an explicit local
+    // type, control-flow analysis narrows the binding to `null` here and makes the
+    // awaited issues `never`.
     for (let repair = 0; ; repair++) {
-      const pending = verifyRun
+      // Cast: CFA has often narrowed `verifyRun` to `null` by this point even though
+      // `startVerification` arms it from inside `runRound`.
+      const pending = verifyRun as Promise<string[]> | null
       if (!pending) break
       const issues = await pending
       verifyRun = null
