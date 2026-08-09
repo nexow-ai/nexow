@@ -542,9 +542,12 @@ describe('recording a single widget', () => {
 
     expect(api.state.value).toBe('idle')
     expect(api.result.value).toBeNull()
-    // And nothing is left running — a camera light on after an aborted start is
-    // the worst version of this failure.
-    for (const track of deviceTracks()) expect(track.stop).toHaveBeenCalled()
+    // The crop is applied before the camera and microphone are opened, so an
+    // abort here costs no device at all — not even a moment of camera light for
+    // a recording that was never going to happen.
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(displayVideoTrack.stop).toHaveBeenCalled()
+    expect(displayAudioTrack.stop).toHaveBeenCalled()
   })
 
   it('aborts when the widget body is not on screen', async () => {
