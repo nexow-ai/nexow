@@ -8,6 +8,7 @@ import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
+import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
@@ -48,9 +49,34 @@ function requestSignOut() {
   signOutOpen.value = true
 }
 
-// The header identity jumps to Profile when another account tab is showing.
-function openMyProfile() {
-  tab.value = 'profile'
+// Public /<username> — header identity opens it in a new tab (and can copy it).
+const myUsername = computed(() => auth.profile.value?.username ?? null)
+const myProfilePath = computed(() => (myUsername.value ? publicProfilePath(myUsername.value) : null))
+const myProfileUrl = computed(() => (myUsername.value ? publicProfileUrl(myUsername.value) : ''))
+const displayName = computed(
+  () => auth.profile.value?.display_name || auth.email.value || t('account.title')
+)
+
+async function copyPublicProfileLink() {
+  if (!myProfileUrl.value || !import.meta.client || !navigator?.clipboard) return
+  try {
+    await navigator.clipboard.writeText(myProfileUrl.value)
+    notify({
+      level: 'success',
+      title: t('account.profile.publicLinkCopied'),
+      record: false,
+      force: true,
+      duration: 2000
+    })
+  } catch {
+    notify({
+      level: 'info',
+      title: t('account.profile.publicLinkCopied'),
+      description: myProfileUrl.value,
+      record: false,
+      force: true
+    })
+  }
 }
 
 // Cloud confirm AND privacy-mode erase: plain clean sign-out (no banking).
@@ -105,24 +131,60 @@ const tabItems = computed(() => [
     <UiPanelInfoMenu :panel-id="'account'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
       <header class="chrome-panel-header">
-        <UTooltip :text="$t('account.viewProfile')" class="min-w-0">
-          <button
-            type="button"
-            class="-mx-1.5 flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-elevated"
-            :aria-label="$t('account.viewProfile')"
-            @click="openMyProfile"
+        <!-- Identity: open public profile in a new tab + copy its link. Kept at
+             bar height (no py / negative margins) so the pill can't overflow the
+             1.5rem chrome header. -->
+        <div class="flex min-w-0 items-center gap-0.5">
+          <UTooltip
+            :text="myProfilePath ? $t('account.profile.viewPublic') : displayName"
+            class="min-w-0"
           >
-            <UAvatar
-              :src="auth.profile.value?.avatar_url ?? undefined"
-              :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
-              size="2xs"
-            />
-            <span class="truncate text-sm font-semibold text-highlighted">
-              {{ auth.profile.value?.display_name || auth.email.value }}
+            <NuxtLink
+              v-if="myProfilePath"
+              :to="myProfilePath"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 text-left transition-colors hover:bg-elevated"
+              :aria-label="$t('account.profile.viewPublic')"
+            >
+              <UAvatar
+                :src="auth.profile.value?.avatar_url ?? undefined"
+                :alt="displayName"
+                size="2xs"
+                class="shrink-0"
+              />
+              <span class="truncate text-xs font-semibold text-highlighted">
+                {{ displayName }}
+              </span>
+              <UIcon name="i-lucide-external-link" class="size-3 shrink-0 text-dimmed" />
+            </NuxtLink>
+            <span
+              v-else
+              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1"
+            >
+              <UAvatar
+                :src="auth.profile.value?.avatar_url ?? undefined"
+                :alt="displayName"
+                size="2xs"
+                class="shrink-0"
+              />
+              <span class="truncate text-xs font-semibold text-highlighted">
+                {{ displayName }}
+              </span>
             </span>
-            <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
-          </button>
-        </UTooltip>
+          </UTooltip>
+          <UTooltip v-if="myProfilePath" :text="$t('account.profile.copyPublicLink')">
+            <UButton
+              icon="i-lucide-link"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="$t('account.profile.copyPublicLink')"
+              @click="copyPublicProfileLink"
+            />
+          </UTooltip>
+        </div>
         <div class="flex shrink-0 items-center gap-1">
           <UTooltip :text="$t('account.security.signOut')">
             <UButton

@@ -246,7 +246,7 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
     >
       <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
       <UButton
-        icon="i-lucide-image"
+        icon="i-lucide-upload"
         color="neutral"
         variant="solid"
         size="xs"
@@ -268,7 +268,7 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
             :style="accentStyle"
           />
           <UButton
-            icon="i-lucide-camera"
+            icon="i-lucide-upload"
             color="neutral"
             variant="solid"
             size="xs"

@@ -183,7 +183,7 @@ const overflowMenu = computed(() => [[
       <div class="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
       <UButton
         v-if="isSelf"
-        icon="i-lucide-image"
+        icon="i-lucide-upload"
         color="neutral"
         variant="solid"
         size="xs"
@@ -211,7 +211,7 @@ const overflowMenu = computed(() => [[
           />
           <UButton
             v-if="isSelf"
-            icon="i-lucide-camera"
+            icon="i-lucide-upload"
             color="neutral"
             variant="solid"
             size="xs"
