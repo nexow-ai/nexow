@@ -33,9 +33,20 @@ large ones do. `POST /api/embeds/web/check` finds that out *before* the iframe i
 mounted, by reading the site's own headers, so the panel can say "this site blocks
 embeds" instead of showing an inexplicable blank box.
 
-**Escalation is never automatic.** A blocked page shows a panel with a button; climbing
-to rung 3 starts a metered browser session, and doing that for someone who merely
-glanced at a link would be spending their money (or ours) without being asked.
+**Rung 2 is automatic for an account that owns it; rung 3 never is.** When rung 1 turns
+out to be blocked, `MediaEmbed` fetches the server-rendered page straight away for a
+Sponsor — that rung exists for exactly these pages, and showing a panel whose only
+action is "press this" first helps nobody. Climbing to rung 3 stays a deliberate press:
+it starts a metered browser session, and doing that for someone who merely glanced at a
+link would be spending their money (or ours) without being asked. An account *without*
+rung 2 keeps the panel, because there the useful thing to show is what unlocks it.
+
+The auto-attempt is once per URL. A server preview that fails hands the panel back with
+the next rung offered as a button, rather than retrying in a loop.
+
+There is no fourth outcome. A link click never lands a static "this site can't be
+framed" card on the canvas: a widget that doesn't call `ctx.embed.web` can't reach rungs
+2 and 3 at all, which is the one moment they're worth having.
 
 ## The gate
 

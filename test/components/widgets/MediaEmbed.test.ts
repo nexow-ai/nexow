@@ -319,3 +319,97 @@ describe('WidgetsMediaEmbed — YouTube playability', () => {
     expect(wrapper.find('iframe').exists()).toBe(true)
   })
 })
+
+// A site that refuses to be framed is the whole reason the paid rungs exist. The
+// question this suite pins down is who has to press what: an account that owns the
+// server rung gets the page, everyone else gets the panel that sells it, and the
+// metered remote browser is never started for anyone without a press.
+describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
+  const BLOCKED_URL = 'https://news.example.com/story'
+
+  function blockedWeb(): EmbeddedMedia {
+    return {
+      kind: 'iframe',
+      provider: 'web',
+      url: BLOCKED_URL,
+      title: 'news.example.com',
+      allow: '',
+      sandbox: 'allow-scripts',
+      referrerPolicy: 'strict-origin-when-cross-origin',
+      blocked: { reason: 'x-frame-options', message: 'This site blocks browser embeds.' }
+    }
+  }
+
+  // Unmounted between cases, unlike the suites above: these components WATCH the
+  // account's tier, so one left mounted on the free tier would wake up and fetch a
+  // server preview the moment the next case upgrades the plan.
+  const mounted: Array<{ unmount: () => void }> = []
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount()
+  })
+
+  async function mountBlocked() {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: blockedWeb() } })
+    mounted.push(wrapper)
+    return wrapper
+  }
+
+  /** Records every embed route the component calls, answering the server rung with
+   *  a page. `check` is never expected here — media.blocked is already set. */
+  function stubEmbedRoutes(): string[] {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      return {
+        ok: true,
+        json: async () => (url === '/api/embeds/web/server'
+          ? { html: '<p>the page, rendered on our side</p>' }
+          : {})
+      }
+    }) as unknown as typeof fetch)
+    return calls
+  }
+
+  it('shows the page through the server service, without waiting for a press', async () => {
+    setPremiumTier('sponsor')
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountBlocked()
+    await flush()
+
+    expect(calls).toContain('/api/embeds/web/server')
+    const frame = wrapper.find('iframe[srcdoc]')
+    expect(frame.exists()).toBe(true)
+    expect(frame.attributes('srcdoc')).toContain('rendered on our side')
+    // The metered rung is never started on the user's behalf.
+    expect(calls).not.toContain('/api/embeds/web/remote-browser')
+  })
+
+  it('leaves an account without the rung on the panel that sells it', async () => {
+    setPremiumTier('free')
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountBlocked()
+    await flush()
+
+    expect(calls).not.toContain('/api/embeds/web/server')
+    expect(wrapper.find('iframe[srcdoc]').exists()).toBe(false)
+    // …and the way out is still there: the panel's button, and the real site.
+    expect(wrapper.find('a[target="_blank"]').attributes('href')).toBe(BLOCKED_URL)
+  })
+
+  it('asks once — a server preview that fails is not retried in a loop', async () => {
+    setPremiumTier('sponsor')
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      return { ok: false, statusText: 'Bad Gateway', json: async () => ({}) }
+    }) as unknown as typeof fetch)
+
+    const wrapper = await mountBlocked()
+    await flush()
+    await flush()
+
+    expect(calls.filter((u) => u === '/api/embeds/web/server')).toHaveLength(1)
+    // The next rung is offered, but only as a button.
+    expect(wrapper.text()).toContain('browser')
+  })
+})

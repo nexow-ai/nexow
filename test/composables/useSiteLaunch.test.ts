@@ -208,8 +208,10 @@ describe('bounds', () => {
 describe('the embed ladder', () => {
   it('never pre-empts the embed with a card of its own', async () => {
     await click()
-    const [input] = h.addSiteWidget.mock.calls[0] as [Record<string, unknown>]
-    expect(input).not.toHaveProperty('mode')
+    expect(h.addSiteWidget).toHaveBeenCalledWith(
+      expect.not.objectContaining({ mode: expect.anything() }),
+      'd1'
+    )
   })
 })
 

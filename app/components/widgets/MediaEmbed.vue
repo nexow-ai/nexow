@@ -686,6 +686,40 @@ watch(
   { immediate: true }
 )
 
+/** The URL whose refusal already triggered an automatic server preview. Keyed by
+ *  URL so re-pointing the widget re-arms it, while a failure is never retried in a
+ *  loop — after one attempt the panel's own buttons take over. */
+let autoServedUrl = ''
+
+/**
+ * A page that refuses to be framed is the whole reason the server rung exists, so
+ * an account that already owns that rung gets the page instead of a panel with one
+ * button on it — pressing "Use server service" was the only thing left to do there.
+ *
+ * This rung ONLY. The remote browser stays a deliberate press: it starts a metered
+ * Browserbase session, and nothing should start one on the user's behalf. An
+ * account WITHOUT the rung keeps the panel too — the upgrade path is the useful
+ * thing to show there, not an automatic 402.
+ *
+ * Registered AFTER the media watcher above, which resets serverHtml/serverLoading
+ * on every media change: reversed, this one's immediate run would kick off a fetch
+ * that the reset then contradicts. It watches the entitlement as well as the block
+ * because the plan resolves asynchronously — a widget usually learns the site is
+ * blocked before it learns what the account may do about it.
+ */
+watch(
+  [blockedWeb, canServerPreview],
+  ([blocked, entitled]) => {
+    if (!blocked || !entitled || !isSignedIn.value) return
+    if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
+    if (serverHtml.value || remoteUrl.value || serverLoading.value) return
+    if (autoServedUrl === props.media.url) return
+    autoServedUrl = props.media.url
+    void useServerService()
+  },
+  { immediate: true }
+)
+
 onMounted(() => {
   void ensureLoaded()
   updateEmbedSize()
