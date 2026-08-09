@@ -223,9 +223,10 @@ describe('DashboardCanvas', () => {
 
     quick.show()
     await wrapper.vm.$nextTick()
-    // Teleported to <body> so it floats over the widget boxes. Scope the lookup
-    // to the flash itself — earlier mounts leave their own chips in the body.
-    const flash = document.querySelector('.quick-insert')
+    // Teleported to <body> so it floats over the widget boxes. Earlier cases in
+    // this file leave their canvases mounted (and each renders its own flash),
+    // so scope the lookup to the last one — this test's.
+    const flash = [...document.querySelectorAll('.quick-insert')].at(-1)
     expect(flash?.textContent).toContain('Add to this screen')
 
     const chip = [...flash!.querySelectorAll('button')]
