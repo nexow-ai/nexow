@@ -3,19 +3,24 @@ import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ShareAssetModal from '~/components/marketplace/ShareAssetModal.vue'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
+import { TERMS_VERSION } from '~/marketplace/terms'
+
+// Hoisted: vi.mock factories run before imports, so they cannot close over TERMS_VERSION.
+const sellerIdentity = vi.hoisted(() => ({
+  payoutWallet: null as string | null,
+  // Keep in lockstep with TERMS_VERSION — paid publish requires a current acceptance.
+  termsVersion: 2,
+  termsWallet: null as string | null,
+  termsSignedAt: null as string | null,
+  termsSigned: true
+}))
 
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: () => ({
     profile: ref({ default_post_visibility: 'public' }),
     // Marketplace identity is no longer part of the profile row (0138) — it comes
     // back from my_marketplace_identity(), scoped to the caller.
-    marketplaceIdentity: ref({
-      payoutWallet: null,
-      termsVersion: 1,
-      termsWallet: null,
-      termsSignedAt: null,
-      termsSigned: true
-    }),
+    marketplaceIdentity: ref(sellerIdentity),
     user: ref({ id: 'u1' })
   })
 }))
@@ -81,6 +86,12 @@ afterEach(() => {
 })
 
 describe('MarketplaceShareAssetModal', () => {
+  // Guard the hoisted stub against a TERMS_VERSION bump that would silently
+  // re-block every paid-publish test behind seller setup.
+  it('stubs seller terms at the current TERMS_VERSION', () => {
+    expect(sellerIdentity.termsVersion).toBe(TERMS_VERSION)
+  })
+
   it('summarizes a first publication with no lineage banner', async () => {
     await mount()
     expect(bodyText()).toContain('BTC desk')

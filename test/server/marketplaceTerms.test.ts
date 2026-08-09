@@ -89,10 +89,11 @@ beforeEach(() => {
 describe('POST /api/marketplace/terms', () => {
   it('records a genuine acceptance, passing the verified identity to the RPC', async () => {
     const { wallet, secret } = keypair()
+    const signature = sign(termsMessage(wallet, ACCOUNT), secret)
     bodyToReturn = {
       version: TERMS_VERSION,
       wallet,
-      signature: sign(termsMessage(wallet, ACCOUNT), secret)
+      signature
     }
 
     const res = await terms(event())
@@ -103,7 +104,7 @@ describe('POST /api/marketplace/terms', () => {
     // auth.uid(), so this argument is the whole identity of the write.
     expect(rpc.calls[0]).toEqual({
       name: 'accept_marketplace_terms',
-      args: { p_version: TERMS_VERSION, p_wallet: wallet, p_signature: bodyToReturn.signature, p_user: ACCOUNT }
+      args: { p_version: TERMS_VERSION, p_wallet: wallet, p_signature: signature, p_user: ACCOUNT }
     })
   })
 
