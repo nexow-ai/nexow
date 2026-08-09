@@ -48,7 +48,9 @@ export default defineEventHandler(async (event) => {
   try {
     return await openHttpFetch({
       url,
-      as: body?.as === 'text' ? 'text' : 'json',
+      // 'binary' is what makes a non-text asset reachable at all — a .glb model, a
+      // .wasm module, a font, a zip. Everything else stays 'json'.
+      as: body?.as === 'text' || body?.as === 'binary' ? body.as : 'json',
       headers,
       cacheSeconds: typeof body?.cacheSeconds === 'number' ? body.cacheSeconds : undefined,
       method,

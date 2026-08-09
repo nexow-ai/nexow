@@ -12,7 +12,7 @@
 // metadata hosts, no embedded credentials) — the same rules ctx.data.http() already
 // enforces, not a second copy of them.
 
-import { OpenHttpError, parseOpenHttpUrl } from './openHttp'
+import { OpenHttpError, fetchFollowingRedirects, parseOpenHttpUrl } from './openHttp'
 
 /** Absolute cap on an image body we will buffer and hand back. Larger than
  *  openHttp's JSON cap — real photos routinely exceed 512KB. */
@@ -29,9 +29,6 @@ export interface OpenImageResponse {
   body: ArrayBuffer
 }
 
-async function fetchOnce(url: URL, signal: AbortSignal): Promise<Response> {
-  return await fetch(url, { method: 'GET', headers: REQUEST_HEADERS, signal, redirect: 'manual' })
-}
 
 async function readImageBody(res: Response): Promise<OpenImageResponse> {
   if (!res.ok) {
@@ -67,15 +64,10 @@ export async function openImageFetch(rawUrl: string): Promise<OpenImageResponse>
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS)
   try {
-    const res = await fetchOnce(url, ac.signal)
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location')
-      if (!location) throw new OpenHttpError('The upstream redirected without a destination', 502)
-      // Re-validate the destination under the same rules, then follow exactly once.
-      const next = parseOpenHttpUrl(new URL(location, url).toString())
-      const hop = await fetch(next, { method: 'GET', headers: REQUEST_HEADERS, signal: ac.signal, redirect: 'error' })
-      return await readImageBody(hop)
-    }
+    // Every hop re-validated under the same SSRF rules. More than one hop is ordinary
+    // for images: an image CDN commonly answers vanity host -> regional edge -> signed
+    // object URL, and refusing at the second looked exactly like a dead link.
+    const res = await fetchFollowingRedirects(url, { method: 'GET', headers: REQUEST_HEADERS, signal: ac.signal })
     return await readImageBody(res)
   } catch (err) {
     if (err instanceof OpenHttpError) throw err

@@ -107,3 +107,99 @@ describe('openStreamFetch', () => {
     await expect(openStreamFetch('https://cdn.example.com/missing.mp4', null)).rejects.toThrow(OpenHttpError)
   })
 })
+
+// Audio, added 2026-08-09. The proxy accepted three VIDEO types and 415'd every audio
+// one, so a podcast player, a birdsong clip on a map pin or a sound on an alert was
+// unbuildable — and the sandbox's own CSP hint pointed authors at ctx.video(), the one
+// path that rejected them. ctx.audio() rides this same route.
+describe('openStreamFetch — audio', () => {
+  afterEach(() => { globalThis.fetch = realFetch; __resetOpenHttpCache() })
+
+  function mediaBody(contentType: string, bytes = 32): Response {
+    return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': contentType } })
+  }
+
+  it('accepts the audio types browsers actually play', async () => {
+    for (const type of ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/webm', 'audio/flac']) {
+      mockFetch(() => mediaBody(type))
+      const res = await openStreamFetch('https://cdn.example.com/clip', null)
+      expect(res.contentType).toBe(type)
+    }
+  })
+
+  it('accepts every spelling of wav, since one .wav file is served under all of them', async () => {
+    for (const type of ['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave']) {
+      mockFetch(() => mediaBody(type))
+      const res = await openStreamFetch('https://cdn.example.com/clip.wav', null)
+      expect(res.contentType).toBe(type)
+    }
+  })
+
+  it('still refuses anything that is not audio or video', async () => {
+    // The rule this proxy exists to enforce is unchanged by adding audio: it must
+    // never become a same-origin relay for arbitrary files.
+    for (const type of ['text/html', 'application/javascript', 'image/png', 'application/octet-stream']) {
+      mockFetch(() => mediaBody(type))
+      await expect(openStreamFetch('https://cdn.example.com/x', null)).rejects.toThrow(/audio or video/i)
+    }
+  })
+
+  it('asks for audio in the Accept header, so a strict host cannot 406 an mp3', async () => {
+    let init: RequestInit | undefined
+    mockFetch((_u, i) => { init = i; return mediaBody('audio/mpeg') })
+    await openStreamFetch('https://cdn.example.com/ep.mp3', null)
+    expect(String((init!.headers as Record<string, string>).accept)).toContain('audio/*')
+  })
+
+  it('forwards Range for audio too, so seeking a long episode works', async () => {
+    let init: RequestInit | undefined
+    mockFetch((_u, i) => {
+      init = i
+      return new Response(new Uint8Array(11), {
+        status: 206,
+        headers: { 'content-type': 'audio/mpeg', 'content-range': 'bytes 10-20/9999' }
+      })
+    })
+    const res = await openStreamFetch('https://cdn.example.com/ep.mp3', 'bytes=10-20')
+    expect((init!.headers as Record<string, string>).range).toBe('bytes=10-20')
+    expect(res.status).toBe(206)
+    expect(res.contentRange).toBe('bytes 10-20/9999')
+  })
+})
+
+// Redirects, widened from exactly one to three on 2026-08-09. A media/image CDN
+// routinely answers vanity host -> regional edge -> signed object URL, and refusing at
+// the second hop surfaced as a bare 502 indistinguishable from a dead link.
+describe('openStreamFetch — redirect chains', () => {
+  afterEach(() => { globalThis.fetch = realFetch; __resetOpenHttpCache() })
+
+  function redirectTo(location: string): Response {
+    return new Response(null, { status: 302, headers: { location } })
+  }
+
+  it('follows a multi-hop CDN chain instead of failing at the second', async () => {
+    const seen: string[] = []
+    const spy = mockFetch((url) => {
+      seen.push(url)
+      if (url.includes('vanity')) return redirectTo('https://edge.example.com/a.mp4')
+      if (url.includes('edge')) return redirectTo('https://signed.example.com/a.mp4?sig=1')
+      return new Response(new Uint8Array(8), { status: 200, headers: { 'content-type': 'video/mp4' } })
+    })
+    const res = await openStreamFetch('https://vanity.example.com/a.mp4', null)
+    expect(res.status).toBe(200)
+    expect(spy).toHaveBeenCalledTimes(3)
+    expect(seen[2]).toContain('signed.example.com')
+  })
+
+  it('refuses a redirect LOOP rather than following it forever', async () => {
+    mockFetch(() => redirectTo('https://loop.example.com/next'))
+    await expect(openStreamFetch('https://loop.example.com/a.mp4', null)).rejects.toThrow(/too many times/i)
+  })
+
+  it('re-validates EVERY hop, so a chain cannot walk into a blocked host', async () => {
+    // The whole reason redirects are followed by hand: a 302 into link-local space
+    // would otherwise sail past the SSRF rules the first URL was checked against.
+    mockFetch((url) => (url.includes('cdn') ? redirectTo('http://169.254.169.254/latest/meta-data/') : new Response(null)))
+    await expect(openStreamFetch('https://cdn.example.com/a.mp4', null)).rejects.toThrow(OpenHttpError)
+  })
+})
