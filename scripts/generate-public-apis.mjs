@@ -116,8 +116,8 @@ writeFileSync(JSON_OUT, JSON.stringify(directory, null, 2) + '\n')
 // Rebuild ONLY what this script owns. The categories tree is replaced wholesale, so
 // a category that disappears upstream leaves no stale doc behind — but DOCS_DIR also
 // holds HAND-AUTHORED files (POPULAR_ENDPOINTS.md, curated verified endpoints that
-// PUBLIC_APIS.md points at), and the blanket `rmSync(DOCS_DIR)` this replaces deleted
-// them silently on every regeneration.
+// PUBLIC_APIS.md points at), and the blanket recursive delete of DOCS_DIR itself that
+// this replaces removed them silently on every regeneration.
 rmSync(join(DOCS_DIR, 'categories'), { recursive: true, force: true })
 mkdirSync(join(DOCS_DIR, 'categories'), { recursive: true })
 
