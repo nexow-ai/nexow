@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "quickInsert": "Quick insert",
       "autoLayout": "Arrange layout",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",

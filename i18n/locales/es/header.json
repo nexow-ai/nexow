@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "quickInsert": "Inserción rápida",
       "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",

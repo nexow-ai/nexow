@@ -42,6 +42,7 @@ const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, visibleActions } = useToolbar()
+const quickInsert = useQuickInsert()
 const { lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
@@ -188,6 +189,22 @@ function toolbarButton(id: string): ToolbarButton | null {
         color: 'neutral',
         variant: 'ghost',
         onClick: () => addWidget()
+      }
+    case 'quick-insert':
+      // Flashes the empty-screen add composition over the live canvas for a few
+      // seconds (DashboardQuickInsert): anything on the board — a widget, an
+      // image, a note, a shape — is then one more click away. A second press
+      // takes it back down.
+      return {
+        id,
+        icon: 'i-lucide-shapes',
+        tooltip: t('header.toolbar.quickInsert'),
+        kbds: [],
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: !!activeDashboard.value?.locked,
+        active: quickInsert.visible.value,
+        onClick: () => quickInsert.toggle()
       }
     case 'auto-layout':
       return {

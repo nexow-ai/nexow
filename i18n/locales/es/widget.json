@@ -64,6 +64,7 @@
     "switchToMosaicLayout": "Cambiar a diseño en mosaico",
     "addWidget": "Añadir widget",
     "addAWidget": "Añadir un widget",
+    "quickInsertHint": "Añade a esta pantalla",
     "board": {
       "insert": "Insertar elemento",
       "text": "Texto",
