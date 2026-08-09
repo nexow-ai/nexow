@@ -188,8 +188,8 @@ const overflowMenu = computed(() => [[
         variant="solid"
         size="xs"
         square
-        class="absolute right-2 top-2 size-6 opacity-90"
-        :ui="{ leadingIcon: 'size-3' }"
+        class="absolute right-2 top-2 size-5 rounded-full !bg-white/40 text-black shadow-sm backdrop-blur-sm hover:!bg-white/55"
+        :ui="{ base: 'p-0 gap-0 justify-center items-center', leadingIcon: 'size-2.5' }"
         :loading="bannerUploading"
         :aria-label="t('account.profile.banner')"
         @click="emit('edit-banner')"
@@ -217,8 +217,8 @@ const overflowMenu = computed(() => [[
             variant="solid"
             size="xs"
             square
-            class="absolute bottom-0.5 right-0.5 size-6"
-            :ui="{ leadingIcon: 'size-3' }"
+            class="absolute bottom-0.5 right-0.5 size-5 rounded-full !bg-white/40 text-black shadow-sm backdrop-blur-sm hover:!bg-white/55"
+            :ui="{ base: 'p-0 gap-0 justify-center items-center', leadingIcon: 'size-2.5' }"
             :loading="avatarUploading"
             :aria-label="t('account.profile.change')"
             @click="emit('edit-avatar')"
