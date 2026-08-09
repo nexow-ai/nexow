@@ -197,7 +197,14 @@
       "noCamera": "No hay cámara en este dispositivo",
       "mic": "Micrófono",
       "noMic": "No hay micrófono en este dispositivo",
-      "tabAudio": "Audio de la pestaña"
+      "tabAudio": "Audio de la pestaña",
+      "scopeLabel": "Qué grabar",
+      "scope": {
+        "canvas": "Esta pantalla",
+        "canvasHint": "Solo el tablero: sin cabecera, paneles ni barra.",
+        "tab": "Toda la app",
+        "tabHint": "Todo lo que hay en la pestaña, paneles y menús incluidos."
+      }
     },
     "hud": {
       "label": "Controles de grabación",
@@ -210,7 +217,8 @@
       "unmuteTab": "Activar audio de la pestaña",
       "showCamera": "Mostrar burbuja de cámara",
       "hideCamera": "Ocultar burbuja de cámara",
-      "moveCamera": "Mover burbuja de cámara"
+      "turnOnCamera": "Encender la cámara",
+      "cameraBubble": "Burbuja de cámara: arrástrala para moverla"
     },
     "review": {
       "title": "Grabación lista",

@@ -197,7 +197,14 @@
       "noCamera": "No camera on this device",
       "mic": "Microphone",
       "noMic": "No microphone on this device",
-      "tabAudio": "Tab audio"
+      "tabAudio": "Tab audio",
+      "scopeLabel": "What to record",
+      "scope": {
+        "canvas": "This screen",
+        "canvasHint": "Just the dashboard — no header, panels or toolbar.",
+        "tab": "Whole app",
+        "tabHint": "Everything in the tab, panels and menus included."
+      }
     },
     "hud": {
       "label": "Recording controls",
@@ -210,7 +217,8 @@
       "unmuteTab": "Unmute tab audio",
       "showCamera": "Show camera bubble",
       "hideCamera": "Hide camera bubble",
-      "moveCamera": "Move camera bubble"
+      "turnOnCamera": "Turn on the camera",
+      "cameraBubble": "Camera bubble — drag it to move it"
     },
     "review": {
       "title": "Recording ready",

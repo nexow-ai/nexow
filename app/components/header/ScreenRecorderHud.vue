@@ -35,6 +35,12 @@ const widgetTitle = computed(() => {
   return target.kind === 'widget' ? target.title : ''
 })
 
+/** Three states, because "no camera yet" and "camera hidden" are different asks. */
+const cameraTooltip = computed(() => {
+  if (recorder.cameraLive.value) return t('capture.hud.hideCamera')
+  return recorder.cameraAvailable.value ? t('capture.hud.showCamera') : t('capture.hud.turnOnCamera')
+})
+
 function armIdle() {
   if (idleTimer) clearTimeout(idleTimer)
   idle.value = false
@@ -133,35 +139,22 @@ onBeforeUnmount(() => {
             />
           </UTooltip>
 
-          <!-- Gated on a real stream, not on what was asked for: a denied camera
-               must not leave a toggle that does nothing. -->
-          <template v-if="recorder.cameraAvailable.value">
-            <UTooltip :text="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')">
-              <UButton
-                :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :aria-label="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')"
-                @click="recorder.toggleCamera()"
-              />
-            </UTooltip>
-            <!-- Corner-cycling is for the canvas-composited bubble only. A widget
-                 take renders a real circle inside the widget that the user drags
-                 directly, so this button would move nothing. -->
-            <UTooltip v-if="recorder.cameraLive.value && !widgetTitle" :text="t('capture.hud.moveCamera')">
-              <UButton
-                icon="i-lucide-picture-in-picture-2"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :aria-label="t('capture.hud.moveCamera')"
-                @click="recorder.cycleCorner()"
-              />
-            </UTooltip>
-          </template>
+          <!-- Always offered, even with no stream yet: `toggleCamera` opens the
+               camera on demand, which is the only way back from a denied prompt,
+               a camera another app had open, or the pre-flight switch being off.
+               Refusing to show it was how a take ended up with no circle and no
+               way to get one. -->
+          <UTooltip :text="cameraTooltip">
+            <UButton
+              :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="cameraTooltip"
+              @click="recorder.toggleCamera()"
+            />
+          </UTooltip>
 
           <UButton
             icon="i-lucide-square"

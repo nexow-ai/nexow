@@ -16,11 +16,13 @@ import {
   isEditablePasteTarget
 } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
 const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
+
 
 // Screens within the visible workspace stay MOUNTED (so horizontal switches don't
 // reload), but only the active screen should POLL data. Narrow the pane's workspace
@@ -43,6 +45,7 @@ provideWidgetVisible(screenVisible)
 const { t } = useI18n({ useScope: 'global' })
 
 const {
+  activeDashboard,
   dashboards,
   workspaces,
   activeWorkspace,
@@ -75,6 +78,18 @@ const {
   endGesture,
   undo
 } = useDashboards()
+
+/**
+ * A screen recording is running and THIS is the screen it is aimed at.
+ *
+ * The id check is load-bearing, and `props.active` is not enough on its own:
+ * every workspace keeps its own visible screen mounted and flagged active, so
+ * `active` alone renders one camera circle PER WORKSPACE — all sharing the
+ * recorder's single bubble position. `activeDashboard` names exactly the one
+ * element `useScreenRecorder` crops to.
+ */
+const recordingThisScreen = computed(() =>
+  isRecordingScreen() && activeDashboard.value?.id === props.dashboard.id)
 
 const shareHost = useShareHost()
 
@@ -1102,12 +1117,6 @@ function confirmRemoveWidget() {
            content — so it covers the whole canvas, not just the first screenful. -->
       <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" :vignette="canvasVignette" />
 
-      <!-- The webcam circle for a whole-screen recording. Inside the canvas
-           element, because that is what the take crops to and Region Capture
-           includes whatever is painted over its target — so this element is the
-           bubble in the file, not a preview of one. -->
-      <CaptureCameraBubble v-if="recordingThisScreen" />
-
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.
            The trailing pad keeps the last box's bottom resize grip clear of the
@@ -1241,6 +1250,13 @@ function confirmRemoveWidget() {
         />
       </div>
     </div>
+
+    <!-- The webcam circle for a screen recording. A child of the canvas element
+         itself, NOT of the scroll-content wrapper above: the crop is this
+         element's box, and positions are stored as a fraction of the frame the
+         circle is dragged in. Anchored to a scrollable inner wrapper it would
+         drift out of the recorded region as soon as the canvas scrolled. -->
+    <CaptureCameraBubble v-if="recordingThisScreen" />
   </div>
 
   <!-- Toolbar "Quick insert": the same add composition, flashed over this screen

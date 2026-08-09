@@ -10,6 +10,7 @@
 import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
 import { LAYOUT_STYLES, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { formatElapsed } from '~/capture/recorderLimits'
+import type { RecordScope } from '~/composables/ui-chrome/useScreenRecorder'
 
 const props = withDefaults(defineProps<{ edge?: ToolbarEdge }>(), { edge: 'top' })
 
@@ -91,6 +92,12 @@ const { isSupported } = useNativeCapabilities()
 const canRecord = computed(() => recorder.supported.value)
 const canUseCamera = computed(() => isSupported('camera'))
 const canUseMic = computed(() => isSupported('microphone'))
+
+/** What a recording keeps in frame. Labels and hints live in i18n by value. */
+const RECORD_SCOPES = [
+  { value: 'canvas', icon: 'i-lucide-layout-dashboard' },
+  { value: 'tab', icon: 'i-lucide-app-window' }
+] as const satisfies readonly { value: RecordScope, icon: string }[]
 
 function startRecording() {
   captureOpen.value = false
@@ -440,6 +447,31 @@ onBeforeUnmount(() => {
               </button>
 
               <template v-if="canRecord">
+                <div class="my-1 h-px bg-default" />
+                <!-- What ends up in frame. Two rungs, not three: whole MONITORS
+                     stay out of the picker on purpose (see recorderLimits.ts —
+                     a native-resolution screen pick OOM-killed Chrome once). -->
+                <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.scopeLabel') }}</p>
+                <div class="flex gap-1 px-2 pb-1.5">
+                  <button
+                    v-for="option in RECORD_SCOPES"
+                    :key="option.value"
+                    type="button"
+                    class="flex flex-1 flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left transition-colors"
+                    :class="recorder.scope.value === option.value
+                      ? 'border-primary bg-primary/10 text-highlighted'
+                      : 'border-default text-default hover:bg-elevated'"
+                    :aria-pressed="recorder.scope.value === option.value"
+                    @click="recorder.scope.value = option.value"
+                  >
+                    <UIcon :name="option.icon" class="size-4 shrink-0" />
+                    <span class="text-xs font-medium">{{ t(`capture.options.scope.${option.value}`) }}</span>
+                    <span class="text-[11px] leading-tight text-dimmed">
+                      {{ t(`capture.options.scope.${option.value}Hint`) }}
+                    </span>
+                  </button>
+                </div>
+
                 <div class="my-1 h-px bg-default" />
                 <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.includeLabel') }}</p>
 
