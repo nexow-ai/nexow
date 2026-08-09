@@ -54,8 +54,6 @@ interface HeroProps {
   canDm: boolean
   connectState?: 'none' | 'pendingOut' | 'pendingIn' | 'connected'
   connectPending?: boolean
-  avatarUploading?: boolean
-  bannerUploading?: boolean
   dense?: boolean
   canEdit?: boolean
 }
@@ -193,21 +191,19 @@ describe('AccountPublicProfileHero — follow and message', () => {
 })
 
 describe('AccountPublicProfileHero — own profile vs someone else\'s', () => {
-  it('swaps the social row for image editing on your own profile', async () => {
+  it('drops the social row on your own profile — no Follow, Connect, Message or report', async () => {
     const wrapper = await mount({ isSelf: true })
     expect(byText(wrapper, 'Follow')).toBeUndefined()
     expect(byText(wrapper, 'Connect')).toBeUndefined()
     expect(wrapper.find('button[aria-label="Message"]').exists()).toBe(false)
     // …and you cannot report or block yourself.
     expect(wrapper.find('button[aria-label="More actions"]').exists()).toBe(false)
-
-    await wrapper.find('button[aria-label="Banner"]').trigger('click')
-    expect(wrapper.emitted('edit-banner')).toHaveLength(1)
-    await wrapper.find('button[aria-label="Change"]').trigger('click')
-    expect(wrapper.emitted('edit-avatar')).toHaveLength(1)
+    // Avatar/banner uploads live in the profile editor, not as hero chips.
+    expect(wrapper.find('button[aria-label="Banner"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Change"]').exists()).toBe(false)
   })
 
-  it('offers no image editing on someone else\'s profile', async () => {
+  it('offers no image editing on someone else\'s profile either', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button[aria-label="Banner"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Change"]').exists()).toBe(false)
