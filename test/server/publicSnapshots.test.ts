@@ -104,10 +104,12 @@ beforeAll(async () => {
 type Handler = (event: unknown) => Promise<any>
 let publicPost: Handler
 let publicProfile: Handler
+let publicScreen: Handler
 
 beforeAll(async () => {
   publicPost = (await import('~~/server/api/public-post/[id].get')).default as unknown as Handler
   publicProfile = (await import('~~/server/api/public-profile/[username].get')).default as unknown as Handler
+  publicScreen = (await import('~~/server/api/public-screen/[username]/[slug].get')).default as unknown as Handler
 })
 
 const event = () => ({}) as unknown
@@ -131,7 +133,8 @@ beforeEach(() => {
     profile_posts: [],
     profile_post_media: [],
     profile_boards: [],
-    profile_board_items: []
+    profile_board_items: [],
+    shared_screens: []
   }
   tables.failOn = null
   params.value = {}
@@ -153,6 +156,45 @@ describe('GET /api/public-post/[id]', () => {
     expect(res.post.id).toBe(POST_ID)
     expect(res.author.username).toBe('ada')
     expect(res.post.media.map((m: Row) => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  // This route hydrates its author with the SERVICE ROLE and a `select('*')`, so
+  // every column of `profiles` ships from here unless something blanks it. Nothing
+  // did: public-profile scrubbed the marketplace columns and this one returned the
+  // row untouched, which made an anonymous GET the easiest way to read any seller's
+  // payout wallet — no key, no session. Both routes now share `scrubPublicProfile`.
+  it('never ships the author\'s payout wallet or seller terms', async () => {
+    tables.data.profile_posts = [{ id: POST_ID, profile_id: 'p1', visibility: 'public', kind: 'text', artifact: null }]
+    tables.data.profiles = [{
+      id: 'p1',
+      username: 'ada',
+      storage_mode: 'cloud',
+      payout_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_signature: 'sig-abc',
+      marketplace_terms_signed_at: '2026-01-01',
+      marketplace_terms_version: 3
+    }]
+
+    const res = await publicPost(event())
+
+    expect(res.author.payout_wallet).toBeNull()
+    expect(res.author.marketplace_terms_wallet).toBeNull()
+    expect(res.author.marketplace_terms_signature).toBeNull()
+    expect(res.author.marketplace_terms_signed_at).toBeNull()
+    expect(res.author.marketplace_terms_version).toBeNull()
+    // The whole payload, because this JSON is also baked into SSR'd HTML.
+    expect(JSON.stringify(res)).not.toContain('So1111111')
+    expect(JSON.stringify(res)).not.toContain('sig-abc')
+  })
+
+  it('honours show_country_on_posts on the author too', async () => {
+    tables.data.profile_posts = [{ id: POST_ID, profile_id: 'p1', visibility: 'public', kind: 'text', artifact: null }]
+    tables.data.profiles = [{ id: 'p1', username: 'ada', storage_mode: 'cloud', country_code: 'CH', show_country_on_posts: false }]
+
+    const res = await publicPost(event())
+    expect(res.author.country_code).toBeNull()
+    expect(JSON.stringify(res)).not.toContain('CH')
   })
 
   it('does NOT serve a post that is not public, whatever its tier', async () => {
@@ -205,6 +247,50 @@ describe('GET /api/public-post/[id]', () => {
       tables.failOn = table
       await expect(publicPost(event()), table).rejects.toMatchObject({ statusCode: 500 })
     }
+  })
+})
+
+// The third service-role snapshot, and the one that had no tests at all. It
+// normalized `storage_mode` and shipped everything else, so a published dashboard
+// page carried its owner's marketplace identity to anyone who opened it.
+describe('GET /api/public-screen/[username]/[slug]', () => {
+  beforeEach(() => {
+    params.value = { username: 'ada', slug: 'markets' }
+    tables.data.shared_screens = [
+      { id: 's1', profile_id: 'p1', slug: 'markets', title: 'Markets', payload: {}, widget_meta: {} }
+    ]
+  })
+
+  it('never ships the owner\'s payout wallet or seller terms', async () => {
+    tables.data.profiles = [{
+      id: 'p1',
+      username: 'ada',
+      storage_mode: 'cloud',
+      payout_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_signature: 'sig-abc',
+      marketplace_terms_signed_at: '2026-01-01',
+      marketplace_terms_version: 3
+    }]
+
+    const res = await publicScreen(event())
+
+    expect(res.profile.payout_wallet).toBeNull()
+    expect(res.profile.marketplace_terms_signature).toBeNull()
+    expect(JSON.stringify(res)).not.toContain('So1111111')
+    expect(JSON.stringify(res)).not.toContain('sig-abc')
+  })
+
+  it('still normalises the internal storage mode', async () => {
+    tables.data.profiles = [{ id: 'p1', username: 'ada', storage_mode: 'local' }]
+    const res = await publicScreen(event())
+    expect(res.profile.storage_mode).toBe('cloud')
+  })
+
+  it('honours show_country_on_posts', async () => {
+    tables.data.profiles = [{ id: 'p1', username: 'ada', storage_mode: 'cloud', country_code: 'CH', show_country_on_posts: false }]
+    const res = await publicScreen(event())
+    expect(res.profile.country_code).toBeNull()
   })
 })
 

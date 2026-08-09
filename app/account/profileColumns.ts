@@ -1,6 +1,6 @@
 // Which columns of `profiles` a browser may ask for.
 //
-// Since 0137 the marketplace identity columns — `payout_wallet` and the
+// Since 0138 the marketplace identity columns — `payout_wallet` and the
 // `marketplace_terms_*` set — are not granted to `anon` or `authenticated`, so a
 // `select('*')` on this table is no longer a query that returns fewer columns: it is
 // a query that FAILS, because Postgres refuses the whole `*` expansion when one

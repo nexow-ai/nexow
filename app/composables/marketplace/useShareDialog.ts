@@ -62,7 +62,7 @@ export function useShareDialog() {
 
   /** The payout address a previous paid listing used, to prefill the dialog. Comes
    *  from the identity RPC rather than the profile row: those columns are private
-   *  at the database level since 0137. */
+   *  at the database level since 0138. */
   const savedWallet = computed(() => marketplaceIdentity.value.payoutWallet)
 
   /**

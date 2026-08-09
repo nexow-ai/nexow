@@ -6,7 +6,16 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: () => ({
-    profile: ref({ marketplace_terms_version: 1, payout_wallet: null, default_post_visibility: 'public' }),
+    profile: ref({ default_post_visibility: 'public' }),
+    // Marketplace identity is no longer part of the profile row (0138) — it comes
+    // back from my_marketplace_identity(), scoped to the caller.
+    marketplaceIdentity: ref({
+      payoutWallet: null,
+      termsVersion: 1,
+      termsWallet: null,
+      termsSignedAt: null,
+      termsSigned: true
+    }),
     user: ref({ id: 'u1' })
   })
 }))

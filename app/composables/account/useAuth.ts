@@ -48,7 +48,7 @@ export interface Profile {
 }
 // The marketplace identity — payout wallet and signed seller terms — used to live on
 // this interface because it lives on the row. It no longer travels with the profile:
-// 0137 revoked those columns from `anon` and `authenticated` (they were readable by
+// 0138 revoked those columns from `anon` and `authenticated` (they were readable by
 // everyone, and writable by their own subject, which made a signed terms record
 // worthless as evidence). The owner's copy arrives separately, through
 // `my_marketplace_identity()` — see `marketplaceIdentity` below.
@@ -286,7 +286,7 @@ export function useAuth() {
       .from('profiles')
       .upsert(patch, { onConflict: 'id' })
       // Named rather than a bare `.select()`, which returns `*` and would be refused
-      // for the columns 0137 made private.
+      // for the columns 0138 made private.
       .select(PROFILE_PUBLIC_COLUMNS)
       .single()
     if (error) return { error: msg(error, 'Could not save profile') }
@@ -319,7 +319,7 @@ export function useAuth() {
     profile: _profile,
     profileLoading: _profileLoading,
     /** The caller's OWN payout wallet + seller-terms state. Not on `profile`: those
-     *  columns are private at the database level since 0137. */
+     *  columns are private at the database level since 0138. */
     marketplaceIdentity: _marketplaceIdentity,
     isAuthenticated,
     email,

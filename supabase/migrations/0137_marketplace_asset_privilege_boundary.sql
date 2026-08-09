@@ -208,6 +208,46 @@ $$;
 comment on table public.marketplace_assets is
   'Published marketplace listings. `payload` is the product and is NOT selectable by anon/authenticated (0137) — read it through browse_marketplace_assets, marketplace_asset_detail or marketplace_asset_install, all of which check entitlement. Writes are a column whitelist, not a freeze list.';
 
+-- ---------------------------------------------------------------------------------
+-- 6. The socket carries counters, not the product.
+-- ---------------------------------------------------------------------------------
+
+-- 0103 put this table in the `supabase_realtime` publication so the catalogue's
+-- counters move live. A publication with no column list replicates the WHOLE row,
+-- which would make the websocket a second delivery route for `payload` — around
+-- everything §2 just did, and one that a column GRANT does not obviously govern
+-- (Realtime's documented default is to send the full row; the opt-in `select`
+-- parameter that narrows it is a client-side request, not a server-side boundary).
+--
+-- A publication column list is the server-side version of the same idea: the
+-- unlisted columns never reach the WAL stream at all, so no subscriber can ask for
+-- them and no client-library version can change that. `install_count` and
+-- `view_count` are precisely what the two subscribers read (useMarketplaceLive's
+-- shelf channel and useAssetSocial's per-listing channel); `id` is required because
+-- it is the replica identity.
+--
+-- Postgres 15+. On anything older the statement does not parse, so the whole
+-- migration would fail on a database this feature cannot protect — hence the guard,
+-- and the warning that says the row is still going out whole.
+do $$
+begin
+  if current_setting('server_version_num')::int < 150000 then
+    raise warning 'marketplace_assets: publication column lists need PG15+; realtime still replicates every column, including payload';
+    return;
+  end if;
+
+  if exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public'
+       and tablename = 'marketplace_assets'
+  ) then
+    execute 'alter publication supabase_realtime drop table public.marketplace_assets';
+  end if;
+
+  execute 'alter publication supabase_realtime add table public.marketplace_assets (id, install_count, view_count)';
+end $$;
+
 -- PostgREST caches function volatility/security and column privileges; without this
 -- the paywall stays open until the next pool recycle.
 notify pgrst, 'reload schema';

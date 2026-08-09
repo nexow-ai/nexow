@@ -26,7 +26,7 @@
 --     is not evidence that anyone accepted anything — which is the entire reason to
 --     keep one.
 --
--- Both are the same defect as 0136: a table-level grant that predates the sensitive
+-- Both are the same defect as 0137: a table-level grant that predates the sensitive
 -- columns, with the real rule living in an RPC the client is not obliged to use.
 -- Fixed the same way — privileges narrowed to a WHITELIST, so the next column added
 -- here is private until someone says otherwise.
@@ -129,9 +129,50 @@ as $$
 $$;
 
 comment on function public.my_marketplace_identity() is
-  'The caller''s own marketplace identity (payout wallet + terms state). Returns {} when signed out. The columns behind it are not selectable directly (0137).';
+  'The caller''s own marketplace identity (payout wallet + terms state). Returns {} when signed out. The columns behind it are not selectable directly (0138).';
 
 revoke execute on function public.my_marketplace_identity() from anon;
 grant execute on function public.my_marketplace_identity() to authenticated;
+
+-- ---------------------------------------------------------------------------------
+-- 4. The same boundary on the websocket.
+-- ---------------------------------------------------------------------------------
+
+-- `profiles` has been in the `supabase_realtime` publication since 0029, with no
+-- column list — so every UPDATE replicates the whole row and the private columns
+-- would keep going out over the socket after §2 took them off the REST surface.
+-- Narrowed to the same whitelist, derived from the same function so the two can
+-- never disagree.
+--
+-- The full public set, not a minimal one: `useProfileRealtime` spreads the incoming
+-- row over the cached profile, so any public column that stops being replicated is a
+-- field that silently stops updating live.
+do $$
+declare
+  v_cols text;
+begin
+  if current_setting('server_version_num')::int < 150000 then
+    raise warning 'profiles: publication column lists need PG15+; realtime still replicates the payout wallet and seller terms';
+    return;
+  end if;
+
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position)
+    into v_cols
+    from information_schema.columns
+   where table_schema = 'public'
+     and table_name = 'profiles'
+     and not (column_name = any (public.profile_private_columns()));
+
+  if exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public'
+       and tablename = 'profiles'
+  ) then
+    execute 'alter publication supabase_realtime drop table public.profiles';
+  end if;
+
+  execute format('alter publication supabase_realtime add table public.profiles (%s)', v_cols);
+end $$;
 
 notify pgrst, 'reload schema';

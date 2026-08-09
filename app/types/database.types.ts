@@ -3100,6 +3100,14 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
+      /** The caller's OWN payout wallet + seller-terms state. Those columns are not
+       *  selectable from `profiles` (0138) — a column grant is role-wide and cannot
+       *  say "your own row", so the owner reads them through here. `{}` when signed
+       *  out; the terms signature itself is never returned. */
+      my_marketplace_identity: {
+        Args: Record<string, never>
+        Returns: Json
+      }
       /** Idempotent per viewer; returns the resulting total (0103). Since 0135 it
        *  also records a view on the listing's backing post. */
       record_asset_view: {

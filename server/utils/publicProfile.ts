@@ -11,7 +11,7 @@
 // marketplace columns and honoured `show_country_on_posts`; `public-post` returned
 // the author row untouched, and `public-screen` normalized `storage_mode` and nothing
 // else. So an anonymous `GET /api/public-post/<id>` handed back the author's payout
-// wallet and the signature over their seller terms — the precise data 0137 revokes
+// wallet and the signature over their seller terms — the precise data 0138 revokes
 // from every authenticated client, reachable with no key at all.
 //
 // Hence a function rather than three careful blocks: a column added to `profiles`
@@ -31,7 +31,7 @@ type ProfileRow = Database['public']['Tables']['profiles']['Row']
  *     signature over the seller terms. A buyer needs the address at checkout, which
  *     is a different request — publishing it on every profile view ties a
  *     pseudonymous handle to an on-chain identity whose balance and history anyone
- *     can read. Private at the database level since 0137; this keeps the service-role
+ *     can read. Private at the database level since 0138; this keeps the service-role
  *     routes in step with that.
  *   country_code  the app gates this on `show_country_on_posts` everywhere it is
  *     RENDERED, but the raw value rides along in the payload regardless, which makes
