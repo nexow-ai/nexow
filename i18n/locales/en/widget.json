@@ -64,7 +64,6 @@
     "switchToMosaicLayout": "Switch to mosaic layout",
     "addWidget": "Add widget",
     "addAWidget": "Add a widget",
-    "quickInsertHint": "Add to this screen",
     "board": {
       "insert": "Insert element",
       "text": "Text",
@@ -439,7 +438,7 @@
       "prompt": "Builder",
       "code": "Code",
       "links": "Wires",
-      "logs": "Logs"
+      "logs": "Terminal"
     },
     "logs": {
       "all": "All {count}",
@@ -451,9 +450,9 @@
     },
     "terminal": {
       "label": "Terminal",
-      "mode": "Terminal mode",
-      "modeOn": "Terminal mode on",
-      "modeOff": "Terminal mode off",
+      "logsLabel": "Logs",
+      "showLogs": "Show plain logs",
+      "showTerminal": "Show terminal",
       "crt": "CRT skin",
       "crtOn": "CRT skin on",
       "crtOff": "CRT skin off",
@@ -573,7 +572,6 @@
     "recordHint": "Records this widget's view until you stop, up to 10 minutes.",
     "recordBusy": "Another recording is already running",
     "stopRecording": "Stop recording",
-    "cameraBubble": "Camera bubble — drag it to move it",
     "cameraBubbleHint": "A circle you can drag anywhere inside the widget"
   }
 }

@@ -64,7 +64,6 @@
     "switchToMosaicLayout": "Cambiar a diseño en mosaico",
     "addWidget": "Añadir widget",
     "addAWidget": "Añadir un widget",
-    "quickInsertHint": "Añade a esta pantalla",
     "board": {
       "insert": "Insertar elemento",
       "text": "Texto",
@@ -439,7 +438,7 @@
       "prompt": "Constructor",
       "code": "Código",
       "links": "Cables",
-      "logs": "Registros"
+      "logs": "Terminal"
     },
     "logs": {
       "all": "Todos {count}",
@@ -451,9 +450,9 @@
     },
     "terminal": {
       "label": "Terminal",
-      "mode": "Modo terminal",
-      "modeOn": "Modo terminal activado",
-      "modeOff": "Modo terminal desactivado",
+      "logsLabel": "Registros",
+      "showLogs": "Ver registros simples",
+      "showTerminal": "Ver terminal",
       "crt": "Aspecto CRT",
       "crtOn": "Aspecto CRT activado",
       "crtOff": "Aspecto CRT desactivado",
@@ -573,7 +572,6 @@
     "recordHint": "Graba la vista de este widget hasta que lo detengas, hasta 10 minutos.",
     "recordBusy": "Ya hay otra grabación en curso",
     "stopRecording": "Detener grabación",
-    "cameraBubble": "Burbuja de cámara: arrástrala para moverla",
     "cameraBubbleHint": "Un círculo que puedes arrastrar por todo el widget"
   }
 }
