@@ -138,9 +138,18 @@ const elapsedMs = ref(0)
 const bytes = ref(0)
 const result = ref<RecordingResult | null>(null)
 const cameraLive = ref(false)
-/** A camera stream exists. Distinct from `cameraLive`, which is whether the bubble
- *  is currently drawn — the HUD must not offer a toggle for a denied camera. */
+/** A camera stream exists. Distinct from `cameraLive`, which is whether the
+ *  bubble is currently shown. */
 const cameraAvailable = ref(false)
+/**
+ * The browser refused the camera for this SITE, not just this attempt.
+ *
+ * Worth its own flag because it is the one camera failure with no prompt and no
+ * recovery inside the app: the decision is remembered per origin, so retrying
+ * fails identically until it is changed in browser settings. Anything offering a
+ * "turn the camera on" affordance has to say that instead of trying again.
+ */
+const cameraBlocked = ref(false)
 const micEnabled = ref(true)
 const tabAudioEnabled = ref(true)
 /** False when the chosen surface simply had no audio to give (a tab the user
@@ -343,6 +352,8 @@ function teardown() {
   profile = null
   cameraLive.value = false
   cameraAvailable.value = false
+  // NOT cleared: a site-level block outlives the recording that discovered it,
+  // and the next take's popover should still be able to explain itself.
   cropped.value = false
   tabAudioAvailable.value = false
   micAvailable.value = false
@@ -678,13 +689,20 @@ export function useScreenRecorder() {
 
   async function openCamera(): Promise<MediaStream | null> {
     try {
-      return await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 640 } },
         audio: false
       })
+      cameraBlocked.value = false
+      return stream
     } catch (e) {
       // A denied camera must NOT abort the recording — the screen is the point.
       const kind = classifyCameraError(e)
+      // A site-level block is the confusing failure: the browser remembers the
+      // refusal, so no prompt appears and every retry fails identically. Held as
+      // state, not just a toast, so the HUD can say what to do about it instead
+      // of offering a button that can only fail again.
+      cameraBlocked.value = kind === 'denied'
       notify({
         level: 'warn',
         title: kind === 'denied' ? t('capture.errors.cameraDenied') : t('capture.errors.cameraUnavailable'),
@@ -1140,6 +1158,7 @@ export function useScreenRecorder() {
     result,
     cameraLive,
     cameraAvailable,
+    cameraBlocked,
     micEnabled,
     micAvailable,
     tabAudioEnabled,

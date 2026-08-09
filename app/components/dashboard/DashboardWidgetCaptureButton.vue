@@ -160,7 +160,7 @@ function stopRecording() {
             v-model="recorder.cameraRequested.value"
             :disabled="!canUseCamera"
             :label="t('capture.options.camera')"
-            :description="canUseCamera ? t('widget.cameraBubbleHint') : t('capture.options.noCamera')"
+            :description="!canUseCamera ? t('capture.options.noCamera') : recorder.cameraBlocked.value ? t('capture.hud.cameraBlocked') : t('widget.cameraBubbleHint')"
             size="sm"
             class="px-2 py-1.5"
           />

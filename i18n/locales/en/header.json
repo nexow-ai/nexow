@@ -218,7 +218,8 @@
       "showCamera": "Show camera bubble",
       "hideCamera": "Hide camera bubble",
       "turnOnCamera": "Turn on the camera",
-      "cameraBubble": "Camera bubble — drag it to move it"
+      "cameraBubble": "Camera bubble — drag it to move it",
+      "cameraBlocked": "Camera blocked for this site — allow it in your browser, then click again"
     },
     "review": {
       "title": "Recording ready",
@@ -239,7 +240,7 @@
       "empty": "The recording came out empty.",
       "blankSource": "The shared source isn't sending any picture — the recording may come out blank.",
       "saveFailed": "Could not save the recording.",
-      "cameraDenied": "Camera access was denied — recording the screen only.",
+      "cameraDenied": "Camera blocked for this site. Allow it from the icon in your browser’s address bar, then turn the camera on from the recording controls.",
       "cameraUnavailable": "The camera is unavailable — recording the screen only.",
       "micUnavailable": "The microphone is unavailable — recording without it.",
       "limitReached": "Recording limit reached — stopping and keeping what was captured.",

@@ -35,9 +35,14 @@ const widgetTitle = computed(() => {
   return target.kind === 'widget' ? target.title : ''
 })
 
-/** Three states, because "no camera yet" and "camera hidden" are different asks. */
+/**
+ * Four states. "Blocked" is the one that matters: the browser remembers a
+ * per-site refusal, so clicking again cannot work and the button has to say
+ * where the fix actually lives instead of pretending to retry.
+ */
 const cameraTooltip = computed(() => {
   if (recorder.cameraLive.value) return t('capture.hud.hideCamera')
+  if (recorder.cameraBlocked.value) return t('capture.hud.cameraBlocked')
   return recorder.cameraAvailable.value ? t('capture.hud.showCamera') : t('capture.hud.turnOnCamera')
 })
 
@@ -147,7 +152,7 @@ onBeforeUnmount(() => {
           <UTooltip :text="cameraTooltip">
             <UButton
               :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
-              color="neutral"
+              :color="recorder.cameraBlocked.value ? 'warning' : 'neutral'"
               variant="ghost"
               size="xs"
               square
