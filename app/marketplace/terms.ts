@@ -20,6 +20,26 @@
 export const TERMS_VERSION = 2
 
 /**
+ * The oldest acceptance that still counts as accepted — a TRANSITION WINDOW, not a
+ * permanent setting. **Raise this to TERMS_VERSION to end it**, at which point
+ * everyone still on an older acceptance is asked to sign again the next time they go
+ * to sell. Nothing else has to change.
+ *
+ * Why a window is safe here, and would not have been before: the two paths that could
+ * MINT an unverified acceptance are both closed. 0138 revoked direct UPDATE on the
+ * `marketplace_terms_*` columns, and 0139 revoked `accept_marketplace_terms` from
+ * `authenticated` and put ed25519 verification in front of it. So the set of
+ * unverified v1 rows is frozen at whatever already existed — the window lets those
+ * sellers keep trading, it does not let anyone create a new one.
+ *
+ * What it does concede: a v1 row was never checked and its message named only the
+ * version and the wallet, so it is not evidence that the account holder agreed. That
+ * is the cost of not locking existing sellers out mid-flight, and it is bounded and
+ * ends when this constant moves.
+ */
+export const TERMS_MIN_ACCEPTED_VERSION = 1
+
+/**
  * The exact text the wallet signs. Deterministic and human-readable: whoever
  * inspects the stored signature later must be able to reconstruct precisely what
  * was agreed, so nothing variable (a timestamp, a nonce) goes in it.

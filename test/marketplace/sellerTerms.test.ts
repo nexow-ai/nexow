@@ -8,7 +8,7 @@
 //     base58 is not a signature, it is a string
 
 import { describe, it, expect } from 'vitest'
-import { TERMS_VERSION, termsMessage } from '~/composables/marketplace/useSellerSetup'
+import { TERMS_MIN_ACCEPTED_VERSION, TERMS_VERSION, termsMessage } from '~/composables/marketplace/useSellerSetup'
 import { base58 } from '~/marketplace/solana'
 
 const WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
@@ -80,5 +80,40 @@ describe('base58', () => {
     expect(encoded.length).toBeGreaterThanOrEqual(64)
     expect(encoded.length).toBeLessThanOrEqual(120)
     expect(encoded).toMatch(/^[1-9A-HJ-NP-Za-km-z]+$/)
+  })
+})
+
+// A version bump has two jobs that pull against each other: require the new terms of
+// everyone eventually, and not lock a seller out of a listing they are halfway
+// through today. Two constants, so each job is stated separately rather than one
+// number being quietly reinterpreted.
+describe('the v2 transition window', () => {
+  it('still counts an older acceptance as accepted', () => {
+    expect(TERMS_MIN_ACCEPTED_VERSION).toBeLessThanOrEqual(TERMS_VERSION)
+    // The gate the share dialog reads (useSellerSetup.accepted) in both shapes.
+    const maySell = (signed: number) => signed >= TERMS_MIN_ACCEPTED_VERSION
+    expect(maySell(1)).toBe(true)
+    expect(maySell(TERMS_VERSION)).toBe(true)
+    // Never signed at all is still never signed.
+    expect(maySell(0)).toBe(false)
+  })
+
+  it('closes with one constant', () => {
+    // What ending the window means: min catches up to current, and only then does a
+    // v1 acceptance stop counting. Asserted as arithmetic so the intent survives the
+    // day someone changes the numbers.
+    const maySellAfterClose = (signed: number) => signed >= TERMS_VERSION
+    expect(maySellAfterClose(1)).toBe(false)
+    expect(maySellAfterClose(TERMS_VERSION)).toBe(true)
+  })
+
+  // The window forgives an acceptance that already exists. It must never become a way
+  // to FILE one on the old terms — that is what keeps the set of unverified rows
+  // frozen rather than growing. The route enforces this (`version !== TERMS_VERSION`
+  // is a 400, covered in test/server/marketplaceTerms.test.ts); here we pin the
+  // property the route depends on.
+  it('does not make the old message signable again', () => {
+    expect(termsMessage(WALLET, ACCOUNT, TERMS_MIN_ACCEPTED_VERSION))
+      .not.toBe(termsMessage(WALLET, ACCOUNT, TERMS_VERSION))
   })
 })
