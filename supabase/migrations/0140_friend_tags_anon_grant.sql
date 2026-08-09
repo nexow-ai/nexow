@@ -12,13 +12,17 @@
 -- public /community page renders its "No posts yet" empty state to every
 -- logged-out visitor.
 --
--- WHY IT HID FOR SO LONG: the error only fires when `p_friend_tag` is passed as a
--- real parameter. Omit it and the planner folds the default NULL into a constant,
--- proves `p_friend_tag is null`, prunes the whole EXISTS subquery, and never checks
--- the table's permissions at all. So `select community_feed('discover', null, 20)`
--- in a SQL console succeeds while the app — which always sends all seven named
--- arguments — fails. Probe this RPC the way the client calls it, not the way that
--- is convenient to type.
+-- WHY IT HID FOR SO LONG: whether this errors depends on the PLAN, not the data.
+-- Given a literal NULL (or an omitted argument taking its default) the planner folds
+-- it to a constant, proves `p_friend_tag is null`, prunes the whole EXISTS subquery,
+-- and never checks the table's permissions at all. Only a GENERIC plan — which keeps
+-- the branch because the parameter is not yet known, and which is what PostgREST's
+-- prepared statements settle into — reaches the permission check.
+--
+-- So every convenient probe passes: `select community_feed('discover', null, 20)` in
+-- a SQL console works, and so does a curl that omits the argument. Reproducing it
+-- takes the client's exact call shape plus `set plan_cache_mode = force_generic_plan`.
+-- Probe this RPC the way the app calls it, not the way that is convenient to type.
 --
 -- This is the same bug, and the same fix, as 0073 for `profile_contacts`.
 -- RLS is unchanged and still decides the rows: the SELECT policy is
