@@ -16,6 +16,7 @@ import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -508,6 +509,14 @@ watch(
       @create-prompt="openPromptFromWelcome"
       @applied="onEmptyHeroApplied"
     />
+
+    <!-- The webcam circle, while this widget is the one being recorded. It lives
+         INSIDE the body because the body is the crop region — Region Capture
+         includes whatever is painted over its target, so this element is what
+         ends up in the video (the compositor draws no bubble for widget takes).
+         Mounted only during a take: it owns a ResizeObserver and window
+         listeners, and there is one of these per widget on the canvas. -->
+    <WidgetsCameraBubble v-if="recordingHere" :widget-id="widget.id" />
   </div>
 </template>
 
