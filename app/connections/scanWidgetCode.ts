@@ -122,11 +122,14 @@ const ASSET_ALLOWED_HOSTS = new Set([
 // case is flagged.
 const RAW_IMAGE_SRC_RE = /(?:\bsrc\s*=\s*|\.src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/g
 
-// Same shape as RAW_IMAGE_SRC_RE, scoped to a <video>/<source> tag's src attribute
-// or a videoEl.src assignment — `.src =` alone can't tell an <img> from a <video>
-// apart, so this only catches the tag-attribute form plus the common `video`/
-// `player`-named variable convention for the property-assignment form.
-const RAW_VIDEO_SRC_RE = /(?:<(?:video|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|player)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
+// Same shape as RAW_IMAGE_SRC_RE, scoped to a <video>/<audio>/<source> tag's src
+// attribute or a videoEl.src assignment — `.src =` alone can't tell an <img> from a
+// <video> apart, so this only catches the tag-attribute form plus the common
+// `video`/`audio`/`player`/`sound`-named variable convention for the
+// property-assignment form. <audio> belongs here for exactly the same reason <video>
+// does: both are governed by media-src, and both fail SILENTLY — the element mounts,
+// shows its controls, and simply never plays.
+const RAW_VIDEO_SRC_RE = /(?:<(?:video|audio|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|audio|player|sound)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
 
 // Leaflet's L.tileLayer(url, opts) takes its FIRST argument as a URL template —
 // this is the single most common way a map widget breaks: the model reaches for

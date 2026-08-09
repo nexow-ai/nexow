@@ -65,6 +65,8 @@ EXECUTION ENVIRONMENT
     * ANY other public HTTP API — not a curated list, literally any public https endpoint -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
     * an external IMAGE you want to display, from any host -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one, and it works for any public image URL, not a fixed set of hosts.
     * an external VIDEO you want to mount your own <video> for (custom player, frame reads), from any host -> ctx.video(url) (see VIDEO below). A raw \`<video src="https://...">\` pointing at an external host is CSP-blocked the same way and never plays.
+    * an external SOUND (mp3/m4a/ogg/wav/flac) -> ctx.audio(url) (see AUDIO below). Audio IS supported — never tell the user a widget cannot play sound. A raw \`<audio src="https://...">\` is CSP-blocked and stays silent.
+    * any other BINARY file — a .glb/.gltf 3D model, a .wasm module, a font, a zip -> \`await ctx.data.asset(url)\`, which returns a blob: URL to hand the loader (see BINARY ASSETS below). Never let a loader fetch the https URL itself.
     * an in-widget MAP with your own drawing layers -> ctx.map.tileUrl()/ctx.map.attribution, handed to L.tileLayer() (see MAPS below) — the same rule applies: never fetch a tile URL yourself.
   (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
 
@@ -168,6 +170,21 @@ VIDEO (your own <video> element)
 - To read frames: \`const c = document.createElement('canvas'); const g = c.getContext('2d'); g.drawImage(v, 0, 0, c.width, c.height); const frame = g.getImageData(0, 0, c.width, c.height);\` — this only works because ctx.video()'s response is CORS-open AND \`crossOrigin\` was set; skipping either throws a tainted-canvas SecurityError.
 - Supports MP4/WebM/Ogg with Range requests (so scrubbing/seeking works normally). Does NOT support HLS/DASH (\`.m3u8\`/\`.mpd\`) adaptive streams — a raw \`<video>\` element cannot play those regardless of src. If the URL is HLS (most live camera/TV streams are), you don't need a custom player anyway — use \`ctx.embed.media({ url, title })\` instead (see EMBEDDED MEDIA above), which DOES play HLS.
 - Clean up in ctx.onCleanup: pause the video and clear its src (\`v.pause(); v.removeAttribute('src'); v.load();\`) so it stops buffering after the widget unmounts.
+
+AUDIO (your own <audio> element, or Web Audio)
+- \`ctx.audio(url)\` is the audio twin of ctx.video(): it turns an external sound file URL into a CSP-allowed src. A raw \`<audio src="https://...">\` is blocked and stays silent, and ctx.image() will NOT carry it. Supports mp3, m4a/aac, ogg/opus, wav and flac, with Range requests so seeking works.
+    const a = document.createElement('audio'); a.crossOrigin = 'anonymous'; a.controls = true; a.src = ctx.audio(theUrl); ctx.mount.appendChild(a);
+- Set \`crossOrigin = 'anonymous'\` BEFORE \`src\`, always — the response is CORS-open, and without the attribute a later Web Audio analyser or waveform read fails on a tainted source.
+- For a waveform, VU meter or beat-reactive visual, wire the SAME element into Web Audio rather than fetching the file twice: \`const actx = new AudioContext(); const node = actx.createMediaElementSource(a); const an = actx.createAnalyser(); node.connect(an); an.connect(actx.destination);\` then read \`an.getByteFrequencyData(...)\` inside your animation loop. Browsers block autoplay until a user gesture, so start playback from a click, and \`actx.close()\` in ctx.onCleanup.
+- Same rule as video for HLS/streaming radio (\`.m3u8\`): an \`<audio>\` element cannot play it — use \`ctx.embed.media({ url, title })\`.
+
+BINARY ASSETS (3D models, wasm, fonts, archives)
+- \`await ctx.data.asset(url)\` fetches ANY binary file and returns a \`blob:\` URL you hand to a loader. This is the ONLY path that works for bytes: ctx.image()/ctx.video() reject anything that is not an image/media content-type, and ctx.data.http() decodes as UTF-8, which silently corrupts a binary file so it fails later inside the loader with a confusing parse error.
+    const THREE = await import('https://esm.sh/three@0.160.0');
+    const { GLTFLoader } = await import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+    const gltf = await new GLTFLoader().loadAsync(await ctx.data.asset('https://.../model.glb'));
+- NEVER hand a loader the original https URL — \`loader.load('https://host/model.glb')\` fetches it itself, which connect-src blocks, and the widget shows an empty scene with a CSP error rather than a load failure. Resolve the URL through ctx.data.asset() first, every time. Same rule for \`WebAssembly.instantiateStreaming\`, a \`FontFace\`, or any library that takes a URL and fetches it internally.
+- Textures and images are the exception: keep using ctx.image(url) for those (it is synchronous and cached).
 
 MAPS (your own map, with your own drawing layers)
 - Use ctx.map when the user wants a MAP they can interact with programmatically — markers you place, a route or polygon you draw, a heatmap over data you have. For a static external map PAGE (e.g. "add Google Maps for this address", "embed a livecam map"), use ctx.embed.web() instead (see EMBEDDED MEDIA above) — it has no drawing API, but it is the right tool when the user just wants to see and pan a page.
@@ -839,8 +856,9 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
       + 'origin (ctx.image/ctx.video/ctx.map URLs) or a module CDN — every other host is blocked. '
       + 'Replace it with whichever of these matches what you were fetching: ctx.data.history / subscribe / query / feed for a '
       + 'connected venue; ctx.data.http({ url }) for any other public keyless API; ctx.image(url) for an external image src; '
-      + 'ctx.video(url) for an external video src; or, if this was a map tile request, hand ctx.map.tileUrl() straight to '
-      + 'L.tileLayer() instead of fetching it.'
+      + 'ctx.video(url) for an external video src; ctx.audio(url) for an external sound; ctx.data.asset(url) for a binary file '
+      + '(a .glb model, wasm, a font) which returns a blob: URL for the loader; or, if this was a map tile request, hand '
+      + 'ctx.map.tileUrl() straight to L.tileLayer() instead of fetching it.'
     )
   }
   // Same class of silent failure as the network-primitive check above, for images:
@@ -859,9 +877,9 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
   // allowlist blocks it, and the video never plays with no console error to notice.
   if (detectRawExternalVideoSrc(code)) {
     issues.push(
-      'The code assigns an external video URL directly to a `<video>`/`<source>` `src` (or a `videoEl.src = \'https://...\'` assignment), '
+      'The code assigns an external media URL directly to a `<video>`/`<audio>`/`<source>` `src` (or a `videoEl.src = \'https://...\'` assignment), '
       + 'which cannot work: the sandbox\'s media-src CSP only allows a short list of module-CDN hosts. '
-      + 'Wrap the URL with ctx.video(url) instead, e.g. `<video src="${ctx.video(theUrl)}">` or `videoEl.src = ctx.video(theUrl)`.'
+      + 'Wrap the URL with ctx.video(url) for video, or ctx.audio(url) for sound, e.g. `<video src="${ctx.video(theUrl)}">` or `audioEl.src = ctx.audio(theUrl)`.'
     )
   }
   // The map-specific case of the "library fetches on your behalf" trap: a raw

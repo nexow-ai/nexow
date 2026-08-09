@@ -149,6 +149,14 @@ export interface RenderCtx {
    *  + `getImageData()` work without a tainted-canvas error — set
    *  `video.crossOrigin = 'anonymous'` before setting `src` to read pixels. */
   video: (url: string) => string
+  /** An external AUDIO url, proxied to a URL a widget's own `<audio>` (or Web Audio
+   *  `decodeAudioData`) can actually load — an mp3/m4a/ogg/wav/flac clip, a podcast
+   *  episode, a birdsong sample on a map pin. Same route and same rules as ctx.video():
+   *  Range requests are forwarded so seeking works, and the response is CORS-open so
+   *  reading the samples (an analyser, a waveform) is not blocked. Set
+   *  `audio.crossOrigin = 'anonymous'` before `src` when you intend to read the signal.
+   *  A raw `<audio src="https://...">` is blocked by media-src and stays silent. */
+  audio: (url: string) => string
   /** In-widget raster maps (Leaflet or similar), with your own drawing layers —
    *  markers, polygons, heatmaps — via that library's own APIs. Distinct from
    *  ctx.embed.web(), which renders a full external map PAGE with no programmatic
@@ -472,7 +480,17 @@ export function hash(s: string): string {
 // v24 also bounds ctx.embed.*: a host reply that never arrives used to leave the
 // widget on its "Loading embed…" placeholder for the rest of the session, which is
 // indistinguishable from a slow site. See embedRequest.
-export const SANDBOX_VERSION = 'sandbox-v24'
+// v25: the asset surface stops being image-and-video-only. ctx.audio(url) plays an
+// external mp3/m4a/ogg/wav/flac — the stream proxy accepted three VIDEO types and
+// 415'd every audio one, while the sandbox's own CSP hint told authors to reach for
+// ctx.video(), so "add a sound / play this podcast" was unbuildable and looked like a
+// bug in the widget. ctx.data.asset(url) returns a blob: URL for a BINARY file (.glb,
+// .wasm, a font, a zip) that neither other path could carry: the media proxies enforce
+// an image/media content-type, and ctx.data.http() decodes UTF-8, silently corrupting
+// bytes. connect-src gains blob: so a loader can actually read what asset() returns.
+// All three proxies now follow up to 3 redirects (was exactly 1, which a CDN chain of
+// vanity host -> edge -> signed URL exceeds routinely), re-validating every hop.
+export const SANDBOX_VERSION = 'sandbox-v25'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -601,7 +619,12 @@ function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
     // exactly three, all read-only public-asset proxies: /api/connections/image,
     // /api/connections/video, /api/maps/tile. That per-route opt-in, not this directive, is
     // the real boundary — keep it that way when adding routes.
-    connectOrigins ? `connect-src ${ASSET_ORIGINS}${connectOrigins}` : "connect-src 'none'"
+    // `blob:` is the widget's OWN bytes, handed back by ctx.data.asset() — a model
+    // loader, a wasm instantiate or an AudioContext decode all reach for the URL with
+    // fetch(), so without this the asset arrives and is then unreadable. It grants no
+    // reach: a blob: URL is minted in this document from data the widget already
+    // holds, so it cannot address anything outside it.
+    connectOrigins ? `connect-src blob: ${ASSET_ORIGINS}${connectOrigins}` : "connect-src 'none'"
   ].join('; ')
 }
 
@@ -736,8 +759,8 @@ window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhand
 // that actually works for that directive.
 var CSP_HINTS = {
   'img-src': ' — wrap an external image URL with ctx.image(url)',
-  'media-src': ' — wrap an external video/audio URL with ctx.video(url)',
-  'connect-src': ' — a widget may only fetch from this app\\'s own origin (ctx.image/ctx.video/ctx.map URLs) or a module CDN; for any other endpoint use ctx.data.http({ url }) or a connected venue',
+  'media-src': ' — wrap an external video URL with ctx.video(url), an audio URL with ctx.audio(url)',
+  'connect-src': ' — a widget may only fetch from this app\\'s own origin (ctx.image/ctx.video/ctx.audio/ctx.map URLs), a blob: URL from ctx.data.asset(), or a module CDN; for any other endpoint use ctx.data.http({ url }) or a connected venue',
   'script-src': ' — only import() from an allowed CDN is supported (esm.sh, cdn.jsdelivr.net, unpkg.com, cdn.skypack.dev, ga.jspm.io, esm.run)',
   'font-src': ' — only data: URLs or fonts.gstatic.com are allowed'
 };
@@ -877,6 +900,25 @@ const data = {
   scrape: (params) => request('scrape', params),
   customApi: (params) => request('customApi', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
+  // Fetch a BINARY asset and hand back a blob: URL any loader can consume — a .glb/
+  // .gltf model, a .wasm module, a font, a zip. It exists because the two other paths
+  // both fail on bytes: ctx.image()/ctx.video() enforce an image/media content-type,
+  // and ctx.data.http() decodes as UTF-8, which mangles every invalid sequence into
+  // U+FFFD and yields a corrupt file that fails LATER, inside the loader, as a
+  // confusing parse error about a file that was perfectly fine.
+  asset: async function(params){
+    var p = typeof params === 'string' ? { url: params } : (params || {});
+    var res = await request('http', { url: p.url, as: 'binary', cacheSeconds: p.cacheSeconds, timeoutMs: p.timeoutMs });
+    var b64 = (res && res.base64) || '';
+    var raw = atob(b64);
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: (res && res.contentType) || 'application/octet-stream' }));
+    // Revoked with the widget, not left to the page's lifetime — a widget that
+    // re-renders on every tick would otherwise leak one object URL per load.
+    cleanups.push(function(){ URL.revokeObjectURL(url); });
+    return url;
+  },
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
@@ -997,6 +1039,12 @@ function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (
 let appOrigin = '';
 function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+// ctx.audio() is ctx.video()'s twin, not a second proxy: one streaming route serves
+// both, since an <audio> element and a <video> element make the identical ranged GET
+// and the route validates the response's own content-type either way. It gets its own
+// name because "wrap your mp3 with ctx.video()" is guessable by nobody, and audio was
+// unreachable for exactly that long.
+function ctxAudio(url){ return ctxVideo(url); }
 // A URL TEMPLATE (literal {z}/{x}/{y} tokens, not substituted here) — Leaflet's
 // L.tileLayer() does the per-tile substitution itself. The key never appears here:
 // it's attached server-side by /api/maps/tile. 'dark' rides along as a flag, not a
@@ -1131,7 +1179,7 @@ function buildWidgetCtx(user){
   const root = document.getElementById('root');
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
 }
 async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];

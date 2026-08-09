@@ -113,7 +113,7 @@ describe('SANDBOX_SRCDOC', () => {
   it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
     expect(SANDBOX_SRCDOC).toContain("return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
     expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')
-    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
+    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, audio: ctxAudio, map,/)
   })
 
   it('asks for retina tiles only when the widget passes scale: 2', () => {
