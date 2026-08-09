@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "What happened on today's date in history, from Wikipedia's on-this-day feed: the year, what happened, and a link through to the article. Keyless.",
+    "at": 1786238121676,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Built a scrollable \"On This Day\" widget that fetches today's historical events from Wikipedia's keyless feed — showing each event sorted by year with its year in accent color, a thumbnail where available, the event description, and linked article chips that open on Wikipedia. All data is live from Wikimedia's REST API with no key required.",
+    "at": 1786238161535,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Show a thumbnail where the entry has one, and let me switch between events, births and deaths.",
+    "at": 1786238161535,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has three tabs — **Events**, **Births**, and **Deaths** — each fetching its own Wikipedia feed. Every entry shows a thumbnail from its linked article (with an emoji placeholder when none exists), the year badge, the description, and article link chips. Your last active tab is remembered across reloads.",
+    "at": 1786238199602,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me step to another date with a small date picker, and keep it readable when an entry has no image — the layout should not jump.",
+    "at": 1786238199602,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The layout now uses a fixed **70×70 image cell** on every card — when there's no thumbnail you get a tab-appropriate emoji (⚡/🐣/✝️) in a shaded box, so the grid never jumps. A date picker in the top-right lets you navigate to any date (MM-DD), and your chosen date and tab are both remembered across reloads.",
+    "at": 1786238254608,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]

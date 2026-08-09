@@ -1,0 +1,89 @@
+{
+  "slug": "on-this-day",
+  "title": "On This Day",
+  "description": "What happened on this date in history, from Wikipedia, with pictures. Keyless.",
+  "category": "reference",
+  "tags": [
+    "wikipedia",
+    "history",
+    "reading"
+  ],
+  "connectors": [
+    "wikipedia"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "1962ff968f5ac8fa",
+  "lineage": {
+    "id": "6b17681d-58ae-43dd-8958-06f92541f6e7",
+    "createdAt": 1786238161535,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786238161535,
+      "origin": "ai",
+      "codeHash": "d413fd03e255ce92",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786238199602,
+      "origin": "ai",
+      "codeHash": "9dbd4cce48f8cae4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786238254608,
+      "origin": "ai",
+      "codeHash": "1962ff968f5ac8fa",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786238161535,
+      "prompt": "What happened on today's date in history, from Wikipedia's on-this-day feed: the year, what happened, and a link through to the article. Keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "d413fd03e255ce92"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786238199602,
+      "prompt": "Show a thumbnail where the entry has one, and let me switch between events, births and deaths.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "9dbd4cce48f8cae4"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786238254608,
+      "prompt": "Let me step to another date with a small date picker, and keep it readable when an entry has no image — the layout should not jump.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1962ff968f5ac8fa"
+      }
+    }
+  ]
+}
