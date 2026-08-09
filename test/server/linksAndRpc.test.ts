@@ -22,10 +22,11 @@
 //
 // `POST /api/marketplace/rpc` is a Solana JSON-RPC proxy whose entire justification
 // is that the deployment's paid RPC endpoint (typically with the API key IN the
-// URL) must never ship to a client. It is deliberately unauthenticated — the
-// checkout dialog calls it before any account exists — so the allow-list and the
-// per-IP `market` budget are the ONLY controls, and the tests below hold three
-// lines:
+// URL) must never ship to a client. It USED to be deliberately unauthenticated, on
+// the reasoning that checkout runs before an account exists; that stopped being true
+// once the only caller became a transaction builder that needs an order id, and an
+// order needs auth.uid(). A per-IP budget prices an anonymous drain at "one more IP",
+// so a session is now required and the tests below hold four lines:
 //   * the upstream URL never appears in ANY response — success envelope, upstream
 //     RPC error, or the 502 raised when the provider itself fails;
 //   * only the read methods the checkout flow actually calls get through. The
@@ -33,7 +34,9 @@
 //     do, so this proxy can never be made to move money;
 //   * the destination is ours, not the caller's. A body carrying `url`/`rpcUrl`/
 //     `endpoint` must not redirect the outbound POST — otherwise this is an open
-//     SSRF relay wearing a JSON-RPC costume.
+//     SSRF relay wearing a JSON-RPC costume;
+//   * a signed-out caller is refused BEFORE the provider is dialled, so the 401 costs
+//     the operator nothing.
 //
 // The Solana transport is NOT stubbed here: `solanaSettings` + `solanaRpc` run for
 // real over a mocked `fetch`, because "where did it POST, and with what" is exactly
@@ -76,6 +79,15 @@ interface FetchInit {
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
+}))
+
+// ---- session mock -------------------------------------------------------------
+// Only `/api/marketplace/rpc` reads this directly; the links route authenticates
+// through openCreditGate instead (mocked below). Signed in by default so the
+// forwarding tests stay about forwarding — the 401 gets its own test.
+const authState = vi.hoisted(() => ({ user: { id: 'buyer-1' } as { id: string } | null }))
+vi.mock('#supabase/server', () => ({
+  serverSupabaseUser: vi.fn(async () => authState.user)
 }))
 
 // ---- credit gate mock ---------------------------------------------------------
@@ -836,6 +848,7 @@ describe('POST /api/marketplace/rpc', () => {
     rpcResponse = { jsonrpc: '2.0', id: 1, result: { value: 42 } }
     rpcOk = true
     rpcStatus = 200
+    authState.user = { id: 'buyer-1' }
     fetchMock.mockClear()
     jsonMock.mockClear()
     const g = globalThis as Record<string, unknown>
@@ -959,6 +972,28 @@ describe('POST /api/marketplace/rpc', () => {
         await rpc(fakeEvent())
         expect(sentRequest().body.params, String(params)).toEqual([])
       }
+    })
+  })
+
+  describe('who may call it', () => {
+    it('refuses a signed-out caller without dialling the provider', async () => {
+      authState.user = null
+      bodyToReturn = { method: 'getLatestBlockhash', params: [] }
+
+      await expect(rpc(fakeEvent())).rejects.toMatchObject({ statusCode: 401 })
+      // The point of the 401 is that it is free: an anonymous flood must not reach
+      // the operator's metered endpoint at all, so the refusal comes before the
+      // allow-list check and before any outbound request.
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('refuses a signed-out caller even for an allow-listed method', async () => {
+      authState.user = null
+      for (const method of ALLOWED_METHODS) {
+        bodyToReturn = { method, params: [] }
+        await expect(rpc(fakeEvent()), method).rejects.toMatchObject({ statusCode: 401 })
+      }
+      expect(fetchMock).not.toHaveBeenCalled()
     })
   })
 
