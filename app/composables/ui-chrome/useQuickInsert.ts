@@ -7,24 +7,29 @@
 // (HeaderToolbar) and the active canvas renders it (DashboardQuickInsert, via
 // DashboardCanvas, which is where inserting actually happens).
 //
-// It fades itself out because it covers the widgets: an overlay you have to
-// dismiss would be worse than the menu it replaces. Pointer/focus inside HOLDS
-// it — reading the options should never race a countdown — and leaving restarts
-// the full window rather than resuming a nearly-expired one.
+// It fades itself out because it floats over the widgets. Pointer/focus inside
+// HOLDS it — reading the options should never race a countdown — and leaving
+// restarts the full window rather than resuming a nearly-expired one.
 
 /** How long the palette stays up, untouched. */
 export const QUICK_INSERT_MS = 6000
 
-// Module-level (not state): a timer id is not data any renderer needs, and only
-// one flash is ever up at a time. Same shape as useToolbar's init guard.
+/** How long a click-outside dismissal swallows a re-open. The toolbar button
+ *  lives outside the palette, so its own pointerdown dismisses the flash a beat
+ *  before its click would toggle it back on — without this, pressing the button
+ *  to close would reopen instead. */
+const REOPEN_GRACE_MS = 300
+
+// Module-level (not state): timers and a timestamp are not data any renderer
+// needs, and only one flash is ever up at a time. Same shape as useToolbar's
+// init guard.
 let timer: ReturnType<typeof setTimeout> | null = null
+let suppressUntil = 0
 
 export function useQuickInsert() {
   const visible = useState('nexow-quick-insert', () => false)
-  /** Pointer or focus is inside — the countdown (and its bar) is frozen. */
+  /** Pointer or focus is inside — the countdown is frozen. */
   const held = useState('nexow-quick-insert-held', () => false)
-  /** Bumped on every (re)start so the countdown bar can restart its animation. */
-  const cycle = useState('nexow-quick-insert-cycle', () => 0)
 
   function stopTimer() {
     if (timer) clearTimeout(timer)
@@ -41,8 +46,8 @@ export function useQuickInsert() {
   }
 
   function show() {
+    if (Date.now() < suppressUntil) return
     held.value = false
-    cycle.value++
     visible.value = true
     startTimer()
   }
@@ -59,6 +64,14 @@ export function useQuickInsert() {
     else show()
   }
 
+  /** A pointer went down somewhere else — you are back at work, so the flash
+   *  gets out of the way (the click itself is never swallowed). */
+  function dismissOutside() {
+    if (!visible.value) return
+    suppressUntil = Date.now() + REOPEN_GRACE_MS
+    hide()
+  }
+
   function hold() {
     if (!visible.value || held.value) return
     held.value = true
@@ -68,9 +81,8 @@ export function useQuickInsert() {
   function resume() {
     if (!visible.value || !held.value) return
     held.value = false
-    cycle.value++
     startTimer()
   }
 
-  return { visible, held, cycle, show, hide, toggle, hold, resume }
+  return { visible, held, show, hide, toggle, dismissOutside, hold, resume }
 }
