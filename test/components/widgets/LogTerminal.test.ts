@@ -74,7 +74,7 @@ describe('LogTerminal', () => {
   it('greets and reports that the sandbox is starting', async () => {
     const wrapper = await mount()
     const text = wrapper.text()
-    expect(text).toContain('nexow-repl')
+    expect(text).toContain('x-terminal')
     expect(text).toContain('Chart')
     expect(text).toContain('Starting sandbox')
   })
