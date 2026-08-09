@@ -8,6 +8,7 @@
 // Marketplace-backed widget/screen/workspace posts open the listing page instead
 // — same shell as clicking a catalogue card — so the community and marketplace
 // never diverge on how a shared asset is presented.
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -54,7 +55,7 @@ watch(postId, async (id) => {
       return
     }
     const [{ data: authorRow }, { data: media }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+      supabase.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', row.profile_id).maybeSingle(),
       supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
     ])
     if (postId.value !== id) return

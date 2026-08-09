@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import { asPostVisibility } from '~/utils/community/postVisibility'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia, ProfileFeedPost, ProfileFeedPostRow, PublicProfile } from '~/types/profileFeed'
@@ -190,7 +191,7 @@ export function useProfileFeed() {
       const handle = username.replace(/^@/, '').trim().toLowerCase()
       const { data, error: err } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_PUBLIC_COLUMNS)
         .eq('username', handle)
         .maybeSingle()
       if (err) throw new Error(message(err, 'Could not load profile'))
