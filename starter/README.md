@@ -59,6 +59,11 @@ Widget code lives here rather than under `app/` on purpose: `nuxt typecheck` inc
 `app/**/*` with `allowJs`, and model-authored widget code is not written against this
 repo's tsconfig.
 
+The app reads this folder through a compile-time `import.meta.glob`
+(`app/onboarding/starterPackFiles.ts`), so a dev server that was already running when
+you added a folder will not see it until that file is re-transformed — `touch
+app/onboarding/starterPackFiles.ts`, or restart.
+
 ## Rules for an example
 
 - **Zero connections.** Keyless public data only (`ctx.data.http`, keyless venues,
