@@ -426,7 +426,6 @@ function linkTile(item: CommunityFeedItem) {
                 <span class="tabular-nums">{{ item.comment_count }}</span>
               </button>
               <span
-                v-if="item.view_count"
                 class="flex items-center gap-1 px-1 text-xs font-semibold text-white"
                 :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
               >
@@ -473,7 +472,6 @@ function linkTile(item: CommunityFeedItem) {
                 <span class="tabular-nums">{{ item.comment_count }}</span>
               </span>
               <span
-                v-if="item.view_count"
                 class="flex items-center gap-1 text-xs font-semibold text-white"
                 :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
               >

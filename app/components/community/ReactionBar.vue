@@ -19,8 +19,10 @@ const props = withDefaults(defineProps<{
   /** Renders the comment toggle when set (null hides it). */
   commentCount?: number | null
   /** Distinct viewers who opened the post. Read-only — there is nothing to click.
-   *  Hidden at 0, the same rule marketplace cards use: "0 views" is worse than
-   *  no number at all on something nobody has opened yet. */
+   *  Rendered whenever it is supplied, 0 included: it sits beside the like and
+   *  comment counts, which have always shown their zeroes, and a chip that
+   *  appears only past some threshold reads as a glitch rather than as a fact.
+   *  null means "this surface has no count to show" and hides it. */
   viewCount?: number | null
   commentsActive?: boolean
   size?: 'xs' | '3xs'
@@ -119,7 +121,7 @@ async function onReactionClick(emoji: string) {
     >
       <span class="tabular-nums" :class="size === 'xs' ? 'text-xs' : ''">{{ commentCount }}</span>
     </UButton>
-    <UTooltip v-if="viewCount" :text="t('community.stats.viewsHint')">
+    <UTooltip v-if="viewCount != null" :text="t('community.stats.viewsHint')">
       <span
         class="flex items-center gap-1 px-1.5 text-dimmed"
         :class="size === 'xs' ? 'text-xs' : 'text-[11px]'"
