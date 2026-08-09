@@ -128,8 +128,8 @@ function scrollToEnd(): void {
 watch(() => scrollback.value.length, () => { if (stuck) scrollToEnd() })
 
 // --- output helpers ---------------------------------------------------------
-function print(kind: TerminalKind, text: string): void {
-  session.print(kind, text)
+function print(kind: TerminalKind, text: string, tone?: string): void {
+  session.print(kind, text, tone)
 }
 
 /** Known ctx surface — documented in i18n under help.ctx.<key>. Live keys from
