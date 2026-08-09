@@ -5,6 +5,7 @@ import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
+import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
@@ -201,6 +202,41 @@ describe('DashboardCanvas', () => {
     expect(labels).toContain('Publish screen')
     expect(labels).toContain('Publish workspace')
     expect(menuItems.flat().find((i) => i.label === 'Publish screen')?.disabled).toBe(false)
+  })
+
+  // Quick insert: the toolbar flashes the empty screen's add composition over a
+  // screen that already has widgets, so adding anything stays two clicks.
+  it('flashes the add palette over a live screen and inserts from it', async () => {
+    const { addDashboard, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+    const quick = useQuickInsert()
+    quick.hide()
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    // Not the empty state — the palette only exists once the toolbar asks.
+    expect(document.body.textContent).not.toContain('Add to this screen')
+
+    quick.show()
+    await wrapper.vm.$nextTick()
+    // Teleported to <body> so it floats over the widget boxes. Scope the lookup
+    // to the flash itself — earlier mounts leave their own chips in the body.
+    const flash = document.querySelector('.quick-insert')
+    expect(flash?.textContent).toContain('Add to this screen')
+
+    const chip = [...flash!.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Sticky note'))
+    expect(chip).toBeTruthy()
+    chip!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(dashboard.boardElements?.map((e) => e.kind)).toEqual(['note'])
+    // Choosing closes it — the flash is a shortcut, not a mode.
+    expect(quick.visible.value).toBe(false)
   })
 
   it('asks for confirmation before removing the dashboard, and only removes it on confirm', async () => {
