@@ -235,7 +235,10 @@ describe('DashboardCanvas', () => {
     chip!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await wrapper.vm.$nextTick()
 
+    // Centred inserts land under the widgets, so a palette insert onto an
+    // occupied screen paints above them — otherwise it arrives invisible.
     expect(dashboard.boardElements?.map((e) => e.kind)).toEqual(['note'])
+    expect(dashboard.boardElements?.[0]?.above).toBe(true)
     // Choosing closes it — the flash is a shortcut, not a mode.
     expect(quick.visible.value).toBe(false)
   })

@@ -67,6 +67,7 @@ const {
   clearWidgets,
   addImageWidget,
   addBoardElement,
+  updateBoardElement,
   removeBoardElement,
   deployFromLibrary,
   deployFromWidget,
@@ -779,11 +780,13 @@ watch(focusedWidgetId, (v) => {
 })
 const menuClientPoint = ref<{ x: number; y: number } | null>(null)
 
-function insertBoardElement(kind: BoardElementKind, src?: string) {
+function insertBoardElement(kind: BoardElementKind, src?: string, opts: { above?: boolean } = {}) {
   const p = menuClientPoint.value
   const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
   const id = addBoardElement({ kind, at, src }, props.dashboard.id)
   if (!id) return
+  // Part of the same insert, not a second edit — one undo step removes it again.
+  if (opts.above) updateBoardElement(props.dashboard.id, id, { above: true }, { withSnapshot: false })
   selectedBoardId.value = id
   // Media has no text to type into — skip the auto-edit handoff.
   autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
@@ -802,7 +805,7 @@ function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
   })
 }
 
-async function insertBoardMedia(kind: 'image' | 'video') {
+async function insertBoardMedia(kind: 'image' | 'video', opts: { above?: boolean } = {}) {
   const userId = auth.userId.value
   if (!userId) {
     if (!auth.isAuthenticated.value) {
@@ -822,7 +825,7 @@ async function insertBoardMedia(kind: 'image' | 'video') {
   imageDropUploading.value = true
   try {
     const src = await uploadDashboardImage(file, userId)
-    insertBoardElement(kind, src)
+    insertBoardElement(kind, src, opts)
   } catch {
     notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
   } finally {
@@ -830,18 +833,26 @@ async function insertBoardMedia(kind: 'image' | 'video') {
   }
 }
 
-function onInsertBoardKind(kind: BoardElementKind) {
-  if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
-  else insertBoardElement(kind)
+function onInsertBoardKind(kind: BoardElementKind, opts: { above?: boolean } = {}) {
+  if (isBoardMediaKind(kind)) void insertBoardMedia(kind, opts)
+  else insertBoardElement(kind, undefined, opts)
 }
 
 // Insert from a palette (empty screen / quick-insert flash) rather than from the
-// context menu: there is no click point to land on, so clear the one the last
-// right-click left behind — otherwise the element materializes wherever that menu
-// was opened, which may be nowhere near what the user is looking at.
+// context menu. Two things differ from a right-click insert:
+//
+//  • There is no click point to land on, so clear the one the last right-click
+//    left behind — otherwise the element materializes wherever that menu was
+//    opened, which may be nowhere near what the user is looking at.
+//  • Without a point it lands dead centre, and board elements paint UNDER the
+//    widgets: on a screen that already has boxes it would arrive invisible (and,
+//    for a note, take the auto-edit focus behind a widget). Something you just
+//    asked for has to show up, so a palette insert onto an occupied screen goes
+//    above them. Its context menu still sends it back down.
 function insertFromPalette(kind: BoardElementKind) {
   menuClientPoint.value = null
-  onInsertBoardKind(kind)
+  const occupied = visibleFreeWidgets.value.length > 0 || groups.value.length > 0
+  onInsertBoardKind(kind, { above: occupied })
 }
 
 // Right-click context menu for the canvas.
