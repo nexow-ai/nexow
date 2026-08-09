@@ -1,0 +1,90 @@
+{
+  "slug": "air-quality",
+  "title": "Air Quality",
+  "description": "Live air quality for a city — AQI, the pollutant driving it, and the last 24 hours as a trend.",
+  "category": "weather",
+  "tags": [
+    "air quality",
+    "pollution",
+    "health"
+  ],
+  "connectors": [
+    "open_meteo",
+    "openaq"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "535ca2325d5094be",
+  "lineage": {
+    "id": "a838e6e8-05b2-4f79-9a47-a25d5f322af8",
+    "createdAt": 1786236935458,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786236935458,
+      "origin": "ai",
+      "codeHash": "fd00a4d21cebc3f2",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786236998152,
+      "origin": "ai",
+      "codeHash": "6833fa745e48ae74",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786237086214,
+      "origin": "ai",
+      "codeHash": "535ca2325d5094be",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786236935458,
+      "prompt": "Air quality where I am: the current index as a big number with the usual colour scale and what it actually means in words, plus the individual pollutants behind it. Open-Meteo's air-quality API needs no key.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "fd00a4d21cebc3f2"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786236998152,
+      "prompt": "Add the last 24 hours as a small trend line under the number, and name which pollutant is driving the index right now.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "6833fa745e48ae74"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786237086214,
+      "prompt": "Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "535ca2325d5094be"
+      }
+    }
+  ]
+}

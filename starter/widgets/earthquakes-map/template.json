@@ -1,0 +1,89 @@
+{
+  "slug": "earthquakes-map",
+  "title": "Earthquakes Map",
+  "description": "Every earthquake of the last 24 hours on a live map, sized by magnitude, from the USGS feed.",
+  "category": "science",
+  "tags": [
+    "earthquakes",
+    "map",
+    "usgs"
+  ],
+  "connectors": [
+    "usgs_earthquake"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "ce19c871465dafaf",
+  "lineage": {
+    "id": "fe42ab18-b4e2-4ec3-8892-0b5b9a238c72",
+    "createdAt": 1786236789972,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786236789972,
+      "origin": "ai",
+      "codeHash": "8f5da87e597a8190",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786236832487,
+      "origin": "ai",
+      "codeHash": "4cfe8c5bf954b7c1",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786236885711,
+      "origin": "ai",
+      "codeHash": "ce19c871465dafaf",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786236789972,
+      "prompt": "A map of every earthquake in the last 24 hours from the USGS feed, each one a circle sized and coloured by magnitude. Use the built-in map tiles. I want to be able to pan and zoom around it.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "8f5da87e597a8190"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786236832487,
+      "prompt": "Clicking a quake should show its magnitude, depth, place and how long ago it was. Add a list beside the map, strongest first, and clicking a row should fly the map to it.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4cfe8c5bf954b7c1"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786236885711,
+      "prompt": "Let me switch the window between the last hour, day and week, and show a count and the strongest magnitude for whatever window is selected.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ce19c871465dafaf"
+      }
+    }
+  ]
+}

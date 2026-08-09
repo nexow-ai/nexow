@@ -1,0 +1,89 @@
+{
+  "slug": "weather-forecast",
+  "title": "Weather Forecast",
+  "description": "Current conditions and a seven-day outlook for any city, from Open-Meteo. No key needed.",
+  "category": "weather",
+  "tags": [
+    "weather",
+    "forecast",
+    "open-meteo"
+  ],
+  "connectors": [
+    "open_meteo"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "95a9debec0998487",
+  "lineage": {
+    "id": "316f90b6-a2d1-4681-89dd-24a05a2880d9",
+    "createdAt": 1786236595259,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786236595259,
+      "origin": "ai",
+      "codeHash": "23eaa2dda7d24238",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786236661560,
+      "origin": "ai",
+      "codeHash": "87d0805dce3568a5",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786236753779,
+      "origin": "ai",
+      "codeHash": "95a9debec0998487",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786236595259,
+      "prompt": "Weather for a city I choose: what it is doing right now — temperature, what it feels like, wind, humidity — and the next seven days as a row of days with high/low and a condition icon. Use Open-Meteo so it works with nothing connected.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "23eaa2dda7d24238"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786236661560,
+      "prompt": "Add a city search that resolves the name to coordinates, and remember my last city. If the search finds nothing, say so instead of silently doing nothing.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "87d0805dce3568a5"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786236753779,
+      "prompt": "Put an hourly temperature curve for the next 24 hours under the current conditions, with a marker on now, and make the whole thing degrade gracefully if the forecast call fails.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "95a9debec0998487"
+      }
+    }
+  ]
+}

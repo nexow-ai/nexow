@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "Air quality where I am: the current index as a big number with the usual colour scale and what it actually means in words, plus the individual pollutants behind it. Open-Meteo's air-quality API needs no key.",
+    "at": 1786236885726,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Built a live air quality widget that asks for your location, then pulls the European AQI and six individual pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO) from Open-Meteo's keyless air quality API. The big AQI number is colour-coded across the full Good → Extremely Poor scale with a marker on the gradient bar, a plain-English description of what it means for your health, and all pollutant readings in their units below. It refreshes automatically every 10 minutes.",
+    "at": 1786236935458,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add the last 24 hours as a small trend line under the number, and name which pollutant is driving the index right now.",
+    "at": 1786236935458,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added two things: a 24-hour sparkline (canvas gradient line chart) under the AQI number showing how the index has moved over the past day with hour labels, and a highlighted callout banner that names the single pollutant contributing most to the current index, with its actual reading. The dominant pollutant card in the grid is also bordered to make it easy to spot.",
+    "at": 1786236998152,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.",
+    "at": 1786236998152,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The geocoding endpoint was already confirmed in the Open-Meteo reference doc (same endpoint, same shape I'm parsing), so no fixes needed. Here's what changed:\n\n- **City search box** at the top — type any city and hit Go (or Enter), or tap 📍 My Location to use GPS\n- **Remembered across reloads** — the last city (or coordinates) is saved in widget state and restored automatically\n- **Timestamp on every reading** — \"Reading taken: Aug 12, 14:00\" appears right under the city name, so you always know how fresh the number is",
+    "at": 1786237086214,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]
