@@ -5,6 +5,8 @@
     "create": "Crear",
     "emptyTitle": "¿Qué son los cables?",
     "emptyBody": "Un cable transmite eventos entre dos widgets: cambia algo en A y B reacciona. Activa Bidireccional para sincronizar en ambos sentidos.",
+    "hideIntro": "Ocultar qué son los cables",
+    "showIntro": "¿Qué son los cables?",
     "disableLink": "Desactivar cable",
     "enableLink": "Activar cable",
     "deleteLink": "Eliminar cable",

@@ -30,6 +30,7 @@ import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { LinksRadialNode } from './radialTypes'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const props = defineProps<{
   widgetId: string
@@ -45,6 +46,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+// The "What are Wires?" card. Shown until dismissed, then reachable again from
+// the "?" it leaves behind. Device-local, like the other panel preferences.
+const introOpen = usePersistedBooleanState('nexow-wires-intro', true)
 const links = useLinks()
 const attachmentsStore = useWidgetAttachments()
 const inventory = useLinkInventory(() => props.widgetId)
@@ -353,6 +358,47 @@ function needsSetup(link: Link): boolean {
            in words and art. In a normally-sized widget box that cost the whole fold:
            opening Links showed a diagram and a text box, and the wiring list and the
            picker both started below the visible area. -->
+      <!-- What Wires are, at the top where an explanation is actually read. It is
+           dismissible because it is onboarding, not chrome: once you know, it is
+           ~170px of fold standing between you and the composer. Closing it swaps
+           the X for a "?" on the same spot, so it is one click back. -->
+      <div
+        v-if="introOpen"
+        class="links-empty relative mb-2 flex flex-col items-center gap-2 px-1 text-center"
+        role="status"
+      >
+        <UButton
+          class="absolute right-0 top-0"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          icon="i-lucide-x"
+          :aria-label="t('links.hideIntro')"
+          @click="introOpen = false"
+        />
+        <LinksEmptyArt v-if="roomy" />
+        <div class="flex max-w-[15rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ t('links.emptyTitle') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ t('links.emptyBody') }}
+          </p>
+        </div>
+      </div>
+      <div v-else class="mb-0.5 flex justify-end">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          icon="i-lucide-circle-help"
+          :aria-label="t('links.showIntro')"
+          @click="introOpen = true"
+        />
+      </div>
+
       <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
       <p class="text-center text-[11px] font-medium text-muted">
         {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
@@ -367,29 +413,10 @@ function needsSetup(link: Link): boolean {
         @attach="onPlannedAttach"
       />
 
-      <!-- Nothing wired: just the explanation. A "My wiring" heading over an empty list
-           labels nothing, and together with the illustration it was ~250px of the fold
-           standing between the composer and the picker — on the one screen where adding
-           something is the user's only possible next move. -->
-      <div
-        v-if="!hasWiring"
-        class="links-empty mt-3 flex flex-col items-center gap-2 px-1 text-center"
-        role="status"
-      >
-        <LinksEmptyArt v-if="roomy" />
-        <div class="flex max-w-[15rem] flex-col items-center gap-1">
-          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
-            {{ t('links.emptyTitle') }}
-          </p>
-          <p class="text-[11px] leading-snug text-muted">
-            {{ t('links.emptyBody') }}
-          </p>
-        </div>
-      </div>
-
       <!-- My wiring — above the picker, because managing what exists beats browsing
-           what doesn't. -->
-      <section v-else class="mt-3">
+           what doesn't. With nothing wired there is no heading at all: it would label
+           an empty list, and the count line above already says "nothing wired yet". -->
+      <section v-if="hasWiring" class="mt-3">
         <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('links.myWiring') }}
           <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
