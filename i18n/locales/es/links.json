@@ -23,7 +23,7 @@
         "Muestra las señales de mi bot de alertas en este widget"
       ]
     },
-    "explainAll": "Elige otro widget con el que cablear, o una conexión, bot o agente contra el que reconstruir este widget.",
+    "explainAll": "Cablea con otro widget, o adjunta una conexión, bot o agente para reconstruir contra él.",
     "searchEverything": "Buscar widgets, conexiones, bots, agentes…",
     "noMatches": "No hay nada que coincida.",
     "nothingToWire": "Aún no hay nada que cablear. Añade otro widget, conecta una fuente de datos o crea un bot o un agente.",

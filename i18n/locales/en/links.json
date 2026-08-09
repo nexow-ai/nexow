@@ -23,7 +23,7 @@
         "Show my price-alert bot's signals in this widget"
       ]
     },
-    "explainAll": "Pick another widget to wire with, or a connection, bot or agent to rebuild this widget against.",
+    "explainAll": "Wire to another widget, or attach a connection, bot or agent to rebuild against.",
     "searchEverything": "Search widgets, connections, bots, agents…",
     "noMatches": "Nothing matches that.",
     "nothingToWire": "Nothing to wire up yet. Add another widget, connect a data source, or create a bot or an agent.",

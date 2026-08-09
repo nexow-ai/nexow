@@ -479,27 +479,36 @@ function needsSetup(link: Link): boolean {
         </div>
       </section>
 
-      <!-- The picker — the full inventory, one search box, one row of kind filters.
-           The heading/search/chips block owns the section's top border and padding, so
-           nothing shows through above it once it sticks: as a `pt-2` on the section, the
-           list slid visibly through that 8px gap on every scroll. -->
+      <!-- The picker — the full inventory, one search box, one kind filter.
+           Sticky chrome owns the section's top border and padding so the list
+           can't slide through above it on scroll. -->
       <section class="mt-3">
-        <div class="sticky top-0 z-10 flex flex-col gap-1.5 border-t border-default bg-default pb-1.5 pt-2">
-          <p class="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+        <div class="sticky top-0 z-10 border-t border-default bg-default/95 pb-2 pt-2.5 backdrop-blur-sm">
+          <p class="mb-2 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('links.addWiring') }}
+            <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">
+              {{ kindCounts.all }}
+            </span>
           </p>
+
           <UInput
             v-model="query"
             size="xs"
             type="search"
             icon="i-lucide-search"
+            class="w-full"
             :aria-label="t('links.searchEverything')"
             :placeholder="t('links.searchEverything')"
           />
 
-          <!-- A radiogroup, not five loose buttons: exactly one is active, and the
-               counts answer "do I even have any agents?" without a click each. -->
-          <div class="flex flex-wrap gap-1" role="group" :aria-label="t('links.filterByKind')">
+          <!-- One segmented rail, not five loose pills: selected state reads as a
+               raised tab rather than a magenta wash, and the counts still answer
+               "do I even have any agents?" without a click each. -->
+          <div
+            class="filter-rail mt-2"
+            role="group"
+            :aria-label="t('links.filterByKind')"
+          >
             <button
               v-for="f in FILTERS"
               :key="f.key"
@@ -515,7 +524,12 @@ function needsSetup(link: Link): boolean {
           </div>
         </div>
 
-        <p class="px-0.5 pb-1.5 pt-1.5 text-[10.5px] leading-snug text-dimmed">
+        <!-- Only on "All": narrowed filters already say what they are, and the
+             empty-kind copy covers "you have none of these". -->
+        <p
+          v-if="filter === 'all'"
+          class="px-0.5 pb-2 pt-2 text-[11px] leading-snug text-muted"
+        >
           {{ t('links.explainAll') }}
         </p>
 
@@ -578,29 +592,47 @@ function needsSetup(link: Link): boolean {
 </template>
 
 <style scoped>
+.filter-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 0.5rem;
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border);
+}
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  border-radius: 9999px;
-  padding: 0.15rem 0.55rem;
-  font-size: 10.5px;
+  gap: 0.3rem;
+  border-radius: 0.375rem;
+  padding: 0.28rem 0.55rem;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--ui-text-muted);
-  background: var(--ui-bg-elevated);
-  transition: background 0.12s, color 0.12s;
+  background: transparent;
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .filter-chip:hover {
-  background: color-mix(in oklch, var(--ui-primary) 10%, var(--ui-bg-elevated));
+  color: var(--ui-text-highlighted);
+  background: color-mix(in oklch, var(--ui-bg) 55%, transparent);
 }
 .filter-chip-on {
-  background: color-mix(in oklch, var(--ui-primary) 16%, transparent);
-  color: var(--ui-primary);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--ui-border) 80%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.12);
 }
 .filter-chip-count {
   font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  opacity: 0.65;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ui-text-dimmed);
+}
+.filter-chip-on .filter-chip-count {
+  color: var(--ui-text-muted);
 }
 
 .wiring-row {
