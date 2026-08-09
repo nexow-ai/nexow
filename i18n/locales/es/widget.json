@@ -338,6 +338,8 @@
       "hideReasoning": "Ocultar razonamiento",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Mostrar esta versión en el panel del widget",
+      "now": "ahora",
+      "sentAt": "Enviado {time}",
       "contextMenu": {
         "copy": "Copiar",
         "edit": "Editar",
