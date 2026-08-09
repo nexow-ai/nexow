@@ -32,12 +32,21 @@ function click(el: HTMLElement, init: MouseEventInit = {}) {
 describe('siteLinkClickFromEvent', () => {
   it('reports the raw href, the text and the rect', () => {
     const a = anchor('<a href="https://example.com/story">Read <b>it</b></a>')
-    expect(siteLinkClickFromEvent(click(a))).toEqual({
+    expect(siteLinkClickFromEvent(click(a))).toMatchObject({
       href: 'https://example.com/story',
       text: 'Read it',
       alt: false,
       rect: { x: 40, y: 60, w: 120, h: 18 }
     })
+  })
+
+  it('carries how the link was painted, so the flyer can start as its twin', () => {
+    // Without this the flight begins as a chip in OUR type over the user's text,
+    // which reads as a control appearing rather than the link leaving.
+    const a = anchor('<a href="https://example.com" style="font-size:19px;color:rgb(1, 2, 3)">x</a>')
+    const style = siteLinkClickFromEvent(click(a))?.style
+    expect(style?.font).toContain('19px')
+    expect(style?.color).toBe('rgb(1, 2, 3)')
   })
 
   it('reads the RAW attribute, not the resolved .href', () => {

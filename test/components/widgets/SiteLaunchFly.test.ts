@@ -137,6 +137,36 @@ describe('SiteLaunchFly', () => {
     expect(card()!.classList).toContain('pointer-events-none')
   })
 
+  // The first frame has to be the transcript exactly as it was: a filled, bordered
+  // chip appearing over the user's own text reads as "a button showed up", not as
+  // "this link is on its way to the canvas".
+  it('opens as bare text — no fill, no border, no shadow', async () => {
+    await fly()
+    const el = card()!
+    expect(el.className).not.toMatch(/\bbg-|\bborder\b|\bring-/)
+    expect(el.style.boxShadow).toBe('')
+    // The box exists, but only as something to fade up on the way over.
+    const panel = el.querySelector('.bg-elevated') as HTMLElement
+    expect(panel).not.toBeNull()
+    expect(panel.className).toContain('opacity-0')
+  })
+
+  it('wears the clicked link\'s own type when the click could be measured', async () => {
+    await fly(request({ text: { font: 'italic 700 19px/1.4 Georgia', color: 'rgb(1, 2, 3)', textDecorationLine: 'underline' } }))
+    const label = [...card()!.querySelectorAll('div')].find(d => (d.textContent || '').includes('Read the story')) as HTMLElement
+    expect(label.style.font).toContain('19px')
+    expect(label.style.color).toBe('rgb(1, 2, 3)')
+    expect(label.style.textDecorationLine).toBe('underline')
+  })
+
+  it('falls back to our own link type for a click inside a sandbox', async () => {
+    // A widget's link lives in another document; its paint can't be read from here.
+    await fly(request({ text: null }))
+    const label = [...card()!.querySelectorAll('div')].find(d => (d.textContent || '').includes('Read the story')) as HTMLElement
+    expect(label.className).toContain('text-primary')
+    expect(label.style.font).toBe('')
+  })
+
   it('morphs rect-to-rect, landing exactly on the destination box', async () => {
     await fly()
     await settleAll()

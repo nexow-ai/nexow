@@ -15,7 +15,7 @@
 // over the link IMMEDIATELY and the caller calls handle.resolve(rect) when the box
 // is real — turning the whole wait into visible motion.
 
-import { motionUid, type FlyRect } from '~/utils/motion/flight'
+import { motionUid, type FlyRect, type FlyTextStyle } from '~/utils/motion/flight'
 
 /** The flyer sits over the link, committing, while the destination is worked out. */
 export const PREROLL_MS = 140
@@ -34,7 +34,10 @@ export interface SiteFlyRequest {
   from: FlyRect
   /** The link's text, shown at t=0. Untrusted widget content: render as text. */
   label: string
-  /** Host line on the card at t=1. */
+  /** How that text was painted where it was clicked, when we could measure it —
+   *  the flyer starts as its twin instead of as a chip in our own styles. */
+  text?: FlyTextStyle | null
+  /** Host line on the panel at t=1, matching the box's own header. */
   host: string
   /** Favicon URL, or null for the glyph fallback. Never blocks the animation. */
   iconUrl: string | null
@@ -129,6 +132,7 @@ export function useSiteFly() {
       id,
       from: opts.from,
       label: opts.label,
+      text: opts.text ?? null,
       host: opts.host,
       iconUrl: opts.iconUrl,
       mode: opts.mode

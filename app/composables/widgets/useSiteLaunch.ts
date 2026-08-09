@@ -20,7 +20,7 @@
 
 import { getCurrentInstance } from 'vue'
 import { classifySiteLink, canonicalSiteUrl } from '~/utils/dashboard/siteLink'
-import { siteLinkClickFromEvent } from '~/utils/dashboard/siteLinkClick'
+import { siteLinkClickFromEvent, type SiteLinkClick } from '~/utils/dashboard/siteLinkClick'
 import { embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { siteHost, faviconUrl } from '~/utils/dashboard/embedTarget'
 import { markLanding, clearLanding, markSettling } from '~/composables/widgets/useLayoutChoreography'
@@ -34,6 +34,10 @@ import {
 } from '~/utils/motion/flight'
 import { notify } from '~/utils/notify'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
+
+/** Either kind of click: a sandbox's `site:open` report, or a host-DOM one that
+ *  also carries how the link was painted. */
+type LaunchRequest = SiteOpenRequest & Partial<Pick<SiteLinkClick, 'style'>>
 
 /** Websites one screen may accumulate from link clicks before we start refusing.
  *  The click is the user's, but the LINK COUNT is not — a feed widget can put
@@ -136,7 +140,7 @@ export function useSiteLaunch() {
    * `near` the widget the new box should land beside — a copilot answer has no
    * such parent, so it simply omits it and takes the next free slot.
    */
-  async function launch(p: SiteOpenRequest & { sourceKey: string; near?: string }): Promise<void> {
+  async function launch(p: LaunchRequest & { sourceKey: string; near?: string }): Promise<void> {
     if (!import.meta.client) return
 
     // 1. What does this href even mean? App routes and mailto:/http: never reach
@@ -287,10 +291,14 @@ export function useSiteLaunch() {
     }
   }
 
-  function flyerProps(url: string, p: SiteOpenRequest) {
+  function flyerProps(url: string, p: LaunchRequest) {
     return {
       from: { x: p.rect.x, y: p.rect.y, w: p.rect.w, h: p.rect.h } satisfies FlyRect,
       label: p.text,
+      // Present for a link in our own DOM, absent for one inside a sandbox: the
+      // flyer starts as the clicked link's twin when it can, and in its own type
+      // when it can't (see FlyTextStyle).
+      text: p.style ?? null,
       host: siteHost(url),
       iconUrl: faviconUrl(url)
     }
@@ -304,7 +312,7 @@ export function useSiteLaunch() {
   /** A link clicked in the app's own DOM — a copilot answer, a search result row.
    *  Debounced per link rather than per source, since one transcript is the source
    *  of every link in it. */
-  function openFromLink(p: SiteOpenRequest): Promise<void> {
+  function openFromLink(p: LaunchRequest): Promise<void> {
     return launch({ ...p, sourceKey: `link:${p.href}` })
   }
 
