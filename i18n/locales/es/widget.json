@@ -568,10 +568,13 @@
       "runtime-error": "Registró un error mientras se ejecutaba"
     },
     "recordWidget": "Grabar widget",
-    "recordWidgetAria": "Grabar este widget",
     "recordHint": "Graba la vista de este widget hasta que lo detengas, hasta 10 minutos.",
     "recordBusy": "Ya hay otra grabación en curso",
     "stopRecording": "Detener grabación",
-    "cameraBubbleHint": "Un círculo que puedes arrastrar por todo el widget"
+    "cameraBubbleHint": "Un círculo que puedes arrastrar por todo el widget",
+    "captureWidget": "Capturar widget",
+    "captureWidgetAria": "Capturar este widget",
+    "downloadImageHint": "Guarda un PNG de este widget.",
+    "sendImageToPostHint": "Abre el editor con la imagen adjunta."
   }
 }

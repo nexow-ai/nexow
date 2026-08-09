@@ -34,6 +34,8 @@ const emit = defineEmits<{
   remove: []
   toggleLock: []
   jumpOffScreen: [entry: OffScreenLinkEntry]
+  screenshot: []
+  shareImage: []
 }>()
 
 const { kbdsFor } = useShortcutConfig()
@@ -149,24 +151,28 @@ onBeforeUnmount(() => {
       <!-- Recording: the stop button lives OUTSIDE the hover cluster, so a take
            in progress is visible at rest. Safe to keep on screen because the
            recording crops to the body — this bar is not in the frame. -->
-      <DashboardWidgetRecordButton
+      <DashboardWidgetCaptureButton
         v-if="recordingHere"
         :widget-id="widgetId"
         :title="title"
+        @screenshot="emit('screenshot')"
+        @share-image="emit('shareImage')"
       />
 
       <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-        <!-- Content actions, then window chrome: record → publish → edit →
+        <!-- Content actions, then window chrome: capture → publish → edit →
              re-boot → collapse / minimize / maximize / close.
 
              `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
              no room to spare, and squeezing the buttons is how a long title used
              to clip them. -->
-        <DashboardWidgetRecordButton
+        <DashboardWidgetCaptureButton
           v-if="!recordingHere"
           :widget-id="widgetId"
           :title="title"
           :disabled="isPrompt"
+          @screenshot="emit('screenshot')"
+          @share-image="emit('shareImage')"
         />
         <UTooltip :text="$t('widget.shareToCommunity')">
           <UButton

@@ -568,10 +568,13 @@
       "runtime-error": "It logged an error while running"
     },
     "recordWidget": "Record widget",
-    "recordWidgetAria": "Record this widget",
     "recordHint": "Records this widget's view until you stop, up to 10 minutes.",
     "recordBusy": "Another recording is already running",
     "stopRecording": "Stop recording",
-    "cameraBubbleHint": "A circle you can drag anywhere inside the widget"
+    "cameraBubbleHint": "A circle you can drag anywhere inside the widget",
+    "captureWidget": "Capture widget",
+    "captureWidgetAria": "Capture this widget",
+    "downloadImageHint": "Save a PNG of this widget.",
+    "sendImageToPostHint": "Open the composer with the image attached."
   }
 }
