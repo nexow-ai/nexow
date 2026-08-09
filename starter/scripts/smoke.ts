@@ -149,8 +149,39 @@ async function runInPage(input: { sandboxUrl: string; code: string; settleMs: nu
           post({ type: 'data:response', reqId: m.reqId, result: res.ok ? await res.json() : [] })
           return
         }
-        // No account, so no venue data. This is the real answer for a fresh user,
-        // and a widget that cannot survive it is not a good example.
+        if (m.method === 'history' && String(p.provider ?? '') === 'binance') {
+          // Binance's public candles need no key, so a brand-new account really does
+          // get them — refusing here would show the pack's one venue-backed example
+          // an error state it will never see in the app. Mirrors binanceKlineUrl()
+          // and the row → candle mapping in app/connections/providers/binance.ts.
+          const symbol = String(p.symbol ?? 'BTCUSDT').toUpperCase().replace(/[^A-Z0-9]/g, '')
+          const interval = String(p.interval ?? '1h')
+          const limit = Math.min(Math.max(Number(p.limit ?? 300), 1), 1000)
+          const res = await fetch('/api/connections/http', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              url: `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+            })
+          })
+          const body = await res.json()
+          const rows = Array.isArray(body?.data) ? body.data : []
+          post({
+            type: 'data:response',
+            reqId: m.reqId,
+            result: rows.map((r: any[]) => ({
+              time: Math.floor(Number(r[0]) / 1000),
+              open: Number(r[1]),
+              high: Number(r[2]),
+              low: Number(r[3]),
+              close: Number(r[4]),
+              volume: Number(r[5])
+            }))
+          })
+          return
+        }
+        // Anything KEYED: no account, so no data. This is the real answer for a fresh
+        // user, and a widget that cannot survive it is not a good example.
         post({ type: 'data:response', reqId: m.reqId, error: 'Not connected' })
       } catch (err) {
         post({ type: 'data:response', reqId: m.reqId, error: String((err as Error)?.message ?? err) })

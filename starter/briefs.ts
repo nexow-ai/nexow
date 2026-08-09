@@ -74,7 +74,9 @@ export const BRIEFS: StarterBrief[] = [
     turns: [
       'Air quality where I am: the current index as a big number with the usual colour scale and what it actually means in words, plus the individual pollutants behind it. Open-Meteo\'s air-quality API needs no key.',
       'Add the last 24 hours as a small trend line under the number, and name which pollutant is driving the index right now.',
-      'Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.'
+      'Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.',
+      'On first load it currently shows an empty box asking me to enter a city, which is a poor first impression. Load a sensible default city straight away — try my own location first and fall back to a well-known one if that is not available — so there is always something on screen.',
+      'Two bugs. The six pollutant tiles all show a dash instead of a number, so PM2.5, PM10, O3, NO2, SO2 and CO are never populated — check you are requesting those hourly fields and reading the value for the current hour. And the timestamp reads "Reading from Aug 13, 02:00 PM · -6375 min ago": a negative age means the reading time is being parsed wrong (Open-Meteo returns local times without a zone when timezone=auto). Show the real reading time and a sane age, and if the age cannot be worked out, say nothing rather than something impossible.'
     ]
   },
   {

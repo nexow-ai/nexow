@@ -2,248 +2,220 @@ export async function render(ctx) {
   const { colors, dark } = ctx.theme;
   const el = ctx.mount;
 
-  el.innerHTML = `
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      .aq-root {
-        font-family: system-ui, sans-serif;
-        background: ${colors.background};
-        color: ${colors.text};
-        height: 100%;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-        gap: 12px;
-        overflow: auto;
-      }
-      .aq-loading {
-        font-size: 14px;
-        opacity: 0.6;
-        text-align: center;
-      }
-      .aq-location {
-        font-size: 13px;
-        opacity: 0.55;
-        text-align: center;
-        letter-spacing: 0.04em;
-      }
-      .aq-index-wrap {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 6px;
-      }
-      .aq-number {
-        font-size: clamp(56px, 14vw, 100px);
-        font-weight: 800;
-        line-height: 1;
-        letter-spacing: -2px;
-      }
-      .aq-label {
-        font-size: clamp(16px, 4vw, 24px);
-        font-weight: 700;
-        letter-spacing: 0.02em;
-      }
-      .aq-desc {
-        font-size: 13px;
-        opacity: 0.75;
-        text-align: center;
-        max-width: 340px;
-        line-height: 1.5;
-      }
-      .aq-bar {
-        width: min(320px, 90%);
-        height: 10px;
-        border-radius: 5px;
-        background: linear-gradient(to right, #50c878, #a8e063, #ffe066, #ffaa33, #e05555, #9b1b30);
-        position: relative;
-      }
-      .aq-bar-marker {
-        position: absolute;
-        top: -4px;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        border: 3px solid ${colors.background};
-        transform: translateX(-50%);
-        transition: left 0.6s ease;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-      }
-      .aq-pollutants {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-        gap: 8px;
-        width: min(380px, 100%);
-      }
-      .aq-pill {
-        border-radius: 10px;
-        padding: 10px 8px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 3px;
-        background: ${dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'};
-      }
-      .aq-pill-name {
-        font-size: 11px;
-        opacity: 0.55;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-      }
-      .aq-pill-value {
-        font-size: 18px;
-        font-weight: 700;
-        line-height: 1;
-      }
-      .aq-pill-unit {
-        font-size: 10px;
-        opacity: 0.5;
-      }
-      .aq-updated {
-        font-size: 11px;
-        opacity: 0.4;
-        text-align: center;
-      }
-      .aq-error {
-        font-size: 13px;
-        color: #e05555;
-        text-align: center;
-        max-width: 320px;
-      }
-    </style>
-    <div class="aq-root">
-      <div class="aq-loading">📍 Detecting your location…</div>
-    </div>
-  `;
+  // --- Styles ---
+  el.innerHTML = '';
+  el.style.cssText = `font-family:system-ui,sans-serif;overflow:auto;background:${colors.background};color:${colors.text};box-sizing:border-box;padding:0;`;
 
-  const root = el.querySelector('.aq-root');
+  // Loading state
+  const loading = document.createElement('div');
+  loading.style.cssText = `display:flex;align-items:center;justify-content:center;height:100%;font-size:14px;color:${colors.text};opacity:.6;`;
+  loading.textContent = 'Locating you…';
+  el.appendChild(loading);
 
-  // AQI colour scale (EAQI: 0-20 Good, 20-40 Fair, 40-60 Moderate, 60-80 Poor, 80-100 Very Poor, 100+ Extremely Poor)
-  function aqiInfo(aqi) {
-    if (aqi <= 20) return { label: 'Good', color: '#50c878', desc: 'Air quality is excellent. Enjoy outdoor activities freely.' };
-    if (aqi <= 40) return { label: 'Fair', color: '#a8e063', desc: 'Air quality is acceptable. Unusually sensitive people should consider limiting prolonged outdoor exertion.' };
-    if (aqi <= 60) return { label: 'Moderate', color: '#ffe066', desc: 'Members of sensitive groups may experience health effects. The general public is not likely to be affected.' };
-    if (aqi <= 80) return { label: 'Poor', color: '#ffaa33', desc: 'Everyone may begin to experience health effects. Sensitive groups should limit prolonged outdoor exertion.' };
-    if (aqi <= 100) return { label: 'Very Poor', color: '#e05555', desc: 'Health warnings of emergency conditions. Everyone is more likely to be affected; avoid outdoor exertion.' };
-    return { label: 'Extremely Poor', color: '#9b1b30', desc: 'Health alert: everyone may experience serious health effects. Remain indoors and keep windows closed.' };
+  // --- AQI scale (European AQI) ---
+  const AQI_BANDS = [
+    { max: 20,  label: 'Good',        color: '#50C878', text: 'Air quality is excellent. No health risk.' },
+    { max: 40,  label: 'Fair',        color: '#B0D85B', text: 'Air quality is acceptable. Sensitive groups may notice mild effects.' },
+    { max: 60,  label: 'Moderate',    color: '#FFD700', text: 'Members of sensitive groups may experience health effects.' },
+    { max: 80,  label: 'Poor',        color: '#FF8C00', text: 'Everyone may begin to experience health effects.' },
+    { max: 100, label: 'Very Poor',   color: '#FF4444', text: 'Health alert: everyone may experience serious effects.' },
+    { max: Infinity, label: 'Extremely Poor', color: '#8B0000', text: 'Health warning: emergency conditions for the entire population.' },
+  ];
+
+  function getAqiBand(aqi) {
+    return AQI_BANDS.find(b => aqi <= b.max) || AQI_BANDS[AQI_BANDS.length - 1];
   }
 
-  function markerPct(aqi) {
-    return Math.min(98, Math.max(2, (Math.min(aqi, 150) / 150) * 100));
-  }
+  // --- Pollutant definitions ---
+  const POLLUTANTS = [
+    { key: 'pm2_5',           label: 'PM2.5',           desc: 'Fine particles' },
+    { key: 'pm10',            label: 'PM10',            desc: 'Coarse particles' },
+    { key: 'ozone',           label: 'O₃',              desc: 'Ozone' },
+    { key: 'nitrogen_dioxide',label: 'NO₂',             desc: 'Nitrogen dioxide' },
+    { key: 'sulphur_dioxide', label: 'SO₂',             desc: 'Sulphur dioxide' },
+    { key: 'carbon_monoxide', label: 'CO',              desc: 'Carbon monoxide' },
+  ];
 
-  function render(data, locationName) {
-    const { current, current_units } = data;
-    const aqi = current.european_aqi;
-    const info = aqiInfo(aqi);
-    const pct = markerPct(aqi);
+  // Bar widths: rough % of max "bad" reference value for visual context
+  const POLLUTANT_MAX = { pm2_5: 75, pm10: 150, ozone: 240, nitrogen_dioxide: 200, sulphur_dioxide: 350, carbon_monoxide: 15400 };
 
-    const pollutants = [
-      { key: 'pm2_5',          label: 'PM2.5' },
-      { key: 'pm10',           label: 'PM10' },
-      { key: 'ozone',          label: 'O₃' },
-      { key: 'nitrogen_dioxide', label: 'NO₂' },
-      { key: 'sulphur_dioxide',  label: 'SO₂' },
-      { key: 'carbon_monoxide',  label: 'CO' },
-    ];
-
-    root.innerHTML = `
-      <div class="aq-location">📍 ${locationName}</div>
-
-      <div class="aq-index-wrap">
-        <div class="aq-number" style="color:${info.color}">${aqi}</div>
-        <div class="aq-label" style="color:${info.color}">${info.label}</div>
-      </div>
-
-      <div class="aq-bar">
-        <div class="aq-bar-marker" style="left:${pct}%;background:${info.color}"></div>
-      </div>
-
-      <div class="aq-desc">${info.desc}</div>
-
-      <div class="aq-pollutants">
-        ${pollutants.map(p => {
-          const val = current[p.key];
-          const unit = current_units[p.key] || '';
-          if (val == null) return '';
-          const displayVal = val >= 100 ? Math.round(val) : val.toFixed(1);
-          return `
-            <div class="aq-pill">
-              <div class="aq-pill-name">${p.label}</div>
-              <div class="aq-pill-value">${displayVal}</div>
-              <div class="aq-pill-unit">${unit}</div>
-            </div>`;
-        }).join('')}
-      </div>
-
-      <div class="aq-updated">European AQI · updated ${current.time.replace('T', ' ')}</div>
-    `;
-  }
-
-  function showError(msg) {
-    root.innerHTML = `<div class="aq-error">⚠️ ${msg}</div>`;
-  }
-
-  // Get geolocation
-  try {
-    const coords = await new Promise((resolve, reject) => {
-      if (!navigator.geolocation) return reject(new Error('Geolocation not available in this browser.'));
+  function geolocate() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('Geolocation not supported by your browser.')); return; }
       navigator.geolocation.getCurrentPosition(
-        p => resolve(p.coords),
-        e => reject(new Error('Location access denied. Please allow location access and reload.')),
+        pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        err => reject(new Error('Location access denied. Please allow location access and reload.')),
         { timeout: 10000 }
       );
     });
-
-    const { latitude, longitude } = coords;
-
-    // Reverse geocode using open-meteo geocoding (we'll use a simple approach)
-    root.querySelector('.aq-loading').textContent = '🌍 Fetching air quality…';
-
-    // Fetch air quality
-    const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude.toFixed(4)}&longitude=${longitude.toFixed(4)}&current=european_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=auto`;
-    const aqRes = await ctx.data.http({ url: aqUrl, cacheSeconds: 300 });
-
-    if (aqRes.status !== 200) {
-      showError(aqRes.data?.reason || `API error ${aqRes.status}`);
-      return;
-    }
-
-    if (aqRes.data?.error) {
-      showError(aqRes.data.reason || 'Air quality API error');
-      return;
-    }
-
-    // Get a location name via reverse geocode
-    let locationName = `${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°`;
-    try {
-      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${latitude.toFixed(2)},${longitude.toFixed(2)}&count=1&language=en`;
-      // Use a broader reverse geocode via nominatim-style from open-meteo's data
-      // Fall back to coordinates — open-meteo geocoding is forward only
-      // Use the timezone as a proxy for location name
-      const tz = aqRes.data?.timezone || '';
-      if (tz) {
-        const parts = tz.split('/');
-        locationName = parts[parts.length - 1].replace(/_/g, ' ');
-      }
-    } catch (_) {}
-
-    render(aqRes.data, locationName);
-
-    // Refresh every 10 minutes
-    const timer = setInterval(async () => {
-      try {
-        const r = await ctx.data.http({ url: aqUrl, cacheSeconds: 300 });
-        if (r.status === 200 && !r.data?.error) render(r.data, locationName);
-      } catch (_) {}
-    }, 10 * 60 * 1000);
-    ctx.onCleanup(() => clearInterval(timer));
-
-  } catch (err) {
-    showError(err.message || 'Could not retrieve location.');
   }
+
+  let lat, lon, locationName = '';
+
+  try {
+    ({ lat, lon } = await geolocate());
+  } catch (e) {
+    el.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;font-size:14px;color:${colors.text};opacity:.7;">${e.message}</div>`;
+    return;
+  }
+
+  loading.textContent = 'Fetching air quality…';
+
+  // Reverse geocode for display name
+  try {
+    const geoRes = await ctx.data.http({
+      url: `https://geocoding-api.open-meteo.com/v1/search?name=${lat.toFixed(2)},${lon.toFixed(2)}&count=1&language=en`,
+      cacheSeconds: 300
+    });
+    // Fallback: use reverse geocode via open-meteo isn't available, skip label
+  } catch (_) {}
+
+  // Try a simple reverse-geocode approach
+  try {
+    const rgRes = await ctx.data.http({
+      url: `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,
+      cacheSeconds: 300,
+      headers: { 'Accept-Language': 'en' }
+    });
+    if (rgRes.status === 200 && rgRes.data) {
+      const a = rgRes.data.address || {};
+      locationName = a.city || a.town || a.village || a.county || a.state || rgRes.data.display_name?.split(',')[0] || '';
+    }
+  } catch (_) {}
+
+  // Fetch air quality
+  const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide&hourly=european_aqi&timezone=auto&forecast_days=1`;
+
+  const res = await ctx.data.http({ url: aqUrl, cacheSeconds: 300 });
+
+  if (res.status !== 200) {
+    el.innerHTML = `<div style="padding:20px;color:${colors.text}">Error fetching air quality: HTTP ${res.status}. ${res.data?.reason || ''}</div>`;
+    return;
+  }
+
+  if (res.data?.error) {
+    el.innerHTML = `<div style="padding:20px;color:${colors.text}">API error: ${res.data.reason}</div>`;
+    return;
+  }
+
+  const cur = res.data.current;
+  const units = res.data.current_units;
+  const aqi = cur.european_aqi ?? 0;
+  const band = getAqiBand(aqi);
+
+  // Build UI
+  el.innerHTML = '';
+  el.style.padding = '0';
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = `min-height:100%;display:flex;flex-direction:column;box-sizing:border-box;padding:16px;gap:12px;`;
+
+  // --- Header ---
+  const header = document.createElement('div');
+  header.style.cssText = `display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;`;
+  header.innerHTML = `
+    <div style="font-size:13px;font-weight:600;opacity:.6;letter-spacing:.04em;text-transform:uppercase;">Air Quality</div>
+    <div style="font-size:12px;opacity:.5;">${locationName ? `📍 ${locationName}` : `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`} · ${new Date(cur.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+  `;
+  wrap.appendChild(header);
+
+  // --- Big AQI card ---
+  const card = document.createElement('div');
+  card.style.cssText = `border-radius:16px;padding:20px 24px;background:${band.color}22;border:2px solid ${band.color};display:flex;flex-direction:column;gap:6px;`;
+
+  const aqiRow = document.createElement('div');
+  aqiRow.style.cssText = `display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;`;
+  aqiRow.innerHTML = `
+    <div style="font-size:72px;font-weight:800;line-height:1;color:${band.color};font-variant-numeric:tabular-nums;">${aqi}</div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:8px;">
+      <div style="font-size:22px;font-weight:700;color:${band.color};">${band.label}</div>
+      <div style="font-size:12px;opacity:.55;font-weight:500;">European AQI</div>
+    </div>
+  `;
+  card.appendChild(aqiRow);
+
+  const desc = document.createElement('div');
+  desc.style.cssText = `font-size:14px;opacity:.8;line-height:1.5;max-width:480px;`;
+  desc.textContent = band.text;
+  card.appendChild(desc);
+  wrap.appendChild(card);
+
+  // --- Colour scale bar ---
+  const scaleWrap = document.createElement('div');
+  scaleWrap.style.cssText = `display:flex;flex-direction:column;gap:4px;`;
+  const scaleLabel = document.createElement('div');
+  scaleLabel.style.cssText = `font-size:11px;opacity:.5;font-weight:600;letter-spacing:.04em;text-transform:uppercase;`;
+  scaleLabel.textContent = 'Index scale';
+  scaleWrap.appendChild(scaleLabel);
+
+  const scaleBar = document.createElement('div');
+  scaleBar.style.cssText = `display:flex;border-radius:8px;overflow:hidden;height:10px;`;
+  const scaleNames = document.createElement('div');
+  scaleNames.style.cssText = `display:flex;`;
+
+  AQI_BANDS.filter(b => b.max !== Infinity).forEach((b, i) => {
+    const seg = document.createElement('div');
+    seg.style.cssText = `flex:1;background:${b.color};position:relative;`;
+    // Marker for current value
+    if (aqi <= b.max && (i === 0 || aqi > AQI_BANDS[i - 1].max)) {
+      const marker = document.createElement('div');
+      const pct = i === 0 ? ((aqi / b.max) * 100)
+        : (((aqi - AQI_BANDS[i - 1].max) / (b.max - AQI_BANDS[i - 1].max)) * 100);
+      marker.style.cssText = `position:absolute;top:-3px;left:${Math.min(pct, 95)}%;width:4px;height:16px;border-radius:2px;background:${colors.text};transform:translateX(-50%);box-shadow:0 0 4px rgba(0,0,0,.4);`;
+      seg.appendChild(marker);
+    }
+    scaleBar.appendChild(seg);
+
+    const nm = document.createElement('div');
+    nm.style.cssText = `flex:1;font-size:9px;opacity:.5;padding-top:2px;overflow:hidden;white-space:nowrap;`;
+    nm.textContent = b.label;
+    scaleNames.appendChild(nm);
+  });
+
+  scaleWrap.appendChild(scaleBar);
+  scaleWrap.appendChild(scaleNames);
+  wrap.appendChild(scaleWrap);
+
+  // --- Pollutants grid ---
+  const pollLabel = document.createElement('div');
+  pollLabel.style.cssText = `font-size:11px;opacity:.5;font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin-top:4px;`;
+  pollLabel.textContent = 'Pollutants';
+  wrap.appendChild(pollLabel);
+
+  const grid = document.createElement('div');
+  grid.style.cssText = `display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;`;
+
+  POLLUTANTS.forEach(p => {
+    const val = cur[p.key];
+    const unit = units[p.key] || 'μg/m³';
+    const maxRef = POLLUTANT_MAX[p.key] || 100;
+    const pct = val != null ? Math.min((val / maxRef) * 100, 100) : 0;
+
+    const tile = document.createElement('div');
+    tile.style.cssText = `background:${dark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;`;
+
+    tile.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;">
+        <div>
+          <div style="font-size:13px;font-weight:700;">${p.label}</div>
+          <div style="font-size:10px;opacity:.45;">${p.desc}</div>
+        </div>
+        <div style="font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;">${val != null ? (val >= 100 ? Math.round(val) : val.toFixed(1)) : '—'}<span style="font-size:10px;font-weight:400;opacity:.5;margin-left:2px;">${val != null ? unit : ''}</span></div>
+      </div>
+      <div style="background:${dark ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.1)'};border-radius:4px;height:4px;overflow:hidden;">
+        <div style="width:${pct}%;height:100%;border-radius:4px;background:${band.color};transition:width .4s ease;"></div>
+      </div>
+    `;
+    grid.appendChild(tile);
+  });
+
+  wrap.appendChild(grid);
+
+  // Footer
+  const footer = document.createElement('div');
+  footer.style.cssText = `font-size:10px;opacity:.35;margin-top:auto;padding-top:8px;`;
+  footer.textContent = 'Source: Open-Meteo Air Quality API (European AQI) · Updates every hour';
+  wrap.appendChild(footer);
+
+  el.appendChild(wrap);
 }

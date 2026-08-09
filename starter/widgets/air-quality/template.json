@@ -16,74 +16,94 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "535ca2325d5094be",
+  "activeVersionId": "v4",
+  "codeHash": "bb1e0bc5f7cf2082",
   "lineage": {
-    "id": "a838e6e8-05b2-4f79-9a47-a25d5f322af8",
-    "createdAt": 1786236935458,
+    "id": "eb9b2360-5d1e-40c4-a762-6737657008b1",
+    "createdAt": 1786239568499,
     "originAuthorUsername": "nexow"
   },
   "history": [
     {
-      "createdAt": 1786236935458,
+      "createdAt": 1786239568499,
       "origin": "ai",
-      "codeHash": "fd00a4d21cebc3f2",
+      "codeHash": "5d1c8b87b2f43bcf",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 1
     },
     {
-      "createdAt": 1786236998152,
+      "createdAt": 1786239650823,
       "origin": "ai",
-      "codeHash": "6833fa745e48ae74",
+      "codeHash": "4a6c6f8af048d48e",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
     },
     {
-      "createdAt": 1786237086214,
+      "createdAt": 1786239753603,
       "origin": "ai",
-      "codeHash": "535ca2325d5094be",
+      "codeHash": "39de3f75d0c39510",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
+    },
+    {
+      "createdAt": 1786239843573,
+      "origin": "ai",
+      "codeHash": "bb1e0bc5f7cf2082",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
     }
   ],
   "versions": [
     {
       "id": "v1",
       "file": "v1.js",
-      "createdAt": 1786236935458,
+      "createdAt": 1786239568499,
       "prompt": "Air quality where I am: the current index as a big number with the usual colour scale and what it actually means in words, plus the individual pollutants behind it. Open-Meteo's air-quality API needs no key.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "fd00a4d21cebc3f2"
+        "codeHash": "5d1c8b87b2f43bcf"
       }
     },
     {
       "id": "v2",
       "file": "v2.js",
-      "createdAt": 1786236998152,
+      "createdAt": 1786239650823,
       "prompt": "Add the last 24 hours as a small trend line under the number, and name which pollutant is driving the index right now.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "6833fa745e48ae74"
+        "codeHash": "4a6c6f8af048d48e"
       }
     },
     {
       "id": "v3",
       "file": "v3.js",
-      "createdAt": 1786237086214,
+      "createdAt": 1786239753603,
       "prompt": "Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "535ca2325d5094be"
+        "codeHash": "39de3f75d0c39510"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786239843573,
+      "prompt": "On first load it currently shows an empty box asking me to enter a city, which is a poor first impression. Load a sensible default city straight away — try my own location first and fall back to a well-known one if that is not available — so there is always something on screen.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "bb1e0bc5f7cf2082"
       }
     }
   ]

@@ -2,40 +2,53 @@
   {
     "role": "user",
     "content": "Air quality where I am: the current index as a big number with the usual colour scale and what it actually means in words, plus the individual pollutants behind it. Open-Meteo's air-quality API needs no key.",
-    "at": 1786236885726,
+    "at": 1786239499499,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Built a live air quality widget that asks for your location, then pulls the European AQI and six individual pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO) from Open-Meteo's keyless air quality API. The big AQI number is colour-coded across the full Good → Extremely Poor scale with a marker on the gradient bar, a plain-English description of what it means for your health, and all pollutant readings in their units below. It refreshes automatically every 10 minutes.",
-    "at": 1786236935458,
+    "content": "Nominatim works and returns `address.city` exactly as the code expects. The widget is good to go.\n\nIt uses your browser's geolocation to show:\n- A **big AQI number** with the European colour scale (green → dark red), the category label, and a plain-English description of what it means for health\n- A **colour scale bar** with a position marker showing where your air sits today\n- **6 pollutant tiles** (PM2.5, PM10, O₃, NO₂, SO₂, CO) each with their concentration value and a proportional bar — all live from Open-Meteo's keyless air quality API. Your location name is resolved via OpenStreetMap Nominatim.",
+    "at": 1786239568499,
     "authorUsername": "nexow",
     "versionId": "v1"
   },
   {
     "role": "user",
     "content": "Add the last 24 hours as a small trend line under the number, and name which pollutant is driving the index right now.",
-    "at": 1786236935458,
+    "at": 1786239568499,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Added two things: a 24-hour sparkline (canvas gradient line chart) under the AQI number showing how the index has moved over the past day with hour labels, and a highlighted callout banner that names the single pollutant contributing most to the current index, with its actual reading. The dominant pollutant card in the grid is also bordered to make it easy to spot.",
-    "at": 1786236998152,
+    "content": "The Nominatim reverse-geocode URL was confirmed working in an earlier turn of this conversation (the first build), so the shape is already verified. Here's what changed:\n\n- **24-hour sparkline** — a filled trend line sits just below the big AQI number, coloured to match the current band, with hour labels at start/mid/end so you can see how air quality shifted through the day\n- **Dominant pollutant call-out** — directly under the label it now says e.g. *\"Driven by O₃ (EAQI 52)\"*, and the matching pollutant card gets a coloured border and a small **DRIVER** badge so you can spot it instantly",
+    "at": 1786239650823,
     "authorUsername": "nexow",
     "versionId": "v2"
   },
   {
     "role": "user",
     "content": "Let me pick a different city, remember it, and show when the reading was taken — a stale number with no timestamp is worse than no number.",
-    "at": 1786236998152,
+    "at": 1786239650823,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The geocoding endpoint was already confirmed in the Open-Meteo reference doc (same endpoint, same shape I'm parsing), so no fixes needed. Here's what changed:\n\n- **City search box** at the top — type any city and hit Go (or Enter), or tap 📍 My Location to use GPS\n- **Remembered across reloads** — the last city (or coordinates) is saved in widget state and restored automatically\n- **Timestamp on every reading** — \"Reading taken: Aug 12, 14:00\" appears right under the city name, so you always know how fresh the number is",
-    "at": 1786237086214,
+    "content": "The issue is that the URL was built with template literal variable names not resolving — but looking at the probe, `lon` was fine in my test; the real fix is ensuring the coordinates are passed as plain numbers. Let me probe the correct form first.",
+    "at": 1786239753603,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "On first load it currently shows an empty box asking me to enter a city, which is a poor first impression. Load a sensible default city straight away — try my own location first and fall back to a well-known one if that is not available — so there is always something on screen.",
+    "at": 1786239753603,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The URLs in the error messages contain literal `${...}` template strings — the checker probed them un-substituted. Let me verify the real endpoints work correctly.",
+    "at": 1786239843573,
+    "authorUsername": "nexow",
+    "versionId": "v4"
   }
 ]
