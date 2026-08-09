@@ -26,6 +26,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
@@ -52,6 +53,7 @@ const { t } = useI18n({ useScope: 'global' })
 const introOpen = usePersistedBooleanState('nexow-wires-intro', true)
 const links = useLinks()
 const attachmentsStore = useWidgetAttachments()
+const widgetConn = useWidgetConnections()
 const inventory = useLinkInventory(() => props.widgetId)
 const { titleFor } = inventory
 
@@ -88,6 +90,12 @@ onMounted(async () => {
   await Promise.all([attachmentsStore.load(), inventory.load()])
   inventoryReady.value = true
   void healLabels()
+  // Seeds the venue list persisted on the widget head, so connections the widget
+  // uses are listed the moment the tab opens rather than only after it has been
+  // mounted somewhere and re-issued a request. Deliberately NOT awaited above:
+  // `inventoryReady` gates the "no bots yet" verdict, and hanging that on an
+  // unrelated read would resurrect exactly the bug that gate exists to prevent.
+  void widgetConn.hydrateFor(props.widgetId)
 })
 
 onBeforeUnmount(() => sizeObserver?.disconnect())
@@ -242,12 +250,53 @@ function arrow(link: Link): string {
   return link.sourceWidgetId === props.widgetId ? '→' : '←'
 }
 
+/**
+ * Venues this widget's runtime actually resolved data requests to (useWidgetConnections
+ * — persisted on the widget head, so it survives a reload and reaches other devices).
+ *
+ * These are wiring in every sense that matters to the person looking at the tab: a
+ * widget pulling Binance candles IS wired to Binance. It just was not declared through
+ * the picker, so it has no WidgetAttachment row and the tab used to insist nothing was
+ * wired while the header's connections popover listed the venue right above it.
+ *
+ * They stay READ-ONLY. An attachment is a declaration you can revoke; this is an
+ * observation about what the code does, so a delete button would promise something it
+ * cannot deliver — the next request would just record it again. Anything already
+ * declared as an attachment is dropped here so it renders once, as the richer row.
+ */
+const usedConnections = computed(() => {
+  const declared = new Set(
+    myAttachments.value.filter((a) => a.row.kind === 'connection').map((a) => a.row.targetId)
+  )
+  const seen = new Set<string>()
+  return widgetConn.usageFor(props.widgetId)
+    .filter((u) => {
+      if (declared.has(u.venueId) || seen.has(u.venueId)) return false
+      seen.add(u.venueId)
+      return true
+    })
+    .map((u) => {
+      const card = inventory.sourceFor('connection', u.venueId)
+      return {
+        venueId: u.venueId,
+        label: card?.label ?? u.venueId,
+        icon: card?.icon ?? KIND_ICON.connection,
+        accent: card?.accent
+      }
+    })
+})
+
 /** What the pickers below grey out as "you already have this". Links are upserted on
  *  the widget PAIR and attachments on (kind, target), so a second pick reopens or
  *  refreshes the first rather than adding a duplicate — the badge is what makes that
  *  predictable instead of surprising. */
 const linkedWidgetIds = computed(() => myLinks.value.map((l) => other(l).id))
-const attachedKeys = computed(() => myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`))
+const attachedKeys = computed(() => [
+  ...myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`),
+  // A venue the widget demonstrably calls is already wired, whether or not anyone
+  // ever declared it in the picker.
+  ...usedConnections.value.map((u) => `connection:${u.venueId}`)
+])
 
 /** Deleting a Link throws away AI-generated code and its whole version history, and
  *  there is no recycle bin for links — so it asks first. An attachment is only a
@@ -312,15 +361,22 @@ function onPlannedAttach(plan: LinkPlanAttach) {
   query.value = ''
 }
 
-// --- The live map: enabled links + attachments, as radial nodes.
+// --- The live map: enabled links + attachments + venues in use, as radial nodes.
+// Used connections have no enabled flag — the widget's code calls them, so they are
+// always live.
 const radialNodes = computed<LinksRadialNode[]>(() => [
   ...myLinks.value.filter((l) => l.enabled).map((l) => ({ id: l.id, kind: 'widget' as const, label: other(l).title })),
   ...myAttachments.value
     .filter((a) => a.row.enabled)
-    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent }))
+    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent })),
+  ...usedConnections.value.map((u) => ({
+    id: `used:${u.venueId}`, kind: 'connection' as const, label: u.label, accent: u.accent
+  }))
 ])
 
-const wiringCount = computed(() => myLinks.value.length + myAttachments.value.length)
+const wiringCount = computed(() =>
+  myLinks.value.length + myAttachments.value.length + usedConnections.value.length
+)
 const hasWiring = computed(() => wiringCount.value > 0)
 
 /** The caption counts EVERY row; the map above it draws only the live ones. Without
@@ -502,6 +558,28 @@ function needsSetup(link: Link): boolean {
               :aria-label="t('links.removeAttachment')"
               @click="removeAttachment(a.row.id)"
             />
+          </div>
+
+          <!-- Venues the widget's own code calls. Read-only on purpose: there is no
+               switch or delete because this is an observation, not a declaration —
+               the next request would record it straight back. -->
+          <div
+            v-for="u in usedConnections"
+            :key="`used:${u.venueId}`"
+            class="wiring-row flex items-center gap-1.5 rounded-md border border-default border-dashed px-2 py-1.5"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <UIcon
+                :name="u.icon"
+                class="size-3.5 shrink-0 text-dimmed"
+                :style="u.accent ? { color: u.accent } : undefined"
+              />
+              <span class="truncate text-xs text-highlighted">{{ u.label }}</span>
+              <span class="shrink-0 text-[11px] text-dimmed">{{ t(KIND_LABEL_KEY.connection) }}</span>
+            </span>
+            <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">
+              {{ t('links.usedByCode') }}
+            </span>
           </div>
         </div>
       </section>

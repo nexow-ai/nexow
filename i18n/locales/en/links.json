@@ -98,6 +98,7 @@
     "addWiring": "Add wire",
     "alreadyLinked": "Already wired",
     "alreadyAttached": "Already attached",
-    "attachmentMissing": "Deleted"
+    "attachmentMissing": "Deleted",
+    "usedByCode": "In use"
   }
 }

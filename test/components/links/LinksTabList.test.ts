@@ -56,6 +56,20 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
   })
 }))
 
+// Venues the widget's runtime actually called. Separate store from attachments:
+// an attachment is declared through the picker, this is observed from ctx.data.
+const venueUsage = ref<{ venueId: string }[]>([])
+const hydrateVenues = vi.fn(async () => {})
+vi.mock('~/composables/widgets/useWidgetConnections', () => ({
+  useWidgetConnections: () => ({
+    usage: ref({}),
+    record: vi.fn(),
+    usageFor: () => venueUsage.value,
+    hydrateFor: hydrateVenues,
+    clear: vi.fn()
+  })
+}))
+
 const widgetEntries = ref<LinkableWidgetEntry[]>([])
 const sourceCards = ref<LinkSourceCard[]>([])
 const loadInventory = vi.fn(async () => {})
@@ -132,6 +146,7 @@ const search = (wrapper: Awaited<ReturnType<typeof mount>>) => wrapper.find('inp
 beforeEach(() => {
   linksArr.value = []
   attachmentsArr.value = []
+  venueUsage.value = []
   widgetEntries.value = [widget(), widget({ id: 'w3', title: 'News', scope: 'workspace' })]
   sourceCards.value = [
     { kind: 'connection', id: 'binance', label: 'Binance', status: 'keyless', icon: 'i-lucide-plug' },
@@ -674,5 +689,78 @@ describe('LinksTabList', () => {
       const keys = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('attachedKeys') as string[]
       expect(keys).toEqual(['bot:bot-1'])
     })
+  })
+})
+
+describe('LinksTabList — connections the widget actually uses', () => {
+  // A widget that pulls Binance candles IS wired to Binance, whether or not anyone
+  // declared it through the picker. The tab used to insist nothing was wired while
+  // the header's connections popover named the venue right above it.
+  it('lists a venue the widget calls instead of claiming nothing is wired', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Nothing wired yet')
+    expect(wrapper.text()).toContain('Binance')
+    expect(wrapper.text()).toContain('In use')
+  })
+
+  it('seeds the venue list from the widget head on mount', async () => {
+    // Otherwise the tab is only right for a widget that happens to be mounted and
+    // has already re-issued a request.
+    await mount()
+    expect(hydrateVenues).toHaveBeenCalledWith('w1')
+  })
+
+  it('offers no remove or toggle for one, because it is an observation', async () => {
+    // A delete button would promise something it cannot deliver: the next request
+    // records the venue straight back.
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const row = wrapper.findAll('.wiring-row').find((r) => r.text().includes('Binance'))!
+    expect(row.exists()).toBe(true)
+    expect(row.findAll('button')).toHaveLength(0)
+    expect(row.findComponent({ name: 'USwitch' }).exists()).toBe(false)
+  })
+
+  it('renders once when the venue is also an explicit attachment', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    attachmentsArr.value = [{
+      id: 'A1', widgetId: 'w1', kind: 'connection', targetId: 'binance',
+      label: 'Binance', enabled: true, createdAt: 1
+    } as WidgetAttachment]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.wiring-row').filter((r) => r.text().includes('Binance'))
+    expect(rows).toHaveLength(1)
+    // The attachment is the richer row, so it is the one that survives.
+    expect(rows[0]!.text()).not.toContain('In use')
+  })
+
+  it('counts a used venue toward the wiring total', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Wired to 1')
+  })
+
+  it('marks a used venue as already wired in the picker', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const keys = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('attachedKeys') as string[]
+    expect(keys).toContain('connection:binance')
+  })
+
+  it('dedupes a venue recorded more than once', async () => {
+    venueUsage.value = [{ venueId: 'binance' }, { venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.findAll('.wiring-row').filter((r) => r.text().includes('Binance'))).toHaveLength(1)
   })
 })
