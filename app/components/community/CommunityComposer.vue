@@ -397,14 +397,27 @@ function expandComposer() {
       </div>
       <UButton
         icon="i-lucide-send"
-        :label="$t('community.compose.post')"
         color="primary"
         size="xs"
         class="shrink-0"
         :disabled="!canPost"
         :loading="posting"
         @click="onPost"
-      />
+      >
+        <span class="flex items-center gap-1.5">
+          {{ $t('community.compose.post') }}
+          <!-- Same Cmd/Ctrl+Enter the vanish input listens for. Hidden on the
+               narrowest composer so Post keeps its full size (the audience
+               label already yields that space). -->
+          <span
+            v-if="!posting"
+            class="hidden items-center gap-0.5 opacity-75 @2xs/compose:inline-flex"
+          >
+            <UKbd value="ctrl" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </span>
+      </UButton>
     </div>
   </div>
 </template>
