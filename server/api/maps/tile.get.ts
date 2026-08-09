@@ -17,14 +17,21 @@
 //      never a crash.
 
 import {
+  LABELS_MAP_STYLE,
   MapTileError,
   buildCelestialTileUrl,
   buildGibsTileUrl,
+  buildImageryFallbackTileUrl,
+  buildLabelsTileUrl,
   buildMapTileUpstreamUrl,
+  googleImageryLive,
   isCelestialStyle,
   isGibsStyle,
+  isImageryStyle,
   isKeylessStyle,
+  isGoogleImageryBlocked,
   mapTileProviderConfig,
+  markGoogleImageryBlocked,
   parseTileCoords,
   resolveMapSession,
   resolveUpstreamStyle
@@ -64,9 +71,17 @@ export default defineEventHandler(async (event) => {
   // Moon/Mars (NASA Trek) and the Earth-observation layers (NASA GIBS) are KEYLESS, so
   // they must not be gated on the Google key — they are the part of ctx.map that works
   // on a deployment with no Maps billing at all.
+  //
+  // The imagery styles and the labels overlay join them in NOT being gated, for a
+  // different reason: both have a keyless provider to fall back to, so a missing or
+  // refused key costs them picture quality, never the picture. 503-ing them here
+  // would hand the widget a blank rectangle in exactly the case this fallback exists
+  // to survive.
   const keyless = isKeylessStyle(coords.style)
+  const imagery = isImageryStyle(coords.style)
+  const labels = coords.style === LABELS_MAP_STYLE
   const { apiKey } = keyless ? { apiKey: '' } : mapTileProviderConfig(event)
-  if (!keyless && !apiKey) {
+  if (!keyless && !imagery && !labels && !apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'Maps are not configured on this deployment' })
   }
 
