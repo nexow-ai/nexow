@@ -129,25 +129,6 @@ export function useSiteLaunch() {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 12
   }
 
-  /** Ask the server whether the site tolerates being framed. The answer decides
-   *  live-embed vs preview card; a failure is treated as "embeddable", so a flaky
-   *  check degrades to today's behaviour rather than to a card. */
-  async function isEmbeddable(url: string): Promise<boolean> {
-    if (!import.meta.client || typeof fetch !== 'function') return true
-    try {
-      const res = await fetch('/api/embeds/web/check', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url })
-      })
-      if (!res.ok) return true
-      const check = await res.json() as { embeddable?: boolean }
-      return check.embeddable !== false
-    } catch {
-      return true
-    }
-  }
-
   /**
    * The whole decision table, for a link from anywhere.
    *
@@ -231,8 +212,7 @@ export function useSiteLaunch() {
     inFlight.add(intent.key)
     let createdId: string | null = null
     try {
-      // 7. Start the flight NOW, over the link, and preflight underneath it — the
-      //    commit phase is exactly long enough to hide this round trip.
+      // 7. Start the flight NOW, over the link, and build underneath it.
       const reduced = prefersReducedMotion()
       const handle = reduced
         ? null
@@ -246,15 +226,24 @@ export function useSiteLaunch() {
           }
         })
 
-      const embeddable = await isEmbeddable(intent.url)
-
-      // 8. Create. Null means locked, gone, or too full to fit without resizing
-      //    something the user placed by hand.
+      // 8. Create — always a REAL web embed, never a card about one.
+      //
+      //    This used to preflight /api/embeds/web/check here and land a static
+      //    preview card ("<host> doesn't allow being shown inside another page")
+      //    for anything that refuses to be framed. That was a dead end: the card
+      //    never calls ctx.embed.web, so it never reached the rest of the embed
+      //    ladder — the server-rendered preview and the Browserbase remote
+      //    browser exist precisely for pages a plain iframe can't show, and a
+      //    blocked site is exactly when they are worth having. The widget's own
+      //    blocked panel (MediaEmbed) offers them, plus "Open original", so the
+      //    card's only working action survives too. See docs/web-embeds.md.
+      //
+      //    Null means locked, gone, or too full to fit without resizing something
+      //    the user placed by hand.
       const id = await dashboards.addSiteWidget({
         url: intent.url,
         title: embedWidgetTitle(intent.url),
-        near: p.near,
-        mode: embeddable ? 'embed' : 'preview'
+        near: p.near
       }, active.id)
       if (!id) {
         handle?.abort()
@@ -263,9 +252,10 @@ export function useSiteLaunch() {
       }
       createdId = id
       openedByKey.set(intent.key, { dashboardId: active.id, widgetId: id })
-      // Spend the free taste only once the widget really exists, and only when it
-      // will actually need it — a preview card never calls ctx.embed.web.
-      if (!entitled && embeddable) quota.grant(id)
+      // Spend the free taste only once the widget really exists. Every launch is
+      // an embed now, blocked or not — the blocked panel IS the web-embed feature,
+      // and reaching it means clearing the same gate.
+      if (!entitled) quota.grant(id)
 
       // 9. Hide it in the SAME tick as the push, so its first render already
       //    carries the mark and the site never flashes into place mid-flight.
