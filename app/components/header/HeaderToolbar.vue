@@ -341,13 +341,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="toolbar-grid flex shrink-0 items-center gap-1 transition-[width,height,opacity,padding] duration-200 ease-out"
+    class="toolbar-grid flex shrink-0 items-center gap-0.5 transition-[width,height,opacity,padding] duration-200 ease-out"
     :class="[
       // Fill the tray's content box — a fixed w-6/h-6 overflows the 1px border
       // on each side and paints over it, which is why only the grip caps showed
-      // an outline.
+      // an outline. Button padding is p-0.5 (not the xs square default p-1) so the
+      // active/hover fill stays inside the 22px inner height of the 24px tray.
       vertical ? 'w-full flex-col' : 'h-full',
-      toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
+      toolbarEmpty ? '' : (vertical ? 'py-1' : 'px-1')
     ]"
   >
     <!-- Visible actions always render inline. -->
@@ -369,7 +370,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
-              :class="layoutOpen ? 'bg-elevated' : ''"
+              :class="['!p-0.5', layoutOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
 
@@ -413,7 +414,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
-              :class="captureOpen ? 'bg-elevated' : ''"
+              :class="['!p-0.5', captureOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
 
@@ -516,7 +517,7 @@ onBeforeUnmount(() => {
             square
             :disabled="btn.disabled"
             :aria-label="btn.tooltip"
-            :class="btn.active ? 'bg-elevated' : ''"
+            :class="['!p-0.5', btn.active ? 'bg-elevated' : '']"
             @click="runAction(btn)"
           />
         </UTooltip>
@@ -532,7 +533,7 @@ onBeforeUnmount(() => {
         variant="ghost"
         size="xs"
         square
-        class="opacity-40"
+        class="!p-0.5 opacity-40"
         :aria-label="t('header.toolbar.empty')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />
