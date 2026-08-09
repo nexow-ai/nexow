@@ -1204,8 +1204,7 @@ function nexowReportSiteOpen(e){
     // browser tab instead of a widget. These modifiers do nothing at all today.
     // data-nexow-open="tab" asks for the same outcome explicitly: a widget cannot
     // window.open (no allow-popups), so this is the only way its own markup can
-    // offer a working "open the real site" button. The blocked-site preview card
-    // (utils/dashboard/sitePreviewWidget) is the reason it exists.
+    // offer a working "open the real site" button.
     alt: e.button === 1 || !!(e.metaKey || e.ctrlKey || e.shiftKey)
       || hit.a.getAttribute('data-nexow-open') === 'tab' }, '*');
 }

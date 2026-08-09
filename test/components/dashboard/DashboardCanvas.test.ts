@@ -219,7 +219,7 @@ describe('DashboardCanvas', () => {
       global: { stubs: { DashboardWidgetBox: true } }
     })
     // Not the empty state — the palette only exists once the toolbar asks.
-    expect(document.body.textContent).not.toContain('Add to this screen')
+    expect(document.querySelector('.quick-insert')).toBeNull()
 
     quick.show()
     await wrapper.vm.$nextTick()
@@ -227,7 +227,10 @@ describe('DashboardCanvas', () => {
     // this file leave their canvases mounted (and each renders its own flash),
     // so scope the lookup to the last one — this test's.
     const flash = [...document.querySelectorAll('.quick-insert')].at(-1)
-    expect(flash?.textContent).toContain('Add to this screen')
+    expect(flash?.textContent).toContain('Add a widget')
+    // A HUD, not a modal: the layer itself never eats a click meant for the
+    // screen underneath — only the buttons take pointer events.
+    expect(flash?.className).toContain('pointer-events-none')
 
     const chip = [...flash!.querySelectorAll('button')]
       .find((b) => b.textContent?.includes('Sticky note'))
@@ -240,6 +243,15 @@ describe('DashboardCanvas', () => {
     expect(dashboard.boardElements?.map((e) => e.kind)).toEqual(['note'])
     expect(dashboard.boardElements?.[0]?.above).toBe(true)
     // Choosing closes it — the flash is a shortcut, not a mode.
+    expect(quick.visible.value).toBe(false)
+
+    // Going back to work also takes it down (the click itself still lands).
+    // Last in this case on purpose: the dismissal arms a short re-open grace.
+    quick.show()
+    await wrapper.vm.$nextTick()
+    expect(quick.visible.value).toBe(true)
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
     expect(quick.visible.value).toBe(false)
   })
 
