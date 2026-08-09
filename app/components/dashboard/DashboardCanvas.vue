@@ -472,6 +472,13 @@ const scrollContentStyle = computed(() => {
 const collab = useScreenCollab()
 const collabScreens = useCollabScreens()
 const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
+// Owner invite dialog — same CollabInviteModal the screen-tab menu opens.
+// Guests never host; their tab menu is Keep copy / Leave instead.
+const collabInviteOpen = ref(false)
+const collabSession = computed(() => collab.sessionForScreen(props.dashboard.id))
+const isCollabGuest = computed(
+  () => !!props.dashboard.collabId && !props.dashboard.collabOwned
+)
 // Reflow throws fraction geometry away entirely (the same rule that makes
 // linkLines return [] on a phone), so a cursor drawn from fractions would land
 // on nothing.
@@ -950,6 +957,21 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     }
   ],
   [
+    // Same Collaborate live… item as the screen-tab menu, parked with Publish
+    // so the two sharing doors stay next to each other on the canvas too.
+    ...(!isCollabGuest.value
+      ? [{
+          // Deliberately NOT disabled for a free account: the dialog it opens
+          // shows the feature and routes to the plans. Only a locked screen
+          // blocks it — going live on a screen nobody may edit is a contradiction.
+          label: collabSession.value
+            ? t('collab.manageCount', { count: collabSession.value.memberCount ?? 0 })
+            : t('collab.action'),
+          icon: 'i-lucide-users',
+          disabled: !!props.dashboard.locked && !collabSession.value,
+          onSelect: () => { collabInviteOpen.value = true }
+        }]
+      : []),
     {
       // Same ShareAssetModal the screen-tab / workspace-rail menus open.
       label: t('widget.publishScreen'),
@@ -1276,6 +1298,15 @@ function confirmRemoveWidget() {
     :items="menuItems"
     :show-report-bug="false"
     @close="closeCanvasMenu"
+  />
+
+  <!-- Live collaboration: same dialog the screen-tab "Collaborate live…" opens. -->
+  <CollabInviteModal
+    v-if="collabInviteOpen"
+    :open="collabInviteOpen"
+    :dashboard="dashboard"
+    :workspace-id="activeWorkspace.id"
+    @update:open="(v: boolean) => { if (!v) collabInviteOpen = false }"
   />
 
   <UiConfirmModal
