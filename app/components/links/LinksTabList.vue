@@ -100,12 +100,12 @@ watch(() => props.highlightId, async (id) => {
 
 type KindFilter = 'all' | 'widget' | AttachmentKind
 
-const FILTERS: { key: KindFilter, labelKey: string }[] = [
-  { key: 'all', labelKey: 'links.filterAll' },
-  { key: 'widget', labelKey: 'links.filterWidgets' },
-  { key: 'connection', labelKey: 'links.filterConnections' },
-  { key: 'bot', labelKey: 'links.filterBots' },
-  { key: 'agent', labelKey: 'links.filterAgents' }
+const FILTERS: { key: KindFilter, labelKey: string, icon: string }[] = [
+  { key: 'all', labelKey: 'links.filterAll', icon: 'i-lucide-grid-2x2' },
+  { key: 'widget', labelKey: 'links.filterWidgets', icon: 'i-lucide-layout-dashboard' },
+  { key: 'connection', labelKey: 'links.filterConnections', icon: 'i-lucide-plug' },
+  { key: 'bot', labelKey: 'links.filterBots', icon: 'i-lucide-bot' },
+  { key: 'agent', labelKey: 'links.filterAgents', icon: 'i-lucide-brain-circuit' }
 ]
 
 const query = ref('')
@@ -510,7 +510,7 @@ function needsSetup(link: Link): boolean {
            Sticky chrome owns the section's top border and padding so the list
            can't slide through above it on scroll. -->
       <section class="mt-3">
-        <div class="sticky top-0 z-10 border-t border-default bg-default/95 pb-2 pt-2.5 backdrop-blur-sm">
+        <div class="sticky top-0 z-10 border-t border-default bg-elevated/70 pb-2 pt-2.5 backdrop-blur-sm">
           <p class="mb-2 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('links.addWiring') }}
             <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">
@@ -545,6 +545,7 @@ function needsSetup(link: Link): boolean {
               :aria-pressed="filter === f.key"
               @click="filter = f.key"
             >
+              <UIcon :name="f.icon" class="size-3 shrink-0" />
               {{ t(f.labelKey) }}
               <span class="filter-chip-count">{{ kindCounts[f.key] }}</span>
             </button>
