@@ -726,6 +726,55 @@ describe('turning the camera on mid-take', () => {
     expect(cameraTrack.stop).toHaveBeenCalled()
   })
 
+  it('remembers a site-level block, so the UI can stop pretending a retry helps', async () => {
+    // The confusing failure: the browser remembers the refusal per origin, so no
+    // prompt appears and every retry fails the same way. The app has to say where
+    // the fix actually lives.
+    installScreens(['screen-2'], 'screen-2')
+    installRegionCapture()
+    getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+      if (c.video) throw new DOMException('no', 'NotAllowedError')
+      return makeStream([micTrack])
+    })
+    const api = await mountRecorder()
+    await startWith(api, { camera: true })
+
+    expect(api.cameraBlocked.value).toBe(true)
+    expect(api.cameraLive.value).toBe(false)
+  })
+
+  it('clears the block once the camera actually opens', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installRegionCapture()
+    getUserMedia.mockImplementationOnce(async () => { throw new DOMException('no', 'NotAllowedError') })
+    const api = await mountRecorder()
+    await startWith(api, { camera: true })
+    expect(api.cameraBlocked.value).toBe(true)
+
+    // The user allowed it in browser settings and clicked the HUD button.
+    await api.toggleCamera()
+
+    expect(api.cameraBlocked.value).toBe(false)
+    expect(api.cameraLive.value).toBe(true)
+  })
+
+  it('keeps the block after the take ends', async () => {
+    // It outlives the recording that discovered it — the next take's popover
+    // should still be able to explain why there is no circle.
+    installScreens(['screen-2'], 'screen-2')
+    installRegionCapture()
+    getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+      if (c.video) throw new DOMException('no', 'NotAllowedError')
+      return makeStream([micTrack])
+    })
+    const api = await mountRecorder()
+    await startWith(api, { camera: true })
+    recorderInstance().push(256)
+    await api.stop()
+
+    expect(api.cameraBlocked.value).toBe(true)
+  })
+
   it('does nothing when there is no take to add it to', async () => {
     const api = await mountRecorder()
     await api.toggleCamera()
