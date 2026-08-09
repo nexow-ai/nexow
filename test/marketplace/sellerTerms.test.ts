@@ -12,16 +12,18 @@ import { TERMS_VERSION, termsMessage } from '~/composables/marketplace/useSeller
 import { base58 } from '~/marketplace/solana'
 
 const WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
+const ACCOUNT = '00000000-0000-4000-8000-000000000001'
 
 describe('the message a seller signs', () => {
-  it('names the version and the payout wallet', () => {
-    const message = termsMessage(WALLET)
+  it('names the version, the payout wallet and the account', () => {
+    const message = termsMessage(WALLET, ACCOUNT)
     expect(message).toContain(`v${TERMS_VERSION}`)
     expect(message).toContain(WALLET)
+    expect(message).toContain(ACCOUNT)
   })
 
   it('states the three things that cannot be undone later', () => {
-    const message = termsMessage(WALLET).toLowerCase()
+    const message = termsMessage(WALLET, ACCOUNT).toLowerCase()
     expect(message).toContain('directly')
     expect(message).toContain('no cut')
     expect(message).toContain('cannot reverse')
@@ -30,15 +32,26 @@ describe('the message a seller signs', () => {
   // The whole value of a stored signature is that the signed text can be rebuilt.
   // A timestamp or a nonce in here would make it unverifiable forever.
   it('is reproducible — same inputs, same bytes', () => {
-    expect(termsMessage(WALLET)).toBe(termsMessage(WALLET))
+    expect(termsMessage(WALLET, ACCOUNT)).toBe(termsMessage(WALLET, ACCOUNT))
   })
 
   it('changes when the version does, so a bump really requires a new signature', () => {
-    expect(termsMessage(WALLET, 1)).not.toBe(termsMessage(WALLET, 2))
+    expect(termsMessage(WALLET, ACCOUNT, 1)).not.toBe(termsMessage(WALLET, ACCOUNT, 2))
   })
 
   it('changes when the wallet does — the address is part of what is agreed', () => {
-    expect(termsMessage(WALLET)).not.toBe(termsMessage('11111111111111111111111111111112'))
+    expect(termsMessage(WALLET, ACCOUNT))
+      .not.toBe(termsMessage('11111111111111111111111111111112', ACCOUNT))
+  })
+
+  // v1 named only the version and the wallet, so one signature was valid for ANY
+  // account claiming that address — the signature proved a key had signed something,
+  // never that THIS account's holder agreed. The binding is the replay protection,
+  // which is why it can be a fixed account id rather than a nonce and leave the
+  // message reproducible forever.
+  it('changes when the account does, so a signature cannot be reused by another', () => {
+    expect(termsMessage(WALLET, ACCOUNT))
+      .not.toBe(termsMessage(WALLET, '00000000-0000-4000-8000-000000000002'))
   })
 })
 

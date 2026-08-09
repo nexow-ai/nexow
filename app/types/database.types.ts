@@ -3004,8 +3004,13 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
+      /** service_role ONLY (0139). Callable from /api/marketplace/terms, which
+       *  verifies the ed25519 signature against the claimed wallet first; the
+       *  identity comes in as `p_user` because the service role has no auth.uid().
+       *  The signature cannot be checked in SQL, so this must never be granted to
+       *  `authenticated` again. */
       accept_marketplace_terms: {
-        Args: { p_version: number; p_wallet: string; p_signature: string }
+        Args: { p_version: number; p_wallet: string; p_signature: string; p_user: string }
         Returns: boolean
       }
       marketplace_has_asset_access: {
