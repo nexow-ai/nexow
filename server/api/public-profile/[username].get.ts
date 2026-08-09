@@ -1,4 +1,5 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
+import { scrubPublicProfile } from '../../utils/publicProfile'
 import type { Database } from '~/types/database.types'
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
 import type { PublicSharedScreenSummary } from '~/types/sharedScreens'
@@ -62,31 +63,13 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
   }
   if (!profile) return { profile: null, posts: [], boards: [], counts: { posts: 0, followers: 0, following: 0 } }
 
-  // The profiles row carries internal columns (storage mode); normalize before
-  // shipping the snapshot to the world.
-  profile.storage_mode = 'cloud'
-
   // `select('*')` means every column added to `profiles` later ships from here by
-  // default, and this endpoint answers ANONYMOUS callers (profiles' RLS grant is
-  // to `authenticated` only, so PostgREST would not) as well as baking the JSON
-  // into the SSR'd /<username> HTML. Scrub the columns that are account state
-  // rather than profile content:
-  //
-  //   payout_wallet / marketplace_terms_*  the seller's Solana address plus the
-  //     signature over the seller terms. A buyer needs the address at checkout,
-  //     which is a different request — publishing it on every profile view ties a
-  //     pseudonymous handle to an on-chain identity whose balance and history
-  //     anyone can read.
-  //   country_code  the app gates this on show_country_on_posts everywhere it is
-  //     RENDERED (five call sites), but the raw value rode along in the payload
-  //     regardless, so "don't show my country" was a UI setting rather than a
-  //     privacy one. Honour the flag at the source.
-  profile.payout_wallet = null
-  profile.marketplace_terms_wallet = null
-  profile.marketplace_terms_signature = null
-  profile.marketplace_terms_signed_at = null
-  profile.marketplace_terms_version = null
-  if (!profile.show_country_on_posts) profile.country_code = null
+  // default, and this endpoint answers ANONYMOUS callers (profiles' grants are to
+  // `authenticated` only, so PostgREST would not) as well as baking the JSON into
+  // the SSR'd /<username> HTML. `scrubPublicProfile` is what decides which columns
+  // survive that — shared with public-post and public-screen, which each shipped a
+  // different subset of this row before it existed.
+  scrubPublicProfile(profile)
 
   // Service role bypasses RLS: this anonymous snapshot only ships public
   // posts. Signed-in viewers see restricted tiers through the RLS-filtered

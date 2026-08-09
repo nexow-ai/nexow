@@ -63,17 +63,13 @@ export function useSellerSetup() {
 
   /** Whether this account has accepted the CURRENT terms. A stale acceptance
    *  (older version) counts as not accepted — that is what versioning is for. */
-  const accepted = computed(() => {
-    const profile = auth.profile.value as { marketplace_terms_version?: number | null } | null
-    return (profile?.marketplace_terms_version ?? 0) >= TERMS_VERSION
-  })
+  const accepted = computed(() => (auth.marketplaceIdentity.value.termsVersion ?? 0) >= TERMS_VERSION)
 
   /** The address a sale would be paid to: whatever is connected now, else the one
    *  a previous listing (or acceptance) recorded. */
-  const payoutWallet = computed(() => {
-    const profile = auth.profile.value as { payout_wallet?: string | null } | null
-    return wallet.address.value || profile?.payout_wallet || ''
-  })
+  const payoutWallet = computed(
+    () => wallet.address.value || auth.marketplaceIdentity.value.payoutWallet || ''
+  )
 
   function openSetup() {
     error.value = null

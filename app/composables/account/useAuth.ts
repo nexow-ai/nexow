@@ -13,6 +13,12 @@
 import { ref, computed } from 'vue'
 import { useSupabaseClient, useSupabaseSession, useSupabaseUser } from '#imports'
 import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
+import {
+  EMPTY_MARKETPLACE_IDENTITY,
+  PROFILE_PUBLIC_COLUMNS,
+  toMarketplaceIdentity,
+  type MarketplaceIdentity
+} from '~/account/profileColumns'
 import type { Database, Json } from '~/types/database.types'
 
 type ProfileUpsert = Database['public']['Tables']['profiles']['Insert']
@@ -38,18 +44,14 @@ export interface Profile {
    *  profile rows, matching the DB Row typing in database.types.ts. */
   showcase_badges: unknown
   storage_mode: string
-  /** Solana address the marketplace pays this author's sales into. Remembered on
-   *  the first paid listing so later share dialogs prefill it. */
-  payout_wallet: string | null
-  /** Seller terms: which version this account signed, with which wallet, and the
-   *  wallet signature proving it. Null until they set up selling — a stale version
-   *  means they have to sign again (see useSellerSetup). */
-  marketplace_terms_version: number | null
-  marketplace_terms_wallet: string | null
-  marketplace_terms_signature: string | null
-  marketplace_terms_signed_at: string | null
   updated_at: string
 }
+// The marketplace identity — payout wallet and signed seller terms — used to live on
+// this interface because it lives on the row. It no longer travels with the profile:
+// 0137 revoked those columns from `anon` and `authenticated` (they were readable by
+// everyone, and writable by their own subject, which made a signed terms record
+// worthless as evidence). The owner's copy arrives separately, through
+// `my_marketplace_identity()` — see `marketplaceIdentity` below.
 
 export type ImageBucket = 'avatars' | 'banners'
 
@@ -71,6 +73,7 @@ export interface SessionTokens {
 
 const _profile = ref<Profile | null>(null)
 const _profileLoading = ref(false)
+const _marketplaceIdentity = ref<MarketplaceIdentity>({ ...EMPTY_MARKETPLACE_IDENTITY })
 
 function appOrigin(): string {
   return import.meta.client ? window.location.origin : ''
@@ -221,6 +224,9 @@ export function useAuth() {
   async function signOut(): Promise<void> {
     await client.auth.signOut()
     _profile.value = null
+    // Module-level singleton: an account switch that left this behind would prefill
+    // the next signer's share dialog with the previous one's payout wallet.
+    _marketplaceIdentity.value = { ...EMPTY_MARKETPLACE_IDENTITY }
   }
 
   /** The current session's tokens, or null when signed out. Used by the
@@ -244,16 +250,27 @@ export function useAuth() {
     }
     _profileLoading.value = true
     try {
-      const { data, error } = await client
-        .from('profiles')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle()
+      // Two reads because they answer two different questions: the row is public
+      // and named column by column (a bare `*` now fails — see PROFILE_PUBLIC_COLUMNS),
+      // while the marketplace identity is the caller's own and only a SECURITY
+      // DEFINER function can be scoped to one row. Issued together; the identity is
+      // best-effort, because a profile that loads without a remembered payout wallet
+      // is a share dialog that asks for it, not a broken session.
+      const [{ data, error }, identity] = await Promise.all([
+        client.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', id).maybeSingle(),
+        client.rpc('my_marketplace_identity')
+      ])
       if (error) {
         console.warn('[nexow] could not load profile', error)
         return
       }
       _profile.value = (data as Profile | null) ?? null
+      if (identity.error) {
+        console.warn('[nexow] could not load marketplace identity', identity.error)
+        _marketplaceIdentity.value = { ...EMPTY_MARKETPLACE_IDENTITY }
+      } else {
+        _marketplaceIdentity.value = toMarketplaceIdentity(identity.data)
+      }
     } finally {
       _profileLoading.value = false
     }
@@ -268,7 +285,9 @@ export function useAuth() {
     const { data, error } = await client
       .from('profiles')
       .upsert(patch, { onConflict: 'id' })
-      .select()
+      // Named rather than a bare `.select()`, which returns `*` and would be refused
+      // for the columns 0137 made private.
+      .select(PROFILE_PUBLIC_COLUMNS)
       .single()
     if (error) return { error: msg(error, 'Could not save profile') }
     if (data) _profile.value = data as Profile
@@ -299,6 +318,9 @@ export function useAuth() {
     userId,
     profile: _profile,
     profileLoading: _profileLoading,
+    /** The caller's OWN payout wallet + seller-terms state. Not on `profile`: those
+     *  columns are private at the database level since 0137. */
+    marketplaceIdentity: _marketplaceIdentity,
     isAuthenticated,
     email,
     providers,
