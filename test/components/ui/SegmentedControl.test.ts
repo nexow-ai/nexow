@@ -161,10 +161,10 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     const { wrapper, root, slot } = await mountAt(260)
 
     // Tight rail: each icon keeps a tap target and the row scrolls instead of
-    // crushing tabs. overflow-x-auto is always on for fill rows (containment);
-    // the rail chrome (rail-x / min-w-8) is what marks the tight layout.
-    expect(root.className).toContain('rail-x')
+    // crushing tabs. min-w-8 / snap mark the tight layout (rail-x is always on
+    // for fill rows so the scrollbar gutter cannot un-centre a pill track).
     expect(slot.className).toContain('min-w-8')
+    expect(slot.className).toContain('snap-start')
     expect(slot.className).not.toContain('flex-1')
     // All twelve stay reachable — the row scrolls, it does not drop any.
     const visible = wrapper.findAll('button[aria-label^="Tab "]')
@@ -177,10 +177,10 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
   })
 
   it('goes back to sharing the width once the row is wide enough', async () => {
-    const { wrapper, root, slot } = await mountAt(900)
+    const { wrapper, slot } = await mountAt(900)
 
-    expect(root.className).not.toContain('rail-x')
     expect(slot.className).toContain('flex-1')
+    expect(slot.className).not.toContain('min-w-8')
     wrapper.unmount()
   })
 
@@ -213,7 +213,9 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
 
-    expect(root.className).toContain('rail-x')
+    const btn = wrapper.find('button[aria-label="Canvas"]').element as HTMLElement
+    const slot = btn.closest('.min-w-8, .flex-1') as HTMLElement
+    expect(slot.className).toContain('min-w-8')
     const visible = wrapper.findAll('button')
       .filter(b => !b.element.closest('[aria-hidden="true"]'))
     expect(visible[0]!.text()).toContain('General')

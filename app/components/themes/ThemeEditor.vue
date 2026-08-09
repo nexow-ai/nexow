@@ -386,10 +386,10 @@ function customized(section: ResettableSection): boolean {
 
     <!-- Domain tabs — accent track; fill collapses unselected labels to icon+tooltip. -->
     <div class="min-w-0 px-2 pt-2">
-      <div class="min-w-0 w-full max-w-full rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
+      <div class="flex min-w-0 w-full max-w-full items-center rounded-full bg-elevated/40 p-0.5 leading-none ring-1 ring-inset ring-primary/50">
         <UiSegmentedControl
           fill
-          class="min-w-0"
+          class="min-w-0 leading-none"
           :model-value="tab"
           :items="tabItems"
           @update:model-value="tab = $event as EditorTab"

@@ -133,33 +133,34 @@ function measureLabels() {
   const widths = children.map(child => Math.ceil(child.getBoundingClientRect().width))
   const allFit = widths.length === n && widths.every(w => w <= slotW)
 
-  iconOnly.value = !allFit
+  const nextIconOnly = !allFit
+  // Only write when the value changes — a ResizeObserver → layout → observe
+  // loop otherwise keeps the test runner (and the panel) busy forever.
+  if (iconOnly.value !== nextIconOnly) iconOnly.value = nextIconOnly
 
   // The tab shape stands on the rule under it and would be clipped by a
   // scroller, so tab-variant rows keep dividing the width however thin they get.
-  if (tabs.value) {
-    tight.value = false
-    return
-  }
-
-  // When labels collapse, the SELECTED tab keeps its full label width
-  // (shrink-wrap). Equal-slot maths then under-count the row, the icons get
-  // crushed or the track overflows and the panel clips it. Reserve the
-  // selected label first, then decide whether the remaining icon slots still
-  // clear the tap-target floor.
-  if (!allFit) {
-    const selectedIdx = iconItems.findIndex(item => item.value === props.modelValue)
-    const selectedW = widths[selectedIdx >= 0 ? selectedIdx : 0] ?? MIN_SLOT
-    if (n <= 1) {
-      tight.value = selectedW > containerW
-      return
+  let nextTight = false
+  if (!tabs.value) {
+    // When labels collapse, the SELECTED tab keeps its full label width
+    // (shrink-wrap). Equal-slot maths then under-count the row, the icons get
+    // crushed or the track overflows and the panel clips it. Reserve the
+    // selected label first, then decide whether the remaining icon slots still
+    // clear the tap-target floor.
+    if (!allFit) {
+      const selectedIdx = iconItems.findIndex(item => item.value === props.modelValue)
+      const selectedW = widths[selectedIdx >= 0 ? selectedIdx : 0] ?? MIN_SLOT
+      if (n <= 1) {
+        nextTight = selectedW > containerW
+      } else {
+        const iconSlotW = (containerW - selectedW - gapsTotal) / (n - 1)
+        nextTight = iconSlotW < MIN_SLOT
+      }
+    } else {
+      nextTight = slotW < MIN_SLOT
     }
-    const iconSlotW = (containerW - selectedW - gapsTotal) / (n - 1)
-    tight.value = iconSlotW < MIN_SLOT
-    return
   }
-
-  tight.value = slotW < MIN_SLOT
+  if (tight.value !== nextTight) tight.value = nextTight
 }
 
 /** On a rail the selected tab can sit offscreen — bring it back into the row. */
@@ -170,11 +171,18 @@ function revealSelected() {
 }
 
 let observer: ResizeObserver | null = null
+let measureRaf = 0
+
+function scheduleMeasure() {
+  if (!import.meta.client) return
+  cancelAnimationFrame(measureRaf)
+  measureRaf = requestAnimationFrame(() => measureLabels())
+}
 
 onMounted(() => {
   measureLabels()
   if (import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value) {
-    observer = new ResizeObserver(() => measureLabels())
+    observer = new ResizeObserver(() => scheduleMeasure())
     observer.observe(rootEl.value)
   }
   if (import.meta.client && 'fonts' in document) {
@@ -182,12 +190,22 @@ onMounted(() => {
   }
 })
 
-watch(() => [props.items, props.size, props.modelValue] as const, () => nextTick(measureLabels), { deep: true })
-watch([() => props.modelValue, tight], () => nextTick(revealSelected))
+watch(() => props.items, () => nextTick(measureLabels), { deep: true })
+watch(() => props.size, () => nextTick(measureLabels))
+watch(() => props.modelValue, () => {
+  nextTick(() => {
+    measureLabels()
+    revealSelected()
+  })
+})
+watch(tight, (isTight) => {
+  if (isTight) nextTick(revealSelected)
+})
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  cancelAnimationFrame(measureRaf)
 })
 </script>
 
@@ -197,11 +215,11 @@ onBeforeUnmount(() => {
     class="relative flex gap-1"
     :class="[
       fill ? 'w-full min-w-0' : '',
-      // Contain sideways overflow inside the control — never let a wide selected
-      // label blow the parent track/panel. Hidden scrollbar (rail-x) when tight.
-      tabs ? 'items-end overflow-visible' : 'items-center',
-      fill && !tabs ? 'overflow-x-auto' : '',
-      tight ? 'rail-x snap-x scroll-px-1' : ''
+      // Only scroll when the row is actually tight. Leaving overflow-x-auto on
+      // all the time reserves a bottom gutter (even with the scrollbar hidden)
+      // and knocks the tabs off the vertical centre of a pill track.
+      tabs ? 'chrome-tab-sub-row items-end overflow-visible' : 'items-center',
+      tight ? 'rail-x snap-x scroll-px-1 overflow-x-auto overflow-y-hidden' : ''
     ]"
   >
     <template v-for="(item, i) in items" :key="i">

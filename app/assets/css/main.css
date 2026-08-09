@@ -102,10 +102,15 @@ body {
 .rail-x {
   scrollbar-width: none;
   -ms-overflow-style: none;
+  /* overflow-x alone can still reserve a classic-scrollbar strip under the
+     row; pin the cross-axis so a pill track stays vertically centred. */
+  overflow-y: hidden;
 }
 
 .rail-x::-webkit-scrollbar {
   display: none;
+  height: 0;
+  width: 0;
 }
 
 /* Icon swap (e.g. a tab's lock <-> close button): the leaving glyph shrinks and
@@ -707,7 +712,14 @@ html.dark .shiki span,
  * Same shape as a header panel toggle: fill with rounded top corners only; an
  * SVG path on the shell strokes the dodge (top/sides + outward bottom fillets)
  * and covers the sub-header rule under the tab so the join stays one line.
- * The button inside is fill only. */
+ * Hover/active fill lives on the SHELL (not the inner ghost button), matching
+ * .chrome-tab-panel — otherwise a neighbour's button hover can paint over the
+ * active stroke where the fillets bleed into its box. */
+.chrome-tab-sub-row {
+  /* Own stacking context so shell z-index compares only among tabs. */
+  isolation: isolate;
+}
+
 .chrome-tab-sub-shell {
   position: relative;
   display: flex;
@@ -715,15 +727,21 @@ html.dark .shiki span,
   height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
   margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   min-width: 0;
+  border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
   z-index: 0;
+  transition: background-color 150ms ease;
 }
 
-/* The active tab's stroke bleeds past its own box into a neighbour's — its
- * fillets curve out to `-r`/`w+r` (see TabSubShell.vue's pathD). Without this,
- * a hovered neighbour paints its fill on top of that bleed whenever it sits
- * later in the DOM than the active tab. */
+/* Soft hover on the shell. Stays at z-index 0 so the active tab's stroke
+ * (which bleeds to ±r past its box — see TabSubShell pathD) always wins. */
+.chrome-tab-sub-shell:hover:not(.chrome-tab-sub-shell--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* Active tab above every neighbour — hovered or not. */
 .chrome-tab-sub-shell--active {
   z-index: 1;
+  background: var(--ui-bg);
 }
 
 /* Resolves --nexow-chrome-tab-radius to px for the SVG path; never painted. */
@@ -740,6 +758,7 @@ html.dark .shiki span,
 .chrome-tab-sub-stroke {
   position: absolute;
   inset: 0;
+  z-index: 1;
   overflow: visible;
   width: 100%;
   height: 100%;
@@ -751,12 +770,22 @@ html.dark .shiki span,
   fill: var(--ui-bg);
 }
 
+/* Glow is a wider translucent stroke — not filter:drop-shadow. A filter on an
+ * overflowing path was getting composited under later siblings' hover fills
+ * even when this shell's z-index was higher. */
+.chrome-tab-sub-stroke-glow {
+  stroke: color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  stroke-width: 4;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
+
 .chrome-tab-sub-stroke-path {
   stroke: var(--ui-primary);
   stroke-width: 1.25;
   stroke-linecap: butt;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 3px color-mix(in oklch, var(--ui-primary) 55%, transparent));
 }
 
 .chrome-tab-sub {
@@ -767,15 +796,15 @@ html.dark .shiki span,
 }
 
 .chrome-tab-sub--active {
-  background: var(--ui-bg);
   color: var(--ui-text-highlighted);
 }
 
-/* Same hover fill as a header panel toggle. The active tab's shell sits at a
- * higher z-index (see .chrome-tab-sub-shell--active) so this never paints over
- * the selected tab's glow when a neighbour's fillet bleed overlaps it. */
-.chrome-tab-sub:hover:not(.chrome-tab-sub--active) {
-  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+/* Shell carries hover/active fill; inner ghost button stays transparent so its
+ * rounded-md hover:bg-elevated cannot cover a neighbour's active stroke. */
+.chrome-tab-sub-shell .chrome-tab-sub,
+.chrome-tab-sub-shell .chrome-tab-sub:hover,
+.chrome-tab-sub-shell .chrome-tab-sub:focus-visible {
+  background-color: transparent;
 }
 
 .chrome-tab-rail {
