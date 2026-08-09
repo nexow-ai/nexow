@@ -54,6 +54,20 @@ describe('LogsTab', () => {
     expect(toggleButton(wrapper).attributes('aria-pressed')).toBe('true')
   })
 
+  it('advertises the terminal with a label, not just an icon', async () => {
+    // As a bare ghost icon in the same cluster as copy and clear it read as a
+    // minor action and went unnoticed.
+    const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
+    expect(toggleButton(wrapper).text()).toContain('Terminal')
+    expect(wrapper.find('.mode-sep').exists()).toBe(true)
+  })
+
+  it('drops the label once active, where the width is worth more', async () => {
+    const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
+    await toggleButton(wrapper).trigger('click')
+    expect(toggleButton(wrapper).text()).not.toContain('Terminal')
+  })
+
   it('remembers the choice', async () => {
     const wrapper = await mountSuspended(LogsTab, { props, global: { stubs } })
     await toggleButton(wrapper).trigger('click')
