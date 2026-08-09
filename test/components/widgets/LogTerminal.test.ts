@@ -151,8 +151,12 @@ describe('LogTerminal', () => {
     await wrapper.find('form').trigger('submit')
     await wrapper.vm.$nextTick()
     expect(run).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Type a JavaScript expression')
-    expect(wrapper.text()).toContain('Commands: help, clear')
+    expect(wrapper.text()).toContain('widget sandbox')
+    expect(wrapper.text()).toContain('Type a JS expression')
+    expect(wrapper.text()).toContain('COMMANDS')
+    expect(wrapper.text()).toContain('help')
+    expect(wrapper.text()).toContain('clear')
+    expect(wrapper.text()).toContain('CTX')
   })
 
   it('treats a call as JavaScript, not a builtin', async () => {

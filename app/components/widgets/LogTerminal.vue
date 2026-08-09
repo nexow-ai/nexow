@@ -34,7 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ clear: [] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const crt = usePersistedBooleanState('nexow-widget-log-crt', true)
 
@@ -132,11 +132,44 @@ function print(kind: TerminalKind, text: string): void {
   session.print(kind, text)
 }
 
+/** Known ctx surface — documented in i18n under help.ctx.<key>. Live keys from
+ *  the sandbox win when present so help never advertises something that isn't
+ *  actually in scope; the static list is the fallback before the frame answers. */
+const CTX_HELP_KEYS = [
+  'mount', 'data', 'embed', 'store', 'theme', 'onThemeChange', 'onResume',
+  'state', 'setState', 'map', 'user', 'usage', 'room', 'wallet',
+  'image', 'video', 'emit', 'on', 'onCleanup'
+] as const
+
+function printBlock(key: string, params?: Record<string, unknown>): void {
+  for (const line of String(t(key, params)).split('\n')) print('system', line)
+}
+
 function printHelp(): void {
-  print('system', t('widget.terminal.help.intro'))
-  if (ctxKeys.value.length) print('system', t('widget.terminal.help.ctx', { keys: ctxKeys.value.join(', ') }))
-  print('system', t('widget.terminal.help.keys'))
-  print('system', t('widget.terminal.help.commands'))
+  printBlock('widget.terminal.help.banner')
+  print('system', '')
+  printBlock('widget.terminal.help.intro')
+  print('system', '')
+  printBlock('widget.terminal.help.usage')
+  print('system', '')
+
+  const live = ctxKeys.value
+  print('system', t('widget.terminal.help.ctxHeader', {
+    keys: live.length ? live.join(', ') : t('widget.terminal.help.ctxPending')
+  }))
+  const keys = live.length ? live : [...CTX_HELP_KEYS]
+  for (const key of keys) {
+    const msg = `widget.terminal.help.ctx.${key}`
+    if (te(msg)) printBlock(msg)
+    else print('system', t('widget.terminal.help.ctxOther', { key }))
+  }
+
+  print('system', '')
+  printBlock('widget.terminal.help.examples')
+  print('system', '')
+  printBlock('widget.terminal.help.commands')
+  print('system', '')
+  printBlock('widget.terminal.help.keys')
 }
 
 // --- builtins ---------------------------------------------------------------
