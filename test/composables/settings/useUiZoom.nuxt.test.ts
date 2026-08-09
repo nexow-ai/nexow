@@ -24,7 +24,7 @@ describe('useUiZoom', () => {
     expect(useUiZoom().label.value).toBe('100%')
   })
 
-  it('steps ±25%, applies document zoom, and resets to 100%', async () => {
+  it('steps ±10%, applies document zoom, and resets to 100%', async () => {
     const Probe = defineComponent({
       setup() {
         return useUiZoom()
@@ -37,9 +37,9 @@ describe('useUiZoom', () => {
 
     zoomIn()
     await nextTick()
-    expect(zoom.value).toBe(1.25)
-    expect(wrapper.text()).toBe('125%')
-    expect(document.documentElement.style.zoom).toBe('1.25')
+    expect(zoom.value).toBe(1.1)
+    expect(wrapper.text()).toBe('110%')
+    expect(document.documentElement.style.zoom).toBe('1.1')
 
     zoomOut()
     await nextTick()
@@ -48,7 +48,7 @@ describe('useUiZoom', () => {
 
     zoomOut()
     await nextTick()
-    expect(zoom.value).toBe(0.75)
+    expect(zoom.value).toBe(0.9)
 
     resetZoom()
     await nextTick()
@@ -69,7 +69,7 @@ describe('useUiZoom', () => {
     await nextTick()
     await nextTick()
 
-    expect(localStorage.getItem(UI_ZOOM_KEY)).toBe('1.25')
+    expect(localStorage.getItem(UI_ZOOM_KEY)).toBe('1.1')
     expect(sessionStorage.getItem(UI_ZOOM_KEY)).toBeNull()
   })
 

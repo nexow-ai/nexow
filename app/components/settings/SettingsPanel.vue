@@ -92,6 +92,9 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'copilot-reasoning-deep': 'i-lucide-telescope',
 
   'fixed-toggle-fullscreen': 'i-lucide-maximize',
+  'fixed-zoom-in': 'i-lucide-zoom-in',
+  'fixed-zoom-out': 'i-lucide-zoom-out',
+  'fixed-zoom-reset': 'i-lucide-rotate-ccw',
   'fixed-screen-1-9': 'i-lucide-hash',
   'fixed-submit-prompt': 'i-lucide-corner-down-left'
 }

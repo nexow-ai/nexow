@@ -96,10 +96,10 @@
       "system": "System",
       "zoom": {
         "title": "Zoom",
-        "label": "Interface zoom",
-        "hint": "Scale the whole app like browser zoom, in 25% steps. Default is 100%.",
-        "zoomIn": "Zoom in 25%",
-        "zoomOut": "Zoom out 25%",
+        "label": "Page zoom",
+        "hint": "Same as Ctrl + / Ctrl − (or ⌘ on Mac), in 10% steps. Default is 100%.",
+        "zoomIn": "Zoom in 10%",
+        "zoomOut": "Zoom out 10%",
         "reset": "Reset zoom to 100%"
       },
       "resetToDefault": "Reset to default",
@@ -166,6 +166,9 @@
       },
       "fixed": {
         "toggle-fullscreen": "Full screen",
+        "zoom-in": "Zoom in",
+        "zoom-out": "Zoom out",
+        "zoom-reset": "Reset zoom",
         "screen-1-9": "Go to screen 1–9",
         "submit-prompt": "Submit prompt"
       }
