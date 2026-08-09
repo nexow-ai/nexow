@@ -2,37 +2,33 @@
 /**
  * SMOKE — do the ten examples actually work?
  *
- *   bun run dev                                     # in another terminal
- *   bun run starter:smoke --headed                  # first run: sign in, session persists
- *   bun run starter:smoke                           # headless, exits non-zero on any issue
- *   bun run starter:smoke --url http://localhost:3001 --settle 20000
+ *   bun run dev                                  # in another terminal
+ *   bun run starter:smoke                        # exits non-zero on any issue
+ *   bun run starter:smoke --slug weather-forecast --settle 20000
  *
  * Widget code is model-authored, and the failures that matter are invisible to a
  * reviewer reading it: a module that throws on boot, an animation loop that re-arms
  * twice a frame (which takes the WHOLE page to "Page Unresponsive" for every reader who
  * scrolls past it), a widget whose empty-data branch draws nothing at all. All three
- * show up within seconds of RUNNING the code, which is the only way to see them — so
- * this runs the pack the way a user does and reports what the run revealed.
+ * show up within seconds of RUNNING the code, which is the only way to see them.
  *
- * HOW IT MEASURES. Every widget's sandbox posts its logs to the host window
- * (`{__nexow:true, type:'log'}`) and rasterizes itself on `capture:request` — the same
- * two channels the app's own publish-time check uses. This taps them from the page and
- * feeds the result to `smokeVerdict()`, the same pure verdict function, so a widget that
- * passes here passes for the same reasons it would pass in the app.
+ * HOW IT RUNS THEM. It mounts each widget in the REAL sandbox — `sandboxSrcdoc()` from
+ * `app/widgets/sandbox.ts`, imported live from the dev server, so the frame is byte-for-
+ * byte the one the app uses, CSP included — and plays the host side of the bridge:
+ * `init` down, logs and `capture:result` back up, `ctx.data.http` proxied through the
+ * app's own `/api/connections/http` (which is why this needs the dev server and not just
+ * a browser). The logs and the capture then go to `smokeVerdict()`, the same pure
+ * verdict function the app's publish-time check uses.
+ *
+ * Deliberately NOT through the app's canvas: that is auth-walled, and a smoke run should
+ * not depend on having a session, a seeded workspace, or the boot state cooperating. The
+ * widget and its bridge are the thing under test.
  *
  * WHAT IT NEEDS. A running dev server, Chrome, and puppeteer-core. The repo has no
  * browser driver on purpose (nothing else needs one), so install it where you like:
  *
- *   bun add -d puppeteer-core           # or: npm i -g puppeteer-core
- *
- * No account required: it flips the boot state to open the canvas on the local-first
- * stack and seeds the pack through Settings → General, the same button a user presses.
- * The browser profile in `starter/.smoke/profile` is reused between runs, so a session
- * you sign into with --headed persists if you'd rather run it signed in.
- *
- * One gotcha: the pack is bundled by a COMPILE-TIME glob, so a dev server that was
- * already running when the widgets were built needs
- * `touch app/onboarding/starterPackFiles.ts` before it can see them.
+ *   bun add -d puppeteer-core
+ *   PUPPETEER_CORE=/abs/path/to/puppeteer-core.js bun run starter:smoke
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -42,6 +38,7 @@ import { PACK_DIR, presentSlugs, readWidget } from './lib/pack'
 
 const args = process.argv.slice(2)
 const headed = args.includes('--headed')
+const ROOT = resolve(PACK_DIR, '..')
 const OUT_DIR = resolve(PACK_DIR, '.smoke')
 
 function arg(name: string, fallback: string): string {
@@ -50,83 +47,153 @@ function arg(name: string, fallback: string): string {
 }
 
 const URL = arg('--url', 'http://localhost:3000')
-const SETTLE_MS = Number(arg('--settle', '14000'))
+const SETTLE_MS = Number(arg('--settle', '12000'))
 const CHROME = arg('--chrome', process.env.CHROME_PATH || '/usr/bin/google-chrome')
 
-/** One widget as the page saw it. */
 interface Observed {
-  widgetId: string
-  title: string
   logs: { level: string; message: string; at: number }[]
   captured: boolean
   screenshot: string | null
+  error?: string
 }
 
-// ---------------------------------------------------------------------------
-// The page side: tap the bridge, then ask every widget to rasterize itself.
-// ---------------------------------------------------------------------------
+/**
+ * The host half of the bridge, in the page.
+ *
+ * Only what a widget can legitimately reach without an account: public HTTP through the
+ * app's proxy, the map's tile template, persisted state and durable store as in-memory
+ * stubs. Everything else answers with an error, which is exactly what the widget would
+ * get from an account with no connections — the condition the pack is built for.
+ */
+async function runInPage(input: { sandboxUrl: string; code: string; settleMs: number }): Promise<Observed> {
+  // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
+  // and evaluates it there, so it may only touch browser globals and `input`.
+  const { sandboxUrl, code, settleMs } = input
+  // Built through `new Function` rather than written as a literal `import()`: this
+  // module is transpiled by jiti, which rewrites a literal dynamic import into its own
+  // helper — and that helper does not exist in the browser this function is shipped to.
+  const load = new Function('u', 'return import(/* @vite-ignore */ u)') as (u: string) => Promise<any>
+  const mod = await load(sandboxUrl)
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('sandbox', 'allow-scripts')
+  iframe.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;border:0;z-index:-1'
+  iframe.srcdoc = mod.sandboxSrcdoc()
+  const logs: { level: string; message: string; at: number }[] = []
+  const store = new Map<string, unknown>()
+  let ready = false
+  let capture: any = null
 
-/** Installed before anything mounts, so no log is missed. Keeps the raw
- *  MessageEventSource so each entry can be attributed to its iframe later. */
-const TAP = `
-window.__nexowSmoke = { raw: [], captures: new Map() }
-window.addEventListener('message', (e) => {
-  const m = e.data
-  if (!m || m.__nexow !== true) return
-  if (m.type === 'log' || m.type === 'error') {
-    window.__nexowSmoke.raw.push({
-      source: e.source,
-      level: m.type === 'error' ? 'error' : String(m.level || 'log'),
-      message: String(m.message == null ? '' : m.message),
-      at: Date.now()
-    })
-  } else if (m.type === 'capture:result') {
-    const pending = window.__nexowSmoke.captures.get(m.reqId)
-    if (pending) { window.__nexowSmoke.captures.delete(m.reqId); pending(m) }
+  const post = (msg: Record<string, unknown>) =>
+    iframe.contentWindow && iframe.contentWindow.postMessage({ __nexow: true, ...msg }, '*')
+
+  const onMessage = async (e: MessageEvent) => {
+    if (e.source !== iframe.contentWindow) return
+    const m = e.data as any
+    if (!m || m.__nexow !== true) return
+    if (m.type === 'ready') { ready = true; return }
+    if (m.type === 'log' || m.type === 'error') {
+      if (logs.length < 400) {
+        logs.push({
+          level: m.type === 'error' ? 'error' : String(m.level || 'log'),
+          message: String(m.message == null ? '' : m.message),
+          at: Date.now()
+        })
+      }
+      return
+    }
+    if (m.type === 'capture:result') { capture = m; return }
+    if (m.type === 'state:set') return
+    if (m.type === 'store:request') {
+      const key = m.key
+      let result = null
+      if (m.method === 'put') { store.set(key, m.value); result = true }
+      else if (m.method === 'get') result = store.has(key) ? store.get(key) : null
+      else if (m.method === 'list') result = [...store].map(([k, value]) => ({ key: k, value, updatedAt: Date.now() }))
+      else if (m.method === 'delete') { store.delete(key); result = true }
+      post({ type: 'store:response', reqId: m.reqId, result })
+      return
+    }
+    if (m.type === 'data:request') {
+      const p = m.params || {}
+      try {
+        if (m.method === 'http') {
+          // Through the app's own proxy, exactly like the real bridge: the sandbox
+          // has no network of its own and CORS would block a direct call anyway.
+          const res = await fetch('/api/connections/http', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(p)
+          })
+          post({ type: 'data:response', reqId: m.reqId, result: await res.json() })
+          return
+        }
+        if (m.method === 'mapGeocode' || m.method === 'mapReverseGeocode') {
+          const q = new URLSearchParams(m.method === 'mapGeocode'
+            ? { q: String(p.query ?? '') }
+            : { lat: String(p.lat ?? ''), lng: String(p.lng ?? '') })
+          const res = await fetch('/api/maps/geocode?' + q.toString())
+          post({ type: 'data:response', reqId: m.reqId, result: res.ok ? await res.json() : [] })
+          return
+        }
+        // No account, so no venue data. This is the real answer for a fresh user,
+        // and a widget that cannot survive it is not a good example.
+        post({ type: 'data:response', reqId: m.reqId, error: 'Not connected' })
+      } catch (err) {
+        post({ type: 'data:response', reqId: m.reqId, error: String((err as Error)?.message ?? err) })
+      }
+      return
+    }
+    // usage / room / wallet / embed: refuse politely rather than hang the widget.
+    if (m.reqId && typeof m.type === 'string' && m.type.endsWith(':request')) {
+      post({ type: m.type.replace(':request', ':response'), reqId: m.reqId, error: 'Unavailable' })
+    }
   }
-})
-`
 
-/** Runs in the page: collect logs per widget and make each one rasterize itself.
- *  A capture that never comes back is the app's own definition of "never became
- *  capturable", which is what blank-render detection rests on. */
-const COLLECT = `
-async () => {
-  const boxes = Array.from(document.querySelectorAll('[data-widget-id]'))
-  const out = []
-  for (const box of boxes) {
-    const iframe = box.querySelector('iframe')
-    if (!iframe || !iframe.contentWindow) continue
-    const widgetId = box.getAttribute('data-widget-id') || ''
-    const title = (box.querySelector('[data-widget-title]')?.textContent
-      || box.querySelector('header')?.textContent
-      || '').trim()
-    const logs = window.__nexowSmoke.raw
-      .filter((r) => r.source === iframe.contentWindow)
-      .map((r) => ({ level: r.level, message: r.message, at: r.at }))
-
-    const reqId = 'smoke-' + Math.random().toString(36).slice(2)
-    const result = await new Promise((done) => {
-      const timer = setTimeout(() => { window.__nexowSmoke.captures.delete(reqId); done(null) }, 8000)
-      window.__nexowSmoke.captures.set(reqId, (m) => { clearTimeout(timer); done(m) })
-      iframe.contentWindow.postMessage(
-        { __nexow: true, type: 'capture:request', reqId, opts: { pixelRatio: 1 } },
-        '*'
-      )
-    })
-    out.push({
-      widgetId,
-      title,
-      logs,
-      captured: !!(result && result.dataUrl && !result.error),
-      screenshot: (result && result.dataUrl) || null
-    })
+  window.addEventListener('message', onMessage)
+  document.body.appendChild(iframe)
+  const started = Date.now()
+  while (!ready && Date.now() - started < 15000) await new Promise((r) => setTimeout(r, 100))
+  if (!ready) {
+    iframe.remove(); window.removeEventListener('message', onMessage)
+    return { logs, captured: false, screenshot: null, error: 'sandbox never became ready' }
   }
-  return out
+
+  post({
+    type: 'init',
+    mode: 'widget',
+    code,
+    // The default dark palette (app/widgets/theme.ts). A widget reads ctx.theme.colors
+    // in its first line; handing it null is a host bug, not a widget failure.
+    theme: {
+      dark: true,
+      colors: {
+        background: '#0a0a0a',
+        text: '#e5e5e5',
+        grid: '#262626',
+        up: '#22c55e',
+        down: '#ef4444',
+        accent: '#3b82f6'
+      }
+    },
+    state: {},
+    user: {},
+    appOrigin: window.location.origin
+  })
+  await new Promise((r) => setTimeout(r, settleMs))
+
+  const reqId = 'smoke-' + Math.random().toString(36).slice(2)
+  post({ type: 'capture:request', reqId, opts: { pixelRatio: 1 } })
+  const until = Date.now() + 10000
+  while (!capture && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
+
+  iframe.remove()
+  window.removeEventListener('message', onMessage)
+  return {
+    logs,
+    captured: !!(capture && capture.dataUrl && !capture.error),
+    screenshot: (capture && capture.dataUrl) || null
+  }
 }
-`
-
-// ---------------------------------------------------------------------------
 
 /** puppeteer-core from the repo, or from wherever PUPPETEER_CORE points — so this can
  *  run without adding a browser driver to everyone's install. */
@@ -144,173 +211,68 @@ async function loadPuppeteer() {
   process.exit(1)
 }
 
-/**
- * Get past the auth wall without an account.
- *
- * The dashboard is auth-walled and there is no guest path on the wall itself, but the
- * canvas underneath runs perfectly well on the local-first stack — which is all a smoke
- * run needs. Flipping the boot state is the documented workaround (see the `verify`
- * skill): find the ALREADY-LOADED useAppBoot module by its resource URL and import that
- * exact URL, because a differently-spelled one is a second copy of the module with its
- * own state and would do nothing.
- *
- * Harmless when a real session exists — boot is already 'ready' and this is a no-op.
- */
-async function openTheCanvas(page: any) {
-  try {
-    await page.evaluate(async () => {
-      const url = performance
-        .getEntriesByType('resource')
-        .map((r) => r.name)
-        .find((n) => n.includes('useAppBoot'))
-      if (!url) return
-      const mod = await import(/* @vite-ignore */ url)
-      mod.setBootState?.('ready')
-    })
-  } catch {
-    // The CDP response often dies with "Promise was collected" even when the call
-    // worked; the canvas poll below is the real check.
-  }
-}
-
-/**
- * Seed the pack the way a user would: Settings → General → Add examples.
- *
- * The panel is opened by its deep link (`?settings=general`) rather than by hunting
- * for an icon in the chrome — the query key is a stable contract (app/deeplink/params.ts)
- * and the toolbar button is not.
- */
-async function addExamplesFromSettings(page: any, url: string): Promise<void> {
-  await page.goto(`${url}${url.includes('?') ? '&' : '?'}settings=general`, {
-    waitUntil: 'domcontentloaded',
-    timeout: 60000
-  })
-  for (let i = 0; i < 14; i++) {
-    await clearOverlays(page)
-    await openTheCanvas(page)
-    const clicked = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('button, [role="button"]'))
-        .find((b) => (b.textContent || '').trim().toLowerCase().includes('add examples'))
-      if (!el) return false
-      ;(el as HTMLElement).click()
-      return true
-    })
-    if (clicked) break
-    await new Promise((r) => setTimeout(r, 1200))
-  }
-  // The action closes Settings and switches to the new workspace — that switch is what
-  // puts the widgets on screen for this run (first-run seeding deliberately does not).
-  await new Promise((r) => setTimeout(r, 2500))
-}
-
-/** Cookie splash, overlays, welcome modal — everything between a cold load and the
- *  canvas. Tolerant by design: each step is optional and clicking one can navigate. */
-async function clearOverlays(page: any) {
-  for (const label of ['Accept', 'Continue locally', 'Got it']) {
-    try {
-      const clicked = await page.evaluate((text: string) => {
-        const button = Array.from(document.querySelectorAll('button'))
-          .find((b) => (b.textContent || '').trim() === text)
-        if (!button) return false
-        button.click()
-        return true
-      }, label)
-      if (clicked) await new Promise((r) => setTimeout(r, 600))
-    } catch {
-      // A click that navigates kills the evaluate; the next poll picks up where it left off.
-    }
-  }
-  try {
-    await page.keyboard.press('Escape')
-  } catch {
-    /* no focused document yet */
-  }
-}
-
 async function main() {
-  const slugs = presentSlugs()
+  const only = arg('--slug', '')
+  const slugs = presentSlugs().filter((s) => !only || s === only)
   if (!slugs.length) {
-    console.error('starter/widgets is empty — nothing to smoke. Capture a widget with `starter:pull` first.')
+    console.error(only
+      ? `No folder for ${only}. Build it with \`bun run starter:build --slug ${only}\`.`
+      : 'starter/widgets is empty — nothing to smoke. Build the pack with `starter:build`.')
     process.exit(1)
-  }
-  // The report should name the folder, not a random widget id. The header carries the
-  // title next to badge icons, so match by CONTAINMENT rather than equality —
-  // longest title first, so "Weather" never claims "Weather forecast"'s box.
-  const titles = slugs
-    .map((slug) => ({ slug, title: readWidget(slug).template.title.trim().toLowerCase() }))
-    .sort((a, b) => b.title.length - a.title.length)
-  const slugFor = (headerText: string): string | undefined => {
-    const text = headerText.toLowerCase()
-    return titles.find((t) => t.title && text.includes(t.title))?.slug
   }
 
   const puppeteer = await loadPuppeteer()
   mkdirSync(OUT_DIR, { recursive: true })
-  const profile = resolve(OUT_DIR, 'profile')
 
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: headed ? false : 'new',
-    userDataDir: profile,
     args: ['--no-sandbox', '--window-size=1600,1000'],
     defaultViewport: { width: 1600, height: 1000 }
   })
 
   try {
     const page = await browser.newPage()
-    await page.evaluateOnNewDocument(TAP)
-    // networkidle never fires: the app holds live sockets.
+    // Any page on the dev origin will do: this needs the module graph and the API
+    // proxy, not the app's UI. networkidle never fires — the app holds live sockets.
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    // Vite serves any project file under /_nuxt/@fs/<abs path>.
+    const sandboxUrl = `/_nuxt/@fs${resolve(ROOT, 'app/widgets/sandbox.ts')}`
 
-    for (let i = 0; i < 12; i++) {
-      await clearOverlays(page)
-      await openTheCanvas(page)
-      const ready = await page.evaluate(() => !!document.querySelector('header.chrome-header'))
-      if (ready) break
-      await new Promise((r) => setTimeout(r, 1500))
-    }
-
-    let onCanvas = await page.evaluate(() => document.querySelectorAll('[data-widget-id]').length)
-    if (!onCanvas) {
-      console.log('Canvas is empty — adding the examples from Settings…')
-      await addExamplesFromSettings(page, URL)
-      await clearOverlays(page)
-      onCanvas = await page.evaluate(() => document.querySelectorAll('[data-widget-id]').length)
-    }
-    if (!onCanvas) {
-      console.error('No widgets on the canvas.')
-      console.error('Check the dev server is up, and that the pack is bundled — a running')
-      console.error('dev server needs `touch app/onboarding/starterPackFiles.ts` after a build.')
-      process.exit(1)
-    }
-
-    console.log(`Running ${onCanvas} widget(s) for ${SETTLE_MS}ms…`)
-    await new Promise((r) => setTimeout(r, SETTLE_MS))
-
-    const observed = (await page.evaluate(COLLECT)) as Observed[]
-    const report: { slug: string; title: string; verdict: SmokeVerdict }[] = []
+    const report: { slug: string; verdict: SmokeVerdict }[] = []
     let failures = 0
 
-    for (const widget of observed) {
-      const slug = slugFor(widget.title) ?? (widget.title || widget.widgetId)
-      const verdict = smokeVerdict(
-        widget.logs.map((l) => ({
-          level: l.level === 'error' || l.level === 'warn' ? l.level : ('log' as const),
-          message: l.message,
-          time: l.at
-        })),
-        widget.captured
-      )
-      report.push({ slug, title: widget.title, verdict })
-      if (widget.screenshot) {
-        const base64 = widget.screenshot.split(',')[1] ?? ''
-        writeFileSync(resolve(OUT_DIR, `${slug}.png`), Buffer.from(base64, 'base64'))
+    for (const slug of slugs) {
+      const widget = readWidget(slug)
+      const code = widget.code.get(widget.template.activeVersionId)
+        ?? [...widget.code.values()].pop()
+        ?? ''
+      process.stdout.write(`  ${slug} `)
+      const observed = (await page.evaluate(runInPage, {
+        sandboxUrl,
+        code,
+        settleMs: SETTLE_MS
+      })) as Observed
+
+      const verdict = observed.error
+        ? { ok: false, issues: [{ code: 'boot-error' as const, detail: observed.error }] }
+        : smokeVerdict(
+            observed.logs.map((l) => ({
+              level: l.level === 'error' || l.level === 'warn' ? l.level : ('log' as const),
+              message: l.message,
+              time: l.at
+            })),
+            observed.captured
+          )
+      report.push({ slug, verdict })
+      if (observed.screenshot) {
+        writeFileSync(resolve(OUT_DIR, `${slug}.png`), Buffer.from(observed.screenshot.split(',')[1] ?? '', 'base64'))
       }
       if (verdict.ok) {
-        console.log(`  ✓ ${slug}`)
+        console.log('✓')
       } else {
         failures++
-        console.log(`  ✗ ${slug}`)
+        console.log('✗')
         for (const issue of verdict.issues) {
           console.log(`      ${issue.code}${issue.detail ? `: ${issue.detail}` : ''}`)
         }
@@ -318,17 +280,7 @@ async function main() {
     }
 
     writeFileSync(resolve(OUT_DIR, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
-    // Placed but never mounted: a widget that fails to materialise reports nothing at
-    // all, which would otherwise read as a pass.
-    const seen = new Set(report.map((r) => r.slug))
-    for (const slug of slugs) {
-      if (!seen.has(slug)) {
-        failures++
-        console.log(`  ✗ ${slug} — never mounted (not on the canvas)`)
-      }
-    }
-
-    console.log(`\n${report.length - failures}/${slugs.length} clean · report + screenshots in starter/.smoke`)
+    console.log(`\n${report.length - failures}/${report.length} clean · report + screenshots in starter/.smoke`)
     if (failures) process.exit(1)
   } finally {
     await browser.close()
