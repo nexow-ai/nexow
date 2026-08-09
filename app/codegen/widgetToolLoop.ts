@@ -540,10 +540,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   // Real problems buy up to maxRepairRounds extra rounds NOW, while the build's
   // full context is hot, instead of shipping broken and waiting for the runtime
   // auto-repair to spend a whole new turn on it.
-  if (opts.verify && verifyRun) {
+  if (opts.verify) {
     const maxRepairs = opts.verify.maxRepairRounds ?? 1
-    for (let repair = 0; verifyRun; repair++) {
-      const issues = await verifyRun
+    // Read verifyRun into a local each iteration: assigning `verifyRun = null` inside
+    // a `for (; verifyRun;)` condition makes TS narrow the awaited value to `never`.
+    for (let repair = 0; ; repair++) {
+      const pending = verifyRun
+      if (!pending) break
+      const issues = await pending
       verifyRun = null
       if (!issues.length || repair >= maxRepairs || opts.signal?.aborted) break
       opts.onPhase?.('repairing')
