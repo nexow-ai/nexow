@@ -567,6 +567,13 @@
       "slow-frames": "Its animation is heavy enough to make the page stutter",
       "blank-render": "It rendered nothing — readers would see an empty tile",
       "runtime-error": "It logged an error while running"
-    }
+    },
+    "recordWidget": "Record widget",
+    "recordWidgetAria": "Record this widget",
+    "recordHint": "Records this widget's view until you stop, up to 10 minutes.",
+    "recordBusy": "Another recording is already running",
+    "stopRecording": "Stop recording",
+    "cameraBubble": "Camera bubble — drag it to move it",
+    "cameraBubbleHint": "A circle you can drag anywhere inside the widget"
   }
 }

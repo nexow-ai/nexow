@@ -207,10 +207,13 @@ let wakeLock: ReturnType<typeof useWakeLock> | null = null
  */
 export function regionCaptureSupported(): boolean {
   if (!import.meta.client) return false
-  return typeof CropTarget !== 'undefined'
-    && typeof CropTarget?.fromElement === 'function'
-    && typeof MediaStreamTrack !== 'undefined'
-    && typeof MediaStreamTrack.prototype?.cropTo === 'function'
+  if (typeof CropTarget === 'undefined' || typeof CropTarget?.fromElement !== 'function') return false
+  // `cropTo` is a track method, so the prototype is all there is to ask before a
+  // track exists. An engine with no MediaStreamTrack global at all is not a
+  // browser we can answer for — treat it as "can't tell" and let the crop itself
+  // be the judge, rather than refusing on a technicality.
+  if (typeof MediaStreamTrack === 'undefined') return true
+  return typeof MediaStreamTrack.prototype?.cropTo === 'function'
 }
 
 /** Restore the last dragged bubble position on this device. */

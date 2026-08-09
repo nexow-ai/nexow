@@ -4,9 +4,10 @@
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
-defineProps<{
+const props = defineProps<{
   widgetId: string
   title: string
   headerHidden?: boolean
@@ -37,6 +38,9 @@ const emit = defineEmits<{
 
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
+
+/** A take pointed at this widget promotes its control out of the hover cluster. */
+const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 
 const offScreenMenuOpen = ref(false)
 function jumpToLink(entry: OffScreenLinkEntry) {
@@ -142,9 +146,28 @@ onBeforeUnmount(() => {
         </template>
       </UPopover>
 
-      <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-        <!-- Content actions, then window chrome: publish → edit → re-boot →
-             collapse / minimize / maximize / close. -->
+      <!-- Recording: the stop button lives OUTSIDE the hover cluster, so a take
+           in progress is visible at rest. Safe to keep on screen because the
+           recording crops to the body — this bar is not in the frame. -->
+      <DashboardWidgetRecordButton
+        v-if="recordingHere"
+        :widget-id="widgetId"
+        :title="title"
+      />
+
+      <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <!-- Content actions, then window chrome: record → publish → edit →
+             re-boot → collapse / minimize / maximize / close.
+
+             `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
+             no room to spare, and squeezing the buttons is how a long title used
+             to clip them. -->
+        <DashboardWidgetRecordButton
+          v-if="!recordingHere"
+          :widget-id="widgetId"
+          :title="title"
+          :disabled="isPrompt"
+        />
         <UTooltip :text="$t('widget.shareToCommunity')">
           <UButton
             icon="i-lucide-share-2"

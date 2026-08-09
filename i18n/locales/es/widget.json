@@ -567,6 +567,13 @@
       "slow-frames": "Su animación es tan pesada que la página se entrecorta",
       "blank-render": "No mostró nada: los lectores verían una tarjeta vacía",
       "runtime-error": "Registró un error mientras se ejecutaba"
-    }
+    },
+    "recordWidget": "Grabar widget",
+    "recordWidgetAria": "Grabar este widget",
+    "recordHint": "Graba la vista de este widget hasta que lo detengas, hasta 10 minutos.",
+    "recordBusy": "Ya hay otra grabación en curso",
+    "stopRecording": "Detener grabación",
+    "cameraBubble": "Burbuja de cámara: arrástrala para moverla",
+    "cameraBubbleHint": "Un círculo que puedes arrastrar por todo el widget"
   }
 }
