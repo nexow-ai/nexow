@@ -574,7 +574,7 @@ const ASSET_ORIGINS = [
  *  separate parameter rather than a reuse of assetOrigins precisely so the storage origin
  *  cannot leak into connect-src — displaying a stored image is not the same permission as
  *  being able to script requests at the storage/REST API. */
-function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
+export function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
   return [
     "default-src 'none'",
     // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
