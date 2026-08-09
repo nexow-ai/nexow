@@ -1073,14 +1073,18 @@ export function useScreenRecorder() {
   }
 
   /**
-   * Park the dragged bubble at a normalized centre, clamped to the frame it is
-   * being dragged inside. Persisted so the next take opens where this one ended.
+   * Move the bubble to a normalized centre, clamped to the frame it is being
+   * dragged inside. Called once per pointermove, so it deliberately does NOT
+   * touch storage — `saveBubble()` does, once, when the drag ends.
    */
   function moveBubble(centre: BubbleCentre, frameW: number, frameH: number) {
     const diameter = bubbleDiameterFor(frameW, frameH, bubbleSize.value)
-    const next = clampBubbleCentre(centre, frameW, frameH, diameter)
-    bubbleCentre.value = next
-    writeBubbleCentre(next)
+    bubbleCentre.value = clampBubbleCentre(centre, frameW, frameH, diameter)
+  }
+
+  /** Remember where the bubble was left, so the next take opens there. */
+  function saveBubble() {
+    writeBubbleCentre(bubbleCentre.value)
   }
 
   /** Where the bubble sits right now inside a `frameW × frameH` widget body. */
@@ -1144,6 +1148,7 @@ export function useScreenRecorder() {
     cycleCorner,
     cycleBubbleSize,
     moveBubble,
+    saveBubble,
     bubbleIn,
     dismiss,
     save

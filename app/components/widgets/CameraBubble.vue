@@ -114,7 +114,11 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp() {
+  if (!dragging.value) return
   dragging.value = false
+  // Persist once, on release. `moveBubble` runs per pointermove and deliberately
+  // does not touch storage.
+  recorder.saveBubble()
 }
 
 /** Double-click steps the size; the recorder clamps and persists it. */
