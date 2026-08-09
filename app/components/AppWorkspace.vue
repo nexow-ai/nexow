@@ -108,6 +108,9 @@ watch(
     <!-- Post-signup tour — once per NEW account (the signup flows mark it). -->
     <AccountOnboardingTour />
 
+    <!-- Signup credit celebration — opens after the tour ends for a new account. -->
+    <AccountSignupBonusModal />
+
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
 

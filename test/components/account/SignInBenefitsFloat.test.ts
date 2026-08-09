@@ -42,7 +42,7 @@ describe('AccountSignInBenefitsFloat', () => {
   it('renders each benefit’s real English copy, not the i18n key', async () => {
     const text = wrapper.text()
     expect(text).toContain('Sync every device')
-    expect(text).toContain('10,000 free AI credits')
+    expect(text).toContain('100,000 free AI credits')
     expect(text).toContain('100,000 FREE CREDITS')
     expect(text).toContain('Publish & follow strategies')
     expect(text).not.toContain('account.benefits.items')

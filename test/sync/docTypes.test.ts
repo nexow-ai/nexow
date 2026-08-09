@@ -33,6 +33,7 @@ describe('isSettingsDocKey', () => {
       'nexow-copilot-tabs',
       'nexow-onboarding-seen',
       'nexow-onboarding-answers',
+      'nexow-signup-bonus-seen',
       'nexow-tips-enabled',
       'nexow-url-sync'
     ]) {

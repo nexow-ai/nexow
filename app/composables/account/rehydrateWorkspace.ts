@@ -199,6 +199,9 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-onboarding-seen')
   reloadPersistedJsonState('nexow-onboarding-answers', emptyAnswers, isOnboardingAnswers)
   // Same reason: without it an in-place account switch would read the OUTGOING
+  // account's "already celebrated" flag and skip (or re-show) the bonus modal.
+  reloadPersistedBooleanState('nexow-signup-bonus-seen')
+  // Same reason: without it an in-place account switch would read the OUTGOING
   // account's "already has the examples" flag and skip seeding the new one.
   reloadPersistedBooleanState('nexow-starter-seeded')
 
