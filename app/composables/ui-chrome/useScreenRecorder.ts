@@ -343,6 +343,22 @@ function discardResult() {
   result.value = null
 }
 
+/**
+ * Is a take running against this particular widget?
+ *
+ * Reads the module refs, so it stays reactive inside a computed. Exported as a
+ * plain function so a widget can gate its overlay on it without paying for the
+ * whole composable — `useScreenRecorder()` pulls in the wake lock, the file
+ * picker and the dashboards store, and there is one of these per widget on the
+ * canvas.
+ */
+export function isRecordingWidget(widgetId: string): boolean {
+  const current = target.value
+  return (state.value === 'recording' || state.value === 'paused')
+    && current.kind === 'widget'
+    && current.widgetId === widgetId
+}
+
 /** Called on account switch: kill a live recording without surfacing a result. */
 export function abortScreenRecording() {
   if (state.value === 'idle') return

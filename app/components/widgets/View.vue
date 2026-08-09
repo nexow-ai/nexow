@@ -48,6 +48,9 @@ const emit = defineEmits<{
   contextmenu: [{ x: number; y: number }]
 }>()
 
+/** True only while a screen recording is pointed at THIS widget. */
+const recordingHere = computed(() => isRecordingWidget(props.widget.id))
+
 // View mode lives in shared state so the host header button / context menu and a
 // Group's fan-out toggle can all drive it without prop-drilling.
 const view = useWidgetView()
