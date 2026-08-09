@@ -70,6 +70,29 @@ function payloadFor(widget: PackWidget): Record<string, unknown> {
   }
 }
 
+/**
+ * Publish one asset, waiting out the rate limiter.
+ *
+ * Every publish writes a backing post (that is how an asset gets its social surface —
+ * migration 0109), and `profile_posts` is capped at FOUR INSERTS PER MINUTE by the
+ * community rate guard. A ten-widget pack therefore cannot be published in one breath,
+ * and the fifth call fails with `rate_limited` through no fault of the payload.
+ *
+ * So: sleep past the window and try again rather than making the operator re-run and
+ * guess which half landed. The guard's window is a minute, hence 65s.
+ */
+async function publish(
+  client: NonNullable<Awaited<ReturnType<typeof official>>['client']>,
+  params: Record<string, unknown>
+): Promise<{ data: unknown; error: { message: string } | null }> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await client.rpc('publish_marketplace_asset', params as never)
+    if (!result.error || !/rate_limited/i.test(result.error.message) || attempt >= 4) return result
+    process.stdout.write('    rate limited — waiting 65s\n')
+    await new Promise((r) => setTimeout(r, 65_000))
+  }
+}
+
 /** Where this slug sits in the pack, for the registry row. */
 function placementOf(slug: string): { screen: string; sort: number } {
   const manifest = readManifest()
@@ -131,7 +154,7 @@ async function main() {
     log(`${slug}: ${parentId ? `new version of ${parentId}` : 'first publish'} (${widget.template.versions.length} versions, ${widget.chat.length} turns)`)
     if (dryRun || !client) continue
 
-    const { data, error } = await client.rpc('publish_marketplace_asset', {
+    const { data, error } = await publish(client, {
       p_kind: 'widget',
       p_payload: payloadFor(widget),
       p_description: widget.template.description ?? '',

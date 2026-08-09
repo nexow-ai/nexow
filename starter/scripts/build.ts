@@ -255,9 +255,9 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
 
   const template: Template = {
     slug: brief.slug,
-    // The title is the model's job in the app (a separate call); here the brief's
-    // first line is the honest source, title-cased from the slug.
-    title: brief.slug.split('-').map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' '),
+    // Named by the brief; the title-cased slug is only a fallback (and gets names
+    // like "Fx Converter" wrong, which is why the field exists).
+    title: brief.title ?? brief.slug.split('-').map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' '),
     description: brief.description,
     category: brief.category,
     tags: brief.tags,

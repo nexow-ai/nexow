@@ -1,427 +1,455 @@
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
-  // ── styles ──────────────────────────────────────────────────────────────────
+  // ── styles ────────────────────────────────────────────────────────────────
   const style = document.createElement('style');
   style.textContent = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: transparent; }
     #aq-root {
       font-family: system-ui, sans-serif;
-      color: ${colors.text};
       background: ${colors.background};
+      color: ${colors.text};
       height: 100%;
       display: flex;
       flex-direction: column;
+      padding: 14px 16px 10px;
       overflow: hidden;
     }
-    #aq-root a { color: inherit; }
-
-    /* search bar */
-    #search-row {
-      display: flex; gap: 6px; padding: 10px 12px 6px;
-      flex-shrink: 0;
+    #aq-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     #city-input {
-      flex: 1; padding: 6px 10px; border-radius: 8px;
-      border: 1px solid ${dark ? '#444' : '#ccc'};
-      background: ${dark ? '#1e1e1e' : '#f5f5f5'};
-      color: ${colors.text}; font-size: 13px;
+      flex: 1;
+      background: ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'};
+      border: 1px solid ${dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'};
+      border-radius: 8px;
+      color: ${colors.text};
+      font-size: 13px;
+      padding: 5px 10px;
       outline: none;
     }
-    #city-input:focus { border-color: #4c8ef7; }
-    #search-btn {
-      padding: 6px 12px; border-radius: 8px; border: none;
-      background: #4c8ef7; color: #fff; font-size: 13px; cursor: pointer;
+    #city-input::placeholder { color: ${dark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)'}; }
+    #go-btn {
+      background: ${colors.accent};
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
     }
-    #search-btn:hover { background: #3a7de0; }
-
-    /* scroll area */
-    #aq-scroll {
-      flex: 1; overflow-y: auto; padding: 0 12px 12px;
-    }
-
-    /* hero */
-    #hero {
-      text-align: center; padding: 10px 0 6px;
-    }
-    #location-name {
-      font-size: 13px; opacity: .65; margin-bottom: 2px;
-    }
-    #aqi-value {
-      font-size: 72px; font-weight: 800; line-height: 1;
-    }
-    #aqi-label {
-      font-size: 15px; font-weight: 600; margin: 2px 0 1px;
-    }
-    #driver-line {
-      font-size: 12px; opacity: .75; margin-bottom: 4px;
-    }
-    #aqi-desc {
-      font-size: 12px; opacity: .7; max-width: 340px;
-      margin: 0 auto 6px; line-height: 1.4;
-    }
+    #go-btn:hover { opacity: 0.85; }
     #timestamp {
-      font-size: 11px; opacity: .5; margin-bottom: 8px;
+      font-size: 11px;
+      opacity: 0.5;
+      margin-left: auto;
+      white-space: nowrap;
     }
-
-    /* sparkline */
-    #spark-wrap {
-      margin: 0 auto 10px; width: 100%; max-width: 380px; position: relative;
+    #aq-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
     }
-    #spark-canvas { width: 100%; display: block; border-radius: 6px; }
-    #spark-labels {
-      display: flex; justify-content: space-between;
-      font-size: 10px; opacity: .5; margin-top: 1px; padding: 0 2px;
+    #aqi-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
     }
-
-    /* colour scale */
-    #scale-wrap {
-      max-width: 380px; margin: 0 auto 10px; position: relative;
+    #aqi-number {
+      font-size: 72px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -2px;
     }
-    #scale-bar {
-      height: 8px; border-radius: 4px;
-      background: linear-gradient(to right,#50c878,#a8d700,#ffd700,#ff6600,#cc0000,#800000);
+    #aqi-info { display: flex; flex-direction: column; gap: 3px; }
+    #aqi-label { font-size: 20px; font-weight: 700; }
+    #aqi-desc { font-size: 12px; opacity: 0.7; max-width: 220px; line-height: 1.4; }
+    #driver-line {
+      font-size: 12px;
+      opacity: 0.75;
+      font-style: italic;
     }
-    #scale-pin {
-      position: absolute; top: -4px;
-      width: 16px; height: 16px; border-radius: 50%;
-      border: 2px solid #fff; transform: translateX(-50%);
-      transition: left .4s;
-      box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    #trend-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
-    #scale-ticks {
-      display: flex; justify-content: space-between;
-      font-size: 10px; opacity: .5; margin-top: 4px;
+    #trend-label { font-size: 10px; opacity: 0.45; letter-spacing: 0.5px; text-transform: uppercase; }
+    #trend-canvas {
+      width: 100%;
+      height: 44px;
+      border-radius: 6px;
     }
-
-    /* pollutant grid */
     #pollutants {
-      display: grid; grid-template-columns: repeat(3,1fr); gap: 6px;
-      max-width: 420px; margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 6px;
+      margin-top: 2px;
     }
     .pol-card {
-      background: ${dark ? '#1e1e1e' : '#f5f5f5'};
-      border-radius: 10px; padding: 8px 10px;
-      border: 2px solid transparent; transition: border-color .3s;
+      background: ${dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'};
+      border-radius: 8px;
+      padding: 7px 10px;
     }
-    .pol-card.driver { border-color: currentColor; }
-    .pol-name { font-size: 10px; font-weight: 700; opacity: .6; text-transform: uppercase; letter-spacing: .5px; }
-    .pol-val  { font-size: 20px; font-weight: 700; line-height: 1.1; }
-    .pol-unit { font-size: 10px; opacity: .55; }
-    .pol-bar-bg { background: ${dark ? '#333' : '#ddd'}; border-radius: 3px; height: 4px; margin-top: 5px; }
-    .pol-bar    { height: 4px; border-radius: 3px; transition: width .5s; }
-    .driver-badge {
-      display: inline-block; font-size: 9px; font-weight: 700;
-      padding: 1px 5px; border-radius: 4px; margin-top: 3px;
-      background: currentColor;
+    .pol-name { font-size: 10px; opacity: 0.5; text-transform: uppercase; letter-spacing: 0.5px; }
+    .pol-value { font-size: 16px; font-weight: 700; margin-top: 1px; }
+    .pol-unit { font-size: 9px; opacity: 0.45; }
+    .pol-driver { outline: 2px solid ${colors.accent}; }
+    #msg {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      opacity: 0.6;
+      text-align: center;
     }
-    .driver-badge span { color: #fff; mix-blend-mode: difference; }
-
-    #msg { padding: 40px 20px; text-align: center; opacity: .6; font-size: 14px; }
   `;
   document.head.appendChild(style);
 
+  // ── DOM ───────────────────────────────────────────────────────────────────
   const root = document.createElement('div');
   root.id = 'aq-root';
-  root.innerHTML = `
-    <div id="search-row">
-      <input id="city-input" type="text" placeholder="Search city…" autocomplete="off"/>
-      <button id="search-btn">Go</button>
-    </div>
-    <div id="aq-scroll">
-      <div id="msg">Detecting your location…</div>
-    </div>
-  `;
   ctx.mount.appendChild(root);
 
-  const msgEl   = root.querySelector('#msg');
-  const scrollEl = root.querySelector('#aq-scroll');
-  const input   = root.querySelector('#city-input');
-  const btn     = root.querySelector('#search-btn');
+  // header: input + button + timestamp
+  const header = document.createElement('div');
+  header.id = 'aq-header';
+  const input = document.createElement('input');
+  input.id = 'city-input';
+  input.placeholder = 'Search city…';
+  const goBtn = document.createElement('button');
+  goBtn.id = 'go-btn';
+  goBtn.textContent = 'Go';
+  const timestamp = document.createElement('span');
+  timestamp.id = 'timestamp';
+  header.append(input, goBtn, timestamp);
+  root.appendChild(header);
 
-  // ── EAQI bands ──────────────────────────────────────────────────────────────
-  const BANDS = [
-    { max: 20,  label: 'Good',        color: '#50c878', desc: 'Air quality is excellent. Enjoy outdoor activities freely.' },
-    { max: 40,  label: 'Fair',        color: '#a8d700', desc: 'Air quality is acceptable. Sensitive individuals may notice mild effects.' },
-    { max: 60,  label: 'Moderate',    color: '#ffd700', desc: 'Sensitive groups may experience health effects. General public is unlikely to be affected.' },
-    { max: 80,  label: 'Poor',        color: '#ff6600', desc: 'Everyone may begin to experience health effects. Reduce prolonged outdoor exertion.' },
-    { max: 100, label: 'Very Poor',   color: '#cc0000', desc: 'Health alert: everyone may experience serious health effects. Avoid outdoor activity.' },
-    { max: 999, label: 'Extremely Poor', color: '#800000', desc: 'Health emergency. Everyone is likely to be affected. Stay indoors.' },
-  ];
+  // body
+  const body = document.createElement('div');
+  body.id = 'aq-body';
+  root.appendChild(body);
 
-  function band(aqi) {
-    return BANDS.find(b => aqi <= b.max) || BANDS[BANDS.length - 1];
+  const msg = document.createElement('div');
+  msg.id = 'msg';
+  msg.textContent = 'Detecting your location…';
+  body.appendChild(msg);
+
+  // ── AQI colour / label helpers ────────────────────────────────────────────
+  // European AQI: 0-20 Good, 20-40 Fair, 40-60 Moderate, 60-80 Poor, 80-100 Very Poor, >100 Extremely Poor
+  function aqiMeta(aqi) {
+    if (aqi <= 20) return { label: 'Good',            color: '#00c853', desc: 'Air quality is excellent. Enjoy outdoor activities.' };
+    if (aqi <= 40) return { label: 'Fair',            color: '#aeea00', desc: 'Air quality is acceptable. Unusually sensitive people should limit prolonged outdoor exertion.' };
+    if (aqi <= 60) return { label: 'Moderate',        color: '#ffd600', desc: 'Sensitive groups may experience health effects. Most people are not affected.' };
+    if (aqi <= 80) return { label: 'Poor',            color: '#ff6d00', desc: 'Everyone may begin to experience health effects; sensitive groups may experience more serious effects.' };
+    if (aqi <= 100) return { label: 'Very Poor',      color: '#dd2c00', desc: 'Health warnings of emergency conditions. The entire population is more likely to be affected.' };
+    return { label: 'Extremely Poor', color: '#7b1fa2', desc: 'Health alert: everyone may experience serious health effects. Avoid all outdoor exertion.' };
   }
 
-  // pollutant definitions (EAQI thresholds for relative bar scaling)
-  const POLS = [
-    { key: 'pm2_5',   label: 'PM2.5', unit: 'μg/m³', max: 75  },
-    { key: 'pm10',    label: 'PM10',  unit: 'μg/m³', max: 150 },
-    { key: 'ozone',   label: 'O₃',   unit: 'μg/m³', max: 180 },
-    { key: 'nitrogen_dioxide', label: 'NO₂', unit: 'μg/m³', max: 200 },
-    { key: 'sulphur_dioxide',  label: 'SO₂', unit: 'μg/m³', max: 500 },
-    { key: 'carbon_monoxide',  label: 'CO',  unit: 'μg/m³', max: 15000 },
-  ];
-
-  // ── geocode via Open-Meteo ───────────────────────────────────────────────────
-  async function geocodeCity(name) {
-    const r = await ctx.data.http({
-      url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=en`,
-      cacheSeconds: 300,
-    });
-    const hit = r.data?.results?.[0];
-    if (!hit) return null;
-    return { lat: hit.latitude, lon: hit.longitude, name: `${hit.name}${hit.admin1 ? ', ' + hit.admin1 : ''}, ${hit.country}` };
+  // Identify which pollutant is driving (biggest contribution relative to thresholds)
+  // EU AQI sub-index thresholds (approximate per pollutant, mapping to same 0-500 scale)
+  function driverPollutant(pm25, pm10, o3, no2) {
+    // Normalise each to 0-100 against "Poor" boundary
+    const scores = {
+      'PM2.5': pm25 != null ? pm25 / 25 : 0,     // 25 µg/m³ ~ AQI 80
+      'PM10':  pm10 != null ? pm10 / 50 : 0,      // 50 µg/m³ ~ AQI 80
+      'Ozone': o3   != null ? o3   / 180 : 0,     // 180 µg/m³ ~ AQI 80
+      'NO₂':   no2  != null ? no2  / 200 : 0,     // 200 µg/m³ ~ AQI 80
+    };
+    return Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0];
   }
 
-  // ── reverse-geocode via Nominatim ────────────────────────────────────────────
-  async function reverseGeocode(lat, lon) {
-    const r = await ctx.data.http({
-      url: `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,
-      cacheSeconds: 3600,
-      headers: { 'Accept-Language': 'en' },
-    });
-    const a = r.data?.address || {};
-    return a.city || a.town || a.village || a.county || 'Your location';
-  }
-
-  // ── get browser geolocation ──────────────────────────────────────────────────
-  function getBrowserLocation() {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) { resolve(null); return; }
-      navigator.geolocation.getCurrentPosition(
-        pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-        ()  => resolve(null),
-        { timeout: 6000 }
-      );
-    });
-  }
-
-  // ── fetch + render ───────────────────────────────────────────────────────────
-  async function loadAQ(lat, lon, cityName) {
-    msgEl.textContent = 'Loading air quality…';
-    scrollEl.innerHTML = '<div id="msg">Loading air quality…</div>';
-
-    const vars = [
-      'european_aqi',
-      'pm2_5', 'pm10', 'ozone', 'nitrogen_dioxide', 'sulphur_dioxide', 'carbon_monoxide',
-    ].join(',');
-
-    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=${vars}&timezone=auto&past_days=1`;
-
-    let r;
-    try {
-      r = await ctx.data.http({ url, cacheSeconds: 300 });
-    } catch (e) {
-      scrollEl.innerHTML = `<div id="msg">Error: ${e.message}</div>`;
-      return;
-    }
-    if (r.status !== 200) {
-      scrollEl.innerHTML = `<div id="msg">API error ${r.status}: ${r.data?.reason || r.text}</div>`;
-      return;
-    }
-
-    const h = r.data.hourly;
-    const times = h.time; // local ISO strings
-
-    // find the most recent non-null AQI index
-    const now = new Date();
-    let idx = times.length - 1;
-    for (let i = times.length - 1; i >= 0; i--) {
-      if (h.european_aqi[i] != null) { idx = i; break; }
-    }
-
-    const aqiNow = h.european_aqi[idx] ?? 0;
-    const readingTime = times[idx]; // "2025-01-15T14:00"
-    const readingDate = new Date(readingTime.replace('T', ' '));
-    const b = band(aqiNow);
-
-    // last-24h AQI for sparkline (up to idx, going back 24 points)
-    const sparkStart = Math.max(0, idx - 23);
-    const sparkTimes = times.slice(sparkStart, idx + 1);
-    const sparkVals  = h.european_aqi.slice(sparkStart, idx + 1);
-
-    // current pollutant values
-    const polVals = {};
-    POLS.forEach(p => {
-      polVals[p.key] = h[p.key]?.[idx] ?? null;
-    });
-
-    // which pollutant drives the index?
-    // use relative-to-max ratios
-    let driverKey = null, driverRatio = -1;
-    POLS.forEach(p => {
-      if (polVals[p.key] != null) {
-        const ratio = polVals[p.key] / p.max;
-        if (ratio > driverRatio) { driverRatio = ratio; driverKey = p.key; }
-      }
-    });
-    const driverPol = POLS.find(p => p.key === driverKey);
-
-    // ── format timestamp ───────────────────────────────────────────────────────
-    const fmtTime = readingDate.toLocaleString(undefined, {
-      month: 'short', day: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    });
-    const ageMs = now - readingDate;
-    const ageMins = Math.round(ageMs / 60000);
-    const ageStr = ageMins < 60
-      ? `${ageMins} min ago`
-      : `${Math.round(ageMins / 60)} hr ago`;
-
-    // ── scale pin position (0→100 maps to 0→100%) ─────────────────────────────
-    const pinPct = Math.min(100, (aqiNow / 100) * 100);
-
-    // ── build DOM ──────────────────────────────────────────────────────────────
-    scrollEl.innerHTML = `
-      <div id="hero">
-        <div id="location-name">${cityName}</div>
-        <div id="aqi-value" style="color:${b.color}">${aqiNow}</div>
-        <div id="aqi-label" style="color:${b.color}">${b.label}</div>
-        <div id="driver-line">${driverPol ? `Driven by <strong>${driverPol.label}</strong> (${polVals[driverPol.key]?.toFixed(1)} ${driverPol.unit})` : ''}</div>
-        <div id="aqi-desc">${b.desc}</div>
-        <div id="timestamp">Reading from ${fmtTime} &nbsp;·&nbsp; ${ageStr}</div>
-      </div>
-
-      <div id="spark-wrap">
-        <canvas id="spark-canvas" height="60"></canvas>
-        <div id="spark-labels">
-          <span>${fmtHour(sparkTimes[0])}</span>
-          <span>${fmtHour(sparkTimes[Math.floor(sparkTimes.length / 2)])}</span>
-          <span>Now</span>
-        </div>
-      </div>
-
-      <div id="scale-wrap">
-        <div id="scale-bar"></div>
-        <div id="scale-pin" style="left:${pinPct}%;background:${b.color}"></div>
-        <div id="scale-ticks">
-          <span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100+</span>
-        </div>
-      </div>
-
-      <div id="pollutants">
-        ${POLS.map(p => {
-          const val = polVals[p.key];
-          const pct = val != null ? Math.min(100, (val / p.max) * 100) : 0;
-          const isDriver = p.key === driverKey;
-          const col = dark ? '#555' : '#bbb';
-          const barCol = isDriver ? b.color : (dark ? '#666' : '#aaa');
-          return `
-          <div class="pol-card${isDriver ? ' driver' : ''}" style="${isDriver ? `color:${b.color}` : ''}">
-            <div class="pol-name">${p.label}</div>
-            <div class="pol-val">${val != null ? val.toFixed(1) : '—'}</div>
-            <div class="pol-unit">${p.unit}</div>
-            <div class="pol-bar-bg"><div class="pol-bar" style="width:${pct}%;background:${barCol}"></div></div>
-            ${isDriver ? `<div class="driver-badge"><span>DRIVER</span></div>` : ''}
-          </div>`;
-        }).join('')}
-      </div>
-    `;
-
-    // ── draw sparkline ─────────────────────────────────────────────────────────
-    const canvas = scrollEl.querySelector('#spark-canvas');
+  // ── Trend canvas ──────────────────────────────────────────────────────────
+  function drawTrend(canvas, values, currentIdx) {
     const dpr = window.devicePixelRatio || 1;
-    const W = canvas.parentElement.clientWidth;
-    const H = 60;
-    canvas.width  = W * dpr;
-    canvas.height = H * dpr;
-    canvas.style.width  = W + 'px';
-    canvas.style.height = H + 'px';
-    const g = canvas.getContext('2d');
-    g.scale(dpr, dpr);
+    const w = canvas.clientWidth || canvas.offsetWidth || 300;
+    const h = canvas.clientHeight || 44;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx2 = canvas.getContext('2d');
+    ctx2.scale(dpr, dpr);
 
-    const vals = sparkVals.map(v => v ?? 0);
-    const minV = 0;
-    const maxV = Math.max(100, ...vals);
-    const pad = { t: 6, r: 4, b: 4, l: 4 };
-    const cw = W - pad.l - pad.r;
-    const ch = H - pad.t - pad.b;
+    const valid = values.filter(v => v != null);
+    if (!valid.length) return;
+    const min = Math.min(...valid) * 0.9;
+    const max = Math.max(...valid) * 1.1 || 1;
+    const n = values.length;
 
-    const xOf = i => pad.l + (i / (vals.length - 1 || 1)) * cw;
-    const yOf = v => pad.t + ch - ((v - minV) / (maxV - minV || 1)) * ch;
+    const xOf = i => (i / (n - 1)) * w;
+    const yOf = v => h - ((v - min) / (max - min)) * h * 0.85 - h * 0.05;
 
     // gradient fill
-    const grad = g.createLinearGradient(0, pad.t, 0, pad.t + ch);
-    grad.addColorStop(0, b.color + 'aa');
-    grad.addColorStop(1, b.color + '11');
-
-    g.beginPath();
-    vals.forEach((v, i) => i === 0 ? g.moveTo(xOf(i), yOf(v)) : g.lineTo(xOf(i), yOf(v)));
-    g.lineTo(xOf(vals.length - 1), yOf(0));
-    g.lineTo(xOf(0), yOf(0));
-    g.closePath();
-    g.fillStyle = grad;
-    g.fill();
+    const grad = ctx2.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(100,160,255,0.35)');
+    grad.addColorStop(1, 'rgba(100,160,255,0.02)');
+    ctx2.beginPath();
+    let started = false;
+    for (let i = 0; i < n; i++) {
+      if (values[i] == null) continue;
+      const x = xOf(i), y = yOf(values[i]);
+      if (!started) { ctx2.moveTo(x, h); ctx2.lineTo(x, y); started = true; }
+      else ctx2.lineTo(x, y);
+    }
+    ctx2.lineTo(xOf(n - 1), h);
+    ctx2.closePath();
+    ctx2.fillStyle = grad;
+    ctx2.fill();
 
     // line
-    g.beginPath();
-    vals.forEach((v, i) => i === 0 ? g.moveTo(xOf(i), yOf(v)) : g.lineTo(xOf(i), yOf(v)));
-    g.strokeStyle = b.color;
-    g.lineWidth = 2;
-    g.lineJoin = 'round';
-    g.stroke();
+    ctx2.beginPath();
+    started = false;
+    for (let i = 0; i < n; i++) {
+      if (values[i] == null) continue;
+      const x = xOf(i), y = yOf(values[i]);
+      if (!started) { ctx2.moveTo(x, y); started = true; }
+      else ctx2.lineTo(x, y);
+    }
+    ctx2.strokeStyle = 'rgba(100,160,255,0.9)';
+    ctx2.lineWidth = 2;
+    ctx2.lineJoin = 'round';
+    ctx2.stroke();
 
-    // endpoint dot
-    const lx = xOf(vals.length - 1), ly = yOf(vals[vals.length - 1]);
-    g.beginPath();
-    g.arc(lx, ly, 3.5, 0, Math.PI * 2);
-    g.fillStyle = b.color;
-    g.fill();
-    g.strokeStyle = dark ? '#111' : '#fff';
-    g.lineWidth = 1.5;
-    g.stroke();
+    // current dot
+    if (currentIdx >= 0 && currentIdx < n && values[currentIdx] != null) {
+      ctx2.beginPath();
+      ctx2.arc(xOf(currentIdx), yOf(values[currentIdx]), 4, 0, Math.PI * 2);
+      ctx2.fillStyle = '#64a0ff';
+      ctx2.fill();
+    }
   }
 
-  function fmtHour(iso) {
-    if (!iso) return '';
-    const d = new Date(iso.replace('T', ' '));
-    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  }
+  // ── Render AQ data ────────────────────────────────────────────────────────
+  function renderData(aqData, cityName) {
+    body.innerHTML = '';
+    timestamp.textContent = '';
 
-  // ── search handler ───────────────────────────────────────────────────────────
-  async function doSearch(nameOverride) {
-    const query = nameOverride || input.value.trim();
-    if (!query) return;
-    input.value = query;
-    scrollEl.innerHTML = '<div id="msg">Searching…</div>';
-    const geo = await geocodeCity(query);
-    if (!geo) {
-      scrollEl.innerHTML = `<div id="msg">City not found: "${query}"</div>`;
+    const h = aqData.hourly;
+    const times = h.time;
+    const aqiArr = h.european_aqi;
+    const pm25Arr = h.pm2_5;
+    const pm10Arr = h.pm10;
+    const ozoneArr = h.ozone;
+    const no2Arr = h.nitrogen_dioxide;
+    const coArr = h.carbon_monoxide;
+
+    // Find the most recent non-null AQI index
+    const now = new Date();
+    // times are local ISO without offset; find closest past hour
+    let currentIdx = -1;
+    for (let i = times.length - 1; i >= 0; i--) {
+      if (aqiArr[i] != null) { currentIdx = i; break; }
+    }
+    // prefer the index whose time string is closest to now but not future
+    const nowStr = now.toISOString().slice(0, 13); // "2026-08-09T10"
+    for (let i = times.length - 1; i >= 0; i--) {
+      if (aqiArr[i] != null && times[i].slice(0, 13) <= nowStr) {
+        currentIdx = i; break;
+      }
+    }
+    if (currentIdx < 0) {
+      msg.textContent = 'No data available for this location.';
+      body.appendChild(msg);
       return;
     }
-    ctx.setState({ city: geo.name, lat: geo.lat, lon: geo.lon });
-    await loadAQ(geo.lat, geo.lon, geo.name);
+
+    const aqi = aqiArr[currentIdx];
+    const meta = aqiMeta(aqi);
+    const readingTime = times[currentIdx]; // local ISO e.g. "2026-08-09T10:00"
+    const timeLabel = readingTime.replace('T', ' ').slice(0, 16);
+    timestamp.textContent = `⏱ ${timeLabel}`;
+
+    // last 24 hours of AQI for trend
+    const trendStart = Math.max(0, currentIdx - 23);
+    const trendValues = aqiArr.slice(trendStart, currentIdx + 1);
+
+    // driver
+    const pm25 = pm25Arr[currentIdx];
+    const pm10 = pm10Arr[currentIdx];
+    const o3 = ozoneArr[currentIdx];
+    const no2 = no2Arr[currentIdx];
+    const co = coArr ? coArr[currentIdx] : null;
+    const driver = driverPollutant(pm25, pm10, o3, no2);
+
+    // ── AQI big number row
+    const aqiRow = document.createElement('div');
+    aqiRow.id = 'aqi-row';
+
+    const aqiNum = document.createElement('div');
+    aqiNum.id = 'aqi-number';
+    aqiNum.style.color = meta.color;
+    aqiNum.textContent = aqi;
+
+    const aqiInfo = document.createElement('div');
+    aqiInfo.id = 'aqi-info';
+
+    const aqiLabel = document.createElement('div');
+    aqiLabel.id = 'aqi-label';
+    aqiLabel.style.color = meta.color;
+    aqiLabel.textContent = meta.label;
+
+    const aqiDesc = document.createElement('div');
+    aqiDesc.id = 'aqi-desc';
+    aqiDesc.textContent = meta.desc;
+
+    const driverLine = document.createElement('div');
+    driverLine.id = 'driver-line';
+    driverLine.textContent = `↑ Driven by ${driver}`;
+
+    aqiInfo.append(aqiLabel, aqiDesc, driverLine);
+    aqiRow.append(aqiNum, aqiInfo);
+    body.appendChild(aqiRow);
+
+    // ── Trend
+    const trendWrap = document.createElement('div');
+    trendWrap.id = 'trend-wrap';
+    const trendLabel = document.createElement('div');
+    trendLabel.id = 'trend-label';
+    trendLabel.textContent = 'European AQI — last 24 h';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'trend-canvas';
+    trendWrap.append(trendLabel, canvas);
+    body.appendChild(trendWrap);
+
+    // draw after layout
+    requestAnimationFrame(() => drawTrend(canvas, trendValues, trendValues.length - 1));
+
+    // ── Pollutants
+    const pollutants = document.createElement('div');
+    pollutants.id = 'pollutants';
+
+    const polList = [
+      { key: 'PM2.5', value: pm25, unit: 'μg/m³' },
+      { key: 'PM10',  value: pm10, unit: 'μg/m³' },
+      { key: 'Ozone', value: o3,   unit: 'μg/m³' },
+      { key: 'NO₂',   value: no2,  unit: 'μg/m³' },
+      { key: 'CO',    value: co,   unit: 'μg/m³' },
+    ];
+
+    for (const { key, value, unit } of polList) {
+      if (value == null) continue;
+      const card = document.createElement('div');
+      card.className = 'pol-card' + (key === driver ? ' pol-driver' : '');
+      const nameEl = document.createElement('div');
+      nameEl.className = 'pol-name';
+      nameEl.textContent = key;
+      const valEl = document.createElement('div');
+      valEl.className = 'pol-value';
+      valEl.textContent = value.toFixed(1);
+      const unitEl = document.createElement('div');
+      unitEl.className = 'pol-unit';
+      unitEl.textContent = unit;
+      card.append(nameEl, valEl, unitEl);
+      pollutants.appendChild(card);
+    }
+    body.appendChild(pollutants);
   }
 
-  btn.addEventListener('click', () => doSearch());
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+  // ── Load AQ for coords ────────────────────────────────────────────────────
+  async function loadForCoords(lat, lon, cityName) {
+    msg.textContent = `Loading air quality for ${cityName}…`;
+    body.innerHTML = '';
+    body.appendChild(msg);
 
-  // ── initial load ─────────────────────────────────────────────────────────────
+    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=pm2_5,pm10,ozone,nitrogen_dioxide,carbon_monoxide,european_aqi&timezone=auto&past_days=1&forecast_days=1`;
+    const res = await ctx.data.http({ url, cacheSeconds: 300 });
+    if (res.status !== 200) {
+      msg.textContent = `Error ${res.status}: could not load air quality data.`;
+      return;
+    }
+    renderData(res.data, cityName);
+  }
+
+  // ── Geocode city name → coords ────────────────────────────────────────────
+  async function geocodeCity(name) {
+    const res = await ctx.data.http({
+      url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=en`,
+      cacheSeconds: 300
+    });
+    if (res.status !== 200 || !res.data?.results?.length) return null;
+    const r = res.data.results[0];
+    return { lat: r.latitude, lon: r.longitude, city: r.name + (r.country ? `, ${r.country}` : '') };
+  }
+
+  // ── Search handler ────────────────────────────────────────────────────────
+  async function handleSearch() {
+    const name = input.value.trim();
+    if (!name) return;
+    const geo = await geocodeCity(name);
+    if (!geo) {
+      msg.textContent = `Could not find "${name}". Try another city name.`;
+      body.innerHTML = '';
+      body.appendChild(msg);
+      timestamp.textContent = '';
+      return;
+    }
+    ctx.setState({ lat: geo.lat, lon: geo.lon, city: geo.city });
+    input.value = geo.city;
+    await loadForCoords(geo.lat, geo.lon, geo.city);
+  }
+
+  goBtn.addEventListener('click', handleSearch);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSearch(); });
+
+  // ── Initial load: saved state → geolocation → London fallback ─────────────
   const saved = ctx.state;
-
   if (saved.lat && saved.lon && saved.city) {
-    // restore saved city
     input.value = saved.city;
-    await loadAQ(saved.lat, saved.lon, saved.city);
+    await loadForCoords(saved.lat, saved.lon, saved.city);
   } else {
-    // try geolocation first
-    const pos = await getBrowserLocation();
-    if (pos) {
-      const cityName = await reverseGeocode(pos.lat, pos.lon);
-      input.value = cityName;
-      ctx.setState({ city: cityName, lat: pos.lat, lon: pos.lon });
-      await loadAQ(pos.lat, pos.lon, cityName);
-    } else {
-      // fallback to London
-      const fallback = await geocodeCity('London');
-      if (fallback) {
-        input.value = fallback.name;
-        ctx.setState({ city: fallback.name, lat: fallback.lat, lon: fallback.lon });
-        await loadAQ(fallback.lat, fallback.lon, fallback.name);
+    // Try browser geolocation
+    let located = false;
+    try {
+      const pos = await new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('no geo'));
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
+      });
+      const { latitude: lat, longitude: lon } = pos.coords;
+      // Reverse geocode via Open-Meteo geocoding (search nearby)
+      // Fall back to just using coords with a generic label
+      const revRes = await ctx.data.http({
+        url: `https://geocoding-api.open-meteo.com/v1/search?name=&count=1&language=en&latitude=${lat}&longitude=${lon}`,
+        cacheSeconds: 300
+      });
+      // Open-Meteo geocoding doesn't support reverse, so use Nominatim via http
+      const nomRes = await ctx.data.http({
+        url: `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,
+        cacheSeconds: 300,
+        headers: { 'Accept-Language': 'en' }
+      });
+      let city = 'Your location';
+      if (nomRes.status === 200 && nomRes.data?.address) {
+        const a = nomRes.data.address;
+        city = a.city || a.town || a.village || a.county || a.state || 'Your location';
+        if (a.country) city += `, ${a.country}`;
+      }
+      ctx.setState({ lat, lon, city });
+      input.value = city;
+      located = true;
+      await loadForCoords(lat, lon, city);
+    } catch (e) {
+      located = false;
+    }
+
+    if (!located) {
+      // Fallback: London
+      const fallbackCity = 'London, United Kingdom';
+      const geo = await geocodeCity('London');
+      if (geo) {
+        ctx.setState({ lat: geo.lat, lon: geo.lon, city: fallbackCity });
+        input.value = fallbackCity;
+        await loadForCoords(geo.lat, geo.lon, fallbackCity);
       } else {
-        scrollEl.innerHTML = '<div id="msg">Could not load air quality data. Try searching for a city.</div>';
+        msg.textContent = 'Could not load air quality data. Enter a city above.';
+        body.innerHTML = '';
+        body.appendChild(msg);
       }
     }
   }

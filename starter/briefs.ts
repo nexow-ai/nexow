@@ -18,6 +18,11 @@
 export interface StarterBrief {
   /** Folder name under starter/widgets, and the manifest key. */
   slug: string
+  /** What the widget is CALLED. Falls back to a title-cased slug, which is fine for
+   *  `world-clock` and wrong for `fx-converter` ("Fx Converter") — so name it here.
+   *  The title is frozen into the published payload, so a correction only reaches
+   *  installed copies with the next real version. */
+  title?: string
   /** Discovery metadata carried onto the published listing. */
   description: string
   category: string
@@ -31,6 +36,7 @@ export interface StarterBrief {
 export const BRIEFS: StarterBrief[] = [
   {
     slug: 'world-clock',
+    title: 'World clock',
     description: 'The time in several cities at once, with a day/night ring and a working-hours overlap bar.',
     category: 'utility',
     tags: ['time', 'timezones', 'clock'],
@@ -43,6 +49,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'weather-forecast',
+    title: 'Weather forecast',
     description: 'Current conditions and a seven-day outlook for any city, from Open-Meteo. No key needed.',
     category: 'weather',
     tags: ['weather', 'forecast', 'open-meteo'],
@@ -55,6 +62,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'earthquakes-map',
+    title: 'Earthquakes map',
     description: 'Every earthquake of the last 24 hours on a live map, sized by magnitude, from the USGS feed.',
     category: 'science',
     tags: ['earthquakes', 'map', 'usgs'],
@@ -67,6 +75,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'air-quality',
+    title: 'Air quality',
     description: 'Live air quality for a city — AQI, the pollutant driving it, and the last 24 hours as a trend.',
     category: 'weather',
     tags: ['air quality', 'pollution', 'health'],
@@ -81,6 +90,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'crypto-candles',
+    title: 'Crypto candles',
     description: 'A live candlestick chart for any pair on Binance public data, with a 24h change badge.',
     category: 'markets',
     tags: ['crypto', 'chart', 'candles'],
@@ -93,6 +103,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'fx-converter',
+    title: 'FX converter',
     description: 'Convert between currencies at ECB reference rates, with a rate history chart. Keyless.',
     category: 'markets',
     tags: ['currency', 'fx', 'converter'],
@@ -105,6 +116,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'prediction-markets',
+    title: 'Prediction markets',
     description: 'The most active Polymarket prediction markets and what the crowd currently believes. Keyless.',
     category: 'markets',
     tags: ['prediction markets', 'polymarket', 'odds'],
@@ -117,6 +129,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'world-bank-macro',
+    title: 'World Bank macro',
     description: 'Any World Bank indicator, for any country, as a long-run chart. Keyless.',
     category: 'economy',
     tags: ['world bank', 'economics', 'indicators'],
@@ -129,6 +142,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'notes-board',
+    title: 'Notes board',
     description: 'Sticky notes that survive reloads and follow your account across devices.',
     category: 'productivity',
     tags: ['notes', 'todo', 'sticky'],
@@ -141,6 +155,7 @@ export const BRIEFS: StarterBrief[] = [
   },
   {
     slug: 'on-this-day',
+    title: 'On this day',
     description: 'What happened on this date in history, from Wikipedia, with pictures. Keyless.',
     category: 'reference',
     tags: ['wikipedia', 'history', 'reading'],
