@@ -2,6 +2,10 @@
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()
 
+// App-wide UI zoom (Settings → General): apply before paint so a saved 125%/75%
+// does not flash at 100% on the first frame.
+useUiZoom()
+
 // Keep the installed-PWA title bar / mobile address bar on the app's own surface
 // color instead of a fixed brand tint. Must come after useAppearance(): that call
 // injects the theme, and this one samples the surface it produced.

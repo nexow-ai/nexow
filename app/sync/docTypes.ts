@@ -285,7 +285,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // reason the tour is: signing in on a second device must not hand you a second
   // "Examples" workspace (see useStarterPack).
   'nexow-starter-seeded',
-  'nexow-tips-enabled'
+  'nexow-tips-enabled',
+  // Settings → General interface zoom (±25% browser-zoom equivalent). Per-account
+  // so a preferred scale follows you; 100% is the default when unset.
+  'nexow-ui-zoom'
 ])
 
 /** Per-venue browser-direct flags ('nexow:<key>-direct') and per-theme records

@@ -12,6 +12,7 @@ const { t, locale, locales, setLocale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 const { prefs, setMode: setColorMode } = useAppearance()
+const { label: uiZoomLabel, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom } = useUiZoom()
 const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { urlSync } = useUrlBehavior()
@@ -232,6 +233,55 @@ async function test() {
             class="shrink-0"
             @click="themesOpen = true"
           />
+        </div>
+      </div>
+    </section>
+
+    <!-- Interface zoom: whole-app scale, ±25% steps (browser-zoom equivalent) -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.zoom.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.appearance.zoom.label') }}</span>
+          <p class="text-xs text-dimmed">{{ t('settings.appearance.zoom.hint') }}</p>
+        </div>
+        <div class="mt-0.5 flex shrink-0 items-center gap-0.5">
+          <UTooltip :text="t('settings.appearance.zoom.zoomOut')">
+            <UButton
+              icon="i-lucide-minus"
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              square
+              :disabled="!canZoomOut"
+              :aria-label="t('settings.appearance.zoom.zoomOut')"
+              @click="zoomOut"
+            />
+          </UTooltip>
+          <UTooltip :text="t('settings.appearance.zoom.reset')">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              class="min-w-12 tabular-nums"
+              :aria-label="t('settings.appearance.zoom.reset')"
+              @click="resetZoom"
+            >
+              {{ uiZoomLabel }}
+            </UButton>
+          </UTooltip>
+          <UTooltip :text="t('settings.appearance.zoom.zoomIn')">
+            <UButton
+              icon="i-lucide-plus"
+              size="xs"
+              color="neutral"
+              variant="subtle"
+              square
+              :disabled="!canZoomIn"
+              :aria-label="t('settings.appearance.zoom.zoomIn')"
+              @click="zoomIn"
+            />
+          </UTooltip>
         </div>
       </div>
     </section>

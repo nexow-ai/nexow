@@ -94,6 +94,14 @@
       "light": "Claro",
       "dark": "Oscuro",
       "system": "Sistema",
+      "zoom": {
+        "title": "Zoom",
+        "label": "Zoom de la interfaz",
+        "hint": "Escala toda la app como el zoom del navegador, en pasos de 25%. Por defecto es 100%.",
+        "zoomIn": "Acercar 25%",
+        "zoomOut": "Alejar 25%",
+        "reset": "Restablecer zoom al 100%"
+      },
       "resetToDefault": "Restablecer al valor predeterminado",
       "auto": "Automático",
       "changeColor": "Cambiar color",

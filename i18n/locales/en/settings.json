@@ -94,6 +94,14 @@
       "light": "Light",
       "dark": "Dark",
       "system": "System",
+      "zoom": {
+        "title": "Zoom",
+        "label": "Interface zoom",
+        "hint": "Scale the whole app like browser zoom, in 25% steps. Default is 100%.",
+        "zoomIn": "Zoom in 25%",
+        "zoomOut": "Zoom out 25%",
+        "reset": "Reset zoom to 100%"
+      },
       "resetToDefault": "Reset to default",
       "auto": "Auto",
       "changeColor": "Change color",

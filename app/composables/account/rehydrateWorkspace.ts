@@ -7,6 +7,7 @@ import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
+import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
 import { emptyAnswers, isOnboardingAnswers } from '~/onboarding/script'
 import { revokeCaptureFrame, type ScreenCaptureFrame } from '~/composables/ui-chrome/useScreenCapture'
@@ -180,6 +181,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-panels-same-size', false)
   reloadPersistedBooleanState('nexow-url-sync', true)
   reloadPersistedBooleanState('nexow-tips-enabled', true)
+  reloadUiZoom()
   reloadPersistedBooleanState('nexow-library-open')
   reloadPersistedBooleanState('nexow-connectors-open')
   reloadPersistedNullableStringState('nexow-connectors-selected')
