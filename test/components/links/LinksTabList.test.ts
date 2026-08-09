@@ -16,8 +16,9 @@
 //   * A PLAN IS APPLIED, NOT SHOWN. A 'link' plan creates the link with the
 //     planner's direction/title and asks the host to generate straight away; an
 //     'attach' plan only stages, because a rebuild costs a paid turn.
-//   * WIRING COMES BEFORE BROWSING. "My wiring" renders ABOVE the picker: the list you
-//     return to manage must not sit under a grid you only need when adding something.
+//   * WIRING COMES FIRST. "My wiring" renders at the top (under the intro): the list
+//     you return to manage must not sit under the radial map, the composer, or the
+//     picker grid you only need when adding something.
 //   * THE ATTACHMENTS STORE IS LOADED HERE. Nothing else populates it, so without this
 //     mount every attachment vanished from the UI on reload while the rows survived.
 //   * ROWS SHOW THE LIVE NAME. The stored label is a snapshot for the day the target is
@@ -500,14 +501,19 @@ describe('LinksTabList', () => {
       expect(loadAttachments).toHaveBeenCalled()
     })
 
-    it('renders the wiring list above the picker', async () => {
+    it('renders the wiring list above the map, composer, and picker', async () => {
       linksArr.value = [link()]
       const wrapper = await mount()
       const html = wrapper.html()
+      const wiringAt = html.indexOf('My wiring')
+      const wiredCountAt = html.indexOf('Wired to')
+      const addWireAt = html.indexOf('Add wire')
 
-      expect(html.indexOf('My wiring')).toBeGreaterThanOrEqual(0)
-      expect(html.indexOf('Add wire')).toBeGreaterThanOrEqual(0)
-      expect(html.indexOf('My wiring')).toBeLessThan(html.indexOf('Add wire'))
+      expect(wiringAt).toBeGreaterThanOrEqual(0)
+      expect(wiredCountAt).toBeGreaterThanOrEqual(0)
+      expect(addWireAt).toBeGreaterThanOrEqual(0)
+      expect(wiringAt).toBeLessThan(wiredCountAt)
+      expect(wiringAt).toBeLessThan(addWireAt)
     })
 
     it('counts everything wired, links and attachments alike', async () => {

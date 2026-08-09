@@ -8,11 +8,11 @@
 // bots, agents and connections existed at all. They share one search box and one row
 // of kind filters now; "All" really does show everything.
 //
-// Order matters here: "My wiring" sits ABOVE the browse surface. It used to be last,
-// under a picker grid that can run to dozens of tiles, so the one list you come back
-// to manage (disable this, remove that) was the one thing you had to scroll past
-// everything else to reach — while the picker, which you only need when adding
-// something new, greeted you every time.
+// Order matters here: "My wiring" sits at the TOP (under the dismissible intro).
+// It used to live under the radial map and the composer — both fixed-height — so
+// the one list you come back to manage (disable this, remove that) started below
+// the fold on a normal widget box, while the diagram and the prompt greeted you
+// every time. The picker stays last: you only need it when adding something new.
 //
 // Two genuinely different mechanisms still live behind that one picker:
 //   - Widgets: an AI-generated glue Link (see LinksTabEditor).
@@ -449,30 +449,11 @@ function needsSetup(link: Link): boolean {
         />
       </div>
 
-      <!-- Only once there IS something to draw. With nothing wired the radial fell back
-           to three faint placeholder nodes — a ~180px picture of wiring that does not
-           exist, sitting directly above a card that explains the same idea in words and
-           art. In a normally-sized widget box that cost the whole fold: opening Wires
-           showed a diagram and a text box, and the wiring list and the picker both
-           started below the visible area. -->
-      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
-      <p class="text-center text-[11px] font-medium text-muted">
-        {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
-        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
-      </p>
-
-      <LinksNlComposer
-        class="mt-2.5"
-        :widget-id="widgetId"
-        :widget-title="widgetTitle"
-        @link="onPlannedLink"
-        @attach="onPlannedAttach"
-      />
-
-      <!-- My wiring — above the picker, because managing what exists beats browsing
-           what doesn't. With nothing wired there is no heading at all: it would label
-           an empty list, and the count line above already says "nothing wired yet". -->
-      <section v-if="hasWiring" class="mt-3">
+      <!-- My wiring — first after the intro, because managing what exists beats
+           browsing what doesn't (and beats the radial/composer greeting). With
+           nothing wired there is no heading at all: it would label an empty list,
+           and the count line below already says "nothing wired yet". -->
+      <section v-if="hasWiring" class="mt-1">
         <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('links.myWiring') }}
           <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
@@ -583,6 +564,29 @@ function needsSetup(link: Link): boolean {
           </div>
         </div>
       </section>
+
+      <!-- Only once there IS something to draw. With nothing wired the radial fell back
+           to three faint placeholder nodes — a ~180px picture of wiring that does not
+           exist, sitting directly above a card that explains the same idea in words and
+           art. In a normally-sized widget box that cost the whole fold: opening Wires
+           showed a diagram and a text box, and the wiring list and the picker both
+           started below the visible area. -->
+      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1 mt-3" />
+      <p
+        class="text-center text-[11px] font-medium text-muted"
+        :class="hasWiring && roomy ? '' : 'mt-2'"
+      >
+        {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
+        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
+      </p>
+
+      <LinksNlComposer
+        class="mt-2.5"
+        :widget-id="widgetId"
+        :widget-title="widgetTitle"
+        @link="onPlannedLink"
+        @attach="onPlannedAttach"
+      />
 
       <!-- The picker — the full inventory, one search box, one kind filter.
            Sticky chrome owns the section's top border and padding so the list
