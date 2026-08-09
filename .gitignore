@@ -27,6 +27,8 @@ coverage
 test-results
 playwright-report
 .nyc_output
+# Starter-pack smoke run: browser profile, per-widget screenshots, report.json
+starter/.smoke
 
 # Deployment artifacts
 .vercel
