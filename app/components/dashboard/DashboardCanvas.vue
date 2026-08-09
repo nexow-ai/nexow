@@ -1102,6 +1102,12 @@ function confirmRemoveWidget() {
            content — so it covers the whole canvas, not just the first screenful. -->
       <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" :vignette="canvasVignette" />
 
+      <!-- The webcam circle for a whole-screen recording. Inside the canvas
+           element, because that is what the take crops to and Region Capture
+           includes whatever is painted over its target — so this element is the
+           bubble in the file, not a preview of one. -->
+      <CaptureCameraBubble v-if="recordingThisScreen" />
+
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.
            The trailing pad keeps the last box's bottom resize grip clear of the
