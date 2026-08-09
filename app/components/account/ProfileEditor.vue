@@ -10,6 +10,7 @@ import { notify } from '~/utils/notify'
 import { checkUsernameFormat, normalizeUsername, type UsernameStatus } from '~/composables/account/useUsername'
 import { countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { profileBannerPlaceholderStyle } from '~/utils/profile/bannerPlaceholder'
 import { parseShowcaseBadges, type ShowcaseBadge } from '~/utils/profile/showcaseBadges'
 import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
 import { canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
@@ -105,6 +106,10 @@ const countryItems = computed(() => countrySelectOptions(t('account.profile.coun
 const accentStyle = computed(() => profileAccentRingStyle(accentColor.value))
 const displayAvatarUrl = computed(() => pendingAvatarPreview.value ?? profile.value?.avatar_url ?? undefined)
 const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.value?.banner_url ?? undefined)
+const bannerStyle = computed(() => {
+  if (displayBannerUrl.value) return { backgroundImage: `url(${displayBannerUrl.value})` }
+  return profileBannerPlaceholderStyle(profile.value?.id)
+})
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
 
 function fillFromProfile() {
@@ -241,8 +246,8 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
       : 'border-default'"
   >
     <div
-      class="relative h-56 bg-elevated bg-cover bg-center sm:h-72"
-      :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
+      class="relative h-56 bg-cover bg-center sm:h-72"
+      :style="bannerStyle"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
       <UButton

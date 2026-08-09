@@ -12,6 +12,7 @@
 // disappears once the pair is connected, because there is nothing left to ask.
 import { countryFlagEmoji, countryName } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { profileBannerPlaceholderStyle } from '~/utils/profile/bannerPlaceholder'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import type { PublicProfile } from '~/types/profileFeed'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
@@ -62,6 +63,10 @@ const shareText = computed(() => t('community.share.profileTitle', {
 const countryEmoji = computed(() => countryFlagEmoji(props.profile.country_code))
 const countryTitle = computed(() => countryName(props.profile.country_code) ?? undefined)
 const accentStyle = computed(() => profileAccentRingStyle(props.profile.accent_color))
+const bannerStyle = computed(() => {
+  if (props.profile.banner_url) return { backgroundImage: `url(${props.profile.banner_url})` }
+  return profileBannerPlaceholderStyle(props.profile.id)
+})
 
 // Signed-out visitors get no Connect button at all: a request needs an account
 // to come from, and a button that only ever opens the sign-in modal is noise on
@@ -170,11 +175,8 @@ const overflowMenu = computed(() => [[
   <section ref="heroEl">
     <div
       class="relative w-full bg-cover bg-center"
-      :class="[
-        dense ? 'h-48' : 'h-56 sm:h-72',
-        profile.banner_url ? '' : 'bg-elevated/60'
-      ]"
-      :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
+      :class="dense ? 'h-48' : 'h-56 sm:h-72'"
+      :style="bannerStyle"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
     </div>

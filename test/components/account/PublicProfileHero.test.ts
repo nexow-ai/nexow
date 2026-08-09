@@ -225,7 +225,14 @@ describe('AccountPublicProfileHero — own profile vs someone else\'s', () => {
     const wrapper = await mount({ profile: profile({ banner_url: 'https://cdn.test/b.jpg' }) })
     expect(wrapper.html()).toContain('https://cdn.test/b.jpg')
   })
+
+  it('fills a missing banner with a seeded gradient placeholder', async () => {
+    const wrapper = await mount({ profile: profile({ banner_url: null }) })
+    expect(wrapper.html()).toContain('radial-gradient')
+    expect(wrapper.html()).toContain('oklch(')
+  })
 })
+
 
 describe('AccountPublicProfileHero — the stats row', () => {
   it('pluralizes each count', async () => {
