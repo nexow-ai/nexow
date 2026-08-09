@@ -30,7 +30,8 @@ const tables = vi.hoisted(() => ({
     profile_posts: [] as Row[],
     profile_post_media: [] as Row[],
     profile_boards: [] as Row[],
-    profile_board_items: [] as Row[]
+    profile_board_items: [] as Row[],
+    shared_screens: [] as Row[]
   },
   /** Table name whose SELECT should answer with a PostgREST error. */
   failOn: null as string | null
@@ -139,6 +140,7 @@ beforeEach(() => {
   tables.failOn = null
   params.value = {}
 })
+
 
 describe('GET /api/public-post/[id]', () => {
   beforeEach(() => {

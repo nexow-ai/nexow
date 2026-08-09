@@ -11,25 +11,20 @@
 // instead — a column grant is role-wide and cannot say "your own row", which is
 // exactly the distinction that was missing.
 
-/** Every publicly readable column of `profiles`, as a PostgREST select list. */
-export const PROFILE_PUBLIC_COLUMNS = [
-  'id',
-  'username',
-  'display_name',
-  'description',
-  'avatar_url',
-  'banner_url',
-  'country_code',
-  'accent_color',
-  'show_country_on_posts',
-  'show_accent_on_posts',
-  'default_post_visibility',
-  'profile_theme_preset',
-  'profile_theme',
-  'showcase_badges',
-  'storage_mode',
-  'updated_at'
-].join(', ')
+/** Every publicly readable column of `profiles`, as a PostgREST select list.
+ *
+ *  A string literal (not `.join` → `string`) so supabase-js can type the result as
+ *  those columns rather than `GenericStringError`. */
+export const PROFILE_PUBLIC_COLUMNS =
+  'id, username, display_name, description, avatar_url, banner_url, country_code, accent_color, show_country_on_posts, show_accent_on_posts, default_post_visibility, profile_theme_preset, profile_theme, showcase_badges, storage_mode, updated_at' as const
+
+/** Columns of `profiles` revoked from anon/authenticated since 0138. */
+export type ProfilePrivateColumn =
+  | 'payout_wallet'
+  | 'marketplace_terms_version'
+  | 'marketplace_terms_wallet'
+  | 'marketplace_terms_signature'
+  | 'marketplace_terms_signed_at'
 
 /** The caller's own marketplace identity, as `my_marketplace_identity()` returns it.
  *  The terms SIGNATURE is deliberately absent — nothing in the client verifies or
