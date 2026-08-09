@@ -139,11 +139,15 @@ describe('AccountAchievementTimeline — when the log is empty', () => {
 
 describe('AccountAchievementTimeline — the log', () => {
   it('groups unlocks by calendar day, newest first, with tier and title', async () => {
-    const now = Date.now()
+    // Anchor to local noon — not `Date.now()` — so "3 hours ago" cannot fall into
+    // yesterday when CI runs in the first hours of the UTC day.
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    const today = noon.getTime()
     await putNoticeEvents([
-      unlock({ id: 'u1', at: now - 60_000, meta: { badge: 'storyteller', tier: 2 } }),
-      unlock({ id: 'u2', at: now - 3 * 3_600_000, meta: { badge: 'curator', tier: 1 } }),
-      unlock({ id: 'u3', at: now - DAY_MS, meta: { badge: 'oracle', tier: 3, rare: true } })
+      unlock({ id: 'u1', at: today - 60_000, meta: { badge: 'storyteller', tier: 2 } }),
+      unlock({ id: 'u2', at: today - 3 * 3_600_000, meta: { badge: 'curator', tier: 1 } }),
+      unlock({ id: 'u3', at: today - DAY_MS, meta: { badge: 'oracle', tier: 3, rare: true } })
     ])
     const wrapper = await mount()
     await settle()
