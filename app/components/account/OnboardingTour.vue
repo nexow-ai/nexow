@@ -32,6 +32,9 @@ const {
 const { bootState } = useAppBoot()
 const stage = useOnboardingStage()
 const { starterPrompt, createStarterWidget } = useOnboardingStarter()
+// Resolved here, in setup: the composable reads i18n, so it cannot be built inside the
+// watcher callback below (which runs long after this component's setup has returned).
+const { seedStarterPack } = useStarterPack()
 
 const accent = computed(() => answers.value.color)
 const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
@@ -61,7 +64,7 @@ watch(
   ([state, pending]) => {
     if (state !== 'ready' || !pending) return
     // Fire and forget: a pack that fails to seed must never hold up the welcome.
-    void useStarterPack().seedStarterPack()
+    void seedStarterPack()
   },
   { immediate: true }
 )
