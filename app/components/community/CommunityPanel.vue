@@ -414,8 +414,8 @@ watch(
               to="/community"
               target="_blank"
               icon="i-lucide-external-link"
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="ghost"
               size="xs"
               square
               :aria-label="$t('community.navigation.openFullCommunity')"
