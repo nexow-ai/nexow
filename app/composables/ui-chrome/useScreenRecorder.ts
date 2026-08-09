@@ -58,10 +58,15 @@ import {
   recordingFileName
 } from '~/capture/recorderCodecs'
 import {
+  BUBBLE_SIZES,
+  bubbleDiameterFor,
   bubblePlacement,
+  bubblePlacementAt,
   cameraSourceRect,
+  clampBubbleCentre,
   containRect,
   nextCorner,
+  type BubbleCentre,
   type BubbleCorner,
   type BubbleSize
 } from '~/capture/pipLayout'
@@ -74,6 +79,20 @@ import { notify } from '~/utils/notify'
 
 export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'finalizing' | 'reviewing'
 
+/**
+ * What this take is pointed at. Both kinds go through the SAME machine — the
+ * recorder is one singleton per document — so this is the flag every
+ * target-specific decision reads, rather than a second recorder.
+ *
+ * The widget kind is strict where the dashboard kind is forgiving: a dashboard
+ * take that loses its crop degrades to a full-tab recording (still useful),
+ * whereas a widget take that loses its crop is recording the wrong thing
+ * entirely and is stopped instead.
+ */
+export type RecordTarget =
+  | { kind: 'dashboard' }
+  | { kind: 'widget', widgetId: string, title: string }
+
 export interface RecordingResult {
   file: File
   objectUrl: string
@@ -85,6 +104,8 @@ export interface RecordingResult {
 }
 
 const WAKE_LOCK_TAG = 'screen-recording'
+/** Device-local, like the toolbar's own position — not a synced preference. */
+const BUBBLE_CENTRE_KEY = 'nexow-recorder-bubble'
 
 // ---------------------------------------------------------------------------
 // Module-level state. One recorder per document: the toolbar button, the HUD and
@@ -110,6 +131,26 @@ const tabAudioAvailable = ref(false)
 const micAvailable = ref(false)
 const bubbleCorner = ref<BubbleCorner>('bottom-right')
 const bubbleSize = ref<BubbleSize>('md')
+/** What this take is recording. Reset to the dashboard by every teardown. */
+const target = ref<RecordTarget>({ kind: 'dashboard' })
+/**
+ * The live camera stream, for a DOM bubble to bind to.
+ *
+ * A widget recording draws no bubble on the compositor canvas: the crop region
+ * IS the widget, and Region Capture includes whatever is painted over its target,
+ * so the circle the user drags around inside the widget is already in the
+ * recorded pixels. Compositing it a second time would show two of them.
+ */
+const cameraStreamRef = shallowRef<MediaStream | null>(null)
+/**
+ * Normalized 0..1 centre of the draggable bubble. Widget takes only.
+ *
+ * `{1, 1}` is not a position anything renders at — every reader clamps first,
+ * which pulls it to exactly the bottom-right inset. That keeps "the default
+ * corner" defined in one place (`clampBubbleCentre`) instead of as a constant
+ * here that would silently drift from the margin the compositor uses.
+ */
+const bubbleCentre = ref<BubbleCentre>({ x: 1, y: 1 })
 /** True when Region Capture cropped the track — the HUD is then outside the frame. */
 const cropped = ref(false)
 /** Set if the tab was ever hidden mid-recording, so the review can say so. */
@@ -157,6 +198,48 @@ let wakeLock: ReturnType<typeof useWakeLock> | null = null
 // Teardown — the one place devices are released.
 // ---------------------------------------------------------------------------
 
+/**
+ * Can this engine crop a capture track to one element?
+ *
+ * Chromium-only today. It is the difference between "record this widget" and
+ * "record whatever surface the picker hands back", so the widget entry points
+ * gate on it rather than degrading.
+ */
+export function regionCaptureSupported(): boolean {
+  if (!import.meta.client) return false
+  // `CropTarget` is the whole test. The other half of the API, `track.cropTo`,
+  // can only be read off a live track — and the two shipped together, so probing
+  // the prototype adds a way to answer "no" on a technicality without adding a
+  // way to be right. `applyRegionCapture` re-checks the track it actually gets.
+  return typeof CropTarget !== 'undefined' && typeof CropTarget?.fromElement === 'function'
+}
+
+/** Restore the last dragged bubble position on this device. */
+function readBubbleCentre(): BubbleCentre {
+  if (!import.meta.client) return { x: 1, y: 1 }
+  try {
+    const raw = localStorage.getItem(BUBBLE_CENTRE_KEY)
+    if (!raw) return { x: 1, y: 1 }
+    const parsed = JSON.parse(raw) as { x?: unknown, y?: unknown }
+    const x = Number(parsed.x)
+    const y = Number(parsed.y)
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 1, y: 1 }
+    return { x, y }
+  } catch {
+    // Private mode, quota, or a hand-edited value: the default is fine.
+    return { x: 1, y: 1 }
+  }
+}
+
+function writeBubbleCentre(centre: BubbleCentre) {
+  if (!import.meta.client) return
+  try {
+    localStorage.setItem(BUBBLE_CENTRE_KEY, JSON.stringify(centre))
+  } catch {
+    // Losing the position is not worth surfacing.
+  }
+}
+
 function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => {
     try {
@@ -192,6 +275,8 @@ function teardown() {
   displayStream = null
   cameraStream = null
   micStream = null
+  // Cleared before the DOM bubble can render another frame from a dead track.
+  cameraStreamRef.value = null
 
   try {
     captureTrack?.stop()
@@ -249,11 +334,30 @@ function teardown() {
   tabAudioAvailable.value = false
   micAvailable.value = false
   stopping = false
+  // Back to the toolbar's meaning of "record", so a widget take can't leave the
+  // next dashboard take cropping to a widget that may no longer exist.
+  target.value = { kind: 'dashboard' }
 }
 
 function discardResult() {
   if (result.value) URL.revokeObjectURL(result.value.objectUrl)
   result.value = null
+}
+
+/**
+ * Is a take running against this particular widget?
+ *
+ * Reads the module refs, so it stays reactive inside a computed. Exported as a
+ * plain function so a widget can gate its overlay on it without paying for the
+ * whole composable — `useScreenRecorder()` pulls in the wake lock, the file
+ * picker and the dashboards store, and there is one of these per widget on the
+ * canvas.
+ */
+export function isRecordingWidget(widgetId: string): boolean {
+  const current = target.value
+  return (state.value === 'recording' || state.value === 'paused')
+    && current.kind === 'widget'
+    && current.widgetId === widgetId
 }
 
 /** Called on account switch: kill a live recording without surfacing a result. */
@@ -282,6 +386,7 @@ export function __resetScreenRecorderForTests() {
   tabAudioEnabled.value = true
   bubbleCorner.value = 'bottom-right'
   bubbleSize.value = 'md'
+  bubbleCentre.value = { x: 1, y: 1 }
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +458,11 @@ function drawFrame() {
     ctx.drawImage(displayVideo, fit.x, fit.y, fit.width, fit.height)
   }
 
-  if (cameraLive.value && cameraVideo?.videoWidth) {
+  // A widget take draws NO bubble here. Its crop region is the widget body, and
+  // Region Capture includes anything painted over its target — so the circle the
+  // user drags around inside the widget is already in these pixels. Compositing
+  // it again would put a second, corner-pinned copy on top of the first.
+  if (cameraLive.value && target.value.kind !== 'widget' && cameraVideo?.videoWidth) {
     // Centre-crop to a square first — webcams hand back 4:3 or 16:9, and drawing
     // that into a circular clip squashes faces.
     const src = cameraSourceRect(cameraVideo.videoWidth, cameraVideo.videoHeight)
@@ -411,6 +520,15 @@ export function useScreenRecorder() {
   function tick() {
     if (state.value !== 'recording') return
     elapsedMs.value = accumulatedMs + (Date.now() - startedAt)
+
+    // Checked here rather than watched: the widget can leave the viewport without
+    // any of its own reactive state changing (a workspace slide moves an ancestor),
+    // and this timer is already running.
+    if (widgetTargetLost()) {
+      notify({ level: 'warn', title: t('capture.errors.widgetGone'), source: 'capture', record: false })
+      void stop()
+      return
+    }
 
     if (reachedLimit(elapsedMs.value, bytes.value)) {
       notify({ level: 'warn', title: t('capture.errors.limitReached'), source: 'capture', record: false })
@@ -479,6 +597,23 @@ export function useScreenRecorder() {
     )
   }
 
+  /**
+   * What this take crops to.
+   *
+   * The widget selector keys on the id for the same reason the dashboard one
+   * does — every screen of the workspace is mounted at once, so an unkeyed
+   * lookup finds an element that may never be rendered. `[data-widget-body]` is
+   * WidgetsView's root: the widget's content WITHOUT its header bar, so the
+   * hover controls and the recording indicator stay out of frame.
+   */
+  function cropElement(): HTMLElement | null {
+    const t = target.value
+    if (t.kind === 'widget') {
+      return document.querySelector<HTMLElement>(`[data-widget-body="${CSS.escape(t.widgetId)}"]`)
+    }
+    return activeDashboardCanvas()
+  }
+
   /** A crop region only produces pixels if it is actually on screen and non-empty. */
   function isCroppable(el: HTMLElement): boolean {
     const r = el.getBoundingClientRect()
@@ -489,7 +624,7 @@ export function useScreenRecorder() {
   async function applyRegionCapture(track: MediaStreamTrack) {
     if (typeof CropTarget === 'undefined' || typeof CropTarget?.fromElement !== 'function') return
     if (typeof track.cropTo !== 'function') return
-    const el = activeDashboardCanvas()
+    const el = cropElement()
     // Refusing to crop costs the user a bit of app chrome in the frame. Cropping
     // to the wrong element costs them the entire recording, so when in doubt,
     // don't.
@@ -513,9 +648,26 @@ export function useScreenRecorder() {
     const startedOn = activeDashboard.value?.id
     return watch(() => activeDashboard.value?.id, (id) => {
       if (!cropped.value || id === startedOn) return
+      // A widget take does NOT fall back to the whole tab — `tick` stops it
+      // instead. Continuing would silently swap "this widget" for "everything".
+      if (target.value.kind === 'widget') return
       cropped.value = false
       void track.cropTo?.(null).catch(() => {})
     })
+  }
+
+  /**
+   * Has the widget being recorded gone out from under us?
+   *
+   * Removed, collapsed to a tile (which unmounts the body), or slid off-viewport
+   * by a screen or workspace change. Region Capture keeps following the element,
+   * so none of these raise an error — the track simply starts producing frames of
+   * a region that is never rendered, and the rest of the take comes out grey.
+   */
+  function widgetTargetLost(): boolean {
+    if (target.value.kind !== 'widget') return false
+    const el = cropElement()
+    return !el || !el.isConnected || !isCroppable(el)
   }
 
   async function openCamera(): Promise<MediaStream | null> {
@@ -590,8 +742,12 @@ export function useScreenRecorder() {
     micAvailable.value = true
   }
 
-  /** Start recording. The finished file arrives on `result` when it stops. */
-  async function start(): Promise<void> {
+  /**
+   * Start recording. The finished file arrives on `result` when it stops.
+   *
+   * With no target this is the toolbar's dashboard take, exactly as before.
+   */
+  async function start(opts: { target?: RecordTarget } = {}): Promise<void> {
     // Guards a double-click on the toolbar button: a second concurrent
     // getDisplayMedia throws, but the first would already have opened devices.
     if (state.value !== 'idle') return
@@ -599,6 +755,17 @@ export function useScreenRecorder() {
       notify({ level: 'error', title: t('capture.errors.unsupported'), source: 'capture' })
       return
     }
+
+    const wanted = opts.target ?? { kind: 'dashboard' as const }
+    // Region Capture is the whole mechanism for a widget take — without it the
+    // picker's surface is the best we could offer, which is not what was asked
+    // for. Callers hide the control, but a stale one must not start a take.
+    if (wanted.kind === 'widget' && !regionCaptureSupported()) {
+      notify({ level: 'error', title: t('capture.errors.widgetUnsupported'), source: 'capture' })
+      return
+    }
+    target.value = wanted
+    bubbleCentre.value = readBubbleCentre()
 
     const requestedMime = pickRecorderMime()
     if (!requestedMime) {
@@ -624,6 +791,16 @@ export function useScreenRecorder() {
       if (!displayTrack) throw new Error('no-video-track')
 
       await applyRegionCapture(displayTrack)
+      // A widget take that didn't crop is recording the whole tab — almost always
+      // because the picker was pointed at another tab, a window, or a screen.
+      // Recording that anyway would hand back a file of something the user never
+      // asked for, so bail while nothing has been written yet.
+      if (target.value.kind === 'widget' && !cropped.value) {
+        teardown()
+        state.value = 'idle'
+        notify({ level: 'warn', title: t('capture.errors.widgetNeedsThisTab'), source: 'capture' })
+        return
+      }
       stopScreenWatch = watchScreenChange(displayTrack)
       profile = profileForSurface(displayTrack.getSettings().displaySurface)
 
@@ -638,6 +815,7 @@ export function useScreenRecorder() {
       // 2. Then the microphone, 3. then the camera. Activation is already spent.
       micStream = micRequested.value ? await openMic() : null
       cameraStream = cameraRequested.value ? await openCamera() : null
+      cameraStreamRef.value = cameraStream
       cameraLive.value = !!cameraStream
       cameraAvailable.value = !!cameraStream
 
@@ -645,6 +823,7 @@ export function useScreenRecorder() {
       cameraStream?.getVideoTracks()[0]?.addEventListener('ended', () => {
         cameraLive.value = false
         cameraAvailable.value = false
+        cameraStreamRef.value = null
       })
       micStream?.getAudioTracks()[0]?.addEventListener('ended', () => { micAvailable.value = false })
 
@@ -675,7 +854,10 @@ export function useScreenRecorder() {
         notify({ level: 'warn', title: t('capture.errors.blankSource'), source: 'capture', record: false })
       }
 
-      if (cameraStream) cameraVideo = attachStream(cameraStream)
+      // The compositor's hidden <video> exists only to feed the canvas bubble. A
+      // widget take draws no canvas bubble, so this would be a second decode of
+      // the same camera for nothing.
+      if (cameraStream && target.value.kind !== 'widget') cameraVideo = attachStream(cameraStream)
 
       const size = encodeSize(displayVideo.videoWidth, displayVideo.videoHeight, profile)
       canvas = document.createElement('canvas')
@@ -782,6 +964,8 @@ export function useScreenRecorder() {
     stopping = true
 
     const durationMs = accumulatedMs + (startedAt ? Date.now() - startedAt : 0)
+    // Read before teardown() resets the target.
+    const label = target.value.kind === 'widget' ? target.value.title : undefined
     state.value = 'finalizing'
     ticker?.stop()
     ticker = null
@@ -811,7 +995,7 @@ export function useScreenRecorder() {
       return
     }
 
-    const file = new File([blob], recordingFileName(mime, new Date()), { type: mime })
+    const file = new File([blob], recordingFileName(mime, new Date(), label), { type: mime })
     result.value = {
       file,
       objectUrl: URL.createObjectURL(file),
@@ -882,6 +1066,32 @@ export function useScreenRecorder() {
     bubbleCorner.value = nextCorner(bubbleCorner.value)
   }
 
+  /** Step the bubble through sm → md → lg. The widget bubble's double-click. */
+  function cycleBubbleSize() {
+    const i = BUBBLE_SIZES.indexOf(bubbleSize.value)
+    bubbleSize.value = BUBBLE_SIZES[(i + 1) % BUBBLE_SIZES.length]!
+  }
+
+  /**
+   * Move the bubble to a normalized centre, clamped to the frame it is being
+   * dragged inside. Called once per pointermove, so it deliberately does NOT
+   * touch storage — `saveBubble()` does, once, when the drag ends.
+   */
+  function moveBubble(centre: BubbleCentre, frameW: number, frameH: number) {
+    const diameter = bubbleDiameterFor(frameW, frameH, bubbleSize.value)
+    bubbleCentre.value = clampBubbleCentre(centre, frameW, frameH, diameter)
+  }
+
+  /** Remember where the bubble was left, so the next take opens there. */
+  function saveBubble() {
+    writeBubbleCentre(bubbleCentre.value)
+  }
+
+  /** Where the bubble sits right now inside a `frameW × frameH` widget body. */
+  function bubbleIn(frameW: number, frameH: number) {
+    return bubblePlacementAt(frameW, frameH, bubbleCentre.value, bubbleSize.value)
+  }
+
   /** Close the review overlay, releasing the blob. */
   function dismiss() {
     discardResult()
@@ -919,8 +1129,11 @@ export function useScreenRecorder() {
     tabAudioAvailable,
     bubbleCorner,
     bubbleSize,
+    bubbleCentre,
     cropped,
     wasHidden,
+    target,
+    cameraStream: cameraStreamRef,
     cameraRequested,
     micRequested,
     tabAudioRequested,
@@ -933,6 +1146,10 @@ export function useScreenRecorder() {
     toggleTabAudio,
     toggleCamera,
     cycleCorner,
+    cycleBubbleSize,
+    moveBubble,
+    saveBubble,
+    bubbleIn,
     dismiss,
     save
   }

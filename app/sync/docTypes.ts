@@ -278,6 +278,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // the robot's interview collected (so a replay greets you by name).
   'nexow-onboarding-seen',
   'nexow-onboarding-answers',
+  // The built-in examples have been seeded for this ACCOUNT. Per-account for the same
+  // reason the tour is: signing in on a second device must not hand you a second
+  // "Examples" workspace (see useStarterPack).
+  'nexow-starter-seeded',
   'nexow-tips-enabled'
 ])
 

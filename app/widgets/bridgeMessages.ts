@@ -9,6 +9,12 @@ import type { DataParams } from '~/connections/contract'
 
 export type BridgeMessage =
   | { type: 'contextmenu'; x: unknown; y: unknown }
+  // A link was clicked inside the widget. Carries the RAW href attribute (never the
+  // browser-resolved one — see the interception block in sandbox.ts), the link's
+  // iframe-local rect so the host can animate out of it, and `alt` for the
+  // modifier-click escape hatch. Fire-and-forget: the outcome is host chrome the
+  // widget cannot see, so there is no response message.
+  | { type: 'site:open'; href: unknown; text?: unknown; x: unknown; y: unknown; w: unknown; h: unknown; alt?: unknown }
   | { type: 'focus' }
   | { type: 'keydown'; key: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
   | { type: 'log'; level?: unknown; message?: unknown }
@@ -39,11 +45,18 @@ export type BridgeMessage =
   // (it can't be read from here — opaque-origin sandbox). Carries the data URL or an
   // error. Used by the "Download image" widget/group action.
   | { type: 'capture:result'; reqId: unknown; dataUrl?: unknown; width?: unknown; height?: unknown; error?: unknown }
+  // Reply to a host 'eval:request': the Terminal (a mode:'repl' frame) ran one
+  // command against its own ctx. `value` is ALWAYS a pre-rendered string — the
+  // sandbox inspects the result itself, because a real value (DOM node, function,
+  // cycle, 50 MB array) is either not structured-cloneable or not something to
+  // deep-copy into the host heap. `ok:false` means it threw.
+  | { type: 'eval:result'; reqId: unknown; ok?: unknown; kind?: unknown; value?: unknown }
 
 export type BridgeMessageType = BridgeMessage['type']
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'contextmenu',
+  'site:open',
   'focus',
   'keydown',
   'log',
@@ -61,7 +74,8 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'wallet:request',
   'data:subscribe',
   'data:unsubscribe',
-  'capture:result'
+  'capture:result',
+  'eval:result'
 ])
 
 /**

@@ -84,32 +84,65 @@ function creditsPerOutputToken(model: string): number {
   return (CREDIT_MARGIN * rateFor(model).output) / PEG_CENTS
 }
 
-/**
- * Worst-case credits to reserve BEFORE the Anthropic call. The hold must be a true upper
- * bound on the eventual charge (settle can only refund, never top up).
- *
- * `strict` reserves `rounds × maxTokens` of output (the absolute ceiling of the doc
- * tool-loop). The default (soft) reserves a single `maxTokens` of output — only the final
- * code turn emits real output; tool turns are silent per the widget contract — plus
- * `rounds ×` the input cap. settle clamps the charge to the hold either way, so the soft
- * estimate only risks the operator eating overflow in a rare pathological tool-turn, never
- * a user overspend.
- */
-export function reserveEstimate(opts: {
+export interface ReserveOptions {
   model: string
   maxTokens: number
   inputCap: number
   rounds?: number
   strict?: boolean
-}): number {
-  const rounds = opts.rounds ?? 1
-  const worst: TokenUsage = {
-    inputTokens: opts.inputCap * rounds,
-    outputTokens: opts.maxTokens * (opts.strict ? rounds : 1),
-    cacheWriteTokens: opts.inputCap, // first round primes the contract-prefix cache
-    cacheReadTokens: 0
-  }
-  return creditsFor(worst, opts.model)
+}
+
+/** A reserve, split into the part that pays for INPUT and the part that pays for OUTPUT. */
+export interface ReserveBreakdown {
+  input: number
+  output: number
+  total: number
+}
+
+/**
+ * Credits to reserve BEFORE the Anthropic call, split into its input and output halves.
+ *
+ * SPLIT, not one number, because the gate subtracts the input half from the hold to size
+ * max_tokens (see openCreditGateForUser) — and it used to re-derive that subtrahend by
+ * hand, with input maths of its own that could drift from the estimate's. It did drift,
+ * and the two halves are only meaningful together, so they are computed together.
+ *
+ * The input model tracks how the tool loop ACTUALLY bills. Every round re-sends the same
+ * prefix and that prefix is cached (see cachedSystem), so round 1 pays the cache-WRITE
+ * rate and each later round pays the cache-READ rate — roughly a tenth of the input rate.
+ * Charging `rounds ×` the full input rate, as this used to, over-reserved a real Opus
+ * widget turn by ~3.4× (207,782 credits held against 61,724 actually spent), which is how
+ * a healthy balance ran out of output budget. One full-rate `inputCap` is kept on top as
+ * the allowance for the uncached tail that grows each round: tool results and the
+ * assistant transcript.
+ *
+ * `strict` reserves `rounds × maxTokens` of output (the absolute ceiling of the tool
+ * loop). The default (soft) reserves a single `maxTokens` — only the final code turn
+ * emits real output; tool turns are silent per the widget contract. settle clamps the
+ * charge to the hold either way, so a soft estimate only ever risks the operator eating
+ * overflow, never a user overspend.
+ */
+export function reserveBreakdown(opts: ReserveOptions): ReserveBreakdown {
+  const rounds = Math.max(1, opts.rounds ?? 1)
+  const input = creditsFor(
+    {
+      inputTokens: opts.inputCap,
+      outputTokens: 0,
+      cacheWriteTokens: opts.inputCap, // first round primes the contract-prefix cache
+      cacheReadTokens: opts.inputCap * (rounds - 1) // every later round re-reads it
+    },
+    opts.model
+  )
+  const output = creditsFor(
+    {
+      inputTokens: 0,
+      outputTokens: opts.maxTokens * (opts.strict ? rounds : 1),
+      cacheWriteTokens: 0,
+      cacheReadTokens: 0
+    },
+    opts.model
+  )
+  return { input, output, total: input + output }
 }
 
 /** The minimum credits worth starting a generation with — below this the route returns

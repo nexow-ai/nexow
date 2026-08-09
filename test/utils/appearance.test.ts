@@ -289,6 +289,14 @@ describe('buildAppearanceCss — structural knobs', () => {
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.widget-shell')
   })
 
+  it('strokes the panel edge in the accent only when the toggle is on', () => {
+    const on = buildAppearanceCss({ ...defaultAppearance(), panelAccentBorder: true }, 'light')
+    expect(on).toContain('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')
+
+    // Off by default: the panels keep their own `border-default`.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('border-left-color')
+  })
+
   it('paints a hand-built gradient exactly like a named one', () => {
     const p = defaultAppearance()
     p.themes.light.accent = { type: 'customGradient', from: '#22d3ee', to: '#b072ff', mid: null, angle: 90 }

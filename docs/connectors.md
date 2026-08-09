@@ -2,9 +2,9 @@
 
 Nexow calls a "connector" (also "connection" or "venue") any external broker,
 exchange, database, wallet, social platform, or service that a widget can pull
-data from or act on. 157 venues are catalogued as of 2026-08-07 — 91
+data from or act on. 160 venues are catalogued as of 2026-08-09 — 94
 `available` (a real adapter exists, so they can be connected) and 66
-`coming_soon` (browsable in the catalog, no adapter yet). **All 91 connectable
+`coming_soon` (browsable in the catalog, no adapter yet). **All 94 connectable
 venues have a per-venue reference doc.** This page is the map: where the code
 lives, where each layer of documentation lives, and the full venue list with
 doc status. It complements, not replaces, two deeper docs:
@@ -32,7 +32,7 @@ app/connections/
 ├── publicApiDirectory.ts    — the keyless "Public APIs" directory (separate from the venue catalog)
 └── providers/                — the executable adapters, one file per venue
     ├── index.ts               — public re-export of registry + types
-    ├── <venue-id>.ts           — one file per ADAPTER (91), kebab-case venue id (oanda.ts, alpha-vantage.ts, …)
+    ├── <venue-id>.ts           — one file per ADAPTER (95), kebab-case venue id (oanda.ts, alpha-vantage.ts, …)
     └── lib/                    — shared machinery (types.ts, registry.ts, direct.ts, evmWallet.ts, wallet.ts, …)
 ```
 
@@ -55,7 +55,8 @@ camelCase; it's registered into `PROVIDERS: Record<string, MarketProvider>` in
 `app/connections/providers/lib/registry.ts`. A handful of catalog ids differ
 from the export name via an explicit registry key (`lmax_digital: lmaxDigital`,
 `polygon_io: massive` — a legacy alias kept for connections stored before the
-Polygon.io → Massive rebrand).
+Polygon.io → Massive rebrand; it is a registry key ONLY, with no catalog row of
+its own, so the rebranded venue appears exactly once).
 
 ## The four documentation layers
 
@@ -157,7 +158,6 @@ supplementary detail for the venues it already covers.
 | Intrinio | `intrinio` | keyed |  | [INTRINIO.md](../app/assets/connections/docs/intrinio/INTRINIO.md) |
 | IQFeed (DTN) | `iqfeed` | keyed |  | [IQFEED.md](../app/assets/connections/docs/iqfeed/IQFEED.md) |
 | Massive (ex Polygon.io) | `massive` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
-| Polygon.io | `polygon_io` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Trading Economics | `trading_economics` | keyed |  | [TRADING-ECONOMICS.md](../app/assets/connections/docs/trading-economics/TRADING-ECONOMICS.md) |
 | Twelve Data | `twelve_data` | keyed |  | [TWELVE_DATA.md](../app/assets/connections/docs/twelve_data/TWELVE_DATA.md) |
 
@@ -298,11 +298,13 @@ supplementary detail for the venues it already covers.
 |---|---|---|---|---|
 | Nominatim | `nominatim` | keyless |  | [NOMINATIM.md](../app/assets/connections/docs/nominatim/NOMINATIM.md) |
 | OpenSky Network | `opensky` | keyless |  | [OPENSKY.md](../app/assets/connections/docs/opensky/OPENSKY.md) |
+| Overpass (OpenStreetMap) | `overpass` | keyless |  | [OVERPASS.md](../app/assets/connections/docs/overpass/OVERPASS.md) |
 
 ### Services — knowledge
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
+| Wikidata | `wikidata` | keyless |  | [WIKIDATA.md](../app/assets/connections/docs/wikidata/WIKIDATA.md) |
 | Wikipedia | `wikipedia` | keyless |  | [WIKIPEDIA.md](../app/assets/connections/docs/wikipedia/WIKIPEDIA.md) |
 
 *Coming soon (browsable, no adapter yet): `linear`, `notion`*
@@ -311,6 +313,7 @@ supplementary detail for the venues it already covers.
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
+| GDELT | `gdelt` | keyless |  | [GDELT.md](../app/assets/connections/docs/gdelt/GDELT.md) |
 | The Guardian | `guardian` | keyed |  | [GUARDIAN.md](../app/assets/connections/docs/guardian/GUARDIAN.md) |
 
 *Coming soon (browsable, no adapter yet): `afp`, `africanews`, `al_ahram`, `al_jazeera`, `ap_news`, `bbc`, `clarin`, `cnn`, `daily_nation`, `deutsche_welle`, `el_pais`, `el_tiempo`, `emol`, `financial_times`, `folha`, `france24`, `g1`, `la_nacion`, `le_monde`, `mail_guardian`, `news24`, `nhk`, `nytimes`, `premium_times`, `punch`, `reforma`, `reuters`, `scmp`, `times_of_india`*
@@ -319,6 +322,7 @@ supplementary detail for the venues it already covers.
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
+| ACLED | `acled` | keyed |  | [ACLED.md](../app/assets/connections/docs/acled/ACLED.md) |
 | Data.gov | `data_gov` | keyed |  | [DATA_GOV.md](../app/assets/connections/docs/data_gov/DATA_GOV.md) |
 | Frankfurter | `frankfurter` | keyless |  | [FRANKFURTER.md](../app/assets/connections/docs/frankfurter/FRANKFURTER.md) |
 | FRED | `fred` | keyed |  | [FRED.md](../app/assets/connections/docs/fred/FRED.md) |

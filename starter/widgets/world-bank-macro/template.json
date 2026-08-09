@@ -1,0 +1,97 @@
+{
+  "slug": "world-bank-macro",
+  "title": "World Bank Macro",
+  "description": "Any World Bank indicator, for any country, as a long-run chart. Keyless.",
+  "category": "economy",
+  "tags": [
+    "world bank",
+    "economics",
+    "indicators"
+  ],
+  "connectors": [
+    "world_bank"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "4d921c36f17c362a",
+  "lineage": {
+    "id": "0b494f5b-e278-4522-892c-4e1810aad1b1",
+    "createdAt": 1786237779016,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786237779016,
+      "origin": "ai",
+      "codeHash": "d9f9b1615074a625",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786237863102,
+      "origin": "ai",
+      "codeHash": "7bfd68f5d5acb62d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786237933465,
+      "origin": "ai",
+      "codeHash": "4d921c36f17c362a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786237779016,
+      "prompt": "A chart of a World Bank indicator over time for a country I pick — start with GDP per capita for Spain. The World Bank API is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "d9f9b1615074a625"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786237863102,
+      "prompt": "Let me choose from a short list of the indicators people actually want (GDP per capita, inflation, unemployment, life expectancy, population, CO2 per capita) and switch country, remembering both.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7bfd68f5d5acb62d"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786237933465,
+      "prompt": "Let me compare two countries on the same axes, and label the latest value for each series so the chart answers the question without hovering.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4d921c36f17c362a"
+      }
+    }
+  ],
+  "asset": {
+    "id": "7c594a98-afbc-40ca-b890-b2fd8046a9e6",
+    "rootId": "7c594a98-afbc-40ca-b890-b2fd8046a9e6",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-09T02:15:08.729437+00:00"
+  }
+}

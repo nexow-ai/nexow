@@ -5,7 +5,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
   clipboardImageFiles,
@@ -67,6 +67,7 @@ const {
   clearWidgets,
   addImageWidget,
   addBoardElement,
+  updateBoardElement,
   removeBoardElement,
   deployFromLibrary,
   deployFromWidget,
@@ -779,11 +780,13 @@ watch(focusedWidgetId, (v) => {
 })
 const menuClientPoint = ref<{ x: number; y: number } | null>(null)
 
-function insertBoardElement(kind: BoardElementKind, src?: string) {
+function insertBoardElement(kind: BoardElementKind, src?: string, opts: { above?: boolean } = {}) {
   const p = menuClientPoint.value
   const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
   const id = addBoardElement({ kind, at, src }, props.dashboard.id)
   if (!id) return
+  // Part of the same insert, not a second edit — one undo step removes it again.
+  if (opts.above) updateBoardElement(props.dashboard.id, id, { above: true }, { withSnapshot: false })
   selectedBoardId.value = id
   // Media has no text to type into — skip the auto-edit handoff.
   autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
@@ -802,7 +805,7 @@ function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
   })
 }
 
-async function insertBoardMedia(kind: 'image' | 'video') {
+async function insertBoardMedia(kind: 'image' | 'video', opts: { above?: boolean } = {}) {
   const userId = auth.userId.value
   if (!userId) {
     if (!auth.isAuthenticated.value) {
@@ -822,7 +825,7 @@ async function insertBoardMedia(kind: 'image' | 'video') {
   imageDropUploading.value = true
   try {
     const src = await uploadDashboardImage(file, userId)
-    insertBoardElement(kind, src)
+    insertBoardElement(kind, src, opts)
   } catch {
     notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
   } finally {
@@ -830,16 +833,27 @@ async function insertBoardMedia(kind: 'image' | 'video') {
   }
 }
 
-const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
-  { kind: 'image', icon: 'i-lucide-image' },
-  { kind: 'video', icon: 'i-lucide-video' },
-  { kind: 'text', icon: 'i-lucide-type' },
-  { kind: 'note', icon: 'i-lucide-sticky-note' },
-  { kind: 'rect', icon: 'i-lucide-square' },
-  { kind: 'ellipse', icon: 'i-lucide-circle' },
-  { kind: 'line', icon: 'i-lucide-minus' },
-  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
-]
+function onInsertBoardKind(kind: BoardElementKind, opts: { above?: boolean } = {}) {
+  if (isBoardMediaKind(kind)) void insertBoardMedia(kind, opts)
+  else insertBoardElement(kind, undefined, opts)
+}
+
+// Insert from a palette (empty screen / quick-insert flash) rather than from the
+// context menu. Two things differ from a right-click insert:
+//
+//  • There is no click point to land on, so clear the one the last right-click
+//    left behind — otherwise the element materializes wherever that menu was
+//    opened, which may be nowhere near what the user is looking at.
+//  • Without a point it lands dead centre, and board elements paint UNDER the
+//    widgets: on a screen that already has boxes it would arrive invisible (and,
+//    for a note, take the auto-edit focus behind a widget). Something you just
+//    asked for has to show up, so a palette insert onto an occupied screen goes
+//    above them. Its context menu still sends it back down.
+function insertFromPalette(kind: BoardElementKind) {
+  menuClientPoint.value = null
+  const occupied = visibleFreeWidgets.value.length > 0 || groups.value.length > 0
+  onInsertBoardKind(kind, { above: occupied })
+}
 
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
@@ -855,13 +869,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       label: t('widget.board.insert'),
       icon: 'i-lucide-shapes',
       disabled: locked.value,
-      children: BOARD_MENU.map(({ kind, icon }) => ({
+      children: BOARD_INSERT_MENU.map(({ kind, icon }) => ({
         label: t(`widget.board.${kind}`),
         icon,
-        onSelect: () => {
-          if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
-          else insertBoardElement(kind)
-        }
+        onSelect: () => onInsertBoardKind(kind)
       }))
     },
     {
@@ -946,7 +957,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     },
     {
       label: t('widget.cleanDashboard'),
-      icon: 'i-lucide-trash-2',
+      icon: 'i-lucide-brush-cleaning',
       color: 'error',
       disabled: locked.value || !props.dashboard.widgets.length,
       onSelect: () => {
@@ -1024,11 +1035,21 @@ function confirmRemoveDashboard() {
 const pendingRemove = ref<Widget | null>(null)
 
 function showWidgetClosedToast(widget: Widget) {
+  // Horizontal puts Undo beside the close control; items-start + flex-col-reverse
+  // restore the original top-aligned trash/X and stack Undo under X next to the
+  // description (DOM order is Undo then Close, so reverse puts X on top).
   toast.add({
     title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
+    description: t('widget.widgetClosedToastSaved'),
     icon: 'i-lucide-trash-2',
     color: 'neutral',
     duration: 5000,
+    orientation: 'horizontal',
+    ui: {
+      root: 'items-start',
+      description: 'text-xs text-muted',
+      actions: 'flex-col-reverse items-end gap-1.5'
+    },
     actions: [
       {
         label: t('header.toolbar.undo'),
@@ -1096,18 +1117,14 @@ function confirmRemoveWidget() {
       <!-- Empty state -->
       <div
         v-if="!props.dashboard.widgets.length && !boardElements.length"
-        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center"
+        class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4"
       >
-        <UIcon name="i-lucide-layout-dashboard" class="size-10 text-dimmed" />
-        <p class="text-sm text-muted">{{ $t('widget.screenEmpty') }}</p>
-        <UButton
-          v-if="!locked"
+        <DashboardAddPalette
           class="pointer-events-auto"
-          icon="i-lucide-plus"
-          size="sm"
-          variant="soft"
-          :label="$t('widget.addAWidget')"
-          @click="addWidget(props.dashboard.id)"
+          :hint="$t('widget.screenEmpty')"
+          :locked="locked"
+          @add-widget="addWidget(props.dashboard.id)"
+          @insert="insertFromPalette"
         />
       </div>
 
@@ -1220,6 +1237,16 @@ function confirmRemoveWidget() {
     </div>
   </div>
 
+  <!-- Toolbar "Quick insert": the same add composition, flashed over this screen
+       for a few seconds. Only the screen you are looking at renders it — every
+       other screen in the workspace stays mounted, and they must not all answer
+       the one toolbar press. -->
+  <DashboardQuickInsert
+    v-if="active && workspaceActive && !locked"
+    @add-widget="addWidget(props.dashboard.id)"
+    @insert="insertFromPalette"
+  />
+
   <UiContextMenu
     :open="canvasMenuOpen"
     :x="canvasMenuX"
@@ -1254,3 +1281,29 @@ function confirmRemoveWidget() {
     @confirm="confirmRemoveWidget"
   />
 </template>
+
+<style scoped>
+/* Only the empty state's own entrance lives here — the add composition inside it
+   (DashboardAddPalette) carries its own styles, because the quick-insert flash
+   shows the same thing over a screen that isn't empty. */
+.screen-empty {
+  animation: screen-empty-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes screen-empty-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-empty {
+    animation: none !important;
+  }
+}
+</style>

@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
-import { PROBE_URL_TOOL, WIDGET_CHAT_TOOLS } from '~/codegen/widgetToolLoop'
+import {
+  PROBE_URL_TOOL,
+  SEARCH_PUBLIC_APIS_TOOL,
+  WIDGET_CHAT_TOOLS,
+  widgetGenerationTools
+} from '~/codegen/widgetToolLoop'
 import { SANDBOX_SRCDOC } from '~/widgets/sandbox'
 
 // Drift guard (#44): the contract prompt describes the ctx surface as prose, while
@@ -59,5 +64,11 @@ describe('widget contract ↔ runtime drift (#44)', () => {
     expect(WIDGET_CHAT_TOOLS.some((t) => t.name === PROBE_URL_TOOL.name)).toBe(true)
     // The ladder's universal fallback must keep naming the directory venue.
     expect(WIDGET_CONTRACT_PROMPT).toContain('public_apis')
+    // ...and the tool that searches it. The prompt can only afford the 47 category
+    // NAMES, so if this tool is renamed away the ladder's rung 4 tells the model to
+    // call something that does not exist and it falls back to guessing endpoints.
+    expect(WIDGET_CONTRACT_PROMPT).toContain(SEARCH_PUBLIC_APIS_TOOL.name)
+    expect(WIDGET_CHAT_TOOLS.some((t) => t.name === SEARCH_PUBLIC_APIS_TOOL.name)).toBe(true)
+    expect(widgetGenerationTools(false).some((t) => t.name === SEARCH_PUBLIC_APIS_TOOL.name)).toBe(true)
   })
 })

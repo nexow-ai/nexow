@@ -66,6 +66,77 @@ describe('connectedSummary', () => {
     expect(connectedSummary([])).toMatch(/no data connections/i)
     expect(connectedSummary([provider({ id: 'x', connected: false })])).toMatch(/no data connections/i)
   })
+
+  // A keyless venue reads as connected because its PUBLIC half needs no key. Saying
+  // only that promised trading on a venue the user holds no credential for.
+  it('separates venues with a stored key from keyless ones the user has no key for', () => {
+    const s = connectedSummary([
+      provider({ id: 'oanda', name: 'OANDA', connected: true, credentialed: true }),
+      provider({ id: 'binance', name: 'Binance', connected: true, credentialed: false, requiresKey: false })
+    ])
+    const keyed = s.indexOf('oanda (OANDA)')
+    const keyless = s.indexOf('binance (Binance)')
+    expect(keyed).toBeGreaterThanOrEqual(0)
+    expect(keyless).toBeGreaterThanOrEqual(0)
+    expect(keyed, 'the two venues must not land in the same bucket').not.toBe(keyless)
+    expect(s).toMatch(/key stored/i)
+    expect(s).toMatch(/account and order calls WILL fail/i)
+  })
+
+  it('falls back to one undifferentiated list when no card carries key info', () => {
+    const s = connectedSummary([
+      provider({ id: 'oanda', name: 'OANDA', connected: true }),
+      provider({ id: 'binance', name: 'Binance', connected: true })
+    ])
+    expect(s).toContain('Connected data connections')
+    expect(s).toContain('oanda (OANDA)')
+    expect(s).toContain('binance (Binance)')
+    expect(s, 'nothing is known about keys, so claim nothing').not.toMatch(/WILL fail/i)
+  })
+})
+
+describe('provider capability cards', () => {
+  const card = (p: Partial<GenProvider> & { id: string; connected: boolean }) =>
+    buildChatTurn({ text: 'x', providers: [provider(p)] })
+
+  it('marks a keyless venue with no stored key, and tags its private capabilities', () => {
+    const turn = card({
+      id: 'binance',
+      name: 'Binance',
+      connected: true,
+      credentialed: false,
+      requiresKey: false,
+      capabilities: { data: true, account: true, trading: true }
+    })
+    expect(turn).toContain('KEYLESS (public data works — no key stored)')
+    expect(turn).toContain('can: data, account (needs key), trading (needs key)')
+  })
+
+  it('leaves the same venue fully CONNECTED once a key is stored', () => {
+    const turn = card({
+      id: 'binance',
+      name: 'Binance',
+      connected: true,
+      credentialed: true,
+      requiresKey: false,
+      capabilities: { data: true, account: true, trading: true }
+    })
+    expect(turn).toContain('### binance (Binance) — CONNECTED')
+    expect(turn).toContain('can: data, account, trading')
+    expect(turn).not.toContain('needs key')
+  })
+
+  it('never tags a disconnected venue — "not connected" already says it', () => {
+    const turn = card({
+      id: 'oanda',
+      name: 'OANDA',
+      connected: false,
+      credentialed: false,
+      capabilities: { data: true, trading: true }
+    })
+    expect(turn).toContain('### oanda (OANDA) — not connected')
+    expect(turn).not.toContain('needs key')
+  })
 })
 
 describe('buildChatTurn', () => {

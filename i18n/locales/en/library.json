@@ -31,7 +31,7 @@
       },
       "screens": {
         "title": "Screens of this workspace",
-        "body": "Each screen is a full dashboard layout. Save one to reuse its widgets, groups and links later.",
+        "body": "Each screen is a full dashboard layout. Save one to reuse its widgets, groups and wires later.",
         "hint": "Open a screen, then save it from this tab.",
         "action": "Add widget"
       },
@@ -120,7 +120,7 @@
       "added": "Added “{name}” as a new screen",
       "addFailed": "Couldn’t add that screen",
       "widgetCount": "{n} widget | {n} widgets",
-      "linkCount": "{n} link | {n} links",
+      "linkCount": "{n} wire | {n} wires",
       "goToScreen": "Go to screen",
       "save": "Save screen to library",
       "publishedVersion": "Published as v{version}",

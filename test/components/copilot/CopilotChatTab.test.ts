@@ -3,7 +3,7 @@
 // Settled turns also carry "Went well" / "Report a problem", mirrored from widget chat.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import CopilotChatTab from '~/components/copilot/CopilotChatTab.vue'
 import { zeroUsage } from '~/codegen/usage'
 
@@ -19,9 +19,16 @@ const api = vi.hoisted(() => ({
   stop: vi.fn()
 }))
 
-const { notifyMock, likeFetch } = vi.hoisted(() => ({
+const { notifyMock, likeFetch, onLinkClick } = vi.hoisted(() => ({
   notifyMock: vi.fn(),
-  likeFetch: vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
+  likeFetch: vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true })),
+  onLinkClick: vi.fn()
+}))
+
+// The launcher itself is useSiteLaunch's business (and its own suite's); what this
+// file owns is that a link rendered ANYWHERE in the transcript reaches it.
+mockNuxtImport('useSiteLaunch', () => () => ({
+  openFromWidget: vi.fn(), openFromLink: vi.fn(), onLinkClick
 }))
 
 vi.mock('~/utils/notify', async (importOriginal) => ({
@@ -126,6 +133,7 @@ beforeEach(() => {
   pending.value = []
   status.value = 'ready'
   activeId.value = 'conv-1'
+  onLinkClick.mockClear()
   api.send.mockClear()
   api.regenerate.mockClear()
   notifyMock.mockClear()
@@ -172,6 +180,35 @@ describe('CopilotChatTab composer after a failed turn', () => {
     await type(wrapper, 'a different question')
     wrapper.findComponent({ name: 'UChatPromptSubmit' }).vm.$emit('reload')
     expect(api.regenerate).not.toHaveBeenCalled()
+  })
+})
+
+// A URL the copilot answered with — or a source it cited — is a place the user
+// wants ON the canvas, exactly like a link inside a widget. The panel delegates
+// from the scroller so both the answer markdown and the search-result rows are
+// covered by one handler.
+describe('CopilotChatTab links', () => {
+  const mountWithLink = () => mountSuspended(CopilotChatTab, {
+    global: {
+      stubs: {
+        ...stubs,
+        CopilotEventItem: { props: ['event', 'active'], template: '<a class="src" href="https://example.com">source</a>' }
+      }
+    }
+  })
+
+  it('routes a link in the transcript to the site launcher', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mountWithLink()
+    await wrapper.find('a.src').trigger('click')
+    expect(onLinkClick).toHaveBeenCalled()
+  })
+
+  it('routes a middle click too — that is the escape hatch to a real tab', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mountWithLink()
+    await wrapper.find('a.src').trigger('auxclick', { button: 1 })
+    expect(onLinkClick).toHaveBeenCalled()
   })
 })
 

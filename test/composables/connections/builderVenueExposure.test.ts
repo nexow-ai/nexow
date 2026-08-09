@@ -101,7 +101,38 @@ describe('which venues reach the widget builder', () => {
       expect(card!.capabilities?.http, `${id} must be flagged as a public-HTTP source`).toBe(true)
       // No credential to wait for, so it is usable immediately.
       expect(card!.connected, `${id} needs no key and should read as usable`).toBe(true)
+      // ...but "usable" is only the public half. With no stored row the card must
+      // not also read as authenticated, or the builder promises account/orders.
+      expect(card!.credentialed, `${id} has no stored key and must not read as one`).toBe(false)
     }
+  })
+
+  // The distinction the builder needs to advise on keys: binance and friends serve
+  // candles anonymously AND expose placeOrder, so `connected` alone cannot say
+  // whether an order call would work.
+  it('reports a keyless trading venue as uncredentialed until a key is stored', () => {
+    const before = useConnections().providerInfo().find((p) => p.id === 'binance')
+    expect(before, 'binance must reach the builder').toBeTruthy()
+    expect(before!.connected, 'public binance data needs no key').toBe(true)
+    expect(before!.credentialed, 'no key is on file yet').toBe(false)
+    expect(before!.capabilities?.trading, 'binance does expose placeOrder').toBe(true)
+
+    useConnections().connections.value = {
+      bn1: {
+        id: 'bn1',
+        venueId: 'binance',
+        label: 'Binance',
+        environment: null,
+        scope: 'trading',
+        credentials: { apiKey: 'bn-test-key', secret: 'bn-test-secret' },
+        status: 'active',
+        connectedAt: 1
+      }
+    }
+
+    const after = useConnections().providerInfo().find((p) => p.id === 'binance')
+    expect(after!.connected).toBe(true)
+    expect(after!.credentialed, 'a stored key must flip the credentialed half').toBe(true)
   })
 
   it('keeps every non-financial domain the builder is expected to cover', () => {

@@ -70,12 +70,20 @@ IndexedDB code in the same file runs. Consequences:
 
 ## Widget runtime
 
-Generated widget code has **no network of its own** (`connect-src 'none'`). Data reaches it only
-through `ctx`: a connected venue via `ctx.data.history/subscribe/query/feed/...`, or an arbitrary
-public endpoint via `ctx.data.http()`, which the host performs. If you change this contract, change
-it in all four places or it will be wrong somewhere: the type in `app/connections/contract.ts`, the
-sandbox surface in `app/widgets/sandbox.ts`, the bridge in `useWidgetBridge.ts`, and the prompt in
+Generated widget code **cannot reach a third-party host**: the sandbox CSP's `connect-src` allows
+only the app's own origin (the `ctx.image`/`ctx.video`/`ctx.map` proxy URLs, so a library can read
+those bytes for a canvas texture) and the module CDNs. External data reaches it only through `ctx`:
+a connected venue via `ctx.data.history/subscribe/query/feed/...`, or an arbitrary public endpoint
+via `ctx.data.http()`, which the host performs. If you change this contract, change it in all four
+places or it will be wrong somewhere: the type in `app/connections/contract.ts`, the sandbox surface
+in `app/widgets/sandbox.ts`, the bridge in `useWidgetBridge.ts`, and the prompt in
 `app/codegen/widgetPrompt.ts`.
+
+Only routes that explicitly set `access-control-allow-origin` are reachable from the sandbox at all
+(the iframe is opaque-origin, so its requests arrive with `Origin: null` and no credentials). Today
+that is exactly the read-only public-asset proxies: `/api/connections/image`, `/api/connections/video`,
+`/api/maps/tile`, `/api/maps/streetview`, `/api/maps/geocode`. That per-route opt-in is the real
+boundary — keep it deliberate when adding routes.
 
 ## Git
 

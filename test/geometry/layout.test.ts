@@ -11,6 +11,8 @@ import {
   makeRoom,
   nearestFreeRect,
   nextSlotGeometry,
+  adjacentSlotGeometry,
+  freeSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
   shouldReflow,
@@ -787,5 +789,65 @@ describe('nearestFreeRect', () => {
       { id: 'b', x: 0, y: 0, w: 1000, h: 800 }
     ]
     expect(nearestFreeRect(rects, 'a', screen)).toBeNull()
+  })
+})
+
+describe('freeSlotGeometry', () => {
+  const b = { w: 1200, h: 800 }
+
+  it('returns the hero slot on an empty canvas', () => {
+    expect(freeSlotGeometry([], b)).toEqual(nextSlotGeometry([], b))
+  })
+
+  it('returns null instead of making room when the canvas is full', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    expect(freeSlotGeometry(full, b)).toBeNull()
+    // ...and leaves the widget it would otherwise have halved untouched.
+    expect(full[0]).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+})
+
+describe('adjacentSlotGeometry', () => {
+  const b = { w: 1200, h: 800 }
+  const anchor = { fx: 0.05, fy: 0.1, fw: 0.3, fh: 0.5 }
+
+  it('places the child immediately to the right of its anchor', () => {
+    const geom = adjacentSlotGeometry(anchor, [anchor], b, 'tall')!
+    expect(geom.fx * b.w).toBeCloseTo((anchor.fx + anchor.fw) * b.w + 12, 5)
+    expect(geom.fy).toBeCloseTo(anchor.fy, 5)
+  })
+
+  it('falls to another side when the right is taken', () => {
+    const right = { fx: 0.35, fy: 0, fw: 0.65, fh: 0.62 }
+    const geom = adjacentSlotGeometry(anchor, [anchor, right], b, 'tall')!
+    const rect = { x: geom.fx * b.w, y: geom.fy * b.h, w: geom.fw * b.w, h: geom.fh * b.h }
+    for (const other of [anchor, right]) {
+      expect(rectsOverlap(rect, { x: other.fx * b.w, y: other.fy * b.h, w: other.fw * b.w, h: other.fh * b.h }))
+        .toBe(false)
+    }
+  })
+
+  it('never overflows the canvas', () => {
+    const geom = adjacentSlotGeometry({ fx: 0.8, fy: 0.8, fw: 0.2, fh: 0.2 }, [], b, 'tall')!
+    expect(geom.fx).toBeGreaterThanOrEqual(0)
+    expect(geom.fy).toBeGreaterThanOrEqual(0)
+    expect(geom.fx + geom.fw).toBeLessThanOrEqual(1)
+    expect(geom.fy + geom.fh).toBeLessThanOrEqual(1)
+  })
+
+  it('refuses rather than halving a hand-built widget when noSplit is set', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    expect(adjacentSlotGeometry(full[0]!, full, b, 'tall', { noSplit: true })).toBeNull()
+    expect(full[0]).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+
+  it('still makes room without noSplit, matching nextSlotGeometry', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    expect(adjacentSlotGeometry(full[0]!, full, b, 'tall')).not.toBeNull()
+    expect(full[0]!.fw).toBeLessThan(1)
+  })
+
+  it('works with no anchor at all', () => {
+    expect(adjacentSlotGeometry(null, [anchor], b, 'tall')).not.toBeNull()
   })
 })

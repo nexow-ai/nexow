@@ -25,7 +25,7 @@
     },
     "descriptions": {
       "connectors": "Connect exchanges, brokers and data providers, then manage your accounts and API keys.",
-      "library": "Browse widgets, groups and links to add to your dashboard.",
+      "library": "Browse widgets, groups and wires to add to your dashboard.",
       "bots": "Cloud automations that watch your data and send signals and alerts to your widgets.",
       "themes": "Create and share appearance themes — colors, fonts, radius, density and more.",
       "copilot": "AI assistant that searches the web, reads your connections and widgets, and builds new ones — privately in your browser.",
@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "quickInsert": "Quick insert",
       "autoLayout": "Arrange layout",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",
@@ -235,7 +236,10 @@
       "micUnavailable": "The microphone is unavailable — recording without it.",
       "limitReached": "Recording limit reached — stopping and keeping what was captured.",
       "limitNearDuration": "Approaching the 10 minute limit.",
-      "limitNearSize": "Approaching the maximum recording size."
+      "limitNearSize": "Approaching the maximum recording size.",
+      "widgetNeedsThisTab": "Choose this tab in the sharing picker to record a widget.",
+      "widgetGone": "The widget left the screen, so the recording stopped.",
+      "widgetUnsupported": "Recording a single widget needs a Chromium browser on desktop."
     }
   }
 }

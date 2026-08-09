@@ -180,6 +180,7 @@ describe('useCommunityFriends', () => {
     store.following.value = []
     store.blocked.value = []
     store.unreadByPeer.value = {}
+    store.friendsLoaded.value = false
     store.stopRealtime()
     state.removed = []
   })
@@ -220,6 +221,25 @@ describe('useCommunityFriends', () => {
     await store.loadFriends()
 
     expect(store.friends.value.map((p) => p.id)).toEqual(['u1'])
+  })
+
+  it('ensureFriendsLoaded hydrates once and coalesces concurrent callers', async () => {
+    tables.profile_friends = [
+      { profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' }
+    ]
+    tables.profile_follows = [
+      { follower_id: 'viewer-1', following_id: 'u1' },
+      { follower_id: 'u1', following_id: 'viewer-1' }
+    ]
+    const store = await friendsStore()
+
+    await Promise.all([store.ensureFriendsLoaded(), store.ensureFriendsLoaded()])
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u1'])
+    expect(store.friendsLoaded.value).toBe(true)
+    const selectsAfterFirst = state.selects.profile_friends ?? 0
+
+    await store.ensureFriendsLoaded()
+    expect(state.selects.profile_friends).toBe(selectsAfterFirst)
   })
 
   it('resolves the two follow directions independently for followers and following', async () => {

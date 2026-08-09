@@ -307,7 +307,10 @@ function customized(section: ResettableSection): boolean {
     case 'elevation': return p.elevation !== d.elevation
     case 'glass': return p.glass !== d.glass
     case 'profileGlow': return p.profileGlow !== d.profileGlow
-    case 'panelSurface': return p.panelGlass !== d.panelGlass || p.panelGlow !== d.panelGlow
+    case 'panelSurface':
+      return p.panelGlass !== d.panelGlass
+        || p.panelGlow !== d.panelGlow
+        || p.panelAccentBorder !== d.panelAccentBorder
     case 'canvasPattern':
       return p.canvasPattern !== d.canvasPattern
         || p.canvasPatternScale !== d.canvasPatternScale
@@ -381,14 +384,15 @@ function customized(section: ResettableSection): boolean {
          component header) — every edit below lands here first. -->
     <ThemesPreviewStage />
 
-    <!-- Domain tabs -->
+    <!-- Domain tabs — rounded accent track; tab group shrink-wraps and sits on the x-center. -->
     <div class="px-2 pt-2">
-      <UiSegmentedControl
-        fill
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as EditorTab"
-      />
+      <div class="flex justify-center rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
+        <UiSegmentedControl
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as EditorTab"
+        />
+      </div>
     </div>
 
     <!-- ======================= General (base look) ======================= -->
@@ -856,6 +860,21 @@ function customized(section: ResettableSection): boolean {
             @update:model-value="setGated('panelGlass', $event as PanelGlassKey, 'panelGlass')"
           />
         </ThemesTierGate>
+
+        <!-- The open panel's left edge: accent, or the neutral border (default). -->
+        <div class="mt-2 flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('themes.editor.panelAccentBorderTitle') }}</span>
+            <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.panelAccentBorderHint') }}</p>
+          </div>
+          <USwitch
+            :model-value="prefs.panelAccentBorder"
+            size="sm"
+            class="mt-0.5 shrink-0"
+            :aria-label="t('themes.editor.panelAccentBorderTitle')"
+            @update:model-value="prefs.panelAccentBorder = $event; touched()"
+          />
+        </div>
 
         <!-- Accent bloom along the open panel's edge. -->
         <ThemesTierGate feature="panelGlow" class="mt-2">

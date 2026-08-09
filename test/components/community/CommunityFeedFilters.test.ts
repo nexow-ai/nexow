@@ -17,21 +17,18 @@ const mount = (
     props: { modelValue, kinds }
   }) as unknown as Promise<VueWrapper>
 
+/** View chips keep a visible label; content-kind chips are icon-only (aria-label). */
 const chip = (wrapper: VueWrapper, label: string) =>
-  wrapper.findAll('button').find((b) => b.text() === label)!
+  wrapper
+    .findAll('button')
+    .find((b) => b.text() === label || b.attributes('aria-label') === label)!
 
 describe('CommunityFeedFilters', () => {
   it('renders Mosaic/Reels then the pluggable content kinds', async () => {
     const wrapper = await mount('explore')
-    expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
-      'Mosaic',
-      'Reels',
-      'Widgets',
-      'Bots',
-      'Agents',
-      'Videos',
-      'Images'
-    ])
+    expect(
+      wrapper.findAll('button').map((b) => b.text() || b.attributes('aria-label'))
+    ).toEqual(['Mosaic', 'Reels', 'Widgets', 'Bots', 'Agents', 'Videos', 'Images'])
   })
 
   it('marks only the selected view as pressed', async () => {
@@ -63,5 +60,21 @@ describe('CommunityFeedFilters', () => {
 
     await chip(wrapper, 'Widgets').trigger('click')
     expect(wrapper.emitted('update:kinds')?.[1]).toEqual([[]])
+  })
+
+  it('exposes content-kind names via tooltip and aria-label only', async () => {
+    const wrapper = await mount('explore')
+    const tooltips = wrapper.findAllComponents({ name: 'UTooltip' })
+    expect(tooltips.map((tt) => tt.props('text'))).toEqual([
+      'Widgets',
+      'Bots',
+      'Agents',
+      'Videos',
+      'Images'
+    ])
+    for (const label of ['Widgets', 'Bots', 'Agents', 'Videos', 'Images']) {
+      expect(chip(wrapper, label).text()).toBe('')
+      expect(chip(wrapper, label).attributes('aria-label')).toBe(label)
+    }
   })
 })

@@ -43,8 +43,8 @@
         "description": "Haz Shift-clic en varios widgets y elige Agrupar en el menú contextual para mantenerlos juntos."
       },
       "linkWidgets": {
-        "title": "Enlaza widgets",
-        "description": "Arrastra desde el puerto inferior de un widget a otro, o clic derecho → Enlazar con… para compartir datos."
+        "title": "Cablea widgets",
+        "description": "Arrastra desde el puerto inferior de un widget a otro, o clic derecho → Cablear con… para compartir datos."
       },
       "lockDashboard": {
         "title": "Bloquea el dashboard",
@@ -167,8 +167,8 @@
         "description": "Al cerrar un grupo va a Grupos en la biblioteca — arrastra el paquete entero de vuelta a cualquier pantalla."
       },
       "pauseWidgetLinks": {
-        "title": "Pausa un enlace",
-        "description": "En Widgets → Enlaces, desactiva un enlace temporalmente sin borrar el cableado entre widgets."
+        "title": "Pausa un cable",
+        "description": "En Widgets → Cables, desactiva un cable temporalmente sin borrar el cableado entre widgets."
       },
       "resumeDraft": {
         "title": "Retoma un borrador",
@@ -395,12 +395,12 @@
         "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
       },
       "linkTopicVocabulary": {
-        "title": "Topics estándar de enlaces",
-        "description": "Los enlaces traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
+        "title": "Topics estándar de cables",
+        "description": "Los cables traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
       },
       "linkJsonSafe": {
-        "title": "Payloads de enlace JSON-safe",
-        "description": "Los eventos de enlace cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
+        "title": "Payloads de cable JSON-safe",
+        "description": "Los eventos de cable cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
       },
       "widgetStatePersist": {
         "title": "ctx.setState sobrevive al reload",

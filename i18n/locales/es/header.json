@@ -25,7 +25,7 @@
     },
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
-      "library": "Explora widgets, grupos y enlaces para añadir a tu panel.",
+      "library": "Explora widgets, grupos y cables para añadir a tu panel.",
       "bots": "Automatizaciones en la nube que vigilan tus datos y envían señales y alertas a tus widgets.",
       "themes": "Crea y comparte temas de apariencia — colores, fuentes, bordes, densidad y más.",
       "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "quickInsert": "Inserción rápida",
       "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",
@@ -235,7 +236,10 @@
       "micUnavailable": "El micrófono no está disponible — grabando sin él.",
       "limitReached": "Límite de grabación alcanzado — deteniendo y conservando lo capturado.",
       "limitNearDuration": "Acercándose al límite de 10 minutos.",
-      "limitNearSize": "Acercándose al tamaño máximo de grabación."
+      "limitNearSize": "Acercándose al tamaño máximo de grabación.",
+      "widgetNeedsThisTab": "Elige esta pestaña en el selector para grabar un widget.",
+      "widgetGone": "El widget salió de la pantalla, así que la grabación se detuvo.",
+      "widgetUnsupported": "Grabar un solo widget requiere un navegador Chromium en escritorio."
     }
   }
 }

@@ -101,6 +101,25 @@ function slug(title: string | undefined, fallback: string): string {
 // Cap an inlined data attachment so a huge JSON/CSV never blows the request.
 const MAX_DATA_INLINE = 20000
 
+// How long send() will wait on its AI-mode pre-flight before going without it. See the
+// call site: the pre-flight is tolerated, not required, and it can HANG rather than
+// fail, which no catch can see.
+const PREFLIGHT_TIMEOUT_MS = 4000
+
+/**
+ * `p`, but settled either way within `ms`.
+ *
+ * A rejection still reaches the caller; a timeout resolves, because "it didn't answer
+ * in time" is not an error anyone can act on — it just means stop waiting. Used to put
+ * a ceiling on awaits whose underlying promise has no timeout of its own.
+ */
+function withDeadline(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    p.then(() => resolve(), reject).finally(() => clearTimeout(timer))
+  })
+}
+
 export function useCopilot() {
   // Instance-safe translator: this composable is also invoked OUTSIDE component
   // setup — rehydrateWorkspace() calls it during the reload-free account-switch /
@@ -560,8 +579,13 @@ export function useCopilot() {
    * rejection escaping here is a Copilot that is locked with nothing on screen to say
    * why. runSend owns per-turn recovery; this owns the guarantee that SOMETHING always
    * settles, including for the pre-flight work that runs before the turn exists.
+   *
+   * Resolves TRUE when the turn was accepted (a user bubble is on screen and owns the
+   * text from here on) and FALSE when it was refused. The composer plays its vanish and
+   * clears itself BEFORE this is called, so a caller that ignores a `false` has shown
+   * the user their message dissolving into nothing — CopilotChatTab hands it back.
    */
-  async function send(text: string) {
+  async function send(text: string): Promise<boolean> {
     // What the turn bound itself to, reported back the moment both exist. NOT re-read
     // from activeSession() here: the run deliberately captures its session up front so
     // it keeps streaming into its own transcript when the user opens another thread
@@ -569,8 +593,9 @@ export function useCopilot() {
     // Also not captured before the call: activeSession() CREATES a session, and send()
     // no-ops on empty input, which would leave an empty tab behind.
     let bound: { session: CopilotSession, assistantId: string } | null = null
+    let accepted = false
     try {
-      await runSend(text, (b) => { bound = b })
+      accepted = await runSend(text, (b) => { bound = b })
     } catch (err) {
       console.error('[nexow] copilot turn failed outside its own error handling', err)
       notify({ level: 'error', title: t('copilot.sendError') })
@@ -594,13 +619,47 @@ export function useCopilot() {
         }
       }
     }
+    // A turn that got as far as its bubble owns the text, however it then ended: the
+    // failure is on screen to read and retry. Only a throw BEFORE that leaves nothing
+    // behind, and that is the case the composer has to take its text back for.
+    return accepted || !!bound
   }
 
-  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void) {
+  /**
+   * Clear a run lock that provably belongs to no run.
+   *
+   * `runningIds` is what blocks a second turn, and it is the only one of the three
+   * per-turn locks that survives a run dying somewhere its own `finally` can't reach.
+   * A session in the registry with `controller === null` cannot be mid-turn — runSend
+   * assigns the controller before markRunning and clears it after markStopped, with no
+   * await inside either pair, so no reader can observe the gap. A lock in that state is
+   * therefore leaked, and leaving it is a Copilot that refuses every message for the
+   * rest of the session with nothing on screen to explain it.
+   *
+   * Returns true when it cleared one (the caller may proceed).
+   */
+  function releaseStaleLock(id: string): boolean {
+    if (!runningIds.has(id)) return true
+    if (getSession(id)?.controller) return false
+    console.warn('[nexow] copilot released a leaked run lock', id)
+    markStopped(id)
+    return true
+  }
+
+  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void): Promise<boolean> {
     const body = text.trim()
-    // isStreaming here is the VIEW: it blocks a second send into the SAME conversation
-    // while it's running. To run another in parallel the user opens a New chat first.
-    if ((!body && pending.value.length === 0) || isStreaming.value) return
+    if (!body && pending.value.length === 0) return false
+    // isStreaming here is the VIEW: it blocks a second turn into the SAME conversation
+    // while one is running. To run another in parallel the user opens a New chat first.
+    //
+    // A REFUSAL, not a no-op. The composer has already dissolved the text and cleared
+    // itself by the time send() runs, so returning silently is the user watching their
+    // message vanish into nothing at all — no bubble, no error, no way to tell whether
+    // it was sent. Say so, and report it so the text can go back where they typed it.
+    if (isStreaming.value && activeId.value && !releaseStaleLock(activeId.value)) {
+      notify({ level: 'info', title: t('copilot.busyTitle'), description: t('copilot.busyBody'), record: false, force: true })
+      return false
+    }
 
     // Bind this run to the conversation on screen NOW, up front. Everything below
     // writes into `session` (captured), so if the user starts a new chat or opens
@@ -613,9 +672,21 @@ export function useCopilot() {
     // and nothing whatsoever occurred. No bubble, no error, no spinner, their text gone
     // from the composer. Whatever these two would have refreshed is already in memory
     // from boot, so the turn goes out on that.
+    //
+    // ON A DEADLINE for the same reason, because tolerating a rejection only covers half
+    // of it: in cloud mode the key lives in the account vault, whenHydrated() resolves
+    // off `$fetch('/api/vault/list')`, and that fetch carries no timeout of its own. A
+    // request that stalls rather than fails leaves the promise pending FOREVER — an
+    // await no catch can reach, holding the turn one line above the point where the
+    // user's bubble gets appended. That is the same symptom as the rejection above, in
+    // its worst form: it is latched (whenHydrated hands every later caller the same
+    // dead promise), so every message for the rest of the session dissolves into
+    // silence until a reload. Waiting is optional; answering is not.
     try {
-      await whenHydrated()
-      await ensurePlatformAiWhenSignedIn()
+      await withDeadline((async () => {
+        await whenHydrated()
+        await ensurePlatformAiWhenSignedIn()
+      })(), PREFLIGHT_TIMEOUT_MS)
     } catch (err) {
       console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
     }
@@ -655,7 +726,8 @@ export function useCopilot() {
       session.messages.value = [...session.messages.value, userMsg, authGateMessage()]
       session.status.value = 'error'
       clearPending()
-      return
+      // Accepted: the message IS on screen, above a gate that says what it needs.
+      return true
     }
 
     const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [], status: 'running', createdAt: Date.now() }
@@ -801,6 +873,7 @@ export function useCopilot() {
       }
       schedulePersist(session)
     }
+    return true
   }
 
   /** Cancel the in-flight run on the conversation currently in view. */

@@ -102,7 +102,7 @@ describe('LinksTabEditor', () => {
 
   it('goes back to the list', async () => {
     const wrapper = await mount()
-    await wrapper.find('button[aria-label="Back to links"]').trigger('click')
+    await wrapper.find('button[aria-label="Back to wires"]').trigger('click')
 
     expect(wrapper.emitted('back')).toHaveLength(1)
   })
@@ -408,7 +408,7 @@ describe('LinksTabEditor', () => {
 
   it('offers a way back to the list from the gone state', async () => {
     const wrapper = await mount({ linkId: 'gone' })
-    const back = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Back to links')!
+    const back = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Back to wires')!
     await back.trigger('click')
 
     expect(wrapper.emitted('back')).toHaveLength(1)

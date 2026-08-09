@@ -725,7 +725,7 @@ onBeforeUnmount(() => {
         muted
       />
       <div v-if="!cameraRunning" class="flex max-w-[20rem] flex-col items-center gap-3 px-5 text-center">
-        <span class="flex size-10 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white">
+        <span class="flex size-10 items-center justify-center rounded-lg border border-neutral-400/25 bg-neutral-400/10 text-white">
           <UIcon name="i-lucide-camera" class="size-5" />
         </span>
         <div class="space-y-1">

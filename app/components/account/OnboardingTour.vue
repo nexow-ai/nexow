@@ -32,6 +32,9 @@ const {
 const { bootState } = useAppBoot()
 const stage = useOnboardingStage()
 const { starterPrompt, createStarterWidget } = useOnboardingStarter()
+// Resolved here, in setup: the composable reads i18n, so it cannot be built inside the
+// watcher callback below (which runs long after this component's setup has returned).
+const { seedStarterPack } = useStarterPack()
 
 const accent = computed(() => answers.value.color)
 const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
@@ -45,6 +48,23 @@ watch(
     setTimeout(() => {
       if (pendingNewAccount.value && !seen.value && phase.value === 'idle') start()
     }, 800)
+  },
+  { immediate: true }
+)
+
+// The built-in examples, seeded before the robot says a word — so the workspaces stop
+// of the tour is pointing at a rail that already has them, and the account never sees
+// a version of itself with nothing on it.
+//
+// Deliberately NOT gated on `seen`/`phase` like the tour above: someone who skips the
+// interview should still get the examples. useStarterPack owns the real gates (once per
+// account, and only while the layout is untouched) and is safe to call twice.
+watch(
+  () => [bootState.value, pendingNewAccount.value] as const,
+  ([state, pending]) => {
+    if (state !== 'ready' || !pending) return
+    // Fire and forget: a pack that fails to seed must never hold up the welcome.
+    void seedStarterPack()
   },
   { immediate: true }
 )

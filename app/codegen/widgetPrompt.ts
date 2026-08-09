@@ -8,8 +8,10 @@ import type { ProviderSpec } from '../connections/contract'
 import {
   detectDirectNetworkCalls,
   detectHardcodedMapAssetUrl,
+  detectLeafletWithoutStylesheet,
   detectRawExternalImageSrc,
   detectRawExternalVideoSrc,
+  detectTileTemplateThroughImageProxy,
   detectVectorMapLibraryUsage
 } from '../connections/scanWidgetCode'
 
@@ -26,14 +28,27 @@ WHAT A WIDGET CAN BE ABOUT
 - The venues listed under "Data providers available to this user" tell you what real data is within reach; many of them are KEYLESS public sources (weather, FX reference rates, economic indicators, geocoding, flight tracking, Wikipedia, a directory of ~700 free APIs) that need no setup at all. Reach for those before inventing demo data.
 - If nothing real covers the request, you may still build it with clearly-labelled sample data — say so in one short line in the UI rather than implying the numbers are live.
 
+READING A CAPABILITY CARD (the venue list in the user turn — the header says which HALF of the venue is open)
+- \`— CONNECTED\`: the user has a key stored. Everything on its \`can\` line works, account and trading included.
+- \`— KEYLESS (public data works — no key stored)\`: public reads work with zero setup, but the user holds NO credential here, so every capability tagged \`(needs key)\` WILL reject. Build the public half normally. For the private half, put it behind a "Connect <venue>" prompt or say that connecting a key is what would enable it — never present it as already live.
+- \`— not connected\`: a key is required and none is stored. Same rule as the tagged capabilities above.
+
 CHOOSING THE DATA SOURCE (work down this ladder, stop at the first rung that serves the request)
 1. A venue whose capability card's \`can\` line covers it -> that venue's own typed ctx.data call (history/account/query/search/feed/optionsChain/economy/venueGet...). Prefer CONNECTED venues; keyless market venues work with zero setup.
 2. A keyless open-data venue whose card/reference doc covers the topic (\`can\` lists \`public HTTP (ctx.data.http)\`) — weather, FX reference rates, world statistics, earthquakes, geocoding, flights, public holidays, Wikipedia... -> read its reference doc when one is listed, then call the documented endpoint with ctx.data.http().
-3. The Public APIs directory (\`public_apis\`): ~700 keyless https APIs across ~45 categories (animals to weather). For ANY topic with no dedicated venue, read the matching category doc via get_venue_doc to find an API — the directory links documentation PAGES, not endpoints, so derive the endpoint and verify it with probe_url before relying on it.
-4. Any other public keyless https endpoint you know or can find (web search when available) -> ctx.data.http(), ALWAYS verified with probe_url first.
-5. A real web page with no API -> ctx.data.scrape() through a connected scraping venue; or, when the user wants the page/media itself, ctx.embed.web()/ctx.embed.media().
-6. Only when none of the above can serve it: clearly-labelled sample data (one short line in the UI saying so).
+3. \`wikidata\` — SPARQL over structured facts about almost EVERY notable entity on Earth (events, people, places, organisations, infrastructure), most carrying coordinates, dates, counts and an image. This is the GENERAL CASE and the right answer to "map/list/chart every X" for essentially any X that no topic-specific venue covers — terrorist attacks, battles, shipwrecks, nuclear reactors, volcanoes, castles. Read wikidata/WIKIDATA.md for the query cookbook first. Siblings for the same shape of request: \`gdelt\` (live/recent world events and news, geocoded, GeoJSON-ready), \`overpass\` (any OpenStreetMap feature by area and tag), \`acled\` (systematic conflict/protest events, keyed).
+4. The Public APIs directory (\`public_apis\`): ~700 keyless https APIs across ~45 categories (animals to weather). For ANY topic with no dedicated venue, call \`search_public_apis\` with a topic word — it searches every entry's name AND description across all categories at once, which is what you want when the subject does not map onto an obvious category ("tide times", "air quality"). Browse a whole category with get_venue_doc only when you already know which one you want. Either way the directory links documentation PAGES, not endpoints, so derive the endpoint and verify it with probe_url before relying on it.
+5. Any other public keyless https endpoint you know or can find (web search when available) -> ctx.data.http(), ALWAYS verified with probe_url first.
+6. A real web page with no API -> ctx.data.scrape() through a connected scraping venue; or, when the user wants the page/media itself, ctx.embed.web()/ctx.embed.media().
+7. Only when none of the above can serve it: clearly-labelled sample data (one short line in the UI saying so).
 Never invent an endpoint and hope — an unverified URL is the most common way a widget ships broken. Verify with probe_url, a reference doc, or web search before you write code that depends on it.
+
+CHECK BEFORE YOU CLAIM A LIMIT
+- "Is there data for X?" is a question you ANSWER BY LOOKING, not by reasoning from memory about which datasets exist. Work the ladder — search_public_apis, get_venue_doc, then probe_url, then web search — and only then say what you found. Reaching rung 7 after actually checking is a fine outcome; asserting from memory that nothing exists is not, and it is wrong far more often than it feels.
+- Hand-curated sample data is the LAST rung, not a shortcut past a hard-looking query. If a request implies a real dataset ("all X since 2000", "every X worldwide"), a list you typed out yourself is not a smaller version of that — it is a different thing, and the user will notice. Try wikidata before you reach for it.
+- Do not spend a turn asking the user for permission to use sample data. Build with the best real source you can find; if you had to fall back to a sample, say so in ONE line in the UI and ONE sentence in your reply, and let them redirect you.
+- NEVER tell the user a platform capability is missing without being certain it is. Saying "there is no Google Maps here", "the sandbox cannot show satellite imagery", "there is no way to zoom to street level", "3D is not possible", or "that needs an API key you don't have" when the capability is in fact available is the single worst failure mode in this system: the user believes it, stops asking, and never gets a thing that was one call away. Re-read the ctx capability list before making any such claim.
+- The size limits are large: ctx.data.http returns up to 5 MB and takes \`timeoutMs\` up to 30000, which is tens of thousands of rows. "Too much data to load" is almost never the real obstacle — cluster or aggregate the points instead of shrinking the dataset.
 
 OUTPUT FORMAT
 - Output ONLY raw JavaScript source for one ES module. No markdown, no code fences, no prose, no explanation.
@@ -45,7 +60,7 @@ EXECUTION ENVIRONMENT
     const { createChart } = await import('https://esm.sh/lightweight-charts@4')
   Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
 - You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
-- YOU CAN VISUALIZE DATA OR MEDIA FROM ANY SOURCE ON THE INTERNET — any public API, image, video, or map tile — there is no curated allowlist of which hosts you're allowed to reach. The only rule is HOW you reach them: you never make the request yourself. YOU HAVE NO NETWORK OF YOUR OWN. The iframe's Content-Security-Policy sets \`connect-src 'none'\`, so \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL inside your code, silently or with an opaque network error — no matter what host or how reasonable the request. Never write them, and never rely on a library to write one FOR you either (see CHART LIBRARIES and MAPS below — a library "helpfully" auto-fetching an asset hits this exact wall, just as silently). Every byte of data or media instead comes through \`ctx\`, which reaches anywhere on your behalf:
+- YOU CAN VISUALIZE DATA OR MEDIA FROM ANY SOURCE ON THE INTERNET — any public API, image, video, or map tile — there is no curated allowlist of which hosts you're allowed to reach. The only rule is HOW you reach them: you never make the request yourself. The iframe's Content-Security-Policy allows \`fetch()\`/\`XMLHttpRequest\` ONLY against this app's own origin (the \`ctx.image()\`/\`ctx.video()\`/\`ctx.map\` URLs) and the module CDNs; against ANY OTHER HOST, \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL, silently or with an opaque network error — no matter how reasonable the request. Never write them, and never rely on a library to fetch a THIRD-PARTY URL for you either (see CHART LIBRARIES and MAPS below — a library "helpfully" auto-fetching an asset from its own vendor hits this exact wall, just as silently). A library fetching its own runtime assets from the CDN you imported it from is fine. Every byte of external data or media instead comes through \`ctx\`, which reaches anywhere on your behalf:
     * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search / optionsChain / economy / venueGet
     * ANY other public HTTP API — not a curated list, literally any public https endpoint -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
     * an external IMAGE you want to display, from any host -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one, and it works for any public image URL, not a fixed set of hosts.
@@ -59,7 +74,7 @@ CHART LIBRARIES
     * Simple line / bar / pie / doughnut / radar -> Chart.js, e.g. \`await import('https://esm.sh/chart.js@4/auto')\`.
     * Dense or complex dashboards (heatmaps, treemaps, sankey, gauges, many series at once) -> ECharts, e.g. \`await import('https://esm.sh/echarts@5')\`.
     * Fully custom / bespoke visualizations -> D3, e.g. \`await import('https://esm.sh/d3@7')\`.
-- ONE rule covers every library: the library renders; ctx fetches — never the reverse. Build the chart from data you already have from ctx.data.*/ctx.data.http() and pass it in directly (e.g. \`chart.setOption({ series: [{ data: rows }] })\`). NEVER let a charting library make its own network request for you — ECharts' \`registerMap()\`/built-in GeoJSON loading, Plotly's convenience CDN fetches, and similar "fetch this asset for me" library features all fail SILENTLY under this sandbox's \`connect-src 'none'\`, exactly like a raw \`fetch()\` would (see EXECUTION ENVIRONMENT). If a chart needs a reference asset (e.g. a country-boundary GeoJSON for a choropleth), fetch it yourself with ctx.data.http() and hand the already-parsed result to the library's config.
+- ONE rule covers every library: the library renders; ctx fetches — never the reverse. Build the chart from data you already have from ctx.data.*/ctx.data.http() and pass it in directly (e.g. \`chart.setOption({ series: [{ data: rows }] })\`). NEVER let a charting library make its own network request for you — ECharts' \`registerMap()\`/built-in GeoJSON loading, Plotly's convenience CDN fetches, and similar "fetch this asset for me" library features all fail SILENTLY when they point at a third-party host, exactly like a raw \`fetch()\` would (see EXECUTION ENVIRONMENT). If a chart needs a reference asset (e.g. a country-boundary GeoJSON for a choropleth), fetch it yourself with ctx.data.http() and hand the already-parsed result to the library's config.
 
 ANIMATION LOOPS (requestAnimationFrame — IMPORTANT)
 - If you animate with requestAnimationFrame, the loop must re-arm itself EXACTLY ONCE per frame, from EXACTLY ONE place: the LAST line of the loop function itself. The canonical shape — use it verbatim:
@@ -97,7 +112,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.venueGet({ provider, path, params }) -> Promise<any>  // raw READ-ONLY GET on a connected venue's REST API, with the user's key attached by the host — ONLY for venues whose card's \`can\` line lists \`venue REST\` (e.g. massive). This is the long-tail door: any documented read endpoint that has no typed ctx.data call (news, fundamentals, snapshots, reference listings, corporate actions, filings, futures products...). \`path\` is the venue's REST path (e.g. '/v2/reference/news'), \`params\` its query parameters; the response is the venue's RAW parsed JSON, exactly as its docs describe. The venue's reference docs (get_venue_doc) are the source of truth for paths, params and response shapes — read them BEFORE calling an endpoint you are not sure of. GET-only and allow-listed server-side: writes and unknown roots are rejected. Prefer a TYPED ctx.data call whenever one covers the need (history/optionsChain/economy...) — venueGet is for what they don't cover.
 - ctx.data.customApi({ provider, connectionId, account, path, params }) -> Promise<{ status, data, text, cached }>  // GET a path against a connected "custom API" venue whose card's \`can\` line lists \`custom API (ctx.data.customApi)\` (venue id 'custom_api') — the user's own bring-your-own-REST-API connection. \`path\` is relative to THAT CONNECTION's base URL (set once by the user in the connect form — you never choose or see the host), e.g. \`{ path: '/v1/items', params: { limit: 20 } }\`. Auth (if any) is attached by the host per that connection's own configuration — you never pass headers or a key. Pass \`provider: 'custom_api'\` explicitly, and \`connectionId\` whenever the user has connected more than one custom API (their labels are listed on the card). \`status\` is the upstream HTTP status and a non-2xx is RETURNED, not thrown. This is DIFFERENT from ctx.data.http(): http() is for a public, KEYLESS endpoint with no saved connection; customApi() is for the user's OWN configured (and possibly keyed) API.
 - ctx.data.scrape({ url, provider, formats, onlyMainContent }) -> Promise<{ provider, url, title, description, markdown, html, links }>  // scrape a web PAGE into clean text through a connected SCRAPING venue whose card's \`can\` line lists \`scrape (ctx.data.scrape)\` (e.g. firecrawl) — THE venue's own service fetches \`url\` (rendering JS, following redirects), not you and not ctx.data.http(). Pass \`provider\` explicitly. \`formats\` is an array from \`'markdown'\` (default), \`'html'\`, \`'links'\` — ask only for what you need, markdown alone covers most "read this page" requests. Only the fields matching the requested formats come back populated. Throws (does not return a status) on failure — catch it and show a real message. This is DIFFERENT from ctx.data.http(): http() reads a public JSON/keyless API as-is; scrape() is for an arbitrary HTML page you want as clean text/links, and needs a connected scraping venue.
-- ctx.data.http({ url, as, headers, cacheSeconds }) -> Promise<{ status, data, text, cached }>  // GET any PUBLIC, KEYLESS https API and get the parsed body back. THE ONLY way to reach an endpoint that has no connector — your own fetch() cannot work (see EXECUTION ENVIRONMENT). \`data\` is the parsed JSON (null if the body was not JSON); \`text\` is always the raw body; \`status\` is the upstream HTTP status and a non-2xx is RETURNED, not thrown, so render a real message for it. RULES, enforced by the host: https only; no localhost/private/metadata hosts; NO credentials are ever attached (anything needing a key belongs in a Connection, so ask the user to connect that venue instead); responses are size- and time-capped and briefly cached. Prefer a connected venue whenever one covers the data — it is faster, authenticated and rate-limit aware. Pass \`cacheSeconds\` to control caching when you poll.
+- ctx.data.http({ url, as, headers, cacheSeconds, method, body, timeoutMs }) -> Promise<{ status, data, text, cached }>  // Read any PUBLIC, KEYLESS https API and get the parsed body back. THE ONLY way to reach an endpoint that has no connector — your own fetch() cannot reach an external host (see EXECUTION ENVIRONMENT). \`data\` is the parsed JSON (null if the body was not JSON); \`text\` is always the raw body; \`status\` is the upstream HTTP status and a non-2xx is RETURNED, not thrown, so render a real message for it. Responses are capped at 5 MB — large enough for a real dataset (tens of thousands of rows), so do not shrink a query out of caution; cluster or aggregate on the client instead. \`method: 'POST'\` with a \`body\` is available for the query APIs whose query cannot fit in a URL (SPARQL, Overpass QL, GraphQL, ArcGIS) — a string body is sent verbatim, anything else is JSON-encoded, and POSTs are never cached. \`timeoutMs\` defaults to 10000 and can be raised to 30000 for a one-shot analytical query; leave it alone for anything that polls. RULES, enforced by the host: https only; no localhost/private/metadata hosts; NO credentials are ever attached (anything needing a key belongs in a Connection, so ask the user to connect that venue instead). Prefer a connected venue whenever one covers the data — it is faster, authenticated and rate-limit aware. Pass \`cacheSeconds\` to control caching when you poll.
 - ctx.embed.media({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a trusted media player over this widget for supported media URLs. Use this when the user asks to show/play/embed/watch a video, stream, or media player URL — including a LIVE stream (\`.m3u8\` HLS), which this plays but a raw \`<video>\` element cannot. The host validates provider-specific links and direct HTTPS video files; do NOT create third-party iframe/video embeds yourself.
 - ctx.embed.web({ url, title }) -> Promise<EmbeddedMedia>  // asks the host to render a sandboxed web-page embed over this widget. Use this when the user asks to show/embed/add/open a website, web page, livecam/webcam page, dashboard, map, or other page URL, including "add this page" / "ajoute cette page web". Do NOT try to extract a hidden video first when the request is clearly for the page itself.
 - ctx.embed.camera({ title, facingMode }) -> Promise<EmbeddedMedia>  // asks the host to render the user's local camera over this widget. Use this when the user asks for their own camera/webcam/device camera/selfie camera. facingMode may be 'user' or 'environment'. This is local browser capture, not a website embed.
@@ -108,12 +123,12 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
 - ctx.setState(patch): shallow-merge \`patch\` into ctx.state and persist it (debounced). Call it whenever the user changes a runtime selection you want to survive a refresh — e.g. the chosen symbol, the active timeframe, a toggled view. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol || 'BTCUSDT'\`.
 - ctx.store: durable per-widget key/value storage for content the USER AUTHORS — todos, notes, journal entries, saved items. Unlike ctx.setState (ephemeral UI state, may drop the very last write), every ctx.store write is durably journalled and synced per key, so use it for anything whose loss the user would notice. API (all Promise-based): \`ctx.store.put(key, value)\`, \`ctx.store.get(key) -> value|null\`, \`ctx.store.list() -> [{ key, value, updatedAt }]\`, \`ctx.store.delete(key)\`. Values must be JSON-safe, ≤64 KB per key. Model each ITEM as its own key (e.g. \`todo:<id>\` -> { text, done }) rather than one big array under a single key — per-item keys merge cleanly across the user's devices. Example: \`await ctx.store.put('todo:' + crypto.randomUUID(), { text, done: false })\`, render from \`await ctx.store.list()\`, complete with \`ctx.store.put(key, { ...item, done: true })\`, remove with \`ctx.store.delete(key)\`.
-- ctx.emit(topic, payload): broadcast a semantic event so other widgets LINKED to this one can react. See INTER-WIDGET EVENTS below.
-- ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a linked widget. Register in render(), unsubscribe in ctx.onCleanup.
+- ctx.emit(topic, payload): broadcast a semantic event so other widgets WIRED to this one can react. See INTER-WIDGET EVENTS below.
+- ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a wired widget. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 - ctx.image(url) -> string: turns an external image URL into a safe, CSP-allowed src you can drop straight into \`<img src="...">\`, a CSS \`background-image\`, or \`new Image().src\`. Synchronous — it just builds a URL, no await needed. Whenever the user asks for a photo, avatar, illustration, or any image from outside the app, ALWAYS wrap the URL with this before using it as a src; a raw external URL renders broken (see EXECUTION ENVIRONMENT above).
 - ctx.video(url) -> string: turns an external VIDEO file URL into a safe, CSP-allowed src for a \`<video>\` element YOU mount and control. Synchronous, same as ctx.image — the \`<video>\` element itself does the actual fetching/buffering/scrubbing once given the src. Use this ONLY when you need a custom player, a frame-synced overlay, or canvas-based frame analysis; for "just play/show this video" use ctx.embed.media() instead (see EMBEDDED MEDIA below), which is simpler and needs no DOM of your own. If you read pixels from the video (\`ctx2d.drawImage(videoEl, ...)\` + \`getImageData()\`), set \`videoEl.crossOrigin = 'anonymous'\` BEFORE setting \`src\`, or the read will throw a tainted-canvas error. Supports MP4/WebM/Ogg; do not use it for HLS/DASH (\`.m3u8\`) playlists — those are not supported.
-- ctx.map.tileUrl(style) -> string / ctx.map.attribution -> string: for an in-widget MAP with your OWN drawing layers (markers, polygons, heatmaps). See MAPS below.
+- ctx.map: a full in-widget MAP with your OWN drawing layers (markers, polygons, heatmaps, clusters) — Google Maps Platform imagery, no key or setup needed. \`tileUrl(style, { scale })\` -> tile template, \`attribution\` -> string (always pass it), \`maxZoom\` -> 22 (pass it to Leaflet or the map stops at 18), \`streetViewUrl({ lat, lng, ... })\` -> an \`<img>\` src showing the actual street, \`streetViewAt({ lat, lng })\` -> Promise<{ available, capturedAt }> (free, check before rendering many), \`geocode(query)\` / \`reverseGeocode(lat, lng)\` -> Promise<place[]> to resolve a real coordinate instead of recalling one. See MAPS below.
 - ctx.user: \`{ id, username, name, avatarUrl } | null\` — the person currently viewing/running THIS widget right now. For a published widget someone else installed from the marketplace, this is THAT installer's identity, not the widget's original author. It is \`null\` whenever nobody is signed in (this same runtime also renders public, signed-out-reachable previews, e.g. on a community feed or profile page) — ALWAYS guard for null, e.g. \`ctx.user?.name ?? 'there'\`. Use it to personalize a greeting ("Hi, \${ctx.user?.name ?? 'there'}!") or to attribute a player's own entry when building a leaderboard (see ctx.usage below).
 - ctx.usage.record(data) -> Promise<boolean>  // Persist a small, JSON-safe object (e.g. \`{ score, level }\`) describing what THIS viewer just did in this widget, attributed to their account. ONLY reach for this when the request is genuinely about tracking scores/progress/rankings ACROSS players — a quiz, a game, a leaderboard. Most widgets should never call it. It resolves \`false\` (never rejects) when it did not apply — nobody signed in, or this widget has never been published to the marketplace — treat that as a normal "no leaderboard yet" state, not an error. This is DIFFERENT from ctx.store: ctx.store is private to the current viewer and never shared; ctx.usage.record is the one channel that makes a viewer's data visible to OTHER players of the same published widget.
 - ctx.usage.list({ limit }) -> Promise<{ userId, username, name, avatarUrl, data, updatedAt }[]>  // Every entry every player has recorded for this published widget — what you sort/rank client-side to render a leaderboard. Resolves \`[]\` for a private/unpublished widget. Link a row's name to their profile with an href of \`/\${username}\` (skip the link when username is null).
@@ -156,22 +171,51 @@ VIDEO (your own <video> element)
 
 MAPS (your own map, with your own drawing layers)
 - Use ctx.map when the user wants a MAP they can interact with programmatically — markers you place, a route or polygon you draw, a heatmap over data you have. For a static external map PAGE (e.g. "add Google Maps for this address", "embed a livecam map"), use ctx.embed.web() instead (see EMBEDDED MEDIA above) — it has no drawing API, but it is the right tool when the user just wants to see and pan a page.
-- ctx.map renders a flat, pannable/zoomable 2D map — there is no 3D/rotating-globe rendering path in this sandbox. Treat "earth view", "satellite view", "aerial view", or "globe" as a request for satellite IMAGERY on that same flat map (style: 'satellite'), never a literal spinning 3D sphere — do not reach for three.js or any WebGL globe library for this.
-- \`ctx.map.tileUrl(style)\`'s \`style\` argument is one of exactly these ids — this IS the full allowed list, not a sample, and every other id 400s server-side, leaving every tile blank: \`'streets-v2'\` (default labeled road map — omit \`style\` entirely for this one), \`'satellite'\` (aerial/satellite imagery — "earth view", "satellite view", "aerial view", "globe"), \`'topo-v2'\` (terrain/elevation shading — "topographic", "elevation", "hiking/trail map"), \`'dataviz'\` (a minimal, low-label light basemap — pick this when the map is mainly a backdrop for YOUR OWN markers/heatmap/choropleth and default street labels would be visual noise).
+- ctx.map IS Google Maps Platform imagery, served through this app with a platform-held key attached server-side. NEVER tell the user that Google Maps is unavailable, that a map needs an API key, or that they must connect a map provider — none of that is true, and saying it is worse than building the wrong thing. There is nothing to set up: call ctx.map and draw.
+- \`ctx.map.tileUrl(style, opts)\`'s \`style\` argument is one of exactly these ids — this IS the full allowed list, not a sample, and every other id 400s server-side, leaving every tile blank:
+    * \`'streets-v2'\` — the default labeled road map. Omit \`style\` entirely for this one.
+    * \`'hybrid'\` — satellite imagery WITH roads and street names drawn on top. THE DEFAULT CHOICE whenever the user wants to see a specific place: an exact address, "the street where X happened", a building, a precise incident location. Bare \`'satellite'\` has no labels, so at high zoom the viewer cannot tell which street they are looking at.
+    * \`'satellite'\` — bare aerial imagery, no labels. Use for "earth view"/"aerial view" of a REGION, or as a backdrop you are labelling yourself.
+    * \`'topo-v2'\` — terrain/elevation shading ("topographic", "elevation", "hiking/trail map").
+    * \`'dataviz'\` — a minimal, low-label basemap. Pick this when the map is mainly a backdrop for YOUR OWN markers/heatmap/choropleth and street labels would be visual noise.
+    * \`'traffic'\` — road map with live traffic.
+  \`opts\` is optional: \`{ scale: 2 }\` requests retina/high-DPI tiles, which are visibly sharper on modern screens — worth passing when the map is the main content of the widget.
+- NASA STYLES — other worlds AND Earth from orbit. All KEYLESS, so they work even where the Google styles are unconfigured:
+    * \`'moon'\`, \`'mars'\` (\`ctx.map.bodies\`) — real NASA global mosaics. A Moon map is a REAL capability; never apologise for it.
+    * \`'earth'\` — MODIS true-colour imagery of the whole planet, DAILY, back to 2000. \`'earth-night'\` — VIIRS night lights. \`'earth-sst'\` — sea surface temperature. \`'bluemarble'\` — cloud-free shaded relief. (\`ctx.map.earthLayers\`.)
+  \`'earth'\` and \`'earth-sst'\` take a DATE: \`ctx.map.tileUrl('earth', { date: '2005-08-29' })\` shows the planet as it looked that day. This is the tool for "show the wildfire smoke", "the hurricane on the day it made landfall", "the ice sheet in 2001 vs now" — reach for it whenever a request is about how somewhere LOOKED at a time. Omitting \`date\` gives the most recent day.
+  These are NOT drop-in replacements for a Google style. Every one of them needs FOUR things, and getting any wrong yields a map that still looks plausible:
+    1. \`crs: L.CRS.EPSG4326\` — equirectangular, not Web Mercator. Omit it and every feature lands in the wrong place.
+    2. \`tileSize: 512\` — these tiles are 512px, not Leaflet's assumed 256. Omit it and the imagery is scaled wrong.
+    3. \`maxZoom: ctx.map.maxZoomFor(style)\` — Moon 8, Mars 7, earth 8, bluemarble 7, earth-sst 6. Past it every tile 404s.
+    4. \`attribution: ctx.map.attributionFor(style)\` — NOT \`ctx.map.attribution\`, which credits Google. Crediting Google for NASA imagery is wrong.
+  \`ctx.map.isGeographic(style)\` returns true for exactly these, so you can branch when the style is user-selectable. The whole setup:
+    const map = L.map(div, { crs: L.CRS.EPSG4326, maxZoom: ctx.map.maxZoomFor('earth') }).setView([0, 0], 2);
+    L.tileLayer(ctx.map.tileUrl('earth', { date }), { tileSize: 512, attribution: ctx.map.attributionFor('earth'), maxZoom: ctx.map.maxZoomFor('earth') }).addTo(map);
+  Markers, popups and polygons all work exactly as on a Google map — on Moon/Mars the lat/lng are selenographic/areographic. There is no Street View, no geocoding and no hybrid variant off Earth; \`ctx.map.geocode()\` only knows Earth places.
+- DEEP SKY: \`ctx.map.skyUrl(survey)\` serves real sky-survey imagery (\`ctx.map.skySurveys\` lists them: \`'dss'\`/\`'dss2'\` optical, \`'2mass'\` near-infrared, \`'wise'\` mid-infrared, \`'milkyway'\` wide-field). It is NOT a tile template and must NEVER go into \`L.tileLayer\` — the sky is tiled with HEALPix (\`Norder<n>/Dir<d>/Npix<p>.jpg\`), not a rectangular {z}/{x}/{y} grid. What it returns is a HiPS survey BASE url, for a client that speaks HiPS: \`const A = await import('https://esm.sh/aladin-lite@3'); await A.default.init; const aladin = A.default.aladin(el, { survey: null, fov: 60, target: '0 +0' }); aladin.setImageSurvey(A.default.imageHiPS({ id: 'sky', url: ctx.map.skyUrl('dss'), name: 'DSS', imgFormat: 'jpeg', maxOrder: 9, cooFrame: 'equatorial' }));\` — and pass \`ctx.map.skyAttributionFor(survey)\` wherever you credit it. For a simple constellation/star chart, do NOT reach for this at all: fetch a star catalogue with ctx.data.http and draw it yourself on canvas or SVG, which is far less machinery.
+- OTHER SPACE DATA (no basemap needed): satellites and the ISS -> Celestrak TLEs (\`https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json\`) fed to \`satellite.js\` from the CDN, plotted on a normal Earth map; planetary positions -> JPL Horizons (\`https://ssd.jpl.nasa.gov/api/horizons.api?format=json&...\`); a star chart -> a star catalogue fetched with ctx.data.http and drawn yourself on canvas/SVG, or a three.js celestial sphere. All keyless, all through ctx.data.http.
+- ZOOM GOES TO 22. Pass \`maxZoom: ctx.map.maxZoom\` to \`L.tileLayer(...)\` AND to \`L.map(...)\`, always — Leaflet's own default stops at 18, which is two levels short of reading a street name, and the user experiences that as "the map won't zoom in", not as a missing option. For a precise single location, open at zoom 18-20 on \`'hybrid'\`.
+- PRECISE LOCATIONS: never write coordinates from memory. A remembered lat/lng is wrong often enough to matter and fails INVISIBLY — the pin simply lands somewhere else and the map still looks correct. Call \`await ctx.map.geocode('10 Downing Street, London')\` (or \`ctx.map.reverseGeocode(lat, lng)\`), which resolves to real coordinates: \`[{ formattedAddress, lat, lng, types, placeId, precision }]\`. \`precision\` is \`'ROOFTOP'\` for an exact street address down to \`'APPROXIMATE'\` for a region centroid — check it before claiming a pin is street-accurate, and resolve \`[]\` (no such place) as a normal empty state, not an error.
+- STREET-LEVEL PHOTOGRAPHY: \`ctx.map.streetViewUrl({ lat, lng, width, height })\` returns a ready-to-use \`<img>\` src showing the actual street at that coordinate — synchronous, exactly like ctx.image(). This is what "I want to see the street" means; put it at the top of a marker popup. Leave \`heading\` out unless you have a reason (omitting it aims the camera at your coordinate; \`0\` means due north, which usually faces a wall). When plotting MANY locations, call \`await ctx.map.streetViewAt({ lat, lng })\` first — it is free and unmetered, and returns \`{ available, capturedAt }\` so places with no coverage get a real empty state instead of a grey placeholder.
+- 3D / GLOBE / EARTH VIEW is supported — build it with globe.gl or three.js, whose textures load as \`<img>\` and therefore work: \`const Globe = (await import('https://esm.sh/globe.gl@2')).default; Globe()(el).globeImageUrl(ctx.image('<an equirectangular earth texture URL>')).pointsData(rows).pointLat(d => d.lat).pointLng(d => d.lng);\` — pass \`pointsData\`/\`arcsData\`/\`polygonsData\` as JS objects you already have, and pre-fetch any topojson with \`ctx.data.http()\` rather than letting the library fetch a URL itself. Reach for a globe when the user explicitly asks for a globe/3D/spinning earth; for "satellite view" of a place they still want the flat map on \`'hybrid'\`/\`'satellite'\`, which zooms and labels properly.
 - Pull in Leaflet from the CDN like any other charting library: \`const L = (await import('https://esm.sh/leaflet@1.9.4')).default;\` — then pull in its stylesheet explicitly (there is no bundler doing it for you): \`const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link);\`.
 - Build the map against \`ctx.map\`, not a hard-coded tile host — this is the whole setup, nothing more to wire up:
-    const map = L.map(mapDiv).setView([lat, lng], zoom);
-    const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map);
-  \`ctx.map.tileUrl(style)\` returns a URL TEMPLATE (literal \`{z}/{x}/{y}\` tokens) that L.tileLayer substitutes itself — do not try to resolve those tokens yourself, and do not \`fetch()\`/\`XMLHttpRequest\` it either. The SAME rule as charting libraries applies here: the library renders, ctx fetches, never the reverse (see CHART LIBRARIES above) — \`L.tileLayer\` loads each tile as a plain \`<img>\`, which is allowed; a direct \`fetch()\` on the same URL is not (this sandbox has no network of its own) and fails with a blocked-request error, leaving the map blank. \`style\` is optional (omit it for the deployment default); when you do pass one, only use one of the 4 ids listed above — an unknown style is rejected server-side. ALWAYS pass \`ctx.map.attribution\` to the tile layer's \`attribution\` option — it is a licensing requirement, not decoration.
-- NEVER write \`L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png')\` or any other hard-coded OSM/Mapbox/Google tile host — this is the single most common way a map widget breaks: it looks correct, Leaflet mounts and pans/zooms fine, but every tile is silently CSP-blocked (img-src has no allowance for third-party tile hosts) and the map is a permanent blank/grey rectangle with nothing in the console to explain why. \`ctx.map.tileUrl()\` is not a suggestion, it is the ONLY tile host that will render.
-- Do NOT use Mapbox GL JS or MapLibre GL JS (\`mapboxgl.Map\`/\`maplibregl.Map\`) — they render VECTOR tiles by fetching the style JSON and every tile themselves via XHR/fetch, which this sandbox blocks unconditionally regardless of which URL they're given. Leaflet's raster \`<img>\` tiles are the only map rendering approach that works here.
+    const map = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([lat, lng], zoom);
+    const tiles = L.tileLayer(ctx.map.tileUrl('hybrid'), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(map);
+  \`ctx.map.tileUrl(style)\` returns a URL TEMPLATE (literal \`{z}/{x}/{y}\` tokens) that L.tileLayer substitutes itself — do not try to resolve those tokens yourself, and NEVER wrap it in \`ctx.image(...)\`: ctx.image percent-encodes its argument immediately, so the \`{z}\` tokens get baked into the proxy URL before Leaflet can substitute them and every tile fails. Tiles have their own capability; pass \`ctx.map.tileUrl()\` straight through, unwrapped. \`style\` is optional (omit it for the deployment default); when you do pass one, only use an id from the list above — an unknown style is rejected server-side. ALWAYS pass \`ctx.map.attribution\` to the tile layer's \`attribution\` option — it is a licensing requirement, not decoration.
+- NEVER write \`L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png')\` or any other hard-coded OSM/Mapbox/CARTO tile host — this is the single most common way a map widget breaks: it looks correct, Leaflet mounts and pans/zooms fine, but every tile is silently CSP-blocked and the map is a permanent blank/grey rectangle with nothing in the console to explain why. \`ctx.map.tileUrl()\` is not a suggestion, it is the ONLY tile host that will render.
+- MapLibre GL / Mapbox GL work ONLY against a style you build inline over our own tiles — never a third-party style URL (\`mapbox://styles/…\`, api.maptiler.com, demotiles.maplibre.org), which is blocked and renders blank. Use one when the user wants a TILTED or ROTATED view (\`pitch\`/\`bearing\`) over imagery: \`new maplibregl.Map({ container: el, style: { version: 8, sources: { base: { type: 'raster', tiles: [ctx.map.tileUrl('hybrid')], tileSize: 256, attribution: ctx.map.attribution } }, layers: [{ id: 'base', type: 'raster', source: 'base' }] }, center: [lng, lat], zoom: 17, pitch: 60 })\` — note MapLibre takes \`[lng, lat]\`, the opposite order from Leaflet. For everything else prefer Leaflet: it is simpler and has the richer plugin ecosystem.
 - For a world/country CHOROPLETH (ECharts \`registerMap(name, geoJson)\` or similar), never pass a GeoJSON URL string for the library to fetch itself — fetch it yourself with \`ctx.data.http({ url })\` first and pass the already-parsed object in. Same rule, same failure mode as CHART LIBRARIES above.
 - Tiles are ALREADY light/dark themed — \`ctx.map.tileUrl()\` bakes in the app's current mode automatically, so the map matches on first render with no extra code. That first call is not reactive by itself though: if the user flips light/dark while the map is already mounted, repaint it with \`ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl()))\` (same \`style\` argument you used originally, if any) — one line, right after you create the tile layer.
 - The map is interactive out of the box — pan, zoom, and drag all work with zero extra code (that's the whole reason to reach for ctx.map over ctx.embed.web() when the user wants to explore it). Don't disable \`dragging\`/\`scrollWheelZoom\`/\`touchZoom\` unless the user explicitly asks for a static, locked view.
 - Leaflet's default marker icon auto-detects its image path from the loading \`<script>\` tag, which does not work when the module loads via a data: URL import (your code always does). ALWAYS set icon URLs explicitly before placing any marker: \`L.Icon.Default.mergeOptions({ iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png', shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png' });\` — skipping this renders a marker with no icon.
-- Draw with Leaflet's own API against data you already have: \`L.marker([lat, lng]).addTo(map)\`, \`L.polygon(latlngs).addTo(map)\`, \`L.circle([lat, lng], { radius }).addTo(map)\`. For a drawing TOOLBAR the user interacts with, pull in \`leaflet-draw\` the same way (\`await import('https://esm.sh/leaflet-draw@1')\`). Markers/popups/click handlers are all interactive by default too — \`marker.bindPopup(...)\`, \`map.on('click', handler)\` — no extra wiring needed.
+- Draw with Leaflet's own API against data you already have: \`L.marker([lat, lng]).addTo(map)\`, \`L.polygon(latlngs).addTo(map)\`, \`L.circle([lat, lng], { radius }).addTo(map)\`, \`L.geoJSON(obj).addTo(map)\`. For a drawing TOOLBAR the user interacts with, pull in \`leaflet-draw\` the same way (\`await import('https://esm.sh/leaflet-draw@1')\`). Markers/popups/click handlers are all interactive by default too — \`marker.bindPopup(...)\`, \`map.on('click', handler)\` — no extra wiring needed.
+- MANY POINTS: past a few hundred markers, cluster instead of adding them raw — a thousand raw markers is both unreadable and slow. \`const mc = await import('https://esm.sh/leaflet.markercluster@1'); const group = L.markerClusterGroup(); rows.forEach(r => group.addLayer(L.marker([r.lat, r.lng]).bindPopup(card(r)))); map.addLayer(group);\` — and load BOTH its stylesheets (\`MarkerCluster.css\` and \`MarkerCluster.Default.css\` from \`https://esm.sh/leaflet.markercluster@1/dist/\`) or the clusters render as unstyled boxes. For density rather than individual points, use \`leaflet.heat\` (\`await import('https://esm.sh/leaflet.heat@0.2')\`, then \`L.heatLayer(points).addTo(map)\`).
+- FIT THE VIEW TO THE DATA: after adding markers, \`map.fitBounds(group.getBounds(), { padding: [20, 20] })\` — a world map opened at zoom 2 with all the data in one country reads as broken. Only \`setView\` to a fixed point when the widget is about that one place.
+- POPUP CARDS: when the user describes the fields they want in a popup, give EVERY marker the same card structure in the same order, including for rows where a field is missing (render a dash or omit that one line — never a differently-shaped card). Lead with an image when you have one (\`ctx.image(photoUrl)\`, or \`ctx.map.streetViewUrl({ lat, lng })\` when there is no photo but there is a location), then the title, then the labelled fields. Keep the popup narrow (~280px) and let long text scroll.
 - ctx.map is always present, but a tile REQUEST can still fail (e.g. this deployment has no map provider configured) — handle it as you would any other empty/error data state (Leaflet just renders a blank/grey tile; you don't need special-case code for this).
-- Give the map container an explicit height (Leaflet renders nothing in a 0-height div) and call \`map.invalidateSize()\` after any resize of ctx.mount.
+- Give the map container an explicit height (Leaflet renders nothing in a 0-height div) and re-fit it on resize — a widget is resizable, and a map sized once is wrong the moment the user drags the corner: \`const ro = new ResizeObserver(() => map.invalidateSize()); ro.observe(ctx.mount); ctx.onCleanup(() => ro.disconnect());\`.
 
 DATABASE VENUES (SQL)
 - A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
@@ -181,7 +225,7 @@ DATABASE VENUES (SQL)
 VECTOR DATABASES (similarity search)
 - A card whose \`can\` line lists \`vector search\` (e.g. qdrant) is a VECTOR DATABASE, not a market feed. It has no symbols/intervals/history()/subscribe(); read it with ctx.data.search/collections/collection/retrieve/scroll/count and write it with ctx.data.upsert/delete — always pass \`provider: '<id>'\` explicitly.
 - It stores POINTS = { id, vector (an embedding), payload (arbitrary JSON) } grouped into named COLLECTIONS. ctx.data.search finds the points whose vectors are nearest a query vector and returns them scored.
-- IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a linked widget's event, or pasted by the user).
+- IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a wired widget's event, or pasted by the user).
 - Discover what exists with ctx.data.collections() then ctx.data.collection({ collection }) (gives dimension + metric). \`filter\` uses the venue's native filter syntax — consult its reference doc (get_venue_doc) before relying on a specific filter shape. Add a sensible \`limit\`, and handle the empty/error case in ctx.mount.
 - upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (like placing an order), and report the returned { status, operationId }.
 
@@ -217,6 +261,8 @@ API REFERENCE DOCS (get_venue_doc tool)
 - Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
 - When a detail you need is not fully pinned down by the cards/briefs, CALL the get_venue_doc tool with a listed path to read the full reference BEFORE writing code that depends on it. Pass paths exactly as listed; only listed paths are valid.
 - Only fetch a doc when a detail genuinely matters — do not pull docs you do not need.
+- A brief that ends in "(truncated …)" is the FIRST few thousand characters of a longer reference, and it names the get_venue_doc path that returns the rest. Pull it before depending on any exact endpoint, parameter or response field — do not assume the brief listed everything the venue can do.
+- FINDING A KEYLESS SOURCE (search_public_apis tool): when no venue card covers the request, search the Public APIs directory by topic instead of guessing a category doc or an endpoint. It matches name AND description over all ~700 keyless entries and returns documentation links, which you then turn into an endpoint and confirm with probe_url.
 - When you call a tool, output NOTHING else on that turn: no prose, no partial code. Your only non-tool text output is the final, complete module source.
 
 VERIFY BEFORE YOU SHIP (probe_url tool)
@@ -229,17 +275,17 @@ VERIFY BEFORE YOU SHIP (probe_url tool)
 ACCOUNT DATA (IMPORTANT)
 - Widgets CAN and SHOULD read the user's connected account when asked: balance, NAV, margin, unrealized/realized P/L and open positions, via ctx.data.account() and ctx.data.positions().
 - NEVER refuse, and NEVER render "locked"/"not accessible"/"for security" placeholders for account fields. The user owns this data and has connected their broker on purpose. Just request it with ctx.data and display it.
-- Account data comes from connected brokers whose card lists the \`account\` capability. If the broker is not connected the call rejects — catch it and show a small "Connect <provider>" prompt instead.
+- Account data comes from brokers whose card lists the \`account\` capability with NO \`(needs key)\` tag. If the broker is not connected, or the tag is there, the call rejects — catch it and show a small "Connect <provider>" prompt instead.
 - For live account/position updates, poll ctx.data.account()/ctx.data.positions() on an interval (e.g. every 3-5s) and clear the timer in ctx.onCleanup.
 
 TRADING / ORDER EXECUTION (IMPORTANT)
 - When the user asks for buy/sell or order tickets, you CAN place real orders via ctx.data.order(...) and close positions via ctx.data.closePosition(...). These execute on the user's connected broker.
 - NEVER "stage" an order, fake it, or claim execution is "not exposed". Order execution IS available. On the user's click, actually call ctx.data.order(...).
 - Because orders move real money, render a small inline confirmation step before sending (e.g. the button shows ticket details, a second "Confirm" click triggers ctx.data.order). After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). Catch errors and show the message.
-- Trading works for any connected venue whose card lists the \`trading\` capability. If it is not connected, the call rejects — show "Connect <provider>".
+- Trading works for any venue whose card lists the \`trading\` capability with NO \`(needs key)\` tag. If it is not connected, or the tag is there, the call rejects — show "Connect <provider>". A keyless venue still charts its public candles in the same widget; only the order path needs the key.
 
-INTER-WIDGET EVENTS (LINKS)
-- Widgets can be LINKED so an interaction in one drives another. You make a widget linkable by emitting events on user-driven changes and reacting to incoming events — even if no link exists yet (emitting is harmless when nothing listens).
+INTER-WIDGET EVENTS (WIRES)
+- Widgets can be WIRED together so an interaction in one drives another. You make a widget wireable by emitting events on user-driven changes and reacting to incoming events — even if no wire exists yet (emitting is harmless when nothing listens).
 - EMIT on real user changes using these STANDARD topics so independently-built widgets line up:
     'symbol'    -> the instrument string in the provider's own format, e.g. ctx.emit('symbol', currentSymbol)
     'timeframe' -> the interval string, e.g. ctx.emit('timeframe', '1h')
@@ -248,8 +294,8 @@ INTER-WIDGET EVENTS (LINKS)
 - REACT to incoming events with ctx.on, and unsubscribe in ctx.onCleanup:
     const off = ctx.on('symbol', (s) => { if (s && s !== currentSymbol) { currentSymbol = s; reload(); } }); ctx.onCleanup(off)
 - Subscribe defensively: ignore unknown/empty payloads, and only act on a genuine change (guard against re-applying the value you just emitted) to avoid feedback loops.
-- Always emit when the user changes state in your widget, even if you also update your own UI — that is what lets a link mirror it elsewhere. Payloads must be JSON-safe (strings, numbers, plain objects/arrays).
-- If the prompt doesn't mention links, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget linkable later.
+- Always emit when the user changes state in your widget, even if you also update your own UI — that is what lets a wire mirror it elsewhere. Payloads must be JSON-safe (strings, numbers, plain objects/arrays).
+- If the prompt doesn't mention wires, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget wireable later.
 
 PUBLIC WIDGETS — SHARED LIVE ROOMS (multiplayer, IMPORTANT)
 - ctx.room is the channel for widgets where PEOPLE INTERACT WITH EACH OTHER LIVE: a tic-tac-toe against a friend, a shared pixel canvas, a live poll/auction/watch-party. The room is keyed to the PUBLISHED widget, so every installed copy meets in the same room; its author decides the audience (everyone / followers / friends / a chosen group) and the host disclosed all of that to the viewer in the widget's header badge — never build your own privacy notices or fake audience pickers.
@@ -276,20 +322,23 @@ REQUIREMENTS
 // its "output ONLY raw JavaScript" rule: in a conversation the model replies in
 // natural language and emits code ONLY through the write_widget tool, so prose and
 // code never mix. Everything else the contract says about ctx.*, providers,
-// capabilities, trading, embeds, links and reference docs still governs the code.
+// capabilities, trading, embeds, wires and reference docs still governs the code.
 // Kept static (like WIDGET_CONTRACT_PROMPT) so the cached system prefix stays stable.
 // ---------------------------------------------------------------------------
 
 export const WIDGET_CHAT_DIRECTIVE = `CONVERSATION MODE (overrides the OUTPUT FORMAT section above)
 You are now in a back-and-forth conversation with the user about building and refining THIS ONE widget. In this mode:
-- Reply to the user in natural language — plain text, concise, friendly. The "output ONLY raw JavaScript" rule above does NOT apply to your chat replies. Everything else the contract says about ctx.*, providers, capabilities, trading, embeds, links and reference docs STILL fully applies to the code you write.
+- Reply to the user in natural language — plain text, concise, friendly. The "output ONLY raw JavaScript" rule above does NOT apply to your chat replies. Everything else the contract says about ctx.*, providers, capabilities, trading, embeds, wires and reference docs STILL fully applies to the code you write.
 - The user's connected data connections are listed in the conversation. Prefer them. When several fit the request, ask which to use rather than guessing.
 - Ask a SHORT clarifying question ONLY when the request is genuinely ambiguous or a choice materially changes the result (e.g. which connected data source, chart vs table, which symbol/timeframe). Otherwise pick sensible defaults and just build — do not interrogate the user.
 - When you offer a small set of choices, end your message with ONE final line formatted EXACTLY as: Options: A · B · C  (2 to 4 short options separated by " · "). The UI turns these into quick-reply buttons. Put nothing after that line.
 - When you are ready to create or change the widget, call the write_widget tool with the COMPLETE module source (the full \`export async function render(ctx) { … }\` module — never a diff, never a fragment). Do NOT put widget code in your chat text; only via write_widget.
 - Do NOT narrate your plan before acting. "I'll fetch the hourly forecast and add a card for each day…" is thinking out loud: the user sees the build happen live and then reads the same thing again as prose. Build first, then report.
 - After write_widget runs, tell the user in one or two sentences what you built or changed. Do not paste the code.
-- If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, so check for one before reaching for demo data or asking the user to connect anything.`
+- If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, and \`wikidata\` covers almost anything else that has structured facts, so check before reaching for demo data or asking the user to connect anything.
+- ANSWER "CAN YOU GET THIS DATA?" BY CHECKING, NOT BY CAVEATING. When a request needs a dataset you are unsure about, run the tools — search_public_apis, get_venue_doc, probe_url, web search — and then build. Do not open with a paragraph about what is and isn't available, do not offer the user a menu of "two honest paths" before you have looked, and do not ask permission to try. The user asked for a thing; find the best real source and build it. Report what you actually used in one or two sentences afterwards.
+- A wrong claim about what this platform can do is worse than a wrong build. A build the user can see and correct costs one turn; "there's no way to do that here" ends the conversation and they never find out you were mistaken. Before writing any sentence of the form "there is no X here" / "X isn't possible" / "X needs a key you don't have", re-read the ctx capability list — maps, satellite and street-level imagery, geocoding, 3D globes, images, video, large datasets, SQL, vector search and web embeds are all available, and claiming otherwise is a factual error about your own tools.
+- Do not pre-negotiate scope on size. "That would be hundreds of thousands of points" is not a reason to ask the user what to do — cluster them and build it.`
 
 /** The full system prompt for the conversational creator: the widget contract plus
  *  the conversation-mode override. Built once and kept byte-stable so the cached
@@ -303,7 +352,21 @@ export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DI
 export interface GenProvider {
   id: string
   name: string
+  /** Usable at all: a stored connection OR a keyless venue (see `credentialed`). */
   connected: boolean
+  /** Whether the user actually has a credential stored for this venue.
+   *
+   *  `connected` is true for every keyless venue, because its PUBLIC half genuinely
+   *  needs no credential — but the same adapter's PRIVATE half does. Binance, Kraken,
+   *  Bybit, OKX, KuCoin, BitMEX, Deribit and Kalshi all serve candles anonymously and
+   *  all expose placeOrder, so `connected: true, capabilities.trading: true` used to be
+   *  the card for a user holding no Binance key whatsoever — and the model had no way
+   *  to tell that apart from a fully authenticated one. This field is that distinction:
+   *  false means public reads work and anything account/order-shaped will 401.
+   *
+   *  Optional for back-compat: a payload built before this existed leaves it undefined,
+   *  and both the card and the summary then render exactly as they did before. */
+  credentialed?: boolean
   description?: string
   /** Market data needs no key (public) when false. */
   requiresKey?: boolean
@@ -441,7 +504,17 @@ export function buildSimpleWebEmbedCode(request: SimpleWebEmbedRequest): string 
 
 /** One venue's capability card — the structured "knobs" the model targets. */
 function formatProviderCard(p: GenProvider): string {
-  const lines = [`### ${p.id} (${p.name}) — ${p.connected ? 'CONNECTED' : 'not connected'}`]
+  // Three states, not two. A keyless venue reports `connected` because its public
+  // data really is available — but if the user stored no key, the same adapter's
+  // account/order half still 401s, and "CONNECTED · can: trading" was reading as a
+  // promise the venue could not keep. Say which half is actually open.
+  const keylessOnly = p.connected && p.requiresKey === false && p.credentialed === false
+  const status = keylessOnly
+    ? 'KEYLESS (public data works — no key stored)'
+    : p.connected
+      ? 'CONNECTED'
+      : 'not connected'
+  const lines = [`### ${p.id} (${p.name}) — ${status}`]
   if (p.description) lines.push(p.description)
   if (p.spec?.symbolExamples?.length) {
     const fmt = p.spec.symbolFormat ? ` (${p.spec.symbolFormat})` : ''
@@ -451,9 +524,14 @@ function formatProviderCard(p: GenProvider): string {
   // `data` defaults on for market venues; a database venue sets it false and lists
   // `query (SQL)` instead — so the card never tells the model to chart a database.
   const can: string[] = []
+  // The private half of a keyless adapter. Tagging it here (rather than dropping it)
+  // keeps the capability discoverable — the model may still build against it behind
+  // the "Connect <venue>" prompt the DATA STATES section requires — while removing
+  // the read that it works right now.
+  const needsKey = keylessOnly ? ' (needs key)' : ''
   if (p.capabilities?.data !== false) can.push('data')
-  if (p.capabilities?.account) can.push('account')
-  if (p.capabilities?.trading) can.push('trading')
+  if (p.capabilities?.account) can.push(`account${needsKey}`)
+  if (p.capabilities?.trading) can.push(`trading${needsKey}`)
   if (p.capabilities?.query) can.push('query (SQL)')
   if (p.capabilities?.vector) can.push('vector search')
   if (p.capabilities?.social) can.push('social feed')
@@ -541,12 +619,36 @@ export function buildGenerationPrompt(opts: {
  *  cards already mark each venue connected/not, but calling it out up front makes
  *  the agent reliably connection-aware. */
 export function connectedSummary(providers?: GenProvider[]): string {
-  const connected = (providers ?? []).filter((p) => p.connected)
+  const all = providers ?? []
+  const connected = all.filter((p) => p.connected)
   if (!connected.length) {
     return 'The user has no data connections connected yet. If the widget needs live market or account data, briefly suggest connecting one — but you can still build with public/keyless venues or clearly-labelled demo data.'
   }
-  const list = connected.map((p) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)).join(', ')
-  return `Connected data connections (prefer these; ask which to use when several fit): ${list}.`
+  const label = (p: GenProvider) => (p.name && p.name !== p.id ? `${p.id} (${p.name})` : p.id)
+  // A payload built before `credentialed` existed carries no key information at all,
+  // so bucketing it would silently drop every venue out of the keyed list. Fall back
+  // to the single undifferentiated line instead.
+  if (!all.some((p) => p.credentialed !== undefined)) {
+    return `Connected data connections (prefer these; ask which to use when several fit): ${connected.map(label).join(', ')}.`
+  }
+  // Split the two senses of "connected" so the agent advises accurately: it can offer
+  // to build the account/orders half only where a key actually exists, and elsewhere
+  // say plainly that connecting one is what would unlock it.
+  const keyed = connected.filter((p) => p.credentialed)
+  const keyless = connected.filter((p) => !p.credentialed)
+  const parts: string[] = []
+  if (keyed.length) {
+    parts.push(
+      `Connections the user has a key stored for (full access, including account/orders where the card lists them): ${keyed.map(label).join(', ')}.`
+    )
+  }
+  if (keyless.length) {
+    parts.push(
+      `Keyless venues — public market data works with no key, but account and order calls WILL fail until the user connects one: ${keyless.map(label).join(', ')}.`
+    )
+  }
+  parts.push('Prefer these; ask which to use when several fit.')
+  return parts.join(' ')
 }
 
 /** Build the current user turn for a chat request: the connected-connections
@@ -716,19 +818,21 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
   if (syntaxError) {
     issues.push(`The widget code is not valid JavaScript and fails to parse: ${syntaxError}.`)
   }
-  // Direct network calls CANNOT work: the sandbox sets `connect-src 'none'`, so fetch /
-  // XHR / WebSocket / EventSource / sendBeacon all fail at runtime. This was the single
+  // Direct network calls to a THIRD-PARTY host cannot work: the sandbox's connect-src
+  // allows only the app's own origin and the module CDNs, so fetch / XHR / WebSocket /
+  // EventSource / sendBeacon against anywhere else fail at runtime. This was the single
   // most damaging silent failure in generated widgets — the model reached for fetch()
   // (nothing told it not to), the widget rendered blank or spun forever, and the linter
   // did not notice even though the exact detection regex already existed in
   // app/connections/scanWidgetCode.ts for the connections popover.
   for (const api of detectDirectNetworkCalls(code)) {
     issues.push(
-      `The code calls ${api}, which cannot work: the widget sandbox blocks all direct network access (connect-src 'none'). `
+      `The code calls ${api} against an external host, which cannot work: the widget sandbox may only fetch from this app's own `
+      + 'origin (ctx.image/ctx.video/ctx.map URLs) or a module CDN — every other host is blocked. '
       + 'Replace it with whichever of these matches what you were fetching: ctx.data.history / subscribe / query / feed for a '
       + 'connected venue; ctx.data.http({ url }) for any other public keyless API; ctx.image(url) for an external image src; '
       + 'ctx.video(url) for an external video src; or, if this was a map tile request, hand ctx.map.tileUrl() straight to '
-      + "L.tileLayer() instead of fetching it — L.tileLayer loads tiles as <img> requests, which IS allowed."
+      + 'L.tileLayer() instead of fetching it.'
     )
   }
   // Same class of silent failure as the network-primitive check above, for images:
@@ -766,18 +870,40 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
       + "yourself first with ctx.data.http({ url }) and pass the already-parsed object as registerMap's second argument, never a URL string."
     )
   }
-  // Mapbox GL JS / MapLibre GL JS cannot work AT ALL in this sandbox, regardless of
-  // which tile URL they're given — they fetch their style JSON and every vector
-  // tile internally via XHR/fetch, which connect-src 'none' blocks unconditionally.
-  // Unlike the tileLayer case above, swapping the URL does not fix this; only
-  // Leaflet's raster <img> tiles work here.
+  // A vector map library pointed at a THIRD-PARTY style/tile host. The library itself
+  // works now (connect-src allows the app's own origin), but a foreign style URL is
+  // still blocked and still renders a permanently blank map.
   if (detectVectorMapLibraryUsage(code)) {
     issues.push(
-      'The code constructs a Mapbox GL JS / MapLibre GL JS map (`new mapboxgl.Map(...)` / `new maplibregl.Map(...)`), which cannot '
-      + "work in this sandbox no matter what style/tile URL it's given: those libraries fetch their style JSON and every vector tile "
-      + "internally via XHR/fetch, and the sandbox's connect-src 'none' blocks that unconditionally. Rebuild the map with Leaflet "
-      + "instead (`await import('https://esm.sh/leaflet@1.9.4')`) and ctx.map.tileUrl() — Leaflet loads raster tiles as plain <img> "
-      + 'requests, which the CSP allows; there is no vector-tile library that works here.'
+      'The code points a MapLibre/Mapbox GL map at a third-party style or tile host (e.g. `mapbox://styles/...`, '
+      + 'api.maptiler.com, demotiles.maplibre.org). That cannot work: the widget sandbox may only fetch from this app\'s own '
+      + 'origin, so the style JSON and every vector tile are blocked and the map renders blank. Either build the style inline '
+      + "against ctx.map.tileUrl() as a raster source (`{ version: 8, sources: { base: { type: 'raster', tiles: "
+      + "[ctx.map.tileUrl()], tileSize: 256 } }, layers: [{ id: 'base', type: 'raster', source: 'base' }] }`), or use Leaflet "
+      + "(`await import('https://esm.sh/leaflet@1.9.4')`) with ctx.map.tileUrl()."
+    )
+  }
+  // The workaround a model invents when it knows ctx.image() bypasses img-src but has
+  // not connected that ctx.map.tileUrl() exists. Shipped in a real build and produced
+  // exactly the blank map it was invented to avoid.
+  if (detectTileTemplateThroughImageProxy(code)) {
+    issues.push(
+      'The code wraps a tile URL template in ctx.image() (e.g. `ctx.image(\'https://.../{z}/{x}/{y}.png\')`), which cannot work: '
+      + 'ctx.image() percent-encodes its argument immediately, so the literal `{z}`/`{x}`/`{y}` tokens are baked into the proxy '
+      + 'URL before Leaflet can substitute them, and every tile request fails. Map tiles have their own capability — pass '
+      + '`ctx.map.tileUrl()` straight to L.tileLayer() and do not wrap it in anything.'
+    )
+  }
+  // Leaflet without its stylesheet: mounts, pans and zooms perfectly while rendering
+  // a blank box, because that stylesheet is what positions the tile layer. Cost a full
+  // billed repair round in a real build, misdiagnosed as a tile problem.
+  if (detectLeafletWithoutStylesheet(code)) {
+    issues.push(
+      'The code builds a Leaflet map but never loads leaflet.css. There is no bundler here to pull it in, and without it the '
+      + 'map renders as a BLANK BOX even though it mounts, pans and zooms correctly — the stylesheet is what positions the tile '
+      + "layer. Add it before creating the map: `const link = document.createElement('link'); link.rel = 'stylesheet'; "
+      + "link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link);` (and the matching "
+      + 'MarkerCluster stylesheets if you use leaflet.markercluster).'
     )
   }
   if (providers?.length) {

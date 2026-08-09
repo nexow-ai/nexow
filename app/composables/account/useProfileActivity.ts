@@ -144,12 +144,13 @@ export function useProfileActivity() {
             if (postId) items.value = items.value.filter((it) => it.post_id !== postId)
             return
           }
-          const row = payload.new as { id: string; like_count?: number; comment_count?: number; body?: string | null }
+          const row = payload.new as { id: string; like_count?: number; comment_count?: number; view_count?: number; body?: string | null }
           const touched = items.value.filter((it) => it.post_id === row.id)
           if (touched.length) {
             for (const it of touched) {
               if (typeof row.like_count === 'number') it.like_count = row.like_count
               if (typeof row.comment_count === 'number') it.comment_count = row.comment_count
+              if (typeof row.view_count === 'number') it.view_count = row.view_count
               if (row.body !== undefined) it.post_body = row.body
             }
           } else if (payload.eventType === 'INSERT') {

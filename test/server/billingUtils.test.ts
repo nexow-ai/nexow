@@ -650,8 +650,11 @@ describe('openCreditGateForUser — the hold', () => {
 
   it('reserves every round of input, and only one output turn by default', async () => {
     await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
-    // 4000 input×0.2 + 4000 output×1 + 1000 cacheWrite×0.25 = 5050.
-    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 5050 })
+    // Round 1 primes the prefix cache, rounds 2-4 re-read it — that is how the tool loop
+    // actually bills, and pricing all four at the full input rate over-reserved a real
+    // turn ~3.4x (see reserveBreakdown).
+    // 1000 input×0.2 + 1000 cacheWrite×0.25 + 3000 cacheRead×0.02 + 4000 output×1 = 4510.
+    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 4510 })
   })
 
   it('reserves every round of output in strict mode (zero operator leak)', async () => {
@@ -667,7 +670,7 @@ describe('openCreditGateForUser — the hold', () => {
   it('takes strict mode from the operator env when the caller did not decide', async () => {
     process.env.NEXOW_STRICT_RESERVE = 'true'
     await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
-    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 17_050 })
+    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 16_510 })
   })
 
   it('uses a distinct idempotency key per gate so two generations never share a hold', async () => {

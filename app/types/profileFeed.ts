@@ -1,10 +1,16 @@
+import type { ProfilePrivateColumn } from '~/account/profileColumns'
 import type { Database } from '~/types/database.types'
 import type { WidgetVersion } from '~/widgets/db'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { PublicSharedScreenSummary } from '~/types/sharedScreens'
 
-export type PublicProfile = Database['public']['Tables']['profiles']['Row']
+/** A `profiles` row as clients may read it — marketplace identity columns are
+ *  revoked from anon/authenticated (0138) and blanked on service-role snapshots. */
+export type PublicProfile = Omit<
+  Database['public']['Tables']['profiles']['Row'],
+  ProfilePrivateColumn
+>
 
 // A shareable Nexow artifact carried by a post (marketplace seam). v1 = a library
 // widget snapshot (add-to-library is a saveToLibrary call); future kinds (group,
@@ -219,6 +225,7 @@ export interface PostCardPost {
   like_count: number
   comment_count: number
   install_count: number
+  view_count: number
   pinned_at?: string | null
   created_at: string
   updated_at: string

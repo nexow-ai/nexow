@@ -22,7 +22,12 @@ import {
   toChatAttachment,
   useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
-import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError
+} from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
@@ -672,6 +677,17 @@ export function useWidgetChat(widgetId: () => string) {
       }
       if (e instanceof AuthRequiredError) {
         patch(asstId, { content: '', pending: false, error: true, authRequired: true })
+        persist()
+        return null
+      }
+      // Out of Nexow credits. Every other surface that spends them (Copilot, Agents,
+      // Bots) has said so for a while; the widget builder was the one that did not, so
+      // this landed in the generic branch below and came back as "Couldn't reach the AI —
+      // check your connection". That is wrong twice over: the connection was fine, and the
+      // one thing the user could actually do about it (top up, or switch to their own key)
+      // was never mentioned. Retryable, because a top-up in another tab is all it takes.
+      if (e instanceof InsufficientCreditsError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, needCredits: true })
         persist()
         return null
       }

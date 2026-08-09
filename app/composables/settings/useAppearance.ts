@@ -560,6 +560,9 @@ export interface AppearancePrefs {
   /** Frosted side panels, and an accent bloom along their edge. */
   panelGlass: PanelGlassKey
   panelGlow: boolean
+  /** Stroke the open panels' left border in the accent instead of the neutral
+   *  border color — the same hue the chrome accent rule is drawn in. */
+  panelAccentBorder: boolean
   /** Animated accent aura behind the public profile page. */
   profileGlow: boolean
   splashLoader: SplashLoaderKey
@@ -606,6 +609,7 @@ export function defaultAppearance(): AppearancePrefs {
     widgetHover: 'default',
     panelGlass: 'off',
     panelGlow: false,
+    panelAccentBorder: false,
     profileGlow: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
@@ -748,6 +752,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     widgetHover: inEnum<WidgetHoverKey>(o.widgetHover, WIDGET_HOVERS, d.widgetHover),
     panelGlass: inEnum<PanelGlassKey>(o.panelGlass, PANEL_GLASS, d.panelGlass),
     panelGlow: typeof o.panelGlow === 'boolean' ? o.panelGlow : d.panelGlow,
+    panelAccentBorder: typeof o.panelAccentBorder === 'boolean' ? o.panelAccentBorder : d.panelAccentBorder,
     profileGlow: typeof o.profileGlow === 'boolean' ? o.profileGlow : d.profileGlow,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
@@ -972,6 +977,13 @@ function emitStructuralRules(p: AppearancePrefs): string[] {
   if (p.panelGlow) {
     blocks.push('html:root .chrome-panel-stack>aside{box-shadow:0 0 42px -12px color-mix(in oklch,var(--ui-primary) 45%,transparent),inset 1px 0 0 color-mix(in oklch,var(--ui-primary) 22%,transparent);}')
   }
+  // The panels' left edge in the accent rather than the neutral border. Full
+  // --ui-primary on purpose: it's the same stroke the chrome accent rule uses, so
+  // the rule and the panel edges it meets read as one line. Beats the panels' own
+  // `border-default` on specificity (0,1,2) without !important.
+  if (p.panelAccentBorder) {
+    blocks.push('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')
+  }
   return blocks
 }
 
@@ -1172,6 +1184,7 @@ export function useAppearance() {
       case 'panelSurface':
         prefs.value.panelGlass = d.panelGlass
         prefs.value.panelGlow = d.panelGlow
+        prefs.value.panelAccentBorder = d.panelAccentBorder
         break
       case 'canvasPattern':
         prefs.value.canvasPattern = d.canvasPattern

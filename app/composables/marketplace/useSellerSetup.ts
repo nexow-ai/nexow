@@ -17,37 +17,24 @@
 // which is the claim actually being made. It costs nothing, touches no chain and
 // moves no money.
 //
-// One version number governs it. Bumping TERMS_VERSION means everyone signs again,
-// which is the whole point of storing which version they signed.
+// Two version numbers govern it. TERMS_VERSION is what a NEW acceptance signs and is
+// the only version the server will verify against. TERMS_MIN_ACCEPTED_VERSION is what
+// still counts as accepted, and is currently one behind — a transition window so the
+// v2 bump does not lock existing sellers out of a listing they are in the middle of.
+// Closing the window is one constant; see marketplace/terms.ts for why it is safe to
+// have one open at all.
 
-import type { Database } from '~/types/database.types'
 import { PayError, signMessageWithPhantom } from '~/marketplace/solana'
+import { TERMS_MIN_ACCEPTED_VERSION, TERMS_VERSION, termsMessage } from '~/marketplace/terms'
 
-/** Bump to require a fresh acceptance from everyone. */
-export const TERMS_VERSION = 1
-
-/**
- * The exact text the wallet signs. Deterministic and human-readable: whoever
- * inspects the stored signature later must be able to reconstruct precisely what
- * was agreed, so nothing variable (a timestamp, a nonce) goes in it.
- */
-export function termsMessage(wallet: string, version = TERMS_VERSION): string {
-  return [
-    `Nexow Marketplace — seller terms v${version}`,
-    '',
-    'I am listing my work for sale on the Nexow marketplace.',
-    'Buyers pay me directly in USDC on Solana.',
-    'Nexow holds no funds, takes no cut, and cannot reverse a settled payment.',
-    'Published listings are public and permanent.',
-    '',
-    `Payout wallet: ${wallet}`
-  ].join('\n')
-}
+// Re-exported so the modal and the tests keep importing them from here, while the
+// definitions live in a pure module the SERVER also imports — the message has to be
+// built the same way on both sides or a real signature fails to verify.
+export { TERMS_MIN_ACCEPTED_VERSION, TERMS_VERSION, termsMessage }
 
 export type SellerSetupError = 'noWallet' | 'rejected' | 'failed' | 'notSignedIn'
 
 export function useSellerSetup() {
-  const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
   const wallet = useSolanaWallet()
 
@@ -61,19 +48,30 @@ export function useSellerSetup() {
    *  adopt it without an event travelling between unrelated components. */
   const lastAccepted = useState<string | null>('nexow-seller-setup-accepted', () => null)
 
-  /** Whether this account has accepted the CURRENT terms. A stale acceptance
-   *  (older version) counts as not accepted — that is what versioning is for. */
-  const accepted = computed(() => {
-    const profile = auth.profile.value as { marketplace_terms_version?: number | null } | null
-    return (profile?.marketplace_terms_version ?? 0) >= TERMS_VERSION
+  /**
+   * Whether this account may sell. During the v2 transition that means "has accepted
+   * anything from TERMS_MIN_ACCEPTED_VERSION up", not "has accepted the current
+   * terms" — an existing seller should not be locked out of a listing mid-flight by a
+   * version bump they have not been asked about yet. Ending the window is one
+   * constant (see marketplace/terms.ts).
+   */
+  const accepted = computed(
+    () => (auth.marketplaceIdentity.value.termsVersion ?? 0) >= TERMS_MIN_ACCEPTED_VERSION
+  )
+
+  /** Accepted, but on superseded terms — the nudge case. Distinct from `accepted` on
+   *  purpose: this one asks, that one gates, and conflating them is how a transition
+   *  window turns back into a lockout. */
+  const termsOutdated = computed(() => {
+    const signed = auth.marketplaceIdentity.value.termsVersion ?? 0
+    return signed >= TERMS_MIN_ACCEPTED_VERSION && signed < TERMS_VERSION
   })
 
   /** The address a sale would be paid to: whatever is connected now, else the one
    *  a previous listing (or acceptance) recorded. */
-  const payoutWallet = computed(() => {
-    const profile = auth.profile.value as { payout_wallet?: string | null } | null
-    return wallet.address.value || profile?.payout_wallet || ''
-  })
+  const payoutWallet = computed(
+    () => wallet.address.value || auth.marketplaceIdentity.value.payoutWallet || ''
+  )
 
   function openSetup() {
     error.value = null
@@ -86,14 +84,23 @@ export function useSellerSetup() {
     open.value = false
   }
 
-  /** File a signature against this account. The one step both paths end in. */
+  /**
+   * File a signature against this account. The one step both paths end in.
+   *
+   * Goes to the server, not straight to the RPC: the signature has to be VERIFIED
+   * before it is worth storing, and ed25519 is not something Postgres can check. The
+   * route rebuilds the signed message from the session's own account id and refuses
+   * anything that does not verify against the claimed wallet, so a rejection here is
+   * usually a real mismatch rather than a transport failure. 0139 revoked the RPC
+   * from `authenticated`, so this is now the only path that exists.
+   */
   async function record(address: string, signature: string): Promise<boolean> {
-    const { error: rpcError } = await supabase.rpc('accept_marketplace_terms', {
-      p_version: TERMS_VERSION,
-      p_wallet: address,
-      p_signature: signature
-    })
-    if (rpcError) {
+    try {
+      await $fetch('/api/marketplace/terms', {
+        method: 'POST',
+        body: { version: TERMS_VERSION, wallet: address, signature }
+      })
+    } catch {
       error.value = 'failed'
       return false
     }
@@ -116,7 +123,10 @@ export function useSellerSetup() {
    */
   async function accept(): Promise<string | null> {
     if (working.value) return null
-    if (!auth.userId.value) {
+    // Captured, not re-read: the account id is part of the text being signed, so it
+    // has to be the same value the server will rebuild the message from.
+    const accountId = auth.userId.value
+    if (!accountId) {
       error.value = 'notSignedIn'
       return null
     }
@@ -136,10 +146,10 @@ export function useSellerSetup() {
         return null
       }
       if (wallet.canLink.value) {
-        await wallet.signMessageViaLink(termsMessage(address), address, TERMS_VERSION)
+        await wallet.signMessageViaLink(termsMessage(address, accountId), address, TERMS_VERSION)
         return null
       }
-      const signature = await signMessageWithPhantom(termsMessage(address))
+      const signature = await signMessageWithPhantom(termsMessage(address, accountId))
       return (await record(address, signature)) ? address : null
     } catch (err) {
       error.value = err instanceof PayError
@@ -197,6 +207,7 @@ export function useSellerSetup() {
     accept,
     resumeFromLink,
     accepted,
+    termsOutdated,
     lastAccepted,
     payoutWallet,
     working,

@@ -279,6 +279,8 @@
         "medium": "Medium",
         "heavy": "Heavy"
       },
+      "panelAccentBorderTitle": "Accent edge",
+      "panelAccentBorderHint": "Draw the open panel’s left border in the accent colour instead of the neutral border.",
       "panelGlowTitle": "Edge glow",
       "panelGlowHint": "An accent bloom along the open panel’s edge.",
       "profileGlowTitle": "Profile aura",

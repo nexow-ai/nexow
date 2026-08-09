@@ -11,6 +11,7 @@ import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
@@ -26,7 +27,7 @@ const props = defineProps<{
   active?: boolean
   locked?: boolean
   /** Enabled Links whose other endpoint isn't on this screen (see DashboardCanvas's
-   *  offScreenLinksByWidget) — rendered as a small edge badge since there's nowhere
+   *  offScreenLinksByWidget) — header pill + jump menu, since there's nowhere
    *  on this canvas to draw a line to. */
   offScreenLinks?: OffScreenLinkEntry[]
 }>()
@@ -79,9 +80,7 @@ const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Jump to an off-screen link's other endpoint: switch workspace first if it's in a
 // different one, then focusWidget does the screen switch + highlight-ring + timer.
-const offScreenMenuOpen = ref(false)
 function jumpToLink(entry: OffScreenLinkEntry) {
-  offScreenMenuOpen.value = false
   if (!entry.otherDashboardId) return
   if (entry.otherWorkspaceId && entry.otherWorkspaceId !== activeWorkspaceId.value) {
     setActiveWorkspace(entry.otherWorkspaceId)
@@ -145,6 +144,7 @@ const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
 // Shortcut hints for menu items / tooltips, read reactively so they reflect
 // any custom rebinding done in the settings panel.
 const { kbdsFor } = useShortcutConfig()
+const { registerHandler, unregisterHandler } = useWidgetFocus()
 
 // User pref: resizing a widget pushes adjacent widgets (default on).
 const { resizeNeighbors } = useWidgetBehavior()
@@ -184,9 +184,15 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, toggleTil
 // dashboard is something you watch being arranged rather than a screen that
 // silently re-shuffles. Both marks expire on their own; a live drag/resize wins
 // over either (the gesture must never fight an animation).
-const { arriving, arranging } = useLayoutChoreography()
+const { arriving, arranging, landing, settling } = useLayoutChoreography()
 const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
 const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
+// Landing/settling belong to the link-opens-a-website flight (useSiteLaunch): the
+// box is real and already loading its page, but stays unpainted until the card
+// travelling toward it lands. Not gated on `interacting` — a landing box cannot be
+// under the pointer, and losing the mark mid-flight would flash the widget.
+const isLanding = computed(() => landing.value.includes(props.widget.id))
+const isSettling = computed(() => settling.value.includes(props.widget.id))
 
 // Arrange drag: the box under the pointer shows the "drop here" ring, and
 // releasing there substitutes the two widgets (rects on the free canvas, stack
@@ -544,8 +550,55 @@ function withBody(action: () => void) {
   }
 }
 
+// The body (and its focus handler) unmounts while tiled. Keep a thin handler so
+// Collapse/Open (and the other withBody actions) still work from the keyboard.
+function handleTiledShortcut(action: WidgetAction) {
+  switch (action) {
+    case 'toggle-tile':
+      if (!isLocked.value) toggleTile()
+      break
+    case 'toggle-maximize':
+      withBody(toggleMaximize)()
+      break
+    case 'toggle-edit':
+      if (!isLocked.value) withBody(() => view.toggle(props.widget.id))()
+      break
+    case 'toggle-header':
+      withBody(() => emit('toggleHeader'))()
+      break
+    case 'toggle-lock':
+      if (!props.locked) emit('toggleLock')
+      break
+    case 'remove':
+      if (!isLocked.value) requestRemove()
+      break
+    // Minimize is a no-op on a tile (already as small as the box goes).
+  }
+}
+
+watch(
+  isTiled,
+  (tiled) => {
+    if (tiled) registerHandler(props.widget.id, handleTiledShortcut)
+    // Untile: WidgetsView remounts and reclaims the handler in onMounted.
+  },
+  { flush: 'post' }
+)
+
+onBeforeUnmount(() => {
+  if (isTiled.value) unregisterHandler(props.widget.id)
+})
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
+    ...(isLocked.value
+      ? []
+      : [{
+          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
+          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
+          kbds: kbdsFor('toggle-tile'),
+          onSelect: toggleTile
+        }]),
     ...(isLocked.value
       ? []
       : [{
@@ -554,6 +607,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           // A tile is already as small as the box goes; halving it again would
           // just shrink the icon.
           disabled: isTiled.value || (!maximized.value && isMinimized.value),
+          kbds: kbdsFor('minimize-widget'),
           onSelect: minimize
         }]),
     // Only while the canvas is a phone stack, and only once this box actually
@@ -567,16 +621,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           onSelect: () => emit('resetMobileHeight')
         }]
       : []),
-    ...(isLocked.value
-      ? []
-      : [{
-          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-grid-2x2',
-          onSelect: toggleTile
-        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
-      icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
+      icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: withBody(toggleMaximize)
     },
@@ -681,7 +728,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :class="[
       interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
-      isArriving ? 'widget-box--arriving' : ''
+      isArriving ? 'widget-box--arriving' : '',
+      isLanding ? 'widget-box--landing' : '',
+      isSettling ? 'widget-box--settling' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -744,11 +793,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.enter.prevent="toggleTile"
       @keydown.space.prevent="toggleTile"
     >
-      <!-- Website tiles wear the site favicon; everything else keeps the
-           generic app-icon glyph. -->
+      <!-- Tile mark, in priority order: site favicon (embed) → connection
+           logos → the widgets-panel cube (same glyph as the library rail). -->
       <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
         <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
-          <UIcon name="i-lucide-layout-dashboard" class="size-6 text-primary" />
+          <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
+            <UIcon name="i-lucide-box" class="size-6 text-primary" />
+          </WidgetsConnectionsIcons>
         </WidgetsEmbedSiteIcon>
       </span>
       <!-- Click is swallowed here so renaming the tile doesn't also open it;
@@ -776,6 +827,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-prompt="isPrompt"
       :widget-locked="widget.locked"
       :dashboard-locked="locked"
+      :off-screen-links="offScreenLinks"
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
@@ -786,6 +838,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
+      @jump-off-screen="jumpToLink"
     />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
@@ -800,6 +853,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
+      @request-minimize="minimize"
+      @request-toggle-tile="toggleTile"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
@@ -910,37 +965,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       />
     </UTooltip>
 
-    <!-- Off-screen link badge: this widget has an enabled Link whose other end isn't
-         on this screen, so there's no line to draw — a small corner pill + jump menu
-         instead. -->
-    <UPopover v-if="offScreenLinks?.length" v-model:open="offScreenMenuOpen">
-      <UTooltip :text="t('links.linkedElsewhere')">
-        <button
-          type="button"
-          class="off-screen-link-badge absolute right-1 top-1 z-30 flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
-        >
-          <UIcon name="i-lucide-corner-up-right" class="size-3" />
-          <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
-        </button>
-      </UTooltip>
-      <template #content>
-        <div class="flex flex-col gap-0.5 p-1">
-          <button
-            v-for="entry in offScreenLinks"
-            :key="entry.linkId"
-            type="button"
-            class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
-            @click="jumpToLink(entry)"
-          >
-            <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
-            <span class="truncate">{{ entry.otherTitle }}</span>
-            <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
-            <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
-          </button>
-        </div>
-      </template>
-    </UPopover>
-
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 
     <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
@@ -1050,6 +1074,32 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 }
 
+/* Waiting for its flyer (useSiteLaunch): the box exists and its runtime is already
+   loading the page, but it is not painted until the card travelling toward it
+   lands — that is what stops the same site being visible twice mid-flight.
+   Opacity, NOT display/visibility: the box must keep participating in layout so
+   the flyer can measure the true destination rect and so neighbours re-tile while
+   it flies. Self-expires via LAND_MS if the flight never finishes. */
+.widget-box--landing > :first-child {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The handoff. Opacity only — see markSettling for why this is not the arrive
+   animation. */
+.widget-box--settling > :first-child {
+  animation: widget-box-settle 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes widget-box-settle {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* Parked over a screen tab / workspace square: the box pulls back and dims, so
    the destination's highlight is what the eye follows. */
 .widget-box--leaving {
@@ -1065,6 +1115,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 
   .widget-box--arriving > :first-child {
+    animation: none;
+  }
+
+  /* No flyer runs under reduced motion (useSiteLaunch bails before animating), so
+     the box must never be left hidden waiting for one. */
+  .widget-box--landing > :first-child {
+    opacity: 1;
+  }
+
+  .widget-box--settling > :first-child {
     animation: none;
   }
 

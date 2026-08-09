@@ -1,0 +1,33 @@
+{
+  "$comment": "The pack: which example sits on which screen of the Examples workspace, and where. Screen and workspace NAMES are i18n keys (account.starterPack.*), not literals — see app/onboarding/starterPack.ts. Geometry is fractional (0..1) like every other canvas box.",
+  "workspace": {
+    "icon": "✨"
+  },
+  "screens": [
+    {
+      "key": "liveWorld",
+      "widgets": [
+        { "slug": "world-clock", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "weather-forecast", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "earthquakes-map", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "air-quality", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "markets",
+      "widgets": [
+        { "slug": "crypto-candles", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "fx-converter", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "prediction-markets", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "world-bank-macro", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "makeAndPlay",
+      "widgets": [
+        { "slug": "notes-board", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },
+        { "slug": "on-this-day", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 1 }
+      ]
+    }
+  ]
+}

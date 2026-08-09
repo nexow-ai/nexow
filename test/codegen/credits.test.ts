@@ -10,7 +10,7 @@ import {
   MODEL_RATES,
   rateFor,
   creditsFor,
-  reserveEstimate,
+  reserveBreakdown,
   affordableMaxTokens,
   minReserve,
   aiTransportError,
@@ -59,14 +59,48 @@ describe('rateFor — model-id normalisation', () => {
   })
 })
 
-describe('reserveEstimate — worst-case hold', () => {
+describe('reserveBreakdown — worst-case hold', () => {
   const base = { model: 'claude-sonnet-4-6', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 1000, rounds: 4 }
   it('soft reserve counts a single output turn (tool turns are silent)', () => {
-    // 64000 output + 4000 input×0.2 + 1000 cacheWrite×0.25
-    expect(reserveEstimate({ ...base, strict: false })).toBe(64000 + 800 + 250)
+    // 64000 output; input = 1000 input×0.2 + 1000 cacheWrite×0.25 + 3000 cacheRead×0.02
+    expect(reserveBreakdown({ ...base, strict: false }).total).toBe(64000 + (200 + 250 + 60))
   })
   it('strict reserve counts every round of output and is strictly larger', () => {
-    expect(reserveEstimate({ ...base, strict: true })).toBeGreaterThan(reserveEstimate({ ...base, strict: false }))
+    expect(reserveBreakdown({ ...base, strict: true }).total)
+      .toBeGreaterThan(reserveBreakdown({ ...base, strict: false }).total)
+  })
+  it('prices repeat rounds as cache reads, so more rounds cost far less than round 1', () => {
+    // Every round re-sends the same cached prefix, so rounds 2..N are billed at the
+    // cache-read rate (~0.1x input). Charging them at the full input rate is what
+    // over-reserved a real widget turn ~3.4x and starved its output budget.
+    const one = reserveBreakdown({ ...base, rounds: 1 }).input
+    const seven = reserveBreakdown({ ...base, rounds: 7 }).input
+    expect(seven).toBeLessThan(one * 2)
+  })
+  it('splits into input + output halves that sum to the total', () => {
+    const r = reserveBreakdown(base)
+    expect(r.input + r.output).toBe(r.total)
+  })
+  it('leaves a usable output budget on a hold that is only PART of the estimate', () => {
+    // The production failure this guards, with its real numbers: a 36,769-token Opus
+    // widget turn over 7 rounds, on a 97,419-credit balance. reserve_credits grants at
+    // most the balance, so the hold was a fraction of the estimate — and the old input
+    // reserve, which charged every round at the full input rate, came to 101,115 credits
+    // on its own. More than the entire hold, so nothing was left to buy output with:
+    // max_tokens collapsed to 1 and the turn came back as "insufficient credits" on an
+    // account with credit to spare.
+    const opus = { model: 'claude-opus-4-8', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 36_769, rounds: 7 }
+    const granted = 97_419
+    const oldInputReserve = creditsFor(
+      { inputTokens: opus.inputCap * opus.rounds, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: opus.inputCap },
+      opus.model
+    )
+    expect(oldInputReserve).toBeGreaterThan(granted)
+    expect(affordableMaxTokens(opus.model, granted, oldInputReserve)).toBe(0)
+
+    const r = reserveBreakdown(opus)
+    expect(r.input).toBeLessThan(granted)
+    expect(affordableMaxTokens(opus.model, granted, r.input)).toBeGreaterThan(10_000)
   })
 })
 

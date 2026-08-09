@@ -24,12 +24,14 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
-import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
-import { encodeActivity, venueFromDocPath } from '../../../app/codegen/activity'
+import { encodeActivity, toolInputLabel, venueFromDocPath } from '../../../app/codegen/activity'
 import type { WidgetChatAction } from '../../../app/widgets/db'
 import { loadServerDoc } from '../../utils/connectionDocs'
+import { loadServerPublicApiDirectory } from '../../utils/publicApiDirectory'
+import { formatApiSearchResults, searchPublicApis } from '../../../app/codegen/publicApiSearch'
 import {
   CODEGEN_TIMEOUT_MS,
   DETACH_MAX_REMAINING_MS,
@@ -162,7 +164,6 @@ export default defineEventHandler(async (event) => {
   // start() AFTER an immediate phase ping flushes headers. Auth still runs here so an
   // anonymous caller gets a real HTTP 401 (status is spent once the stream opens).
   const thinkingOn = !body.fast
-  const fixedThinkingBudget = thinkingOn && !isAdaptiveCodegenModel(model) ? CODEGEN_THINKING_BUDGET : 0
   const user = await serverSupabaseUser(event)
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
@@ -264,6 +265,11 @@ export default defineEventHandler(async (event) => {
         return formatProbeFailure(err)
       }
     }
+    if (name === 'search_public_apis') {
+      const query = String((input as { query?: unknown })?.query ?? '')
+      const { apis } = await loadServerPublicApiDirectory()
+      return formatApiSearchResults(query, searchPublicApis(apis, query))
+    }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -311,11 +317,9 @@ export default defineEventHandler(async (event) => {
     rounds: maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
-    // With thinking on, the turn must afford the reasoning AND an answer — the fixed
-    // budget_tokens models 400 outright when the cap lands at or under the budget, and
-    // the adaptive ones burn a tiny cap entirely on thinking (empty generation, no
-    // error). Refuse with a 402 so the client shows the top-up prompt instead.
-    minOutputTokens: thinkingOn ? Math.max(1024, fixedThinkingBudget + 256) : 512
+    // A hold too small to buy both the reasoning and an answer is refused with a 402, so
+    // the client shows the top-up prompt instead of a turn that thinks and goes silent.
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
   }
   return new ReadableStream({
     async start(controller) {
@@ -436,21 +440,25 @@ export default defineEventHandler(async (event) => {
             // for get_venue_doc, the probed URL for probe_url. (`toolLabel`, not
             // `label` — the ledger label lives in this closure too, and shadowing it
             // here left a future edit one variable away from billing a doc path.)
-            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
+            const toolLabel = toolInputLabel(input)
             if (name === 'get_venue_doc') {
               capturedActions.push({ kind: 'connector', detail: venueFromDocPath(toolLabel).toUpperCase() || toolLabel, done: false })
             }
             if (name === 'probe_url') {
               capturedActions.push({ kind: 'probe', detail: probeHostLabel(toolLabel), done: false })
             }
+            if (name === 'search_public_apis') {
+              capturedActions.push({ kind: 'api-search', detail: toolLabel, done: false })
+            }
             if (!cancelled) {
               controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, ...(agent ? { agent } : {}) })))
             }
           },
           onToolEnd: ({ name, input, agent }) => {
-            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
+            const toolLabel = toolInputLabel(input)
             if (name === 'get_venue_doc') finishAction('connector')
             if (name === 'probe_url') finishAction('probe')
+            if (name === 'search_public_apis') finishAction('api-search')
             if (!cancelled) {
               controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, done: true, ...(agent ? { agent } : {}) })))
             }

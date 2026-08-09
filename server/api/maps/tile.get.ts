@@ -18,7 +18,12 @@
 
 import {
   MapTileError,
+  buildCelestialTileUrl,
+  buildGibsTileUrl,
   buildMapTileUpstreamUrl,
+  isCelestialStyle,
+  isGibsStyle,
+  isKeylessStyle,
   mapTileProviderConfig,
   parseTileCoords,
   resolveMapSession,
@@ -32,6 +37,13 @@ const RATE_WINDOW_MS = 60_000
 const rateStore = new Map<string, RateLimitState>()
 
 const TILE_CACHE_CONTROL = 'public, max-age=86400, immutable'
+
+// Same reasoning as image.get.ts / video.get.ts: a tile displayed as a plain <img>
+// never needed CORS, but anything that reads its pixels does — the widget iframe's
+// origin is opaque, so our own tiles are cross-origin for canvas-tainting purposes.
+// This is what lets a widget drape tiles onto a WebGL globe / three.js texture, or
+// composite them onto a canvas, instead of only showing them in a Leaflet <img>.
+const TILE_CORS_ORIGIN = '*'
 
 /** The Workers Cache API binding, when running on the real Cloudflare runtime.
  *  `caches` is not defined under Nitro's dev/test presets, so this degrades to "no
@@ -49,8 +61,12 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  const { apiKey } = mapTileProviderConfig(event)
-  if (!apiKey) {
+  // Moon/Mars (NASA Trek) and the Earth-observation layers (NASA GIBS) are KEYLESS, so
+  // they must not be gated on the Google key — they are the part of ctx.map that works
+  // on a deployment with no Maps billing at all.
+  const keyless = isKeylessStyle(coords.style)
+  const { apiKey } = keyless ? { apiKey: '' } : mapTileProviderConfig(event)
+  if (!keyless && !apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'Maps are not configured on this deployment' })
   }
 
@@ -75,17 +91,26 @@ export default defineEventHandler(async (event) => {
     if (hit) return hit
   }
 
-  let session: string
-  try {
-    session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey)
-  } catch (err) {
-    if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
-    throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+  // The NASA services serve plain WMTS tiles with no session handshake; Google needs one.
+  let upstreamUrl: string
+  if (isGibsStyle(coords.style)) {
+    upstreamUrl = buildGibsTileUrl(coords)
+  } else if (isCelestialStyle(coords.style)) {
+    upstreamUrl = buildCelestialTileUrl(coords)
+  } else {
+    let session: string
+    try {
+      session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey, coords.scale)
+    } catch (err) {
+      if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+      throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+    }
+    upstreamUrl = buildMapTileUpstreamUrl(coords, apiKey, session)
   }
 
   let upstream: Response
   try {
-    upstream = await fetch(buildMapTileUpstreamUrl(coords, apiKey, session))
+    upstream = await fetch(upstreamUrl)
   } catch {
     throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
   }
@@ -106,7 +131,11 @@ export default defineEventHandler(async (event) => {
   const body = await upstream.arrayBuffer()
   const response = new Response(body, {
     status: 200,
-    headers: { 'content-type': contentType, 'cache-control': TILE_CACHE_CONTROL }
+    headers: {
+      'content-type': contentType,
+      'cache-control': TILE_CACHE_CONTROL,
+      'access-control-allow-origin': TILE_CORS_ORIGIN
+    }
   })
   if (cache) event.waitUntil?.(cache.put(cacheKey, response.clone()))
   return response

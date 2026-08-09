@@ -39,6 +39,12 @@ const blocked = ref<RelationPerson[]>([])
 /** Unread received-message count keyed by the sending peer's id. */
 const unreadByPeer = ref<Record<string, number>>({})
 const loading = ref(false)
+/** True once `loadFriends` has completed for the current viewer (incl. empty). */
+const friendsLoaded = ref(false)
+/** Which viewer `friendsLoaded` describes — reset when the account switches. */
+let friendsLoadedFor: string | null = null
+/** In-flight friends fetch — so many PostCards can ask without fanning out. */
+let friendsInflight: Promise<void> | null = null
 
 let channel: RealtimeChannel | null = null
 let channelSeq = 0
@@ -83,7 +89,12 @@ export function useCommunityFriends() {
 
   async function loadFriends(): Promise<void> {
     const uid = auth.userId.value
-    if (!uid) { friends.value = []; return }
+    if (!uid) {
+      friends.value = []
+      friendsLoaded.value = false
+      friendsLoadedFor = null
+      return
+    }
     const { data } = await supabase
       .from('profile_friends')
       .select('profile_a, profile_b, created_at')
@@ -91,6 +102,24 @@ export function useCommunityFriends() {
       .order('created_at', { ascending: false })
     const ids = (data ?? []).map((r) => (r.profile_a === uid ? r.profile_b : r.profile_a))
     friends.value = order(ids, await hydrate(ids))
+    friendsLoadedFor = uid
+    friendsLoaded.value = true
+  }
+
+  /** Idempotent friends hydrate for surfaces that only need the contact set
+   *  (post/marketplace author chrome). Concurrent callers share one request. */
+  async function ensureFriendsLoaded(): Promise<void> {
+    const uid = auth.userId.value
+    if (!uid) {
+      friends.value = []
+      friendsLoaded.value = false
+      friendsLoadedFor = null
+      return
+    }
+    if (friendsLoaded.value && friendsLoadedFor === uid) return
+    if (friendsInflight) { await friendsInflight; return }
+    friendsInflight = loadFriends().finally(() => { friendsInflight = null })
+    await friendsInflight
   }
 
   async function loadFollowers(): Promise<void> {
@@ -269,8 +298,10 @@ export function useCommunityFriends() {
     unreadByPeer,
     totalUnread,
     loading,
+    friendsLoaded,
     loadAll,
     loadFriends,
+    ensureFriendsLoaded,
     loadFollowers,
     loadFollowing,
     loadBlocked,

@@ -122,3 +122,18 @@ export function venueFromDocPath(path: string): string {
   const seg = String(path || '').split('/')[0] ?? ''
   return seg.trim()
 }
+
+/**
+ * The human-facing label for a tool call: the doc path for get_venue_doc, the URL
+ * for probe_url, the query for search_public_apis.
+ *
+ * Shared by all three executors (Nitro route, widgets:build sweep, BYOK client)
+ * because the platform transport replays tool activity with whatever label it was
+ * given carried in `path`, whatever the tool actually was (see useAnthropicStream) —
+ * so every reader has to accept all three keys, and a tool whose parameter is missing
+ * here renders as a blank chip rather than failing loudly.
+ */
+export function toolInputLabel(input: unknown): string {
+  const i = (input ?? {}) as { path?: unknown; url?: unknown; query?: unknown }
+  return String(i.path ?? i.url ?? i.query ?? '')
+}

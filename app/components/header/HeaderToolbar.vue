@@ -42,6 +42,7 @@ const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, visibleActions } = useToolbar()
+const quickInsert = useQuickInsert()
 const { lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
@@ -189,6 +190,22 @@ function toolbarButton(id: string): ToolbarButton | null {
         variant: 'ghost',
         onClick: () => addWidget()
       }
+    case 'quick-insert':
+      // Flashes the empty-screen add composition over the live canvas for a few
+      // seconds (DashboardQuickInsert): anything on the board — a widget, an
+      // image, a note, a shape — is then one more click away. A second press
+      // takes it back down.
+      return {
+        id,
+        icon: 'i-lucide-shapes',
+        tooltip: t('header.toolbar.quickInsert'),
+        kbds: [],
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: !!activeDashboard.value?.locked,
+        active: quickInsert.visible.value,
+        onClick: () => quickInsert.toggle()
+      }
     case 'auto-layout':
       return {
         id,
@@ -319,7 +336,10 @@ onBeforeUnmount(() => {
   <div
     class="toolbar-grid flex shrink-0 items-center gap-1 transition-[width,height,opacity,padding] duration-200 ease-out"
     :class="[
-      vertical ? 'w-6 flex-col' : 'h-6',
+      // Fill the tray's content box — a fixed w-6/h-6 overflows the 1px border
+      // on each side and paints over it, which is why only the grip caps showed
+      // an outline.
+      vertical ? 'w-full flex-col' : 'h-full',
       toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
     ]"
   >

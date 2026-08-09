@@ -4,8 +4,9 @@
 // edge is nearest the pointer — top (under the header), bottom (window floor), left
 // (rail's right border) or right (panels' left border) — and slides along it.
 // Orientation follows the edge. useToolbarPosition owns the geometry + drag math; this
-// component is the surface: a rounded tray flush to its edge, flanked by grab grips,
-// with the right-click show/hide + dock menu.
+// component is the surface: a fully bordered tray rounded to --ui-radius (the
+// Themes → app radius setting), flanked by grab grips, with the right-click
+// show/hide + dock menu.
 //
 // It sits at z-30 — under the panels (z-[70]) and the two chrome bars — so an open panel
 // always paints over it, and it's constrained to the panels' left border anyway so the
@@ -31,15 +32,7 @@ const { trayVisible, isVisible, toggle } = useToolbar()
 
 const vertical = computed(() => orientation.value === 'vertical')
 
-// Edge-dependent surface: round the interior side, drop the border that touches the
-// docked chrome, and — when hidden — slide off the nearest screen edge.
-const edgeClass = computed(() => ({
-  top: 'rounded-b-(--nexow-chrome-radius) border-t-0',
-  bottom: 'rounded-t-(--nexow-chrome-radius) border-b-0',
-  left: 'rounded-r-(--nexow-chrome-radius) border-l-0',
-  right: 'rounded-l-(--nexow-chrome-radius) border-r-0'
-}[edge.value]))
-
+// When hidden, slide off the nearest screen edge.
 const hiddenClass = computed(() => ({
   top: '-translate-y-[200%]',
   bottom: 'translate-y-[200%]',
@@ -93,10 +86,9 @@ onBeforeUnmount(() => reportTrayEl(null))
 <template>
   <div
     ref="trayEl"
-    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform,box-shadow] duration-200 ease-out hover:shadow-[0_0_28px_-2px_color-mix(in_oklch,var(--ui-primary)_55%,transparent),0_0_48px_-8px_color-mix(in_oklch,var(--ui-primary)_35%,transparent)]"
+    class="group/toolbar-tray fixed z-30 flex touch-none select-none items-center rounded-[var(--ui-radius)] border border-default bg-default/80 backdrop-blur transition-[left,top,translate,transform,box-shadow] duration-200 ease-out hover:shadow-[0_0_28px_-2px_color-mix(in_oklch,var(--ui-primary)_55%,transparent),0_0_48px_-8px_color-mix(in_oklch,var(--ui-primary)_35%,transparent)]"
     :class="[
       vertical ? 'w-(--nexow-chrome-bar-size) flex-col py-1' : 'h-(--nexow-chrome-bar-size) px-1',
-      edgeClass,
       dragging ? 'cursor-grabbing transition-none' : 'cursor-grab',
       trayVisible ? 'translate-x-0 translate-y-0' : `${hiddenClass} pointer-events-none`
     ]"

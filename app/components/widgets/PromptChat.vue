@@ -477,6 +477,7 @@ function actionIcon(a: WidgetChatAction): string {
   switch (a.kind) {
     case 'connector': return 'i-lucide-plug'
     case 'web-search': return 'i-lucide-globe'
+    case 'api-search': return 'i-lucide-search'
     case 'probe': return 'i-lucide-radio-tower'
     case 'writing': return 'i-lucide-code'
     default: return 'i-lucide-sparkles'
@@ -488,6 +489,8 @@ function actionLabel(a: WidgetChatAction): string {
       return a.detail ? t('widget.chat.action.connector', { venue: a.detail }) : t('widget.chat.action.connectorGeneric')
     case 'web-search':
       return a.detail ? t('widget.chat.action.webSearchQuery', { query: a.detail }) : t('widget.chat.action.webSearch')
+    case 'api-search':
+      return a.detail ? t('widget.chat.action.apiSearch', { query: a.detail }) : t('widget.chat.action.apiSearchGeneric')
     case 'probe':
       return a.detail ? t('widget.chat.action.probe', { host: a.detail }) : t('widget.chat.action.probeGeneric')
     case 'writing':
@@ -497,23 +500,29 @@ function actionLabel(a: WidgetChatAction): string {
   }
 }
 
-// The retryable error card comes in four flavors: an interrupted build (the
+// The retryable error card comes in five flavors: an interrupted build (the
 // page/device closed mid-run — synthesized on hydrate), a turn that came back
-// completely empty (the stream died before the model said anything), the AI service
-// being unavailable, and a plain transport failure (body = the raw message).
+// completely empty (the stream died before the model said anything), the user being out
+// of credits, the AI service being unavailable, and a plain transport failure (body =
+// the raw message). needCredits and aiUnavailable read alike and mean opposite things —
+// one is the user's balance, the other the operator's provider — so they never share
+// wording.
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
   if (m.emptyReply) return 'i-lucide-message-square-off'
+  if (m.needCredits) return 'i-lucide-coins'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
   if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
+  if (m.needCredits) return t('widget.chat.needCreditsTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
 }
 function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
+  if (m.needCredits) return t('widget.chat.needCreditsBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
   // send()'s catch no longer stamps the raw exception text here (e.g. "Failed to
   // fetch") — but a message stored before that fix still might, so this stays a

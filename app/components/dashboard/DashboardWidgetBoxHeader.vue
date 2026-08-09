@@ -4,8 +4,10 @@
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
-defineProps<{
+const props = defineProps<{
   widgetId: string
   title: string
   headerHidden?: boolean
@@ -15,6 +17,9 @@ defineProps<{
   isPrompt: boolean
   widgetLocked?: boolean
   dashboardLocked?: boolean
+  /** Enabled Wires whose other end isn't on this screen — pill + jump menu,
+   *  leading the control cluster (no canvas line to draw to). */
+  offScreenLinks?: OffScreenLinkEntry[]
 }>()
 
 const emit = defineEmits<{
@@ -28,9 +33,20 @@ const emit = defineEmits<{
   share: []
   remove: []
   toggleLock: []
+  jumpOffScreen: [entry: OffScreenLinkEntry]
 }>()
 
 const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n({ useScope: 'global' })
+
+/** A take pointed at this widget promotes its control out of the hover cluster. */
+const recordingHere = computed(() => isRecordingWidget(props.widgetId))
+
+const offScreenMenuOpen = ref(false)
+function jumpToLink(entry: OffScreenLinkEntry) {
+  offScreenMenuOpen.value = false
+  emit('jumpOffScreen', entry)
+}
 
 // Double-click the bar to maximize/restore — the window-title-bar convention,
 // and the only place it fires. The body deliberately doesn't claim it: widgets
@@ -94,102 +110,158 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Controls fade in only while the widget is hovered, keeping the header
-         clean at rest. -->
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-      <!-- Re-boot the widget's sandbox with the same code: the fix for a stalled
-           stream or a render that threw, without touching the prompt. -->
-      <UTooltip :text="$t('widget.rerender')">
-        <UButton
-          icon="i-lucide-refresh-cw"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :class="spinning ? 'widget-rerender-spin' : ''"
-          :disabled="isPrompt"
-          :aria-label="$t('widget.rerenderWidget')"
-          @pointerdown.stop
-          @click="onRerender"
-        />
-      </UTooltip>
-      <UTooltip :text="$t('widget.shareToCommunity')">
-        <UButton
-          icon="i-lucide-share-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.shareToCommunity')"
-          @pointerdown.stop
-          @click="emit('share')"
-        />
-      </UTooltip>
-      <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
-        <UButton
-          :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
-          @pointerdown.stop
-          @click="emit('toggleView')"
-        />
-      </UTooltip>
-      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
-        <UButton
-          icon="i-lucide-minimize-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :disabled="!maximized && !!minimized"
-          :aria-label="$t('widget.minimizeWidget')"
-          @pointerdown.stop
-          @click="emit('minimize')"
-        />
-      </UTooltip>
-      <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
-           the box smaller — this unmounts the widget until you click it open. -->
-      <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')">
-        <UButton
-          icon="i-lucide-grid-2x2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.collapseToTile')"
-          @pointerdown.stop
-          @click="emit('collapseToTile')"
-        />
-      </UTooltip>
-      <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
-        <UButton
-          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
-          @pointerdown.stop
-          @click="emit('toggleMaximize')"
-        />
-      </UTooltip>
-      <UTooltip
-        v-if="!isLocked || (widgetLocked && !dashboardLocked)"
-        :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
-        :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
+    <!-- Trailing controls. The off-screen wire pill leads them and stays
+         visible at rest (it's a status mark, not chrome); the rest fade in
+         on hover so the header stays quiet when you're not using it. -->
+    <div class="flex items-center gap-1">
+      <UPopover
+        v-if="offScreenLinks?.length"
+        v-model:open="offScreenMenuOpen"
       >
-        <UiLockCloseButton
-          :locked="!!widgetLocked"
-          :closable="!isLocked"
-          :close-label="$t('widget.removeWidget')"
-          :unlock-label="$t('widget.unlockWidget')"
-          @close="emit('remove')"
-          @unlock="emit('toggleLock')"
+        <UTooltip :text="t('links.linkedElsewhere')">
+          <button
+            type="button"
+            class="off-screen-link-badge flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
+            @pointerdown.stop
+          >
+            <UIcon name="i-lucide-corner-up-right" class="size-3" />
+            <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
+          </button>
+        </UTooltip>
+        <template #content>
+          <div class="flex flex-col gap-0.5 p-1">
+            <button
+              v-for="entry in offScreenLinks"
+              :key="entry.linkId"
+              type="button"
+              class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
+              @click="jumpToLink(entry)"
+            >
+              <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+              <span class="truncate">{{ entry.otherTitle }}</span>
+              <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
+              <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
+            </button>
+          </div>
+        </template>
+      </UPopover>
+
+      <!-- Recording: the stop button lives OUTSIDE the hover cluster, so a take
+           in progress is visible at rest. Safe to keep on screen because the
+           recording crops to the body — this bar is not in the frame. -->
+      <DashboardWidgetRecordButton
+        v-if="recordingHere"
+        :widget-id="widgetId"
+        :title="title"
+      />
+
+      <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <!-- Content actions, then window chrome: record → publish → edit →
+             re-boot → collapse / minimize / maximize / close.
+
+             `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
+             no room to spare, and squeezing the buttons is how a long title used
+             to clip them. -->
+        <DashboardWidgetRecordButton
+          v-if="!recordingHere"
+          :widget-id="widgetId"
+          :title="title"
+          :disabled="isPrompt"
         />
-      </UTooltip>
+        <UTooltip :text="$t('widget.shareToCommunity')">
+          <UButton
+            icon="i-lucide-share-2"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.shareToCommunity')"
+            @pointerdown.stop
+            @click="emit('share')"
+          />
+        </UTooltip>
+        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
+            @pointerdown.stop
+            @click="emit('toggleView')"
+          />
+        </UTooltip>
+        <UTooltip :text="$t('widget.rerender')">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :class="spinning ? 'widget-rerender-spin' : ''"
+            :disabled="isPrompt"
+            :aria-label="$t('widget.rerenderWidget')"
+            @pointerdown.stop
+            @click="onRerender"
+          />
+        </UTooltip>
+        <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
+             the box smaller — this unmounts the widget until you click it open. -->
+        <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
+          <UButton
+            icon="i-lucide-minimize"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.collapseToTile')"
+            @pointerdown.stop
+            @click="emit('collapseToTile')"
+          />
+        </UTooltip>
+        <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
+          <UButton
+            icon="i-lucide-minimize-2"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :disabled="!maximized && !!minimized"
+            :aria-label="$t('widget.minimizeWidget')"
+            @pointerdown.stop
+            @click="emit('minimize')"
+          />
+        </UTooltip>
+        <!-- Restore uses shrink — fullscreen-exit is not a Lucide icon and left an
+             empty hole when maximized. -->
+        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
+          <UButton
+            :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
+            @pointerdown.stop
+            @click="emit('toggleMaximize')"
+          />
+        </UTooltip>
+        <UTooltip
+          v-if="!isLocked || (widgetLocked && !dashboardLocked)"
+          :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
+          :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
+        >
+          <UiLockCloseButton
+            :locked="!!widgetLocked"
+            :closable="!isLocked"
+            :close-label="$t('widget.removeWidget')"
+            :unlock-label="$t('widget.unlockWidget')"
+            @close="emit('remove')"
+            @unlock="emit('toggleLock')"
+          />
+        </UTooltip>
+      </div>
     </div>
   </div>
 </template>

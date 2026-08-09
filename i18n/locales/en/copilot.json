@@ -99,6 +99,8 @@
     "attachedData": "Added data from {name}",
     "attachError": "Couldn't attach {name}",
     "sendError": "Couldn't send to Copilot",
+    "busyTitle": "Copilot is still answering",
+    "busyBody": "Your message is back in the composer. Wait for this turn to finish, press Stop, or start a new chat to ask something else in parallel.",
     "upload": "Upload",
     "widget": "widget",
     "skills": {

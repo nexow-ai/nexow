@@ -52,10 +52,10 @@
     "editWidgets": "Edit widgets",
     "editAllPrompts": "Edit all prompts",
     "editWidgetPrompt": "Edit widget prompt",
-    "linkTo": "Link to…",
+    "linkTo": "Wire to…",
     "groupWith": "Group with…",
     "joinWith": "Join with…",
-    "dragToLink": "Drag to link to another widget",
+    "dragToLink": "Drag to wire to another widget",
     "mosaic": "Mosaic",
     "mosaicLayout": "Mosaic layout",
     "tabsLayout": "Tabs layout",
@@ -64,6 +64,7 @@
     "switchToMosaicLayout": "Switch to mosaic layout",
     "addWidget": "Add widget",
     "addAWidget": "Add a widget",
+    "quickInsertHint": "Add to this screen",
     "board": {
       "insert": "Insert element",
       "text": "Text",
@@ -130,6 +131,16 @@
         "openOnYoutube": "Open on YouTube"
       }
     },
+    "site": {
+      "lockedTitle": "Websites are part of {tier}",
+      "lockedBody": "Open any link from a widget straight onto your canvas.",
+      "seePlans": "See plans",
+      "opened": "Opened {host}",
+      "alreadyOpen": "{host} is already open",
+      "tooMany": "That's a lot of websites on one screen. Close a few before opening more.",
+      "noRoom": "No room left on this screen for another website.",
+      "flyLabel": "Opening {host}"
+    },
     "video": {
       "loading": "Loading stream…",
       "loadingViaRelay": "Asking the server for help streaming this…",
@@ -156,6 +167,7 @@
     "removeWidgetConfirm": "Remove widget?",
     "removeWidgetDescription": "“{name}” will be removed from this screen and archived in your library, so you can add it back later.",
     "widgetClosedToast": "“{name}” closed",
+    "widgetClosedToastSaved": "Your widget is saved in your Library",
     "untitledWidget": "Widget",
     "screenEmpty": "This screen is empty",
     "selectedCount": "{count} selected",
@@ -314,6 +326,8 @@
       "errorBody": "Check your connection and try again.",
       "aiUnavailableTitle": "AI service unavailable",
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
+      "needCreditsTitle": "Out of credits",
+      "needCreditsBody": "This build needs more credits than are left on your account. Top up in Settings → Billing, or use your own Anthropic key in Settings → General, then retry.",
       "interruptedTitle": "Build interrupted",
       "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
       "emptyReplyTitle": "The reply never arrived",
@@ -391,6 +405,8 @@
         "connectorGeneric": "Read connector reference",
         "webSearch": "Searched the web",
         "webSearchQuery": "Searched: {query}",
+        "apiSearch": "Searched public APIs: {query}",
+        "apiSearchGeneric": "Searched public APIs",
         "probe": "Tested {host}",
         "probeGeneric": "Tested a data source",
         "writing": "Wrote the widget",
@@ -422,7 +438,7 @@
       "widget": "Widget",
       "prompt": "Builder",
       "code": "Code",
-      "links": "Links",
+      "links": "Wires",
       "logs": "Logs"
     },
     "logs": {
@@ -432,6 +448,48 @@
       "copy": "Copy logs",
       "clear": "Clear logs",
       "empty": "No logs yet."
+    },
+    "terminal": {
+      "label": "Terminal",
+      "mode": "Terminal mode",
+      "modeOn": "Terminal mode on",
+      "modeOff": "Terminal mode off",
+      "crt": "CRT skin",
+      "crtOn": "CRT skin on",
+      "crtOff": "CRT skin off",
+      "title": "widget repl",
+      "placeholder": "Type an expression, or help",
+      "send": "Run",
+      "region": "Terminal output",
+      "boot": "nexow-repl — {widget}",
+      "bootHint": "Type help for commands.",
+      "starting": "Starting sandbox…",
+      "ready": "Sandbox ready.",
+      "unavailable": "Sandbox unavailable — commands are disabled.",
+      "versionChanged": "The widget code changed. Type reload to restart the sandbox.",
+      "busy": "The previous command is still running.",
+      "timeout": "Timed out after {seconds}s.",
+      "failed": "Command failed: {reason}",
+      "help": {
+        "intro": "Type a JavaScript expression and press Enter.",
+        "ctx": "ctx is in scope: {keys}",
+        "keys": "Top-level await works. Shift+Enter adds a line. Up and Down walk your history.",
+        "commands": "Commands: help, clear, history, version, reload"
+      },
+      "history": {
+        "empty": "No commands yet."
+      },
+      "version": {
+        "line": "Active version {id}.",
+        "none": "No version loaded."
+      },
+      "reload": {
+        "starting": "Restarting the sandbox…"
+      },
+      "a11y": {
+        "warn": "Warning",
+        "error": "Error"
+      }
     },
     "code": {
       "view": "View",
@@ -509,6 +567,13 @@
       "slow-frames": "Its animation is heavy enough to make the page stutter",
       "blank-render": "It rendered nothing — readers would see an empty tile",
       "runtime-error": "It logged an error while running"
-    }
+    },
+    "recordWidget": "Record widget",
+    "recordWidgetAria": "Record this widget",
+    "recordHint": "Records this widget's view until you stop, up to 10 minutes.",
+    "recordBusy": "Another recording is already running",
+    "stopRecording": "Stop recording",
+    "cameraBubble": "Camera bubble — drag it to move it",
+    "cameraBubbleHint": "A circle you can drag anywhere inside the widget"
   }
 }

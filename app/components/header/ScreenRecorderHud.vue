@@ -26,6 +26,15 @@ const paused = computed(() => recorder.state.value === 'paused')
 /** Only shows when the recording is in the frame — otherwise it's noise. */
 const dimmable = computed(() => !recorder.cropped.value)
 
+/**
+ * A widget take names what it is recording, because the frame is a single box on
+ * a screen full of them and the pill is the only place that says which.
+ */
+const widgetTitle = computed(() => {
+  const target = recorder.target.value
+  return target.kind === 'widget' ? target.title : ''
+})
+
 function armIdle() {
   if (idleTimer) clearTimeout(idleTimer)
   idle.value = false
@@ -82,6 +91,9 @@ onBeforeUnmount(() => {
           <span class="min-w-[4rem] text-xs tabular-nums text-muted">
             {{ formatBytes(recorder.bytes.value) }}
           </span>
+          <span v-if="widgetTitle" class="max-w-[10rem] truncate text-xs text-muted">
+            {{ widgetTitle }}
+          </span>
 
           <span class="mx-0.5 h-4 w-px bg-default" aria-hidden="true" />
 
@@ -135,7 +147,10 @@ onBeforeUnmount(() => {
                 @click="recorder.toggleCamera()"
               />
             </UTooltip>
-            <UTooltip v-if="recorder.cameraLive.value" :text="t('capture.hud.moveCamera')">
+            <!-- Corner-cycling is for the canvas-composited bubble only. A widget
+                 take renders a real circle inside the widget that the user drags
+                 directly, so this button would move nothing. -->
+            <UTooltip v-if="recorder.cameraLive.value && !widgetTitle" :text="t('capture.hud.moveCamera')">
               <UButton
                 icon="i-lucide-picture-in-picture-2"
                 color="neutral"

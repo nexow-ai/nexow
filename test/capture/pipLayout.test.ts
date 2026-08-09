@@ -13,9 +13,14 @@
 import { describe, it, expect } from 'vitest'
 import {
   BUBBLE_CORNERS,
+  BUBBLE_SIZES,
+  bubbleDiameterFor,
   bubblePlacement,
+  bubblePlacementAt,
   cameraSourceRect,
+  clampBubbleCentre,
   containRect,
+  cornerCentre,
   nextCorner
 } from '~/capture/pipLayout'
 
@@ -127,6 +132,91 @@ describe('bubblePlacement', () => {
     expect(p.cx).toBeCloseTo(p.rect.x + p.rect.width / 2)
     expect(p.cy).toBeCloseTo(p.rect.y + p.rect.height / 2)
     expect(p.radius).toBeCloseTo(p.rect.width / 2)
+  })
+})
+
+// The widget recording puts the bubble wherever the user drags it, inside the
+// widget's own body. Those coordinates are NORMALIZED so they survive the widget
+// being resized mid-take — which makes "is it still fully inside the frame?" the
+// only question that matters, and the one asked repeatedly below.
+describe('clampBubbleCentre', () => {
+  it('pulls a centre dragged past each edge back inside the frame', () => {
+    const w = 800
+    const h = 500
+    const d = bubbleDiameterFor(w, h, 'md')
+
+    for (const [x, y] of [[-5, 0.5], [5, 0.5], [0.5, -5], [0.5, 5]] as const) {
+      const c = clampBubbleCentre({ x, y }, w, h, d)
+      const p = bubblePlacementAt(w, h, c, 'md')
+      expect(p.rect.x).toBeGreaterThanOrEqual(0)
+      expect(p.rect.y).toBeGreaterThanOrEqual(0)
+      expect(p.rect.x + p.rect.width).toBeLessThanOrEqual(w)
+      expect(p.rect.y + p.rect.height).toBeLessThanOrEqual(h)
+    }
+  })
+
+  it('leaves a centre that is already comfortably inside alone', () => {
+    const c = clampBubbleCentre({ x: 0.5, y: 0.5 }, 800, 500, bubbleDiameterFor(800, 500, 'md'))
+    expect(c).toEqual({ x: 0.5, y: 0.5 })
+  })
+
+  it('centres rather than crossing over when the frame cannot hold the circle', () => {
+    // A widget dragged narrower than its own bubble: the low and high bounds
+    // cross, and a naive clamp would return a position outside the frame.
+    const c = clampBubbleCentre({ x: 1, y: 1 }, 40, 40, 200)
+    expect(c).toEqual({ x: 0.5, y: 0.5 })
+  })
+
+  it('survives a garbage centre without producing NaN', () => {
+    const c = clampBubbleCentre({ x: Number.NaN, y: Number.POSITIVE_INFINITY }, 800, 500, 80)
+    expect(Number.isFinite(c.x)).toBe(true)
+    expect(Number.isFinite(c.y)).toBe(true)
+  })
+
+  it('answers with a real position for a degenerate frame', () => {
+    // A body measured before layout: 0×0. Rendering must not divide by it.
+    expect(clampBubbleCentre({ x: 0.9, y: 0.9 }, 0, 0, 0)).toEqual({ x: 0.5, y: 0.5 })
+  })
+})
+
+describe('bubblePlacementAt', () => {
+  it('agrees with bubblePlacement when handed that corner’s own centre', () => {
+    // The two placement modes share one definition of "inset from the edge";
+    // this is the assertion that keeps them from drifting apart.
+    for (const corner of BUBBLE_CORNERS) {
+      for (const size of BUBBLE_SIZES) {
+        const d = bubbleDiameterFor(1920, 1080, size)
+        const viaCorner = bubblePlacement(1920, 1080, corner, size)
+        const viaCentre = bubblePlacementAt(1920, 1080, cornerCentre(corner, 1920, 1080, d), size)
+        expect(viaCentre.rect.x).toBeCloseTo(viaCorner.rect.x)
+        expect(viaCentre.rect.y).toBeCloseTo(viaCorner.rect.y)
+        expect(viaCentre.rect.width).toBeCloseTo(viaCorner.rect.width)
+      }
+    }
+  })
+
+  it('clamps on the way in, so a stored position can never render out of frame', () => {
+    // The bubble's persisted default is {1,1} — deliberately not a renderable
+    // position, resolved to the bottom-right corner by this clamp.
+    const p = bubblePlacementAt(600, 400, { x: 1, y: 1 }, 'md')
+    expect(p.rect.x + p.rect.width).toBeLessThanOrEqual(600)
+    expect(p.rect.y + p.rect.height).toBeLessThanOrEqual(400)
+    expect(p.rect.x).toBeGreaterThan(300)
+    expect(p.rect.y).toBeGreaterThan(200)
+  })
+})
+
+describe('bubbleDiameterFor', () => {
+  it('follows the short edge and never passes a third of it', () => {
+    expect(bubbleDiameterFor(3440, 1080, 'md')).toBeCloseTo(bubbleDiameterFor(1920, 1080, 'md'))
+    for (const size of BUBBLE_SIZES) {
+      expect(bubbleDiameterFor(1920, 1080, size)).toBeLessThanOrEqual(1080 / 3)
+    }
+  })
+
+  it('gives a tiny widget a bubble it can actually hold', () => {
+    // A 120px-tall widget: a third of the short edge, not a fixed pixel size.
+    expect(bubbleDiameterFor(300, 120, 'lg')).toBeLessThanOrEqual(120 / 3)
   })
 })
 

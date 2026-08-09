@@ -96,8 +96,8 @@ describe('LinksTab', () => {
     const wrapper = await mount()
     expect(wrapper.text()).toContain('Widgets')
     expect(wrapper.text()).toContain('Connections')
-    expect(wrapper.text()).toContain('What are Links?')
-    expect(wrapper.text()).toContain('wires events between two widgets')
+    expect(wrapper.text()).toContain('What are Wires?')
+    expect(wrapper.text()).toContain('carries events between two widgets')
     // List view has no prompt textarea.
     expect(wrapper.find('textarea').exists()).toBe(false)
   })
@@ -112,7 +112,7 @@ describe('LinksTab', () => {
     // Editor view: the prompt textarea appears.
     expect(wrapper.find('textarea').exists()).toBe(true)
 
-    await wrapper.find('button[aria-label="Back to links"]').trigger('click')
+    await wrapper.find('button[aria-label="Back to wires"]').trigger('click')
     expect(wrapper.find('textarea').exists()).toBe(false)
   })
 
@@ -120,7 +120,7 @@ describe('LinksTab', () => {
     linksArr.value = [{ id: 'L1', title: 'My link', sourceWidgetId: 'w1', targetWidgetId: 'w2', bidirectional: false, enabled: true, versions: [], activeVersionId: null }]
     const wrapper = await mount()
     await wrapper.findAll('button').find((b) => b.text().includes('My link'))!.trigger('click')
-    await wrapper.find('button[aria-label="Back to links"]').trigger('click')
+    await wrapper.find('button[aria-label="Back to wires"]').trigger('click')
     // versions.length === 0 → the placeholder link is removed on leave.
     expect(linksApi.remove).toHaveBeenCalledWith('L1')
   })

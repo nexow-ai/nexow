@@ -9,6 +9,15 @@
 //
 // All SSRF / redirect / size / timeout safety lives in ../../utils/openImage, which
 // reuses openHttp's URL validation rather than duplicating it.
+//
+// Sets Access-Control-Allow-Origin: '*' for the same reason video.get.ts does. A
+// plain <img src> never needed it, but anything that reads the PIXELS does: the
+// widget iframe's document origin is opaque (sandbox="allow-scripts", no
+// allow-same-origin), so even a response from our own origin is cross-origin for
+// canvas-tainting purposes. Without this header every library that loads an image
+// with crossOrigin='anonymous' — three.js/globe.gl's TextureLoader above all, and
+// therefore every WebGL globe or earth view — failed on CORS against a URL that
+// ctx.image() had just told the widget to use.
 
 import { OpenHttpError } from '../../utils/openHttp'
 import { openImageFetch } from '../../utils/openImage'
@@ -46,6 +55,7 @@ export default defineEventHandler(async (event) => {
   try {
     const { contentType, body } = await openImageFetch(url)
     setResponseHeader(event, 'content-type', contentType)
+    setResponseHeader(event, 'access-control-allow-origin', '*')
     // Images are immutable per source URL from a widget's point of view — cache
     // aggressively so a widget re-rendering (rerender button, reload, a second
     // install of the same widget) rarely re-crosses this proxy at all.

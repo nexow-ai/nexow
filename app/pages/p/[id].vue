@@ -2,6 +2,7 @@
 // Public post permalink. SSR (like /<username>) so shares unfurl with OG tags;
 // the card reuses the public-profile post renderer in read-only mode and links
 // back to the author's profile for the interactive surface.
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import type { PublicPostSnapshot } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
@@ -47,7 +48,7 @@ watchEffect(async () => {
   const { data: row } = await supabase.from('profile_posts').select('*').eq('id', id).maybeSingle()
   if (!row || postId.value !== id) return
   const [{ data: postAuthor }, { data: media }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+    supabase.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', row.profile_id).maybeSingle(),
     supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
   ])
   restricted.value = { post: { ...row, media: media ?? [] }, author: postAuthor ?? null }
@@ -56,6 +57,11 @@ watchEffect(async () => {
 const post = computed(() => data.value?.post ?? restricted.value?.post ?? null)
 const author = computed(() => data.value?.author ?? restricted.value?.author ?? null)
 const postLoading = computed(() => pending.value && !data.value)
+
+// Client-side only (the composable guards): the SSR render of this page is what a
+// crawler or an unfurler fetches, and neither of those read a post.
+const { recordPostView } = useRecordPostView()
+watch(post, (value) => { void recordPostView(value?.id) }, { immediate: true })
 
 const postIds = computed(() => post.value ? [post.value.id] : [])
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))

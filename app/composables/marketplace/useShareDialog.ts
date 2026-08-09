@@ -57,11 +57,13 @@ export interface ShareMeta {
 }
 
 export function useShareDialog() {
-  const { userId, profile, isAuthenticated } = useAuth()
+  const { userId, profile, isAuthenticated, marketplaceIdentity } = useAuth()
   const { openAuth } = useAuthModal()
 
-  /** The payout address a previous paid listing used, to prefill the dialog. */
-  const savedWallet = computed(() => profile.value?.payout_wallet ?? null)
+  /** The payout address a previous paid listing used, to prefill the dialog. Comes
+   *  from the identity RPC rather than the profile row: those columns are private
+   *  at the database level since 0138. */
+  const savedWallet = computed(() => marketplaceIdentity.value.payoutWallet)
 
   /**
    * Gate a share on being signed in. Returns false (and opens the auth modal) when

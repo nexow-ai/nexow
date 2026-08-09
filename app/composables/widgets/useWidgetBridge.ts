@@ -84,12 +84,43 @@ async function postJson<T>(url: string, body: Record<string, unknown>): Promise<
   return await res.json() as T
 }
 
+/** A link click inside a widget, mapped out of the iframe into viewport space. */
+export interface SiteOpenRequest {
+  /** The RAW href attribute — unresolved, so "/alice" is still distinguishable. */
+  href: string
+  /** The link's own text, echoed on the flyer so it reads as *this* link. */
+  text: string
+  /** A modifier or middle click: open a real browser tab, not a widget. */
+  alt: boolean
+  /** The link's on-screen rect, in viewport coords. */
+  rect: { x: number; y: number; w: number; h: number }
+}
+
+/** One Terminal command's outcome. `value` is ALWAYS a string: the sandbox
+ *  renders the result itself (see replRuntime.ts), because a live value would be
+ *  either unclonable across the frame boundary or far too large to copy. */
+export interface WidgetEvalResult {
+  ok: boolean
+  value: string
+  kind: 'undefined' | 'null' | 'boolean' | 'number' | 'bigint' | 'string' | 'symbol' | 'function' | 'object' | 'error'
+}
+
+const EVAL_KINDS = new Set<WidgetEvalResult['kind']>([
+  'undefined', 'null', 'boolean', 'number', 'bigint', 'string', 'symbol', 'function', 'object', 'error'
+])
+
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
   code: () => string
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
+  /** A link was clicked inside the widget; `rect` is already in VIEWPORT coords.
+   *  Optional on purpose: this bridge also runs on public post/profile routes, in
+   *  community and marketplace previews, in ThumbnailStage and in collab guest
+   *  sessions — hosts with no writable canvas to open a widget onto. Leave it off
+   *  and the message is dropped, which is exactly today's behaviour. */
+  onOpenSite?: (p: SiteOpenRequest) => void
   onFocus: () => void
   onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
@@ -108,6 +139,14 @@ export function useWidgetBridge(opts: {
    *  replayed when a history request fails, so preview surfaces render alive for
    *  readers without the author's connectors. */
   demoData?: () => WidgetDemoData | null
+  /** 'repl' = a Terminal frame (the Logs tab): the same ctx, built by a sandbox
+   *  that never imports the widget module. Every data/store/room/wallet request it
+   *  makes is answered exactly as a widget's would be — reusing this bridge is the
+   *  whole point, since a narrower host would be a second path to the same
+   *  money-moving calls with different checks. What it must NOT do is stand in for
+   *  the widget on the shared registries (the Links hub, the connection chips, the
+   *  published-data call log): it is a console, not a second instance. */
+  mode?: () => 'widget' | 'repl'
 }): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
@@ -115,8 +154,10 @@ export function useWidgetBridge(opts: {
   resumeData(): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
+  evaluate(source: string): Promise<WidgetEvalResult>
   dispose(): void
 } {
+  const isRepl = () => opts.mode?.() === 'repl'
   const { connections, ensureLoaded, runtimeConnFor, isVenueConnected } = useConnections()
 
   /**
@@ -138,6 +179,8 @@ export function useWidgetBridge(opts: {
   // whether or not there is a current component instance — the gate must never be
   // the reason a widget runtime fails to construct.
   const webAccess = useWebEmbedAccess()
+  // The one-free-website allowance a link click may have minted for THIS widget.
+  const siteQuota = useSiteLaunchQuota()
   const auth = useAuth()
   const supabase = useSupabaseClient()
 
@@ -404,6 +447,10 @@ export function useWidgetBridge(opts: {
 
   function noteDataCall(track: DataCallTrack | undefined, venueId: string): void {
     if (!track) return
+    // This log describes what the WIDGET reads — it feeds published profile data
+    // APIs and demo snapshots. A call the user typed into the Terminal to poke at
+    // something is not part of that contract.
+    if (isRepl()) return
     if (typeof track.reqId !== 'number') {
       dataCalls.record(opts.widgetId(), track.method, venueId, track.params)
       return
@@ -641,6 +688,50 @@ export function useWidgetBridge(opts: {
     })
   }
 
+  // In-flight Terminal commands. Same shape as captures — host allocates the
+  // reqId, the iframe echoes it on 'eval:result' — but its OWN map, so a numeric
+  // collision with captureSeq can never cross-match a reply to the wrong caller.
+  const pendingEvals = new Map<
+    number,
+    { resolve: (r: WidgetEvalResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >()
+  let evalSeq = 0
+  // Deliberately longer than CAPTURE_TIMEOUT_MS: a terminal line legitimately
+  // awaits a slow ctx.data.http or venue round trip, and the only cost of waiting
+  // is a spinner. It exists so a never-settling promise (or a wedged frame) hands
+  // the input back instead of locking it forever.
+  const EVAL_TIMEOUT_MS = 30000
+
+  function settleEval(reqId: number, fn: (p: NonNullable<ReturnType<typeof pendingEvals.get>>) => void) {
+    const p = pendingEvals.get(reqId)
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingEvals.delete(reqId)
+    fn(p)
+  }
+
+  /** Run one command inside the Terminal's sandbox. Repl bridges only. */
+  function evaluate(source: string): Promise<WidgetEvalResult> {
+    return new Promise<WidgetEvalResult>((resolve, reject) => {
+      if (!isRepl()) {
+        reject(new Error('evaluate() is only available on a mode:"repl" bridge'))
+        return
+      }
+      if (!opts.iframe()?.contentWindow) {
+        reject(new Error('Terminal is not running'))
+        return
+      }
+      const reqId = ++evalSeq
+      const timer = setTimeout(() => {
+        settleEval(reqId, (p) => p.reject(new Error('Evaluation timed out')))
+      }, EVAL_TIMEOUT_MS)
+      pendingEvals.set(reqId, { resolve, reject, timer })
+      // Named `source`, never `code`, so it can't be confused with the module
+      // code an 'init' carries.
+      post({ type: 'eval:request', reqId, source })
+    })
+  }
+
   // Persisted runtime state: the widget posts the whole object on each setState;
   // we debounce the IndexedDB write so a flurry of updates collapses into one.
   let stateTimer: ReturnType<typeof setTimeout> | null = null
@@ -713,7 +804,12 @@ export function useWidgetBridge(opts: {
     // is a door of its own, and a widget asking for a page is the same product as the
     // Insert web dialog asking for one. Media and camera embeds are deliberately NOT
     // gated — a chart with a YouTube explainer in it is not the feature being sold.
-    if (!webAccess.allows('insert')) throw new Error(webAccess.lockedMessage('insert'))
+    // ...except for a widget holding the one free link-launch grant. That taste is
+    // minted before creation (useSiteLaunchQuota) precisely so it can be honoured
+    // here instead of landing the user a widget that only says "upgrade".
+    if (!webAccess.allows('insert') && !siteQuota.granted(opts.widgetId())) {
+      throw new Error(webAccess.lockedMessage('insert'))
+    }
     const media = resolveWebEmbed(params.url, params)
     try {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return media
@@ -797,6 +893,29 @@ export function useWidgetBridge(opts: {
         y: (rect?.top ?? 0) + Number(m.y) * scale
       })
     },
+    'site:open'(m) {
+      // No writable canvas here (public route, preview tile, thumbnail stage) —
+      // drop it, leaving links as inert as they are today. inertEmbeds() marks
+      // exactly those hosts, and they must never mutate anyone's dashboard.
+      if (!opts.onOpenSite || opts.inertEmbeds?.()) return
+      const el = opts.iframe()
+      const rect = el?.getBoundingClientRect()
+      // Same zoom recovery as contextmenu above, applied to the SIZE as well as the
+      // origin: we morph a card out of this rect, so a zoomed widget's link has to
+      // report the box the user actually sees.
+      const scale = el && el.offsetWidth ? (rect?.width ?? el.offsetWidth) / el.offsetWidth : 1
+      opts.onOpenSite({
+        href: String(m.href ?? ''),
+        text: String(m.text ?? ''),
+        alt: !!m.alt,
+        rect: {
+          x: (rect?.left ?? 0) + Number(m.x) * scale,
+          y: (rect?.top ?? 0) + Number(m.y) * scale,
+          w: Math.max(1, Number(m.w) * scale),
+          h: Math.max(1, Number(m.h) * scale)
+        }
+      })
+    },
     focus() {
       opts.onFocus()
     },
@@ -834,12 +953,18 @@ export function useWidgetBridge(opts: {
       roomWanted = false
       leaveRoomChannel()
       opts.onEmbed(null)
-      widgetConn.clear(opts.widgetId())
-      // (Re)register this widget with the routing hub so Links can deliver into
-      // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
-      bus.registerBridge(opts.widgetId(), (topic, payload) =>
-        post({ type: 'bus:deliver', topic, payload })
-      )
+      // Both of the following are WIDGET-identity operations, so a Terminal frame
+      // must sit them out: clearing would wipe the widget's connection chips just
+      // because the user opened the Logs tab, and registering would route Wire
+      // deliveries into the console instead of the widget.
+      if (!isRepl()) {
+        widgetConn.clear(opts.widgetId())
+        // (Re)register this widget with the routing hub so Links can deliver into
+        // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
+        bus.registerBridge(opts.widgetId(), (topic, payload) =>
+          post({ type: 'bus:deliver', topic, payload })
+        )
+      }
       // Load persisted runtime state BEFORE booting so the widget's first render
       // can restore its last selection. registerBridge above stays synchronous;
       // only the init post is deferred by the (fast) state read. Failures fall
@@ -851,6 +976,7 @@ export function useWidgetBridge(opts: {
         .catch(() => ({}))
         .then((state) => post({
           type: 'init',
+          mode: opts.mode?.() ?? 'widget',
           code: opts.code(),
           theme: opts.theme(),
           state,
@@ -1365,6 +1491,36 @@ export function useWidgetBridge(opts: {
             // bare "failed", so the widget — and the agent reading its logs — can act on it.
             error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
           }))
+      } else if (m.method === 'mapGeocode' || m.method === 'mapStreetViewAt') {
+        // ctx.map.geocode()/reverseGeocode()/streetViewAt(). Unlike tiles and Street
+        // View IMAGES — which are plain URLs the widget drops into an <img> — these
+        // need an answer back, so they ride the same data:request channel as
+        // ctx.data.http above. The platform's map key is attached server-side and
+        // never reaches this composable, let alone the sandbox.
+        const p = (m.params ?? {}) as { q?: string; lat?: number; lng?: number }
+        const query = new URLSearchParams()
+        if (m.method === 'mapGeocode' && typeof p.q === 'string') query.set('q', p.q)
+        if (typeof p.lat === 'number') query.set('lat', String(p.lat))
+        if (typeof p.lng === 'number') query.set('lng', String(p.lng))
+        const path = m.method === 'mapGeocode' ? '/api/maps/geocode' : '/api/maps/streetview'
+        if (m.method === 'mapStreetViewAt') query.set('meta', '1')
+        $fetch(`${path}?${query.toString()}`)
+          .then((result) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Unwrap the route's envelope so ctx.map.geocode() resolves the array of
+            // places directly, rather than making every widget reach through a
+            // `.results` the type never mentions. streetViewAt is already flat.
+            result: m.method === 'mapGeocode' ? ((result as { results?: unknown })?.results ?? []) : result
+          }))
+          .catch((err) => post({
+            type: 'data:response',
+            reqId: m.reqId,
+            // Same as ctx.data.http: surface the server's own reason ("Maps are not
+            // configured on this deployment", "'lat' must be between -90 and 90") so
+            // the widget — and the agent reading its logs — can act on it.
+            error: String(err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? err)
+          }))
       } else {
         // Always answer the reqId — an unrecognized method would otherwise leave
         // the widget's request promise pending forever (silent hang).
@@ -1424,6 +1580,15 @@ export function useWidgetBridge(opts: {
           })
       })
     },
+    'eval:result'(m) {
+      settleEval(Number(m.reqId), (p) => p.resolve({
+        ok: m.ok !== false,
+        value: String(m.value ?? ''),
+        kind: EVAL_KINDS.has(String(m.kind) as WidgetEvalResult['kind'])
+          ? (String(m.kind) as WidgetEvalResult['kind'])
+          : 'object'
+      }))
+    },
   }
 
   function onMessage(e: MessageEvent) {
@@ -1449,9 +1614,15 @@ export function useWidgetBridge(opts: {
     for (const reqId of [...pendingCaptures.keys()]) {
       settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))
     }
-    bus.unregisterBridge(opts.widgetId())
+    // Same for a Terminal command still awaiting its reply.
+    for (const reqId of [...pendingEvals.keys()]) {
+      settleEval(reqId, (p) => p.reject(new Error('Terminal closed')))
+    }
+    // Mirror of the 'ready' gate: a Terminal never registered, so it must not
+    // unregister the widget's live entry on its way out.
+    if (!isRepl()) bus.unregisterBridge(opts.widgetId())
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }
+  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, evaluate, dispose }
 }

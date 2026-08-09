@@ -33,7 +33,9 @@ describe('LibraryPanel', () => {
     expect(tabButton(wrapper, 'Groups').exists()).toBe(true)
     expect(tabButton(wrapper, 'Screens').exists()).toBe(true)
     expect(tabButton(wrapper, 'Workspaces').exists()).toBe(true)
-    // Links are per-widget data — the panel-wide roll-call tab is gone on purpose.
+    // Wires are per-widget data — the panel-wide roll-call tab is gone on purpose.
+    // Both spellings: the tab was called "Links" before the rename.
+    expect(tabButton(wrapper, 'Wires').exists()).toBe(false)
     expect(tabButton(wrapper, 'Links').exists()).toBe(false)
     expect(wrapper.text()).toContain('Widgets on your canvas')
     expect(wrapper.text()).toContain('Add widget')

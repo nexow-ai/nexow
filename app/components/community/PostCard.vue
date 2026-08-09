@@ -95,6 +95,17 @@ const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props
 const isPinned = computed(() => !!props.post.pinned_at)
 const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
 
+// Contact chrome (icon + private tags) sits under the Follow control. Friends
+// are mutual follows; the singleton store is hydrated once for the viewer so a
+// feed of cards doesn't fan out one request each.
+const friendsStore = useCommunityFriends()
+const isContact = computed(() =>
+  !isSelf.value && friendsStore.friends.value.some((p) => p.id === props.post.profile_id)
+)
+onMounted(() => {
+  if (!isSelf.value && auth.userId.value) void friendsStore.ensureFriendsLoaded()
+})
+
 // Per-post audience. Older snapshots may lack the column → treated as public.
 const postVisibility = computed(() => asPostVisibility(props.post.visibility))
 
@@ -709,9 +720,6 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
-              <!-- Icons only here: the header is dense, and the colour + shape
-                   are enough to place the author once you know the palette. -->
-              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -749,9 +757,6 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
-              <!-- Icons only here: the header is dense, and the colour + shape
-                   are enough to place the author once you know the palette. -->
-              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -781,55 +786,74 @@ function commentsLeave(el: Element) {
           />
         </UTooltip>
       </div>
-      <div class="flex shrink-0 items-center gap-0.5">
-        <UButton
-          v-if="showFollow && !isSelf"
-          :label="following ? t('community.actions.following') : t('community.actions.follow')"
-          :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
-          :color="following ? 'neutral' : 'primary'"
-          :variant="following ? 'subtle' : 'soft'"
-          size="3xs"
-          @click="emit('follow')"
-        />
-        <UButton
-          v-if="editable"
-          :icon="isPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
-          :color="isPinned ? 'primary' : 'neutral'"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="isPinned ? $t('account.profile.feed.unpin') : $t('account.profile.feed.pin')"
-          @click="emit('pin', !isPinned)"
-        />
-        <CommunityPostEditButton
-          v-if="isSelf"
-          :created-at="post.created_at"
-          @click="startEdit"
-        />
-        <UButton
-          v-if="editable"
-          icon="i-lucide-trash-2"
-          color="error"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="$t('account.profile.feed.delete')"
-          @click="emit('delete')"
-        />
-        <!-- Works inside the Explore post modal too: popover-layer z sits
-             above the modal layer via the app.config dropdownMenu/popover
-             theme override (it used to render BENEATH the dialog and its
-             items silently ate the dismiss click). -->
-        <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
+      <div class="flex shrink-0 flex-col items-end gap-1">
+        <div class="flex items-center gap-0.5">
           <UButton
-            icon="i-lucide-ellipsis"
-            color="neutral"
+            v-if="showFollow && !isSelf"
+            :label="following ? t('community.actions.following') : t('community.actions.follow')"
+            :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
+            :color="following ? 'neutral' : 'primary'"
+            :variant="following ? 'subtle' : 'soft'"
+            size="3xs"
+            @click="emit('follow')"
+          />
+          <UButton
+            v-if="editable"
+            :icon="isPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
+            :color="isPinned ? 'primary' : 'neutral'"
             variant="ghost"
             size="3xs"
             square
-            :aria-label="t('community.post.moreActions')"
+            :aria-label="isPinned ? $t('account.profile.feed.unpin') : $t('account.profile.feed.pin')"
+            @click="emit('pin', !isPinned)"
           />
-        </UDropdownMenu>
+          <CommunityPostEditButton
+            v-if="isSelf"
+            :created-at="post.created_at"
+            @click="startEdit"
+          />
+          <UButton
+            v-if="editable"
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="$t('account.profile.feed.delete')"
+            @click="emit('delete')"
+          />
+          <!-- Works inside the Explore post modal too: popover-layer z sits
+               above the modal layer via the app.config dropdownMenu/popover
+               theme override (it used to render BENEATH the dialog and its
+               items silently ate the dismiss click). -->
+          <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
+            <UButton
+              icon="i-lucide-ellipsis"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('community.post.moreActions')"
+            />
+          </UDropdownMenu>
+        </div>
+        <!-- Contact mark + the viewer's private tags — under Follow so the
+             author row stays a name/handle line and the relationship reads as
+             an annotation on the action, not on the identity. -->
+        <div
+          v-if="isContact"
+          class="flex max-w-[14rem] flex-wrap items-center justify-end gap-1"
+        >
+          <UTooltip :text="t('community.friends.contactBadge')">
+            <span
+              class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-muted"
+              :aria-label="t('community.friends.contactBadge')"
+            >
+              <UIcon name="i-lucide-contact-round" class="size-3.5" />
+            </span>
+          </UTooltip>
+          <CommunityFriendTagChips :friend-id="post.profile_id" :max="3" />
+        </div>
       </div>
     </div>
 
@@ -932,7 +956,7 @@ function commentsLeave(el: Element) {
          MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
     <div
       v-if="widgetArtifact && isFocus"
-      class="relative overflow-hidden rounded-lg border border-default bg-elevated/40"
+      class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40"
     >
       <div
         v-if="locked"
@@ -1295,6 +1319,7 @@ function commentsLeave(el: Element) {
       v-if="showInteractions"
       :post="post"
       :comment-count="post.comment_count"
+      :view-count="post.view_count"
       :comments-active="showComments"
       class="shrink-0 text-dimmed"
       :class="isFocus ? '' : 'mt-2'"

@@ -62,6 +62,20 @@ export const BOARD_NOTE_COLORS = ['#fef08a', '#fed7aa', '#fbcfe8', '#bbf7d0', '#
 export const BOARD_FONT_SIZES = { min: 10, max: 48, step: 2 } as const
 export const BOARD_THICKNESS = { min: 1, max: 12, step: 1 } as const
 
+/** Insert order + icon per kind. Shared by every surface that offers the whole
+ *  set at once — the canvas context menu, the empty screen, and the toolbar's
+ *  quick-insert flash — so the three can never drift apart. */
+export const BOARD_INSERT_MENU: { kind: BoardElementKind; icon: string }[] = [
+  { kind: 'image', icon: 'i-lucide-image' },
+  { kind: 'video', icon: 'i-lucide-video' },
+  { kind: 'text', icon: 'i-lucide-type' },
+  { kind: 'note', icon: 'i-lucide-sticky-note' },
+  { kind: 'rect', icon: 'i-lucide-square' },
+  { kind: 'ellipse', icon: 'i-lucide-circle' },
+  { kind: 'line', icon: 'i-lucide-minus' },
+  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
+]
+
 /** Fresh element of `kind` with per-kind defaults (geometry filled by caller). */
 export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement, 'kind' | 'content' | 'src' | 'color' | 'fontSize' | 'thickness' | 'filled' | 'dir'> {
   return {

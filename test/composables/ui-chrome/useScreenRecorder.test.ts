@@ -156,6 +156,8 @@ class FakeAudioContext {
 let wrapper: VueWrapper | null = null
 /** Intrinsic width the fake <video> reports; 0 means "no frames arriving". */
 let videoWidth = 1280
+/** The 2D context of the last compositor canvas, for asserting what was drawn. */
+let canvasCtx: Record<string, ReturnType<typeof vi.fn> | string | number> | null = null
 const realCreateElement = document.createElement.bind(document)
 
 function installHardware() {
@@ -193,11 +195,16 @@ function installElements() {
     }
     if (tag === 'canvas') {
       const el = realCreateElement('canvas') as HTMLCanvasElement
-      el.getContext = vi.fn(() => ({
-        fillRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
-        beginPath: vi.fn(), arc: vi.fn(), closePath: vi.fn(), clip: vi.fn(), stroke: vi.fn(),
-        fillStyle: '', strokeStyle: '', lineWidth: 0
-      })) as unknown as typeof el.getContext
+      el.getContext = vi.fn(() => {
+        // Kept so a test can ask what the compositor actually drew. `arc` is the
+        // interesting one: it is called only for the camera bubble.
+        canvasCtx = {
+          fillRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+          beginPath: vi.fn(), arc: vi.fn(), closePath: vi.fn(), clip: vi.fn(), stroke: vi.fn(),
+          fillStyle: '', strokeStyle: '', lineWidth: 0
+        }
+        return canvasCtx
+      }) as unknown as typeof el.getContext
       ;(el as unknown as { captureStream: unknown }).captureStream = vi.fn(() => makeStream([captureTrack]))
       return el
     }
@@ -267,6 +274,40 @@ function croppedScreenId(call = -1): string | null {
   return target?.el?.getAttribute?.('data-dashboard-id') ?? null
 }
 
+/** Same, for a widget take: which widget body the crop landed on. */
+function croppedWidgetId(call = -1): string | null {
+  const args = call < 0 ? cropTo.mock.calls.at(call) : cropTo.mock.calls[call]
+  const target = args?.[0] as { el?: Element } | null
+  return target?.el?.getAttribute?.('data-widget-body') ?? null
+}
+
+/**
+ * A widget body inside the active screen — the element a widget take crops to.
+ * `visible: false` puts it off-viewport, the state a screen switch leaves it in.
+ */
+function installWidgetBody(id: string, visible = true): HTMLElement {
+  const el = document.createElement('div')
+  el.setAttribute('data-widget-body', id)
+  el.getBoundingClientRect = () => (visible
+    ? { width: 420, height: 300, left: 100, top: 80, right: 520, bottom: 380 }
+    : { width: 420, height: 300, left: 4000, top: 80, right: 4420, bottom: 380 }) as DOMRect
+  document.body.appendChild(el)
+  screens.push(el)
+  return el
+}
+
+/** Start a widget take with the given pre-flight choices. */
+async function startWidget(
+  api: Api,
+  widgetId: string,
+  opts: { camera?: boolean, title?: string } = {}
+) {
+  api.cameraRequested.value = opts.camera ?? false
+  api.micRequested.value = false
+  api.tabAudioRequested.value = true
+  await api.start({ target: { kind: 'widget', widgetId, title: opts.title ?? 'A widget' } })
+}
+
 beforeEach(() => {
   displayVideoTrack = makeTrack('video', { displaySurface: 'browser', width: 1280, height: 720 })
   displayAudioTrack = makeTrack('audio')
@@ -289,6 +330,7 @@ beforeEach(() => {
   cropTo.mockClear()
   activeDashboardId.value = 'screen-2'
   videoWidth = 1280
+  canvasCtx = null
 
   installHardware()
   installElements()
@@ -451,6 +493,166 @@ describe('region capture picks the screen the user is looking at', () => {
 
     expect(api.cropped.value).toBe(false)
     expect(api.state.value).toBe('recording')
+  })
+})
+
+// Recording ONE widget is the same machine pointed at a different element, but
+// with the opposite failure policy. A dashboard take that loses its crop still
+// records something the user can use; a widget take that loses its crop is
+// recording the whole tab, which is not what the button in the widget's header
+// promised. So every case below asserts a stop or an abort where the dashboard
+// equivalent asserts a graceful degrade.
+describe('recording a single widget', () => {
+  it('crops to the widget body, not to the screen it sits on', async () => {
+    installScreens(['screen-1', 'screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7')
+
+    // The body element, not the box: the header bar and its hover controls stay
+    // out of frame, which is what lets the record button live there.
+    expect(croppedWidgetId()).toBe('w-7')
+    expect(api.cropped.value).toBe(true)
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('picks the right widget when several are mounted', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-1')
+    installWidgetBody('w-2')
+    installWidgetBody('w-3')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-2')
+
+    expect(croppedWidgetId()).toBe('w-2')
+  })
+
+  it('aborts rather than recording the whole tab when the crop fails', async () => {
+    // What the user did: picked another tab, a window, or a whole screen in the
+    // sharing picker. Recording that anyway hands back a file of something they
+    // never asked for.
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    cropTo.mockRejectedValueOnce(new Error('not a self-capture'))
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7', { camera: true })
+
+    expect(api.state.value).toBe('idle')
+    expect(api.result.value).toBeNull()
+    // The crop is applied before the camera and microphone are opened, so an
+    // abort here costs no device at all — not even a moment of camera light for
+    // a recording that was never going to happen.
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(displayVideoTrack.stop).toHaveBeenCalled()
+    expect(displayAudioTrack.stop).toHaveBeenCalled()
+  })
+
+  it('aborts when the widget body is not on screen', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7', false)
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7')
+
+    expect(cropTo).not.toHaveBeenCalled()
+    expect(api.state.value).toBe('idle')
+  })
+
+  it('refuses to start where Region Capture does not exist', async () => {
+    // Firefox and Safari. A dashboard take degrades to the full tab here; a
+    // widget take has nothing to degrade to, so the picker is never opened.
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7')
+
+    expect(getDisplayMedia).not.toHaveBeenCalled()
+    expect(api.state.value).toBe('idle')
+  })
+
+  it('stops the take when the widget leaves the screen', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    const body = installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7')
+    recorderInstance().push(2048)
+
+    // Removed, collapsed to a tile, or slid away by a screen change: Region
+    // Capture keeps following the element and raises nothing, so the rest of the
+    // take would come out grey.
+    body.remove()
+    await vi.waitFor(() => expect(api.state.value).toBe('reviewing'), { timeout: 3000 })
+    // A stop, not a discard — whatever was recorded before it vanished survives.
+    expect(api.result.value?.bytes).toBe(2048)
+  })
+
+  it('keeps recording the dashboard when a widget disappears', async () => {
+    // The guard is scoped to widget takes; a dashboard take must not stop just
+    // because some widget on it was removed.
+    installScreens(['screen-2'], 'screen-2')
+    const body = installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWith(api)
+
+    body.remove()
+    await new Promise(resolve => setTimeout(resolve, 400))
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('draws no bubble on the canvas — the one in the widget is already in frame', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7', { camera: true })
+
+    expect(api.cameraLive.value).toBe(true)
+    // Region Capture includes whatever is painted over its target, so the DOM
+    // circle the user drags around inside the widget is already in these pixels.
+    // `arc` is only ever called to clip and stroke the composited bubble.
+    expect(canvasCtx?.arc).not.toHaveBeenCalled()
+    // …and the stream is published for that DOM circle to bind to.
+    expect(api.cameraStream.value).not.toBeNull()
+  })
+
+  it('still composites the bubble for a dashboard take', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWith(api, { camera: true })
+
+    expect(canvasCtx?.arc).toHaveBeenCalled()
+  })
+
+  it('names the file after the widget', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7', { title: 'BTC Order Book' })
+    recorderInstance().push(1024)
+    await api.stop()
+
+    expect(api.result.value?.file.name).toContain('btc-order-book')
+  })
+
+  it('forgets the widget once the take ends, so the next one is a dashboard take', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWidget(api, 'w-7')
+    recorderInstance().push(512)
+    await api.stop()
+
+    // A stale target would have the toolbar's next recording cropping to a widget
+    // that may no longer exist.
+    expect(api.target.value).toEqual({ kind: 'dashboard' })
   })
 })
 
