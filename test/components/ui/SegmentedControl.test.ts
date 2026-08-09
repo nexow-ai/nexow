@@ -160,7 +160,10 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
   it('scrolls, keeping every tab at a tap target, in a 260px row', async () => {
     const { wrapper, root, slot } = await mountAt(260)
 
-    expect(root.className).toContain('overflow-x-auto')
+    // Tight rail: each icon keeps a tap target and the row scrolls instead of
+    // crushing tabs. overflow-x-auto is always on for fill rows (containment);
+    // the rail chrome (rail-x / min-w-8) is what marks the tight layout.
+    expect(root.className).toContain('rail-x')
     expect(slot.className).toContain('min-w-8')
     expect(slot.className).not.toContain('flex-1')
     // All twelve stay reachable — the row scrolls, it does not drop any.
@@ -176,8 +179,46 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
   it('goes back to sharing the width once the row is wide enough', async () => {
     const { wrapper, root, slot } = await mountAt(900)
 
-    expect(root.className).not.toContain('overflow-x-auto')
+    expect(root.className).not.toContain('rail-x')
     expect(slot.className).toContain('flex-1')
+    wrapper.unmount()
+  })
+
+  it('reserves the selected label before deciding the row is tight', async () => {
+    // Seven theme-domain tabs in a mid-width panel: equal slots look fine
+    // (~34px), but once the selected tab keeps its label the leftover icon
+    // budget drops under the tap floor — must scroll, not overflow/clip.
+    const domainTabs = [
+      { value: 'general', label: 'General', icon: 'i-lucide-sliders-horizontal' },
+      { value: 'canvas', label: 'Canvas', icon: 'i-lucide-layout-dashboard' },
+      { value: 'widgets', label: 'Widgets', icon: 'i-lucide-box' },
+      { value: 'panels', label: 'Panels', icon: 'i-lucide-panel-right' },
+      { value: 'loader', label: 'Loader', icon: 'i-lucide-loader-circle' },
+      { value: 'modal', label: 'Modal', icon: 'i-lucide-app-window' },
+      { value: 'profile', label: 'Profile', icon: 'i-lucide-user-round' }
+    ]
+    const wrapper = await mountSuspended(SegmentedControl, {
+      props: { modelValue: 'general', items: domainTabs, fill: true },
+      attachTo: document.body
+    })
+    const root = wrapper.find('.w-full').element as HTMLElement
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 280 })
+    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+      Object.defineProperty(mirrored, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ width: 88, height: 24, top: 0, left: 0, right: 88, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+      })
+    }
+    await wrapper.setProps({ items: [...domainTabs] })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+
+    expect(root.className).toContain('rail-x')
+    const visible = wrapper.findAll('button')
+      .filter(b => !b.element.closest('[aria-hidden="true"]'))
+    expect(visible[0]!.text()).toContain('General')
+    expect(visible[1]!.attributes('aria-label')).toBe('Canvas')
+    expect(visible[1]!.text()).not.toContain('Canvas')
     wrapper.unmount()
   })
 })

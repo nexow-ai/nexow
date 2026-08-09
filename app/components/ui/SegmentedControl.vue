@@ -126,17 +126,40 @@ function measureLabels() {
 
   const gap = parseFloat(getComputedStyle(root).columnGap)
   const gapW = Number.isNaN(gap) ? 4 : gap
-  const slotW = (containerW - (n - 1) * gapW) / n
+  const gapsTotal = (n - 1) * gapW
+  const slotW = (containerW - gapsTotal) / n
+
+  const children = Array.from(mirror.children) as HTMLElement[]
+  const widths = children.map(child => Math.ceil(child.getBoundingClientRect().width))
+  const allFit = widths.length === n && widths.every(w => w <= slotW)
+
+  iconOnly.value = !allFit
 
   // The tab shape stands on the rule under it and would be clipped by a
   // scroller, so tab-variant rows keep dividing the width however thin they get.
-  tight.value = !tabs.value && slotW < MIN_SLOT
+  if (tabs.value) {
+    tight.value = false
+    return
+  }
 
-  const children = Array.from(mirror.children) as HTMLElement[]
-  const allFit = children.length === n
-    && children.every(child => Math.ceil(child.getBoundingClientRect().width) <= slotW)
+  // When labels collapse, the SELECTED tab keeps its full label width
+  // (shrink-wrap). Equal-slot maths then under-count the row, the icons get
+  // crushed or the track overflows and the panel clips it. Reserve the
+  // selected label first, then decide whether the remaining icon slots still
+  // clear the tap-target floor.
+  if (!allFit) {
+    const selectedIdx = iconItems.findIndex(item => item.value === props.modelValue)
+    const selectedW = widths[selectedIdx >= 0 ? selectedIdx : 0] ?? MIN_SLOT
+    if (n <= 1) {
+      tight.value = selectedW > containerW
+      return
+    }
+    const iconSlotW = (containerW - selectedW - gapsTotal) / (n - 1)
+    tight.value = iconSlotW < MIN_SLOT
+    return
+  }
 
-  iconOnly.value = !allFit
+  tight.value = slotW < MIN_SLOT
 }
 
 /** On a rail the selected tab can sit offscreen — bring it back into the row. */
@@ -159,7 +182,7 @@ onMounted(() => {
   }
 })
 
-watch(() => [props.items, props.size] as const, () => nextTick(measureLabels), { deep: true })
+watch(() => [props.items, props.size, props.modelValue] as const, () => nextTick(measureLabels), { deep: true })
 watch([() => props.modelValue, tight], () => nextTick(revealSelected))
 
 onBeforeUnmount(() => {
@@ -174,8 +197,11 @@ onBeforeUnmount(() => {
     class="relative flex gap-1"
     :class="[
       fill ? 'w-full min-w-0' : '',
+      // Contain sideways overflow inside the control — never let a wide selected
+      // label blow the parent track/panel. Hidden scrollbar (rail-x) when tight.
       tabs ? 'items-end overflow-visible' : 'items-center',
-      tight ? 'rail-x snap-x scroll-px-1 overflow-x-auto' : ''
+      fill && !tabs ? 'overflow-x-auto' : '',
+      tight ? 'rail-x snap-x scroll-px-1' : ''
     ]"
   >
     <template v-for="(item, i) in items" :key="i">

@@ -341,7 +341,7 @@ function customized(section: ResettableSection): boolean {
 </script>
 
 <template>
-  <div class="pb-3">
+  <div class="min-w-0 pb-3">
     <!-- Which half is under edit: a theme carries BOTH light + dark; the color
          mode decides which one the controls below touch. -->
     <div class="flex items-center justify-between gap-2 px-3 pt-2">
@@ -385,10 +385,11 @@ function customized(section: ResettableSection): boolean {
     <ThemesPreviewStage />
 
     <!-- Domain tabs — accent track; fill collapses unselected labels to icon+tooltip. -->
-    <div class="px-2 pt-2">
-      <div class="rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
+    <div class="min-w-0 px-2 pt-2">
+      <div class="min-w-0 w-full max-w-full rounded-full bg-elevated/40 p-0.5 ring-1 ring-inset ring-primary/50">
         <UiSegmentedControl
           fill
+          class="min-w-0"
           :model-value="tab"
           :items="tabItems"
           @update:model-value="tab = $event as EditorTab"
