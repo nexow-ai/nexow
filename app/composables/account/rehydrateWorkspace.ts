@@ -198,6 +198,9 @@ export async function rehydrateWorkspace(): Promise<void> {
   // tour (armed by markNewAccount) silently never started.
   reloadPersistedBooleanState('nexow-onboarding-seen')
   reloadPersistedJsonState('nexow-onboarding-answers', emptyAnswers, isOnboardingAnswers)
+  // Same reason: without it an in-place account switch would read the OUTGOING
+  // account's "already has the examples" flag and skip seeding the new one.
+  reloadPersistedBooleanState('nexow-starter-seeded')
 
   await useConnections().reloadFromStorage()
 

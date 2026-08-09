@@ -49,6 +49,23 @@ watch(
   { immediate: true }
 )
 
+// The built-in examples, seeded before the robot says a word — so the workspaces stop
+// of the tour is pointing at a rail that already has them, and the account never sees
+// a version of itself with nothing on it.
+//
+// Deliberately NOT gated on `seen`/`phase` like the tour above: someone who skips the
+// interview should still get the examples. useStarterPack owns the real gates (once per
+// account, and only while the layout is untouched) and is safe to call twice.
+watch(
+  () => [bootState.value, pendingNewAccount.value] as const,
+  ([state, pending]) => {
+    if (state !== 'ready' || !pending) return
+    // Fire and forget: a pack that fails to seed must never hold up the welcome.
+    void useStarterPack().seedStarterPack()
+  },
+  { immediate: true }
+)
+
 // ---- act 2: drive the chrome --------------------------------------------
 
 watch(phase, (now, before) => {
