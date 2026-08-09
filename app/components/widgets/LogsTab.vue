@@ -51,10 +51,13 @@ function toggle(): void {
     <template #toolbar>
       <UTooltip :text="t('widget.terminal.modeOn')">
         <span ref="toggleEl">
+          <!-- Active state is icon-only: you can see you are in a terminal, and
+               the width is better spent on the transcript. Solid (not soft) so
+               it still reads unmistakably pressed. -->
           <UButton
             size="xs"
             color="primary"
-            variant="soft"
+            variant="solid"
             square
             icon="i-lucide-square-terminal"
             class="dm-glow"
@@ -64,25 +67,49 @@ function toggle(): void {
           />
         </span>
       </UTooltip>
+      <span class="mode-sep" aria-hidden="true" />
     </template>
   </WidgetsLogTerminal>
 
   <WidgetsLogPanel v-else :entries="entries" @clear="emit('clear')">
     <template #toolbar>
+      <!-- This is a MODE switch, not a utility action, so it is deliberately
+           accented and labelled rather than another ghost icon: sitting in the
+           same cluster as copy and clear, it read as a minor action and nobody
+           found the terminal. The separator keeps that distinction visible. -->
       <UTooltip :text="t('widget.terminal.modeOff')">
         <span ref="toggleEl">
           <UButton
             size="xs"
-            color="neutral"
-            variant="ghost"
-            square
+            color="primary"
+            variant="soft"
             icon="i-lucide-square-terminal"
             :aria-label="t('widget.terminal.mode')"
             :aria-pressed="false"
             @click="toggle()"
-          />
+          >
+            <span class="mode-label">{{ t('widget.terminal.label') }}</span>
+          </UButton>
         </span>
       </UTooltip>
+      <span class="mode-sep" aria-hidden="true" />
     </template>
   </WidgetsLogPanel>
 </template>
+
+<style scoped>
+/* Hairline between the mode switch and the copy/clear utilities. */
+.mode-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 3px;
+  background: var(--ui-border);
+}
+
+/* The panel gets narrow enough that the filter control already collapses to
+   icons; drop the word before the button starts squeezing it. The icon and the
+   accent still carry the affordance. */
+@container widget-panel (max-width: 22rem) {
+  .mode-label { display: none; }
+}
+</style>

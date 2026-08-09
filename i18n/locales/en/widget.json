@@ -449,6 +449,7 @@
       "empty": "No logs yet."
     },
     "terminal": {
+      "label": "Terminal",
       "mode": "Terminal mode",
       "modeOn": "Terminal mode on",
       "modeOff": "Terminal mode off",

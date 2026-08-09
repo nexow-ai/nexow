@@ -449,6 +449,7 @@
       "empty": "Aún no hay registros."
     },
     "terminal": {
+      "label": "Terminal",
       "mode": "Modo terminal",
       "modeOn": "Modo terminal activado",
       "modeOff": "Modo terminal desactivado",
