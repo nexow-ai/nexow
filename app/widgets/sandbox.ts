@@ -184,6 +184,20 @@ export interface RenderCtx {
     /** The zoom ceiling for a specific style (Earth 22, Moon 8, Mars 7). Past it the
      *  provider 404s every tile. */
     maxZoomFor: (style: string) => number
+    /** The deepest zoom whose tiles are REAL for a style, as Leaflet's
+     *  `maxNativeZoom`. Different from maxZoomFor: this is where the imagery runs
+     *  out, not where zooming stops. Pass BOTH — Leaflet then keeps zooming to
+     *  maxZoom and upscales the deepest real tile, instead of the aerial provider
+     *  answering a grey "Map data not yet available" placeholder past its own
+     *  ceiling. Only the imagery styles have one below their zoom ceiling. */
+    maxNativeZoomFor: (style: string) => number
+    /** A tile URL TEMPLATE for the place/boundary LABEL overlay — a second, transparent
+     *  tile layer you add ON TOP of 'satellite' or 'hybrid' so the viewer can read the
+     *  street and place names off the imagery. Add it whenever you show aerial imagery:
+     *  where the base imagery already carries its own labels this serves fully
+     *  transparent tiles and costs nothing, so one recipe is correct everywhere and
+     *  names never render twice. Nothing to branch on. */
+    labelsUrl: () => string
     /** Non-Earth bodies ctx.map can render, e.g. ['moon', 'mars']. */
     bodies: string[]
     /** NASA Earth-observation layers, e.g. ['earth', 'earth-night', 'earth-sst',
@@ -442,7 +456,23 @@ export function hash(s: string): string {
 // Maps, functions and cycles instead of {} / undefined / [object Object]. Finally
 // the inbound listener now requires e.source === parent (see the comment there).
 // No CSP change: script-src already carried 'unsafe-eval'.
-export const SANDBOX_VERSION = 'sandbox-v23'
+// v24: ctx.map.labelsUrl() + maxNativeZoomFor(style) — aerial imagery no longer
+// depends on Google. Google refuses satellite tiles outright for EEA-billed projects
+// (Map Tiles API restriction, 2025-07-08) while the SAME key keeps serving roadmap,
+// geocoding and Street View, so 'satellite'/'hybrid' now fall back to a keyless
+// provider server-side. Two consequences a widget has to know about, and both are
+// invisible from inside the iframe, which is why they are ctx members rather than
+// documentation: the fallback imagery is BARE (no labels), so labelsUrl() is a
+// second tile layer you stack on top to rebuild a hybrid map — it answers a
+// transparent no-op wherever Google's own labelled hybrid is live, so stacking it is
+// always correct; and that imagery is only native to zoom 20, so maxNativeZoomFor()
+// tells Leaflet to upscale past it instead of showing the provider's grey
+// "Map data not yet available" placeholder. attributionFor() now credits the imagery
+// provider, which is a licensing requirement rather than polish.
+// v24 also bounds ctx.embed.*: a host reply that never arrives used to leave the
+// widget on its "Loading embed…" placeholder for the rest of the session, which is
+// indistinguishable from a slow site. See embedRequest.
+export const SANDBOX_VERSION = 'sandbox-v24'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -722,9 +752,23 @@ function request(method, params){
     parent.postMessage({ __nexow:true, type:'data:request', reqId, method, params }, '*');
   });
 }
+// Every embed rung is bounded on the host side (the framing check, the server
+// render and the remote browser each carry their own timeout), so a reply that
+// never comes is a HOST bug — a dropped postMessage, a torn-down iframe, a
+// rejected settle. The widget can't see any of that; all it can do is wait, and
+// the "Loading embed…" placeholder every embed starter paints first then becomes
+// permanent. Bound the wait instead: a widget that says what went wrong can be
+// retried and reported, one that spins forever can only be deleted.
+var EMBED_TIMEOUT_MS = 45000;
 function embedRequest(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    setTimeout(function(){
+      if (!pending.has(reqId)) return;
+      pending.delete(reqId);
+      sendLog('error', ['ctx.embed.' + method + ' got no answer from the host after ' + (EMBED_TIMEOUT_MS / 1000) + 's']);
+      reject(new Error('The embed did not respond. Try again, or open the site in a browser tab.'));
+    }, EMBED_TIMEOUT_MS);
     parent.postMessage({ __nexow:true, type:'embed:request', reqId, method, params }, '*');
   });
 }
@@ -999,15 +1043,38 @@ var SKY_ATTRIB = {
   wise: 'AllWISE — NASA/JPL-Caltech & CDS',
   milkyway: 'Mellinger optical survey — CDS'
 };
+// Aerial imagery may come from either provider — Google where its Map Tiles API will
+// serve satellite, a keyless fallback where it refuses (EEA-billed projects get a hard
+// 403). Which one drew a given tile is decided per-deployment, server-side, at request
+// time, so this string credits BOTH: over-crediting is harmless, while crediting only
+// Google for a tile the fallback drew is the licence breach. Mirrors
+// attributionForStyle() in server/utils/mapTileAccess.ts — keep the two in sync.
+var MAP_IMAGERY_STYLES = { satellite: 1, hybrid: 1 };
+var ESRI_ATTRIB = 'Imagery © Esri, Maxar, Earthstar Geographics';
+// Where the fallback imagery stops being real. Past this it answers a grey
+// "Map data not yet available" tile rather than a 404, which reads as a broken widget
+// — so this goes to Leaflet as maxNativeZoom and it upscales instead.
+var IMAGERY_MAX_NATIVE_ZOOM = 20;
 var map = {
   tileUrl: ctxMapTileUrl,
   attribution: '© Google',
-  attributionFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].attribution) || '© Google'; },
+  attributionFor: function(style){
+    if (style === 'labels') return ESRI_ATTRIB;
+    if (MAP_IMAGERY_STYLES[style]) return '© Google · ' + ESRI_ATTRIB;
+    return (MAP_BODIES[style] && MAP_BODIES[style].attribution) || '© Google';
+  },
   // Matches MAX_TILE_ZOOM server-side. Exposed so a widget can pass it as Leaflet's
   // maxZoom instead of silently inheriting Leaflet's default 18 — which is two
   // levels short of reading a street name.
   maxZoom: 22,
   maxZoomFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22; },
+  maxNativeZoomFor: function(style){
+    if (MAP_IMAGERY_STYLES[style]) return IMAGERY_MAX_NATIVE_ZOOM;
+    return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22;
+  },
+  // The label overlay for imagery — a transparent no-op wherever the base imagery
+  // already carries labels, so a widget stacks it unconditionally.
+  labelsUrl: function(){ return ctxMapTileUrl('labels'); },
   // The non-Earth bodies, so a widget can offer them without hard-coding the list.
   bodies: ['moon', 'mars'],
   // NASA Earth-observation layers. 'earth' and 'earth-sst' accept an ISO { date } in

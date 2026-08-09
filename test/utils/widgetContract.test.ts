@@ -107,11 +107,23 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('THE DEFAULT CHOICE whenever the user wants to see a specific place')
   })
 
+  it('tells the model to stack the label overlay and cap native zoom on imagery', () => {
+    // Aerial imagery no longer necessarily comes from Google — it refuses satellite
+    // tiles outright for EEA-billed projects, so those styles fall back to a keyless
+    // provider whose tiles are BARE and only photographed to zoom 20. Both facts are
+    // invisible from inside the widget, and getting either wrong is a map that
+    // renders but cannot be read: unlabelled imagery, or grey "Map data not yet
+    // available" placeholders at the zoom a precise location actually opens at.
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.labelsUrl()')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.maxNativeZoomFor(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('AERIAL IMAGERY')
+  })
+
   it('tells the model never to claim Google Maps is unavailable', () => {
     // The single most damaging line in the real transcript was "there's no Google
     // Maps connector available and its tiles need a key the sandbox can't attach"
     // — false, and it ended the conversation.
-    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map IS Google Maps Platform imagery')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map serves real Google Maps Platform tiles')
     expect(WIDGET_CONTRACT_PROMPT).toContain('NEVER tell the user that Google Maps is unavailable')
   })
 
