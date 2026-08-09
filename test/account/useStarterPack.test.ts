@@ -43,8 +43,13 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
   setWidgetChat: vi.fn(async () => {})
 }))
 
+const { screensSpy } = vi.hoisted(() => ({ screensSpy: vi.fn() }))
+
 vi.mock('~/onboarding/starterPackFiles', () => ({
-  starterScreens: () => pack,
+  starterScreens: (rows: unknown) => {
+    screensSpy(rows)
+    return pack
+  },
   starterWorkspaceIcon: () => '✨'
 }))
 
@@ -76,6 +81,7 @@ describe('useStarterPack', () => {
   beforeEach(() => {
     mockedCreate.mockClear()
     mockedChat.mockClear()
+    screensSpy.mockClear()
     rowsResult.value = null
     pack = [
       { key: 'liveWorld', widgets: [widget('a', 0), widget('b', 0.5)] },
@@ -128,16 +134,26 @@ describe('useStarterPack', () => {
     expect(mockedChat.mock.calls[0]![1][0]).toMatchObject({ role: 'user', content: 'make it' })
   })
 
-  it('re-points the stamps at this database when the registry answers', async () => {
+  it('hands the pack this database\'s asset ids when the registry answers', async () => {
+    // Bundled ids are production's; a dev project published its own copies under
+    // different ones, and stamping a user there with a dangling id would quietly
+    // break "where did this come from" (resolveAsset does the swap — see
+    // test/onboarding/starterPack.test.ts).
     rowsResult.value = { data: [{ slug: 'a', asset_id: 'dev-a', root_id: 'dev-root-a', version: 1 }] }
 
     await useStarterPack().seedStarterPack()
 
-    const [, , , , lineage] = mockedCreate.mock.calls[0]!
-    expect(lineage).toMatchObject({ installedFrom: { assetId: 'dev-a', rootAssetId: 'dev-root-a' } })
-    // A slug the registry didn't mention keeps the bundled id.
-    const [, , , , second] = mockedCreate.mock.calls[1]!
-    expect(second).toMatchObject({ installedFrom: { assetId: 'asset-b' } })
+    const rows = screensSpy.mock.calls.at(-1)![0] as Map<string, { asset_id: string }>
+    expect(rows.get('a')).toMatchObject({ asset_id: 'dev-a', root_id: 'dev-root-a' })
+  })
+
+  it('still seeds when the registry cannot be read', async () => {
+    rowsResult.value = null // the read throws
+
+    expect(await useStarterPack().seedStarterPack()).toBeTruthy()
+    // No rows: the bundled ids are the best answer available, and seeding matters
+    // more than the precision of the stamp.
+    expect(screensSpy.mock.calls.at(-1)![0]).toBeUndefined()
   })
 
   it('seeds once per account', async () => {
