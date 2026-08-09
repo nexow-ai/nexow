@@ -76,7 +76,7 @@ describe('PanelStack', () => {
   it('pins itself to the right edge under the header in overlay mode', async () => {
     const root = stack(await mount(true))
     expect(root.classes()).toEqual(
-      expect.arrayContaining(['chrome-panel-stack--overlay', 'fixed', 'top-7', 'bottom-0', 'right-0', 'z-[70]', 'h-auto'])
+      expect.arrayContaining(['chrome-panel-stack--overlay', 'fixed', 'top-(--nexow-chrome-bar-size)', 'bottom-0', 'right-0', 'z-[70]', 'h-auto'])
     )
     expect(root.classes()).not.toContain('relative')
   })

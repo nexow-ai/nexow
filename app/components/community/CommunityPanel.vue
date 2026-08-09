@@ -360,7 +360,7 @@ watch(
   <aside
     class="shrink-0 overflow-hidden"
     :class="[
-      expanded ? 'fixed bottom-0 left-0 right-0 top-7 z-[80] bg-default' : 'relative h-full',
+      expanded ? 'fixed bottom-0 left-0 right-0 top-(--nexow-chrome-bar-size) z-[80] bg-default' : 'relative h-full',
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
       !expanded ? 'bg-default' : '',
       communityOpen && !expanded ? 'border-l border-default' : '',

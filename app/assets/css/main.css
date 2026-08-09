@@ -697,24 +697,22 @@ html.dark .shiki span,
   background: var(--ui-bg);
 }
 
-.chrome-tab-panel:hover:not(.chrome-tab-panel--active) {
-  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
-}
-
-/* Tab wrapper carries hover/active fill; inner ghost button stays transparent. */
+/* No hover fill — the only hover feedback on these toggles is their UTooltip.
+   Inner ghost button stays transparent so Nuxt UI's own hover:bg-elevated
+   never paints through. */
 .chrome-tab-panel button:hover {
   background-color: transparent;
 }
-
 
 /* Panel sub-header tabs (UiSegmentedControl variant="tabs").
  *
  * Same shape as a header panel toggle: fill with rounded top corners only; an
  * SVG path on the shell strokes the dodge (top/sides + outward bottom fillets)
  * and covers the sub-header rule under the tab so the join stays one line.
- * Hover/active fill lives on the SHELL (not the inner ghost button), matching
+ * Active fill lives on the SHELL (not the inner ghost button), matching
  * .chrome-tab-panel — otherwise a neighbour's button hover can paint over the
- * active stroke where the fillets bleed into its box. */
+ * active stroke where the fillets bleed into its box. No hover fill: the only
+ * hover feedback on a tab is its UTooltip (icon-only tabs) or plain color change. */
 .chrome-tab-sub-row {
   /* Own stacking context so shell z-index compares only among tabs. */
   isolation: isolate;
@@ -730,12 +728,6 @@ html.dark .shiki span,
   border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
   z-index: 0;
   transition: background-color 150ms ease;
-}
-
-/* Soft hover on the shell. Stays at z-index 0 so the active tab's stroke
- * (which bleeds to ±r past its box — see TabSubShell pathD) always wins. */
-.chrome-tab-sub-shell:hover:not(.chrome-tab-sub-shell--active) {
-  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
 }
 
 /* Active tab above every neighbour — hovered or not. */
@@ -799,8 +791,9 @@ html.dark .shiki span,
   color: var(--ui-text-highlighted);
 }
 
-/* Shell carries hover/active fill; inner ghost button stays transparent so its
- * rounded-md hover:bg-elevated cannot cover a neighbour's active stroke. */
+/* Shell carries the active fill; inner ghost button stays transparent (no hover
+ * fill at all) so its rounded-md hover:bg-elevated cannot cover a neighbour's
+ * active stroke, and the row's only hover feedback is its UTooltip. */
 .chrome-tab-sub-shell .chrome-tab-sub,
 .chrome-tab-sub-shell .chrome-tab-sub:hover,
 .chrome-tab-sub-shell .chrome-tab-sub:focus-visible {
