@@ -374,15 +374,18 @@ describe('POST /api/widgets/generate', () => {
     expect(codeChannel(streamed)).toContain('Built your OANDA chart.')
   })
 
-  it('offers ONLY the probe tool when no docIndex is sent (no doc retrieval to expose)', async () => {
+  it('drops the venue-doc tools when no docIndex is sent, keeping the doc-less two', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']
     await drain(await handler(fakeEvent()))
-    // Endpoint verification must reach even a doc-less generation — an unverified
-    // ctx.data.http() URL is the top cause of dead widgets — but with no docs
-    // advertised there is nothing for get_venue_doc to read, so it stays out.
+    // What goes is `get_venue_doc`: with no docs advertised there is nothing for it
+    // to read. What stays is everything that does not depend on the index —
+    // endpoint verification, because an unverified ctx.data.http() URL is the top
+    // cause of dead widgets, and the public-APIs directory, which is its own ~700
+    // entry corpus rather than a view onto docIndex and is therefore exactly as
+    // useful to a doc-less generation (see widgetToolLoop: both branches carry it).
     const tools = (streamState.streamArgs as { tools?: { name: string }[] }).tools
-    expect(tools?.map((t) => t.name)).toEqual(['probe_url'])
+    expect(tools?.map((t) => t.name)).toEqual(['probe_url', 'search_public_apis'])
   })
 
   it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
