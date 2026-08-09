@@ -61,7 +61,8 @@ export interface Template {
   scope?: { versions: 'latest' | 'all'; chat: boolean }
   activeVersionId: string
   codeHash: string
-  asset: AssetStamp
+  /** Stamped by `starter:seed` when it publishes. Absent on a fresh `starter:build`. */
+  asset?: AssetStamp
   lineage?: Record<string, unknown>
   history?: Record<string, unknown>[]
   versions: VersionEntry[]
@@ -160,4 +161,18 @@ export function writeWidget(widget: PackWidget): void {
 /** `v1.js`, `v2.js`, … in publish order. */
 export function versionFileName(index: number): string {
   return `v${index + 1}.js`
+}
+
+/**
+ * Record which published asset a template became.
+ *
+ * Called after a publish so the COMMITTED folder carries the stamp every seeded copy
+ * inherits — without it the pack ships with no provenance and a user who improves an
+ * example starts a rival lineage instead of continuing the official one. Rewrites
+ * template.json alone; the code and the conversation are untouched.
+ */
+export function stampAsset(slug: string, asset: AssetStamp): void {
+  const path = resolve(widgetDir(slug), 'template.json')
+  const template = readJson<Template>(path)
+  writeJson(path, { ...template, asset })
 }

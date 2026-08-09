@@ -13,6 +13,7 @@ working thing they can open, read the argument behind, edit and take apart.
 | | |
 |---|---|
 | `starter/` | the pack itself + its automation (see `starter/README.md`) |
+| `starter/briefs.ts` | what each of the ten is asked for — the prompts that get sent |
 | `app/onboarding/starterPack.ts` | the on-disk format, parsing, and folder → `WidgetArtifact` |
 | `app/onboarding/starterPackFiles.ts` | the eager `?raw` glob — one lazily-imported chunk |
 | `app/composables/account/useStarterPack.ts` | seeding the Examples workspace |
@@ -35,22 +36,29 @@ looking at a listing page for one.
 ## The loop
 
 ```
-   build in the app  ──▶  publish (public)  ──▶  starter:pull  ──▶  commit
-        (real AI)          (marketplace)         (DB → folder)      (starter/)
-                                                                        │
-   new account  ◀──  first-run seeding  ◀──  bundled at build time  ◀────┤
-                                                                        │
-   dev / staging DB  ◀──────────────  starter:seed  ◀────────────────────┘
+   briefs.ts  ──▶  starter:build  ──▶  starter:smoke  ──▶  starter:seed  ──▶  commit
+   (the asks)      (real codegen)      (run them all)      (publish + stamp)
+                          │                                       │
+                          └──────────▶   starter/    ◀────────────┘
+                                             │
+                          new account  ◀─────┘  (bundled, seeded at first boot)
 ```
 
-The folder is the source of truth; the database is derived. `starter:pull` captures a
-published asset into the folder (the **exact sanitized bytes** every installer receives,
-so a seeded user and a marketplace installer get byte-identical widgets).
-`starter:seed` applies the folder to another project, idempotently: a slug whose
-registered `code_hash` matches is skipped, and one whose code changed is published as the
-**next version of its existing lineage**, exactly like an author updating their own work.
+`starter:build` runs each brief through **`runWidgetToolLoop`** — the same module the
+Nitro codegen route and the browser's BYOK path both drive, with the same contract, tools
+and in-turn verifier. Only the shell differs: no HTTP stream, no credit ledger, no
+browser. So the widgets are genuinely model-built and the transcripts are genuine.
+Crucially it runs with **no providers**, exactly what a new account has, so what comes
+out works on day one.
 
-Both scripts refuse to write to a remote project without `--yes`. Marketplace history is
+The folder is the source of truth; the database is derived. `starter:seed` applies it to
+a project idempotently — a slug whose registered `code_hash` matches is skipped, one
+whose code changed is published as the **next version of its existing lineage** — and
+stamps the resulting asset back into `template.json` so the committed pack carries the
+provenance every seeded copy inherits. `starter:pull` is the reverse, for a widget built
+or edited in the app rather than by the script.
+
+The scripts refuse to write to a remote project without `--yes`. Marketplace history is
 append-only: a mistaken publish can be unlisted, never removed.
 
 ## Seeding, and what gates it
@@ -76,12 +84,17 @@ and publishing it continues the official lineage instead of starting a rival cop
 
 ### Bundled ids vs. this database
 
-The asset ids in the folder are **production's**, because that is where the pack was
-pulled from. A dev or staging project that ran `starter:seed` published its own copies
-under different ids. So seeding resolves `slug → asset_id` from `widget_templates` first
-and only falls back to the bundled ids when that read fails (offline, privacy mode, a
-project with no registry). Seeding the examples matters more than the precision of their
-stamp — it never blocks on the lookup.
+The asset ids in the folder belong to the project the pack was published from. A dev or
+staging project that ran `starter:seed` published its own copies under different ids. So
+seeding resolves `slug → asset_id` from `widget_templates` first and only falls back to
+the bundled ids when that read fails (offline, privacy mode, a project with no registry).
+Seeding the examples matters more than the precision of their stamp — it never blocks on
+the lookup.
+
+An example that has been **built but never published** carries no asset stamp at all. It
+still seeds; it simply arrives as ordinary local work, which is the truth about it. The
+`lineage` minted at build time is committed either way, so every copy of an example
+shares the widget's identity even before it reaches a marketplace.
 
 ## Updating a template later
 

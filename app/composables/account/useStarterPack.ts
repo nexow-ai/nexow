@@ -76,19 +76,22 @@ export function useStarterPack() {
   async function materialize(widget: StarterScreen['widgets'][number], at: number): Promise<Widget> {
     const input = libraryInputFromArtifact(widget.artifact)
     const widgetId = newId()
-    const install = starterInstall(widget.asset, at)
+    // No asset means this example has not been published yet (built locally, not
+    // seeded to a project). It still arrives — as ordinary local work, which is what
+    // it is — rather than carrying a stamp that points nowhere.
+    const install = widget.asset ? starterInstall(widget.asset, at) : undefined
     const meta: WidgetMeta | undefined = input.meta
     await createWidgetRecord(
       widgetId,
       input.versions,
       input.activeVersionId,
       meta,
-      input.lineage ? copiedLineage(input.lineage, install) : undefined,
+      input.lineage && install ? copiedLineage(input.lineage, install) : input.lineage,
       // Already the published history MINUS the commits arriving as real versions
       // (libraryInputFromArtifact ran ancestryForInstall), so a commit is never listed
       // twice — once as an ancestor and once as itself.
       input.ancestry,
-      starterOrigin(widget.asset, at)
+      widget.asset ? starterOrigin(widget.asset, at) : undefined
     )
     // The conversation is the reason the pack exists; write it explicitly, the way an
     // install of a widget published WITH its chat does.

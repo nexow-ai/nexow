@@ -106,7 +106,7 @@ describe('starter pack format', () => {
   })
 
   it('stamps a seeded copy as the marketplace install it actually is', () => {
-    const asset = template().asset
+    const asset = template().asset!
     expect(starterInstall(asset, 100)).toEqual({
       source: 'marketplace',
       at: 100,
@@ -130,7 +130,25 @@ describe('starter pack format', () => {
     const local = resolveAsset(template(), { asset_id: 'dev-1', root_id: 'dev-root', version: 1 })
     expect(local.asset).toMatchObject({ id: 'dev-1', rootId: 'dev-root', version: 1 })
     // No row (offline, or a project that was never seeded) keeps the bundled ids.
-    expect(resolveAsset(template(), undefined).asset.id).toBe('asset-1')
+    expect(resolveAsset(template(), undefined).asset?.id).toBe('asset-1')
+    // A template built but never published has no stamp at all — a row is then the
+    // only source of one, and supplies the whole thing rather than correcting it.
+    const unpublished = resolveAsset(
+      { ...template(), asset: undefined },
+      { asset_id: 'dev-1', root_id: 'dev-root', version: 2 }
+    )
+    expect(unpublished.asset).toMatchObject({ id: 'dev-1', rootId: 'dev-root', version: 2 })
+  })
+
+  it('seeds an unpublished example as ordinary local work', () => {
+    const built = { ...template(), asset: undefined }
+    const screens = buildStarterScreens(
+      { screens: [{ key: 'one', widgets: [{ slug: 'demo', fx: 0, fy: 0, fw: 1, fh: 1 }] }] },
+      new Map<string, StarterEntry>([['demo', { template: built, chat: [], code }]])
+    )
+    // It still arrives — it just carries no stamp, which is the truth about it.
+    expect(screens[0]?.widgets[0]?.artifact.versions).toHaveLength(2)
+    expect(screens[0]?.widgets[0]?.asset).toBeUndefined()
   })
 
   it('lays screens out in manifest order and skips slugs with no folder', () => {
@@ -237,8 +255,27 @@ describe('the committed starter pack', () => {
     for (const turn of chat) {
       if (turn.versionId) expect(ids, `chat references unknown version ${turn.versionId}`).toContain(turn.versionId)
     }
-    // The stamp a seeded copy inherits has to point somewhere.
-    expect(parsed!.asset.id).toBeTruthy()
-    expect(parsed!.asset.authorUsername).toBeTruthy()
+    // The identity a seeded copy inherits. Without it every install would read as an
+    // unrelated widget that happened to share some code.
+    expect(parsed!.lineage?.id, 'no lineage — rebuild with starter:build').toBeTruthy()
+    // The stamp, when there is one, has to point somewhere.
+    if (parsed!.asset) {
+      expect(parsed!.asset.id).toBeTruthy()
+      expect(parsed!.asset.authorUsername).toBeTruthy()
+    }
+  })
+
+  // `starter:seed` stamps every template it publishes, so a pack with SOME stamps is a
+  // half-published one: the unstamped examples would seed as anonymous local work while
+  // their siblings carry the official lineage. All or nothing.
+  it.runIf(present.length > 0)('is stamped all-or-nothing', () => {
+    const stamped = present.filter((slug) => {
+      const parsed = parseTemplate(json(resolve(WIDGETS, slug, 'template.json')))
+      return !!parsed?.asset?.id
+    })
+    expect(
+      stamped.length === 0 || stamped.length === present.length,
+      `${stamped.length}/${present.length} templates are published — publish the rest with starter:seed`
+    ).toBe(true)
   })
 })

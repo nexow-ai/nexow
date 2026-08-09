@@ -25,8 +25,14 @@
  *
  *   bun add -d puppeteer-core           # or: npm i -g puppeteer-core
  *
- * The browser profile lives in `starter/.smoke/profile` and is reused, so signing in
- * once with --headed is enough — the app is auth-walled and there is no guest path.
+ * No account required: it flips the boot state to open the canvas on the local-first
+ * stack and seeds the pack through Settings → General, the same button a user presses.
+ * The browser profile in `starter/.smoke/profile` is reused between runs, so a session
+ * you sign into with --headed persists if you'd rather run it signed in.
+ *
+ * One gotcha: the pack is bundled by a COMPILE-TIME glob, so a dev server that was
+ * already running when the widgets were built needs
+ * `touch app/onboarding/starterPackFiles.ts` before it can see them.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -122,13 +128,79 @@ async () => {
 
 // ---------------------------------------------------------------------------
 
+/** puppeteer-core from the repo, or from wherever PUPPETEER_CORE points — so this can
+ *  run without adding a browser driver to everyone's install. */
 async function loadPuppeteer() {
-  try {
-    return (await import('puppeteer-core')).default
-  } catch {
-    console.error('puppeteer-core is not installed. Run `bun add -d puppeteer-core` (or install it globally) and retry.')
-    process.exit(1)
+  for (const spec of ['puppeteer-core', process.env.PUPPETEER_CORE]) {
+    if (!spec) continue
+    try {
+      return (await import(spec)).default
+    } catch {
+      // Try the next candidate.
+    }
   }
+  console.error('puppeteer-core not found. Either `bun add -d puppeteer-core`, or install it')
+  console.error('anywhere and point PUPPETEER_CORE at its entry file.')
+  process.exit(1)
+}
+
+/**
+ * Get past the auth wall without an account.
+ *
+ * The dashboard is auth-walled and there is no guest path on the wall itself, but the
+ * canvas underneath runs perfectly well on the local-first stack — which is all a smoke
+ * run needs. Flipping the boot state is the documented workaround (see the `verify`
+ * skill): find the ALREADY-LOADED useAppBoot module by its resource URL and import that
+ * exact URL, because a differently-spelled one is a second copy of the module with its
+ * own state and would do nothing.
+ *
+ * Harmless when a real session exists — boot is already 'ready' and this is a no-op.
+ */
+async function openTheCanvas(page: any) {
+  try {
+    await page.evaluate(async () => {
+      const url = performance
+        .getEntriesByType('resource')
+        .map((r) => r.name)
+        .find((n) => n.includes('useAppBoot'))
+      if (!url) return
+      const mod = await import(/* @vite-ignore */ url)
+      mod.setBootState?.('ready')
+    })
+  } catch {
+    // The CDP response often dies with "Promise was collected" even when the call
+    // worked; the canvas poll below is the real check.
+  }
+}
+
+/**
+ * Seed the pack the way a user would: Settings → General → Add examples.
+ *
+ * The panel is opened by its deep link (`?settings=general`) rather than by hunting
+ * for an icon in the chrome — the query key is a stable contract (app/deeplink/params.ts)
+ * and the toolbar button is not.
+ */
+async function addExamplesFromSettings(page: any, url: string): Promise<void> {
+  await page.goto(`${url}${url.includes('?') ? '&' : '?'}settings=general`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60000
+  })
+  for (let i = 0; i < 14; i++) {
+    await clearOverlays(page)
+    await openTheCanvas(page)
+    const clicked = await page.evaluate(() => {
+      const el = Array.from(document.querySelectorAll('button, [role="button"]'))
+        .find((b) => (b.textContent || '').trim().toLowerCase().includes('add examples'))
+      if (!el) return false
+      ;(el as HTMLElement).click()
+      return true
+    })
+    if (clicked) break
+    await new Promise((r) => setTimeout(r, 1200))
+  }
+  // The action closes Settings and switches to the new workspace — that switch is what
+  // puts the widgets on screen for this run (first-run seeding deliberately does not).
+  await new Promise((r) => setTimeout(r, 2500))
 }
 
 /** Cookie splash, overlays, welcome modal — everything between a cold load and the
@@ -190,19 +262,25 @@ async function main() {
     // networkidle never fires: the app holds live sockets.
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 })
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       await clearOverlays(page)
+      await openTheCanvas(page)
       const ready = await page.evaluate(() => !!document.querySelector('header.chrome-header'))
       if (ready) break
       await new Promise((r) => setTimeout(r, 1500))
     }
 
-    const onCanvas = await page.evaluate(() => document.querySelectorAll('[data-widget-id]').length)
+    let onCanvas = await page.evaluate(() => document.querySelectorAll('[data-widget-id]').length)
+    if (!onCanvas) {
+      console.log('Canvas is empty — adding the examples from Settings…')
+      await addExamplesFromSettings(page, URL)
+      await clearOverlays(page)
+      onCanvas = await page.evaluate(() => document.querySelectorAll('[data-widget-id]').length)
+    }
     if (!onCanvas) {
       console.error('No widgets on the canvas.')
-      console.error(headed
-        ? 'Sign in, add the examples from Settings → General, then re-run.'
-        : 'Run once with --headed to sign in and seed the pack (the profile is reused).')
+      console.error('Check the dev server is up, and that the pack is bundled — a running')
+      console.error('dev server needs `touch app/onboarding/starterPackFiles.ts` after a build.')
       process.exit(1)
     }
 

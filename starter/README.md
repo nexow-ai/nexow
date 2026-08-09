@@ -15,43 +15,49 @@ This folder is the **source of truth**. The database is derived from it.
 ## The loop
 
 ```
-   build in the app  ──▶  publish (public)  ──▶  starter:pull  ──▶  commit
-        (real AI)          (marketplace)         (DB → folder)      (this folder)
-                                                                        │
-   new account  ◀──  first-run seeding  ◀──  bundled at build time  ◀────┤
-                                                                        │
-   dev / staging DB  ◀──────────────  starter:seed  ◀────────────────────┘
-                                      (folder → DB)
+   briefs.ts  ──▶  starter:build  ──▶  starter:smoke  ──▶  starter:seed  ──▶  commit
+   (the asks)      (real codegen)      (run them all)      (publish + stamp)
+                          │                                       │
+                          └──────────▶  this folder  ◀────────────┘
+                                             │
+                          new account  ◀─────┘  (bundled, seeded at first boot)
 ```
 
-1. **Build.** Sign in to the app as the official account and build the widget through the
-   normal composer — real prompts, real codegen, real repair rounds. Every accepted
-   iteration is a real version; the thread is the real conversation.
+1. **Build.** `bun run starter:build` runs each brief in `briefs.ts` through the app's
+   real codegen loop — `runWidgetToolLoop` with the same contract, the same tools and the
+   same in-turn verifier the composer uses. Every turn that writes code becomes a
+   version; the transcript is the real conversation. Built with **no connections
+   attached**, which is what a new account has, so whatever comes out runs on day one.
 2. **Verify.** `bun run starter:smoke` mounts each widget in headless Chrome and fails on
    a boot error, a runaway `requestAnimationFrame`, slow frames or a blank render.
-   `bun run test:live` checks that every public endpoint it calls still answers.
-3. **Publish.** Share → visibility **public** (every version's code *and* the
-   conversation), listed in the marketplace.
-4. **Pull.** `bun run starter:pull` writes `widgets/<slug>/` from the published asset —
-   i.e. the exact sanitized bytes every installer receives — and upserts the
-   `widget_templates` row. Commit the result.
-5. **Seed elsewhere.** `bun run starter:seed` applies this folder to another environment
-   (dev, staging, a fresh local project): it publishes anything missing or changed as the
-   official account and upserts the registry. Idempotent — an unchanged run publishes
-   nothing and mints no new version.
+   `NEXOW_LIVE=1 bunx vitest run test/live/live-starterPack.test.ts` checks that every
+   public endpoint the code names still answers.
+3. **Publish.** `bun run starter:seed --yes` publishes each widget as the official
+   account through the ordinary `publish_marketplace_asset` RPC (all versions + the
+   conversation), upserts the `widget_templates` row, and **stamps the asset back into
+   `template.json`** so the committed pack carries the provenance every seeded copy
+   inherits. Idempotent: a slug whose `code_hash` already matches is skipped, and one
+   whose code changed publishes as the next version of its existing lineage.
+4. **Commit** the folder.
+
+`bun run starter:pull` is the other direction — re-reading a published asset back into
+the folder. Use it when a widget was built or edited in the app rather than by the
+script, or to catch a slug up with a version published elsewhere.
 
 ## Layout
 
 ```
 manifest.json           the pack: which slug sits on which screen, in what order, where
+briefs.ts               what each example is asked for — the prompts that get sent
 widgets/<slug>/
-  template.json         metadata, asset stamps, version index, lineage + commit history
+  template.json         metadata, asset stamp, version index, lineage + commit history
   chat.json             the build conversation (PublishedChatMessage[])
-  v1.js … vN.js         every published version's code, oldest first
+  v1.js … vN.js         every version's code, oldest first
 scripts/
-  lib/                  shared: folder I/O, artifact assembly, Supabase clients
+  lib/                  shared: folder I/O and Supabase clients
+  build.ts              briefs → folder (the real codegen loop)
+  seed.ts               folder → DB (publish as the official account, stamp back)
   pull.ts               DB → folder
-  seed.ts               folder → DB
   smoke.ts              headless Chrome run of the whole pack
 ```
 
@@ -77,10 +83,13 @@ app/onboarding/starterPackFiles.ts`, or restart.
 
 ## Adding an eleventh
 
-1. Build, verify and publish it as above.
-2. Add its slug to `manifest.json` with the screen and geometry it should occupy.
-3. `bun run starter:pull --slug <slug>`.
+1. Add a brief to `briefs.ts` — the ask, plus the follow-up turns that make it better.
+2. Place it in `manifest.json` with the screen and geometry it should occupy.
+3. `bun run starter:build --slug <slug>`, then smoke it, then
+   `bun run starter:seed --slug <slug> --yes`.
 4. Add EN/ES copy if it needs a new screen name (`i18n/locales/*/account.json`).
+
+(Built it in the app instead? Publish it there and `bun run starter:pull --slug <slug>`.)
 
 Existing accounts are never re-seeded: they can add the pack from
 **Settings → General → Add example widgets**.

@@ -28,6 +28,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { config } from 'dotenv'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { BRIEFS, type StarterBrief } from '../briefs'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL } from '../../app/codegen/config'
@@ -41,6 +42,7 @@ import {
 } from '../../app/codegen/probe'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { hashWidgetCode } from '../../app/widgets/db/codeHash'
+import { publishableHistory } from '../../app/widgets/history'
 import { presentSlugs, versionFileName, widgetDir, writeWidget, type ChatTurn as PackTurn, type PackWidget, type Template, type VersionEntry } from './lib/pack'
 import { OFFICIAL_USERNAME } from './lib/supa'
 
@@ -230,6 +232,27 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
     provenance: { origin: 'ai', authorUsername: OFFICIAL_USERNAME, model: MODEL, codeHash: hashWidgetCode(v.code) }
   }))
 
+  // The widget's IDENTITY, minted once and committed. Version ids are re-minted on
+  // every copy, so without this every seeded install would look like an unrelated
+  // widget that happened to share some code — and the ten examples would have no
+  // traceable ancestry at all. See app/widgets/lineage.ts.
+  const lineage = {
+    id: randomUUID(),
+    createdAt: versions[0]!.createdAt,
+    originAuthorUsername: OFFICIAL_USERNAME
+  }
+  // The commit record that travels with a publish: who, when, of which code hash.
+  const commits = publishableHistory(
+    undefined,
+    versions.map((v, i) => ({
+      id: v.id,
+      prompt: v.prompt,
+      code: v.code,
+      createdAt: v.createdAt,
+      provenance: entries[i]!.provenance as { origin: 'ai' }
+    }))
+  )
+
   const template: Template = {
     slug: brief.slug,
     // The title is the model's job in the app (a separate call); here the brief's
@@ -242,8 +265,9 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
     scope: { versions: 'all', chat: true },
     activeVersionId: active.id,
     codeHash: hashWidgetCode(active.code),
-    // Filled in by `starter:seed` when it publishes; a build has no asset yet.
-    asset: { id: '', rootId: '', version: 0, authorUsername: OFFICIAL_USERNAME },
+    // `asset` is stamped by `starter:seed` when it publishes; a build has none yet.
+    lineage,
+    history: commits as unknown as Record<string, unknown>[],
     versions: entries
   }
 

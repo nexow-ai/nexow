@@ -16,6 +16,10 @@
  * The target project comes from `.env`, like every other script here: whichever
  * NUXT_PUBLIC_SUPABASE_URL is set is the one that gets written. Because that URL is
  * usually production, every write path demands `--yes`.
+ *
+ * Secrets: NUXT_PUBLIC_SUPABASE_URL/KEY and NUXT_SUPABASE_SECRET_KEY, all of which
+ * `.env` already has. NEXOW_OFFICIAL_USERNAME (default `nexow`), NEXOW_OFFICIAL_EMAIL
+ * and NEXOW_OFFICIAL_PASSWORD are optional overrides — see official() below.
  */
 
 import { config } from 'dotenv'
@@ -74,18 +78,65 @@ export function service(): SupabaseClient {
   })
 }
 
-/** A signed-in session for the official account. */
+/**
+ * A signed-in session for the official account.
+ *
+ * NO PASSWORD NEEDED by default: the service key can mint a one-time link for its own
+ * project's user and redeem it, which is the same thing an email sign-in does with one
+ * fewer secret to keep in `.env`. Set NEXOW_OFFICIAL_PASSWORD to sign in the ordinary
+ * way instead (useful against a project whose service key you don't hold).
+ *
+ * The account is found by USERNAME, not by email — `@nexow` is the identity the pack is
+ * published under, and it is the thing a reader sees.
+ */
 export async function official(): Promise<{ client: SupabaseClient; userId: string }> {
+  const admin = service()
   const client = createClient(projectUrl(), need('NUXT_PUBLIC_SUPABASE_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false }
   })
-  const { data, error } = await client.auth.signInWithPassword({
-    email: need('NEXOW_OFFICIAL_EMAIL'),
-    password: need('NEXOW_OFFICIAL_PASSWORD')
-  })
+
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('id')
+    .eq('username', OFFICIAL_USERNAME)
+    .maybeSingle()
+  if (profileError) {
+    console.error(`Could not look up @${OFFICIAL_USERNAME}: ${profileError.message}`)
+    process.exit(1)
+  }
+  if (!profile?.id) {
+    console.error(`No account with username @${OFFICIAL_USERNAME} on project "${projectRef()}".`)
+    console.error('Create it with `bun run starter:seed --ensure-account --yes`, or set NEXOW_OFFICIAL_USERNAME.')
+    process.exit(1)
+  }
+
+  const { data: found } = await admin.auth.admin.getUserById(profile.id)
+  const email = process.env.NEXOW_OFFICIAL_EMAIL?.trim() || found.user?.email || ''
+  if (!email) {
+    console.error(`@${OFFICIAL_USERNAME} has no email address to sign in with.`)
+    process.exit(1)
+  }
+
+  const password = process.env.NEXOW_OFFICIAL_PASSWORD?.trim()
+  if (password) {
+    const { data, error } = await client.auth.signInWithPassword({ email, password })
+    if (error || !data.user) {
+      console.error(`Could not sign in as @${OFFICIAL_USERNAME}: ${error?.message ?? 'no user returned'}`)
+      process.exit(1)
+    }
+    return { client, userId: data.user.id }
+  }
+
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
+  const tokenHash = (link?.properties as { hashed_token?: string } | undefined)?.hashed_token
+  if (linkError || !tokenHash) {
+    console.error(`Could not mint a session for @${OFFICIAL_USERNAME}: ${linkError?.message ?? 'no token'}`)
+    console.error('Set NEXOW_OFFICIAL_PASSWORD in .env to sign in with a password instead.')
+    process.exit(1)
+  }
+  const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
   if (error || !data.user) {
-    console.error(`Could not sign in as the official account: ${error?.message ?? 'no user returned'}`)
-    console.error('Run `bun run starter:seed --ensure-account --yes` first, or check NEXOW_OFFICIAL_* in .env.')
+    console.error(`Could not redeem the session for @${OFFICIAL_USERNAME}: ${error?.message ?? 'no user'}`)
     process.exit(1)
   }
   return { client, userId: data.user.id }

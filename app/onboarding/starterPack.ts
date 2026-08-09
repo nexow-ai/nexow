@@ -28,7 +28,12 @@ import { parsePublicHistory, type PublicCommit } from '~/widgets/history'
 
 /** Which published asset a template points at, as pulled from the environment it was
  *  published in. The client re-resolves these against `widget_templates` at seed time,
- *  because a dev database holds different ids — see resolveAsset(). */
+ *  because a dev database holds different ids — see resolveAsset().
+ *
+ *  ABSENT until the widget is published: `starter:build` writes the folder from the
+ *  codegen loop, and `starter:seed` stamps it afterwards. An unstamped example still
+ *  seeds — it simply arrives as ordinary local work rather than as a marketplace
+ *  install, which is the truth about it. */
 export interface StarterAssetStamp {
   id: string
   rootId: string
@@ -63,7 +68,8 @@ export interface StarterTemplate {
   activeVersionId: string
   /** Hash of the ACTIVE version's code, as published. The seed script's drift check. */
   codeHash: string
-  asset: StarterAssetStamp
+  /** Absent until `starter:seed` publishes this template — see StarterAssetStamp. */
+  asset?: StarterAssetStamp
   lineage?: WidgetLineage
   history?: PublicCommit[]
   versions: StarterVersionEntry[]
@@ -90,7 +96,8 @@ export interface StarterWidget {
   slug: string
   placement: StarterPlacement
   artifact: WidgetArtifact
-  asset: StarterAssetStamp
+  /** Absent on an example that has not been published yet. */
+  asset?: StarterAssetStamp
 }
 
 /** One screen of the Examples workspace. */
@@ -190,8 +197,9 @@ export function parseTemplate(value: unknown): StarterTemplate | null {
   if (!isRecord(value)) return null
   const slug = str(value.slug).trim()
   const title = str(value.title).trim()
+  // The asset is optional: a freshly built example has not been published yet.
   const asset = parseAsset(value.asset)
-  if (!slug || !title || !asset || !Array.isArray(value.versions)) return null
+  if (!slug || !title || !Array.isArray(value.versions)) return null
 
   const versions: StarterVersionEntry[] = []
   for (const raw of value.versions) {
@@ -229,7 +237,7 @@ export function parseTemplate(value: unknown): StarterTemplate | null {
     ...(scope ? { scope } : {}),
     activeVersionId,
     codeHash: str(value.codeHash),
-    asset,
+    ...(asset ? { asset } : {}),
     ...(parseLineage(value.lineage) ? { lineage: parseLineage(value.lineage)! } : {}),
     ...(parsePublicHistory(value.history).length ? { history: parsePublicHistory(value.history) } : {}),
     versions
@@ -382,7 +390,12 @@ export function buildStarterScreens(
       const template = resolveAsset(entry.template, rows?.get(placement.slug))
       const artifact = starterArtifact(template, entry.code, entry.chat)
       if (!artifact) continue
-      widgets.push({ slug: placement.slug, placement, artifact, asset: template.asset })
+      widgets.push({
+        slug: placement.slug,
+        placement,
+        artifact,
+        ...(template.asset ? { asset: template.asset } : {})
+      })
     }
     if (widgets.length) screens.push({ key: screen.key, widgets })
   }
@@ -395,7 +408,10 @@ export function buildStarterScreens(
  * The ids in the folder are production's, because that is where the pack was pulled
  * from. A dev or staging project that ran `starter:seed` published its own copies under
  * different ids, and stamping a user there with a dangling assetId would quietly break
- * "where did this come from" — the row from `widget_templates` is the local answer.
+ * "where did this come from" — the row from `widget_templates` is the local answer. It
+ * is also the only answer for a template that was built but never pulled back, which is
+ * why a row can supply the whole stamp rather than only correct one.
+ *
  * Returns the template unchanged when there is no row (offline, or not seeded there).
  */
 export function resolveAsset(
@@ -406,10 +422,11 @@ export function resolveAsset(
   return {
     ...template,
     asset: {
+      authorUsername: '',
       ...template.asset,
       id: row.asset_id,
       rootId: row.root_id || row.asset_id,
-      version: Math.max(1, Math.floor(num(row.version, template.asset.version)))
+      version: Math.max(1, Math.floor(num(row.version, template.asset?.version ?? 1)))
     }
   }
 }

@@ -7,6 +7,7 @@
  *   bun run starter:seed --dry-run                # diff the folder against the project
  *   bun run starter:seed --slug world-clock --yes # one widget
  *   bun run starter:seed --announce --yes         # also post each publish to the feed
+ *   bun run starter:seed --no-stamp --yes         # scratch project: don't rewrite the folder
  *
  * The folder is the source of truth; this makes a project agree with it. Production is
  * seeded by publishing from the app itself and capturing with `starter:pull`; this is
@@ -23,13 +24,15 @@
  * what everyone else's publishes do.
  */
 
-import { manifestSlugs, presentSlugs, readManifest, readWidget, type PackWidget } from './lib/pack'
-import { confirmWrite, ensureOfficialAccount, official, projectRef, service } from './lib/supa'
+import { manifestSlugs, presentSlugs, readManifest, readWidget, stampAsset, type PackWidget } from './lib/pack'
+import { confirmWrite, ensureOfficialAccount, official, OFFICIAL_USERNAME, projectRef, service } from './lib/supa'
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
 const announce = args.includes('--announce')
 const ensureAccount = args.includes('--ensure-account')
+/** Seed a scratch project without rewriting the committed folder's asset stamps. */
+const noStamp = args.includes('--no-stamp')
 
 function arg(name: string): string | undefined {
   const i = args.indexOf(name)
@@ -166,6 +169,21 @@ async function main() {
       enabled: true
     })
     if (upsertError) throw new Error(`${slug}: ${upsertError.message}`)
+
+    // Write the stamp back into the folder, so the COMMITTED pack carries the
+    // provenance every seeded copy inherits. Only the canonical project should be
+    // committed — `--no-stamp` is for seeding a scratch project without touching the
+    // repo (its ids are resolved at runtime from widget_templates anyway).
+    if (!noStamp) {
+      stampAsset(slug, {
+        id: row.asset_id,
+        rootId: row.root_id,
+        version: row.version,
+        authorUsername: OFFICIAL_USERNAME,
+        originAuthorUsername: OFFICIAL_USERNAME,
+        publishedAt: row.published_at
+      })
+    }
     console.log(`  ✓ ${slug} → ${row.asset_id} v${row.version}`)
   }
 }
