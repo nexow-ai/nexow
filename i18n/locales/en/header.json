@@ -203,7 +203,9 @@
         "canvas": "This screen",
         "canvasHint": "Just the dashboard — no header, panels or toolbar.",
         "tab": "Whole app",
-        "tabHint": "Everything in the tab, panels and menus included."
+        "tabHint": "Everything in the tab, panels and menus included.",
+        "screen": "Whole screen",
+        "screenHint": "Beyond the browser — other apps and your desktop. Records at 720p."
       }
     },
     "hud": {

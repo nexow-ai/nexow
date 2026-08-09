@@ -156,8 +156,12 @@ class FakeAudioContext {
 let wrapper: VueWrapper | null = null
 /** Intrinsic width the fake <video> reports; 0 means "no frames arriving". */
 let videoWidth = 1280
+/** Intrinsic height to match. Only interesting when a test is checking a rung. */
+let videoHeight = 720
 /** The 2D context of the last compositor canvas, for asserting what was drawn. */
 let canvasCtx: Record<string, ReturnType<typeof vi.fn> | string | number> | null = null
+/** The last compositor canvas itself, for asserting the encode size. */
+let recorderCanvas: HTMLCanvasElement | null = null
 const realCreateElement = document.createElement.bind(document)
 
 function installHardware() {
@@ -188,13 +192,16 @@ function installElements() {
       // 0 stands for "this source is sending no frames" — the state a bad crop
       // region leaves the element in.
       Object.defineProperty(el, 'videoWidth', { get: () => videoWidth, configurable: true })
-      Object.defineProperty(el, 'videoHeight', { get: () => (videoWidth ? 720 : 0), configurable: true })
+      Object.defineProperty(el, 'videoHeight', { get: () => (videoWidth ? videoHeight : 0), configurable: true })
       Object.defineProperty(el, 'srcObject', { value: null, writable: true, configurable: true })
       el.play = vi.fn(() => Promise.resolve())
       return el
     }
     if (tag === 'canvas') {
       const el = realCreateElement('canvas') as HTMLCanvasElement
+      // Held so a test can read the encode size the compositor settled on — the
+      // only observable proof that a rung was applied.
+      recorderCanvas = el
       el.getContext = vi.fn(() => {
         // Kept so a test can ask what the compositor actually drew. `arc` is the
         // interesting one: it is called only for the camera bubble.
@@ -330,7 +337,9 @@ beforeEach(() => {
   cropTo.mockClear()
   activeDashboardId.value = 'screen-2'
   videoWidth = 1280
+  videoHeight = 720
   canvasCtx = null
+  recorderCanvas = null
 
   installHardware()
   installElements()
@@ -694,6 +703,71 @@ describe('what a whole-screen take keeps in frame', () => {
 
     expect(croppedWidgetId()).toBe('w-7')
     expect(api.state.value).toBe('recording')
+  })
+
+  it('only opens the picker to monitors when the monitor scope is chosen', async () => {
+    // The whole OOM guard is this one option, so it gets asserted from both sides
+    // rather than only in the state that happens to be the default.
+    const api = await mountRecorder()
+    api.scope.value = 'screen'
+    await startWith(api)
+
+    const options = getDisplayMedia.mock.calls[0]![0]!
+    expect(options.monitorTypeSurfaces).toBe('include')
+    // Asking to prefer this tab while asking for a monitor is a contradiction,
+    // and omitting it keeps this clear of the option pairs the spec rejects.
+    expect(options.preferCurrentTab).toBeUndefined()
+    // What replaces the exclusion: a capture-side ceiling. `applyConstraints`
+    // after the fact would only bound the encode.
+    const video = options.video as MediaTrackConstraints
+    expect(video.width).toEqual({ max: 1920 })
+    expect(video.height).toEqual({ max: 1080 })
+  })
+
+  it('drops a monitor surface to the 720p rung', async () => {
+    // The second half of the guard. A 1080p source encoded at the 1080p rung
+    // would come back unchanged, so the shrink is the whole assertion.
+    displayVideoTrack = makeTrack('video', { displaySurface: 'monitor', width: 1920, height: 1080 })
+    getDisplayMedia.mockImplementation(async () => makeStream([displayVideoTrack, displayAudioTrack]))
+    videoWidth = 1920
+    videoHeight = 1080
+
+    const api = await mountRecorder()
+    api.scope.value = 'screen'
+    await startWith(api)
+
+    expect(recorderCanvas?.width).toBe(1280)
+    expect(recorderCanvas?.height).toBe(720)
+  })
+
+  it('never crops a monitor take', async () => {
+    // Region Capture applies to a tab surface only; cropping a monitor to a
+    // dashboard element that is not on that monitor is how you record grey.
+    installScreens(['screen-2'], 'screen-2')
+    installRegionCapture()
+    const api = await mountRecorder()
+    api.scope.value = 'screen'
+    await startWith(api)
+
+    expect(cropTo).not.toHaveBeenCalled()
+    expect(api.cropped.value).toBe(false)
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('keeps monitors out of the picker for a widget take, whatever the scope says', async () => {
+    // A widget take is always a this-tab capture. Letting the persisted scope
+    // unlock monitors here would hand back a surface that can never be cropped.
+    installScreens(['screen-2'], 'screen-2')
+    installWidgetBody('w-7')
+    installRegionCapture()
+    const api = await mountRecorder()
+    api.scope.value = 'screen'
+    await startWidget(api, 'w-7')
+
+    const options = getDisplayMedia.mock.calls[0]![0]!
+    expect(options.monitorTypeSurfaces).toBe('exclude')
+    expect(options.preferCurrentTab).toBe(true)
+    expect(croppedWidgetId()).toBe('w-7')
   })
 })
 

@@ -203,7 +203,9 @@
         "canvas": "Esta pantalla",
         "canvasHint": "Solo el tablero: sin cabecera, paneles ni barra.",
         "tab": "Toda la app",
-        "tabHint": "Todo lo que hay en la pestaña, paneles y menús incluidos."
+        "tabHint": "Todo lo que hay en la pestaña, paneles y menús incluidos.",
+        "screen": "Pantalla completa",
+        "screenHint": "Más allá del navegador: otras apps y tu escritorio. Graba a 720p."
       }
     },
     "hud": {

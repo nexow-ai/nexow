@@ -24,6 +24,14 @@
 // versions. Firefox and Safari ignore both hints, so a whole-screen surface there
 // drops to the 720p rung and is letterboxed into a fixed-size canvas.
 //
+// The `screen` scope deliberately lifts that exclusion, because "record my whole
+// monitor" is a thing people legitimately want and refusing forever is not a
+// design. What replaces the exclusion is a bound at BOTH ends: `MONITOR_CAPTURE_MAX`
+// in the initial constraints, which Chrome's capturer honours by downscaling at the
+// source, plus the 720p encode rung. Note the asymmetry that made the original
+// comment necessary — `applyConstraints` AFTER the fact does not bound capture-side
+// allocation, only the encode; constraints passed to getDisplayMedia do.
+//
 // FOUR DECISIONS THAT LOOK LIKE OVER-ENGINEERING AND AREN'T
 //
 //  1. The screen is always requested FIRST. getDisplayMedia needs transient user
@@ -52,6 +60,7 @@ import {
   AUDIO_BITS_PER_SECOND,
   MAX_RECORDING_BYTES,
   MAX_RECORDING_MS,
+  MONITOR_CAPTURE_MAX,
   encodeSize,
   nearingLimit,
   profileForSurface,
@@ -103,13 +112,17 @@ export type RecordTarget =
  * `canvas` crops to the active screen — no app chrome, no header, no toolbar.
  * `tab` keeps everything the picker handed over, which is how you record panels,
  * settings, the marketplace, or a drag between two surfaces.
+ * `screen` leaves the browser entirely: whole monitors, other apps, the desktop.
  *
- * Deliberately NOT a third "whole monitor" rung: `monitorTypeSurfaces: 'exclude'`
- * keeps screens out of the picker because an "Entire Screen" pick at native
- * resolution OOM-killed Chrome on Ubuntu once already. Widget takes ignore this
- * — cropping to the widget IS the feature.
+ * The monitor rung is OPT-IN and unlocks the picker for itself, because an
+ * "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu once.
+ * `monitorTypeSurfaces: 'exclude'` stays the default for the other two rungs, and
+ * choosing this one swaps that guard for two bounds instead: a capture-side
+ * `MONITOR_CAPTURE_MAX` constraint and the 720p encode rung `profileForSurface`
+ * already returns for a monitor surface. Widget takes ignore scope entirely —
+ * cropping to the widget IS the feature.
  */
-export type RecordScope = 'canvas' | 'tab'
+export type RecordScope = 'canvas' | 'tab' | 'screen'
 
 export interface RecordingResult {
   file: File
@@ -530,7 +543,7 @@ export function useScreenRecorder() {
   const scope = usePersistedStringState<RecordScope>(
     'nexow-recorder-scope',
     'canvas',
-    (s): s is RecordScope => s === 'canvas' || s === 'tab'
+    (s): s is RecordScope => s === 'canvas' || s === 'tab' || s === 'screen'
   )
 
   function tick() {
@@ -575,14 +588,31 @@ export function useScreenRecorder() {
       }
     }
 
+    // Widget takes crop to an element, so they are always a this-tab capture no
+    // matter what the persisted scope says.
+    const wholeScreen = target.value.kind === 'dashboard' && scope.value === 'screen'
+
     return navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 30, max: 30 } },
+      video: wholeScreen
+        // Capture-side bound, the half `applyConstraints` cannot give us. `max`
+        // rather than `ideal`: this is a memory ceiling, not a preference, and a
+        // capturer is free to ignore `ideal`.
+        ? {
+            frameRate: { ideal: 30, max: 30 },
+            width: { max: MONITOR_CAPTURE_MAX.width },
+            height: { max: MONITOR_CAPTURE_MAX.height }
+          }
+        : { frameRate: { ideal: 30, max: 30 } },
       audio: withAudio,
-      preferCurrentTab: true,
-      // The guard that closes the old OOM: whole screens never reach the picker.
-      // Deliberately NOT paired with a `displaySurface: 'monitor'` constraint —
-      // the spec makes that combination a TypeError.
-      monitorTypeSurfaces: 'exclude',
+      // Pointless when the user has asked for a monitor, and semantically the
+      // opposite of the request — so it is omitted rather than set false, which
+      // keeps this out of the small set of option combinations the spec rejects.
+      ...(wholeScreen ? {} : { preferCurrentTab: true }),
+      // The guard that closes the old OOM: whole screens never reach the picker
+      // unless they ARE the request. Deliberately never paired with a
+      // `displaySurface: 'monitor'` constraint — the spec makes 'exclude' plus
+      // that combination a TypeError, and the two would drift apart here.
+      monitorTypeSurfaces: wholeScreen ? 'include' : 'exclude',
       // Required, not optional: Chrome defaults this to 'exclude', which would
       // hide the very tab we want to record.
       selfBrowserSurface: 'include',
@@ -627,7 +657,9 @@ export function useScreenRecorder() {
     if (t.kind === 'widget') {
       return document.querySelector<HTMLElement>(`[data-widget-body="${CSS.escape(t.widgetId)}"]`)
     }
-    // 'tab' keeps the whole picked surface — panels, header, toolbar and all.
+    // 'tab' and 'screen' keep the whole picked surface — panels, header, toolbar
+    // and, for 'screen', everything outside the browser too. Region Capture only
+    // applies to a tab surface anyway, so there is nothing to crop there.
     return scope.value === 'canvas' ? activeDashboardCanvas() : null
   }
 

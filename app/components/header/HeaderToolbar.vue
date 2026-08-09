@@ -96,7 +96,8 @@ const canUseMic = computed(() => isSupported('microphone'))
 /** What a recording keeps in frame. Labels and hints live in i18n by value. */
 const RECORD_SCOPES = [
   { value: 'canvas', icon: 'i-lucide-layout-dashboard' },
-  { value: 'tab', icon: 'i-lucide-app-window' }
+  { value: 'tab', icon: 'i-lucide-app-window' },
+  { value: 'screen', icon: 'i-lucide-monitor' }
 ] as const satisfies readonly { value: RecordScope, icon: string }[]
 
 function startRecording() {
@@ -449,26 +450,28 @@ onBeforeUnmount(() => {
 
               <template v-if="canRecord">
                 <div class="my-1 h-px bg-default" />
-                <!-- What ends up in frame. Two rungs, not three: whole MONITORS
-                     stay out of the picker on purpose (see recorderLimits.ts —
-                     a native-resolution screen pick OOM-killed Chrome once). -->
+                <!-- What ends up in frame. Rows rather than the side-by-side cards
+                     this started as: a third rung leaves ~58px per column in a w-64
+                     popover, which is narrower than the word "Dashboard". -->
                 <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.scopeLabel') }}</p>
-                <div class="flex gap-1 px-2 pb-1.5">
+                <div class="flex flex-col gap-1 px-2 pb-1.5">
                   <button
                     v-for="option in RECORD_SCOPES"
                     :key="option.value"
                     type="button"
-                    class="flex flex-1 flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left transition-colors"
+                    class="flex items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-colors"
                     :class="recorder.scope.value === option.value
                       ? 'border-primary bg-primary/10 text-highlighted'
                       : 'border-default text-default hover:bg-elevated'"
                     :aria-pressed="recorder.scope.value === option.value"
                     @click="recorder.scope.value = option.value"
                   >
-                    <UIcon :name="option.icon" class="size-4 shrink-0" />
-                    <span class="text-xs font-medium">{{ t(`capture.options.scope.${option.value}`) }}</span>
-                    <span class="text-[11px] leading-tight text-dimmed">
-                      {{ t(`capture.options.scope.${option.value}Hint`) }}
+                    <UIcon :name="option.icon" class="mt-0.5 size-4 shrink-0" />
+                    <span class="flex min-w-0 flex-col">
+                      <span class="text-xs font-medium">{{ t(`capture.options.scope.${option.value}`) }}</span>
+                      <span class="text-[11px] leading-tight text-dimmed">
+                        {{ t(`capture.options.scope.${option.value}Hint`) }}
+                      </span>
                     </span>
                   </button>
                 </div>
