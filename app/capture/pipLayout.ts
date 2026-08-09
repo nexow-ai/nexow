@@ -14,6 +14,14 @@
 //   * `cameraSourceRect` — webcams hand back 4:3 or 16:9, never square. Drawing
 //     that straight into a circular clip squashes faces, so the source is
 //     centre-cropped to a square first.
+//
+// There are TWO ways a bubble gets placed, and both resolve through the same
+// three functions below so they can never drift apart:
+//
+//   * corners — the dashboard recording, cycled from the HUD.
+//   * a free centre — the widget recording, where the user drags the circle
+//     around inside the widget. That centre is stored NORMALIZED (0..1 of the
+//     frame), not in pixels, so it survives the widget being resized mid-take.
 
 export type BubbleCorner = 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right'
 export type BubbleSize = 'sm' | 'md' | 'lg'
@@ -72,6 +80,88 @@ export interface BubblePlacement {
   radius: number
 }
 
+/** A bubble centre as a fraction of the frame — the form that survives a resize. */
+export interface BubbleCentre {
+  x: number
+  y: number
+}
+
+/** The circle's diameter in a `frameW × frameH` frame, in frame pixels. */
+export function bubbleDiameterFor(frameW: number, frameH: number, size: BubbleSize): number {
+  const short = Math.max(1, Math.min(frameW, frameH))
+  // Never let the bubble exceed a third of the frame, however small the frame is.
+  return Math.min(short * BUBBLE_SCALE[size], short / 3)
+}
+
+/** The inset a bubble keeps from the frame edges, in frame pixels. */
+function bubbleMarginFor(frameW: number, frameH: number): number {
+  return Math.max(1, Math.min(frameW, frameH)) * BUBBLE_MARGIN
+}
+
+/**
+ * Pull a normalized centre back inside the frame, leaving the standard margin.
+ *
+ * A tall-and-narrow widget can be too small to hold the circle AND both margins,
+ * which would make the low and high bounds cross over. `Math.min` on the upper
+ * bound resolves that to "centred on that axis" rather than to a NaN or a circle
+ * pinned outside the frame.
+ */
+export function clampBubbleCentre(
+  centre: BubbleCentre,
+  frameW: number,
+  frameH: number,
+  diameter: number
+): BubbleCentre {
+  if (frameW <= 0 || frameH <= 0) return { x: 0.5, y: 0.5 }
+  const margin = bubbleMarginFor(frameW, frameH)
+  const inset = diameter / 2 + margin
+
+  const clampAxis = (value: number, extent: number) => {
+    const low = inset / extent
+    const high = 1 - low
+    if (low >= high) return 0.5
+    return Math.max(low, Math.min(high, Number.isFinite(value) ? value : high))
+  }
+
+  return { x: clampAxis(centre.x, frameW), y: clampAxis(centre.y, frameH) }
+}
+
+/** One of the four corners, expressed as a normalized centre. */
+export function cornerCentre(
+  corner: BubbleCorner,
+  frameW: number,
+  frameH: number,
+  diameter: number
+): BubbleCentre {
+  const margin = bubbleMarginFor(frameW, frameH)
+  const inset = diameter / 2 + margin
+  const left = corner === 'top-left' || corner === 'bottom-left'
+  const top = corner === 'top-left' || corner === 'top-right'
+  return {
+    x: frameW > 0 ? (left ? inset : frameW - inset) / frameW : 0.5,
+    y: frameH > 0 ? (top ? inset : frameH - inset) / frameH : 0.5
+  }
+}
+
+/** Where a bubble with this normalized centre sits in a `frameW × frameH` frame. */
+export function bubblePlacementAt(
+  frameW: number,
+  frameH: number,
+  centre: BubbleCentre,
+  size: BubbleSize
+): BubblePlacement {
+  const diameter = bubbleDiameterFor(frameW, frameH, size)
+  const safe = clampBubbleCentre(centre, frameW, frameH, diameter)
+  const cx = safe.x * frameW
+  const cy = safe.y * frameH
+  return {
+    rect: { x: cx - diameter / 2, y: cy - diameter / 2, width: diameter, height: diameter },
+    cx,
+    cy,
+    radius: diameter / 2
+  }
+}
+
 /** Where the bubble sits in a `frameW × frameH` output frame. */
 export function bubblePlacement(
   frameW: number,
@@ -79,16 +169,6 @@ export function bubblePlacement(
   corner: BubbleCorner,
   size: BubbleSize
 ): BubblePlacement {
-  const short = Math.max(1, Math.min(frameW, frameH))
-  // Never let the bubble exceed a third of the frame, however small the frame is.
-  const diameter = Math.min(short * BUBBLE_SCALE[size], short / 3)
-  const margin = short * BUBBLE_MARGIN
-
-  const left = corner === 'top-left' || corner === 'bottom-left'
-  const top = corner === 'top-left' || corner === 'top-right'
-  const x = left ? margin : frameW - margin - diameter
-  const y = top ? margin : frameH - margin - diameter
-
-  const rect = { x, y, width: diameter, height: diameter }
-  return { rect, cx: x + diameter / 2, cy: y + diameter / 2, radius: diameter / 2 }
+  const diameter = bubbleDiameterFor(frameW, frameH, size)
+  return bubblePlacementAt(frameW, frameH, cornerCentre(corner, frameW, frameH, diameter), size)
 }

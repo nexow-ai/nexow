@@ -79,8 +79,32 @@ export function needsDurationFix(mimeType: string): boolean {
   return extensionForMime(mimeType) === 'webm'
 }
 
-/** `nexow-recording-20260807T142530.mp4` — sorts chronologically in a folder. */
-export function recordingFileName(mimeType: string, now: Date): string {
+/**
+ * Slug for the middle of a file name: lowercase, ASCII-ish, no runs of dashes.
+ * Empty when nothing survives — a title of only emoji must not produce a file
+ * called `nexow--20260807T142530.mp4`.
+ */
+function fileLabel(label: string): string {
+  return label
+    // Decompose first so an accented letter keeps its base letter instead of
+    // being swallowed whole by the ASCII filter below ("café" → "cafe", not
+    // "caf-").
+    .normalize('NFKD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+}
+
+/**
+ * `nexow-recording-20260807T142530.mp4` — sorts chronologically in a folder.
+ *
+ * `label` names what was recorded (a widget title); a whole-dashboard take has
+ * nothing more specific to say than "recording", so it keeps the bare form.
+ */
+export function recordingFileName(mimeType: string, now: Date, label?: string): string {
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:]/g, '')
-  return `nexow-recording-${stamp}.${extensionForMime(mimeType)}`
+  const slug = label ? fileLabel(label) : ''
+  return `nexow-${slug || 'recording'}-${stamp}.${extensionForMime(mimeType)}`
 }
