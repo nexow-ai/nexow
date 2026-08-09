@@ -20,6 +20,13 @@
  * a browser). The logs and the capture then go to `smokeVerdict()`, the same pure
  * verdict function the app's publish-time check uses.
  *
+ * ONE REFINEMENT over what the app does. `smokeVerdict` reads "no capture" as a blank
+ * render, which is right when the widget never became capturable. But a widget CAN come
+ * back with a capture ERROR — html-to-image rejects when it cannot inline one of a
+ * page's remote images, and a reading widget with twenty Wikipedia thumbnails hits that
+ * while rendering perfectly. That is a rasterization failure, not a blank tile, so it is
+ * reported as a warning rather than counted as a failure.
+ *
  * Deliberately NOT through the app's canvas: that is auth-walled, and a smoke run should
  * not depend on having a session, a seeded workspace, or the boot state cooperating. The
  * widget and its bridge are the thing under test.
@@ -50,11 +57,18 @@ const URL = arg('--url', 'http://localhost:3000')
 const SETTLE_MS = Number(arg('--settle', '12000'))
 const CHROME = arg('--chrome', process.env.CHROME_PATH || '/usr/bin/google-chrome')
 
+/** The captureError value that means the widget never answered at all — as opposed to
+ *  answering that it could not rasterize itself. */
+const NO_CAPTURE = 'no capture:result within 30s'
+
 interface Observed {
   logs: { level: string; message: string; at: number }[]
   captured: boolean
   screenshot: string | null
   error?: string
+  /** Why the widget never rasterized, when it didn't — a blank-render verdict with no
+   *  reason is the least actionable thing this could report. */
+  captureError?: string
 }
 
 /**
@@ -183,7 +197,10 @@ async function runInPage(input: { sandboxUrl: string; code: string; settleMs: nu
 
   const reqId = 'smoke-' + Math.random().toString(36).slice(2)
   post({ type: 'capture:request', reqId, opts: { pixelRatio: 1 } })
-  const until = Date.now() + 10000
+  // Generous: the sandbox's capture inlines every image it is allowed to keep, and a
+  // widget full of remote thumbnails legitimately takes a while. Too short a wait would
+  // report a perfectly good widget as a blank render.
+  const until = Date.now() + 30000
   while (!capture && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
 
   iframe.remove()
@@ -191,7 +208,9 @@ async function runInPage(input: { sandboxUrl: string; code: string; settleMs: nu
   return {
     logs,
     captured: !!(capture && capture.dataUrl && !capture.error),
-    screenshot: (capture && capture.dataUrl) || null
+    screenshot: (capture && capture.dataUrl) || null,
+    ...(capture?.error ? { captureError: String(capture.error) } : {}),
+    ...(!capture ? { captureError: 'no capture:result within 30s' } : {})
   }
 }
 
@@ -254,6 +273,9 @@ async function main() {
         settleMs: SETTLE_MS
       })) as Observed
 
+      // A capture that came back with an error PROVES the widget was alive enough to
+      // try — the opposite of a blank render (see the header).
+      const rasterFailed = !observed.captured && !!observed.captureError && observed.captureError !== NO_CAPTURE
       const verdict = observed.error
         ? { ok: false, issues: [{ code: 'boot-error' as const, detail: observed.error }] }
         : smokeVerdict(
@@ -262,19 +284,20 @@ async function main() {
               message: l.message,
               time: l.at
             })),
-            observed.captured
+            observed.captured || rasterFailed
           )
       report.push({ slug, verdict })
       if (observed.screenshot) {
         writeFileSync(resolve(OUT_DIR, `${slug}.png`), Buffer.from(observed.screenshot.split(',')[1] ?? '', 'base64'))
       }
       if (verdict.ok) {
-        console.log('✓')
+        console.log(rasterFailed ? `✓  (no thumbnail: ${observed.captureError})` : '✓')
       } else {
         failures++
         console.log('✗')
         for (const issue of verdict.issues) {
-          console.log(`      ${issue.code}${issue.detail ? `: ${issue.detail}` : ''}`)
+          const detail = issue.detail || (issue.code === 'blank-render' ? observed.captureError ?? '' : '')
+          console.log(`      ${issue.code}${detail ? `: ${detail}` : ''}`)
         }
       }
     }

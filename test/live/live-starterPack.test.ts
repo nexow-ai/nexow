@@ -9,14 +9,16 @@
 //
 // It is DERIVED, not hand-maintained: the endpoints come out of the committed widget
 // code itself, so a widget that starts calling somewhere new is covered the moment it is
-// pulled, and one that stops calling an API stops being checked for it. Nothing to keep
+// built, and one that stops calling an API stops being checked for it. Nothing to keep
 // in sync.
 //
-// What it asserts is deliberately weak per URL — reachable, and not a server error.
-// Most calls in the pack are templated (`...?latitude=${lat}`), so the checkable part is
-// the prefix, and a prefix legitimately answers 400 for the missing half. "The host is
-// gone / the path 404s / the service is down" is the failure this catches, and it is the
-// one that actually happens.
+// NOT EXHAUSTIVE, and deliberately so. It reads the code through `extractHttpCallUrls`,
+// the same extractor the codegen verifier uses, which sees a URL literal at a
+// `ctx.data.http()` call site. A widget that assembles its URL into a variable several
+// lines earlier is out of reach — the alternative (scan every https string in the file)
+// pulls in CDN imports, image arguments and the outbound links a widget renders for the
+// user, and reports a perfectly good 404 on a link as a broken data source. A partial
+// alarm that never cries wolf is worth more here than a total one that does.
 //
 // Gated: only runs with NEXOW_LIVE=1 (hermetic CI collects + skips).
 
@@ -24,6 +26,7 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LIVE, NET, liveGet } from './liveHelpers'
+import { extractHttpCallUrls } from '~/codegen/probe'
 import { parseTemplate } from '~/onboarding/starterPack'
 
 const WIDGETS = resolve(process.cwd(), 'starter/widgets')
@@ -48,33 +51,39 @@ function activeCode(): { slug: string; code: string }[] {
 }
 
 /**
- * Every https endpoint a widget's code names, cut at the first interpolation.
+ * The endpoints a widget actually READS, and how strictly each can be judged.
  *
- * A widget builds most URLs from state (`${lat}`, `${symbol}`), so the literal prefix is
- * what can be checked. Anything shorter than an origin plus a path is dropped: probing a
- * bare host proves nothing about the endpoint the widget actually calls.
+ * `extractHttpCallUrls` is the app's own extractor (it drives the codegen verifier), so
+ * this checks exactly the `ctx.data.http()` call sites — not CDN imports, not
+ * `ctx.image()` arguments, and not the outbound links a widget renders for the user,
+ * all of which are URLs and none of which is a data source.
+ *
+ * A widget builds most of its URLs from state (`${lat}`, `${symbol}`). Those can only be
+ * probed as far as their static prefix, and a prefix legitimately 404s for the missing
+ * half — so a templated endpoint is judged on whether the SERVICE is there at all, and
+ * only a fully static URL is held to "this exact request still works".
  */
-function endpointsIn(code: string): string[] {
-  const found = new Set<string>()
-  for (const match of code.matchAll(/https:\/\/[^\s'"`)\\]+/g)) {
-    const url = match[0]!.split('${')[0]!.replace(/[?&]$/, '')
+function endpointsIn(code: string): { url: string; exact: boolean }[] {
+  const out: { url: string; exact: boolean }[] = []
+  const seen = new Set<string>()
+  for (const raw of extractHttpCallUrls(code)) {
+    const exact = !raw.includes('${')
+    const url = raw.split('${')[0]!.replace(/[?&]$/, '')
     try {
       const parsed = new URL(url)
-      // Skip the module CDNs — a widget importing esm.sh is not a data source, and
-      // those are already exercised by every run of the app.
-      if (/esm\.sh|jsdelivr|unpkg|cdnjs/.test(parsed.host)) continue
       if (parsed.pathname === '/' && !parsed.search) continue
-      found.add(url)
     } catch {
-      // A fragment that isn't a URL once truncated (a template that starts
-      // interpolating inside the host) — nothing to check.
+      continue
     }
+    if (seen.has(url)) continue
+    seen.add(url)
+    out.push({ url, exact })
   }
-  return [...found]
+  return out
 }
 
 const targets = activeCode().flatMap(({ slug, code }) =>
-  endpointsIn(code).map((url) => ({ slug, url }))
+  endpointsIn(code).map((e) => ({ slug, ...e }))
 )
 
 describe.runIf(LIVE)('live: the data behind the built-in examples', () => {
@@ -85,11 +94,16 @@ describe.runIf(LIVE)('live: the data behind the built-in examples', () => {
     expect(targets.length).toBeGreaterThan(0)
   })
 
-  it.each(targets)('$slug → $url', NET, async ({ url }) => {
+  it.each(targets)('$slug → $url', NET, async ({ url, exact }) => {
     const { status } = await liveGet(url)
+    // True for both: the host resolves, TLS works, and the service is not down.
     expect(status, `upstream returned ${status}`).toBeLessThan(500)
-    expect(status, 'endpoint is gone').not.toBe(404)
+    // A keyless endpoint that starts demanding credentials breaks the pack's one
+    // hard rule — that every example works with nothing connected.
     expect(status, 'endpoint now needs a key').not.toBe(401)
     expect(status, 'endpoint now needs a key').not.toBe(403)
+    // Only a complete URL can be held to "this request still works": a truncated
+    // template is SUPPOSED to 404 without the half that was interpolated in.
+    if (exact) expect(status, 'endpoint is gone').toBe(200)
   })
 })
