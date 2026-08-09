@@ -472,7 +472,7 @@
       "help": {
         "banner": " ███╗   ██╗███████╗██╗  ██╗\n ████╗  ██║██╔════╝╚██╗██╔╝\n ██╔██╗ ██║█████╗   ╚███╔╝\n ██║╚██╗██║██╔══╝   ██╔██╗\n ██║ ╚████║███████╗██╔╝ ██╗\n ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝\n    · widget sandbox · repl ·",
         "intro": "Un REPL de JavaScript con el ctx de este widget.\nLas expresiones se evalúan en la sandbox en vivo — las\nmismas APIs que recibe render() — e imprimen el resultado.",
-        "usage": "USO\n  Escribe una expresión JS y pulsa Intro para evaluarla.\n  await de nivel superior funciona. Mayús+Intro añade línea.\n  ↑ / ↓ recorren el historial (los builtins no entran).\n  Una palabra suelta como help es comando; help() es JS.",
+        "usage": "USO\n  Escribe una expresión JS y pulsa Intro para evaluarla.\n  await de nivel superior funciona. Se ejecuta un comando\n  a la vez, con un timeout de evaluación de 30 s.\n  Una palabra suelta como help es comando; help() es JS,\n  así que los globales del widget nunca se ocultan.",
         "ctxHeader": "CTX  ·  disponible: {keys}",
         "ctxPending": "(esperando la sandbox…)",
         "ctxOther": "  {key}",
@@ -491,15 +491,15 @@
           "usage": "  usage           ranking publicado — record(), list()",
           "room": "  room            tablero compartido en vivo — get/put/\n                  send/members (widgets publicados)",
           "wallet": "  wallet          address(), proposeTransfer() — hoja de\n                  aprobación del host en cada transferencia",
-          "image": "  image           (url) → src CSP-seguro para <img>",
-          "video": "  video           (url) → src CSP-seguro para <video>",
+          "image": "  image           (url) → src CSP-seguro para img",
+          "video": "  video           (url) → src CSP-seguro para video",
           "emit": "  emit            (topic, payload?) → widgets enlazados",
           "on": "  on              (topic, handler) → unsubscribe",
           "onCleanup": "  onCleanup       (fn) al desmontar el widget"
         },
-        "examples": "EJEMPLOS\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.data.http({ url: 'https://…', cacheSeconds: 60 })\n  ctx.setState({ tab: 'overview' })",
+        "examples": "EJEMPLOS\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.store.list()\n  ctx.emit('refresh')",
         "commands": "COMANDOS\n  help             mostrar esta pantalla\n  clear            vaciar el transcript y el log del host\n  history          listar las expresiones que has ejecutado\n  version          id de la versión activa del widget\n  reload           reiniciar la sandbox (coge cambios de código)",
-        "keys": "TECLAS\n  Intro            ejecutar   ·   Mayús+Intro  nueva línea\n  ↑ / ↓            historial  ·   clic en pantalla para foco"
+        "keys": "TECLAS\n  Intro            ejecutar — espera si hay llaves o\n                   paréntesis abiertos, para que un objeto\n                   multilínea pegado no falle\n  Ctrl/Cmd+Intro   forzar la ejecución de un borrador\n                   aparentemente incompleto\n  Mayús+Intro      insertar nueva línea\n  ↑ / ↓            recorrer el historial (sin builtins)\n  Esc              vaciar el borrador\n  Ctrl/Cmd+L       limpiar la pantalla\n  Haz clic en la pantalla para enfocar el prompt."
       },
       "history": {
         "empty": "Aún no hay comandos."

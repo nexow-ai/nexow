@@ -472,7 +472,7 @@
       "help": {
         "banner": " ███╗   ██╗███████╗██╗  ██╗\n ████╗  ██║██╔════╝╚██╗██╔╝\n ██╔██╗ ██║█████╗   ╚███╔╝\n ██║╚██╗██║██╔══╝   ██╔██╗\n ██║ ╚████║███████╗██╔╝ ██╗\n ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝\n    · widget sandbox · repl ·",
         "intro": "A JavaScript REPL scoped to this widget's own ctx.\nExpressions run in the live sandbox — same APIs your\nrender() gets — and print the result below.",
-        "usage": "USAGE\n  Type a JS expression and press Enter to evaluate.\n  Top-level await works. Shift+Enter adds a line.\n  Up / Down walk expression history (builtins stay out).\n  Bare words like help are commands; help() is JavaScript.",
+        "usage": "USAGE\n  Type a JS expression and press Enter to evaluate.\n  Top-level await works. One command runs at a time,\n  with a 30s evaluation timeout.\n  Bare words like help are commands; help() is JavaScript,\n  so widget globals are never shadowed.",
         "ctxHeader": "CTX  ·  in scope: {keys}",
         "ctxPending": "(waiting for sandbox…)",
         "ctxOther": "  {key}",
@@ -491,15 +491,15 @@
           "usage": "  usage           published leaderboard — record(), list()",
           "room": "  room            live shared board — get/put/send/\n                  members (published widgets)",
           "wallet": "  wallet          address(), proposeTransfer() — host\n                  approval sheet on every transfer",
-          "image": "  image           (url) → CSP-safe <img> src",
-          "video": "  video           (url) → CSP-safe <video> src",
+          "image": "  image           (url) → CSP-safe img src",
+          "video": "  video           (url) → CSP-safe video src",
           "emit": "  emit            (topic, payload?) → linked widgets",
           "on": "  on              (topic, handler) → unsubscribe",
           "onCleanup": "  onCleanup       (fn) run when the widget tears down"
         },
-        "examples": "EXAMPLES\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.data.http({ url: 'https://…', cacheSeconds: 60 })\n  ctx.setState({ tab: 'overview' })",
+        "examples": "EXAMPLES\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.store.list()\n  ctx.emit('refresh')",
         "commands": "COMMANDS\n  help             show this screen\n  clear            wipe the transcript and host log\n  history          list expressions you have run\n  version          print the active widget version id\n  reload           restart the sandbox (picks up code changes)",
-        "keys": "KEYS\n  Enter            run   ·   Shift+Enter  newline\n  ↑ / ↓            history   ·   click screen to focus"
+        "keys": "KEYS\n  Enter            run — waits while brackets are open,\n                   so pasted multi-line objects don't break\n  Ctrl/Cmd+Enter   force run an unfinished-looking draft\n  Shift+Enter      insert a newline\n  ↑ / ↓            walk history (builtins stay out of it)\n  Esc              clear the draft\n  Ctrl/Cmd+L       clear the screen\n  Click the screen to focus the prompt."
       },
       "history": {
         "empty": "No commands yet."

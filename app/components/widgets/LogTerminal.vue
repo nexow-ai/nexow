@@ -142,7 +142,10 @@ const CTX_HELP_KEYS = [
 ] as const
 
 function printBlock(key: string, params?: Record<string, unknown>): void {
-  for (const line of String(t(key, params)).split('\n')) print('system', line)
+  // t() has no overload taking a possibly-undefined params object, so pick the
+  // arity rather than passing one through.
+  const text = params ? t(key, params) : t(key)
+  for (const line of String(text).split('\n')) print('system', line)
 }
 
 function printHelp(): void {
