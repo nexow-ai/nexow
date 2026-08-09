@@ -352,12 +352,6 @@ function needsSetup(link: Link): boolean {
        right edge of everything in it was simply clipped. -->
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     <div ref="scrollerEl" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <!-- Only once there IS something to draw. With nothing wired the radial fell back
-           to three faint placeholder nodes — a ~180px picture of wiring that does not
-           exist, sitting directly above an empty-state card that explains the same idea
-           in words and art. In a normally-sized widget box that cost the whole fold:
-           opening Links showed a diagram and a text box, and the wiring list and the
-           picker both started below the visible area. -->
       <!-- What Wires are, at the top where an explanation is actually read. It is
            dismissible because it is onboarding, not chrome: once you know, it is
            ~170px of fold standing between you and the composer. Closing it swaps
@@ -399,6 +393,12 @@ function needsSetup(link: Link): boolean {
         />
       </div>
 
+      <!-- Only once there IS something to draw. With nothing wired the radial fell back
+           to three faint placeholder nodes — a ~180px picture of wiring that does not
+           exist, sitting directly above a card that explains the same idea in words and
+           art. In a normally-sized widget box that cost the whole fold: opening Wires
+           showed a diagram and a text box, and the wiring list and the picker both
+           started below the visible area. -->
       <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
       <p class="text-center text-[11px] font-medium text-muted">
         {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
