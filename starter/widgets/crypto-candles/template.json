@@ -1,0 +1,89 @@
+{
+  "slug": "crypto-candles",
+  "title": "Crypto Candles",
+  "description": "A live candlestick chart for any pair on Binance public data, with a 24h change badge.",
+  "category": "markets",
+  "tags": [
+    "crypto",
+    "chart",
+    "candles"
+  ],
+  "connectors": [
+    "binance"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "ccf4176af7ceec91",
+  "lineage": {
+    "id": "b08c92a4-75ac-4dce-ab23-4d9006d03f8b",
+    "createdAt": 1786237119917,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786237119917,
+      "origin": "ai",
+      "codeHash": "0025f294343f09a9",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786237251195,
+      "origin": "ai",
+      "codeHash": "e119179a24a4b3bd",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786237372027,
+      "origin": "ai",
+      "codeHash": "ccf4176af7ceec91",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786237119917,
+      "prompt": "A candlestick chart of BTCUSDT on Binance, which works without any key. Show the last few hundred candles with volume underneath and the 24-hour change as a badge next to the price.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "0025f294343f09a9"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786237251195,
+      "prompt": "Let me switch the timeframe (1m, 5m, 1h, 4h, 1d) and the pair, and keep my choice between reloads. Subscribe to live updates so the last candle moves.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e119179a24a4b3bd"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786237372027,
+      "prompt": "The chart should keep working when the screen has been in the background — refetch on resume rather than showing a gap.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ccf4176af7ceec91"
+      }
+    }
+  ]
+}

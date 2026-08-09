@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "A chart of a World Bank indicator over time for a country I pick — start with GDP per capita for Spain. The World Bank API is keyless.",
+    "at": 1786237688079,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your World Bank chart! It starts with **GDP per capita for Spain (1990–2024)**, plotted as a filled line chart with smart axis formatting (e.g. trillions/billions for large values).\n\nYou can change:\n- **Country** — full dropdown of ~180 countries from the World Bank\n- **Indicator** — 8 common ones (GDP, population, inflation, unemployment, life expectancy, etc.)\n- **Year range** — custom start/end year inputs\n\nYour selections are remembered across reloads.",
+    "at": 1786237779016,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me choose from a short list of the indicators people actually want (GDP per capita, inflation, unemployment, life expectancy, population, CO2 per capita) and switch country, remembering both.",
+    "at": 1786237779016,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Updated! The widget now has a clean 6-indicator pill list (GDP per capita, Inflation, Unemployment, Life Expectancy, Population, CO₂ per capita — the last one uses the current World Bank CO₂ series), and both your country and indicator choices are remembered across reloads. The country dropdown starts with 20 popular countries and silently upgrades to the full ~180-country World Bank list in the background.",
+    "at": 1786237863102,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me compare two countries on the same axes, and label the latest value for each series so the chart answers the question without hovering.",
+    "at": 1786237863102,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Now you can compare two countries side by side on the same axes — each series is a distinct colour (blue vs red), and coloured badge labels sit right at the end of each line showing the latest value, so the answer is visible at a glance without hovering. Both the country pair and the chosen indicator are remembered across reloads.",
+    "at": 1786237933465,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]
