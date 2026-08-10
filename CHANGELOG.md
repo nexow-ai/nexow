@@ -129,6 +129,8 @@ All notable changes to this project are documented here. This file is generated 
 * **widgets:** open host-DOM links through the site-launch path ([ccad044](https://github.com/nexow-ai/nexow/commit/ccad0441fd71777ad15881a73c28ea53ea008eb3))
 * **workspaces:** archive to the library before removing from the rail ([2d0f252](https://github.com/nexow-ai/nexow/commit/2d0f2527ac57dd1fb5187c7446892febc52ccf98))
 
+## [0.8.6](https://github.com/nexow-ai/nexow/compare/v0.8.5...v0.8.6) (2026-08-07)
+
 ## [0.8.5](https://github.com/nexow-ai/nexow/compare/v0.8.4...v0.8.5) (2026-08-07)
 
 
