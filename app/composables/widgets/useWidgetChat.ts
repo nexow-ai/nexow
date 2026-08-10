@@ -807,13 +807,15 @@ export function useWidgetChat(widgetId: () => string) {
     persist({ replace: true })
   }
 
-  /** Pull the last user prompt back into the composer: drop that message and
-   *  everything after it so the user can edit and resend. */
+  /** Pull the last typed user prompt back into the composer: drop that message and
+   *  everything after it so the user can edit and resend. App-sent auto-repair
+   *  turns are skipped — editing those would only re-queue a system prompt. */
   function editLastPrompt(): string | null {
     if (generating.value) return null
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
-      if (chatMessages.value[i]!.role === 'user') { idx = i; break }
+      const m = chatMessages.value[i]!
+      if (m.role === 'user' && !m.auto) { idx = i; break }
     }
     if (idx < 0) return null
     const text = chatMessages.value[idx]!.content

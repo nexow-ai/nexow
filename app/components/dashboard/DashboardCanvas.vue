@@ -16,11 +16,13 @@ import {
   isEditablePasteTarget
 } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
 const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
+
 
 // Screens within the visible workspace stay MOUNTED (so horizontal switches don't
 // reload), but only the active screen should POLL data. Narrow the pane's workspace
@@ -43,6 +45,7 @@ provideWidgetVisible(screenVisible)
 const { t } = useI18n({ useScope: 'global' })
 
 const {
+  activeDashboard,
   dashboards,
   workspaces,
   activeWorkspace,
@@ -75,6 +78,18 @@ const {
   endGesture,
   undo
 } = useDashboards()
+
+/**
+ * A screen recording is running and THIS is the screen it is aimed at.
+ *
+ * The id check is load-bearing, and `props.active` is not enough on its own:
+ * every workspace keeps its own visible screen mounted and flagged active, so
+ * `active` alone renders one camera circle PER WORKSPACE — all sharing the
+ * recorder's single bubble position. `activeDashboard` names exactly the one
+ * element `useScreenRecorder` crops to.
+ */
+const recordingThisScreen = computed(() =>
+  isRecordingScreen() && activeDashboard.value?.id === props.dashboard.id)
 
 const shareHost = useShareHost()
 
@@ -457,6 +472,13 @@ const scrollContentStyle = computed(() => {
 const collab = useScreenCollab()
 const collabScreens = useCollabScreens()
 const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
+// Owner invite dialog — same CollabInviteModal the screen-tab menu opens.
+// Guests never host; their tab menu is Keep copy / Leave instead.
+const collabInviteOpen = ref(false)
+const collabSession = computed(() => collab.sessionForScreen(props.dashboard.id))
+const isCollabGuest = computed(
+  () => !!props.dashboard.collabId && !props.dashboard.collabOwned
+)
 // Reflow throws fraction geometry away entirely (the same rule that makes
 // linkLines return [] on a phone), so a cursor drawn from fractions would land
 // on nothing.
@@ -935,6 +957,21 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     }
   ],
   [
+    // Same Collaborate live… item as the screen-tab menu, parked with Publish
+    // so the two sharing doors stay next to each other on the canvas too.
+    ...(!isCollabGuest.value
+      ? [{
+          // Deliberately NOT disabled for a free account: the dialog it opens
+          // shows the feature and routes to the plans. Only a locked screen
+          // blocks it — going live on a screen nobody may edit is a contradiction.
+          label: collabSession.value
+            ? t('collab.manageCount', { count: collabSession.value.memberCount ?? 0 })
+            : t('collab.action'),
+          icon: 'i-lucide-users',
+          disabled: !!props.dashboard.locked && !collabSession.value,
+          onSelect: () => { collabInviteOpen.value = true }
+        }]
+      : []),
     {
       // Same ShareAssetModal the screen-tab / workspace-rail menus open.
       label: t('widget.publishScreen'),
@@ -1235,6 +1272,13 @@ function confirmRemoveWidget() {
         />
       </div>
     </div>
+
+    <!-- The webcam circle for a screen recording. A child of the canvas element
+         itself, NOT of the scroll-content wrapper above: the crop is this
+         element's box, and positions are stored as a fraction of the frame the
+         circle is dragged in. Anchored to a scrollable inner wrapper it would
+         drift out of the recorded region as soon as the canvas scrolled. -->
+    <CaptureCameraBubble v-if="recordingThisScreen" />
   </div>
 
   <!-- Toolbar "Quick insert": the same add composition, flashed over this screen
@@ -1254,6 +1298,15 @@ function confirmRemoveWidget() {
     :items="menuItems"
     :show-report-bug="false"
     @close="closeCanvasMenu"
+  />
+
+  <!-- Live collaboration: same dialog the screen-tab "Collaborate live…" opens. -->
+  <CollabInviteModal
+    v-if="collabInviteOpen"
+    :open="collabInviteOpen"
+    :dashboard="dashboard"
+    :workspace-id="activeWorkspace.id"
+    @update:open="(v: boolean) => { if (!v) collabInviteOpen = false }"
   />
 
   <UiConfirmModal

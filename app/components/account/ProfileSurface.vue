@@ -319,30 +319,6 @@ function onRelationFollowChanged({ following }: { personId: string, following: b
   followingCount.value = Math.max(0, followingCount.value + (following ? 1 : -1))
 }
 
-// --- owner image editing ----------------------------------------------------
-const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
-const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
-const avatarUploading = ref(false)
-const bannerUploading = ref(false)
-
-async function onProfileImagePicked(e: Event, bucket: 'avatars' | 'banners') {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  const uploading = bucket === 'avatars' ? avatarUploading : bannerUploading
-  uploading.value = true
-  const { error } = await auth.uploadImage(file, bucket)
-  uploading.value = false
-  if (error) {
-    notify({ level: 'error', title: t('account.profile.uploadFailed'), description: error })
-    return
-  }
-  // uploadImage patches the auth profile; the page/peek pick the change up over
-  // the `profiles` realtime row.
-  notify({ level: 'success', title: t('account.profile.saved') })
-}
-
 // --- posts ------------------------------------------------------------------
 const feed = useProfileFeed()
 const postSearch = useProfilePostSearch(() => profileId.value)
@@ -591,8 +567,6 @@ onBeforeUnmount(() => observer?.disconnect())
         :can-dm="social.canDm.value"
         :connect-state="connectState"
         :connect-pending="connectPending"
-        :avatar-uploading="avatarUploading"
-        :banner-uploading="bannerUploading"
         :dense="panel"
         :can-edit="own"
         @follow="onFollow"
@@ -603,15 +577,8 @@ onBeforeUnmount(() => observer?.disconnect())
         @report="onReport"
         @block="blockConfirmOpen = true"
         @edit="emit('edit')"
-        @edit-avatar="avatarInput?.click()"
-        @edit-banner="bannerInput?.click()"
         @show-relations="openRelations"
       />
-
-      <template v-if="isSelf">
-        <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'avatars')">
-        <input ref="bannerInput" type="file" accept="image/*" class="hidden" @change="onProfileImagePicked($event, 'banners')">
-      </template>
 
       <!-- Whatever the host wants between the hero and the tabs. -->
       <slot name="under-hero" />

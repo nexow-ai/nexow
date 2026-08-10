@@ -448,13 +448,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     <!-- Folded: just the puck, pinned to the anchored edge so it stays put while
          the glass closes onto it, and out of the flow so it never widens the
          pill. Deliberately badge-free — the whole point of the fold is a quiet
-         corner, so unread counts wait until it unfolds. -->
+         corner, so unread counts wait until it unfolds. Its own fade-in delay
+         (220ms) is deliberately close to the container's 280ms collapse — any
+         earlier and the mark shows up while the pill is still an elongated
+         shape mid-morph, which reads as an off-center icon in a circle that
+         hasn't actually formed yet. -->
     <button
       type="button"
       data-dock-puck
       class="absolute right-[3px] top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
       :class="[buttonSize, collapsed
-        ? 'opacity-100 delay-150 duration-200'
+        ? 'opacity-100 delay-[220ms] duration-100'
         : 'pointer-events-none opacity-0 duration-100']"
       :inert="!collapsed || undefined"
       :aria-label="t('dock.expand')"

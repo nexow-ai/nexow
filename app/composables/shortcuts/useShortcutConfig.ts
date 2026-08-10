@@ -59,6 +59,11 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 // the English fallback / inline doc. SettingsPanel renders the translated label.
 export const FIXED_SHORTCUTS = [
   { key: 'toggle-fullscreen', label: 'Full screen', group: 'General', kbds: ['F11'] },
+  // Page zoom is owned by useUiZoom (Settings → General): same chords as the
+  // browser, but applied in-app so they don't stack with CSS zoom.
+  { key: 'zoom-in', label: 'Zoom in', group: 'General', kbds: ['meta', '+'] },
+  { key: 'zoom-out', label: 'Zoom out', group: 'General', kbds: ['meta', '-'] },
+  { key: 'zoom-reset', label: 'Reset zoom', group: 'General', kbds: ['meta', '0'] },
   { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
   { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const

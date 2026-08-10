@@ -64,7 +64,6 @@
     "switchToMosaicLayout": "Switch to mosaic layout",
     "addWidget": "Add widget",
     "addAWidget": "Add a widget",
-    "quickInsertHint": "Add to this screen",
     "board": {
       "insert": "Insert element",
       "text": "Text",
@@ -299,6 +298,7 @@
       "chose": "Chosen",
       "versions": "Versions ({count})",
       "versionRail": {
+        "title": "Git history",
         "select": "Load version {n}",
         "current": "Version {n} — loaded now",
         "loaded": "Loaded",
@@ -338,6 +338,8 @@
       "hideReasoning": "Hide reasoning",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Show this version in the widget panel",
+      "now": "now",
+      "sentAt": "Sent {time}",
       "contextMenu": {
         "copy": "Copy",
         "edit": "Edit",
@@ -439,7 +441,7 @@
       "prompt": "Builder",
       "code": "Code",
       "links": "Wires",
-      "logs": "Logs"
+      "logs": "Terminal"
     },
     "logs": {
       "all": "All {count}",
@@ -451,17 +453,17 @@
     },
     "terminal": {
       "label": "Terminal",
-      "mode": "Terminal mode",
-      "modeOn": "Terminal mode on",
-      "modeOff": "Terminal mode off",
+      "logsLabel": "Logs",
+      "showLogs": "Show plain logs",
+      "showTerminal": "Show terminal",
       "crt": "CRT skin",
       "crtOn": "CRT skin on",
       "crtOff": "CRT skin off",
-      "title": "widget repl",
+      "title": "x terminal",
       "placeholder": "Type an expression, or help",
       "send": "Run",
       "region": "Terminal output",
-      "boot": "nexow-repl — {widget}",
+      "boot": "x-terminal — {widget}",
       "bootHint": "Type help for commands.",
       "starting": "Starting sandbox…",
       "ready": "Sandbox ready.",
@@ -471,10 +473,36 @@
       "timeout": "Timed out after {seconds}s.",
       "failed": "Command failed: {reason}",
       "help": {
-        "intro": "Type a JavaScript expression and press Enter.",
-        "ctx": "ctx is in scope: {keys}",
-        "keys": "Top-level await works. Shift+Enter adds a line. Up and Down walk your history.",
-        "commands": "Commands: help, clear, history, version, reload"
+        "banner": " ██╗  ██╗    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄\n ╚██╗██╔╝    ░▒▓█  T E R M I N A L  █▓▒░\n  ╚███╔╝     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n  ██╔██╗\n ██╔╝ ██╗      · widget sandbox repl ·\n ╚═╝  ╚═╝",
+        "intro": "A JavaScript REPL scoped to this widget's own ctx.\nExpressions run in the live sandbox — same APIs your\nrender() gets — and print the result below.",
+        "usage": "USAGE\n  Type a JS expression and press Enter to evaluate.\n  Top-level await works. One command runs at a time,\n  with a 30s evaluation timeout.\n  Bare words like help are commands; help() is JavaScript,\n  so widget globals are never shadowed.",
+        "ctxHeader": "CTX  ·  in scope: {keys}",
+        "ctxPending": "(waiting for sandbox…)",
+        "ctxOther": "  {key}",
+        "ctx": {
+          "mount": "  mount           DOM root — append your UI here",
+          "data": "  data            venues & feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
+          "embed": "  embed           host overlays — media(), web(), camera(),\n                  clear()",
+          "store": "  store           durable key/value — put/get/list/delete\n                  (user content; survives reloads)",
+          "theme": "  theme           live palette — colors, dark, …",
+          "onThemeChange": "  onThemeChange   (cb) → unsubscribe; fires on theme tweak",
+          "onResume": "  onResume        (cb) → unsubscribe; fires when the\n                  screen becomes visible again",
+          "state": "  state           ephemeral persisted blob (read)",
+          "setState": "  setState        (patch) shallow-merge + persist state",
+          "map": "  map             Leaflet tiles — tileUrl, geocode,\n                  streetViewUrl, reverseGeocode, …",
+          "user": "  user            viewer identity, or null if signed out",
+          "usage": "  usage           published leaderboard — record(), list()",
+          "room": "  room            live shared board — get/put/send/\n                  members (published widgets)",
+          "wallet": "  wallet          address(), proposeTransfer() — host\n                  approval sheet on every transfer",
+          "image": "  image           (url) → CSP-safe img src",
+          "video": "  video           (url) → CSP-safe video src",
+          "emit": "  emit            (topic, payload?) → linked widgets",
+          "on": "  on              (topic, handler) → unsubscribe",
+          "onCleanup": "  onCleanup       (fn) run when the widget tears down"
+        },
+        "examples": "EXAMPLES\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.store.list()\n  ctx.emit('refresh')",
+        "commands": "COMMANDS\n  help             show this screen\n  clear            wipe the transcript and host log\n  history          list expressions you have run\n  version          print the active widget version id\n  reload           restart the sandbox (picks up code changes)",
+        "keys": "KEYS\n  Enter            run — waits while brackets are open,\n                   so pasted multi-line objects don't break\n  Ctrl/Cmd+Enter   force run an unfinished-looking draft\n  Shift+Enter      insert a newline\n  ↑ / ↓            walk history (builtins stay out of it)\n  Esc              clear the draft\n  Ctrl/Cmd+L       clear the screen\n  Click the screen to focus the prompt."
       },
       "history": {
         "empty": "No commands yet."
@@ -536,7 +564,7 @@
         "Whispering sweet nothings to the API…",
         "Counting to infinity — twice…",
         "Finding where we left that bracket…",
-        "Downloading more RAM (just kidding)…",
+        "Downloading more RAM…",
         "Prompting the model… politely…",
         "Hallucinating responsibly…",
         "Feeding tokens into the furnace…",
@@ -569,11 +597,13 @@
       "runtime-error": "It logged an error while running"
     },
     "recordWidget": "Record widget",
-    "recordWidgetAria": "Record this widget",
     "recordHint": "Records this widget's view until you stop, up to 10 minutes.",
     "recordBusy": "Another recording is already running",
     "stopRecording": "Stop recording",
-    "cameraBubble": "Camera bubble — drag it to move it",
-    "cameraBubbleHint": "A circle you can drag anywhere inside the widget"
+    "cameraBubbleHint": "A circle you can drag anywhere inside the widget",
+    "captureWidget": "Capture widget",
+    "captureWidgetAria": "Capture this widget",
+    "downloadImageHint": "Save a PNG of this widget.",
+    "sendImageToPostHint": "Open the composer with the image attached."
   }
 }

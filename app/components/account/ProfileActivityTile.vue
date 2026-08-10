@@ -416,7 +416,6 @@ const showPostQuote = computed(() =>
           <span class="tabular-nums">{{ item.comment_count }}</span>
         </span>
         <span
-          v-if="item.view_count"
           class="flex items-center gap-1"
           :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
         >

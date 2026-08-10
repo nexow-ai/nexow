@@ -538,6 +538,12 @@ export interface WidgetDataApi {
   customApi(params: CustomApiParams): Promise<HttpResult>
   /** Read a public, keyless HTTP API and return the parsed body. See HttpParams. */
   http(params: HttpParams): Promise<HttpResult>
+  /** Fetch a BINARY asset and return a `blob:` URL any loader can consume — a .glb/
+   *  .gltf model, a .wasm module, a font file, a zip. The two other asset paths both
+   *  fail on such a file: ctx.image()/ctx.video() require an image/media content-type,
+   *  and ctx.data.http() decodes as UTF-8, which corrupts every byte that is not valid
+   *  text. The object URL is revoked when the widget tears down. */
+  asset(params: string | { url: string, cacheSeconds?: number, timeoutMs?: number }): Promise<string>
 }
 
 /**
@@ -572,8 +578,11 @@ export interface HttpParams {
   /** Absolute https URL. */
   url: string
   /** Expected body shape. 'json' parses and returns an object; 'text' returns a string.
-   *  Defaults to 'json', falling back to text when the body is not valid JSON. */
-  as?: 'json' | 'text'
+   *  Defaults to 'json', falling back to text when the body is not valid JSON.
+   *  'binary' returns `base64` + `contentType` instead and is the only mode that
+   *  survives bytes which are not valid UTF-8 — prefer ctx.data.asset(), which wraps
+   *  it and hands back a ready-to-use blob: URL. */
+  as?: 'json' | 'text' | 'binary'
   /** Request headers, restricted to a safe read-only subset (e.g. Accept). Anything
    *  resembling a credential is dropped server-side. */
   headers?: Record<string, string>
@@ -602,6 +611,10 @@ export interface HttpResult {
   text: string
   /** True when this response came from the proxy's short-lived cache. */
   cached?: boolean
+  /** `as: 'binary'` only — the body, base64-encoded. */
+  base64?: string
+  /** `as: 'binary'` only — the upstream content-type, for rebuilding a Blob. */
+  contentType?: string
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

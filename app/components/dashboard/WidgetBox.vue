@@ -836,6 +836,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-maximize="toggleMaximize"
       @rerender="rerenderWidget"
       @share="shareToCommunity"
+      @screenshot="downloadImage"
+      @share-image="sendImageToPost"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
       @jump-off-screen="jumpToLink"

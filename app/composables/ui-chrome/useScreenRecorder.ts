@@ -1,5 +1,13 @@
-// Recording the dashboard to a video file, optionally with the webcam composited
-// in as a rounded bubble.
+// Recording a video file: the whole tab, the dashboard canvas, or one widget —
+// optionally with the webcam alongside as a draggable circle.
+//
+// WHERE THE CAMERA BUBBLE LIVES
+// Not here. It is a real DOM element (components/capture/CameraBubble.vue)
+// mounted inside whatever the take crops to, because Region Capture includes
+// anything painted OVER its target — so the circle is in the recorded pixels
+// without the compositor touching it. That is what makes it draggable: a
+// canvas-composited bubble (what this file used to do) can only ever be moved by
+// buttons, and is invisible until playback.
 //
 // WHY THIS CAN'T REUSE THE SCREENSHOT PATH
 // Every widget lives in an opaque-origin `sandbox="allow-scripts"` iframe, so the
@@ -15,6 +23,14 @@
 // current tab the prominent choice and leaves Screens selectable on most Chrome
 // versions. Firefox and Safari ignore both hints, so a whole-screen surface there
 // drops to the 720p rung and is letterboxed into a fixed-size canvas.
+//
+// The `screen` scope deliberately lifts that exclusion, because "record my whole
+// monitor" is a thing people legitimately want and refusing forever is not a
+// design. What replaces the exclusion is a bound at BOTH ends: `MONITOR_CAPTURE_MAX`
+// in the initial constraints, which Chrome's capturer honours by downscaling at the
+// source, plus the 720p encode rung. Note the asymmetry that made the original
+// comment necessary — `applyConstraints` AFTER the fact does not bound capture-side
+// allocation, only the encode; constraints passed to getDisplayMedia do.
 //
 // FOUR DECISIONS THAT LOOK LIKE OVER-ENGINEERING AND AREN'T
 //
@@ -44,6 +60,7 @@ import {
   AUDIO_BITS_PER_SECOND,
   MAX_RECORDING_BYTES,
   MAX_RECORDING_MS,
+  MONITOR_CAPTURE_MAX,
   encodeSize,
   nearingLimit,
   profileForSurface,
@@ -60,14 +77,10 @@ import {
 import {
   BUBBLE_SIZES,
   bubbleDiameterFor,
-  bubblePlacement,
   bubblePlacementAt,
-  cameraSourceRect,
   clampBubbleCentre,
   containRect,
-  nextCorner,
   type BubbleCentre,
-  type BubbleCorner,
   type BubbleSize
 } from '~/capture/pipLayout'
 import { startFrameTicker, type FrameTicker } from '~/capture/frameTicker'
@@ -92,6 +105,24 @@ export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'fina
 export type RecordTarget =
   | { kind: 'dashboard' }
   | { kind: 'widget', widgetId: string, title: string }
+
+/**
+ * How much of the picked surface a dashboard take keeps.
+ *
+ * `canvas` crops to the active screen — no app chrome, no header, no toolbar.
+ * `tab` keeps everything the picker handed over, which is how you record panels,
+ * settings, the marketplace, or a drag between two surfaces.
+ * `screen` leaves the browser entirely: whole monitors, other apps, the desktop.
+ *
+ * The monitor rung is OPT-IN and unlocks the picker for itself, because an
+ * "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu once.
+ * `monitorTypeSurfaces: 'exclude'` stays the default for the other two rungs, and
+ * choosing this one swaps that guard for two bounds instead: a capture-side
+ * `MONITOR_CAPTURE_MAX` constraint and the 720p encode rung `profileForSurface`
+ * already returns for a monitor surface. Widget takes ignore scope entirely —
+ * cropping to the widget IS the feature.
+ */
+export type RecordScope = 'canvas' | 'tab' | 'screen'
 
 export interface RecordingResult {
   file: File
@@ -120,26 +151,33 @@ const elapsedMs = ref(0)
 const bytes = ref(0)
 const result = ref<RecordingResult | null>(null)
 const cameraLive = ref(false)
-/** A camera stream exists. Distinct from `cameraLive`, which is whether the bubble
- *  is currently drawn — the HUD must not offer a toggle for a denied camera. */
+/** A camera stream exists. Distinct from `cameraLive`, which is whether the
+ *  bubble is currently shown. */
 const cameraAvailable = ref(false)
+/**
+ * The browser refused the camera for this SITE, not just this attempt.
+ *
+ * Worth its own flag because it is the one camera failure with no prompt and no
+ * recovery inside the app: the decision is remembered per origin, so retrying
+ * fails identically until it is changed in browser settings. Anything offering a
+ * "turn the camera on" affordance has to say that instead of trying again.
+ */
+const cameraBlocked = ref(false)
 const micEnabled = ref(true)
 const tabAudioEnabled = ref(true)
 /** False when the chosen surface simply had no audio to give (a tab the user
  *  didn't tick "share audio" for, or Firefox/Safari, which ignore the request). */
 const tabAudioAvailable = ref(false)
 const micAvailable = ref(false)
-const bubbleCorner = ref<BubbleCorner>('bottom-right')
 const bubbleSize = ref<BubbleSize>('md')
 /** What this take is recording. Reset to the dashboard by every teardown. */
 const target = ref<RecordTarget>({ kind: 'dashboard' })
 /**
- * The live camera stream, for a DOM bubble to bind to.
+ * The live camera stream the DOM bubble binds to.
  *
- * A widget recording draws no bubble on the compositor canvas: the crop region
- * IS the widget, and Region Capture includes whatever is painted over its target,
- * so the circle the user drags around inside the widget is already in the
- * recorded pixels. Compositing it a second time would show two of them.
+ * The compositor draws no bubble at all: the circle is a real element inside the
+ * cropped region, and Region Capture includes whatever is painted over its
+ * target, so it is already in the recorded pixels.
  */
 const cameraStreamRef = shallowRef<MediaStream | null>(null)
 /**
@@ -172,7 +210,6 @@ let mixDestination: MediaStreamAudioDestinationNode | null = null
 let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
 let displayVideo: HTMLVideoElement | null = null
-let cameraVideo: HTMLVideoElement | null = null
 let captureTrack: MediaStreamTrack | null = null
 let ticker: FrameTicker | null = null
 
@@ -286,9 +323,7 @@ function teardown() {
   captureTrack = null
 
   removeVideo(displayVideo)
-  removeVideo(cameraVideo)
   displayVideo = null
-  cameraVideo = null
   canvas = null
   ctx = null
 
@@ -330,6 +365,8 @@ function teardown() {
   profile = null
   cameraLive.value = false
   cameraAvailable.value = false
+  // NOT cleared: a site-level block outlives the recording that discovered it,
+  // and the next take's popover should still be able to explain itself.
   cropped.value = false
   tabAudioAvailable.value = false
   micAvailable.value = false
@@ -360,6 +397,12 @@ export function isRecordingWidget(widgetId: string): boolean {
     && current.widgetId === widgetId
 }
 
+/** The same, for a whole-screen take. The caller decides which screen is active. */
+export function isRecordingScreen(): boolean {
+  return (state.value === 'recording' || state.value === 'paused')
+    && target.value.kind === 'dashboard'
+}
+
 /** Called on account switch: kill a live recording without surfacing a result. */
 export function abortScreenRecording() {
   if (state.value === 'idle') return
@@ -384,7 +427,6 @@ export function __resetScreenRecorderForTests() {
   warned = null
   micEnabled.value = true
   tabAudioEnabled.value = true
-  bubbleCorner.value = 'bottom-right'
   bubbleSize.value = 'md'
   bubbleCentre.value = { x: 1, y: 1 }
 }
@@ -458,34 +500,14 @@ function drawFrame() {
     ctx.drawImage(displayVideo, fit.x, fit.y, fit.width, fit.height)
   }
 
-  // A widget take draws NO bubble here. Its crop region is the widget body, and
-  // Region Capture includes anything painted over its target — so the circle the
-  // user drags around inside the widget is already in these pixels. Compositing
-  // it again would put a second, corner-pinned copy on top of the first.
-  if (cameraLive.value && target.value.kind !== 'widget' && cameraVideo?.videoWidth) {
-    // Centre-crop to a square first — webcams hand back 4:3 or 16:9, and drawing
-    // that into a circular clip squashes faces.
-    const src = cameraSourceRect(cameraVideo.videoWidth, cameraVideo.videoHeight)
-    const place = bubblePlacement(w, h, bubbleCorner.value, bubbleSize.value)
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(place.cx, place.cy, place.radius, 0, Math.PI * 2)
-    ctx.closePath()
-    ctx.clip()
-    ctx.drawImage(
-      cameraVideo,
-      src.x, src.y, src.width, src.height,
-      place.rect.x, place.rect.y, place.rect.width, place.rect.height
-    )
-    ctx.restore()
-    // A stroked ring, not a shadow: `shadowBlur` per frame at 1080p is expensive
-    // enough to cost frames.
-    ctx.beginPath()
-    ctx.arc(place.cx, place.cy, place.radius, 0, Math.PI * 2)
-    ctx.strokeStyle = 'rgba(255,255,255,0.78)'
-    ctx.lineWidth = Math.max(2, place.radius * 0.04)
-    ctx.stroke()
-  }
+  // NO camera bubble is drawn here, for any take.
+  //
+  // The bubble is a real DOM circle (components/capture/CameraBubble.vue) mounted
+  // inside whatever the take crops to, and Region Capture includes anything
+  // painted over its target — so it is already in `displayVideo`'s pixels.
+  // Compositing a second copy here would show two circles, and only one of them
+  // could be dragged. This used to be the only bubble, corner-pinned and
+  // invisible until playback; see the git history if you need that back.
 }
 
 /** Draw, then hand exactly that frame to the capture track. */
@@ -516,6 +538,13 @@ export function useScreenRecorder() {
   const cameraRequested = usePersistedBooleanState('nexow-recorder-camera', true)
   const micRequested = usePersistedBooleanState('nexow-recorder-mic', true)
   const tabAudioRequested = usePersistedBooleanState('nexow-recorder-tab-audio', true)
+  // What a whole-screen take keeps. 'canvas' stays the default — it is what the
+  // recorder has always done, and it is the right answer for showing a dashboard.
+  const scope = usePersistedStringState<RecordScope>(
+    'nexow-recorder-scope',
+    'canvas',
+    (s): s is RecordScope => s === 'canvas' || s === 'tab' || s === 'screen'
+  )
 
   function tick() {
     if (state.value !== 'recording') return
@@ -559,14 +588,31 @@ export function useScreenRecorder() {
       }
     }
 
+    // Widget takes crop to an element, so they are always a this-tab capture no
+    // matter what the persisted scope says.
+    const wholeScreen = target.value.kind === 'dashboard' && scope.value === 'screen'
+
     return navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 30, max: 30 } },
+      video: wholeScreen
+        // Capture-side bound, the half `applyConstraints` cannot give us. `max`
+        // rather than `ideal`: this is a memory ceiling, not a preference, and a
+        // capturer is free to ignore `ideal`.
+        ? {
+            frameRate: { ideal: 30, max: 30 },
+            width: { max: MONITOR_CAPTURE_MAX.width },
+            height: { max: MONITOR_CAPTURE_MAX.height }
+          }
+        : { frameRate: { ideal: 30, max: 30 } },
       audio: withAudio,
-      preferCurrentTab: true,
-      // The guard that closes the old OOM: whole screens never reach the picker.
-      // Deliberately NOT paired with a `displaySurface: 'monitor'` constraint —
-      // the spec makes that combination a TypeError.
-      monitorTypeSurfaces: 'exclude',
+      // Pointless when the user has asked for a monitor, and semantically the
+      // opposite of the request — so it is omitted rather than set false, which
+      // keeps this out of the small set of option combinations the spec rejects.
+      ...(wholeScreen ? {} : { preferCurrentTab: true }),
+      // The guard that closes the old OOM: whole screens never reach the picker
+      // unless they ARE the request. Deliberately never paired with a
+      // `displaySurface: 'monitor'` constraint — the spec makes 'exclude' plus
+      // that combination a TypeError, and the two would drift apart here.
+      monitorTypeSurfaces: wholeScreen ? 'include' : 'exclude',
       // Required, not optional: Chrome defaults this to 'exclude', which would
       // hide the very tab we want to record.
       selfBrowserSurface: 'include',
@@ -611,7 +657,10 @@ export function useScreenRecorder() {
     if (t.kind === 'widget') {
       return document.querySelector<HTMLElement>(`[data-widget-body="${CSS.escape(t.widgetId)}"]`)
     }
-    return activeDashboardCanvas()
+    // 'tab' and 'screen' keep the whole picked surface — panels, header, toolbar
+    // and, for 'screen', everything outside the browser too. Region Capture only
+    // applies to a tab surface anyway, so there is nothing to crop there.
+    return scope.value === 'canvas' ? activeDashboardCanvas() : null
   }
 
   /** A crop region only produces pixels if it is actually on screen and non-empty. */
@@ -672,13 +721,20 @@ export function useScreenRecorder() {
 
   async function openCamera(): Promise<MediaStream | null> {
     try {
-      return await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 640 } },
         audio: false
       })
+      cameraBlocked.value = false
+      return stream
     } catch (e) {
       // A denied camera must NOT abort the recording — the screen is the point.
       const kind = classifyCameraError(e)
+      // A site-level block is the confusing failure: the browser remembers the
+      // refusal, so no prompt appears and every retry fails identically. Held as
+      // state, not just a toast, so the HUD can say what to do about it instead
+      // of offering a button that can only fail again.
+      cameraBlocked.value = kind === 'denied'
       notify({
         level: 'warn',
         title: kind === 'denied' ? t('capture.errors.cameraDenied') : t('capture.errors.cameraUnavailable'),
@@ -853,11 +909,6 @@ export function useScreenRecorder() {
       if (!displayVideo.videoWidth) {
         notify({ level: 'warn', title: t('capture.errors.blankSource'), source: 'capture', record: false })
       }
-
-      // The compositor's hidden <video> exists only to feed the canvas bubble. A
-      // widget take draws no canvas bubble, so this would be a second decode of
-      // the same camera for nothing.
-      if (cameraStream && target.value.kind !== 'widget') cameraVideo = attachStream(cameraStream)
 
       const size = encodeSize(displayVideo.videoWidth, displayVideo.videoHeight, profile)
       canvas = document.createElement('canvas')
@@ -1056,14 +1107,30 @@ export function useScreenRecorder() {
     if (tabGain) tabGain.gain.value = tabAudioEnabled.value ? 1 : 0
   }
 
-  /** Show/hide the bubble mid-recording. */
-  function toggleCamera() {
-    if (!cameraStream) return
-    cameraLive.value = !cameraLive.value
-  }
-
-  function cycleCorner() {
-    bubbleCorner.value = nextCorner(bubbleCorner.value)
+  /**
+   * Show/hide the bubble mid-recording — and OPEN the camera if there isn't one.
+   *
+   * The late-open path is the whole point: a denied prompt, a camera another app
+   * had open, or simply having the pre-flight switch off all end with a take
+   * running and no circle, and the only remedy used to be stopping and starting
+   * again. Nothing needs rewiring for it because the bubble is DOM, not part of
+   * the encode — the same reason the microphone can be attached late.
+   */
+  async function toggleCamera() {
+    if (cameraStream) {
+      cameraLive.value = !cameraLive.value
+      return
+    }
+    if (!recording.value) return
+    cameraStream = await openCamera()
+    cameraStreamRef.value = cameraStream
+    cameraAvailable.value = !!cameraStream
+    cameraLive.value = !!cameraStream
+    cameraStream?.getVideoTracks()[0]?.addEventListener('ended', () => {
+      cameraLive.value = false
+      cameraAvailable.value = false
+      cameraStreamRef.value = null
+    })
   }
 
   /** Step the bubble through sm → md → lg. The widget bubble's double-click. */
@@ -1123,11 +1190,11 @@ export function useScreenRecorder() {
     result,
     cameraLive,
     cameraAvailable,
+    cameraBlocked,
     micEnabled,
     micAvailable,
     tabAudioEnabled,
     tabAudioAvailable,
-    bubbleCorner,
     bubbleSize,
     bubbleCentre,
     cropped,
@@ -1137,6 +1204,7 @@ export function useScreenRecorder() {
     cameraRequested,
     micRequested,
     tabAudioRequested,
+    scope,
     maxMs: MAX_RECORDING_MS,
     start,
     stop,
@@ -1145,7 +1213,6 @@ export function useScreenRecorder() {
     toggleMic,
     toggleTabAudio,
     toggleCamera,
-    cycleCorner,
     cycleBubbleSize,
     moveBubble,
     saveBubble,

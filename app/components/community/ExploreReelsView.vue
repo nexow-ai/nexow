@@ -331,7 +331,6 @@ async function onLike(item: CommunityFeedItem) {
           <!-- Read-only: swiping past a reel is not an open, so there is nothing
                here to press — it just reports what the post has earned elsewhere. -->
           <span
-            v-if="item.view_count"
             class="flex flex-col items-center gap-1 text-white"
             :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
           >

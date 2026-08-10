@@ -52,9 +52,45 @@ const MAX_CACHE_SECONDS = 300
  *  `application/sparql-query`, a GraphQL one `application/json`). */
 const ALLOWED_HEADERS = new Set(['accept', 'accept-language', 'user-agent', 'content-type'])
 
+/** How many redirects any of the three proxies (this one, ./openImage, ./openStream)
+ *  will follow before giving up.
+ *
+ *  Was ONE, which is fewer than the real web uses: a CDN-backed asset routinely goes
+ *  vanity host -> regional edge -> signed object URL, and the second hop was answered
+ *  with `redirect: 'error'` — surfacing as a bare 502 that looked like a dead link.
+ *  The number is small on purpose (a redirect LOOP is the thing being bounded, not
+ *  legitimate chains), and every hop is re-validated by parseOpenHttpUrl, so a chain
+ *  cannot walk from a public host into loopback or a metadata endpoint partway. */
+export const MAX_REDIRECT_HOPS = 3
+
+/** Fetch `url`, following up to MAX_REDIRECT_HOPS redirects and re-validating EVERY
+ *  destination under the same SSRF rules as the original.
+ *
+ *  Shared by all three proxies so the hop budget, the re-validation and the
+ *  loop refusal can never drift apart between them. `init.redirect` is always
+ *  overridden — following redirects is this function's job, and letting a caller ask
+ *  for `follow` would hand the browser runtime a chain nobody validated. */
+export async function fetchFollowingRedirects(url: URL, init: RequestInit): Promise<Response> {
+  let target = url
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const res = await fetch(target, { ...init, redirect: 'manual' })
+    if (res.status < 300 || res.status >= 400) return res
+    const location = res.headers.get('location')
+    if (!location) throw new OpenHttpError('The upstream redirected without a destination', 502)
+    // Resolve relative to the hop we are ON, not the original — a relative Location on
+    // the second host would otherwise re-point at the first.
+    target = parseOpenHttpUrl(new URL(location, target).toString())
+  }
+  throw new OpenHttpError('The upstream redirected too many times', 502)
+}
+
 export interface OpenHttpRequest {
   url: string
-  as?: 'json' | 'text'
+  /** 'json' (default) parses and also returns the raw text; 'text' skips parsing;
+   *  'binary' returns base64 + the upstream content-type and no text at all — the
+   *  only mode that survives bytes that are not valid UTF-8 (a .glb model, a .wasm
+   *  module, a font, a zip). See readBody. */
+  as?: 'json' | 'text' | 'binary'
   headers?: Record<string, string>
   cacheSeconds?: number
   /** GET (default) or POST. POST exists for the query APIs that cannot express a real
@@ -73,6 +109,13 @@ export interface OpenHttpResponse {
   data: unknown
   text: string
   cached?: boolean
+  /** `as: 'binary'` only — the body, base64-encoded, because the widget bridge is a
+   *  postMessage channel and an ArrayBuffer round-trip is not worth the transfer
+   *  semantics here. Absent for json/text. */
+  base64?: string
+  /** `as: 'binary'` only — the upstream's own content-type, which the widget needs to
+   *  rebuild a Blob the browser will accept (a model loader and an <img> care). */
+  contentType?: string
 }
 
 export class OpenHttpError extends Error {
@@ -318,33 +361,18 @@ export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpRespo
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), timeoutMs)
     try {
-      const res = await fetch(url, {
+      // Never follow a redirect into somewhere the URL rules just rejected: a 302 to
+      // http://169.254.169.254 would otherwise walk straight past every check above.
+      // fetchFollowingRedirects re-validates every hop for exactly that reason. The
+      // body is replayed on each hop: a 307/308 preserves the method by definition,
+      // and dropping it would turn a real query into an empty one that "succeeds"
+      // with the wrong answer.
+      const res = await fetchFollowingRedirects(url, {
         method,
         headers,
         ...(body !== undefined ? { body } : {}),
-        signal: ac.signal,
-        // Never follow a redirect into somewhere the URL rules just rejected: a 302 to
-        // http://169.254.169.254 would otherwise walk straight past every check above.
-        redirect: 'manual'
+        signal: ac.signal
       })
-
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get('location')
-        if (!location) throw new OpenHttpError('The upstream redirected without a destination', 502)
-        // Re-validate the destination under the same rules, then follow exactly once.
-        // The body is replayed on the hop: a 307/308 preserves the method by
-        // definition, and dropping it would turn a real query into an empty one that
-        // "succeeds" with the wrong answer.
-        const next = parseOpenHttpUrl(new URL(location, url).toString())
-        const hop = await fetch(next, {
-          method,
-          headers,
-          ...(body !== undefined ? { body } : {}),
-          signal: ac.signal,
-          redirect: 'error'
-        })
-        return await readBody(hop, req.as)
-      }
       return await readBody(res, req.as)
     } catch (err) {
       if (err instanceof OpenHttpError) throw err
@@ -359,18 +387,51 @@ export async function openHttpFetch(req: OpenHttpRequest): Promise<OpenHttpRespo
   if (ttlMs > 0) _inflight.set(key, run)
   const value = await run
   if (ttlMs > 0) {
-    _cache.set(key, { at: Date.now(), ttlMs, value, bytes: value.text.length })
+    // A binary response carries no text, so sizing the cache by text alone would book
+    // a multi-megabyte model as costing nothing and let the cache grow unbounded.
+    _cache.set(key, { at: Date.now(), ttlMs, value, bytes: value.text.length || value.base64?.length || 0 })
     pruneCache()
   }
   return value
 }
 
+/** Base64 for an arbitrary body. Chunked because `String.fromCharCode(...bytes)` on a
+ *  multi-megabyte array blows the argument limit and throws — a failure that only
+ *  shows up on the large files this mode exists to carry. */
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
 /** Read a capped body and, when asked, parse it as JSON (falling back to text). */
-async function readBody(res: Response, as: 'json' | 'text' | undefined): Promise<OpenHttpResponse> {
+async function readBody(res: Response, as: 'json' | 'text' | 'binary' | undefined): Promise<OpenHttpResponse> {
   const declared = Number(res.headers.get('content-length') ?? '0')
   if (declared > MAX_BODY_BYTES) {
     throw new OpenHttpError('That response is too large for a widget to load', 413)
   }
+
+  // Binary is read as bytes and never as text. res.text() decodes as UTF-8, which
+  // silently replaces every invalid sequence with U+FFFD — so a .glb or .wasm read
+  // through the json/text path arrives corrupted rather than failing, and the loader
+  // that consumes it reports a confusing parse error about a file that was fine.
+  if (as === 'binary') {
+    const buf = await res.arrayBuffer()
+    if (buf.byteLength > MAX_BODY_BYTES) {
+      throw new OpenHttpError('That response is too large for a widget to load', 413)
+    }
+    return {
+      status: res.status,
+      data: null,
+      text: '',
+      base64: toBase64(buf),
+      contentType: (res.headers.get('content-type') || 'application/octet-stream').split(';')[0]!.trim().toLowerCase()
+    }
+  }
+
   const raw = await res.text()
   // Content-Length is a hint, not a guarantee (chunked/gzipped responses omit it) — check the
   // real size too, so a streaming endpoint cannot blow past the cap.

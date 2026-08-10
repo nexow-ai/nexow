@@ -47,6 +47,59 @@ export const GOOGLE_MAP_STYLES = new Set([
 ])
 
 /**
+ * The two Earth styles whose base layer is aerial PHOTOGRAPHY rather than a drawn
+ * map — the only ones Google can refuse while the rest of the key keeps working.
+ *
+ * Under the Map Tiles API's EEA restriction (effective 2025-07-08) a project billed
+ * to a European account gets a hard 403 for satellite tiles, and the refusal lands on
+ * `createSession` itself, so not one imagery tile is ever fetched. Everything else on
+ * the SAME key — roadmap, terrain, traffic, Geocoding, Street View — keeps answering
+ * 200, which is exactly what makes this so hard to see from the outside: half of
+ * ctx.map works and the imagery half renders blank, so it reads as a broken key or a
+ * CSP/sizing bug rather than a policy change that happened to a working deployment.
+ *
+ * Google's own remedy is "use the satellite map type in the Maps JavaScript API",
+ * which is a BROWSER-side SDK — it would mean shipping the platform key into every
+ * widget iframe, which this whole proxy exists to avoid. So imagery gets a keyless
+ * fallback provider instead (see buildImageryFallbackTileUrl), and a map stops
+ * depending on Google's billing and policy state to draw a picture at all.
+ */
+export const IMAGERY_MAP_STYLES = new Set(['satellite', 'hybrid'])
+
+export function isImageryStyle(style: string): boolean {
+  return IMAGERY_MAP_STYLES.has(style)
+}
+
+/** The transparent label/boundary overlay a widget stacks ON TOP of an imagery layer
+ *  to rebuild a "hybrid" map — imagery you can read street names off.
+ *
+ *  It is its own style rather than being folded into 'hybrid' because this route
+ *  serves ONE tile per request and cannot composite two rasters (there is no canvas
+ *  in the Workers runtime). What it serves depends on who drew the imagery
+ *  underneath, which is the only way one widget recipe can be correct on both kinds
+ *  of deployment: Google's 'hybrid' already has labels baked in, so this answers a
+ *  fully transparent tile there and the widget's overlay is a no-op; on the fallback
+ *  provider the imagery is bare, so this answers real labels. */
+export const LABELS_MAP_STYLE = 'labels'
+
+/** Esri's public ArcGIS basemaps — the keyless imagery fallback. Same Web Mercator
+ *  256px grid Google uses, so a fallback tile drops straight into a layer built for
+ *  the Google styles; the ONE difference is the path order, which is
+ *  `{z}/{y}/{x}` — row before column, the same trap the NASA WMTS services carry. */
+const ESRI_TILE_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services'
+
+export const ESRI_IMAGERY_ATTRIBUTION = 'Imagery © Esri, Maxar, Earthstar Geographics'
+
+/** How deep the fallback imagery is REAL. Past this Esri does not 404 — it answers a
+ *  grey "Map data not yet available" placeholder tile, which is worse than nothing
+ *  because it looks like a rendering bug. Widgets pass this to Leaflet as
+ *  `maxNativeZoom` so it upscales the deepest real tile instead (see
+ *  ctx.map.maxNativeZoomFor); the zoom CEILING stays MAX_TILE_ZOOM either way, so the
+ *  user can still zoom all the way in. Verified against the live service: over
+ *  Barcelona z20 is real imagery and z21 is the placeholder. */
+export const IMAGERY_MAX_NATIVE_ZOOM = 20
+
+/**
  * Non-Earth basemaps, served by NASA Trek's public WMTS endpoints.
  *
  * These differ from the Google styles in four ways that all have to be handled, and
@@ -163,6 +216,7 @@ export function isKeylessStyle(style: string): boolean {
 
 export const ALLOWED_MAP_STYLES = new Set([
   ...GOOGLE_MAP_STYLES,
+  LABELS_MAP_STYLE,
   ...Object.keys(CELESTIAL_MAP_STYLES),
   ...Object.keys(GIBS_MAP_STYLES)
 ])
@@ -188,8 +242,17 @@ export function maxZoomForStyle(style: string): number {
   return CELESTIAL_MAP_STYLES[style]?.maxZoom ?? MAX_TILE_ZOOM
 }
 
-/** The licensing attribution a widget must display for a style. */
+/** The licensing attribution a widget must display for a style.
+ *
+ *  The imagery styles credit BOTH possible sources, deliberately. Which one actually
+ *  drew a given tile is decided per-deployment at request time (see
+ *  googleImageryLive), and the widget — a static string baked into a sandboxed
+ *  iframe — has no way to learn that verdict before it mounts its tile layer.
+ *  Over-crediting is harmless; UNDER-crediting is the licence violation, and a widget
+ *  that silently credited Google for an Esri tile would be exactly that. */
 export function attributionForStyle(style: string): string {
+  if (style === LABELS_MAP_STYLE) return ESRI_IMAGERY_ATTRIBUTION
+  if (isImageryStyle(style)) return `© Google · ${ESRI_IMAGERY_ATTRIBUTION}`
   return CELESTIAL_MAP_STYLES[style]?.attribution ?? GIBS_MAP_STYLES[style]?.attribution ?? '© Google'
 }
 
@@ -459,6 +522,54 @@ export function clearMapSessionCache(): void {
   sessionCache.clear()
 }
 
+// Google's refusal of IMAGERY, remembered per key so we stop asking.
+//
+// Without this, every single imagery tile pays a failed createSession round-trip
+// before falling back — on a deployment where the refusal is permanent (an EEA
+// billing account) that is a wasted request per tile, dozens per pan, forever.
+// It is a TTL rather than a permanent latch because the opposite direction has to
+// heal too: enabling the API, attaching billing, or moving the project to a
+// non-EEA account should restore Google imagery on its own, without a redeploy.
+const IMAGERY_BLOCK_MS = 6 * 60 * 60_000
+const imageryBlockedUntil = new Map<string, number>()
+
+/** True while Google is known to be refusing imagery for this key. */
+export function isGoogleImageryBlocked(apiKey: string, now = Date.now()): boolean {
+  const until = imageryBlockedUntil.get(apiKey)
+  if (until === undefined) return false
+  if (until > now) return true
+  // Expired — drop it so the next imagery tile re-probes Google for real.
+  imageryBlockedUntil.delete(apiKey)
+  return false
+}
+
+export function markGoogleImageryBlocked(apiKey: string, now = Date.now()): void {
+  imageryBlockedUntil.set(apiKey, now + IMAGERY_BLOCK_MS)
+}
+
+/** Test-only: forget every remembered refusal. */
+export function clearGoogleImageryBlock(): void {
+  imageryBlockedUntil.clear()
+}
+
+/** Whether GOOGLE will serve imagery for this deployment right now — i.e. whether
+ *  'hybrid' already carries labels, which is the only thing the 'labels' overlay
+ *  needs to know to decide between a real overlay and a transparent no-op.
+ *
+ *  Answered with the same cached createSession the imagery tiles themselves use, so
+ *  a live deployment pays nothing extra for the question: hit or negative-cache hit,
+ *  never a fresh round-trip once either verdict is known. */
+export async function googleImageryLive(apiKey: string, fetchImpl: FetchLike = fetch): Promise<boolean> {
+  if (!apiKey || isGoogleImageryBlocked(apiKey)) return false
+  try {
+    await resolveMapSession('hybrid', apiKey, 1, fetchImpl)
+    return true
+  } catch {
+    markGoogleImageryBlocked(apiKey)
+    return false
+  }
+}
+
 type FetchLike = typeof fetch
 
 /** Google's own explanation for a rejected request, as a ` — <reason>` suffix, or ''
@@ -547,4 +658,23 @@ export function buildCelestialTileUrl(coords: TileCoords): string {
   const style = CELESTIAL_MAP_STYLES[coords.style]
   if (!style) throw new MapTileError(`'${coords.style}' is not a celestial map style`)
   return `${style.base}/${coords.z}/${coords.y}/${coords.x}.jpg`
+}
+
+/** Aerial imagery from Esri's keyless World Imagery service — what 'satellite' and
+ *  'hybrid' serve whenever Google won't. Web Mercator like the Google tiles, so the
+ *  grid, the zoom levels and the widget's own layers all line up unchanged; note the
+ *  ArcGIS path order is `{z}/{y}/{x}`, row BEFORE column, so passing x and y in the
+ *  XYZ order every other Earth style uses yields a transposed map that still looks
+ *  like a map. `dark` and `scale` have no counterpart here and are simply dropped —
+ *  imagery has no light/dark skin (the Google styles don't vary either), and there is
+ *  no retina variant to ask for. */
+export function buildImageryFallbackTileUrl(coords: TileCoords): string {
+  return `${ESRI_TILE_BASE}/World_Imagery/MapServer/tile/${coords.z}/${coords.y}/${coords.x}`
+}
+
+/** The transparent boundary/place-label overlay for the 'labels' style — the layer
+ *  that turns fallback imagery back into a readable hybrid map. Same row-before-column
+ *  ordering as the imagery above. */
+export function buildLabelsTileUrl(coords: TileCoords): string {
+  return `${ESRI_TILE_BASE}/Reference/World_Boundaries_and_Places/MapServer/tile/${coords.z}/${coords.y}/${coords.x}`
 }

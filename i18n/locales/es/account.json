@@ -571,7 +571,7 @@
       "ctaHint": "Gratis · sin tarjeta · 30 segundos",
       "items": {
         "credits": {
-          "title": "10.000 créditos de IA gratis",
+          "title": "100.000 créditos de IA gratis",
           "desc": "Genera widgets, cables y agentes: sin necesidad de tu propia clave de API."
         },
         "signupCredits": {
@@ -645,7 +645,7 @@
             "unlimited": "Pantallas, espacios y widgets ilimitados",
             "connections": "Conexiones de navegador ilimitadas",
             "sync": "Sincronización de dispositivos ilimitada",
-            "credits": "10.000 créditos al registrarte · compra más cuando quieras",
+            "credits": "100.000 créditos al registrarte · compra más cuando quieras",
             "copilot": "Copilot global",
             "security": "Seguridad de cuenta avanzada",
             "community": "Acceso a la comunidad y los mercados"
@@ -720,6 +720,12 @@
       "creditsPendingTitle": "Pago recibido",
       "creditsPendingBody": "Tus créditos se están procesando — actualiza en un momento o revisa Cuenta → Planes → Facturación.",
       "done": "Listo"
+    },
+    "signupBonus": {
+      "title": "¡Bonus de bienvenida desbloqueado!",
+      "body": "Tus créditos de IA gratis ya están listos: suficientes para crear tus primeros widgets, cables y agentes sin una clave propia.",
+      "amount": "+{n} CRÉDITOS GRATIS",
+      "cta": "Empezar a crear"
     },
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",

@@ -50,7 +50,6 @@ import { markArranging, markArriving } from '~/composables/widgets/useLayoutChor
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
-import { sitePreviewWidgetCode } from '~/utils/dashboard/sitePreviewWidget'
 import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
@@ -1529,9 +1528,14 @@ export function useDashboards() {
   }
 
   /**
-   * Drop a website widget on the canvas — a link inside another widget was
-   * clicked (see useSiteLaunch). `mode` picks the payload: 'embed' renders the
-   * live page, 'preview' a card for a site that refuses to be framed.
+   * Drop a website widget on the canvas — a link inside another widget, or in a
+   * copilot answer, was clicked (see useSiteLaunch).
+   *
+   * Always the ordinary web-embed starter, the same module the "Insert web page"
+   * dialog writes. A site that refuses to be framed is NOT a special payload: the
+   * embed runtime's blocked panel is what offers the server-rendered preview and
+   * the remote browser, and a widget that never calls ctx.embed.web can't reach
+   * either of them.
    *
    * Modelled on addImageWidget rather than composed from addWidget +
    * applyStarterCode, because those snapshot separately: one click would cost the
@@ -1544,7 +1548,7 @@ export function useDashboards() {
    * placed by hand.
    */
   async function addSiteWidget(
-    input: { url: string; title?: string; near?: string; mode: 'embed' | 'preview' },
+    input: { url: string; title?: string; near?: string },
     dashboardId?: string
   ): Promise<string | null> {
     const d = getDashboard(dashboardId)
@@ -1564,9 +1568,7 @@ export function useDashboards() {
     const version: WidgetVersion = {
       id: uid(),
       prompt: `Opened link: ${input.url}`,
-      code: input.mode === 'preview'
-        ? sitePreviewWidgetCode({ url: input.url, title })
-        : embedWidgetCode({ url: input.url, title }),
+      code: embedWidgetCode({ url: input.url, title }),
       createdAt: Date.now()
     }
     await createWidgetRecord(widgetId, [version], version.id)

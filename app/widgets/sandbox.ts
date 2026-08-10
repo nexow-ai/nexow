@@ -149,6 +149,14 @@ export interface RenderCtx {
    *  + `getImageData()` work without a tainted-canvas error — set
    *  `video.crossOrigin = 'anonymous'` before setting `src` to read pixels. */
   video: (url: string) => string
+  /** An external AUDIO url, proxied to a URL a widget's own `<audio>` (or Web Audio
+   *  `decodeAudioData`) can actually load — an mp3/m4a/ogg/wav/flac clip, a podcast
+   *  episode, a birdsong sample on a map pin. Same route and same rules as ctx.video():
+   *  Range requests are forwarded so seeking works, and the response is CORS-open so
+   *  reading the samples (an analyser, a waveform) is not blocked. Set
+   *  `audio.crossOrigin = 'anonymous'` before `src` when you intend to read the signal.
+   *  A raw `<audio src="https://...">` is blocked by media-src and stays silent. */
+  audio: (url: string) => string
   /** In-widget raster maps (Leaflet or similar), with your own drawing layers —
    *  markers, polygons, heatmaps — via that library's own APIs. Distinct from
    *  ctx.embed.web(), which renders a full external map PAGE with no programmatic
@@ -184,6 +192,20 @@ export interface RenderCtx {
     /** The zoom ceiling for a specific style (Earth 22, Moon 8, Mars 7). Past it the
      *  provider 404s every tile. */
     maxZoomFor: (style: string) => number
+    /** The deepest zoom whose tiles are REAL for a style, as Leaflet's
+     *  `maxNativeZoom`. Different from maxZoomFor: this is where the imagery runs
+     *  out, not where zooming stops. Pass BOTH — Leaflet then keeps zooming to
+     *  maxZoom and upscales the deepest real tile, instead of the aerial provider
+     *  answering a grey "Map data not yet available" placeholder past its own
+     *  ceiling. Only the imagery styles have one below their zoom ceiling. */
+    maxNativeZoomFor: (style: string) => number
+    /** A tile URL TEMPLATE for the place/boundary LABEL overlay — a second, transparent
+     *  tile layer you add ON TOP of 'satellite' or 'hybrid' so the viewer can read the
+     *  street and place names off the imagery. Add it whenever you show aerial imagery:
+     *  where the base imagery already carries its own labels this serves fully
+     *  transparent tiles and costs nothing, so one recipe is correct everywhere and
+     *  names never render twice. Nothing to branch on. */
+    labelsUrl: () => string
     /** Non-Earth bodies ctx.map can render, e.g. ['moon', 'mars']. */
     bodies: string[]
     /** NASA Earth-observation layers, e.g. ['earth', 'earth-night', 'earth-sst',
@@ -442,7 +464,33 @@ export function hash(s: string): string {
 // Maps, functions and cycles instead of {} / undefined / [object Object]. Finally
 // the inbound listener now requires e.source === parent (see the comment there).
 // No CSP change: script-src already carried 'unsafe-eval'.
-export const SANDBOX_VERSION = 'sandbox-v23'
+// v24: ctx.map.labelsUrl() + maxNativeZoomFor(style) — aerial imagery no longer
+// depends on Google. Google refuses satellite tiles outright for EEA-billed projects
+// (Map Tiles API restriction, 2025-07-08) while the SAME key keeps serving roadmap,
+// geocoding and Street View, so 'satellite'/'hybrid' now fall back to a keyless
+// provider server-side. Two consequences a widget has to know about, and both are
+// invisible from inside the iframe, which is why they are ctx members rather than
+// documentation: the fallback imagery is BARE (no labels), so labelsUrl() is a
+// second tile layer you stack on top to rebuild a hybrid map — it answers a
+// transparent no-op wherever Google's own labelled hybrid is live, so stacking it is
+// always correct; and that imagery is only native to zoom 20, so maxNativeZoomFor()
+// tells Leaflet to upscale past it instead of showing the provider's grey
+// "Map data not yet available" placeholder. attributionFor() now credits the imagery
+// provider, which is a licensing requirement rather than polish.
+// v24 also bounds ctx.embed.*: a host reply that never arrives used to leave the
+// widget on its "Loading embed…" placeholder for the rest of the session, which is
+// indistinguishable from a slow site. See embedRequest.
+// v25: the asset surface stops being image-and-video-only. ctx.audio(url) plays an
+// external mp3/m4a/ogg/wav/flac — the stream proxy accepted three VIDEO types and
+// 415'd every audio one, while the sandbox's own CSP hint told authors to reach for
+// ctx.video(), so "add a sound / play this podcast" was unbuildable and looked like a
+// bug in the widget. ctx.data.asset(url) returns a blob: URL for a BINARY file (.glb,
+// .wasm, a font, a zip) that neither other path could carry: the media proxies enforce
+// an image/media content-type, and ctx.data.http() decodes UTF-8, silently corrupting
+// bytes. connect-src gains blob: so a loader can actually read what asset() returns.
+// All three proxies now follow up to 3 redirects (was exactly 1, which a CDN chain of
+// vanity host -> edge -> signed URL exceeds routinely), re-validating every hop.
+export const SANDBOX_VERSION = 'sandbox-v25'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -526,7 +574,7 @@ const ASSET_ORIGINS = [
  *  separate parameter rather than a reuse of assetOrigins precisely so the storage origin
  *  cannot leak into connect-src — displaying a stored image is not the same permission as
  *  being able to script requests at the storage/REST API. */
-function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
+export function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
   return [
     "default-src 'none'",
     // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
@@ -571,7 +619,12 @@ function sandboxCsp(assetOrigins = '', connectOrigins = ''): string {
     // exactly three, all read-only public-asset proxies: /api/connections/image,
     // /api/connections/video, /api/maps/tile. That per-route opt-in, not this directive, is
     // the real boundary — keep it that way when adding routes.
-    connectOrigins ? `connect-src ${ASSET_ORIGINS}${connectOrigins}` : "connect-src 'none'"
+    // `blob:` is the widget's OWN bytes, handed back by ctx.data.asset() — a model
+    // loader, a wasm instantiate or an AudioContext decode all reach for the URL with
+    // fetch(), so without this the asset arrives and is then unreadable. It grants no
+    // reach: a blob: URL is minted in this document from data the widget already
+    // holds, so it cannot address anything outside it.
+    connectOrigins ? `connect-src blob: ${ASSET_ORIGINS}${connectOrigins}` : "connect-src 'none'"
   ].join('; ')
 }
 
@@ -706,8 +759,8 @@ window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhand
 // that actually works for that directive.
 var CSP_HINTS = {
   'img-src': ' — wrap an external image URL with ctx.image(url)',
-  'media-src': ' — wrap an external video/audio URL with ctx.video(url)',
-  'connect-src': ' — a widget may only fetch from this app\\'s own origin (ctx.image/ctx.video/ctx.map URLs) or a module CDN; for any other endpoint use ctx.data.http({ url }) or a connected venue',
+  'media-src': ' — wrap an external video URL with ctx.video(url), an audio URL with ctx.audio(url)',
+  'connect-src': ' — a widget may only fetch from this app\\'s own origin (ctx.image/ctx.video/ctx.audio/ctx.map URLs), a blob: URL from ctx.data.asset(), or a module CDN; for any other endpoint use ctx.data.http({ url }) or a connected venue',
   'script-src': ' — only import() from an allowed CDN is supported (esm.sh, cdn.jsdelivr.net, unpkg.com, cdn.skypack.dev, ga.jspm.io, esm.run)',
   'font-src': ' — only data: URLs or fonts.gstatic.com are allowed'
 };
@@ -722,9 +775,23 @@ function request(method, params){
     parent.postMessage({ __nexow:true, type:'data:request', reqId, method, params }, '*');
   });
 }
+// Every embed rung is bounded on the host side (the framing check, the server
+// render and the remote browser each carry their own timeout), so a reply that
+// never comes is a HOST bug — a dropped postMessage, a torn-down iframe, a
+// rejected settle. The widget can't see any of that; all it can do is wait, and
+// the "Loading embed…" placeholder every embed starter paints first then becomes
+// permanent. Bound the wait instead: a widget that says what went wrong can be
+// retried and reported, one that spins forever can only be deleted.
+var EMBED_TIMEOUT_MS = 45000;
 function embedRequest(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    setTimeout(function(){
+      if (!pending.has(reqId)) return;
+      pending.delete(reqId);
+      sendLog('error', ['ctx.embed.' + method + ' got no answer from the host after ' + (EMBED_TIMEOUT_MS / 1000) + 's']);
+      reject(new Error('The embed did not respond. Try again, or open the site in a browser tab.'));
+    }, EMBED_TIMEOUT_MS);
     parent.postMessage({ __nexow:true, type:'embed:request', reqId, method, params }, '*');
   });
 }
@@ -833,6 +900,25 @@ const data = {
   scrape: (params) => request('scrape', params),
   customApi: (params) => request('customApi', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
+  // Fetch a BINARY asset and hand back a blob: URL any loader can consume — a .glb/
+  // .gltf model, a .wasm module, a font, a zip. It exists because the two other paths
+  // both fail on bytes: ctx.image()/ctx.video() enforce an image/media content-type,
+  // and ctx.data.http() decodes as UTF-8, which mangles every invalid sequence into
+  // U+FFFD and yields a corrupt file that fails LATER, inside the loader, as a
+  // confusing parse error about a file that was perfectly fine.
+  asset: async function(params){
+    var p = typeof params === 'string' ? { url: params } : (params || {});
+    var res = await request('http', { url: p.url, as: 'binary', cacheSeconds: p.cacheSeconds, timeoutMs: p.timeoutMs });
+    var b64 = (res && res.base64) || '';
+    var raw = atob(b64);
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: (res && res.contentType) || 'application/octet-stream' }));
+    // Revoked with the widget, not left to the page's lifetime — a widget that
+    // re-renders on every tick would otherwise leak one object URL per load.
+    cleanups.push(function(){ URL.revokeObjectURL(url); });
+    return url;
+  },
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
     parent.postMessage({ __nexow:true, type:'data:subscribe', subId, params }, '*');
@@ -953,6 +1039,12 @@ function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (
 let appOrigin = '';
 function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+// ctx.audio() is ctx.video()'s twin, not a second proxy: one streaming route serves
+// both, since an <audio> element and a <video> element make the identical ranged GET
+// and the route validates the response's own content-type either way. It gets its own
+// name because "wrap your mp3 with ctx.video()" is guessable by nobody, and audio was
+// unreachable for exactly that long.
+function ctxAudio(url){ return ctxVideo(url); }
 // A URL TEMPLATE (literal {z}/{x}/{y} tokens, not substituted here) — Leaflet's
 // L.tileLayer() does the per-tile substitution itself. The key never appears here:
 // it's attached server-side by /api/maps/tile. 'dark' rides along as a flag, not a
@@ -999,15 +1091,38 @@ var SKY_ATTRIB = {
   wise: 'AllWISE — NASA/JPL-Caltech & CDS',
   milkyway: 'Mellinger optical survey — CDS'
 };
+// Aerial imagery may come from either provider — Google where its Map Tiles API will
+// serve satellite, a keyless fallback where it refuses (EEA-billed projects get a hard
+// 403). Which one drew a given tile is decided per-deployment, server-side, at request
+// time, so this string credits BOTH: over-crediting is harmless, while crediting only
+// Google for a tile the fallback drew is the licence breach. Mirrors
+// attributionForStyle() in server/utils/mapTileAccess.ts — keep the two in sync.
+var MAP_IMAGERY_STYLES = { satellite: 1, hybrid: 1 };
+var ESRI_ATTRIB = 'Imagery © Esri, Maxar, Earthstar Geographics';
+// Where the fallback imagery stops being real. Past this it answers a grey
+// "Map data not yet available" tile rather than a 404, which reads as a broken widget
+// — so this goes to Leaflet as maxNativeZoom and it upscales instead.
+var IMAGERY_MAX_NATIVE_ZOOM = 20;
 var map = {
   tileUrl: ctxMapTileUrl,
   attribution: '© Google',
-  attributionFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].attribution) || '© Google'; },
+  attributionFor: function(style){
+    if (style === 'labels') return ESRI_ATTRIB;
+    if (MAP_IMAGERY_STYLES[style]) return '© Google · ' + ESRI_ATTRIB;
+    return (MAP_BODIES[style] && MAP_BODIES[style].attribution) || '© Google';
+  },
   // Matches MAX_TILE_ZOOM server-side. Exposed so a widget can pass it as Leaflet's
   // maxZoom instead of silently inheriting Leaflet's default 18 — which is two
   // levels short of reading a street name.
   maxZoom: 22,
   maxZoomFor: function(style){ return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22; },
+  maxNativeZoomFor: function(style){
+    if (MAP_IMAGERY_STYLES[style]) return IMAGERY_MAX_NATIVE_ZOOM;
+    return (MAP_BODIES[style] && MAP_BODIES[style].maxZoom) || 22;
+  },
+  // The label overlay for imagery — a transparent no-op wherever the base imagery
+  // already carries labels, so a widget stacks it unconditionally.
+  labelsUrl: function(){ return ctxMapTileUrl('labels'); },
   // The non-Earth bodies, so a widget can offer them without hard-coding the list.
   bodies: ['moon', 'mars'],
   // NASA Earth-observation layers. 'earth' and 'earth-sst' accept an ISO { date } in
@@ -1064,7 +1179,7 @@ function buildWidgetCtx(user){
   const root = document.getElementById('root');
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
 }
 async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
@@ -1204,8 +1319,7 @@ function nexowReportSiteOpen(e){
     // browser tab instead of a widget. These modifiers do nothing at all today.
     // data-nexow-open="tab" asks for the same outcome explicitly: a widget cannot
     // window.open (no allow-popups), so this is the only way its own markup can
-    // offer a working "open the real site" button. The blocked-site preview card
-    // (utils/dashboard/sitePreviewWidget) is the reason it exists.
+    // offer a working "open the real site" button.
     alt: e.button === 1 || !!(e.metaKey || e.ctrlKey || e.shiftKey)
       || hit.a.getAttribute('data-nexow-open') === 'tab' }, '*');
 }

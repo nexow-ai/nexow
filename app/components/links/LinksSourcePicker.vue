@@ -99,9 +99,11 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
 <template>
   <div ref="gridEl" class="flex flex-col gap-2">
     <div v-for="group in groups" :key="group.kind">
-      <p class="mb-1 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+      <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
         {{ t(group.labelKey) }}
-        <span class="ml-1 font-medium opacity-70">{{ group.items.length }}</span>
+        <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">
+          {{ group.items.length }}
+        </span>
       </p>
       <div class="grid gap-1.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
         <UTooltip v-for="card in group.items" :key="`${card.kind}:${card.id}`" :text="labelFor(card)">

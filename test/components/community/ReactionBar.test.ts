@@ -234,14 +234,17 @@ describe('CommunityReactionBar — the view count', () => {
     expect(wrapper.text()).toContain('15k')
   })
 
-  it('says nothing at all when nobody has opened the post', async () => {
-    // "0 views" on something brand new is worse than no number: it reads as a
-    // verdict on the post rather than as its age.
+  it('still shows the zero, because the counts beside it do', async () => {
+    // The like and comment counts have always rendered their zeroes. A views chip
+    // that only appears past some threshold reads as a glitch — "did it break?" —
+    // rather than as the fact that nobody has opened the post yet.
     const zero = await mount({ post: post(), viewCount: 0 })
-    expect(zero.find('.i-lucide-eye').exists()).toBe(false)
-    expect(zero.text()).not.toContain('0 view')
+    expect(zero.find('[aria-label="0 views"]').exists()).toBe(true)
+  })
 
+  it('hides only when the surface supplies no count at all', async () => {
     const absent = await mount({ post: post() })
-    expect(absent.find('.i-lucide-eye').exists()).toBe(false)
+    expect(absent.findAll('[aria-label]').filter((el) => /views?$/.test(el.attributes('aria-label') || '')))
+      .toHaveLength(0)
   })
 })

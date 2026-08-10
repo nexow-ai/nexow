@@ -1452,7 +1452,7 @@ describe('addSiteWidget', () => {
     const { dashboards, addDashboard, addSiteWidget, setCanvasSize, undo } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    const id = await addSiteWidget({ url: 'https://example.com/', mode: 'embed' }, d.id)
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
 
     expect(id).toBeTruthy()
     expect(d.widgets).toHaveLength(1)
@@ -1472,24 +1472,13 @@ describe('addSiteWidget', () => {
     const { addDashboard, addSiteWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    await addSiteWidget({ url: 'https://example.com/', mode: 'embed' }, d.id)
+    await addSiteWidget({ url: 'https://example.com/' }, d.id)
     const code = (vi.mocked(createWidgetRecord).mock.calls[0]![1] as { code: string }[])[0]!.code
     expect(readEmbedWidget(code)).toEqual({ url: 'https://example.com/', title: 'example.com' })
-  })
-
-  it("writes the preview card for a site that can't be framed — and it never embeds", async () => {
-    const { readSitePreviewWidget } = await import('~/utils/dashboard/sitePreviewWidget')
-    const { addDashboard, addSiteWidget, setCanvasSize } = useDashboards()
-    setCanvasSize(1000, 800)
-    const d = addDashboard()
-    await addSiteWidget({ url: 'https://example.com/', mode: 'preview' }, d.id)
-    const code = (vi.mocked(createWidgetRecord).mock.calls[0]![1] as { code: string }[])[0]!.code
-    expect(readSitePreviewWidget(code)).toEqual({ url: 'https://example.com/', title: 'example.com' })
-    // No ctx.embed.web call means the web-embed plan gate is never reached, which
-    // is why a blocked site costs nothing and works on every tier.
-    expect(code).not.toContain('ctx.embed.web')
-    // The card's own button needs the host to open a real tab — a widget cannot.
-    expect(code).toContain("'data-nexow-open', 'tab'")
+    // Every launched site is a real embed, including one that turns out to refuse
+    // framing: only ctx.embed.web reaches the server preview and the remote
+    // browser, which are the rungs that exist for exactly those pages.
+    expect(code).toContain('ctx.embed.web')
   })
 
   it('places the new widget beside the widget the link came from', async () => {
@@ -1498,7 +1487,7 @@ describe('addSiteWidget', () => {
     const d = addDashboard()
     const src = addWidget(d.id)!
     place(d, src, { fx: 0.05, fy: 0.1, fw: 0.3, fh: 0.5 })
-    const id = await addSiteWidget({ url: 'https://example.com/', near: src, mode: 'embed' }, d.id)
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
     const child = d.widgets.find((w) => w.id === id)!
     // Immediately to the right, top-aligned — not wherever the raster scan lands.
     expect(child.fx).toBeGreaterThanOrEqual(0.35)
@@ -1516,7 +1505,7 @@ describe('addSiteWidget', () => {
     // A member's fractions are relative to the GROUP's content area, so reading
     // them as canvas coords would place the child somewhere unrelated.
     place(d, src, { groupId: 'g1', fx: 0, fy: 0, fw: 1, fh: 1 })
-    const id = await addSiteWidget({ url: 'https://example.com/', near: src, mode: 'embed' }, d.id)
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
     const child = d.widgets.find((x) => x.id === id)!
 
     expect(child.groupId).toBeUndefined()
@@ -1537,7 +1526,7 @@ describe('addSiteWidget', () => {
     setCanvasSize(1000, 800)
     const d = addDashboard()
     d.locked = true
-    expect(await addSiteWidget({ url: 'https://example.com/', mode: 'embed' }, d.id)).toBeNull()
+    expect(await addSiteWidget({ url: 'https://example.com/' }, d.id)).toBeNull()
     expect(d.widgets).toHaveLength(0)
     expect(createWidgetRecord).not.toHaveBeenCalled()
   })
@@ -1548,7 +1537,7 @@ describe('addSiteWidget', () => {
     const d = addDashboard()
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
-    expect(await addSiteWidget({ url: 'https://example.com/', mode: 'embed' }, d.id)).toBeNull()
+    expect(await addSiteWidget({ url: 'https://example.com/' }, d.id)).toBeNull()
     expect(d.widgets).toHaveLength(1)
     expect(d.widgets[0]!.fw).toBe(1)
   })
@@ -1562,7 +1551,7 @@ describe('addSiteWidget', () => {
     const b = addWidget(d.id)!
     place(d, b, { fx: 0, fy: 0.5, fw: 0.25, fh: 0.4 })
     d.mobileOrder = [a, b]
-    const id = await addSiteWidget({ url: 'https://example.com/', near: a, mode: 'embed' }, d.id)
+    const id = await addSiteWidget({ url: 'https://example.com/', near: a }, d.id)
     expect(id).toBeTruthy()
     // Without this the phone stack sends it to the very bottom, far below the tap.
     expect(d.mobileOrder).toEqual([a, id, b])
@@ -1573,7 +1562,7 @@ describe('addSiteWidget', () => {
     const { isArriving } = useLayoutChoreography()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    const id = await addSiteWidget({ url: 'https://example.com/', mode: 'embed' }, d.id)
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
     expect(isArriving(id!)).toBe(false)
   })
 })

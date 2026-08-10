@@ -15,6 +15,41 @@ export interface FlyRect {
 }
 
 /**
+ * How the text a flyer starts as was actually painted, lifted off the element the
+ * user clicked. A flyer that says "this thing you clicked is moving" is only
+ * convincing if the first frame is indistinguishable from what was already on
+ * screen — a chip in OUR type styles reads as a new control appearing, not as the
+ * link leaving. Optional everywhere: a link inside a widget's sandbox is in
+ * another document we can't measure, and the flyer falls back to its own styling.
+ */
+export interface FlyTextStyle {
+  /** The `font` shorthand, resolved. */
+  font: string
+  color: string
+  letterSpacing?: string
+  /** 'underline', 'none', … — chat links are underlined and it shows. */
+  textDecorationLine?: string
+  /** The copilot's CRT skin gives its text a phosphor glow; without this the
+   *  twin is subtly flatter than the line it left. */
+  textShadow?: string
+}
+
+/** Read the paint of a real element, for a flyer that has to start as its twin. */
+export function flyTextStyleOf(el: Element): FlyTextStyle | null {
+  if (!import.meta.client || typeof getComputedStyle !== 'function') return null
+  const s = getComputedStyle(el)
+  const font = s.font || `${s.fontStyle} ${s.fontWeight} ${s.fontSize}/${s.lineHeight} ${s.fontFamily}`
+  if (!font.trim()) return null
+  return {
+    font,
+    color: s.color,
+    letterSpacing: s.letterSpacing,
+    textDecorationLine: s.textDecorationLine,
+    ...(s.textShadow && s.textShadow !== 'none' ? { textShadow: s.textShadow } : {})
+  }
+}
+
+/**
  * The house easing. Appears ~50 times as a literal across app/; new motion should
  * import it, but the existing literals are deliberately left alone — a blind
  * 50-site replace would touch CSS whose curve happens to coincide rather than

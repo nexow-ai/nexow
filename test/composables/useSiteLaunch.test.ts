@@ -30,7 +30,6 @@ const { h } = vi.hoisted(() => ({
     navigateTo: vi.fn(),
     notify: vi.fn(),
     windowOpen: vi.fn(),
-    embeddable: true,
     reducedMotion: true
   }
 }))
@@ -97,18 +96,17 @@ beforeEach(() => {
   h.addSiteWidget.mockResolvedValue('new-widget')
   h.linkOpensWidget = true
   h.reducedMotion = true
-  h.embeddable = true
   vi.stubGlobal('open', h.windowOpen)
-  vi.stubGlobal('fetch', vi.fn(async () => ({
-    ok: true, json: async () => ({ embeddable: h.embeddable })
-  })) as unknown as typeof fetch)
+  // The launcher itself no longer calls any embed route — the widget's own
+  // runtime preflights framing. Stubbed so a stray fetch can't hit the network.
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })) as unknown as typeof fetch)
 })
 
 describe('classification', () => {
   it('opens an external site as a widget', async () => {
     await click()
     expect(h.addSiteWidget).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://example.com/story', near: 'src', mode: 'embed' }),
+      expect.objectContaining({ url: 'https://example.com/story', near: 'src' }),
       'd1'
     )
   })
@@ -203,19 +201,21 @@ describe('bounds', () => {
   })
 })
 
+// A site that refuses to be framed used to land a static card here, which could
+// never reach the server preview or the remote browser — the two rungs that exist
+// for exactly those pages. Every launch is a real ctx.embed.web widget now, and
+// the runtime's blocked panel owns what happens next.
+describe('the embed ladder', () => {
+  it('never pre-empts the embed with a card of its own', async () => {
+    await click()
+    expect(h.addSiteWidget).toHaveBeenCalledWith(
+      expect.not.objectContaining({ mode: expect.anything() }),
+      'd1'
+    )
+  })
+})
+
 describe('the paywall', () => {
-  it('lands the preview card for a site that refuses to be framed', async () => {
-    h.embeddable = false
-    await click()
-    expect(h.addSiteWidget).toHaveBeenCalledWith(expect.objectContaining({ mode: 'preview' }), 'd1')
-  })
-
-  it('treats a failed preflight as embeddable, degrading to old behaviour', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }) as unknown as typeof fetch)
-    await click()
-    expect(h.addSiteWidget).toHaveBeenCalledWith(expect.objectContaining({ mode: 'embed' }), 'd1')
-  })
-
   it('spends the one free launch for an unentitled account', async () => {
     h.allows.mockReturnValue(false)
     h.remaining.mockReturnValue(1)
@@ -234,13 +234,14 @@ describe('the paywall', () => {
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'promo' }))
   })
 
-  it('does not spend the free launch on a preview card — it never embeds', async () => {
+  it('grants unconditionally — a blocked site needs the gate cleared too', async () => {
+    // Whether the site can be framed is the widget runtime's discovery, not the
+    // launcher's. Withholding the grant from a blocked one would replace the
+    // panel offering the server preview with a bare "upgrade to Supporter".
     h.allows.mockReturnValue(false)
     h.remaining.mockReturnValue(1)
-    h.embeddable = false
-    await click()
-    expect(h.addSiteWidget).toHaveBeenCalled()
-    expect(h.grant).not.toHaveBeenCalled()
+    await click({ href: 'https://blocked.example.com/' })
+    expect(h.grant).toHaveBeenCalledWith('new-widget')
   })
 })
 
@@ -275,7 +276,7 @@ describe('links in the app\'s own DOM', () => {
   it('opens on the canvas with no parent widget to sit beside', async () => {
     await open()
     expect(h.addSiteWidget).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://example.com/story', near: undefined, mode: 'embed' }),
+      expect.objectContaining({ url: 'https://example.com/story', near: undefined }),
       'd1'
     )
   })

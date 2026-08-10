@@ -38,7 +38,16 @@ import {
   buildMapTileUpstreamUrl,
   mapTileProviderConfig,
   resolveMapSession,
-  clearMapSessionCache
+  clearMapSessionCache,
+  IMAGERY_MAX_NATIVE_ZOOM,
+  LABELS_MAP_STYLE,
+  buildImageryFallbackTileUrl,
+  buildLabelsTileUrl,
+  clearGoogleImageryBlock,
+  googleImageryLive,
+  isGoogleImageryBlocked,
+  isImageryStyle,
+  markGoogleImageryBlocked
 } from '~/../server/utils/mapTileAccess'
 
 function fakeEvent(cloudflareEnv?: Record<string, string>): H3Event {
@@ -170,7 +179,7 @@ describe('celestial styles', () => {
     expect(attributionForStyle('moon')).toMatch(/NASA/)
     expect(attributionForStyle('mars')).toMatch(/NASA/)
     expect(attributionForStyle('moon')).not.toMatch(/Google/)
-    expect(attributionForStyle('hybrid')).toBe('© Google')
+    expect(attributionForStyle('streets-v2')).toBe('© Google')
   })
 
   it('refuses to build a celestial URL for an Earth style', () => {
@@ -432,5 +441,122 @@ describe('resolveMapSession', () => {
     clearMapSessionCache()
     const fetchImpl = fakeFetch(() => ({ ok: true, json: () => ({}) }))
     await expect(resolveMapSession('streets-v2', 'key-a', 1, fetchImpl)).rejects.toMatchObject({ statusCode: 502 })
+  })
+})
+
+// The imagery fallback. This is the fix for a live outage with an unusually
+// misleading signature: Google refuses satellite tiles outright for projects billed
+// to an EEA account (Map Tiles API restriction, effective 2025-07-08), and the
+// refusal lands on createSession, so 'satellite'/'hybrid' render blank while the
+// SAME key keeps answering 200 for roadmap, Geocoding and Street View. It reads as a
+// bad key or a CSP bug; it is neither, and no console change can fix it. So the two
+// imagery styles get a keyless provider to fall back to.
+describe('imagery fallback', () => {
+  function fakeFetch(handler: () => { ok: boolean, json: () => unknown }) {
+    return vi.fn(async () => handler()) as unknown as typeof fetch
+  }
+  const refuses = () => fakeFetch(() => ({
+    ok: false,
+    json: () => ({ error: { message: 'Your request cannot be served because satellite tiles and 3D tiles are not available for your account and region.' } })
+  }))
+  const serves = () => fakeFetch(() => ({ ok: true, json: () => ({ session: 'tok', expiry: String(Math.floor(Date.now() / 1000) + 3600) }) }))
+
+  it('classifies exactly the two photography-backed styles as imagery', () => {
+    expect(isImageryStyle('satellite')).toBe(true)
+    expect(isImageryStyle('hybrid')).toBe(true)
+    // Drawn basemaps have no keyless equivalent, so they must NOT fall back — their
+    // failure has to stay loud and attributable.
+    expect(isImageryStyle('streets-v2')).toBe(false)
+    expect(isImageryStyle('traffic')).toBe(false)
+    expect(isImageryStyle('moon')).toBe(false)
+  })
+
+  it('builds the fallback URL with row BEFORE column, like the NASA services', () => {
+    // ArcGIS is {z}/{y}/{x}. Passing them in XYZ order yields a transposed map that
+    // still looks like a map — the same silent failure the celestial tiles carry.
+    const coords = parseTileCoords({ z: '4', x: '3', y: '2', style: 'satellite' })
+    expect(buildImageryFallbackTileUrl(coords)).toBe(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/4/2/3'
+    )
+    expect(buildLabelsTileUrl(coords)).toBe(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/4/2/3'
+    )
+  })
+
+  it('serves the label overlay on the same Web Mercator grid as the Google styles', () => {
+    // Not EPSG:4326 like the NASA layers — it has to line up pixel-for-pixel with the
+    // imagery it is stacked on, so it must stay on the square 2^z grid.
+    expect(tileGridFor(LABELS_MAP_STYLE, 3)).toEqual([8, 8])
+    expect(maxZoomForStyle(LABELS_MAP_STYLE)).toBe(22)
+    expect(ALLOWED_MAP_STYLES.has(LABELS_MAP_STYLE)).toBe(true)
+    expect(parseTileCoords({ z: '4', x: '3', y: '2', style: 'labels' }).style).toBe('labels')
+  })
+
+  it('stops at zoom 20 for NATIVE imagery while still allowing zoom to 22', () => {
+    // Past its native depth the fallback answers a grey "Map data not yet available"
+    // placeholder rather than a 404, so a widget that only knows maxZoom fills the
+    // last levels with something that reads as a broken render.
+    expect(IMAGERY_MAX_NATIVE_ZOOM).toBe(20)
+    expect(IMAGERY_MAX_NATIVE_ZOOM).toBeLessThan(maxZoomForStyle('satellite'))
+  })
+
+  it('remembers a refusal so every later tile skips the dead round-trip', async () => {
+    clearMapSessionCache()
+    clearGoogleImageryBlock()
+    const fetchImpl = refuses()
+    expect(await googleImageryLive('eea-key', fetchImpl)).toBe(false)
+    expect(isGoogleImageryBlocked('eea-key')).toBe(true)
+    // Second ask is answered from the negative cache — no second createSession. On a
+    // permanently-restricted deployment the alternative is a failed request per tile,
+    // dozens per pan, forever.
+    expect(await googleImageryLive('eea-key', fetchImpl)).toBe(false)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-probes once the refusal goes stale, so restoring access needs no redeploy', () => {
+    clearGoogleImageryBlock()
+    const now = Date.now()
+    markGoogleImageryBlocked('k', now)
+    expect(isGoogleImageryBlocked('k', now + 60_000)).toBe(true)
+    // Enabling the API, attaching billing or moving the project out of the EEA all
+    // restore imagery upstream with nothing to deploy here — a permanent latch would
+    // keep serving the fallback until the process restarted.
+    expect(isGoogleImageryBlocked('k', now + 7 * 60 * 60_000)).toBe(false)
+  })
+
+  it('keeps the refusal per key, so one bad key cannot ground another', () => {
+    clearGoogleImageryBlock()
+    markGoogleImageryBlocked('key-a')
+    expect(isGoogleImageryBlocked('key-a')).toBe(true)
+    expect(isGoogleImageryBlocked('key-b')).toBe(false)
+  })
+
+  it('reports Google imagery live when createSession succeeds, and never blocks it', async () => {
+    clearMapSessionCache()
+    clearGoogleImageryBlock()
+    expect(await googleImageryLive('good-key', serves())).toBe(true)
+    expect(isGoogleImageryBlocked('good-key')).toBe(false)
+  })
+
+  it('treats a missing key as "not live" without calling out at all', async () => {
+    clearGoogleImageryBlock()
+    const fetchImpl = serves()
+    // A deployment with no key at all still gets imagery — from the fallback — so
+    // the labels overlay must draw for real there rather than serving a no-op.
+    expect(await googleImageryLive('', fetchImpl)).toBe(false)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('credits the imagery provider, since either one may have drawn the tile', () => {
+    // The widget is a static string in a sandboxed iframe and cannot learn which
+    // provider served a tile before it mounts its layer. Over-crediting is harmless;
+    // crediting only Google for a tile Esri drew is the licence breach.
+    expect(attributionForStyle('satellite')).toMatch(/Esri/)
+    expect(attributionForStyle('hybrid')).toMatch(/Esri/)
+    expect(attributionForStyle('hybrid')).toMatch(/Google/)
+    expect(attributionForStyle(LABELS_MAP_STYLE)).toMatch(/Esri/)
+    expect(attributionForStyle(LABELS_MAP_STYLE)).not.toMatch(/Google/)
+    // Drawn basemaps are Google's alone and must not pick up a credit they don't owe.
+    expect(attributionForStyle('streets-v2')).toBe('© Google')
   })
 })

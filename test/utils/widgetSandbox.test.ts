@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey } from '~/widgets/sandbox'
+import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey, sandboxCsp } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -113,7 +113,7 @@ describe('SANDBOX_SRCDOC', () => {
   it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
     expect(SANDBOX_SRCDOC).toContain("return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
     expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')
-    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
+    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, audio: ctxAudio, map,/)
   })
 
   it('asks for retina tiles only when the widget passes scale: 2', () => {
@@ -177,6 +177,48 @@ describe('SANDBOX_SRCDOC', () => {
     const connect = csp.split(';').find((d) => d.trim().startsWith('connect-src'))!
     expect(connect).not.toContain('*')
     expect(connect).not.toContain('https:')
+  })
+
+  it('exposes ctx.audio through the same streaming route as ctx.video', () => {
+    // Audio was unreachable until 2026-08-09: the stream proxy took three video types
+    // and 415'd every audio one, while the CSP hint told authors to use ctx.video().
+    // One route serves both — an <audio> and a <video> make the identical ranged GET —
+    // so this is a named alias, not a second proxy.
+    expect(SANDBOX_SRCDOC).toContain('function ctxAudio(url){ return ctxVideo(url); }')
+    expect(SANDBOX_SRCDOC).toContain('audio: ctxAudio')
+  })
+
+  it('points the media-src violation hint at ctx.audio for sound, not just ctx.video', () => {
+    // The hint is the ONLY feedback an author gets for a silently-blocked <audio>, and
+    // naming a wrapper that rejects audio is what made the gap invisible.
+    const hint = SANDBOX_SRCDOC.match(/'media-src': '([^']*)'/)![1]!
+    expect(hint).toContain('ctx.audio(url)')
+  })
+
+  it('exposes ctx.data.asset for binary files and revokes the object URL on teardown', () => {
+    // The only path for bytes: the media proxies demand an image/media content-type,
+    // and ctx.data.http() decodes UTF-8, which corrupts a .glb/.wasm silently.
+    expect(SANDBOX_SRCDOC).toContain("as: 'binary'")
+    expect(SANDBOX_SRCDOC).toContain('URL.createObjectURL')
+    // A widget that re-renders on a tick would otherwise leak one object URL per load.
+    expect(SANDBOX_SRCDOC).toContain('URL.revokeObjectURL(url)')
+  })
+
+  it('allows blob: in connect-src so a loader can read what ctx.data.asset returns', () => {
+    // GLTFLoader/instantiateStreaming/decodeAudioData all fetch() the URL they are
+    // given, so without this the asset arrives and is then unreadable. It grants no
+    // reach: a blob: URL is minted in this document from data the widget already holds.
+    // The static doc still falls back closed — there is no app origin to allow there.
+    expect(SANDBOX_SRCDOC.match(/content="([^"]*)"/)![1]!).toContain("connect-src 'none'")
+    const connect = sandboxCsp(' https://app.example', ' https://app.example')
+      .split(';').find((d) => d.trim().startsWith('connect-src'))!
+    expect(connect).toContain('blob:')
+    // Token-wise, so `https://esm.sh` is not mistaken for the bare `https:` scheme
+    // wildcard — the thing that would actually hand widget code the open internet.
+    const sources = connect.trim().split(/\s+/).slice(1)
+    expect(sources).not.toContain('*')
+    expect(sources).not.toContain('https:')
+    expect(sources).toContain('blob:')
   })
 
   it('wires ctx.user from the init message, defaulting to null', () => {

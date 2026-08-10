@@ -3,8 +3,10 @@
 // The camera control in a widget's header. What matters here is not the popover
 // markup but the claims the button makes about the world:
 //
-//  - it does not exist where Region Capture does not, because "record this
-//    widget" is a promise this app cannot keep without it;
+//  - the stills rows are EMITTED, so WidgetBox's existing (bridge-based, already
+//    error-handled) download/share paths stay the only copy of that logic;
+//  - recording drops out where Region Capture does not exist, while the button
+//    itself stays — a screenshot has no such dependency;
 //  - it hands `start()` a widget target carrying THIS widget's id, which is what
 //    decides the crop and therefore the whole recording.
 //
@@ -15,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
-import RecordButton from '~/components/dashboard/DashboardWidgetRecordButton.vue'
+import CaptureButton from '~/components/dashboard/DashboardWidgetCaptureButton.vue'
 import {
   useScreenRecorder,
   __resetScreenRecorderForTests,
@@ -51,6 +53,8 @@ function installSupport({ regionCapture = true, displayCapture = true } = {}) {
 type Api = ReturnType<typeof useScreenRecorder>
 
 let wrapper: VueWrapper | null = null
+/** What the button asked its host to do. */
+const emitted: string[] = []
 /** The same module-level machine the button drives — read, never re-created. */
 let api!: Api
 
@@ -61,7 +65,7 @@ async function mount(props: { widgetId?: string, title?: string, disabled?: bool
       // Re-probe so the shared capability cache reflects this test's stubs.
       useNativeCapabilities().refresh()
       api = useScreenRecorder()
-      return () => h(RecordButton, resolved)
+      return () => h(CaptureButton, { ...resolved, onScreenshot: () => emitted.push('screenshot'), onShareImage: () => emitted.push('shareImage') })
     }
   }))
   return wrapper
@@ -75,6 +79,7 @@ function buttonsInDocument(): HTMLButtonElement[] {
 beforeEach(() => {
   __resetScreenRecorderForTests()
   getDisplayMedia.mockClear()
+  emitted.length = 0
 })
 
 afterEach(() => {
@@ -89,21 +94,18 @@ afterEach(() => {
 })
 
 describe('availability', () => {
-  it('renders nothing where Region Capture is missing', async () => {
-    // Firefox and Safari. A button here would open the picker and then have to
-    // apologise, so there isn't one.
-    installSupport({ regionCapture: false })
+  it('still offers stills where recording is impossible', async () => {
+    // Firefox, Safari, a phone: no Region Capture and/or no getDisplayMedia.
+    // A screenshot rasterizes inside the sandbox and needs neither, so taking
+    // the whole button away would remove a feature that works.
+    installSupport({ regionCapture: false, displayCapture: false })
     const w = await mount()
+    expect(w.find('button').exists()).toBe(true)
 
-    expect(w.find('button').exists()).toBe(false)
-  })
-
-  it('renders nothing where the browser cannot record at all', async () => {
-    // A phone: no getDisplayMedia, so `displayCapture` is unsupported.
-    installSupport({ displayCapture: false })
-    const w = await mount()
-
-    expect(w.find('button').exists()).toBe(false)
+    await w.find('button').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const record = buttonsInDocument().find(b => /record/i.test(b.textContent ?? ''))
+    expect(record?.disabled).toBe(true)
   })
 
   it('offers the control where both exist', async () => {
@@ -111,6 +113,25 @@ describe('availability', () => {
     const w = await mount()
 
     expect(w.find('button').exists()).toBe(true)
+  })
+
+  // WidgetBox owns the download and the post already, for its context menu. A
+  // second copy here is a second place for the sandbox-rasterize error handling
+  // to drift, so the button only asks.
+  it.each([
+    ['download', 'screenshot'],
+    ['new post', 'shareImage']
+  ])('asks its host to handle %s rather than doing it itself', async (label, event) => {
+    installSupport()
+    const w = await mount()
+    await w.find('button').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    const row = buttonsInDocument().find(b => new RegExp(label, 'i').test(b.textContent ?? ''))
+    expect(row, `the popover should offer a ${label} row`).toBeTruthy()
+    row!.click()
+
+    expect(emitted).toEqual([event])
   })
 
   it('is disabled while the widget is showing its prompt instead of a widget', async () => {

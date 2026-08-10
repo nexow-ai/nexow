@@ -571,7 +571,7 @@
       "ctaHint": "Free · no credit card · 30 seconds",
       "items": {
         "credits": {
-          "title": "10,000 free AI credits",
+          "title": "100,000 free AI credits",
           "desc": "Generate widgets, wires and agents — no API key of your own needed."
         },
         "signupCredits": {
@@ -645,7 +645,7 @@
             "unlimited": "Unlimited screens, workspaces & widgets",
             "connections": "Unlimited browser connections",
             "sync": "Unlimited device sync",
-            "credits": "10,000 credits on sign-up · buy more anytime",
+            "credits": "100,000 credits on sign-up · buy more anytime",
             "copilot": "Global Copilot",
             "security": "Advanced account security",
             "community": "Community & marketplace access"
@@ -720,6 +720,12 @@
       "creditsPendingTitle": "Payment received",
       "creditsPendingBody": "Your credits are still processing — refresh in a moment or check Account → Plans → Billing.",
       "done": "Done"
+    },
+    "signupBonus": {
+      "title": "Welcome bonus unlocked!",
+      "body": "Your free AI credits are ready — enough to build your first widgets, wires and agents with no key of your own.",
+      "amount": "+{n} FREE CREDITS",
+      "cta": "Start building"
     },
     "usage": {
       "empty": "No AI usage yet — token spend from widget, wire and title generations will appear here.",

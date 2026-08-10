@@ -84,10 +84,10 @@ async function retry() {
           :icon="view.icon"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="xs"
           square
           :aria-label="view.tip"
-          :class="[open ? 'bg-elevated' : '', view.iconClass]"
+          :class="['!p-0.5', open ? 'bg-elevated' : '', view.iconClass]"
         />
         <span
           v-if="offline"

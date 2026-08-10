@@ -242,6 +242,37 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.text()).toContain('in 1.2k · out 340')
   })
 
+  it('shows sent time, copy, and edit under the latest user bubble', async () => {
+    const at = Date.now() - 60_000
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'first prompt', at },
+      { id: 'a1', role: 'assistant', content: 'done' }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('1m')
+    const actions = wrapper.findAll('.user-msg-action')
+    expect(actions.some((b) => b.attributes('aria-label') === 'Copy')).toBe(true)
+    const edit = actions.find((b) => b.attributes('aria-label') === 'Edit')
+    expect(edit).toBeTruthy()
+    await edit!.trigger('click')
+    expect(editLastPrompt).toHaveBeenCalled()
+  })
+
+  it('offers edit only on the latest typed user turn, not on older or auto-repair ones', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'first', at: Date.now() - 120_000 },
+      { id: 'a1', role: 'assistant', content: 'ok' },
+      { id: 'u2', role: 'user', content: 'second', at: Date.now() - 60_000 },
+      { id: 'a2', role: 'assistant', content: 'ok' },
+      { id: 'u3', role: 'user', content: 'auto repair', at: Date.now(), auto: true },
+      { id: 'a3', role: 'assistant', content: 'fixed' }
+    ]
+    const wrapper = await mount()
+    const edits = wrapper.findAll('.user-msg-action').filter((b) => b.attributes('aria-label') === 'Edit')
+    // Latest typed prompt is u2 — the trailing auto chip must not steal the affordance.
+    expect(edits).toHaveLength(1)
+  })
+
   it('shows retry in the context menu for retryable assistant errors', async () => {
     messages.value = [
       { id: 'u1', role: 'user', content: 'chart' },

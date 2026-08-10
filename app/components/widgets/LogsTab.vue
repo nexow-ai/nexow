@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The Logs tab body: the plain list, or Terminal mode.
+// The Terminal tab body: the interactive terminal (the default), or the plain
+// log list.
 //
 // This sits between PromptPanel and the two bodies rather than living inside
 // LogPanel, because LogPanel is also mounted by the Wires editor
@@ -22,10 +23,13 @@ const emit = defineEmits<{ clear: [] }>()
 
 const { t } = useI18n()
 
-const terminal = usePersistedBooleanState('nexow-widget-log-terminal', false)
+// Defaults to the terminal: it is a superset of the list (it shows the same
+// console stream) and the tab is named for it. The storage key keeps its
+// original name — renaming it would silently reset everyone's choice.
+const terminal = usePersistedBooleanState('nexow-widget-log-terminal', true)
 
-// Only a toggle CLICK focuses the composer. Mounting with a persisted `true`
-// must not steal focus from the canvas every time the Logs tab is opened.
+// Only a switch CLICK focuses the composer. Mounting with the terminal already
+// showing must not steal focus from the canvas every time the tab is opened.
 const autoFocus = ref(false)
 const toggleEl = ref<HTMLElement | null>(null)
 
@@ -48,23 +52,24 @@ function toggle(): void {
     :auto-focus="autoFocus"
     @clear="emit('clear')"
   >
+    <!-- The button names the view it takes you TO, so it reads as "switch to
+         logs" rather than a pressed state you have to decode. It stays accented
+         and labelled — as a ghost icon among copy and clear it read as a minor
+         utility and went unnoticed — with a separator keeping it out of that
+         cluster. -->
     <template #toolbar>
-      <UTooltip :text="t('widget.terminal.modeOn')">
+      <UTooltip :text="t('widget.terminal.showLogs')">
         <span ref="toggleEl">
-          <!-- Active state is icon-only: you can see you are in a terminal, and
-               the width is better spent on the transcript. Solid (not soft) so
-               it still reads unmistakably pressed. -->
           <UButton
             size="xs"
             color="primary"
-            variant="solid"
-            square
-            icon="i-lucide-square-terminal"
-            class="dm-glow"
-            :aria-label="t('widget.terminal.mode')"
-            :aria-pressed="true"
+            variant="soft"
+            icon="i-lucide-list"
+            :aria-label="t('widget.terminal.showLogs')"
             @click="toggle()"
-          />
+          >
+            <span class="mode-label">{{ t('widget.terminal.logsLabel') }}</span>
+          </UButton>
         </span>
       </UTooltip>
       <span class="mode-sep" aria-hidden="true" />
@@ -73,19 +78,15 @@ function toggle(): void {
 
   <WidgetsLogPanel v-else :entries="entries" @clear="emit('clear')">
     <template #toolbar>
-      <!-- This is a MODE switch, not a utility action, so it is deliberately
-           accented and labelled rather than another ghost icon: sitting in the
-           same cluster as copy and clear, it read as a minor action and nobody
-           found the terminal. The separator keeps that distinction visible. -->
-      <UTooltip :text="t('widget.terminal.modeOff')">
+      <UTooltip :text="t('widget.terminal.showTerminal')">
         <span ref="toggleEl">
           <UButton
             size="xs"
             color="primary"
             variant="soft"
             icon="i-lucide-square-terminal"
-            :aria-label="t('widget.terminal.mode')"
-            :aria-pressed="false"
+            class="dm-glow"
+            :aria-label="t('widget.terminal.showTerminal')"
             @click="toggle()"
           >
             <span class="mode-label">{{ t('widget.terminal.label') }}</span>

@@ -86,10 +86,10 @@ async function buy(pack: CreditPack): Promise<void> {
           icon="i-lucide-coins"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="xs"
           square
           :aria-label="availableLabel"
-          :class="[open ? 'bg-elevated' : '', lowBalance ? 'text-warning' : 'text-dimmed']"
+          :class="['!p-0.5', open ? 'bg-elevated' : '', lowBalance ? 'text-warning' : 'text-dimmed']"
         />
         <span
           v-if="lowBalance"

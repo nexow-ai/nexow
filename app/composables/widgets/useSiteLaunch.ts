@@ -20,7 +20,7 @@
 
 import { getCurrentInstance } from 'vue'
 import { classifySiteLink, canonicalSiteUrl } from '~/utils/dashboard/siteLink'
-import { siteLinkClickFromEvent } from '~/utils/dashboard/siteLinkClick'
+import { siteLinkClickFromEvent, type SiteLinkClick } from '~/utils/dashboard/siteLinkClick'
 import { embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { siteHost, faviconUrl } from '~/utils/dashboard/embedTarget'
 import { markLanding, clearLanding, markSettling } from '~/composables/widgets/useLayoutChoreography'
@@ -34,6 +34,10 @@ import {
 } from '~/utils/motion/flight'
 import { notify } from '~/utils/notify'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
+
+/** Either kind of click: a sandbox's `site:open` report, or a host-DOM one that
+ *  also carries how the link was painted. */
+type LaunchRequest = SiteOpenRequest & Partial<Pick<SiteLinkClick, 'style'>>
 
 /** Websites one screen may accumulate from link clicks before we start refusing.
  *  The click is the user's, but the LINK COUNT is not — a feed widget can put
@@ -129,25 +133,6 @@ export function useSiteLaunch() {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 12
   }
 
-  /** Ask the server whether the site tolerates being framed. The answer decides
-   *  live-embed vs preview card; a failure is treated as "embeddable", so a flaky
-   *  check degrades to today's behaviour rather than to a card. */
-  async function isEmbeddable(url: string): Promise<boolean> {
-    if (!import.meta.client || typeof fetch !== 'function') return true
-    try {
-      const res = await fetch('/api/embeds/web/check', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url })
-      })
-      if (!res.ok) return true
-      const check = await res.json() as { embeddable?: boolean }
-      return check.embeddable !== false
-    } catch {
-      return true
-    }
-  }
-
   /**
    * The whole decision table, for a link from anywhere.
    *
@@ -155,7 +140,7 @@ export function useSiteLaunch() {
    * `near` the widget the new box should land beside — a copilot answer has no
    * such parent, so it simply omits it and takes the next free slot.
    */
-  async function launch(p: SiteOpenRequest & { sourceKey: string; near?: string }): Promise<void> {
+  async function launch(p: LaunchRequest & { sourceKey: string; near?: string }): Promise<void> {
     if (!import.meta.client) return
 
     // 1. What does this href even mean? App routes and mailto:/http: never reach
@@ -231,8 +216,7 @@ export function useSiteLaunch() {
     inFlight.add(intent.key)
     let createdId: string | null = null
     try {
-      // 7. Start the flight NOW, over the link, and preflight underneath it — the
-      //    commit phase is exactly long enough to hide this round trip.
+      // 7. Start the flight NOW, over the link, and build underneath it.
       const reduced = prefersReducedMotion()
       const handle = reduced
         ? null
@@ -246,15 +230,24 @@ export function useSiteLaunch() {
           }
         })
 
-      const embeddable = await isEmbeddable(intent.url)
-
-      // 8. Create. Null means locked, gone, or too full to fit without resizing
-      //    something the user placed by hand.
+      // 8. Create — always a REAL web embed, never a card about one.
+      //
+      //    This used to preflight /api/embeds/web/check here and land a static
+      //    preview card ("<host> doesn't allow being shown inside another page")
+      //    for anything that refuses to be framed. That was a dead end: the card
+      //    never calls ctx.embed.web, so it never reached the rest of the embed
+      //    ladder — the server-rendered preview and the Browserbase remote
+      //    browser exist precisely for pages a plain iframe can't show, and a
+      //    blocked site is exactly when they are worth having. The widget's own
+      //    blocked panel (MediaEmbed) offers them, plus "Open original", so the
+      //    card's only working action survives too. See docs/web-embeds.md.
+      //
+      //    Null means locked, gone, or too full to fit without resizing something
+      //    the user placed by hand.
       const id = await dashboards.addSiteWidget({
         url: intent.url,
         title: embedWidgetTitle(intent.url),
-        near: p.near,
-        mode: embeddable ? 'embed' : 'preview'
+        near: p.near
       }, active.id)
       if (!id) {
         handle?.abort()
@@ -263,9 +256,10 @@ export function useSiteLaunch() {
       }
       createdId = id
       openedByKey.set(intent.key, { dashboardId: active.id, widgetId: id })
-      // Spend the free taste only once the widget really exists, and only when it
-      // will actually need it — a preview card never calls ctx.embed.web.
-      if (!entitled && embeddable) quota.grant(id)
+      // Spend the free taste only once the widget really exists. Every launch is
+      // an embed now, blocked or not — the blocked panel IS the web-embed feature,
+      // and reaching it means clearing the same gate.
+      if (!entitled) quota.grant(id)
 
       // 9. Hide it in the SAME tick as the push, so its first render already
       //    carries the mark and the site never flashes into place mid-flight.
@@ -297,10 +291,14 @@ export function useSiteLaunch() {
     }
   }
 
-  function flyerProps(url: string, p: SiteOpenRequest) {
+  function flyerProps(url: string, p: LaunchRequest) {
     return {
       from: { x: p.rect.x, y: p.rect.y, w: p.rect.w, h: p.rect.h } satisfies FlyRect,
       label: p.text,
+      // Present for a link in our own DOM, absent for one inside a sandbox: the
+      // flyer starts as the clicked link's twin when it can, and in its own type
+      // when it can't (see FlyTextStyle).
+      text: p.style ?? null,
       host: siteHost(url),
       iconUrl: faviconUrl(url)
     }
@@ -314,7 +312,7 @@ export function useSiteLaunch() {
   /** A link clicked in the app's own DOM — a copilot answer, a search result row.
    *  Debounced per link rather than per source, since one transcript is the source
    *  of every link in it. */
-  function openFromLink(p: SiteOpenRequest): Promise<void> {
+  function openFromLink(p: LaunchRequest): Promise<void> {
     return launch({ ...p, sourceKey: `link:${p.href}` })
   }
 

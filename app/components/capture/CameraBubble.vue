@@ -1,57 +1,57 @@
 <script setup lang="ts">
-// The webcam circle you drag around inside a widget while it is being recorded.
+// The webcam circle you drag around while a recording is running. THE bubble —
+// there is no second, canvas-composited one.
 //
-// WHY THIS IS REAL DOM AND NOT A CANVAS OVERLAY
-// A widget take crops the capture track to `[data-widget-body]` with Region
-// Capture, and Region Capture includes anything painted OVER its target. So this
-// element is not a preview of the recording — it IS the recording's bubble. The
-// compositor in useScreenRecorder deliberately skips its own canvas bubble for
-// widget takes; drawing both would show two circles.
+// WHY THIS IS REAL DOM AND NOT DRAWN INTO THE ENCODE
+// A take is a `getDisplayMedia` capture of this tab, usually cropped with Region
+// Capture to one element (the dashboard canvas, or one widget's body). Region
+// Capture includes anything painted OVER its target, so this element is not a
+// preview of the recording — it IS the recording's bubble. That is what makes it
+// draggable at all: compositing a second copy into the canvas would show two
+// circles, one of which the user could not move.
+//
+// Mount it INSIDE whatever the take crops to, as a child of a positioned
+// element. It measures its own parent, and every coordinate it stores is a
+// fraction of that parent, so a resize mid-take moves the circle with the frame.
 //
 // The consequence to respect when editing: everything rendered here lands in the
 // video. No hover states, no focus rings, no drag shadow, nothing that says
 // "this is draggable". The cursor is the only affordance, and cursors are not
 // captured.
 
-const props = defineProps<{ widgetId: string }>()
-
 const recorder = useScreenRecorder()
 const { t } = useI18n({ useScope: 'global' })
 
-/** Only for the widget this take is pointed at, and only while there's a feed. */
-const shown = computed(() => {
-  const target = recorder.target.value
-  return recorder.recording.value
-    && target.kind === 'widget'
-    && target.widgetId === props.widgetId
-    && recorder.cameraLive.value
-    && !!recorder.cameraStream.value
-})
+/** The caller has already decided this is the right surface; we only need a feed. */
+const shown = computed(() =>
+  recorder.recording.value && recorder.cameraLive.value && !!recorder.cameraStream.value)
 
 const hostEl = ref<HTMLElement | null>(null)
 const videoEl = ref<HTMLVideoElement | null>(null)
 const dragging = ref(false)
 
-// The widget body's own size, remeasured on resize — the frame every normalized
-// coordinate here is relative to. A widget can be resized mid-recording, and the
-// circle has to stay where it looks like it is rather than where it was in the
-// old pixel grid.
+// The parent's own size, remeasured on resize — the frame every normalized
+// coordinate here is relative to. A widget (or the window) can be resized
+// mid-recording, and the circle has to stay where it looks like it is rather
+// than where it was in the old pixel grid.
 const frame = ref({ width: 0, height: 0 })
 let observer: ResizeObserver | null = null
 
-function bodyEl(): HTMLElement | null {
+/** The cropped surface this circle lives in. `display:contents` on the host
+ *  means the parent element is the one that generates the box. */
+function frameEl(): HTMLElement | null {
   return hostEl.value?.parentElement ?? null
 }
 
 function measure() {
-  const el = bodyEl()
+  const el = frameEl()
   if (!el) return
   const rect = el.getBoundingClientRect()
   frame.value = { width: rect.width, height: rect.height }
 }
 
-// `bubbleIn` clamps for us, so a widget shrunk smaller than its own bubble still
-// renders the circle inside the crop rather than half out of frame.
+// `bubbleIn` clamps for us, so a frame shrunk smaller than its own bubble still
+// renders the circle inside the crop rather than half out of it.
 const placement = computed(() => recorder.bubbleIn(frame.value.width, frame.value.height))
 
 const style = computed(() => ({
@@ -80,7 +80,7 @@ let grab = { dx: 0, dy: 0 }
 
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 && e.pointerType === 'mouse') return
-  const el = bodyEl()
+  const el = frameEl()
   if (!el) return
   measure()
   const rect = el.getBoundingClientRect()
@@ -89,9 +89,10 @@ function onPointerDown(e: PointerEvent) {
     dy: e.clientY - (rect.top + placement.value.cy)
   }
   dragging.value = true
-  // Pointer capture alone is not enough here: the widget's sandbox iframe eats
-  // pointer events the moment the cursor crosses it, which is most of the travel.
-  // The shield below is what keeps the drag alive — same trick WidgetBox uses.
+  // Pointer capture alone is not enough here: a widget's sandbox iframe eats
+  // pointer events the moment the cursor crosses it, which is most of the travel
+  // on a canvas full of widgets. The shield below is what keeps the drag alive —
+  // the same trick WidgetBox uses for its own drags.
   ;(e.target as HTMLElement | null)?.setPointerCapture?.(e.pointerId)
   e.preventDefault()
   e.stopPropagation()
@@ -99,7 +100,7 @@ function onPointerDown(e: PointerEvent) {
 
 function onPointerMove(e: PointerEvent) {
   if (!dragging.value) return
-  const el = bodyEl()
+  const el = frameEl()
   if (!el) return
   const rect = el.getBoundingClientRect()
   if (!rect.width || !rect.height) return
@@ -127,7 +128,7 @@ function onDoubleClick(e: MouseEvent) {
   e.stopPropagation()
   recorder.cycleBubbleSize()
   // A bigger circle can overflow the edge it was parked against.
-  const el = bodyEl()
+  const el = frameEl()
   if (el) {
     const rect = el.getBoundingClientRect()
     recorder.moveBubble(recorder.bubbleCentre.value, rect.width, rect.height)
@@ -136,7 +137,7 @@ function onDoubleClick(e: MouseEvent) {
 
 onMounted(() => {
   measure()
-  const el = bodyEl()
+  const el = frameEl()
   if (el && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(measure)
     observer.observe(el)
@@ -161,10 +162,10 @@ onBeforeUnmount(() => {
   <div ref="hostEl" class="contents">
     <div
       v-if="shown"
-      class="widget-camera-bubble absolute z-30 overflow-hidden rounded-full"
+      class="capture-camera-bubble absolute z-30 overflow-hidden rounded-full"
       :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
       :style="style"
-      :aria-label="t('widget.cameraBubble')"
+      :aria-label="t('capture.hud.cameraBubble')"
       role="img"
       @pointerdown="onPointerDown"
       @dblclick="onDoubleClick"
@@ -189,10 +190,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* The same ring the canvas compositor strokes on the dashboard bubble, so the
-   two recordings look like one feature. An inset shadow rather than a border:
-   a border would shrink the video inside the circle. */
-.widget-camera-bubble {
+/* An inset shadow rather than a border: a border would shrink the video inside
+   the circle. Deliberately identical whether idle or dragging — this ring is in
+   the recorded frame, so it must not react to the pointer. */
+.capture-camera-bubble {
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.78);
   touch-action: none;
 }

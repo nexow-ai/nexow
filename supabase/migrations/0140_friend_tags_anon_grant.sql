@@ -1,0 +1,33 @@
+-- The signed-out Community feed has been empty since 0116.
+--
+-- `community_feed` is SECURITY INVOKER, and 0116 added a friend-tag branch to it:
+--
+--   and (p_friend_tag is null or exists (
+--     select 1 from public.profile_friend_tags ft where ft.owner_id = auth.uid() ...
+--   ))
+--
+-- 0116 granted `profile_friends` to anon (line 708) but granted
+-- `profile_friend_tags` to `authenticated` only (line 709). Anonymous callers
+-- therefore hit `42501 permission denied for table profile_friend_tags` and the
+-- public /community page renders its "No posts yet" empty state to every
+-- logged-out visitor.
+--
+-- WHY IT HID FOR SO LONG: whether this errors depends on the PLAN, not the data.
+-- Given a literal NULL (or an omitted argument taking its default) the planner folds
+-- it to a constant, proves `p_friend_tag is null`, prunes the whole EXISTS subquery,
+-- and never checks the table's permissions at all. Only a GENERIC plan — which keeps
+-- the branch because the parameter is not yet known, and which is what PostgREST's
+-- prepared statements settle into — reaches the permission check.
+--
+-- So every convenient probe passes: `select community_feed('discover', null, 20)` in
+-- a SQL console works, and so does a curl that omits the argument. Reproducing it
+-- takes the client's exact call shape plus `set plan_cache_mode = force_generic_plan`.
+-- Probe this RPC the way the app calls it, not the way that is convenient to type.
+--
+-- This is the same bug, and the same fix, as 0073 for `profile_contacts`.
+-- RLS is unchanged and still decides the rows: the SELECT policy is
+-- `(select auth.uid()) = owner_id`, and anon has no auth.uid(), so the grant
+-- yields exactly zero rows. It buys the planner the right to look, nothing more —
+-- the 0048 `profile_blocks` precedent.
+
+grant select on table public.profile_friend_tags to anon;

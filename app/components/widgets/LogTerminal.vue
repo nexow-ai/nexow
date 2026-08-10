@@ -34,7 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ clear: [] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const crt = usePersistedBooleanState('nexow-widget-log-crt', true)
 
@@ -128,15 +128,62 @@ function scrollToEnd(): void {
 watch(() => scrollback.value.length, () => { if (stuck) scrollToEnd() })
 
 // --- output helpers ---------------------------------------------------------
-function print(kind: TerminalKind, text: string): void {
-  session.print(kind, text)
+function print(kind: TerminalKind, text: string, tone?: string): void {
+  session.print(kind, text, tone)
+}
+
+/** Known ctx surface — documented in i18n under help.ctx.<key>. Live keys from
+ *  the sandbox win when present so help never advertises something that isn't
+ *  actually in scope; the static list is the fallback before the frame answers. */
+const CTX_HELP_KEYS = [
+  'mount', 'data', 'embed', 'store', 'theme', 'onThemeChange', 'onResume',
+  'state', 'setState', 'map', 'user', 'usage', 'room', 'wallet',
+  'image', 'video', 'emit', 'on', 'onCleanup'
+] as const
+
+function printBlock(key: string, first?: string, rest?: string): void {
+  String(t(key)).split('\n').forEach((line, i) => print('system', line, i === 0 ? first : rest))
+}
+
+/** The X TERMINAL logo, one synthwave gradient step per row. */
+function printBanner(): void {
+  String(t('widget.terminal.help.banner')).split('\n')
+    .forEach((line, i) => print('system', line, `logo${Math.min(i + 1, 6)}`))
+}
+
+/** Split "  name    description" columns so the name can be rendered in colour
+ *  while copy still reads the plain text. Continuation lines (deep indent, no
+ *  double-space run after the text) return null and render as-is. */
+function entryParts(text: string): { pad: string; head: string; gap: string; rest: string } | null {
+  const m = /^( {2,})(.+?)( {2,})(.+)$/.exec(text)
+  return m ? { pad: m[1]!, head: m[2]!, gap: m[3]!, rest: m[4]! } : null
 }
 
 function printHelp(): void {
-  print('system', t('widget.terminal.help.intro'))
-  if (ctxKeys.value.length) print('system', t('widget.terminal.help.ctx', { keys: ctxKeys.value.join(', ') }))
-  print('system', t('widget.terminal.help.keys'))
-  print('system', t('widget.terminal.help.commands'))
+  printBanner()
+  print('system', '')
+  printBlock('widget.terminal.help.intro')
+  print('system', '')
+  printBlock('widget.terminal.help.usage', 'head')
+  print('system', '')
+
+  const live = ctxKeys.value
+  print('system', t('widget.terminal.help.ctxHeader', {
+    keys: live.length ? live.join(', ') : t('widget.terminal.help.ctxPending')
+  }), 'head')
+  const keys = live.length ? live : [...CTX_HELP_KEYS]
+  for (const key of keys) {
+    const msg = `widget.terminal.help.ctx.${key}`
+    if (te(msg)) printBlock(msg, 'entry', 'entry')
+    else print('system', t('widget.terminal.help.ctxOther', { key }), 'entry')
+  }
+
+  print('system', '')
+  printBlock('widget.terminal.help.examples', 'head', 'code')
+  print('system', '')
+  printBlock('widget.terminal.help.commands', 'head', 'entry')
+  print('system', '')
+  printBlock('widget.terminal.help.keys', 'head', 'entry')
 }
 
 // --- builtins ---------------------------------------------------------------
@@ -309,6 +356,7 @@ watch(() => props.versionId, (next, prev) => {
 
 onMounted(() => {
   if (session.claimGreeting()) {
+    printBanner()
     print('system', t('widget.terminal.boot', { widget: props.widgetTitle || props.widgetId }))
     print('system', t('widget.terminal.bootHint'))
   }
@@ -401,9 +449,10 @@ function clearAll(): void {
     >
       <template v-for="(row, i) in rows" :key="isDivider(row) ? `d:${i}` : row.id">
         <p v-if="isDivider(row)" class="dm-divider mt-1 first:mt-0">{{ row.divider }}</p>
-        <div v-else class="tl-row" :class="`tl-row--${row.kind}`" :title="fullTime(row.time)">
-          <span class="tl-gutter" aria-hidden="true">{{ GLYPH[row.kind] }}</span>
-          <pre class="tl-text"><span v-if="srPrefix(row.kind)" class="sr-only">{{ srPrefix(row.kind) }}: </span>{{ row.text }}</pre>
+        <div v-else class="tl-row" :class="[`tl-row--${row.kind}`, row.tone ? `tl-tone--${row.tone}` : '']" :title="fullTime(row.time)">
+          <span class="tl-gutter" aria-hidden="true">{{ row.tone?.startsWith('logo') ? '' : GLYPH[row.kind] }}</span>
+          <pre v-if="row.tone === 'entry' && entryParts(row.text)" class="tl-text">{{ entryParts(row.text)!.pad }}<span class="tl-entry-key">{{ entryParts(row.text)!.head }}</span>{{ entryParts(row.text)!.gap }}{{ entryParts(row.text)!.rest }}</pre>
+          <pre v-else class="tl-text"><span v-if="srPrefix(row.kind)" class="sr-only">{{ srPrefix(row.kind) }}: </span>{{ row.text }}</pre>
         </div>
       </template>
       <span v-if="pending" class="dm-caret" aria-hidden="true" />
@@ -476,6 +525,26 @@ function clearAll(): void {
 .tl-row--error .tl-text, .tl-row--error .tl-gutter,
 .tl-row--throw .tl-text, .tl-row--throw .tl-gutter { color: var(--ui-error); }
 .tl-row--system .tl-text, .tl-row--system .tl-gutter { color: var(--ui-text-dimmed); }
+
+/* Help/boot accents. Declared after the kind rules so a toned system line wins. */
+.tl-tone--head .tl-text { color: var(--dm-accent); font-weight: 700; }
+.tl-tone--code .tl-text { color: var(--ui-text-highlighted); }
+.tl-entry-key { color: var(--ui-info); }
+
+/* The X TERMINAL logo — a fixed synthwave ramp (cyan → indigo → pink), one step
+   per row. Deliberately not theme tokens: the retro-neon gradient IS the look,
+   and 500-weight hues stay readable on both light and dark surfaces. */
+.tl-tone--logo1 .tl-text { color: #06b6d4; }
+.tl-tone--logo2 .tl-text { color: #3b82f6; }
+.tl-tone--logo3 .tl-text { color: #6366f1; }
+.tl-tone--logo4 .tl-text { color: #8b5cf6; }
+.tl-tone--logo5 .tl-text { color: #d946ef; }
+.tl-tone--logo6 .tl-text { color: #ec4899; }
+
+.dm-crt [class*='tl-tone--logo'] .tl-text,
+.dm-crt .tl-tone--head .tl-text {
+  text-shadow: 0 0 10px color-mix(in oklch, currentColor 45%, transparent);
+}
 .tl-row--input .tl-text { color: var(--ui-text-highlighted); font-weight: 600; }
 .tl-row--input .tl-gutter { color: var(--dm-accent); opacity: 1; }
 .tl-row--result .tl-gutter { color: color-mix(in oklch, var(--dm-accent) 70%, transparent); opacity: 1; }

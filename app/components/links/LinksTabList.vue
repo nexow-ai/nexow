@@ -8,11 +8,11 @@
 // bots, agents and connections existed at all. They share one search box and one row
 // of kind filters now; "All" really does show everything.
 //
-// Order matters here: "My wiring" sits ABOVE the browse surface. It used to be last,
-// under a picker grid that can run to dozens of tiles, so the one list you come back
-// to manage (disable this, remove that) was the one thing you had to scroll past
-// everything else to reach — while the picker, which you only need when adding
-// something new, greeted you every time.
+// Order matters here: "My wiring" sits at the TOP (under the dismissible intro).
+// It used to live under the radial map and the composer — both fixed-height — so
+// the one list you come back to manage (disable this, remove that) started below
+// the fold on a normal widget box, while the diagram and the prompt greeted you
+// every time. The picker stays last: you only need it when adding something new.
 //
 // Two genuinely different mechanisms still live behind that one picker:
 //   - Widgets: an AI-generated glue Link (see LinksTabEditor).
@@ -26,10 +26,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
+import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { LinksRadialNode } from './radialTypes'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const props = defineProps<{
   widgetId: string
@@ -45,8 +47,13 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+// The "What are Wires?" card. Shown until dismissed, then reachable again from
+// the "?" it leaves behind. Device-local, like the other panel preferences.
+const introOpen = usePersistedBooleanState('nexow-wires-intro', true)
 const links = useLinks()
 const attachmentsStore = useWidgetAttachments()
+const widgetConn = useWidgetConnections()
 const inventory = useLinkInventory(() => props.widgetId)
 const { titleFor } = inventory
 
@@ -83,6 +90,12 @@ onMounted(async () => {
   await Promise.all([attachmentsStore.load(), inventory.load()])
   inventoryReady.value = true
   void healLabels()
+  // Seeds the venue list persisted on the widget head, so connections the widget
+  // uses are listed the moment the tab opens rather than only after it has been
+  // mounted somewhere and re-issued a request. Deliberately NOT awaited above:
+  // `inventoryReady` gates the "no bots yet" verdict, and hanging that on an
+  // unrelated read would resurrect exactly the bug that gate exists to prevent.
+  void widgetConn.hydrateFor(props.widgetId)
 })
 
 onBeforeUnmount(() => sizeObserver?.disconnect())
@@ -95,12 +108,12 @@ watch(() => props.highlightId, async (id) => {
 
 type KindFilter = 'all' | 'widget' | AttachmentKind
 
-const FILTERS: { key: KindFilter, labelKey: string }[] = [
-  { key: 'all', labelKey: 'links.filterAll' },
-  { key: 'widget', labelKey: 'links.filterWidgets' },
-  { key: 'connection', labelKey: 'links.filterConnections' },
-  { key: 'bot', labelKey: 'links.filterBots' },
-  { key: 'agent', labelKey: 'links.filterAgents' }
+const FILTERS: { key: KindFilter, labelKey: string, icon: string }[] = [
+  { key: 'all', labelKey: 'links.filterAll', icon: 'i-lucide-grid-2x2' },
+  { key: 'widget', labelKey: 'links.filterWidgets', icon: 'i-lucide-layout-dashboard' },
+  { key: 'connection', labelKey: 'links.filterConnections', icon: 'i-lucide-plug' },
+  { key: 'bot', labelKey: 'links.filterBots', icon: 'i-lucide-bot' },
+  { key: 'agent', labelKey: 'links.filterAgents', icon: 'i-lucide-brain-circuit' }
 ]
 
 const query = ref('')
@@ -237,12 +250,53 @@ function arrow(link: Link): string {
   return link.sourceWidgetId === props.widgetId ? '→' : '←'
 }
 
+/**
+ * Venues this widget's runtime actually resolved data requests to (useWidgetConnections
+ * — persisted on the widget head, so it survives a reload and reaches other devices).
+ *
+ * These are wiring in every sense that matters to the person looking at the tab: a
+ * widget pulling Binance candles IS wired to Binance. It just was not declared through
+ * the picker, so it has no WidgetAttachment row and the tab used to insist nothing was
+ * wired while the header's connections popover listed the venue right above it.
+ *
+ * They stay READ-ONLY. An attachment is a declaration you can revoke; this is an
+ * observation about what the code does, so a delete button would promise something it
+ * cannot deliver — the next request would just record it again. Anything already
+ * declared as an attachment is dropped here so it renders once, as the richer row.
+ */
+const usedConnections = computed(() => {
+  const declared = new Set(
+    myAttachments.value.filter((a) => a.row.kind === 'connection').map((a) => a.row.targetId)
+  )
+  const seen = new Set<string>()
+  return widgetConn.usageFor(props.widgetId)
+    .filter((u) => {
+      if (declared.has(u.venueId) || seen.has(u.venueId)) return false
+      seen.add(u.venueId)
+      return true
+    })
+    .map((u) => {
+      const card = inventory.sourceFor('connection', u.venueId)
+      return {
+        venueId: u.venueId,
+        label: card?.label ?? u.venueId,
+        icon: card?.icon ?? KIND_ICON.connection,
+        accent: card?.accent
+      }
+    })
+})
+
 /** What the pickers below grey out as "you already have this". Links are upserted on
  *  the widget PAIR and attachments on (kind, target), so a second pick reopens or
  *  refreshes the first rather than adding a duplicate — the badge is what makes that
  *  predictable instead of surprising. */
 const linkedWidgetIds = computed(() => myLinks.value.map((l) => other(l).id))
-const attachedKeys = computed(() => myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`))
+const attachedKeys = computed(() => [
+  ...myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`),
+  // A venue the widget demonstrably calls is already wired, whether or not anyone
+  // ever declared it in the picker.
+  ...usedConnections.value.map((u) => `connection:${u.venueId}`)
+])
 
 /** Deleting a Link throws away AI-generated code and its whole version history, and
  *  there is no recycle bin for links — so it asks first. An attachment is only a
@@ -307,15 +361,22 @@ function onPlannedAttach(plan: LinkPlanAttach) {
   query.value = ''
 }
 
-// --- The live map: enabled links + attachments, as radial nodes.
+// --- The live map: enabled links + attachments + venues in use, as radial nodes.
+// Used connections have no enabled flag — the widget's code calls them, so they are
+// always live.
 const radialNodes = computed<LinksRadialNode[]>(() => [
   ...myLinks.value.filter((l) => l.enabled).map((l) => ({ id: l.id, kind: 'widget' as const, label: other(l).title })),
   ...myAttachments.value
     .filter((a) => a.row.enabled)
-    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent }))
+    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent })),
+  ...usedConnections.value.map((u) => ({
+    id: `used:${u.venueId}`, kind: 'connection' as const, label: u.label, accent: u.accent
+  }))
 ])
 
-const wiringCount = computed(() => myLinks.value.length + myAttachments.value.length)
+const wiringCount = computed(() =>
+  myLinks.value.length + myAttachments.value.length + usedConnections.value.length
+)
 const hasWiring = computed(() => wiringCount.value > 0)
 
 /** The caption counts EVERY row; the map above it draws only the live ones. Without
@@ -347,35 +408,25 @@ function needsSetup(link: Link): boolean {
        right edge of everything in it was simply clipped. -->
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     <div ref="scrollerEl" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <!-- Only once there IS something to draw. With nothing wired the radial fell back
-           to three faint placeholder nodes — a ~180px picture of wiring that does not
-           exist, sitting directly above an empty-state card that explains the same idea
-           in words and art. In a normally-sized widget box that cost the whole fold:
-           opening Links showed a diagram and a text box, and the wiring list and the
-           picker both started below the visible area. -->
-      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
-      <p class="text-center text-[11px] font-medium text-muted">
-        {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
-        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
-      </p>
-
-      <LinksNlComposer
-        class="mt-2.5"
-        :widget-id="widgetId"
-        :widget-title="widgetTitle"
-        @link="onPlannedLink"
-        @attach="onPlannedAttach"
-      />
-
-      <!-- Nothing wired: just the explanation. A "My wiring" heading over an empty list
-           labels nothing, and together with the illustration it was ~250px of the fold
-           standing between the composer and the picker — on the one screen where adding
-           something is the user's only possible next move. -->
+      <!-- What Wires are, at the top where an explanation is actually read. It is
+           dismissible because it is onboarding, not chrome: once you know, it is
+           ~170px of fold standing between you and the composer. Closing it swaps
+           the X for a "?" on the same spot, so it is one click back. -->
       <div
-        v-if="!hasWiring"
-        class="links-empty mt-3 flex flex-col items-center gap-2 px-1 text-center"
+        v-if="introOpen"
+        class="links-empty relative mb-2 flex flex-col items-center gap-2 px-1 text-center"
         role="status"
       >
+        <UButton
+          class="absolute right-0 top-0"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          icon="i-lucide-x"
+          :aria-label="t('links.hideIntro')"
+          @click="introOpen = false"
+        />
         <LinksEmptyArt v-if="roomy" />
         <div class="flex max-w-[15rem] flex-col items-center gap-1">
           <p class="text-[13px] font-semibold tracking-tight text-highlighted">
@@ -386,10 +437,23 @@ function needsSetup(link: Link): boolean {
           </p>
         </div>
       </div>
+      <div v-else class="mb-0.5 flex justify-end">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          icon="i-lucide-circle-help"
+          :aria-label="t('links.showIntro')"
+          @click="introOpen = true"
+        />
+      </div>
 
-      <!-- My wiring — above the picker, because managing what exists beats browsing
-           what doesn't. -->
-      <section v-else class="mt-3">
+      <!-- My wiring — first after the intro, because managing what exists beats
+           browsing what doesn't (and beats the radial/composer greeting). With
+           nothing wired there is no heading at all: it would label an empty list,
+           and the count line below already says "nothing wired yet". -->
+      <section v-if="hasWiring" class="mt-1">
         <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('links.myWiring') }}
           <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
@@ -476,30 +540,84 @@ function needsSetup(link: Link): boolean {
               @click="removeAttachment(a.row.id)"
             />
           </div>
+
+          <!-- Venues the widget's own code calls. Read-only on purpose: there is no
+               switch or delete because this is an observation, not a declaration —
+               the next request would record it straight back. -->
+          <div
+            v-for="u in usedConnections"
+            :key="`used:${u.venueId}`"
+            class="wiring-row flex items-center gap-1.5 rounded-md border border-default border-dashed px-2 py-1.5"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <UIcon
+                :name="u.icon"
+                class="size-3.5 shrink-0 text-dimmed"
+                :style="u.accent ? { color: u.accent } : undefined"
+              />
+              <span class="truncate text-xs text-highlighted">{{ u.label }}</span>
+              <span class="shrink-0 text-[11px] text-dimmed">{{ t(KIND_LABEL_KEY.connection) }}</span>
+            </span>
+            <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">
+              {{ t('links.usedByCode') }}
+            </span>
+          </div>
         </div>
       </section>
 
-      <!-- The picker — the full inventory, one search box, one row of kind filters.
-           The heading/search/chips block owns the section's top border and padding, so
-           nothing shows through above it once it sticks: as a `pt-2` on the section, the
-           list slid visibly through that 8px gap on every scroll. -->
+      <!-- Only once there IS something to draw. With nothing wired the radial fell back
+           to three faint placeholder nodes — a ~180px picture of wiring that does not
+           exist, sitting directly above a card that explains the same idea in words and
+           art. In a normally-sized widget box that cost the whole fold: opening Wires
+           showed a diagram and a text box, and the wiring list and the picker both
+           started below the visible area. -->
+      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1 mt-3" />
+      <p
+        class="text-center text-[11px] font-medium text-muted"
+        :class="hasWiring && roomy ? '' : 'mt-2'"
+      >
+        {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
+        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
+      </p>
+
+      <LinksNlComposer
+        class="mt-2.5"
+        :widget-id="widgetId"
+        :widget-title="widgetTitle"
+        @link="onPlannedLink"
+        @attach="onPlannedAttach"
+      />
+
+      <!-- The picker — the full inventory, one search box, one kind filter.
+           Sticky chrome owns the section's top border and padding so the list
+           can't slide through above it on scroll. -->
       <section class="mt-3">
-        <div class="sticky top-0 z-10 flex flex-col gap-1.5 border-t border-default bg-default pb-1.5 pt-2">
-          <p class="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+        <div class="sticky top-0 z-10 border-t border-default bg-elevated/70 pb-2 pt-2.5 backdrop-blur-sm">
+          <p class="mb-2 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('links.addWiring') }}
+            <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">
+              {{ kindCounts.all }}
+            </span>
           </p>
+
           <UInput
             v-model="query"
             size="xs"
             type="search"
             icon="i-lucide-search"
+            class="w-full"
             :aria-label="t('links.searchEverything')"
             :placeholder="t('links.searchEverything')"
           />
 
-          <!-- A radiogroup, not five loose buttons: exactly one is active, and the
-               counts answer "do I even have any agents?" without a click each. -->
-          <div class="flex flex-wrap gap-1" role="group" :aria-label="t('links.filterByKind')">
+          <!-- One segmented rail, not five loose pills: selected state reads as a
+               raised tab rather than a magenta wash, and the counts still answer
+               "do I even have any agents?" without a click each. -->
+          <div
+            class="filter-rail mt-2"
+            role="group"
+            :aria-label="t('links.filterByKind')"
+          >
             <button
               v-for="f in FILTERS"
               :key="f.key"
@@ -509,13 +627,19 @@ function needsSetup(link: Link): boolean {
               :aria-pressed="filter === f.key"
               @click="filter = f.key"
             >
+              <UIcon :name="f.icon" class="size-3 shrink-0" />
               {{ t(f.labelKey) }}
               <span class="filter-chip-count">{{ kindCounts[f.key] }}</span>
             </button>
           </div>
         </div>
 
-        <p class="px-0.5 pb-1.5 pt-1.5 text-[10.5px] leading-snug text-dimmed">
+        <!-- Only on "All": narrowed filters already say what they are, and the
+             empty-kind copy covers "you have none of these". -->
+        <p
+          v-if="filter === 'all'"
+          class="px-0.5 pb-2 pt-2 text-[11px] leading-snug text-muted"
+        >
           {{ t('links.explainAll') }}
         </p>
 
@@ -578,29 +702,47 @@ function needsSetup(link: Link): boolean {
 </template>
 
 <style scoped>
+.filter-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 0.5rem;
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border);
+}
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  border-radius: 9999px;
-  padding: 0.15rem 0.55rem;
-  font-size: 10.5px;
+  gap: 0.3rem;
+  border-radius: 0.375rem;
+  padding: 0.28rem 0.55rem;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--ui-text-muted);
-  background: var(--ui-bg-elevated);
-  transition: background 0.12s, color 0.12s;
+  background: transparent;
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .filter-chip:hover {
-  background: color-mix(in oklch, var(--ui-primary) 10%, var(--ui-bg-elevated));
+  color: var(--ui-text-highlighted);
+  background: color-mix(in oklch, var(--ui-bg) 55%, transparent);
 }
 .filter-chip-on {
-  background: color-mix(in oklch, var(--ui-primary) 16%, transparent);
-  color: var(--ui-primary);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--ui-border) 80%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.12);
 }
 .filter-chip-count {
   font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
-  opacity: 0.65;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ui-text-dimmed);
+}
+.filter-chip-on .filter-chip-count {
+  color: var(--ui-text-muted);
 }
 
 .wiring-row {

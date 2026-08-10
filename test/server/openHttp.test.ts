@@ -335,3 +335,113 @@ describe('POST — the query APIs whose query does not fit in a URL', () => {
     expect(spy.mock.calls[1]![1]!.body).toBe('the-query')
   })
 })
+
+// `as: 'binary'`, added 2026-08-09. Before it there was NO path to a non-text asset:
+// ctx.image()/ctx.video() enforce an image/media content-type, and this route read
+// every body with res.text() — which decodes UTF-8 and replaces each invalid sequence
+// with U+FFFD, so a .glb or .wasm arrived silently corrupted and failed later, inside
+// the loader, as a confusing parse error about a file that was perfectly fine.
+describe('openHttpFetch — binary assets', () => {
+  beforeEach(() => { __resetOpenHttpCache() })
+  afterEach(() => { globalThis.fetch = realFetch; __resetOpenHttpCache() })
+
+  /** Bytes that are NOT valid UTF-8 — a real .glb header starts this way. */
+  const RAW = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 0x02, 0x00, 0x00, 0x80, 0xff, 0xfe, 0x00, 0x91])
+
+  function binary(bytes: Uint8Array<ArrayBuffer>, contentType = 'model/gltf-binary'): Response {
+    return new Response(bytes, { status: 200, headers: { 'content-type': contentType } })
+  }
+
+  it('round-trips bytes that text decoding would destroy', async () => {
+    mockFetch(() => binary(RAW))
+    const res = await openHttpFetch({ url: 'https://cdn.example.com/box.glb', as: 'binary' })
+    const back = Uint8Array.from(atob(res.base64!), c => c.charCodeAt(0))
+    expect([...back]).toEqual([...RAW])
+    // Proof this is not merely "some bytes came back": the UTF-8 path mangles 0x80/
+    // 0xff/0xfe into U+FFFD, so a text read could never reproduce them.
+    expect(back[7]).toBe(0x80)
+    expect(back[8]).toBe(0xff)
+  })
+
+  it('carries the upstream content-type, which the widget needs to rebuild a Blob', async () => {
+    mockFetch(() => binary(RAW, 'application/wasm'))
+    const res = await openHttpFetch({ url: 'https://cdn.example.com/m.wasm', as: 'binary' })
+    expect(res.contentType).toBe('application/wasm')
+  })
+
+  it('falls back to a generic type rather than an empty one', async () => {
+    mockFetch(() => new Response(RAW, { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://cdn.example.com/blob.bin', as: 'binary' })
+    expect(res.contentType).toBeTruthy()
+  })
+
+  it('returns no text and no parsed data, so nothing downstream treats it as JSON', async () => {
+    mockFetch(() => binary(RAW))
+    const res = await openHttpFetch({ url: 'https://cdn.example.com/box.glb', as: 'binary' })
+    expect(res.text).toBe('')
+    expect(res.data).toBeNull()
+  })
+
+  it('still enforces the size cap on bytes, not just on the declared header', async () => {
+    mockFetch(() => binary(new Uint8Array(5 * 1024 * 1024 + 1)))
+    await expect(openHttpFetch({ url: 'https://cdn.example.com/huge.glb', as: 'binary' }))
+      .rejects.toThrow(/too large/i)
+  })
+
+  it('encodes a multi-megabyte body without blowing the argument limit', async () => {
+    // String.fromCharCode(...bytes) on a megabyte array throws RangeError — a failure
+    // that would only ever show up on the large files this mode exists to carry.
+    const big = new Uint8Array(3 * 1024 * 1024).fill(0xab)
+    mockFetch(() => binary(big))
+    const res = await openHttpFetch({ url: 'https://cdn.example.com/big.glb', as: 'binary' })
+    expect(atob(res.base64!).length).toBe(big.length)
+  })
+
+  it('is still subject to the SSRF boundary', async () => {
+    await expect(openHttpFetch({ url: 'http://169.254.169.254/latest/meta-data/', as: 'binary' }))
+      .rejects.toThrow(OpenHttpError)
+  })
+})
+
+describe('openHttpFetch — redirect chains', () => {
+  beforeEach(() => { __resetOpenHttpCache() })
+  afterEach(() => { globalThis.fetch = realFetch; __resetOpenHttpCache() })
+
+  it('follows more than one hop, which real CDN chains need', async () => {
+    const spy = mockFetch((url) => {
+      if (url.includes('vanity')) return new Response(null, { status: 302, headers: { location: 'https://edge.example.com/d' } })
+      if (url.includes('edge')) return new Response(null, { status: 302, headers: { location: 'https://signed.example.com/d?sig=1' } })
+      return json({ ok: true })
+    })
+    const res = await openHttpFetch({ url: 'https://vanity.example.com/d', cacheSeconds: 0 })
+    expect(res.data).toEqual({ ok: true })
+    expect(spy).toHaveBeenCalledTimes(3)
+  })
+
+  it('refuses a loop instead of following it forever', async () => {
+    mockFetch(() => new Response(null, { status: 302, headers: { location: 'https://loop.example.com/next' } }))
+    await expect(openHttpFetch({ url: 'https://loop.example.com/a', cacheSeconds: 0 }))
+      .rejects.toThrow(/too many times/i)
+  })
+
+  it('re-validates every hop, so a chain cannot reach a blocked host', async () => {
+    mockFetch((url) => (url.includes('cdn')
+      ? new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8080/admin' } })
+      : json({ leaked: true })))
+    await expect(openHttpFetch({ url: 'https://cdn.example.com/a', cacheSeconds: 0 }))
+      .rejects.toThrow(OpenHttpError)
+  })
+
+  it('replays the POST body across a hop, so a query does not become an empty one', async () => {
+    const bodies: unknown[] = []
+    mockFetch((url, init) => {
+      bodies.push(init?.body)
+      return url.includes('first')
+        ? new Response(null, { status: 307, headers: { location: 'https://second.example.com/sparql' } })
+        : json({ results: [] })
+    })
+    await openHttpFetch({ url: 'https://first.example.com/sparql', method: 'POST', body: 'SELECT * WHERE {}', cacheSeconds: 0 })
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).toBe('SELECT * WHERE {}')
+  })
+})

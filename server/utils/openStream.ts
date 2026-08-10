@@ -6,7 +6,7 @@
 // Reuses parseOpenHttpUrl for the SSRF boundary — the same rules ctx.data.http() and
 // ctx.image() already enforce, not a second copy of them.
 
-import { OpenHttpError, parseOpenHttpUrl } from './openHttp'
+import { OpenHttpError, fetchFollowingRedirects, parseOpenHttpUrl } from './openHttp'
 
 /** Cap per request (a single Range window, or the whole file for an unranged GET).
  *  Range requests mean a widget CAN still read an arbitrarily large file — just not
@@ -18,6 +18,37 @@ const MAX_STREAM_BYTES = 64 * 1024 * 1024
 const TIMEOUT_MS = 15_000
 
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/ogg'])
+
+/** AUDIO the same element family can play. Absent until 2026-08-09, which made a
+ *  whole class of widget quietly impossible — a podcast player, a birdsong clip on a
+ *  map pin, a radio stream, a sound on an alert — every one of them 415'd. The gap
+ *  was hidden rather than obvious because the sandbox's own CSP-violation hint told
+ *  the author to "wrap an external video/audio URL with ctx.video(url)", pointing at
+ *  the one path that rejected audio.
+ *
+ *  Spelled out rather than matched as `audio/*` for the same reason the video list is:
+ *  this proxy must never become a same-origin relay for arbitrary files, and a prefix
+ *  test would admit whatever a server chooses to label audio/. The aliases are real —
+ *  `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are all in live use for the same
+ *  .wav file, and picking only the canonical spelling rejects real URLs. */
+const ALLOWED_AUDIO_TYPES = new Set([
+  'audio/mpeg',
+  // .m4a/.aac — note this is the AUDIO sibling of video/mp4, and a container that
+  // browsers play in <audio> perfectly well.
+  'audio/mp4',
+  'audio/aac',
+  'audio/ogg',
+  'audio/opus',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/vnd.wave',
+  'audio/webm',
+  'audio/flac',
+  'audio/x-flac'
+])
+
+const ALLOWED_STREAM_TYPES = new Set([...ALLOWED_VIDEO_TYPES, ...ALLOWED_AUDIO_TYPES])
 
 export interface OpenStreamResult {
   /** 200 (full body) or 206 (the upstream honored our Range request). */
@@ -31,7 +62,10 @@ export interface OpenStreamResult {
 
 function requestHeaders(range: string | null): Record<string, string> {
   const headers: Record<string, string> = {
-    accept: 'video/*',
+    // Audio is listed explicitly, and a low-q catch-all follows it: a host that takes
+    // Accept seriously would 406 an .mp3 request that only asked for video/*, and the
+    // response's own content-type is what this proxy actually enforces anyway.
+    accept: 'video/*, audio/*, */*;q=0.1',
     'user-agent': 'nexow-widget-proxy/1.0 (+https://nexow.ai)'
   }
   if (range) headers.range = range
@@ -74,14 +108,9 @@ export async function openStreamFetch(rawUrl: string, range: string | null): Pro
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS)
   try {
-    let res = await fetch(url, { method: 'GET', headers: requestHeaders(range), signal: ac.signal, redirect: 'manual' })
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location')
-      if (!location) throw new OpenHttpError('The upstream redirected without a destination', 502)
-      // Re-validate the destination under the same rules, then follow exactly once.
-      const next = parseOpenHttpUrl(new URL(location, url).toString())
-      res = await fetch(next, { method: 'GET', headers: requestHeaders(range), signal: ac.signal, redirect: 'error' })
-    }
+    // Every hop re-validated under the same SSRF rules — a media CDN routinely runs
+    // vanity host -> edge -> signed object URL, which is more than one redirect.
+    const res = await fetchFollowingRedirects(url, { method: 'GET', headers: requestHeaders(range), signal: ac.signal })
     if (!res.ok && res.status !== 206) {
       throw new OpenHttpError(`The upstream returned ${res.status}`, 502)
     }
@@ -89,8 +118,8 @@ export async function openStreamFetch(rawUrl: string, range: string | null): Pro
     // The one hard rule this proxy exists to enforce, same as openImage.ts for
     // images: it must never become a same-origin relay for arbitrary files. Checked
     // on the response, never trusted from the URL or a file extension.
-    if (!ALLOWED_VIDEO_TYPES.has(contentType)) {
-      throw new OpenHttpError('That URL did not return a supported video type', 415)
+    if (!ALLOWED_STREAM_TYPES.has(contentType)) {
+      throw new OpenHttpError('That URL did not return a supported audio or video type', 415)
     }
     if (!res.body) throw new OpenHttpError('The upstream returned no body', 502)
     return {

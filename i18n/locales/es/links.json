@@ -5,6 +5,8 @@
     "create": "Crear",
     "emptyTitle": "¿Qué son los cables?",
     "emptyBody": "Un cable transmite eventos entre dos widgets: cambia algo en A y B reacciona. Activa Bidireccional para sincronizar en ambos sentidos.",
+    "hideIntro": "Ocultar qué son los cables",
+    "showIntro": "¿Qué son los cables?",
     "disableLink": "Desactivar cable",
     "enableLink": "Activar cable",
     "deleteLink": "Eliminar cable",
@@ -23,7 +25,7 @@
         "Muestra las señales de mi bot de alertas en este widget"
       ]
     },
-    "explainAll": "Elige otro widget con el que cablear, o una conexión, bot o agente contra el que reconstruir este widget.",
+    "explainAll": "Cablea con otro widget, o adjunta una conexión, bot o agente para reconstruir contra él.",
     "searchEverything": "Buscar widgets, conexiones, bots, agentes…",
     "noMatches": "No hay nada que coincida.",
     "nothingToWire": "Aún no hay nada que cablear. Añade otro widget, conecta una fuente de datos o crea un bot o un agente.",
@@ -96,6 +98,7 @@
     "addWiring": "Añadir cable",
     "alreadyLinked": "Ya cableado",
     "alreadyAttached": "Ya adjuntado",
-    "attachmentMissing": "Eliminado"
+    "attachmentMissing": "Eliminado",
+    "usedByCode": "En uso"
   }
 }

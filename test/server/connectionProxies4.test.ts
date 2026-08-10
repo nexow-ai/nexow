@@ -284,7 +284,8 @@ describe('POST /api/connections/http — request shape', () => {
     const { url, init } = outbound()
     expect(url).toBe('https://api.example.test/rates?base=USD') // trimmed
     expect(init.method).toBe('GET')
-    // Redirects are followed by hand, once, after re-validation — never by fetch itself.
+    // Redirects are followed by hand (up to MAX_REDIRECT_HOPS), each hop
+    // re-validated — never by fetch itself.
     expect(init.redirect).toBe('manual')
   })
 
@@ -483,7 +484,7 @@ describe('POST /api/connections/http — the SSRF gate', () => {
     expect(httpFetch).toHaveBeenCalledTimes(1) // the hop was never made
   })
 
-  it('follows a redirect that lands somewhere public — and refuses to chain a second hop', async () => {
+  it('follows a redirect that lands somewhere public — every hop stays manual + re-validated', async () => {
     httpImpl = (url) =>
       url.includes('/redir')
         ? new Response(null, { status: 301, headers: { location: 'https://api.example.test/final' } })
@@ -492,10 +493,11 @@ describe('POST /api/connections/http — the SSRF gate', () => {
     expect(await httpProxy(fakeEvent())).toMatchObject({ status: 200, data: { ok: true } })
     expect(httpFetch).toHaveBeenCalledTimes(2)
 
-    // One hop, and one only: the follow-up is issued with redirect:'error', so a
-    // redirect chain cannot be used to walk past the single re-validation above.
+    // fetchFollowingRedirects keeps redirect:'manual' on every hop so the walker
+    // (not the runtime) decides whether to continue — and re-validates each
+    // destination under the same SSRF rules. A chain cannot sneak past that.
     expect(outbound(1).url).toBe('https://api.example.test/final')
-    expect(outbound(1).init.redirect).toBe('error')
+    expect(outbound(1).init.redirect).toBe('manual')
     // …and the hop carries the same sanitised headers, not the upstream's idea of them.
     expect(outbound(1).headers).toEqual(outbound(0).headers)
   })

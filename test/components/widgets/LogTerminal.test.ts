@@ -74,7 +74,7 @@ describe('LogTerminal', () => {
   it('greets and reports that the sandbox is starting', async () => {
     const wrapper = await mount()
     const text = wrapper.text()
-    expect(text).toContain('nexow-repl')
+    expect(text).toContain('x-terminal')
     expect(text).toContain('Chart')
     expect(text).toContain('Starting sandbox')
   })
@@ -151,8 +151,12 @@ describe('LogTerminal', () => {
     await wrapper.find('form').trigger('submit')
     await wrapper.vm.$nextTick()
     expect(run).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Type a JavaScript expression')
-    expect(wrapper.text()).toContain('Commands: help, clear')
+    expect(wrapper.text()).toContain('widget sandbox')
+    expect(wrapper.text()).toContain('Type a JS expression')
+    expect(wrapper.text()).toContain('COMMANDS')
+    expect(wrapper.text()).toContain('help')
+    expect(wrapper.text()).toContain('clear')
+    expect(wrapper.text()).toContain('CTX')
   })
 
   it('treats a call as JavaScript, not a builtin', async () => {

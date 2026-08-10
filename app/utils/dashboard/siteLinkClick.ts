@@ -11,7 +11,12 @@
 // Nuxt-free and DOM-only, for the reason siteLink.ts is pure: the rules are the
 // interesting part, and they should be testable without a canvas or a panel.
 
+import { flyTextStyleOf, type FlyTextStyle } from '~/utils/motion/flight'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
+
+/** A host-page link click carries one thing a sandboxed one can't: how the link
+ *  was actually painted, so the flyer can start as its exact twin. */
+export type SiteLinkClick = SiteOpenRequest & { style: FlyTextStyle | null }
 
 /** Opt-out: an anchor (or an ancestor) that owns its own click. */
 const NO_EMBED_SELECTOR = '[data-nexow-no-embed]'
@@ -28,7 +33,7 @@ const MAX_LABEL = 80
  * already called preventDefault wins, so a component's own anchor behaviour is
  * never hijacked.
  */
-export function siteLinkClickFromEvent(e: MouseEvent): SiteOpenRequest | null {
+export function siteLinkClickFromEvent(e: MouseEvent): SiteLinkClick | null {
   // Left and middle only. Right-click is the context menu, and the mouse's
   // back/forward buttons are not a link click at all.
   if (e.button !== 0 && e.button !== 1) return null
@@ -56,6 +61,10 @@ export function siteLinkClickFromEvent(e: MouseEvent): SiteOpenRequest | null {
   return {
     href,
     text: (a.textContent ?? '').trim().slice(0, MAX_LABEL),
+    // The flyer starts as a copy of this link, in its own type, over its own
+    // rect — so the first frame changes nothing on screen and what lifts off
+    // reads as the link itself rather than a control we just invented.
+    style: flyTextStyleOf(a),
     // Cmd/Ctrl/Shift or middle-click is the escape hatch to a real browser tab,
     // exactly as inside a widget.
     alt: e.button === 1 || !!(e.metaKey || e.ctrlKey || e.shiftKey) || !!a.closest(OPEN_TAB_SELECTOR),

@@ -187,7 +187,7 @@ describe('DashboardCanvas', () => {
     expect(toastAdd).not.toHaveBeenCalled()
   })
 
-  it('offers Publish screen and Publish workspace on the canvas context menu', async () => {
+  it('offers Collaborate live… before Publish on the canvas context menu', async () => {
     const { addDashboard } = useDashboards()
     const dashboard = addDashboard()
     dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
@@ -199,9 +199,18 @@ describe('DashboardCanvas', () => {
 
     const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; disabled?: boolean }>> }).menuItems
     const labels = menuItems.flat().map((i) => i.label)
+    expect(labels).toContain('Collaborate live…')
     expect(labels).toContain('Publish screen')
     expect(labels).toContain('Publish workspace')
     expect(menuItems.flat().find((i) => i.label === 'Publish screen')?.disabled).toBe(false)
+    // Same group as Publish, and before it — the two sharing doors stay together.
+    const shareGroup = menuItems.find((g) => g.some((i) => i.label === 'Publish screen'))!
+    const collabIdx = shareGroup.findIndex((i) => i.label === 'Collaborate live…')
+    const publishIdx = shareGroup.findIndex((i) => i.label === 'Publish screen')
+    expect(collabIdx).toBeGreaterThanOrEqual(0)
+    expect(collabIdx).toBeLessThan(publishIdx)
+    // Free accounts still get a click — the dialog gates the feature.
+    expect(shareGroup[collabIdx]!.disabled).toBe(false)
   })
 
   // Quick insert: the toolbar flashes the empty screen's add composition over a
@@ -219,7 +228,7 @@ describe('DashboardCanvas', () => {
       global: { stubs: { DashboardWidgetBox: true } }
     })
     // Not the empty state — the palette only exists once the toolbar asks.
-    expect(document.body.textContent).not.toContain('Add to this screen')
+    expect(document.querySelector('.quick-insert')).toBeNull()
 
     quick.show()
     await wrapper.vm.$nextTick()
@@ -227,7 +236,10 @@ describe('DashboardCanvas', () => {
     // this file leave their canvases mounted (and each renders its own flash),
     // so scope the lookup to the last one — this test's.
     const flash = [...document.querySelectorAll('.quick-insert')].at(-1)
-    expect(flash?.textContent).toContain('Add to this screen')
+    expect(flash?.textContent).toContain('Add a widget')
+    // A HUD, not a modal: the layer itself never eats a click meant for the
+    // screen underneath — only the buttons take pointer events.
+    expect(flash?.className).toContain('pointer-events-none')
 
     const chip = [...flash!.querySelectorAll('button')]
       .find((b) => b.textContent?.includes('Sticky note'))
@@ -240,6 +252,15 @@ describe('DashboardCanvas', () => {
     expect(dashboard.boardElements?.map((e) => e.kind)).toEqual(['note'])
     expect(dashboard.boardElements?.[0]?.above).toBe(true)
     // Choosing closes it — the flash is a shortcut, not a mode.
+    expect(quick.visible.value).toBe(false)
+
+    // Going back to work also takes it down (the click itself still lands).
+    // Last in this case on purpose: the dismissal arms a short re-open grace.
+    quick.show()
+    await wrapper.vm.$nextTick()
+    expect(quick.visible.value).toBe(true)
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
     expect(quick.visible.value).toBe(false)
   })
 

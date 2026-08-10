@@ -29,6 +29,10 @@ export interface TerminalLine {
   /** Monotonic tiebreaker. Host lines carry -1 so a console line logged in the
    *  same millisecond as a command echo lands before it. */
   seq: number
+  /** Presentation-only accent for system lines (help headings, the boot logo's
+   *  gradient rows). Never carried by host/console lines, and never copied —
+   *  copy reads `text`. */
+  tone?: string
 }
 
 /** Cap on lines one session may hold. Host logs cap themselves at 500. */
@@ -95,9 +99,9 @@ export function useLogTerminalSession(widgetId: string) {
   }
   const session = s
 
-  function print(kind: TerminalKind, text: string): void {
+  function print(kind: TerminalKind, text: string, tone?: string): void {
     session.seq += 1
-    const line: TerminalLine = { id: `c:${session.seq}`, kind, time: Date.now(), text, seq: session.seq }
+    const line: TerminalLine = { id: `c:${session.seq}`, kind, time: Date.now(), text, seq: session.seq, tone }
     const next = session.local.value.concat(line)
     session.local.value = next.length > MAX_LOCAL ? next.slice(next.length - MAX_LOCAL) : next
   }
