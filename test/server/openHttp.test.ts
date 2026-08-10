@@ -348,7 +348,7 @@ describe('openHttpFetch — binary assets', () => {
   /** Bytes that are NOT valid UTF-8 — a real .glb header starts this way. */
   const RAW = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 0x02, 0x00, 0x00, 0x80, 0xff, 0xfe, 0x00, 0x91])
 
-  function binary(bytes: Uint8Array, contentType = 'model/gltf-binary'): Response {
+  function binary(bytes: Uint8Array<ArrayBuffer>, contentType = 'model/gltf-binary'): Response {
     return new Response(bytes, { status: 200, headers: { 'content-type': contentType } })
   }
 
