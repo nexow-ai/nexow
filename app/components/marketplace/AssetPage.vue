@@ -49,6 +49,24 @@ const { openMarketItem } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const wallet = useSolanaWallet()
+const friendsStore = useCommunityFriends()
+
+/** Author is in the viewer's contacts (mutual follow). */
+const isAuthorContact = computed(() => {
+  const authorId = item.value?.authorId
+  if (!authorId || !userId.value || authorId === userId.value) return false
+  return friendsStore.friends.value.some((p) => p.id === authorId)
+})
+
+watch(
+  () => item.value?.authorId,
+  (authorId) => {
+    if (authorId && userId.value && authorId !== userId.value) {
+      void friendsStore.ensureFriendsLoaded()
+    }
+  },
+  { immediate: true }
+)
 
 const busy = ref(false)
 const gateOpen = ref(false)
@@ -298,9 +316,9 @@ onBeforeUnmount(() => {
       @click.self="closePage"
     >
       <!-- Fixed corner radius: a themed radius must never clip the header. -->
-      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-default bg-default shadow-2xl">
+      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl">
         <!-- Header: what it is, and the way out. -->
-        <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
+        <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
           <UIcon
             :name="item ? ASSET_ICONS[item.kind] : 'i-lucide-store'"
             class="size-4 shrink-0 text-primary"
@@ -353,7 +371,7 @@ onBeforeUnmount(() => {
 
           <!-- ---- Gallery -------------------------------------------------- -->
           <div v-if="gallery.length || hasLivePreview" class="flex flex-col gap-1.5">
-            <div class="relative overflow-hidden rounded-lg border border-default bg-elevated/40">
+            <div class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40">
               <!-- A media item, when one is selected. -->
               <template v-if="shown">
                 <img
@@ -590,7 +608,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- ---- Who made it ---------------------------------------------- -->
-          <div class="flex items-start gap-2.5 rounded-lg border border-default p-2.5">
+          <div class="flex items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] p-2.5">
             <UAvatar :src="item.authorAvatarUrl ?? undefined" :alt="authorName" size="sm" />
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -607,6 +625,21 @@ onBeforeUnmount(() => {
               <p v-if="item.isRemake" class="mt-0.5 text-[11px] text-dimmed">
                 {{ t('marketplace.remakeOf', { name: item.originAuthorUsername }) }}
               </p>
+              <!-- Same contact chrome as the post modal: mark + private tags. -->
+              <div
+                v-if="isAuthorContact && item.authorId"
+                class="mt-1.5 flex flex-wrap items-center gap-1"
+              >
+                <UTooltip :text="t('community.friends.contactBadge')">
+                  <span
+                    class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-muted"
+                    :aria-label="t('community.friends.contactBadge')"
+                  >
+                    <UIcon name="i-lucide-contact-round" class="size-3.5" />
+                  </span>
+                </UTooltip>
+                <CommunityFriendTagChips :friend-id="item.authorId" :max="4" />
+              </div>
             </div>
             <UButton
               v-if="authorLink"

@@ -24,10 +24,12 @@ export function normalizePlanKey(value: string | null | undefined): PlanKey {
   return 'free'
 }
 
-/** One-time signup bonus. MUST match the constant in the 0018_credits.sql signup
- *  trigger (grant_signup_credits → 10000) — this one grant is a fixed promo, not
- *  price-derived, so it stays a hand-set constant mirrored in SQL. */
-export const SIGNUP_BONUS_CREDITS = 10_000
+/** One-time signup bonus. MUST match the constant in grant_signup_credits
+ *  (0018, raised to 100_000 in 0142) — this one grant is a fixed promo, not
+ *  price-derived, so it stays a hand-set constant mirrored in SQL. A real widget
+ *  soft-reserve is ~70k–140k credits; 10k was marketing-wrong and refused the
+ *  first build with "Out of credits". */
+export const SIGNUP_BONUS_CREDITS = 100_000
 
 /** Plans purchasable through Stripe Checkout (Partner is contact-sales). */
 export const PAID_PLANS = ['supporter', 'sponsor'] as const

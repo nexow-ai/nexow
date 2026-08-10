@@ -30,6 +30,8 @@ const CHROME_TOGGLES = new Set([
 const WIDGET_SHORTCUT_IDS = [
   'toggle-edit',
   'toggle-widget-lock',
+  'toggle-tile',
+  'minimize-widget',
   'toggle-maximize',
   'toggle-header',
   'remove-widget'
@@ -38,6 +40,8 @@ const WIDGET_SHORTCUT_IDS = [
 const WIDGET_SHORTCUT_ACTIONS: Record<(typeof WIDGET_SHORTCUT_IDS)[number], import('~/composables/widgets/useWidgetFocus').WidgetAction> = {
   'toggle-edit': 'toggle-edit',
   'toggle-widget-lock': 'toggle-lock',
+  'toggle-tile': 'toggle-tile',
+  'minimize-widget': 'minimize',
   'toggle-maximize': 'toggle-maximize',
   'toggle-header': 'toggle-header',
   'remove-widget': 'remove'
@@ -128,6 +132,8 @@ export function useAppShortcuts() {
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),
+    'toggle-tile': () => dispatchAction('toggle-tile'),
+    'minimize-widget': () => dispatchAction('minimize'),
     'toggle-maximize': () => dispatchAction('toggle-maximize'),
     'toggle-header': () => dispatchAction('toggle-header'),
     'remove-widget': () => dispatchAction('remove'),

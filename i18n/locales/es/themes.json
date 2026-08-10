@@ -279,6 +279,8 @@
         "medium": "Medio",
         "heavy": "Intenso"
       },
+      "panelAccentBorderTitle": "Borde de acento",
+      "panelAccentBorderHint": "Pinta el borde izquierdo del panel abierto con el color de acento en lugar del borde neutro.",
       "panelGlowTitle": "Brillo del borde",
       "panelGlowHint": "Un halo de color en el borde del panel abierto.",
       "profileGlowTitle": "Aura del perfil",

@@ -87,7 +87,7 @@ const { openMarketplace } = useMarketplacePanel()
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- My Themes: library + metadata + the full appearance editor -->
-      <div v-if="tab === 'my'" class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="tab === 'my'" class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
         <ThemesThemeList />
 
         <div v-if="editingTheme" class="border-t border-default">

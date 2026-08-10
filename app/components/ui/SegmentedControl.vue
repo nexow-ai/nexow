@@ -126,17 +126,41 @@ function measureLabels() {
 
   const gap = parseFloat(getComputedStyle(root).columnGap)
   const gapW = Number.isNaN(gap) ? 4 : gap
-  const slotW = (containerW - (n - 1) * gapW) / n
+  const gapsTotal = (n - 1) * gapW
+  const slotW = (containerW - gapsTotal) / n
+
+  const children = Array.from(mirror.children) as HTMLElement[]
+  const widths = children.map(child => Math.ceil(child.getBoundingClientRect().width))
+  const allFit = widths.length === n && widths.every(w => w <= slotW)
+
+  const nextIconOnly = !allFit
+  // Only write when the value changes — a ResizeObserver → layout → observe
+  // loop otherwise keeps the test runner (and the panel) busy forever.
+  if (iconOnly.value !== nextIconOnly) iconOnly.value = nextIconOnly
 
   // The tab shape stands on the rule under it and would be clipped by a
   // scroller, so tab-variant rows keep dividing the width however thin they get.
-  tight.value = !tabs.value && slotW < MIN_SLOT
-
-  const children = Array.from(mirror.children) as HTMLElement[]
-  const allFit = children.length === n
-    && children.every(child => Math.ceil(child.getBoundingClientRect().width) <= slotW)
-
-  iconOnly.value = !allFit
+  let nextTight = false
+  if (!tabs.value) {
+    // When labels collapse, the SELECTED tab keeps its full label width
+    // (shrink-wrap). Equal-slot maths then under-count the row, the icons get
+    // crushed or the track overflows and the panel clips it. Reserve the
+    // selected label first, then decide whether the remaining icon slots still
+    // clear the tap-target floor.
+    if (!allFit) {
+      const selectedIdx = iconItems.findIndex(item => item.value === props.modelValue)
+      const selectedW = widths[selectedIdx >= 0 ? selectedIdx : 0] ?? MIN_SLOT
+      if (n <= 1) {
+        nextTight = selectedW > containerW
+      } else {
+        const iconSlotW = (containerW - selectedW - gapsTotal) / (n - 1)
+        nextTight = iconSlotW < MIN_SLOT
+      }
+    } else {
+      nextTight = slotW < MIN_SLOT
+    }
+  }
+  if (tight.value !== nextTight) tight.value = nextTight
 }
 
 /** On a rail the selected tab can sit offscreen — bring it back into the row. */
@@ -147,11 +171,18 @@ function revealSelected() {
 }
 
 let observer: ResizeObserver | null = null
+let measureRaf = 0
+
+function scheduleMeasure() {
+  if (!import.meta.client) return
+  cancelAnimationFrame(measureRaf)
+  measureRaf = requestAnimationFrame(() => measureLabels())
+}
 
 onMounted(() => {
   measureLabels()
   if (import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value) {
-    observer = new ResizeObserver(() => measureLabels())
+    observer = new ResizeObserver(() => scheduleMeasure())
     observer.observe(rootEl.value)
   }
   if (import.meta.client && 'fonts' in document) {
@@ -159,12 +190,22 @@ onMounted(() => {
   }
 })
 
-watch(() => [props.items, props.size] as const, () => nextTick(measureLabels), { deep: true })
-watch([() => props.modelValue, tight], () => nextTick(revealSelected))
+watch(() => props.items, () => nextTick(measureLabels), { deep: true })
+watch(() => props.size, () => nextTick(measureLabels))
+watch(() => props.modelValue, () => {
+  nextTick(() => {
+    measureLabels()
+    revealSelected()
+  })
+})
+watch(tight, (isTight) => {
+  if (isTight) nextTick(revealSelected)
+})
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  cancelAnimationFrame(measureRaf)
 })
 </script>
 
@@ -174,8 +215,11 @@ onBeforeUnmount(() => {
     class="relative flex gap-1"
     :class="[
       fill ? 'w-full min-w-0' : '',
-      tabs ? 'items-end overflow-visible' : 'items-center',
-      tight ? 'rail-x snap-x scroll-px-1 overflow-x-auto' : ''
+      // Only scroll when the row is actually tight. Leaving overflow-x-auto on
+      // all the time reserves a bottom gutter (even with the scrollbar hidden)
+      // and knocks the tabs off the vertical centre of a pill track.
+      tabs ? 'chrome-tab-sub-row items-end overflow-visible' : 'items-center',
+      tight ? 'rail-x snap-x scroll-px-1 overflow-x-auto overflow-y-hidden' : ''
     ]"
   >
     <template v-for="(item, i) in items" :key="i">
@@ -263,21 +307,42 @@ onBeforeUnmount(() => {
       </UiTabSubShell>
       <template v-else-if="fill && item.icon">
         <!-- Selected tab keeps its label in icon-only mode (same as tabs
-             variant) — it's the one name you need to read, not just recognise. -->
-        <UTooltip
+             variant) — it's the one name you need to read, not just recognise.
+             Slot width lives on a real flex child: UTooltip's root does not
+             honour flex-1, so putting the slot class on it left the row
+             content-sized and overflowing the track. -->
+        <div
           v-if="iconOnly && !isSelected(item)"
-          :text="item.label"
           :class="slotClass"
         >
-          <UChip
-            v-if="item.chip"
-            :show="!!item.chip.show"
-            :color="item.chip.color ?? 'error'"
-            size="sm"
-            :inset="true"
+          <UTooltip
+            :text="item.label"
             :class="slotFillClass"
           >
+            <UChip
+              v-if="item.chip"
+              :show="!!item.chip.show"
+              :color="item.chip.color ?? 'error'"
+              size="sm"
+              :inset="true"
+              :class="slotFillClass"
+            >
+              <UButton
+                :size="size"
+                variant="ghost"
+                color="neutral"
+                :icon="item.icon"
+                square
+                :block="!tight"
+                class="justify-center"
+                :class="[slotFillClass, selectedClass(item)]"
+                :aria-label="item.label"
+                :data-seg-active="isSelected(item) ? 'true' : undefined"
+                @click="emit('update:modelValue', item.value)"
+              />
+            </UChip>
             <UButton
+              v-else
               :size="size"
               variant="ghost"
               color="neutral"
@@ -290,22 +355,8 @@ onBeforeUnmount(() => {
               :data-seg-active="isSelected(item) ? 'true' : undefined"
               @click="emit('update:modelValue', item.value)"
             />
-          </UChip>
-          <UButton
-            v-else
-            :size="size"
-            variant="ghost"
-            color="neutral"
-            :icon="item.icon"
-            square
-            :block="!tight"
-            class="justify-center"
-            :class="[slotFillClass, selectedClass(item)]"
-            :aria-label="item.label"
-            :data-seg-active="isSelected(item) ? 'true' : undefined"
-            @click="emit('update:modelValue', item.value)"
-          />
-        </UTooltip>
+          </UTooltip>
+        </div>
         <div
           v-else
           :class="iconOnly && isSelected(item) ? 'min-w-0 shrink-0' : slotClass"

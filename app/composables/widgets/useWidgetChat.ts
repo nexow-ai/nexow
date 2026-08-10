@@ -22,7 +22,12 @@ import {
   toChatAttachment,
   useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
-import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError
+} from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
@@ -675,6 +680,17 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
+      // Out of Nexow credits. Every other surface that spends them (Copilot, Agents,
+      // Bots) has said so for a while; the widget builder was the one that did not, so
+      // this landed in the generic branch below and came back as "Couldn't reach the AI —
+      // check your connection". That is wrong twice over: the connection was fine, and the
+      // one thing the user could actually do about it (top up, or switch to their own key)
+      // was never mentioned. Retryable, because a top-up in another tab is all it takes.
+      if (e instanceof InsufficientCreditsError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, needCredits: true })
+        persist()
+        return null
+      }
       // The AI provider is down / out of funds / rate-limiting. Nothing was charged and
       // there's nothing for the user to fix, so show the "service unavailable" card
       // (retryable) rather than relaying the provider's misleading billing wording.
@@ -791,13 +807,15 @@ export function useWidgetChat(widgetId: () => string) {
     persist({ replace: true })
   }
 
-  /** Pull the last user prompt back into the composer: drop that message and
-   *  everything after it so the user can edit and resend. */
+  /** Pull the last typed user prompt back into the composer: drop that message and
+   *  everything after it so the user can edit and resend. App-sent auto-repair
+   *  turns are skipped — editing those would only re-queue a system prompt. */
   function editLastPrompt(): string | null {
     if (generating.value) return null
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
-      if (chatMessages.value[i]!.role === 'user') { idx = i; break }
+      const m = chatMessages.value[i]!
+      if (m.role === 'user' && !m.auto) { idx = i; break }
     }
     if (idx < 0) return null
     const text = chatMessages.value[idx]!.content

@@ -10,6 +10,7 @@
 import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
 import { LAYOUT_STYLES, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { formatElapsed } from '~/capture/recorderLimits'
+import type { RecordScope } from '~/composables/ui-chrome/useScreenRecorder'
 
 const props = withDefaults(defineProps<{ edge?: ToolbarEdge }>(), { edge: 'top' })
 
@@ -42,6 +43,7 @@ const capturingScreenshot = ref(false)
 const screenshotToastId = ref<string | number | null>(null)
 
 const { isVisible, visibleActions } = useToolbar()
+const quickInsert = useQuickInsert()
 const { lock, unlock } = useHeaderResponsive()
 
 interface ToolbarButton {
@@ -90,6 +92,13 @@ const { isSupported } = useNativeCapabilities()
 const canRecord = computed(() => recorder.supported.value)
 const canUseCamera = computed(() => isSupported('camera'))
 const canUseMic = computed(() => isSupported('microphone'))
+
+/** What a recording keeps in frame. Labels and hints live in i18n by value. */
+const RECORD_SCOPES = [
+  { value: 'canvas', icon: 'i-lucide-layout-dashboard' },
+  { value: 'tab', icon: 'i-lucide-app-window' },
+  { value: 'screen', icon: 'i-lucide-monitor' }
+] as const satisfies readonly { value: RecordScope, icon: string }[]
 
 function startRecording() {
   captureOpen.value = false
@@ -188,6 +197,22 @@ function toolbarButton(id: string): ToolbarButton | null {
         color: 'neutral',
         variant: 'ghost',
         onClick: () => addWidget()
+      }
+    case 'quick-insert':
+      // Flashes the empty-screen add composition over the live canvas for a few
+      // seconds (DashboardQuickInsert): anything on the board — a widget, an
+      // image, a note, a shape — is then one more click away. A second press
+      // takes it back down.
+      return {
+        id,
+        icon: 'i-lucide-shapes',
+        tooltip: t('header.toolbar.quickInsert'),
+        kbds: [],
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: !!activeDashboard.value?.locked,
+        active: quickInsert.visible.value,
+        onClick: () => quickInsert.toggle()
       }
     case 'auto-layout':
       return {
@@ -317,10 +342,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="toolbar-grid flex shrink-0 items-center gap-1 transition-[width,height,opacity,padding] duration-200 ease-out"
+    class="toolbar-grid flex shrink-0 items-center gap-0.5 transition-[width,height,opacity,padding] duration-200 ease-out"
     :class="[
-      vertical ? 'w-6 flex-col' : 'h-6',
-      toolbarEmpty ? '' : (vertical ? 'py-1.5' : 'px-1.5')
+      // Fill the tray's content box — a fixed w-6/h-6 overflows the 1px border
+      // on each side and paints over it, which is why only the grip caps showed
+      // an outline. Button padding is p-0.5 (not the xs square default p-1) so the
+      // active/hover fill stays inside the 22px inner height of the 24px tray.
+      vertical ? 'w-full flex-col' : 'h-full',
+      toolbarEmpty ? '' : (vertical ? 'py-1' : 'px-1')
     ]"
   >
     <!-- Visible actions always render inline. -->
@@ -342,7 +371,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
-              :class="layoutOpen ? 'bg-elevated' : ''"
+              :class="['!p-0.5', layoutOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
 
@@ -386,7 +415,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
-              :class="captureOpen ? 'bg-elevated' : ''"
+              :class="['!p-0.5', captureOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
 
@@ -421,13 +450,40 @@ onBeforeUnmount(() => {
 
               <template v-if="canRecord">
                 <div class="my-1 h-px bg-default" />
+                <!-- What ends up in frame. Rows rather than the side-by-side cards
+                     this started as: a third rung leaves ~58px per column in a w-64
+                     popover, which is narrower than the word "Dashboard". -->
+                <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.scopeLabel') }}</p>
+                <div class="flex flex-col gap-1 px-2 pb-1.5">
+                  <button
+                    v-for="option in RECORD_SCOPES"
+                    :key="option.value"
+                    type="button"
+                    class="flex items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-colors"
+                    :class="recorder.scope.value === option.value
+                      ? 'border-primary bg-primary/10 text-highlighted'
+                      : 'border-default text-default hover:bg-elevated'"
+                    :aria-pressed="recorder.scope.value === option.value"
+                    @click="recorder.scope.value = option.value"
+                  >
+                    <UIcon :name="option.icon" class="mt-0.5 size-4 shrink-0" />
+                    <span class="flex min-w-0 flex-col">
+                      <span class="text-xs font-medium">{{ t(`capture.options.scope.${option.value}`) }}</span>
+                      <span class="text-[11px] leading-tight text-dimmed">
+                        {{ t(`capture.options.scope.${option.value}Hint`) }}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+
+                <div class="my-1 h-px bg-default" />
                 <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.includeLabel') }}</p>
 
                 <USwitch
                   v-model="recorder.cameraRequested.value"
                   :disabled="!canUseCamera"
                   :label="t('capture.options.camera')"
-                  :description="canUseCamera ? undefined : t('capture.options.noCamera')"
+                  :description="!canUseCamera ? t('capture.options.noCamera') : recorder.cameraBlocked.value ? t('capture.hud.cameraBlocked') : undefined"
                   size="sm"
                   class="px-2 py-1.5"
                 />
@@ -464,7 +520,7 @@ onBeforeUnmount(() => {
             square
             :disabled="btn.disabled"
             :aria-label="btn.tooltip"
-            :class="btn.active ? 'bg-elevated' : ''"
+            :class="['!p-0.5', btn.active ? 'bg-elevated' : '']"
             @click="runAction(btn)"
           />
         </UTooltip>
@@ -480,7 +536,7 @@ onBeforeUnmount(() => {
         variant="ghost"
         size="xs"
         square
-        class="opacity-40"
+        class="!p-0.5 opacity-40"
         :aria-label="t('header.toolbar.empty')"
         :class="popoverOpen ? 'bg-elevated' : ''"
       />

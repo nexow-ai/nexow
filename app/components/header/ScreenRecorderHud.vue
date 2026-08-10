@@ -26,6 +26,26 @@ const paused = computed(() => recorder.state.value === 'paused')
 /** Only shows when the recording is in the frame — otherwise it's noise. */
 const dimmable = computed(() => !recorder.cropped.value)
 
+/**
+ * A widget take names what it is recording, because the frame is a single box on
+ * a screen full of them and the pill is the only place that says which.
+ */
+const widgetTitle = computed(() => {
+  const target = recorder.target.value
+  return target.kind === 'widget' ? target.title : ''
+})
+
+/**
+ * Four states. "Blocked" is the one that matters: the browser remembers a
+ * per-site refusal, so clicking again cannot work and the button has to say
+ * where the fix actually lives instead of pretending to retry.
+ */
+const cameraTooltip = computed(() => {
+  if (recorder.cameraLive.value) return t('capture.hud.hideCamera')
+  if (recorder.cameraBlocked.value) return t('capture.hud.cameraBlocked')
+  return recorder.cameraAvailable.value ? t('capture.hud.showCamera') : t('capture.hud.turnOnCamera')
+})
+
 function armIdle() {
   if (idleTimer) clearTimeout(idleTimer)
   idle.value = false
@@ -82,6 +102,9 @@ onBeforeUnmount(() => {
           <span class="min-w-[4rem] text-xs tabular-nums text-muted">
             {{ formatBytes(recorder.bytes.value) }}
           </span>
+          <span v-if="widgetTitle" class="max-w-[10rem] truncate text-xs text-muted">
+            {{ widgetTitle }}
+          </span>
 
           <span class="mx-0.5 h-4 w-px bg-default" aria-hidden="true" />
 
@@ -121,32 +144,22 @@ onBeforeUnmount(() => {
             />
           </UTooltip>
 
-          <!-- Gated on a real stream, not on what was asked for: a denied camera
-               must not leave a toggle that does nothing. -->
-          <template v-if="recorder.cameraAvailable.value">
-            <UTooltip :text="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')">
-              <UButton
-                :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :aria-label="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')"
-                @click="recorder.toggleCamera()"
-              />
-            </UTooltip>
-            <UTooltip v-if="recorder.cameraLive.value" :text="t('capture.hud.moveCamera')">
-              <UButton
-                icon="i-lucide-picture-in-picture-2"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :aria-label="t('capture.hud.moveCamera')"
-                @click="recorder.cycleCorner()"
-              />
-            </UTooltip>
-          </template>
+          <!-- Always offered, even with no stream yet: `toggleCamera` opens the
+               camera on demand, which is the only way back from a denied prompt,
+               a camera another app had open, or the pre-flight switch being off.
+               Refusing to show it was how a take ended up with no circle and no
+               way to get one. -->
+          <UTooltip :text="cameraTooltip">
+            <UButton
+              :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
+              :color="recorder.cameraBlocked.value ? 'warning' : 'neutral'"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="cameraTooltip"
+              @click="recorder.toggleCamera()"
+            />
+          </UTooltip>
 
           <UButton
             icon="i-lucide-square"

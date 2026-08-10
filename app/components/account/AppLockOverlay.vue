@@ -146,16 +146,16 @@ async function wipeAndSignOut(): Promise<void> {
 
         <!-- the glass card -->
         <div
-          class="relative mx-4 w-full max-w-[22rem] rounded-3xl border border-white/10 bg-white/[0.06] px-8 pb-8 pt-10 shadow-2xl shadow-black/50 ring-1 ring-black/30 backdrop-blur-2xl"
+          class="relative mx-4 w-full max-w-[22rem] rounded-3xl border border-neutral-400/20 bg-neutral-400/[0.06] px-8 pb-8 pt-10 shadow-2xl shadow-black/50 ring-1 ring-black/30 backdrop-blur-2xl"
         >
           <div
-            class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"
+            class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-neutral-300/40 to-transparent"
           />
 
           <!-- unlock view -->
           <div v-if="!forgotOpen" class="flex flex-col items-center">
             <div
-              class="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.07] shadow-[0_0_28px_rgba(255,255,255,0.10)]"
+              class="flex size-14 items-center justify-center rounded-2xl border border-neutral-400/20 bg-neutral-400/[0.07] shadow-[0_0_28px_rgba(163,163,163,0.12)]"
             >
               <UIcon name="i-lucide-lock-keyhole" class="size-6 text-white/85" />
             </div>

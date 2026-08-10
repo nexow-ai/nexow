@@ -80,6 +80,10 @@ describe('AssetLiveRow', () => {
 
   describe('compacting the counts', () => {
     // Four digits of installs would push the row onto a second line on a card.
+    //
+    // These are compactCount's numbers, not a local variant: this row and the
+    // catalogue card show the same listing, and a page reading "2.5m" beside a
+    // card reading "2.5M" looks like two different figures.
     it.each([
       [0, '0'],
       [999, '999'],
@@ -89,8 +93,8 @@ describe('AssetLiveRow', () => {
       [10_000, '10k'],
       [12_400, '12k'],
       [999_999, '1000k'],
-      [1_000_000, '1m'],
-      [2_500_000, '2.5m']
+      [1_000_000, '1M'],
+      [2_500_000, '2.5M']
     ])('renders %i as %s', async (value, expected) => {
       state.viewCount.value = value
       const wrapper = await mount()

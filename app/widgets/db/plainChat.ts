@@ -43,7 +43,7 @@ function plainUsage(value: unknown): TokenUsage | undefined {
 function plainChatAction(value: unknown): WidgetChatAction | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
+  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'api-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
   const action: WidgetChatAction = { kind: raw.kind }
   if (typeof raw.detail === 'string') action.detail = raw.detail
   if (typeof raw.done === 'boolean') action.done = raw.done
@@ -155,6 +155,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (raw.retryable === true) message.retryable = true
   if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
   if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
+  // Durable for the same reason as `retryable`: a reload must not turn "you're out of
+  // credits" back into "check your connection".
+  if (typeof raw.needCredits === 'boolean') message.needCredits = raw.needCredits
   // Durable for the same reason as `retryable`: it is what makes the blank-turn card
   // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
   if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply

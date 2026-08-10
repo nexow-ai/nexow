@@ -103,6 +103,9 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          /** Distinct viewers who have OPENED this post (permalink, post modal,
+           *  focus panel) — not feed impressions. Maintained by record_post_view. */
+          view_count: number
           /** False for listing-backing posts that must not be advertised in the
            *  discover feed (bots/agents/themes, withdrawn listings). They stay
            *  readable, likeable and commentable on the listing itself. */
@@ -121,6 +124,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          view_count?: number
           feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
@@ -136,6 +140,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          view_count?: number
           feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
@@ -788,6 +793,49 @@ export interface Database {
           turn_id?: string | null
           version_id?: string
           created_at?: string
+        }
+        Relationships: []
+      }
+      /** The curated starter pack: which published assets ship as the built-in
+       *  examples (0136). Written only by `bun run starter:seed` (service role);
+       *  the client reads it to resolve slug → asset id for the environment it is
+       *  actually running against. */
+      widget_templates: {
+        Row: {
+          slug: string
+          asset_id: string
+          root_id: string
+          version: number
+          code_hash: string
+          screen: string
+          sort: number
+          starter: boolean
+          enabled: boolean
+          updated_at: string
+        }
+        Insert: {
+          slug: string
+          asset_id: string
+          root_id: string
+          version?: number
+          code_hash?: string
+          screen?: string
+          sort?: number
+          starter?: boolean
+          enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          slug?: string
+          asset_id?: string
+          root_id?: string
+          version?: number
+          code_hash?: string
+          screen?: string
+          sort?: number
+          starter?: boolean
+          enabled?: boolean
+          updated_at?: string
         }
         Relationships: []
       }
@@ -2699,6 +2747,7 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          view_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
@@ -2728,6 +2777,7 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          view_count: number
           author_username: string | null
           author_display_name: string | null
           author_avatar_url: string | null
@@ -2954,8 +3004,13 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
+      /** service_role ONLY (0139). Callable from /api/marketplace/terms, which
+       *  verifies the ed25519 signature against the claimed wallet first; the
+       *  identity comes in as `p_user` because the service role has no auth.uid().
+       *  The signature cannot be checked in SQL, so this must never be granted to
+       *  `authenticated` again. */
       accept_marketplace_terms: {
-        Args: { p_version: number; p_wallet: string; p_signature: string }
+        Args: { p_version: number; p_wallet: string; p_signature: string; p_user: string }
         Returns: boolean
       }
       marketplace_has_asset_access: {
@@ -3050,9 +3105,24 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
-      /** Idempotent per viewer; returns the resulting total (0103). */
+      /** The caller's OWN payout wallet + seller-terms state. Those columns are not
+       *  selectable from `profiles` (0138) — a column grant is role-wide and cannot
+       *  say "your own row", so the owner reads them through here. `{}` when signed
+       *  out; the terms signature itself is never returned. */
+      my_marketplace_identity: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      /** Idempotent per viewer; returns the resulting total (0103). Since 0135 it
+       *  also records a view on the listing's backing post. */
       record_asset_view: {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
+        Returns: number
+      }
+      /** Idempotent per viewer; returns the resulting total. Counts post OPENS,
+       *  never feed impressions (0135). */
+      record_post_view: {
+        Args: { p_post_id: string; p_viewer_key?: string | null }
         Returns: number
       }
       /** ctx.usage.record — upserts the caller's own row; false when the
@@ -3137,6 +3207,7 @@ export interface Database {
           post_created_at: string
           like_count: number
           comment_count: number
+          view_count: number
           is_own_post: boolean
           author_id: string
           author_username: string | null

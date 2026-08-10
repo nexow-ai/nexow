@@ -241,7 +241,10 @@ describe('WidgetBox', () => {
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
-    const sel = '[aria-label="Drag to link to another widget"]'
+    // The label is the USER-facing copy, which says "wire" — the code around it all
+    // says `link` (linkPick, canLink, onLinkPortDown) and always has. Selecting on
+    // the rendered aria-label means this test tracks the copy, not the identifier.
+    const sel = '[aria-label="Drag to wire to another widget"]'
     const alone = await mount()
     expect(alone.find(sel).exists()).toBe(false)
 
@@ -439,7 +442,7 @@ describe('WidgetBox', () => {
   })
 
   // A Link can now cross screens/workspaces; DashboardCanvas can't draw a line to a
-  // widget that isn't on this canvas, so it hands WidgetBox a small edge badge
+  // widget that isn't on this canvas, so it hands WidgetBox a header pill
   // instead (see offScreenLinksByWidget in DashboardCanvas.vue).
   describe('off-screen link badge', () => {
     it('stays hidden with nothing off-screen', async () => {

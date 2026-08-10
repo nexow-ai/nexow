@@ -19,6 +19,7 @@ import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/pos
 import type { TileSpan } from '~/utils/community/tileSpan'
 import { quoteDisplay, quoteMaxChars } from '~/utils/community/contentKindFilter'
 import { getVenue } from '~/connections/connectionCatalog'
+import { compactCount } from '~/marketplace/cardStats'
 import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
@@ -424,6 +425,13 @@ function linkTile(item: CommunityFeedItem) {
                 <UIcon name="i-lucide-message-circle" class="size-3.5" />
                 <span class="tabular-nums">{{ item.comment_count }}</span>
               </button>
+              <span
+                class="flex items-center gap-1 px-1 text-xs font-semibold text-white"
+                :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
+              >
+                <UIcon name="i-lucide-eye" class="size-3.5" />
+                <span class="tabular-nums">{{ compactCount(item.view_count) }}</span>
+              </span>
               <UPopover
                 :open="reactionPickerFor === item.id"
                 :content="{ side: 'top', align: 'center' }"
@@ -462,6 +470,13 @@ function linkTile(item: CommunityFeedItem) {
               <span class="flex items-center gap-1 text-xs font-semibold text-white">
                 <UIcon name="i-lucide-message-circle" class="size-3.5" />
                 <span class="tabular-nums">{{ item.comment_count }}</span>
+              </span>
+              <span
+                class="flex items-center gap-1 text-xs font-semibold text-white"
+                :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
+              >
+                <UIcon name="i-lucide-eye" class="size-3.5" />
+                <span class="tabular-nums">{{ compactCount(item.view_count) }}</span>
               </span>
             </template>
           </div>
@@ -535,7 +550,7 @@ function linkTile(item: CommunityFeedItem) {
 
 .tile-action:hover {
   transform: scale(1.12);
-  background-color: rgb(255 255 255 / 0.14);
+  background-color: color-mix(in oklch, var(--ui-color-neutral-400) 22%, transparent);
 }
 
 .tile-action:active {

@@ -83,7 +83,8 @@ describe('TabSubShell', () => {
 
   describe('the outline', () => {
     // One continuous open stroke: left fillet → left → top → right → right
-    // fillet. Splitting it into separate paths is what produced visible joins.
+    // fillet. A wider glow path shares the same `d` (no filter:drop-shadow —
+    // that was painting under neighbour hover fills).
     it('runs from the left fillet to the right one in a single path', async () => {
       restore = stubBoxes({ width: 100, height: 30 }, 6)
       const wrapper = await mount({ active: true })
@@ -92,7 +93,11 @@ describe('TabSubShell', () => {
       // on the sub-header's mid-line.
       expect(path(wrapper)).toMatch(/^M-6,29\.5 /)
       expect(path(wrapper)).toMatch(/A6,6 0 0 1 106,29\.5$/)
-      expect(wrapper.findAll('path')).toHaveLength(1)
+      const paths = wrapper.findAll('path')
+      expect(paths).toHaveLength(2)
+      expect(paths[0]!.classes()).toContain('chrome-tab-sub-stroke-glow')
+      expect(paths[1]!.classes()).toContain('chrome-tab-sub-stroke-path')
+      expect(paths[0]!.attributes('d')).toBe(paths[1]!.attributes('d'))
     })
 
     it('turns four corners — two scoops and two top corners', async () => {

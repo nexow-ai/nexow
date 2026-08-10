@@ -44,8 +44,11 @@ describe('server connectionDocs', () => {
     const { loadServerBrief } = await import('~~/server/utils/connectionDocs')
     expect(await loadServerBrief('oanda/OANDA.md')).toBe('EUR_USD is the main pair.') // trimmed
     const capped = await loadServerBrief('oanda/v20/endpoints/Order.md', 100)
-    expect(capped).toHaveLength(100 + '\n…(truncated)'.length)
-    expect(capped!.endsWith('…(truncated)')).toBe(true)
+    expect(capped!.slice(0, 100)).toHaveLength(100)
+    // The marker names the path that returns the rest, so a truncated brief is a
+    // retrieval the model can perform rather than a dead end.
+    expect(capped).toContain("get_venue_doc('oanda/v20/endpoints/Order.md')")
+    expect(capped).toContain('first 100 characters')
   })
 
   it('lists every doc path in docs/-relative form (key → slash)', async () => {

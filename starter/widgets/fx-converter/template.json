@@ -1,0 +1,97 @@
+{
+  "slug": "fx-converter",
+  "title": "Fx Converter",
+  "description": "Convert between currencies at ECB reference rates, with a rate history chart. Keyless.",
+  "category": "markets",
+  "tags": [
+    "currency",
+    "fx",
+    "converter"
+  ],
+  "connectors": [
+    "frankfurter"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "4c2f53d78d4751de",
+  "lineage": {
+    "id": "2d5f35bf-16e4-4b4a-93cc-ccf4a5a34814",
+    "createdAt": 1786237420831,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786237420831,
+      "origin": "ai",
+      "codeHash": "165d9c811c28a648",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786237472823,
+      "origin": "ai",
+      "codeHash": "101f04941931b6ac",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786237528452,
+      "origin": "ai",
+      "codeHash": "4c2f53d78d4751de",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786237420831,
+      "prompt": "A currency converter using the ECB reference rates from Frankfurter — pick two currencies and an amount, get the converted value and the rate used, with the date the rates are from.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "165d9c811c28a648"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786237472823,
+      "prompt": "Add a chart of that pair's rate over the last 90 days under the converter, and a swap button that flips the two currencies.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "101f04941931b6ac"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786237528452,
+      "prompt": "Remember my last pair and amount, and handle a weekend or holiday gracefully — the ECB does not publish every day and the widget should say which day it is quoting.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4c2f53d78d4751de"
+      }
+    }
+  ],
+  "asset": {
+    "id": "50ad5772-b2b6-4fb5-8337-7bae21af1459",
+    "rootId": "50ad5772-b2b6-4fb5-8337-7bae21af1459",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-09T02:13:01.635145+00:00"
+  }
+}

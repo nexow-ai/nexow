@@ -79,6 +79,9 @@ onBeforeUnmount(() => {
   >
     <!-- Resolves --nexow-chrome-tab-radius to px for the path; never painted. -->
     <i ref="probeEl" class="chrome-tab-sub-radius" aria-hidden="true" />
+    <slot />
+    <!-- Stroke above the slot so the outline isn't covered by the button face;
+         shell z-index keeps the whole active tab above neighbour hover fills. -->
     <svg
       v-if="active && pathD && cover"
       class="chrome-tab-sub-stroke"
@@ -92,11 +95,15 @@ onBeforeUnmount(() => {
         class="chrome-tab-sub-stroke-cover"
       />
       <path
+        class="chrome-tab-sub-stroke-glow"
+        fill="none"
+        :d="pathD"
+      />
+      <path
         class="chrome-tab-sub-stroke-path"
         fill="none"
         :d="pathD"
       />
     </svg>
-    <slot />
   </span>
 </template>

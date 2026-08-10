@@ -13,8 +13,8 @@
 //      but they return the author's balance, NAV, P&L and open book — publishing
 //      them would hand a stranger the author's finances. `order`/`closePosition`
 //      move money; `upsert`/`delete` destroy data; `scrape` bills a third party per
-//      call; `http` is already credential-free, so publishing it only builds an
-//      open proxy. None of them can be published, and the split is exhaustive over
+//      call; `http` and `asset` are already credential-free, so publishing them only
+//      builds an open proxy. None of them can be published, and the split is exhaustive over
 //      WidgetDataApi so a NEW ctx.data method cannot become publishable by default
 //      (test/widgets/dataSignature.test.ts fails until it is classified).
 //
@@ -64,6 +64,10 @@ export const BLOCKED_DATA_METHODS = [
   'delete',
   'scrape',
   'http',
+  // Same reason as `http`, which it is built on: already credential-free, so a
+  // published `asset` endpoint would be a pure open proxy — and a BINARY one, which
+  // makes it a more attractive host for someone else's payload than the JSON path.
+  'asset',
   'subscribe'
 ] as const
 

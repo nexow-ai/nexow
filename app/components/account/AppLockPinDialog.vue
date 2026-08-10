@@ -185,13 +185,13 @@ const busy = computed(() => verifying.value || appLock.busy.value)
       >
         <div class="absolute inset-0 bg-black/55 backdrop-blur-md" @click="close()" />
         <div
-          class="relative mx-4 w-full max-w-[19rem] rounded-3xl border border-white/10 bg-neutral-950/85 px-7 pb-7 pt-8 shadow-2xl shadow-black/50 ring-1 ring-black/40 backdrop-blur-2xl"
+          class="relative mx-4 w-full max-w-[19rem] rounded-3xl border border-neutral-400/20 bg-neutral-950/85 px-7 pb-7 pt-8 shadow-2xl shadow-black/50 ring-1 ring-black/40 backdrop-blur-2xl"
         >
           <div
-            class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"
+            class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-neutral-300/35 to-transparent"
           />
           <div class="flex flex-col items-center">
-            <div class="flex size-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.07]">
+            <div class="flex size-11 items-center justify-center rounded-xl border border-neutral-400/20 bg-neutral-400/[0.07]">
               <UIcon
                 :name="mode === 'disable' ? 'i-lucide-lock-open' : 'i-lucide-lock-keyhole'"
                 class="size-5 text-white/85"

@@ -1,4 +1,5 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
+import { scrubPublicProfile } from '../../utils/publicProfile'
 import type { Database } from '~/types/database.types'
 import type { PublicPostSnapshot } from '~/types/profileFeed'
 
@@ -42,6 +43,10 @@ export default defineEventHandler(async (event): Promise<PublicPostSnapshot> => 
       artifact: sanitizePostArtifact(post.kind, post.artifact),
       media: media ?? []
     },
-    author: author ?? null
+    // Service role read the whole row, and this route answers anonymous callers —
+    // so the author goes out through the same scrub the other public snapshots use.
+    // Before it did, this was the one place a signed-out request could read a
+    // seller's payout wallet.
+    author: author ? scrubPublicProfile(author) : null
   }
 })

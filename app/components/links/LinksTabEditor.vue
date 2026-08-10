@@ -256,7 +256,8 @@ function onCancelCode() {
 
       <!-- Live stream while generating (busy also covers the title step). -->
       <div v-if="busy" class="min-h-40 flex-1 overflow-auto">
-        <CodeBlock :code="streamedCode || $t('links.generatingComment')" />
+        <LinksWaitingAscii v-if="!streamedCode.trim()" />
+        <CodeBlock v-else :code="streamedCode" />
       </div>
 
       <!-- Code (view/edit) + history, or the link's runtime logs -->

@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+/**
+ * SMOKE — do the ten examples actually work?
+ *
+ *   bun run dev                                  # in another terminal
+ *   bun run starter:smoke                        # exits non-zero on any issue
+ *   bun run starter:smoke --slug weather-forecast --settle 20000
+ *
+ * Widget code is model-authored, and the failures that matter are invisible to a
+ * reviewer reading it: a module that throws on boot, an animation loop that re-arms
+ * twice a frame (which takes the WHOLE page to "Page Unresponsive" for every reader who
+ * scrolls past it), a widget whose empty-data branch draws nothing at all. All three
+ * show up within seconds of RUNNING the code, which is the only way to see them.
+ *
+ * HOW IT RUNS THEM. It mounts each widget in the REAL sandbox — `sandboxSrcdoc()` from
+ * `app/widgets/sandbox.ts`, imported live from the dev server, so the frame is byte-for-
+ * byte the one the app uses, CSP included — and plays the host side of the bridge:
+ * `init` down, logs and `capture:result` back up, `ctx.data.http` proxied through the
+ * app's own `/api/connections/http` (which is why this needs the dev server and not just
+ * a browser). The logs and the capture then go to `smokeVerdict()`, the same pure
+ * verdict function the app's publish-time check uses.
+ *
+ * ONE REFINEMENT over what the app does. `smokeVerdict` reads "no capture" as a blank
+ * render, which is right when the widget never became capturable. But a widget CAN come
+ * back with a capture ERROR — html-to-image rejects when it cannot inline one of a
+ * page's remote images, and a reading widget with twenty Wikipedia thumbnails hits that
+ * while rendering perfectly. That is a rasterization failure, not a blank tile, so it is
+ * reported as a warning rather than counted as a failure.
+ *
+ * Deliberately NOT through the app's canvas: that is auth-walled, and a smoke run should
+ * not depend on having a session, a seeded workspace, or the boot state cooperating. The
+ * widget and its bridge are the thing under test.
+ *
+ * WHAT IT NEEDS. A running dev server, Chrome, and puppeteer-core. The repo has no
+ * browser driver on purpose (nothing else needs one), so install it where you like:
+ *
+ *   bun add -d puppeteer-core
+ *   PUPPETEER_CORE=/abs/path/to/puppeteer-core.js bun run starter:smoke
+ */
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { smokeVerdict, type SmokeVerdict } from '../../app/widgets/smokeTest'
+import { PACK_DIR, presentSlugs, readWidget } from './lib/pack'
+
+const args = process.argv.slice(2)
+const headed = args.includes('--headed')
+const ROOT = resolve(PACK_DIR, '..')
+const OUT_DIR = resolve(PACK_DIR, '.smoke')
+
+function arg(name: string, fallback: string): string {
+  const i = args.indexOf(name)
+  return i >= 0 ? (args[i + 1] ?? fallback) : fallback
+}
+
+const URL = arg('--url', 'http://localhost:3000')
+const SETTLE_MS = Number(arg('--settle', '12000'))
+const CHROME = arg('--chrome', process.env.CHROME_PATH || '/usr/bin/google-chrome')
+
+/** The captureError value that means the widget never answered at all — as opposed to
+ *  answering that it could not rasterize itself. */
+const NO_CAPTURE = 'no capture:result within 30s'
+
+interface Observed {
+  logs: { level: string; message: string; at: number }[]
+  captured: boolean
+  screenshot: string | null
+  error?: string
+  /** Why the widget never rasterized, when it didn't — a blank-render verdict with no
+   *  reason is the least actionable thing this could report. */
+  captureError?: string
+}
+
+/**
+ * The host half of the bridge, in the page.
+ *
+ * Only what a widget can legitimately reach without an account: public HTTP through the
+ * app's proxy, the map's tile template, persisted state and durable store as in-memory
+ * stubs. Everything else answers with an error, which is exactly what the widget would
+ * get from an account with no connections — the condition the pack is built for.
+ */
+async function runInPage(input: { sandboxUrl: string; code: string; settleMs: number }): Promise<Observed> {
+  // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
+  // and evaluates it there, so it may only touch browser globals and `input`.
+  const { sandboxUrl, code, settleMs } = input
+  // Built through `new Function` rather than written as a literal `import()`: this
+  // module is transpiled by jiti, which rewrites a literal dynamic import into its own
+  // helper — and that helper does not exist in the browser this function is shipped to.
+  const load = new Function('u', 'return import(/* @vite-ignore */ u)') as (u: string) => Promise<any>
+  const mod = await load(sandboxUrl)
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('sandbox', 'allow-scripts')
+  iframe.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;border:0;z-index:-1'
+  iframe.srcdoc = mod.sandboxSrcdoc()
+  const logs: { level: string; message: string; at: number }[] = []
+  const store = new Map<string, unknown>()
+  let ready = false
+  let capture: any = null
+
+  const post = (msg: Record<string, unknown>) =>
+    iframe.contentWindow && iframe.contentWindow.postMessage({ __nexow: true, ...msg }, '*')
+
+  const onMessage = async (e: MessageEvent) => {
+    if (e.source !== iframe.contentWindow) return
+    const m = e.data as any
+    if (!m || m.__nexow !== true) return
+    if (m.type === 'ready') { ready = true; return }
+    if (m.type === 'log' || m.type === 'error') {
+      if (logs.length < 400) {
+        logs.push({
+          level: m.type === 'error' ? 'error' : String(m.level || 'log'),
+          message: String(m.message == null ? '' : m.message),
+          at: Date.now()
+        })
+      }
+      return
+    }
+    if (m.type === 'capture:result') { capture = m; return }
+    if (m.type === 'state:set') return
+    if (m.type === 'store:request') {
+      const key = m.key
+      let result = null
+      if (m.method === 'put') { store.set(key, m.value); result = true }
+      else if (m.method === 'get') result = store.has(key) ? store.get(key) : null
+      else if (m.method === 'list') result = [...store].map(([k, value]) => ({ key: k, value, updatedAt: Date.now() }))
+      else if (m.method === 'delete') { store.delete(key); result = true }
+      post({ type: 'store:response', reqId: m.reqId, result })
+      return
+    }
+    if (m.type === 'data:request') {
+      const p = m.params || {}
+      try {
+        if (m.method === 'http') {
+          // Through the app's own proxy, exactly like the real bridge: the sandbox
+          // has no network of its own and CORS would block a direct call anyway.
+          const res = await fetch('/api/connections/http', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(p)
+          })
+          post({ type: 'data:response', reqId: m.reqId, result: await res.json() })
+          return
+        }
+        if (m.method === 'mapGeocode' || m.method === 'mapReverseGeocode') {
+          const q = new URLSearchParams(m.method === 'mapGeocode'
+            ? { q: String(p.query ?? '') }
+            : { lat: String(p.lat ?? ''), lng: String(p.lng ?? '') })
+          const res = await fetch('/api/maps/geocode?' + q.toString())
+          post({ type: 'data:response', reqId: m.reqId, result: res.ok ? await res.json() : [] })
+          return
+        }
+        if (m.method === 'history' && String(p.provider ?? '') === 'binance') {
+          // Binance's public candles need no key, so a brand-new account really does
+          // get them — refusing here would show the pack's one venue-backed example
+          // an error state it will never see in the app. Mirrors binanceKlineUrl()
+          // and the row → candle mapping in app/connections/providers/binance.ts.
+          const symbol = String(p.symbol ?? 'BTCUSDT').toUpperCase().replace(/[^A-Z0-9]/g, '')
+          const interval = String(p.interval ?? '1h')
+          const limit = Math.min(Math.max(Number(p.limit ?? 300), 1), 1000)
+          const res = await fetch('/api/connections/http', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              url: `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+            })
+          })
+          const body = await res.json()
+          const rows = Array.isArray(body?.data) ? body.data : []
+          post({
+            type: 'data:response',
+            reqId: m.reqId,
+            result: rows.map((r: any[]) => ({
+              time: Math.floor(Number(r[0]) / 1000),
+              open: Number(r[1]),
+              high: Number(r[2]),
+              low: Number(r[3]),
+              close: Number(r[4]),
+              volume: Number(r[5])
+            }))
+          })
+          return
+        }
+        // Anything KEYED: no account, so no data. This is the real answer for a fresh
+        // user, and a widget that cannot survive it is not a good example.
+        post({ type: 'data:response', reqId: m.reqId, error: 'Not connected' })
+      } catch (err) {
+        post({ type: 'data:response', reqId: m.reqId, error: String((err as Error)?.message ?? err) })
+      }
+      return
+    }
+    // usage / room / wallet / embed: refuse politely rather than hang the widget.
+    if (m.reqId && typeof m.type === 'string' && m.type.endsWith(':request')) {
+      post({ type: m.type.replace(':request', ':response'), reqId: m.reqId, error: 'Unavailable' })
+    }
+  }
+
+  window.addEventListener('message', onMessage)
+  document.body.appendChild(iframe)
+  const started = Date.now()
+  while (!ready && Date.now() - started < 15000) await new Promise((r) => setTimeout(r, 100))
+  if (!ready) {
+    iframe.remove(); window.removeEventListener('message', onMessage)
+    return { logs, captured: false, screenshot: null, error: 'sandbox never became ready' }
+  }
+
+  post({
+    type: 'init',
+    mode: 'widget',
+    code,
+    // The default dark palette (app/widgets/theme.ts). A widget reads ctx.theme.colors
+    // in its first line; handing it null is a host bug, not a widget failure.
+    theme: {
+      dark: true,
+      colors: {
+        background: '#0a0a0a',
+        text: '#e5e5e5',
+        grid: '#262626',
+        up: '#22c55e',
+        down: '#ef4444',
+        accent: '#3b82f6'
+      }
+    },
+    state: {},
+    user: {},
+    appOrigin: window.location.origin
+  })
+  await new Promise((r) => setTimeout(r, settleMs))
+
+  const reqId = 'smoke-' + Math.random().toString(36).slice(2)
+  post({ type: 'capture:request', reqId, opts: { pixelRatio: 1 } })
+  // Generous: the sandbox's capture inlines every image it is allowed to keep, and a
+  // widget full of remote thumbnails legitimately takes a while. Too short a wait would
+  // report a perfectly good widget as a blank render.
+  const until = Date.now() + 30000
+  while (!capture && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
+
+  iframe.remove()
+  window.removeEventListener('message', onMessage)
+  return {
+    logs,
+    captured: !!(capture && capture.dataUrl && !capture.error),
+    screenshot: (capture && capture.dataUrl) || null,
+    ...(capture?.error ? { captureError: String(capture.error) } : {}),
+    ...(!capture ? { captureError: 'no capture:result within 30s' } : {})
+  }
+}
+
+/** puppeteer-core from the repo, or from wherever PUPPETEER_CORE points — so this can
+ *  run without adding a browser driver to everyone's install. */
+async function loadPuppeteer() {
+  for (const spec of ['puppeteer-core', process.env.PUPPETEER_CORE]) {
+    if (!spec) continue
+    try {
+      return (await import(spec)).default
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  console.error('puppeteer-core not found. Either `bun add -d puppeteer-core`, or install it')
+  console.error('anywhere and point PUPPETEER_CORE at its entry file.')
+  process.exit(1)
+}
+
+async function main() {
+  const only = arg('--slug', '')
+  const slugs = presentSlugs().filter((s) => !only || s === only)
+  if (!slugs.length) {
+    console.error(only
+      ? `No folder for ${only}. Build it with \`bun run starter:build --slug ${only}\`.`
+      : 'starter/widgets is empty — nothing to smoke. Build the pack with `starter:build`.')
+    process.exit(1)
+  }
+
+  const puppeteer = await loadPuppeteer()
+  mkdirSync(OUT_DIR, { recursive: true })
+
+  const browser = await puppeteer.launch({
+    executablePath: CHROME,
+    headless: headed ? false : 'new',
+    args: ['--no-sandbox', '--window-size=1600,1000'],
+    defaultViewport: { width: 1600, height: 1000 }
+  })
+
+  try {
+    const page = await browser.newPage()
+    // Any page on the dev origin will do: this needs the module graph and the API
+    // proxy, not the app's UI. networkidle never fires — the app holds live sockets.
+    await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    // Vite serves any project file under /_nuxt/@fs/<abs path>.
+    const sandboxUrl = `/_nuxt/@fs${resolve(ROOT, 'app/widgets/sandbox.ts')}`
+
+    const report: { slug: string; verdict: SmokeVerdict }[] = []
+    let failures = 0
+
+    for (const slug of slugs) {
+      const widget = readWidget(slug)
+      const code = widget.code.get(widget.template.activeVersionId)
+        ?? [...widget.code.values()].pop()
+        ?? ''
+      process.stdout.write(`  ${slug} `)
+      const observed = (await page.evaluate(runInPage, {
+        sandboxUrl,
+        code,
+        settleMs: SETTLE_MS
+      })) as Observed
+
+      // A capture that came back with an error PROVES the widget was alive enough to
+      // try — the opposite of a blank render (see the header).
+      const rasterFailed = !observed.captured && !!observed.captureError && observed.captureError !== NO_CAPTURE
+      const verdict = observed.error
+        ? { ok: false, issues: [{ code: 'boot-error' as const, detail: observed.error }] }
+        : smokeVerdict(
+            observed.logs.map((l) => ({
+              level: l.level === 'error' || l.level === 'warn' ? l.level : ('log' as const),
+              message: l.message,
+              time: l.at
+            })),
+            observed.captured || rasterFailed
+          )
+      report.push({ slug, verdict })
+      if (observed.screenshot) {
+        writeFileSync(resolve(OUT_DIR, `${slug}.png`), Buffer.from(observed.screenshot.split(',')[1] ?? '', 'base64'))
+      }
+      if (verdict.ok) {
+        console.log(rasterFailed ? `✓  (no thumbnail: ${observed.captureError})` : '✓')
+      } else {
+        failures++
+        console.log('✗')
+        for (const issue of verdict.issues) {
+          const detail = issue.detail || (issue.code === 'blank-render' ? observed.captureError ?? '' : '')
+          console.log(`      ${issue.code}${detail ? `: ${detail}` : ''}`)
+        }
+      }
+    }
+
+    writeFileSync(resolve(OUT_DIR, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
+    console.log(`\n${report.length - failures}/${report.length} clean · report + screenshots in starter/.smoke`)
+    if (failures) process.exit(1)
+  } finally {
+    await browser.close()
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exit(1)
+})

@@ -162,7 +162,7 @@
         "db": "SQL de solo lectura contra una base de datos conectada.",
         "vector": "Busca en una base de datos vectorial conectada.",
         "social": "Lee o busca en redes sociales conectadas.",
-        "widgets": "Lista, crea, refina y enlaza widgets del panel.",
+        "widgets": "Lista, crea, refina y cablea widgets del panel.",
         "signals": "Envía señales a tu bandeja de alertas y a los widgets que escuchan el canal del agente.",
         "trading": "Coloca o cierra órdenes. Las pruebas siempre piden tu confirmación."
       }

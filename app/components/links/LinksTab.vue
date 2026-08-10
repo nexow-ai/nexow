@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The "Links" tab of the widget editor. Switches between the list of Links
-// touching this widget (LinksTabList) and the per-link editor (LinksTabEditor),
-// and owns the canvas "Link to…" prefill flow that opens straight into the editor.
+// The "Wires" tab of the widget editor (link* identifiers are the internal name).
+// Switches between the list of wires touching this widget (LinksTabList) and the
+// per-wire editor (LinksTabEditor), and owns the canvas "Wire to…" prefill flow
+// that opens straight into the editor.
 // An auto-created but never-described link is discarded when the editor is left.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'

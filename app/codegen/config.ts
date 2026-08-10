@@ -24,6 +24,27 @@ export function isAdaptiveCodegenModel(model: string): boolean {
  *  Sits well under CODEGEN_MAX_TOKENS, as the API requires. */
 export const CODEGEN_THINKING_BUDGET = 8000
 
+/**
+ * The smallest output budget worth starting a codegen turn with — what every credit gate
+ * passes as `minOutputTokens`, so a hold too small to buy a real answer is refused up
+ * front instead of producing one.
+ *
+ * With thinking on, the turn must afford the reasoning AND an answer: the fixed-budget
+ * models 400 outright when max_tokens lands at or under budget_tokens, and the adaptive
+ * ones burn a tiny cap entirely on thinking and emit nothing.
+ *
+ * Lives here because the number was written out by hand at each call site, and the widget
+ * build sweep simply forgot to pass one. Where the generate route refused a too-small
+ * hold with a 402, the sweep ran the turn at max_tokens: 1, got a single token back, and
+ * PERSISTED it — an assistant reply reading "The", billed at thousands of credits, with
+ * nothing anywhere to say why.
+ */
+export function codegenMinOutputTokens(model: string, thinkingOn: boolean): number {
+  if (!thinkingOn) return 512
+  const budget = isAdaptiveCodegenModel(model) ? 0 : CODEGEN_THINKING_BUDGET
+  return Math.max(1024, budget + 256)
+}
+
 export type ThinkingConfig =
   | { type: 'adaptive'; display: 'summarized' }
   | { type: 'enabled'; budget_tokens: number }

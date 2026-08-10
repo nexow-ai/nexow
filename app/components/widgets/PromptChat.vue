@@ -38,8 +38,10 @@ const props = withDefaults(
 const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
 
 import { notify } from '~/utils/notify'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('widget.chat.now'), { locale })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
 const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
@@ -469,7 +471,19 @@ function shortId(versionId?: string): string {
 }
 function shortTime(ts?: number): string {
   if (!ts) return ''
-  return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return new Date(ts).toLocaleString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Absolute clock for tooltips — weekday + date + time so a relative "3h" has a concrete landing. */
+function absoluteTime(ts?: number): string {
+  if (!ts) return ''
+  return new Date(ts).toLocaleString(locale.value, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
 }
 
 // ── recorded-action rendering ──
@@ -477,6 +491,7 @@ function actionIcon(a: WidgetChatAction): string {
   switch (a.kind) {
     case 'connector': return 'i-lucide-plug'
     case 'web-search': return 'i-lucide-globe'
+    case 'api-search': return 'i-lucide-search'
     case 'probe': return 'i-lucide-radio-tower'
     case 'writing': return 'i-lucide-code'
     default: return 'i-lucide-sparkles'
@@ -488,6 +503,8 @@ function actionLabel(a: WidgetChatAction): string {
       return a.detail ? t('widget.chat.action.connector', { venue: a.detail }) : t('widget.chat.action.connectorGeneric')
     case 'web-search':
       return a.detail ? t('widget.chat.action.webSearchQuery', { query: a.detail }) : t('widget.chat.action.webSearch')
+    case 'api-search':
+      return a.detail ? t('widget.chat.action.apiSearch', { query: a.detail }) : t('widget.chat.action.apiSearchGeneric')
     case 'probe':
       return a.detail ? t('widget.chat.action.probe', { host: a.detail }) : t('widget.chat.action.probeGeneric')
     case 'writing':
@@ -497,23 +514,29 @@ function actionLabel(a: WidgetChatAction): string {
   }
 }
 
-// The retryable error card comes in four flavors: an interrupted build (the
+// The retryable error card comes in five flavors: an interrupted build (the
 // page/device closed mid-run — synthesized on hydrate), a turn that came back
-// completely empty (the stream died before the model said anything), the AI service
-// being unavailable, and a plain transport failure (body = the raw message).
+// completely empty (the stream died before the model said anything), the user being out
+// of credits, the AI service being unavailable, and a plain transport failure (body =
+// the raw message). needCredits and aiUnavailable read alike and mean opposite things —
+// one is the user's balance, the other the operator's provider — so they never share
+// wording.
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
   if (m.emptyReply) return 'i-lucide-message-square-off'
+  if (m.needCredits) return 'i-lucide-coins'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
   if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
+  if (m.needCredits) return t('widget.chat.needCreditsTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
 }
 function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
+  if (m.needCredits) return t('widget.chat.needCreditsBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
   // send()'s catch no longer stamps the raw exception text here (e.g. "Failed to
   // fetch") — but a message stored before that fix still might, so this stays a
@@ -755,9 +778,11 @@ const menuMessage = computed(() => {
   return id ? messages.value.find((m) => m.id === id) ?? null : null
 })
 
+/** Latest typed user turn — auto-repair chips are not editable prompts. */
 const lastUserMessageId = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
-    if (messages.value[i]?.role === 'user') return messages.value[i]!.id
+    const m = messages.value[i]
+    if (m?.role === 'user' && !m.auto) return m.id
   }
   return null
 })
@@ -782,6 +807,13 @@ function usageForMessage(m: WidgetChatMessage): TokenUsage | null {
 const menuUsage = computed(() => {
   const m = menuMessage.value
   return m ? usageForMessage(m) : null
+})
+
+/** Absolute send time for the open context menu (user turns that carry `at`). */
+const menuSentAt = computed(() => {
+  const m = menuMessage.value
+  if (!m || m.role !== 'user' || !m.at) return null
+  return absoluteTime(m.at)
 })
 
 /** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
@@ -984,6 +1016,36 @@ async function likeBuild(m: WidgetChatMessage) {
                     <span class="max-w-32 truncate">{{ a.name }}</span>
                   </span>
                 </UTooltip>
+              </div>
+              <!-- Sent time + copy/edit — mirrors the quiet meta row under assistant turns.
+                   Edit only on the latest typed prompt (same rule as the context menu). -->
+              <div class="flex items-center justify-end gap-1.5 pr-0.5">
+                <UTooltip v-if="m.at" :text="absoluteTime(m.at)">
+                  <span class="inline-flex items-center gap-1 text-[10px] tabular-nums text-dimmed">
+                    <UIcon name="i-lucide-clock" class="size-3 shrink-0" />
+                    {{ relativeTime(m.at) }}
+                  </span>
+                </UTooltip>
+                <button
+                  type="button"
+                  class="user-msg-action"
+                  :aria-label="$t('widget.chat.contextMenu.copy')"
+                  @click="copyMessageContent(m.content)"
+                >
+                  <UIcon name="i-lucide-copy" class="size-3" />
+                  <span class="user-msg-action-label">{{ $t('widget.chat.contextMenu.copy') }}</span>
+                </button>
+                <button
+                  v-if="!m.auto && m.id === lastUserMessageId"
+                  type="button"
+                  class="user-msg-action"
+                  :disabled="busy || disabled"
+                  :aria-label="$t('widget.chat.contextMenu.edit')"
+                  @click="onEditLastPrompt"
+                >
+                  <UIcon name="i-lucide-pencil" class="size-3" />
+                  <span class="user-msg-action-label">{{ $t('widget.chat.contextMenu.edit') }}</span>
+                </button>
               </div>
             </div>
 
@@ -1472,12 +1534,17 @@ async function likeBuild(m: WidgetChatMessage) {
       :show-report-bug="false"
       @close="closeMessageMenu"
     >
-      <template v-if="menuUsage" #top>
+      <template v-if="menuUsage || menuSentAt" #top>
         <div class="px-2.5 py-2 text-[11px] text-dimmed">
-          {{ $t('library.versionTokensDetail', {
-            input: formatTokens(menuUsage.inputTokens),
-            output: formatTokens(menuUsage.outputTokens)
-          }) }}
+          <template v-if="menuUsage">
+            {{ $t('library.versionTokensDetail', {
+              input: formatTokens(menuUsage.inputTokens),
+              output: formatTokens(menuUsage.outputTokens)
+            }) }}
+          </template>
+          <template v-else-if="menuSentAt">
+            {{ $t('widget.chat.sentAt', { time: menuSentAt }) }}
+          </template>
         </div>
       </template>
     </UiContextMenu>
@@ -1540,7 +1607,8 @@ async function likeBuild(m: WidgetChatMessage) {
 
   /* Words off the controls; the icons and their hit targets stay. */
   .composer-toggle-label,
-  .send-kbd {
+  .send-kbd,
+  .user-msg-action-label {
     display: none;
   }
 
@@ -1723,6 +1791,29 @@ async function likeBuild(m: WidgetChatMessage) {
 }
 
 .like-build-btn:disabled {
+  cursor: default;
+}
+
+/* User-bubble meta actions — same quiet treatment as like/report under assistant turns. */
+.user-msg-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.user-msg-action:hover:not(:disabled) {
+  color: var(--ui-primary);
+}
+
+.user-msg-action:disabled {
+  opacity: 0.5;
   cursor: default;
 }
 

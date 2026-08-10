@@ -39,10 +39,16 @@ function appendDictated(phrase: string) {
   input.value = current && !/\s$/.test(current) ? `${current} ${phrase}` : `${current}${phrase}`
 }
 
-function onSubmit() {
+// The composer clears itself the moment the vanish starts, so the typed text exists
+// nowhere else until send() has appended a bubble for it. A refused send (a turn still
+// running in this thread) has to give it back — otherwise the particles are the last
+// anyone sees of it. Restored only if the field is still empty: the send is awaited,
+// and whatever the user typed in the meantime outranks what we're putting back.
+async function onSubmit() {
   const text = input.value
   input.value = ''
-  void copilot.send(text)
+  const accepted = await copilot.send(text)
+  if (!accepted && !input.value.trim()) input.value = text
 }
 
 // The send button goes through the composer so a click dissolves the text the same way
@@ -55,7 +61,7 @@ function onSubmit() {
 function onSubmitClick() {
   if (status.value === 'submitted' || status.value === 'streaming') return
   if (input.value.trim()) composer.value?.vanishAndSubmit()
-  else if (pending.value.length) onSubmit()
+  else if (pending.value.length) void onSubmit()
 }
 
 // In 'error' the submit button is a Retry that re-runs the last turn — right only while
@@ -107,6 +113,16 @@ const activeEventId = computed(() => {
 function userText(part: CopilotPart): string {
   return part.type === 'text' ? part.text : ''
 }
+
+// A link in the transcript — a source the copilot cited, a URL in its answer —
+// opens on the canvas as a website widget, exactly like a link inside a widget
+// (useSiteLaunch owns the whole decision, including the ⌘/Ctrl escape to a real
+// tab and the "Open links as widgets" setting). Delegated from the scroller so it
+// covers the answer markdown and the web-search result rows alike, in the bubble
+// phase, so anything nearer the link that handles its own click still wins. This
+// panel only ever renders on the canvas route, so there is always a screen to
+// open onto.
+const siteLaunch = useSiteLaunch()
 
 // ── Auto-scroll: stick to the bottom unless the user has scrolled up ──
 const scrollEl = ref<HTMLElement | null>(null)
@@ -363,7 +379,13 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
   <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
     <CopilotThreadTabs />
 
-    <div ref="scrollEl" class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3" @scroll="onScroll">
+    <div
+      ref="scrollEl"
+      class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3"
+      @scroll="onScroll"
+      @click="siteLaunch.onLinkClick"
+      @auxclick="siteLaunch.onLinkClick"
+    >
       <!-- Empty state -->
       <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
         <div class="flex size-12 items-center justify-center rounded-full bg-primary/10">

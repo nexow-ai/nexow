@@ -1,0 +1,95 @@
+{
+  "slug": "notes-board",
+  "title": "Notes Board",
+  "description": "Sticky notes that survive reloads and follow your account across devices.",
+  "category": "productivity",
+  "tags": [
+    "notes",
+    "todo",
+    "sticky"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "114c40043992a0fe",
+  "lineage": {
+    "id": "a81f741d-a4f4-4140-a3f7-7a3699421e53",
+    "createdAt": 1786237984123,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786237984123,
+      "origin": "ai",
+      "codeHash": "5b4c341ba87784f0",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786238050920,
+      "origin": "ai",
+      "codeHash": "a559729307f6a617",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786238121670,
+      "origin": "ai",
+      "codeHash": "114c40043992a0fe",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786237984123,
+      "prompt": "A sticky-note board: add a note, edit it in place, delete it. Notes have to survive a reload — use the widget's durable per-item storage, one key per note, not one big blob.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "5b4c341ba87784f0"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786238050920,
+      "prompt": "Add colours for the notes and let me tick a note as done, keeping done ones at the bottom in a dimmer style.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a559729307f6a617"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786238121670,
+      "prompt": "Show a count of open notes in the corner, and make the empty state say how to add the first one instead of being blank.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "114c40043992a0fe"
+      }
+    }
+  ],
+  "asset": {
+    "id": "6e394dfa-eb43-40cc-8fb8-557aa56ee46a",
+    "rootId": "6e394dfa-eb43-40cc-8fb8-557aa56ee46a",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-09T02:14:02.506907+00:00"
+  }
+}

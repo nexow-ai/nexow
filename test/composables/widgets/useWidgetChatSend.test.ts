@@ -207,7 +207,7 @@ vi.mock('~/composables/account/useAuth', async () => {
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
-import { AiStreamInterruptedError, AiUnavailableError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, InsufficientCreditsError } from '~/codegen/credits'
 
 const WID = 'widget-1'
 const shared = useWidgetGeneration(WID) as unknown as {
@@ -373,6 +373,16 @@ describe('useWidgetChat.send — a turn that comes back empty', () => {
     await chat().send('Build it')
     expect(assistant()).toMatchObject({ error: true, retryable: true, aiUnavailable: true })
     expect(assistant()!.emptyReply).toBeUndefined()
+  })
+
+  it('says the user is out of credits instead of blaming their connection', async () => {
+    // The builder was the only AI surface with no branch for this, so a 402 fell through
+    // to the generic transport card — "Couldn't reach the AI, check your connection" —
+    // which named the wrong cause and hid the only fix (top up / bring your own key).
+    h.throws = new InsufficientCreditsError(0)
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ error: true, retryable: true, needCredits: true })
+    expect(assistant()!.aiUnavailable).toBeUndefined()
   })
 })
 

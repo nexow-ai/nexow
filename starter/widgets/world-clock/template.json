@@ -1,0 +1,95 @@
+{
+  "slug": "world-clock",
+  "title": "World Clock",
+  "description": "The time in several cities at once, with a day/night ring and a working-hours overlap bar.",
+  "category": "utility",
+  "tags": [
+    "time",
+    "timezones",
+    "clock"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "6bae81ef00b37544",
+  "lineage": {
+    "id": "9e14d9c1-ffdc-44e0-99ac-638a30c4b405",
+    "createdAt": 1786236349018,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786236349018,
+      "origin": "ai",
+      "codeHash": "2be3c825d5c62c86",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786236414609,
+      "origin": "ai",
+      "codeHash": "4731e6161ff2d7e7",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786236521060,
+      "origin": "ai",
+      "codeHash": "6bae81ef00b37544",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786236349018,
+      "prompt": "A world clock: the current time in a handful of cities at once — London, New York, Tokyo, Sydney to start — each with its date and how far ahead or behind it is from me. No network calls, just the browser's own timezone support. Make it readable at a glance from across the room.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2be3c825d5c62c86"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786236414609,
+      "prompt": "Let me add and remove cities myself, and remember which ones I picked between reloads. A small search box that matches on city name is enough.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4731e6161ff2d7e7"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786236521060,
+      "prompt": "Add a subtle day/night indicator per city so I can see at a glance who is asleep, and a thin bar showing the hours where all my cities overlap in normal working hours.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "6bae81ef00b37544"
+      }
+    }
+  ],
+  "asset": {
+    "id": "6b6cf8a3-7bb2-4c05-98f1-0f4527afd15a",
+    "rootId": "6b6cf8a3-7bb2-4c05-98f1-0f4527afd15a",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-09T02:15:09.234161+00:00"
+  }
+}

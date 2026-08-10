@@ -31,7 +31,7 @@
       },
       "screens": {
         "title": "Pantallas de este espacio",
-        "body": "Cada pantalla es un panel completo. Guárdala para reutilizar sus widgets, grupos y enlaces.",
+        "body": "Cada pantalla es un panel completo. Guárdala para reutilizar sus widgets, grupos y cables.",
         "hint": "Abre una pantalla y guárdala desde esta pestaña.",
         "action": "Añadir widget"
       },
@@ -120,7 +120,7 @@
       "added": "Añadida “{name}” como pantalla nueva",
       "addFailed": "No se pudo añadir esa pantalla",
       "widgetCount": "{n} widget | {n} widgets",
-      "linkCount": "{n} enlace | {n} enlaces",
+      "linkCount": "{n} cable | {n} cables",
       "goToScreen": "Ir a la pantalla",
       "save": "Guardar pantalla en la biblioteca",
       "publishedVersion": "Publicada como v{version}",

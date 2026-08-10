@@ -332,7 +332,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'list_links',
-        description: 'List the existing inter-widget Links (source, target, direction, enabled, and whether routing code exists). Call before link_widgets to avoid duplicates.',
+        description: 'List the existing inter-widget Wires (source, target, direction, enabled, and whether routing code exists). Call before link_widgets to avoid duplicates. The tool names still say "link" — the user-facing name is a wire.',
         input_schema: { type: 'object', properties: {} }
       },
       {
@@ -636,15 +636,15 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
             bidirectional: input.bidirectional === true,
             title: typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           })
-          return { content: `Linked the widgets: "${link.title}" (id ${link.id}) is live — ${behavior}`, meta: link }
+          return { content: `Wired the widgets: "${link.title}" (id ${link.id}) is live — ${behavior}`, meta: link }
         }
 
         case 'list_links': {
           const links = await deps.listLinks()
           return {
             content: links.length
-              ? `Inter-widget links:\n${links.map((l) => `- ${l.id}: "${l.title}" ${l.sourceWidgetId} ${l.bidirectional ? '<->' : '->'} ${l.targetWidgetId}${l.enabled ? '' : ' (disabled)'}${l.hasCode ? '' : ' (NO CODE — routes nothing)'}`).join('\n')}`
-              : 'No links exist yet.',
+              ? `Inter-widget wires:\n${links.map((l) => `- ${l.id}: "${l.title}" ${l.sourceWidgetId} ${l.bidirectional ? '<->' : '->'} ${l.targetWidgetId}${l.enabled ? '' : ' (disabled)'}${l.hasCode ? '' : ' (NO CODE — routes nothing)'}`).join('\n')}`
+              : 'No wires exist yet.',
             meta: { links }
           }
         }

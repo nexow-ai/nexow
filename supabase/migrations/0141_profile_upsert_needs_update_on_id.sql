@@ -1,0 +1,68 @@
+-- ---------------------------------------------------------------------------------
+-- Saving a profile has been impossible since 0138.
+--
+--     POST /rest/v1/profiles?on_conflict=id
+--     Prefer: resolution=merge-duplicates
+--     → 403  42501  permission denied for table profiles
+--
+-- `updateProfile` (app/composables/account/useAuth.ts) is an UPSERT: the row is
+-- normally created at signup, but the client does not assume it exists, so it sends
+-- `{ ...fields, id, updated_at }` with `onConflict: 'id'`. 0138 replaced the
+-- table-level UPDATE grant with a per-column whitelist and deliberately held one
+-- column back:
+--
+--     -- `id` identifies the row; it is the one public column nobody may repoint.
+--     if v_col <> 'id' then
+--       execute format('grant update (%I) on ... to authenticated', v_col);
+--
+-- WHY THAT BREAKS EVERY WRITE, not just a write to `id`. PostgREST compiles an
+-- upsert into one statement whose SET list is the whole payload — the conflict
+-- target included:
+--
+--     insert into profiles (id, display_name, …) select … from json_populate_recordset(…)
+--     on conflict (id) do update set id = excluded.id, display_name = excluded.display_name, …
+--
+-- `id = excluded.id` is a no-op assignment — same row, same value — but privileges
+-- are checked against the statement, not against the outcome. So the whole upsert
+-- needs UPDATE on `id`, and every profile edit (display name, description, country,
+-- accent, theme, showcase badges, and both image uploads, which route through
+-- `updateProfile` after the storage PUT) fails as one.
+--
+-- WHY IT LOOKED LIKE A POLICY BUG AND IS NOT. Both gates answer 42501, and the
+-- wording is the whole diagnosis — 0115's lesson, from the other side this time:
+--
+--     permission denied for table profiles                        → a missing GRANT
+--     new row violates row-level security policy for table "…"    → a POLICY refusing
+--
+-- Probed against the live project with the app's exact request shape, which is what
+-- separated the two (0140's lesson: probe it the way the app calls it):
+--
+--     PATCH ?id=eq.<uid>            {updated_at}        → 204   plain UPDATE is fine
+--     POST  ?on_conflict=id         {id, updated_at}    → 403   permission denied for table
+--     POST  ?on_conflict=id         {updated_at}        → 403   new row violates RLS
+--
+-- The third probe is the reason the grant is the right fix rather than dropping `id`
+-- from the payload: without it there is no conflict target, the statement is a plain
+-- INSERT of a row whose `id` is not the caller's, and the INSERT policy refuses it.
+--
+-- WHY GRANTING IT BACK COSTS NOTHING. The column grant was never what stopped an
+-- account repointing its row; the row policy is, and it always was:
+--
+--     create policy "Users can update their own profile" on public.profiles for update
+--       using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+--
+-- WITH CHECK is evaluated against the NEW row, so `id` may only ever come out of an
+-- UPDATE equal to `auth.uid()` — an account cannot move its row onto another id, or
+-- onto a free one, whatever the SET list says. (The INSERT policy says the same
+-- thing about a new row, which is why 0138 granting INSERT on `id` was already
+-- safe.) The column-level revoke added no boundary here, only a shape PostgREST
+-- cannot express.
+--
+-- The rest of 0138 stands: the five marketplace-identity columns in
+-- `profile_private_columns()` remain ungranted for read and write, and this grants
+-- nothing back to `anon`.
+-- ---------------------------------------------------------------------------------
+
+grant update (id) on table public.profiles to authenticated;
+
+notify pgrst, 'reload schema';

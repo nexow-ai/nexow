@@ -220,14 +220,14 @@ describe('LibraryScreensTab', () => {
       expect(wrapper.findAllComponents({ name: 'LibraryWelcomePanel' }).length).toBeGreaterThan(0)
     })
 
-    it('describes an entry by its widgets and links', async () => {
+    it('describes an entry by its widgets and wires', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper).at(-1)!.props('meta')).toBe('2 widgets · 1 link')
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('2 widgets · 1 wire')
     })
 
-    // A screen with no links reads better without a trailing "· 0 links".
-    it('omits the link count when there are none', async () => {
+    // A screen with no wires reads better without a trailing "· 0 wires".
+    it('omits the wire count when there are none', async () => {
       store.screenLibrary = [entry()]
       const wrapper = await mount()
 

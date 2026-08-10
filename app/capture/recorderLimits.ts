@@ -20,11 +20,19 @@
 //
 // RESOLUTION
 // The screenshot path documents why getDisplayMedia was dropped once already: an
-// "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu. The
-// recorder asks the picker not to offer whole screens (`monitorTypeSurfaces`),
-// but Firefox and Safari ignore that hint — so a whole-screen surface drops to
-// the 720p rung, and the compositor canvas is fixed at the chosen rung's size
-// regardless of what the source does afterwards.
+// "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu. Whole
+// screens are therefore kept out of the picker (`monitorTypeSurfaces: 'exclude'`)
+// unless the user has explicitly chosen the monitor scope — and a monitor surface
+// arrives on the 720p rung either way, because Firefox and Safari ignore the hint.
+// The compositor canvas is fixed at the chosen rung's size regardless of what the
+// source does afterwards.
+//
+// The rung alone is NOT the whole guard. It bounds the ENCODE; the old OOM was
+// capture-side, where a 4K screen allocates 4K frames before anything is encoded.
+// So a monitor take also asks for `MONITOR_CAPTURE_MAX` up front, in the
+// getDisplayMedia constraints — which Chrome's capturer honours by downscaling at
+// the source, unlike a post-hoc `applyConstraints` (see useScreenRecorder's
+// header). Belt and braces: request small, then encode smaller.
 //
 // Pure and DOM-free, so every number here is unit-testable.
 
@@ -47,6 +55,17 @@ export const RECORDING_PROFILES: Record<RecordingRung, RecordingProfile> = {
   // picker hint. Larger source, mostly static chrome, half the bitrate.
   '720p': { width: 1280, height: 720, frameRate: 30, videoBitsPerSecond: 900_000 }
 }
+
+/**
+ * The ceiling a whole-monitor capture is REQUESTED at — capture-side, not encode.
+ *
+ * 1080p rather than the 720p the monitor rung encodes at: the constraint is a
+ * memory bound, and asking the capturer for exactly the encode size would throw
+ * away detail the letterboxing then can't recover on a non-16:9 screen. A 4K
+ * monitor downscaled here allocates a quarter of the frame memory it otherwise
+ * would, which is the entire point.
+ */
+export const MONITOR_CAPTURE_MAX = { width: 1920, height: 1080 } as const
 
 /** 96k Opus/AAC — speech-grade. 128k would eat an extra ~2 MB per ten minutes
  *  for narration nobody can tell apart. */

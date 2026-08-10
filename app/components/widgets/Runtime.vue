@@ -5,7 +5,7 @@ import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
-import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
+import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
@@ -45,6 +45,10 @@ const emit = defineEmits<{
   focus: []
   shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
+  // A link inside the widget was clicked. Emitted unconditionally — an emit with
+  // no listener is a no-op, so preview/public/thumbnail hosts keep today's
+  // behaviour (links inert) without needing to know this exists.
+  openSite: [SiteOpenRequest]
 }>()
 
 const { ensureLoaded } = useConnections()
@@ -118,6 +122,7 @@ const bridge = useWidgetBridge({
   code: () => props.code,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
+  onOpenSite: (p) => emit('openSite', p),
   onFocus: () => emit('focus'),
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),

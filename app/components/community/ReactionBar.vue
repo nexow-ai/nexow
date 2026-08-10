@@ -6,6 +6,7 @@
 // chips. Reads/writes through the injected interactions store — writes are
 // auth-gated there (signed-out taps open the signup modal).
 import { notify } from '~/utils/notify'
+import { compactCount } from '~/marketplace/cardStats'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   PROFILE_REACTION_EMOJIS,
@@ -17,6 +18,12 @@ const props = withDefaults(defineProps<{
   post: InteractionPost
   /** Renders the comment toggle when set (null hides it). */
   commentCount?: number | null
+  /** Distinct viewers who opened the post. Read-only — there is nothing to click.
+   *  Rendered whenever it is supplied, 0 included: it sits beside the like and
+   *  comment counts, which have always shown their zeroes, and a chip that
+   *  appears only past some threshold reads as a glitch rather than as a fact.
+   *  null means "this surface has no count to show" and hides it. */
+  viewCount?: number | null
   commentsActive?: boolean
   size?: 'xs' | '3xs'
   /** Inline the like count in the button (the activity-tile look; the post
@@ -25,6 +32,7 @@ const props = withDefaults(defineProps<{
   showChips?: boolean
 }>(), {
   commentCount: null,
+  viewCount: null,
   commentsActive: false,
   size: 'xs',
   showLikeCount: false,
@@ -113,6 +121,16 @@ async function onReactionClick(emoji: string) {
     >
       <span class="tabular-nums" :class="size === 'xs' ? 'text-xs' : ''">{{ commentCount }}</span>
     </UButton>
+    <UTooltip v-if="viewCount != null" :text="t('community.stats.viewsHint')">
+      <span
+        class="flex items-center gap-1 px-1.5 text-dimmed"
+        :class="size === 'xs' ? 'text-xs' : 'text-[11px]'"
+        :aria-label="t('community.stats.views', { n: compactCount(viewCount) }, viewCount)"
+      >
+        <UIcon name="i-lucide-eye" :class="size === 'xs' ? 'size-4' : 'size-3.5'" />
+        <span class="tabular-nums">{{ compactCount(viewCount) }}</span>
+      </span>
+    </UTooltip>
     <UPopover v-model:open="reactionPickerOpen" :content="{ side: 'top', align: 'start' }">
       <UButton
         icon="i-lucide-smile-plus"

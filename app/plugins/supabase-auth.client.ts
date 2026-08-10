@@ -39,6 +39,7 @@ import {
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { DEFAULT_COPILOT_MODEL, isCopilotModel } from '~/copilot/copilotContract'
 
 // privacyMode / rehydrateWorkspace / useDashboards are imported DYNAMICALLY below:
@@ -271,6 +272,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
       if (has('nexow-url-sync')) reloadPersistedBooleanState('nexow-url-sync', true)
       if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
+      if (has('nexow-ui-zoom')) reloadUiZoom()
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
       if (has('nexow-copilot-crt')) reloadPersistedBooleanState('nexow-copilot-crt', true)

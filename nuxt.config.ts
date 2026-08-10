@@ -315,12 +315,14 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
-    // Platform-held Google Maps API key, behind the /api/maps/tile proxy (ctx.map
-    // in the widget sandbox — Google's Map Tiles API). Override with
-    // NUXT_GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_API_KEY, or the generic GOOGLE_API_KEY
-    // (one Google Cloud API key can back multiple APIs). Never exposed to the
-    // browser — see server/utils/mapTileAccess. When empty, the tile route fails
-    // closed (503) rather than silently serving unauthenticated requests.
+    // Platform-held Google Maps API key, behind /api/maps/{tile,geocode,streetview}
+    // (ctx.map in the widget sandbox). Set NUXT_GOOGLE_MAPS_API_KEY, or the
+    // unprefixed GOOGLE_MAPS_API_KEY as a Workers binding — those two names ONLY.
+    // The key must have the Map Tiles, Geocoding and Street View Static APIs enabled,
+    // billing attached, and NO HTTP-referrer restriction (every call is
+    // server-to-server and sends no Referer). Never exposed to the browser — see
+    // server/utils/mapTileAccess. When empty, the routes fail closed (503) rather
+    // than silently serving unauthenticated requests.
     googleMapsApiKey: '',
     mapDefaultStyle: 'streets-v2',
     // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy

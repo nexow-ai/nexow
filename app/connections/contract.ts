@@ -536,46 +536,69 @@ export interface WidgetDataApi {
   scrape(params: ScrapeParams): Promise<ScrapeResult>
   /** GET a path against a user-configured "custom API" connection. See CustomApiParams. */
   customApi(params: CustomApiParams): Promise<HttpResult>
-  /** GET a public, keyless HTTP API and return the parsed body. See HttpParams. */
+  /** Read a public, keyless HTTP API and return the parsed body. See HttpParams. */
   http(params: HttpParams): Promise<HttpResult>
+  /** Fetch a BINARY asset and return a `blob:` URL any loader can consume — a .glb/
+   *  .gltf model, a .wasm module, a font file, a zip. The two other asset paths both
+   *  fail on such a file: ctx.image()/ctx.video() require an image/media content-type,
+   *  and ctx.data.http() decodes as UTF-8, which corrupts every byte that is not valid
+   *  text. The object URL is revoked when the widget tears down. */
+  asset(params: string | { url: string, cacheSeconds?: number, timeoutMs?: number }): Promise<string>
 }
 
 /**
  * A request to a public, keyless HTTP API.
  *
- * WHY THIS EXISTS. Widget code has no network of its own: the sandbox sets
- * `connect-src 'none'`, so fetch / XHR / WebSocket / EventSource / sendBeacon all fail
- * inside the iframe. That is deliberate (an AI-authored module must not be able to phone
- * home), but it left a real gap: the only way to get data was a venue with a hand-written
- * adapter, so any request for public data the connector registry does not cover — a
- * government statistics endpoint, a public JSON feed, an open weather or FX API — was
- * simply impossible. The codegen prompt did not say so, the linter did not catch it, and
- * the UI cheerfully showed a "Custom source — this widget fetches its own data" row for
- * code that could never run. Widgets asked for open APIs and silently produced nothing.
+ * WHY THIS EXISTS. Widget code cannot reach an arbitrary host: the sandbox's connect-src
+ * allows only this app's own origin and the module CDNs, so fetch / XHR / WebSocket /
+ * EventSource / sendBeacon against anywhere else fail inside the iframe. That is
+ * deliberate, but it left a real gap: the only way to get data was a venue with a
+ * hand-written adapter, so any request for public data the connector registry does not
+ * cover — a government statistics endpoint, a public JSON feed, an open weather or FX
+ * API — was simply impossible. The codegen prompt did not say so, the linter did not
+ * catch it, and the UI cheerfully showed a "Custom source — this widget fetches its own
+ * data" row for code that could never run. Widgets asked for open APIs and silently
+ * produced nothing.
  *
  * So the request goes the same way every other datum does: the widget asks the HOST, and
- * the host performs it through the Nitro proxy. The sandbox stays fully closed.
+ * the host performs it through the Nitro proxy, where the SSRF rules are enforced.
  *
  * Constrained on purpose (enforced server-side, never here):
- *  * GET only — no state-changing verbs from generated code.
+ *  * GET or POST only — POST exists for the query APIs whose query does not fit in a URL
+ *    (Overpass QL, SPARQL, GraphQL, ArcGIS `query`). No other verb: PUT/DELETE/PATCH
+ *    against someone else's public API is not a widget's business.
  *  * https only, public hosts only: no localhost/loopback, no private or link-local
  *    ranges, no cloud metadata endpoints. That is an SSRF boundary, not a style rule.
  *  * No credentials of any kind are attached. This is for KEYLESS data; anything needing
  *    auth belongs in a Connection, where the secret stays in the vault.
- *  * Response size and time are capped, and responses are briefly cached + coalesced so
- *    ten widgets polling one endpoint make one request.
+ *  * Response size and time are capped, and GET responses are briefly cached + coalesced
+ *    so ten widgets polling one endpoint make one request.
  */
 export interface HttpParams {
   /** Absolute https URL. */
   url: string
   /** Expected body shape. 'json' parses and returns an object; 'text' returns a string.
-   *  Defaults to 'json', falling back to text when the body is not valid JSON. */
-  as?: 'json' | 'text'
+   *  Defaults to 'json', falling back to text when the body is not valid JSON.
+   *  'binary' returns `base64` + `contentType` instead and is the only mode that
+   *  survives bytes which are not valid UTF-8 — prefer ctx.data.asset(), which wraps
+   *  it and hands back a ready-to-use blob: URL. */
+  as?: 'json' | 'text' | 'binary'
   /** Request headers, restricted to a safe read-only subset (e.g. Accept). Anything
    *  resembling a credential is dropped server-side. */
   headers?: Record<string, string>
-  /** Cache TTL hint in seconds. The proxy clamps it; passing 0 asks for no caching. */
+  /** Cache TTL hint in seconds. The proxy clamps it; passing 0 asks for no caching.
+   *  Ignored for POST, which is never cached (the query is in the body, not the key). */
   cacheSeconds?: number
+  /** 'GET' (default) or 'POST'. */
+  method?: 'GET' | 'POST'
+  /** POST body. A string is sent verbatim — which is what a SPARQL query or an Overpass
+   *  QL program is, and JSON-encoding it would corrupt it. Anything else is
+   *  JSON-encoded. Size-capped server-side. */
+  body?: unknown
+  /** Upstream timeout override in ms, clamped server-side to [1000, 30000]. Raise it for
+   *  a one-shot analytical query that legitimately runs long; leave it alone for
+   *  anything that polls, where a hung request is worse than none. */
+  timeoutMs?: number
 }
 
 export interface HttpResult {
@@ -588,6 +611,10 @@ export interface HttpResult {
   text: string
   /** True when this response came from the proxy's short-lived cache. */
   cached?: boolean
+  /** `as: 'binary'` only — the body, base64-encoded. */
+  base64?: string
+  /** `as: 'binary'` only — the upstream content-type, for rebuilding a Blob. */
+  contentType?: string
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

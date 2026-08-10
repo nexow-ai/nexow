@@ -175,7 +175,7 @@ export function useCommunityFeed() {
   //  - insertChannel: global INSERT (new post → refreshNewest) + DELETE. Both
   //    are rare events; the fan-out cost is acceptable.
   //  - patchChannel: UPDATE filtered to the loaded window's ids (like/comment/
-  //    install counters — the hot path). Rebuilt (debounced) as the window
+  //    install/view counters — the hot path). Rebuilt (debounced) as the window
   //    changes; capped at the newest 100 ids to keep the filter bounded.
   const PATCH_FILTER_CAP = 100
 
@@ -185,12 +185,13 @@ export function useCommunityFeed() {
       if (id) items.value = items.value.filter((it) => it.id !== id)
       return
     }
-    const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; body?: string | null; updated_at?: string }
+    const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; view_count?: number; body?: string | null; updated_at?: string }
     const existing = items.value.find((it) => it.id === row.id)
     if (existing) {
       if (typeof row.like_count === 'number') existing.like_count = row.like_count
       if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
       if (typeof row.install_count === 'number') existing.install_count = row.install_count
+      if (typeof row.view_count === 'number') existing.view_count = row.view_count
       if (row.body !== undefined) existing.body = row.body
       if (row.updated_at) existing.updated_at = row.updated_at
     } else if (payload.eventType === 'INSERT') {

@@ -5,7 +5,8 @@
 //     the connection bridge — a raw fetch/WebSocket/EventSource).
 //
 // This is a display heuristic, not a security boundary: the sandbox CSP
-// (connect-src 'none') is what actually gates a widget's egress. A custom fetch is
+// (connect-src allows only our own origin + the module CDNs) is what actually gates a
+// widget's egress to a third-party host. A custom fetch is
 // surfaced here so the user sees "this widget pulls its own data" alongside the
 // standard connections, exactly the way the connections popover presents it.
 
@@ -121,11 +122,14 @@ const ASSET_ALLOWED_HOSTS = new Set([
 // case is flagged.
 const RAW_IMAGE_SRC_RE = /(?:\bsrc\s*=\s*|\.src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/g
 
-// Same shape as RAW_IMAGE_SRC_RE, scoped to a <video>/<source> tag's src attribute
-// or a videoEl.src assignment — `.src =` alone can't tell an <img> from a <video>
-// apart, so this only catches the tag-attribute form plus the common `video`/
-// `player`-named variable convention for the property-assignment form.
-const RAW_VIDEO_SRC_RE = /(?:<(?:video|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|player)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
+// Same shape as RAW_IMAGE_SRC_RE, scoped to a <video>/<audio>/<source> tag's src
+// attribute or a videoEl.src assignment — `.src =` alone can't tell an <img> from a
+// <video> apart, so this only catches the tag-attribute form plus the common
+// `video`/`audio`/`player`/`sound`-named variable convention for the
+// property-assignment form. <audio> belongs here for exactly the same reason <video>
+// does: both are governed by media-src, and both fail SILENTLY — the element mounts,
+// shows its controls, and simply never plays.
+const RAW_VIDEO_SRC_RE = /(?:<(?:video|audio|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|audio|player|sound)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
 
 // Leaflet's L.tileLayer(url, opts) takes its FIRST argument as a URL template —
 // this is the single most common way a map widget breaks: the model reaches for
@@ -141,22 +145,55 @@ const RAW_TILE_LAYER_RE = /\.\s*tileLayer\s*\(\s*["'`](https?:\/\/[^"'`]+)["'`]/
 // "helpfully" fetching on your behalf (see the CHART LIBRARIES prompt section).
 const RAW_REGISTER_MAP_URL_RE = /\bregisterMap\s*\(\s*["'`][^"'`]*["'`]\s*,\s*["'`](https?:\/\/[^"'`]+)["'`]/g
 
-// Mapbox GL JS / MapLibre GL JS render VECTOR tiles: even pointed at a same-origin
-// style URL, the library itself fetches the style JSON and every vector tile via
-// XHR/fetch internally (Leaflet's raster <img> tiles are the exception, not the
-// rule) — connect-src 'none' blocks that unconditionally, so these libraries
-// cannot ever render inside the sandbox, no matter what URL they're given.
-const VECTOR_MAP_LIBRARY_RE = /\b(?:mapboxgl|maplibregl)\s*\.\s*Map\s*\(/
+// Mapbox GL JS / MapLibre GL JS render VECTOR tiles, fetching the style JSON and
+// every tile themselves via XHR/fetch. That used to be categorically impossible
+// (connect-src was 'none'); it is now possible against a SAME-ORIGIN style, since
+// connect-src allows the app's own origin. What still cannot work is pointing one at
+// a third-party style/tile host — mapbox://, api.maptiler.com, demotiles.maplibre.org
+// — which is exactly the boilerplate a model reaches for from memory.
+const VECTOR_MAP_FOREIGN_STYLE_RE = /\b(?:mapboxgl|maplibregl)\b[\s\S]{0,400}?\bstyle\s*:\s*["'`](?:mapbox:\/\/|https?:\/\/)[^"'`]*["'`]/
+
+// The workaround a model invents once it knows ctx.image() bypasses img-src but has
+// not connected that ctx.map.tileUrl() exists: wrapping a tile TEMPLATE in
+// ctx.image(). It cannot work — the {z}/{x}/{y} tokens are substituted by Leaflet
+// AFTER ctx.image() has already percent-encoded them into the proxy's `u` param, so
+// the proxy is asked to fetch a URL containing the literal text "{z}". Every tile
+// 502s and the map stays blank, which looks identical to the CSP block it was
+// invented to route around. Observed in a real build.
+const TILE_TEMPLATE_THROUGH_IMAGE_RE = /ctx\s*\.\s*image\s*\([^)]*\{\s*[zxy]\s*\}/
+
+// Leaflet ships its layout in a stylesheet the widget must load itself — there is no
+// bundler doing it. Without leaflet.css the map container collapses (tiles are
+// absolutely positioned by that stylesheet), so L.map() mounts, pans and zooms
+// perfectly while rendering a blank box. Cost a full billed repair round in a real
+// build, diagnosed as a tile problem because that is what it looks like.
+const LEAFLET_USE_RE = /\bL\s*\.\s*map\s*\(|\bleaflet(?:@[\d.]+)?['"`]\s*\)/
+const LEAFLET_CSS_RE = /leaflet[\w@./-]*\.css/
+
+/** A fetch whose URL is unambiguously one of OUR OWN proxy URLs and is a REAL,
+ *  fetchable URL — `fetch(ctx.image(u))`, `fetch(ctx.map.streetViewUrl(p))`. The
+ *  sandbox's connect-src allows the app's own origin, so these WORK and must not be
+ *  flagged; they are how a widget reads image BYTES (a canvas composite, a WebGL
+ *  texture upload) rather than only displaying them.
+ *
+ *  `ctx.map.tileUrl()` is DELIBERATELY excluded even though it is same-origin: it
+ *  returns a URL TEMPLATE with literal `{z}/{x}/{y}` tokens, so fetching it directly
+ *  asks the tile route for zoom level "{z}" and always 400s. It is a real defect, just
+ *  no longer a CSP one — keep flagging it. */
+const SAME_ORIGIN_FETCH_RE = /\b(?:fetch|XMLHttpRequest)\s*\(\s*ctx\s*\.\s*(?:image|video|map\s*\.\s*streetViewUrl)\b/g
 
 /** Each direct network primitive the code uses, named for a diagnostic.
  *
- *  These CANNOT work: the sandbox sets `connect-src 'none'`. The regex above already
- *  existed for the connections popover, but nothing ever treated a hit as a DEFECT — so
- *  generated code that reached for fetch() shipped, rendered blank, and told nobody why.
- *  lintWidgetCode now uses this, which is also what feeds the repair turn. */
+ *  These CANNOT work against an external host: the sandbox's connect-src allows only the
+ *  app's own origin and the module CDNs. The regex above already existed for the
+ *  connections popover, but nothing ever treated a hit as a DEFECT — so generated code
+ *  that reached for fetch() shipped, rendered blank, and told nobody why. lintWidgetCode
+ *  now uses this, which is also what feeds the repair turn. */
 export function detectDirectNetworkCalls(code: string): string[] {
   if (!code) return []
-  const stripped = stripComments(code)
+  // Blank out the legitimate same-origin calls first, so a widget that reads its own
+  // proxied tile bytes is not sent through a repair round for code that works.
+  const stripped = stripComments(code).replace(SAME_ORIGIN_FETCH_RE, '')
   const found: string[] = []
   for (const api of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'] as const) {
     if (new RegExp(`\\b${api}\\s*\\(`).test(stripped)) found.push(`${api}()`)
@@ -216,15 +253,33 @@ export function detectHardcodedMapAssetUrl(code: string): boolean {
   return RAW_REGISTER_MAP_URL_RE.test(stripped)
 }
 
-/** True when the code constructs a Mapbox GL JS / MapLibre GL JS map — these
- *  render vector tiles by fetching the style JSON and every tile themselves via
- *  XHR/fetch, which `connect-src 'none'` blocks unconditionally; unlike Leaflet's
- *  raster `<img>` tiles, there is no ctx.map-based fix, only a different library.
- *  Feeds lintWidgetCode, which points at Leaflet instead. */
+/** True when the code points a Mapbox GL JS / MapLibre GL JS map at a THIRD-PARTY
+ *  style or tile host. The library itself is fine now (connect-src allows the app's
+ *  own origin, so a same-origin raster style renders), but a foreign style URL —
+ *  `mapbox://styles/...`, api.maptiler.com, demotiles.maplibre.org — is still blocked
+ *  and still produces a permanently blank map. Feeds lintWidgetCode. */
 export function detectVectorMapLibraryUsage(code: string): boolean {
   if (!code) return false
-  VECTOR_MAP_LIBRARY_RE.lastIndex = 0
-  return VECTOR_MAP_LIBRARY_RE.test(stripComments(code))
+  return VECTOR_MAP_FOREIGN_STYLE_RE.test(stripComments(code))
+}
+
+/** True when the code wraps a tile URL TEMPLATE in ctx.image(). This cannot work:
+ *  ctx.image() percent-encodes its argument immediately, so the literal `{z}` tokens
+ *  are baked into the proxy URL before Leaflet ever gets to substitute them, and
+ *  every tile request 502s. Feeds lintWidgetCode, which points at ctx.map.tileUrl(). */
+export function detectTileTemplateThroughImageProxy(code: string): boolean {
+  if (!code) return false
+  return TILE_TEMPLATE_THROUGH_IMAGE_RE.test(stripComments(code))
+}
+
+/** True when the code builds a Leaflet map without ever loading leaflet.css. The map
+ *  mounts and behaves correctly but renders as a blank box, because that stylesheet
+ *  is what positions the tile layer. Feeds lintWidgetCode. */
+export function detectLeafletWithoutStylesheet(code: string): boolean {
+  if (!code) return false
+  const stripped = stripComments(code)
+  if (!LEAFLET_USE_RE.test(stripped)) return false
+  return !LEAFLET_CSS_RE.test(stripped)
 }
 
 /** True when the code calls ctx.usage.record — the one channel that makes a

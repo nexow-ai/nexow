@@ -10,6 +10,7 @@
 // Faces, not a number, for presence: "3 viewing now" is a statistic, whereas three
 // avatars are three people you can click through to.
 import { useAssetSocial } from '~/composables/marketplace/useAssetSocial'
+import { compactCount } from '~/marketplace/cardStats'
 
 const props = defineProps<{ assetId: string | null }>()
 
@@ -20,12 +21,6 @@ const { viewCount, installCount, otherViewers } = useAssetSocial(() => props.ass
 const SHOWN = 4
 const shown = computed(() => otherViewers.value.slice(0, SHOWN))
 const overflow = computed(() => Math.max(0, otherViewers.value.length - SHOWN))
-
-function compact(n: number): string {
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`
-  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`
-}
 </script>
 
 <template>
@@ -33,14 +28,14 @@ function compact(n: number): string {
     <UTooltip :text="t('marketplace.social.viewsHint')">
       <span class="asset-live-stat">
         <UIcon name="i-lucide-eye" class="size-3.5" />
-        <span class="tabular-nums">{{ compact(viewCount) }}</span>
+        <span class="tabular-nums">{{ compactCount(viewCount) }}</span>
       </span>
     </UTooltip>
 
     <UTooltip :text="t('marketplace.social.installsHint')">
       <span class="asset-live-stat">
         <UIcon name="i-lucide-download" class="size-3.5" />
-        <span class="tabular-nums">{{ compact(installCount) }}</span>
+        <span class="tabular-nums">{{ compactCount(installCount) }}</span>
       </span>
     </UTooltip>
 

@@ -8,7 +8,20 @@
 // transfer needs are allowed through, so this can never become a general-purpose
 // way to spend someone else's RPC quota. Nothing here can move money — the wallet
 // signs and submits the transaction itself.
+//
+// It is also SIGNED IN ONLY, which it did not use to be. The original reasoning was
+// that checkout runs before an account exists, and that is no longer true of any
+// path that reaches here: the single caller is `buildTransferForLink`
+// (app/marketplace/solana.ts), a transaction builder that needs an order id for the
+// memo, and orders come from `create_marketplace_order` — SECURITY DEFINER, keyed on
+// auth.uid(). So nothing legitimate was ever anonymous, while the `market` per-IP
+// budget (120/min) is per IP and therefore not a budget at all against a caller with
+// more than one. Requiring a session puts a cost on the quota rather than a speed
+// limit. Deliberately NOT gated on entitlement or on owning the order: this reads
+// public chain state, and a buyer must be able to check a balance before an order
+// exists.
 
+import { serverSupabaseUser } from '#supabase/server'
 import { solanaRpc, solanaSettings } from '../../utils/solana'
 
 /** Read-only methods the payment flow calls. `sendTransaction` is absent on
@@ -34,6 +47,9 @@ interface Body {
 }
 
 export default defineEventHandler(async (event) => {
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to reach the chain' })
+
   const body = await readBody<Body>(event)
   const method = typeof body?.method === 'string' ? body.method : ''
   if (!ALLOWED.has(method)) {

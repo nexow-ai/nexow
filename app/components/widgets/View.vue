@@ -11,9 +11,12 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
+import { useSiteLaunch } from '~/composables/widgets/useSiteLaunch'
+import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -38,10 +41,15 @@ const emit = defineEmits<{
   toggleLock: []
   remove: []
   requestMaximize: []
+  requestMinimize: []
+  requestToggleTile: []
   focus: []
   shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
   contextmenu: [{ x: number; y: number }]
 }>()
+
+/** True only while a screen recording is pointed at THIS widget. */
+const recordingHere = computed(() => isRecordingWidget(props.widget.id))
 
 // View mode lives in shared state so the host header button / context menu and a
 // Group's fan-out toggle can all drive it without prop-drilling.
@@ -115,6 +123,14 @@ const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWi
 // heavy, so it is built lazily inside a detached scope only when a claim
 // succeeds, under runWithContext (a bridge log event has no Nuxt context of its
 // own), and torn down when the turn settles.
+// A link inside this widget was clicked. Only wired here — the canvas host — so
+// the same runtime mounted on a public post, in a marketplace preview or in the
+// thumbnail stage keeps links inert, with no listener and no writable canvas.
+const siteLaunch = useSiteLaunch()
+function onOpenSite(p: SiteOpenRequest): void {
+  void siteLaunch.openFromWidget({ ...p, sourceWidgetId: props.widget.id })
+}
+
 const nuxtApp = useNuxtApp()
 function handleLog(entry: WidgetLogEntry): void {
   onLog(entry)
@@ -403,6 +419,12 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
     case 'toggle-lock':
       if (!props.dashboardLocked) emit('toggleLock')
       break
+    case 'toggle-tile':
+      if (!props.isLocked) emit('requestToggleTile')
+      break
+    case 'minimize':
+      if (!props.isLocked) emit('requestMinimize')
+      break
     case 'toggle-maximize':
       emit('requestMaximize')
       break
@@ -469,6 +491,7 @@ watch(
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
       @log="handleLog"
+      @open-site="onOpenSite"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
          Only briefly visible during the workspace slide before it activates. -->
@@ -489,6 +512,14 @@ watch(
       @create-prompt="openPromptFromWelcome"
       @applied="onEmptyHeroApplied"
     />
+
+    <!-- The webcam circle, while this widget is the one being recorded. It lives
+         INSIDE the body because the body is the crop region — Region Capture
+         includes whatever is painted over its target, so this element is what
+         ends up in the video. Mounted only during a take: it owns a
+         ResizeObserver and window listeners, and there is one of these per
+         widget on the canvas. -->
+    <CaptureCameraBubble v-if="recordingHere" />
   </div>
 </template>
 

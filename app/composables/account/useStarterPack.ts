@@ -1,0 +1,168 @@
+// SEEDING THE EXAMPLES — putting the ten built-in widgets on a new account's canvas.
+//
+// A new account used to open on nothing: two empty workspaces and one prefilled
+// composer box. Whether the thing in front of you is any good was a question you had to
+// answer by building something yourself, before you had seen a single widget work.
+//
+// So a fresh account is given an "Examples" workspace — ten finished widgets, each one
+// carrying the real conversation that built it and its real commit history. Open one,
+// read the chat that argued it into shape, edit it, fork it. That is the tour that
+// actually teaches the product.
+//
+// THREE THINGS THIS DELIBERATELY DOES NOT DO:
+//
+//   It does not take the canvas. The active workspace stays the user's own, so the
+//   onboarding send-off still lands its prefilled box on an empty screen. The examples
+//   are one click away in the rail, not in the way.
+//
+//   It does not touch an account that has already been used. `isDefaultLayout()` is the
+//   gate: ten boxes arriving on a canvas somebody has been working on is vandalism, not
+//   a welcome.
+//
+//   It does not invent a provenance. Every seeded widget is stamped as the marketplace
+//   install it actually is — the official account's published asset, that version, that
+//   root — so a user who improves one and publishes it CONTINUES that lineage instead of
+//   starting a rival copy of it.
+
+import { createWidgetRecord, newId, setWidgetChat, type WidgetMeta } from '~/widgets/db'
+import { copiedLineage } from '~/widgets/lineage'
+import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
+import { starterInstall, starterOrigin, type StarterScreen } from '~/onboarding/starterPack'
+import { uniqueName } from '~/marketplace/install'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+import type { Database } from '~/types/database.types'
+import type { Dashboard, Widget, Workspace } from '~/composables/widgets/useDashboards'
+import { isDefaultLayout } from '~/composables/widgets/useDashboards'
+
+/** Replicated per ACCOUNT (see SETTINGS_DOC_KEYS), not per device: the pack is seeded
+ *  once for a person, not once on every machine they sign in from. */
+export const STARTER_SEEDED_KEY = 'nexow-starter-seeded'
+
+export function useStarterPack() {
+  const { t } = useI18n({ useScope: 'global' })
+  const dashboards = useDashboards()
+  const seeded = usePersistedBooleanState(STARTER_SEEDED_KEY)
+  const seeding = ref(false)
+
+  /**
+   * Which asset each slug means IN THIS DATABASE.
+   *
+   * The ids bundled with the pack are production's, because that is where it was
+   * pulled from. A dev or staging project that ran `starter:seed` published its own
+   * copies under different ids, and stamping a user there with an asset id that
+   * resolves to nothing would quietly break "where did this come from".
+   *
+   * Best-effort by design: a failed read (offline, privacy mode, a project with no
+   * registry yet) falls back to the bundled ids, because seeding the examples matters
+   * more than the precision of their stamp.
+   */
+  async function resolveRows() {
+    try {
+      const supabase = useSupabaseClient<Database>()
+      const { data } = await supabase
+        .from('widget_templates')
+        .select('slug, asset_id, root_id, version')
+        .eq('enabled', true)
+        .eq('starter', true)
+      if (!data?.length) return undefined
+      return new Map(data.map((row) => [row.slug, row]))
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Write one example's record — code, versions, chat, identity — and return the
+   *  canvas entry that points at it. */
+  async function materialize(widget: StarterScreen['widgets'][number], at: number): Promise<Widget> {
+    const input = libraryInputFromArtifact(widget.artifact)
+    const widgetId = newId()
+    // No asset means this example has not been published yet (built locally, not
+    // seeded to a project). It still arrives — as ordinary local work, which is what
+    // it is — rather than carrying a stamp that points nowhere.
+    const install = widget.asset ? starterInstall(widget.asset, at) : undefined
+    const meta: WidgetMeta | undefined = input.meta
+    await createWidgetRecord(
+      widgetId,
+      input.versions,
+      input.activeVersionId,
+      meta,
+      input.lineage && install ? copiedLineage(input.lineage, install) : input.lineage,
+      // Already the published history MINUS the commits arriving as real versions
+      // (libraryInputFromArtifact ran ancestryForInstall), so a commit is never listed
+      // twice — once as an ancestor and once as itself.
+      input.ancestry,
+      widget.asset ? starterOrigin(widget.asset, at) : undefined
+    )
+    // The conversation is the reason the pack exists; write it explicitly, the way an
+    // install of a widget published WITH its chat does.
+    if (input.chat?.length) await setWidgetChat(widgetId, input.chat)
+    return {
+      id: widgetId,
+      title: input.title,
+      fx: widget.placement.fx,
+      fy: widget.placement.fy,
+      fw: widget.placement.fw,
+      fh: widget.placement.fh
+    }
+  }
+
+  /**
+   * Add the Examples workspace. Returns its id, or null when there was nothing to add.
+   *
+   * `force` is the manual path (Settings → General): an existing user asking for the
+   * examples gets them regardless of the once-per-account flag and regardless of what
+   * their canvas looks like, because they asked.
+   */
+  async function seedStarterPack(opts?: { force?: boolean }): Promise<string | null> {
+    if (seeding.value) return null
+    if (!opts?.force && (seeded.value || !isDefaultLayout(dashboards.workspaces.value))) return null
+
+    seeding.value = true
+    try {
+      const [{ starterScreens, starterWorkspaceIcon }, rows] = await Promise.all([
+        import('~/onboarding/starterPackFiles'),
+        resolveRows()
+      ])
+      const screens = starterScreens(rows)
+      if (!screens.length) return null
+
+      const at = Date.now()
+      const boards: Dashboard[] = []
+      for (const screen of screens) {
+        const widgets: Widget[] = []
+        for (const widget of screen.widgets) widgets.push(await materialize(widget, at))
+        if (!widgets.length) continue
+        boards.push({
+          id: newId(),
+          name: t(`account.starterPack.screens.${screen.key}`),
+          widgets,
+          // The pack is laid out by hand in starter/manifest.json, so tell the canvas
+          // not to re-tile it the first time something is added to the screen.
+          handArranged: true
+        })
+      }
+      if (!boards.length) return null
+
+      // One undo step for the whole pack: a user who doesn't want it presses Ctrl+Z
+      // once, not ten times.
+      dashboards.snapshot()
+      const workspace: Workspace = {
+        id: newId(),
+        name: uniqueName(
+          t('account.starterPack.workspace'),
+          dashboards.workspaces.value.map((w) => w.name)
+        ),
+        dashboards: boards,
+        activeDashboardId: boards[0]!.id,
+        ...(starterWorkspaceIcon() ? { icon: starterWorkspaceIcon()! } : {})
+      }
+      dashboards.workspaces.value.push(workspace)
+      seeded.value = true
+      return workspace.id
+    } finally {
+      seeding.value = false
+    }
+  }
+
+  return { seedStarterPack, seeded, seeding }
+}

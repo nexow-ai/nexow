@@ -46,6 +46,7 @@ describe('AccountSignInBenefits — the pitch', () => {
     expect(text).toContain('Worldwide community')
     expect(text).toContain('Earn XP & rewards')
     expect(text).toContain('100,000 FREE CREDITS')
+    expect(text).toContain('100,000 free AI credits')
     // …and the supporting line, not just the heading.
     expect(text).toContain('no API key of your own needed')
     expect(text).not.toContain('account.benefits.items')

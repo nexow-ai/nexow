@@ -17,6 +17,7 @@ function post(over: Partial<PostCardPost> = {}): PostCardPost {
     like_count: 3,
     comment_count: 1,
     install_count: 0,
+    view_count: 0,
     pinned_at: null,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',

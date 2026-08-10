@@ -1436,3 +1436,133 @@ describe('loadWindowView — device-durable last-active fallback', () => {
     expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
   })
 })
+
+describe('addSiteWidget', () => {
+  // Geometry is assigned directly rather than through updateWidget, which
+  // cascade-resizes neighbours and would move the very rects these cases assert on.
+  const place = (d: { widgets: { id: string }[] }, id: string, g: object) =>
+    Object.assign(d.widgets.find((w) => w.id === id)!, g)
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.mocked(createWidgetRecord).mockClear()
+  })
+
+  it('creates ONE widget with ONE version and one undo step', async () => {
+    const { dashboards, addDashboard, addSiteWidget, setCanvasSize, undo } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
+
+    expect(id).toBeTruthy()
+    expect(d.widgets).toHaveLength(1)
+    expect(d.widgets[0]!.title).toBe('example.com')
+    expect(createWidgetRecord).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createWidgetRecord).mock.calls[0]![1]).toHaveLength(1)
+
+    // ONE press. Composing addWidget + applyStarterCode snapshots twice, so this
+    // is the regression guard for that. undo() swaps the whole workspace tree, so
+    // re-read the screen rather than trusting the old reference.
+    await undo()
+    expect(dashboards.value.find((x) => x.id === d.id)!.widgets).toHaveLength(0)
+  })
+
+  it('writes the embed starter so Edit shows the URL field, not the AI builder', async () => {
+    const { readEmbedWidget } = await import('~/utils/dashboard/embedWidget')
+    const { addDashboard, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    await addSiteWidget({ url: 'https://example.com/' }, d.id)
+    const code = (vi.mocked(createWidgetRecord).mock.calls[0]![1] as { code: string }[])[0]!.code
+    expect(readEmbedWidget(code)).toEqual({ url: 'https://example.com/', title: 'example.com' })
+    // Every launched site is a real embed, including one that turns out to refuse
+    // framing: only ctx.embed.web reaches the server preview and the remote
+    // browser, which are the rungs that exist for exactly those pages.
+    expect(code).toContain('ctx.embed.web')
+  })
+
+  it('places the new widget beside the widget the link came from', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const src = addWidget(d.id)!
+    place(d, src, { fx: 0.05, fy: 0.1, fw: 0.3, fh: 0.5 })
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
+    const child = d.widgets.find((w) => w.id === id)!
+    // Immediately to the right, top-aligned — not wherever the raster scan lands.
+    expect(child.fx).toBeGreaterThanOrEqual(0.35)
+    expect(child.fx).toBeLessThan(0.4)
+    expect(child.fy).toBeCloseTo(0.1, 2)
+  })
+
+  it('anchors to the GROUP rect when the source is a group member', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const src = addWidget(d.id)!
+    const group = { id: 'g1', title: 'G', fx: 0.5, fy: 0.1, fw: 0.3, fh: 0.4, layout: 'tabs' as const, memberIds: [src] }
+    d.groups = [group]
+    // A member's fractions are relative to the GROUP's content area, so reading
+    // them as canvas coords would place the child somewhere unrelated.
+    place(d, src, { groupId: 'g1', fx: 0, fy: 0, fw: 1, fh: 1 })
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
+    const child = d.widgets.find((x) => x.id === id)!
+
+    expect(child.groupId).toBeUndefined()
+    // Touching the group on one side, overlapping neither it nor anything else.
+    const gap = 0.02
+    const touches = Math.abs(child.fx + child.fw - group.fx) < gap
+      || Math.abs(child.fx - (group.fx + group.fw)) < gap
+      || Math.abs(child.fy + child.fh - group.fy) < gap
+      || Math.abs(child.fy - (group.fy + group.fh)) < gap
+    expect(touches).toBe(true)
+    const overlaps = child.fx < group.fx + group.fw && child.fx + child.fw > group.fx
+      && child.fy < group.fy + group.fh && child.fy + child.fh > group.fy
+    expect(overlaps).toBe(false)
+  })
+
+  it('refuses on a locked dashboard, creating nothing', async () => {
+    const { addDashboard, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    d.locked = true
+    expect(await addSiteWidget({ url: 'https://example.com/' }, d.id)).toBeNull()
+    expect(d.widgets).toHaveLength(0)
+    expect(createWidgetRecord).not.toHaveBeenCalled()
+  })
+
+  it('refuses rather than halving a hand-built widget when the canvas is full', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const big = addWidget(d.id)!
+    place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
+    expect(await addSiteWidget({ url: 'https://example.com/' }, d.id)).toBeNull()
+    expect(d.widgets).toHaveLength(1)
+    expect(d.widgets[0]!.fw).toBe(1)
+  })
+
+  it('slots into mobileOrder right after its source instead of the bottom', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const a = addWidget(d.id)!
+    place(d, a, { fx: 0, fy: 0, fw: 0.25, fh: 0.4 })
+    const b = addWidget(d.id)!
+    place(d, b, { fx: 0, fy: 0.5, fw: 0.25, fh: 0.4 })
+    d.mobileOrder = [a, b]
+    const id = await addSiteWidget({ url: 'https://example.com/', near: a }, d.id)
+    expect(id).toBeTruthy()
+    // Without this the phone stack sends it to the very bottom, far below the tap.
+    expect(d.mobileOrder).toEqual([a, id, b])
+  })
+
+  it('does not mark the box as arriving — the flyer reveals it instead', async () => {
+    const { addDashboard, addSiteWidget, setCanvasSize } = useDashboards()
+    const { isArriving } = useLayoutChoreography()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
+    expect(isArriving(id!)).toBe(false)
+  })
+})

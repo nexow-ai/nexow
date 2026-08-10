@@ -554,14 +554,6 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         class="w-32 shrink-0"
         :aria-label="t('marketplace.connectorLabel')"
       />
-      <USelect
-        v-model="sort"
-        :items="sortItems"
-        value-key="value"
-        size="xs"
-        class="w-28 shrink-0"
-        :aria-label="t('marketplace.sortLabel')"
-      />
     </div>
 
     <!-- Price + category chips fold behind one summary so the shelf keeps its
@@ -586,7 +578,22 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         </span>
         <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
       </summary>
-      <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
+      <!-- Sort on its own line: only two options, so a full row of chips reads
+           faster than a dropdown and keeps this fold to buttons throughout. -->
+      <div class="flex flex-wrap items-center gap-1.5 border-b border-default px-1 pb-1.5 pt-1">
+        <button
+          v-for="s in sortItems"
+          :key="s.value"
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+          :class="chipClass(sort === s.value)"
+          @click="sort = s.value"
+        >
+          <UIcon :name="s.value === 'recent' ? 'i-lucide-clock' : 'i-lucide-flame'" class="size-3 shrink-0" />
+          {{ s.label }}
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-1">
         <button
           v-for="p in priceItems"
           :key="p.value"

@@ -28,7 +28,9 @@ const DARK_TOKENS = {
   '--ui-text-dimmed': 500, '--ui-text-muted': 400, '--ui-text-toned': 300,
   '--ui-text': 200,
   '--ui-bg-muted': 800, '--ui-bg-elevated': 800, '--ui-bg-accented': 700,
-  '--ui-border': 800, '--ui-border-muted': 700, '--ui-border-accented': 700
+  // muted matches border (800) so scoped cards don't get a lighter/whiter stroke
+  // than the app chrome — see main.css `.dark` border token overrides.
+  '--ui-border': 800, '--ui-border-muted': 800, '--ui-border-accented': 700
 } as const satisfies Record<string, Shade>
 
 export interface ScopedThemeOpts {

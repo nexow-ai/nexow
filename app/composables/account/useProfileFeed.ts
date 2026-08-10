@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import { asPostVisibility } from '~/utils/community/postVisibility'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia, ProfileFeedPost, ProfileFeedPostRow, PublicProfile } from '~/types/profileFeed'
@@ -33,6 +34,7 @@ function toPost(row: ProfileFeedPostRow, media: ProfileFeedMedia[]): ProfileFeed
     like_count: row.like_count,
     comment_count: row.comment_count,
     install_count: row.install_count,
+    view_count: row.view_count,
     pinned_at: row.pinned_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -48,7 +50,7 @@ async function fetchPostsForProfile(
 ): Promise<ProfileFeedPostRow[]> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, view_count, pinned_at, created_at, updated_at')
     .eq('profile_id', profileId)
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
@@ -64,7 +66,7 @@ async function fetchPostById(
 ): Promise<ProfileFeedPostRow | null> {
   const result = await supabase
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, view_count, pinned_at, created_at, updated_at')
     .eq('id', postId)
     .maybeSingle()
   const { data, error: err } = result as unknown as { data: ProfileFeedPostRow | null; error: PostgrestError }
@@ -189,7 +191,7 @@ export function useProfileFeed() {
       const handle = username.replace(/^@/, '').trim().toLowerCase()
       const { data, error: err } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_PUBLIC_COLUMNS)
         .eq('username', handle)
         .maybeSingle()
       if (err) throw new Error(message(err, 'Could not load profile'))

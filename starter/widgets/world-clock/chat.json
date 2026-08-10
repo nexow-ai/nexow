@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "A world clock: the current time in a handful of cities at once — London, New York, Tokyo, Sydney to start — each with its date and how far ahead or behind it is from me. No network calls, just the browser's own timezone support. Make it readable at a glance from across the room.",
+    "at": 1786236311596,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your world clock — four city cards stacked full-height, each showing:\n\n- **Large, easy-to-read time** (hours, minutes, seconds with AM/PM)\n- **City name** and today's **date + day of week**\n- **Offset from your local time** (e.g. \"+5h from you\" or \"Same as you\")\n- A **dot that changes color** by time of day: amber for morning, green for afternoon, red for evening, indigo for night\n\nEverything runs purely from `Intl`/`toLocaleString` — no network calls at all. Want to add or swap cities, switch to 24-hour format, or adjust the layout?",
+    "at": 1786236349018,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me add and remove cities myself, and remember which ones I picked between reloads. A small search box that matches on city name is enough.",
+    "at": 1786236349019,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "You can now search for any of ~90 cities, add them with a click, and remove any card with the × button. Your selection is saved to widget state and restored on reload — your four defaults appear on first visit. Want to tweak anything, like reordering cities by drag-and-drop or adding a 24h time toggle?",
+    "at": 1786236414609,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Add a subtle day/night indicator per city so I can see at a glance who is asleep, and a thin bar showing the hours where all my cities overlap in normal working hours.",
+    "at": 1786236414609,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's new:\n\n- **Day/night indicator** — each card has a gradient background that shifts through deep-night (near-black), dawn (purple), morning (amber), daytime (blue), evening (orange), and dusk/night tones. An icon + badge (\"ASLEEP\" vs \"MORNING\", \"DAYTIME\" etc.) tells you at a glance who's in bed.\n- **Mini 24h bar per card** — a thin strip at the bottom of each card marks the 9–17 work window (lighter slots) and the current local hour (bright white tick).\n- **Global overlap bar** at the top — a full 24-slot UTC timeline shaded green wherever *all* your cities are simultaneously in working hours, with the current UTC hour highlighted. If no full overlap exists it says so plainly.\n\nWant to tweak the work-hours window (e.g. 8–18 instead of 9–17) or add drag-to-reorder?",
+    "at": 1786236521060,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]

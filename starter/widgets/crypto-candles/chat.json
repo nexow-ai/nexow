@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "A candlestick chart of BTCUSDT on Binance, which works without any key. Show the last few hundred candles with volume underneath and the 24-hour change as a badge next to the price.",
+    "at": 1786237086222,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your BTCUSDT candlestick chart pulling live data from Binance's public API (no key needed). It shows:\n\n- **300 candles** at 15-minute intervals with coloured wicks/bodies\n- **Volume histogram** in the lower 20% of the chart, semi-transparent and colour-matched to each candle\n- **Live price** in the header, updating every 15 seconds, with a **24h change badge** (green/red) beside it\n- Crosshair hover updates the displayed price as you mouse over candles",
+    "at": 1786237119917,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me switch the timeframe (1m, 5m, 1h, 4h, 1d) and the pair, and keep my choice between reloads. Subscribe to live updates so the last candle moves.",
+    "at": 1786237119918,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The 400s were just the literal `${sym}` string in the probed URLs (not real substitutions), and WebSocket is CSP-blocked so I've replaced it with a `ctx.data.subscribe` call for live candle updates.",
+    "at": 1786237251195,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "The chart should keep working when the screen has been in the background — refetch on resume rather than showing a gap.",
+    "at": 1786237251195,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The `${symbol}` literal wasn't being substituted in the 24hr URL — fixed by using a proper template literal.",
+    "at": 1786237372027,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]

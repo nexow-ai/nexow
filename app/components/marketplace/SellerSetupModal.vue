@@ -31,8 +31,13 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const wallet = useSolanaWallet()
 const seller = useSellerSetup()
+const auth = useAuth()
 
 const address = computed(() => wallet.address.value ?? '')
+// The account id is part of what gets signed (v2 binds the acceptance to an
+// account), so the preview has to show the same text the wallet will be handed —
+// a "here is what you are signing" panel that omits a line is worse than none.
+const accountId = computed(() => auth.userId.value ?? '')
 const showMessage = ref(false)
 
 /** A signer is reachable: a provider in this browser, or the Phantom app a tap away. */
@@ -120,7 +125,7 @@ async function onAccept() {
           <pre
             v-if="showMessage"
             class="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-default bg-elevated/40 p-2.5 font-mono text-[10px] leading-4 text-muted"
-          >{{ termsMessage(address) }}</pre>
+          >{{ termsMessage(address, accountId) }}</pre>
         </div>
 
         <p

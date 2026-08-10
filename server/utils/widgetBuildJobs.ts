@@ -23,7 +23,7 @@ import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion }
 import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
-import { venueFromDocPath } from '../../app/codegen/activity'
+import { toolInputLabel, venueFromDocPath } from '../../app/codegen/activity'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -32,11 +32,18 @@ import {
   writeWidgetToolResult
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
-import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
+import {
+  CODEGEN_MAX_TOKENS,
+  DEFAULT_CODEGEN_MODEL,
+  codegenMinOutputTokens,
+  isCodegenModel
+} from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { loadServerDoc } from './connectionDocs'
+import { loadServerPublicApiDirectory } from './publicApiDirectory'
+import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
@@ -573,6 +580,8 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
+  const thinkingOn = !payload.fast
+
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`.
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
@@ -583,7 +592,10 @@ async function runBuildJob(
     // the generate route).
     rounds: maxRounds + 1,
     kind: 'widget',
-    route: 'task:widgets:build'
+    route: 'task:widgets:build',
+    // The same output floor the route enforces. Omitting it here was not a harmless
+    // difference — see codegenMinOutputTokens for what a rescued build did without it.
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
@@ -626,6 +638,11 @@ async function runBuildJob(
         return formatProbeFailure(err)
       }
     }
+    if (name === 'search_public_apis') {
+      const query = String((input as { query?: unknown })?.query ?? '')
+      const { apis } = await loadServerPublicApiDirectory()
+      return formatApiSearchResults(query, searchPublicApis(apis, query))
+    }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -646,7 +663,7 @@ async function runBuildJob(
       client: new Anthropic({ apiKey }) as never,
       model,
       maxTokens: gate.cappedMaxTokens,
-      thinking: !payload.fast,
+      thinking: thinkingOn,
       effort: payload.deep ? 'high' : undefined,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
@@ -672,10 +689,14 @@ async function runBuildJob(
           const url = String((input as { url?: unknown })?.url ?? '')
           actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
         }
+        if (name === 'search_public_apis') {
+          actions.push({ kind: 'api-search', detail: toolInputLabel(input), done: false })
+        }
       },
       onToolEnd: ({ name }) => {
         if (name === 'get_venue_doc') finishAction('connector')
         if (name === 'probe_url') finishAction('probe')
+        if (name === 'search_public_apis') finishAction('api-search')
       },
       onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),

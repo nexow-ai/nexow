@@ -94,6 +94,14 @@
       "light": "Light",
       "dark": "Dark",
       "system": "System",
+      "zoom": {
+        "title": "Zoom",
+        "label": "Page zoom",
+        "hint": "Same as Ctrl + / Ctrl − (or ⌘ on Mac), in 10% steps. Default is 100%.",
+        "zoomIn": "Zoom in 10%",
+        "zoomOut": "Zoom out 10%",
+        "reset": "Reset zoom to 100%"
+      },
       "resetToDefault": "Reset to default",
       "auto": "Auto",
       "changeColor": "Change color",
@@ -125,6 +133,8 @@
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
         "toggle-widget-lock": "Lock / unlock widget",
+        "toggle-tile": "Collapse / open tile",
+        "minimize-widget": "Minimize widget",
         "toggle-maximize": "Maximize / restore",
         "toggle-header": "Toggle header",
         "remove-widget": "Remove widget",
@@ -156,6 +166,9 @@
       },
       "fixed": {
         "toggle-fullscreen": "Full screen",
+        "zoom-in": "Zoom in",
+        "zoom-out": "Zoom out",
+        "zoom-reset": "Reset zoom",
         "screen-1-9": "Go to screen 1–9",
         "submit-prompt": "Submit prompt"
       }
@@ -170,6 +183,12 @@
         "enabled": "Show product tips",
         "hint": "Occasional tips while you work. Each tip has an Understood button, or you can turn them off from the tip itself.",
         "reactivate": "Tips are off. Turn them back on to see helpful hints again."
+      },
+      "links": {
+        "title": "Links",
+        "openAsWidget": "Open links as widgets",
+        "hint": "Clicking a link inside a widget — or in a Copilot answer — puts that site on your canvas. Hold ⌘/Ctrl to open a browser tab instead.",
+        "offHint": "Links inside widgets and Copilot answers open in a new browser tab."
       },
       "urlSync": {
         "title": "Address bar",
@@ -191,7 +210,7 @@
         "providerChoicePlatform": "Use Nexow's free AI keys",
         "providerChoicePlatformHint": "Use your free sign-up credits — no API key required.",
         "modelLabel": "Model",
-        "modelHint": "The Claude model used to generate widgets and links.",
+        "modelHint": "The Claude model used to generate widgets and wires.",
         "keyLabel": "Anthropic API key",
         "keyPlaceholder": "sk-ant-…",
         "save": "Save",
@@ -219,7 +238,7 @@
         "exportFailed": "Export failed",
         "importFailed": "That file couldn’t be imported",
         "confirmTitle": "Restore from backup?",
-        "confirmBody": "This replaces all widgets, dashboards, links and preferences in this browser with the contents of the backup, then reloads. This can’t be undone.",
+        "confirmBody": "This replaces all widgets, dashboards, wires and preferences in this browser with the contents of the backup, then reloads. This can’t be undone.",
         "confirmNoSecrets": "This backup doesn’t include connections or API keys, so your current ones are left untouched.",
         "importPassphrasePrompt": "This backup’s connections & API keys are passphrase-protected. Enter the passphrase to restore them.",
         "importPassphrasePlaceholder": "Backup passphrase",

@@ -1,0 +1,97 @@
+{
+  "slug": "prediction-markets",
+  "title": "Prediction Markets",
+  "description": "The most active Polymarket prediction markets and what the crowd currently believes. Keyless.",
+  "category": "markets",
+  "tags": [
+    "prediction markets",
+    "polymarket",
+    "odds"
+  ],
+  "connectors": [
+    "polymarket"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "f43a90f037744465",
+  "lineage": {
+    "id": "7e197433-a24c-4c65-aa65-76ceab0ce463",
+    "createdAt": 1786237583453,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786237583453,
+      "origin": "ai",
+      "codeHash": "dbb443782b033df6",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786237630998,
+      "origin": "ai",
+      "codeHash": "0cbfd51a049be5b5",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786237688075,
+      "origin": "ai",
+      "codeHash": "f43a90f037744465",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786237583453,
+      "prompt": "The most active prediction markets on Polymarket right now: the question, the current probability of each outcome as a percentage, and the volume. Public data, no key.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dbb443782b033df6"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786237630998,
+      "prompt": "Sort by volume, show the top outcome as a filled bar so the probabilities are readable at a glance, and let me search the questions.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "0cbfd51a049be5b5"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786237688075,
+      "prompt": "Refresh on a sensible interval, show when it last updated, and render a real message when the API returns nothing rather than an empty box.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f43a90f037744465"
+      }
+    }
+  ],
+  "asset": {
+    "id": "67ebc45e-873f-4108-be2b-a24a7983e41c",
+    "rootId": "67ebc45e-873f-4108-be2b-a24a7983e41c",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-09T02:14:02.946894+00:00"
+  }
+}

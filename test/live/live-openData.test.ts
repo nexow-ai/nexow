@@ -19,7 +19,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
-import { LIVE, NET, corsAllowed, lazyShared, liveGet } from './liveHelpers'
+import { LIVE, NET, UA, corsAllowed, lazyShared, liveGet } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -165,6 +165,92 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
       const s = states[0]!
       expect(typeof s[0]).toBe('string') // icao24
       expect(typeof s[2]).toBe('string') // origin_country
+    }
+  })
+
+  it('wikidata: a SPARQL geo query returns bindings with WKT coordinates (CORS *)', NET, async () => {
+    // The shape the WIKIDATA.md cookbook is built on, and the one that makes
+    // "map every X" answerable at all. Deliberately narrow (LIMIT 5) so the test
+    // is fast and does not lean on the service's 60s query budget.
+    const sparql = `SELECT ?item ?coord WHERE {
+      ?item wdt:P31/wdt:P279* wd:Q2223653 .
+      ?item wdt:P625 ?coord .
+    } LIMIT 5`
+    const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `wikidata ACAO was ${acao}`).toBe(true)
+    const bindings = (json as { results?: { bindings?: { coord?: { value?: string } }[] } }).results?.bindings ?? []
+    expect(bindings.length).toBeGreaterThan(0)
+    // Coordinates arrive as "Point(lng lat)" WKT — LONGITUDE FIRST. If this ever
+    // changes shape, every map built from the cookbook silently mis-plots.
+    expect(bindings[0]!.coord?.value).toMatch(/^Point\(-?[\d.]+ -?[\d.]+\)$/)
+  })
+
+  it('wikidata: accepts the SPARQL query as a raw POST body', NET, async () => {
+    // The path ctx.data.http({ method: 'POST', body: <the SPARQL> }) exists for — a
+    // real query does not survive a URL. The body must go up VERBATIM: JSON-encoding
+    // it would quote and escape the query into something the endpoint rejects, which
+    // is exactly what openHttpFetch's string-passthrough guarantees.
+    const sparql = 'SELECT ?item WHERE { ?item wdt:P31 wd:Q3918 } LIMIT 3'
+    const res = await fetch('https://query.wikidata.org/sparql', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/sparql-query',
+        accept: 'application/sparql-results+json',
+        'user-agent': UA
+      },
+      body: sparql
+    })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { results?: { bindings?: unknown[] } }
+    expect(body.results?.bindings?.length).toBeGreaterThan(0)
+  })
+
+  it('gdelt: an artgeo query returns a mappable FeatureCollection', NET, async () => {
+    // NOTE (report, 2026-08-08): GDELT rate-limits HARD — one request per 5 seconds
+    // per IP, and it 429s a shared egress IP persistently regardless of backoff (a
+    // 30s wait and a browser UA both still 429'd from this machine). The 429 body is
+    // GDELT's own notice, so it does prove the endpoint and query shape are live; it
+    // just cannot prove the payload from here. A 429 is therefore an ACCEPTED
+    // outcome, asserted explicitly rather than skipped, so a genuine 404/5xx (the
+    // endpoint moving) still fails. This is also why the venue brief and GDELT.md
+    // both tell widgets to pass a long cacheSeconds and never poll.
+    const url = 'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent('earthquake')
+      + '&mode=artgeo&format=geojson&timespan=7d&maxrecords=20'
+    const { status, json } = await liveGet(url)
+    expect([200, 429], `gdelt returned ${status}`).toContain(status)
+    if (status !== 200) {
+      expect(String(json)).toMatch(/limit requests/i)
+      return
+    }
+    const fc = json as { type?: string; features?: { geometry?: { coordinates?: number[] } }[] }
+    expect(fc.type).toBe('FeatureCollection')
+    expect(Array.isArray(fc.features)).toBe(true)
+    if (fc.features?.length) {
+      // GeoJSON is [lng, lat] — L.geoJSON handles it, hand-reading does not.
+      const [lng, lat] = fc.features[0]!.geometry?.coordinates ?? []
+      expect(Math.abs(lng!)).toBeLessThanOrEqual(180)
+      expect(Math.abs(lat!)).toBeLessThanOrEqual(90)
+    }
+  })
+
+  it('overpass: a bounded POST query returns elements with centers', NET, async () => {
+    // `out center` (not `out geom`) is the whole reason a bounded Overpass query
+    // fits under the response cap — assert the shape the doc tells widgets to expect.
+    const ql = '[out:json][timeout:25];node["amenity"="hospital"](40.40,-3.72,40.44,-3.68);out center 5;'
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain', 'user-agent': 'nexow-live-verification/0.1' },
+      body: ql
+    })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { elements?: { lat?: number; lon?: number; tags?: Record<string, string> }[] }
+    expect(Array.isArray(body.elements)).toBe(true)
+    if (body.elements?.length) {
+      const el = body.elements[0]!
+      expect(Number.isFinite(el.lat)).toBe(true)
+      expect(Number.isFinite(el.lon)).toBe(true)
     }
   })
 })

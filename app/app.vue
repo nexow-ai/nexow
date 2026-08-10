@@ -2,6 +2,10 @@
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()
 
+// App-wide page zoom (Settings → General / Ctrl±): apply before paint so a
+// saved 110%/90% does not flash at 100% on the first frame.
+useUiZoom()
+
 // Keep the installed-PWA title bar / mobile address bar on the app's own surface
 // color instead of a fixed brand tint. Must come after useAppearance(): that call
 // injects the theme, and this one samples the surface it produced.
@@ -39,6 +43,7 @@ const toaster = { position: 'bottom-left' as const }
     <CommunityProfileNavigationOverlay />
     <CopilotTransferFly />
     <WidgetsGhostFly />
+    <WidgetsSiteLaunchFly />
     <HeaderScreenCaptureCropOverlay />
     <!-- Recording controls live at the app root, not in the toolbar: the toolbar
          tray is hideable and undockable, and a user who hid the capture button

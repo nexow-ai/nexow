@@ -12,6 +12,7 @@
 // disappears once the pair is connected, because there is nothing left to ask.
 import { countryFlagEmoji, countryName } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
+import { profileBannerPlaceholderStyle } from '~/utils/profile/bannerPlaceholder'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import type { PublicProfile } from '~/types/profileFeed'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
@@ -30,8 +31,6 @@ const props = defineProps<{
    *  → they asked us · 'connected' → already mutual, nothing to ask. */
   connectState?: 'none' | 'pendingOut' | 'pendingIn' | 'connected'
   connectPending?: boolean
-  avatarUploading?: boolean
-  bannerUploading?: boolean
   /** Side-panel scale: same hero, tighter banner/paddings/controls so it fits a
    *  ~380px column without a different layout. */
   dense?: boolean
@@ -49,8 +48,6 @@ const emit = defineEmits<{
   (e: 'report', reason: ReportReason): void
   (e: 'block'): void
   (e: 'edit'): void
-  (e: 'edit-avatar'): void
-  (e: 'edit-banner'): void
   (e: 'show-relations', kind: 'followers' | 'following'): void
 }>()
 
@@ -66,6 +63,10 @@ const shareText = computed(() => t('community.share.profileTitle', {
 const countryEmoji = computed(() => countryFlagEmoji(props.profile.country_code))
 const countryTitle = computed(() => countryName(props.profile.country_code) ?? undefined)
 const accentStyle = computed(() => profileAccentRingStyle(props.profile.accent_color))
+const bannerStyle = computed(() => {
+  if (props.profile.banner_url) return { backgroundImage: `url(${props.profile.banner_url})` }
+  return profileBannerPlaceholderStyle(props.profile.id)
+})
 
 // Signed-out visitors get no Connect button at all: a request needs an account
 // to come from, and a button that only ever opens the sign-in modal is noise on
@@ -174,25 +175,10 @@ const overflowMenu = computed(() => [[
   <section ref="heroEl">
     <div
       class="relative w-full bg-cover bg-center"
-      :class="[
-        dense ? 'h-56' : 'h-64 sm:h-80',
-        profile.banner_url ? '' : 'bg-elevated/60'
-      ]"
-      :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
+      :class="dense ? 'h-48' : 'h-56 sm:h-72'"
+      :style="bannerStyle"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-      <UButton
-        v-if="isSelf"
-        icon="i-lucide-image"
-        color="neutral"
-        variant="solid"
-        size="xs"
-        square
-        class="absolute right-2 top-2 opacity-90"
-        :loading="bannerUploading"
-        :aria-label="t('account.profile.banner')"
-        @click="emit('edit-banner')"
-      />
     </div>
 
     <div :class="dense ? 'px-3' : 'px-4 sm:px-6'">
@@ -208,18 +194,6 @@ const overflowMenu = computed(() => [[
             size="3xl"
             class="text-2xl"
             :class="dense ? 'size-20' : 'size-24 sm:size-28'"
-          />
-          <UButton
-            v-if="isSelf"
-            icon="i-lucide-camera"
-            color="neutral"
-            variant="solid"
-            size="xs"
-            square
-            class="absolute bottom-0.5 right-0.5"
-            :loading="avatarUploading"
-            :aria-label="t('account.profile.change')"
-            @click="emit('edit-avatar')"
           />
         </span>
         <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 pb-1">

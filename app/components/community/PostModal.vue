@@ -8,6 +8,7 @@
 // Marketplace-backed widget/screen/workspace posts open the listing page instead
 // — same shell as clicking a catalogue card — so the community and marketplace
 // never diverge on how a shared asset is presented.
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -24,6 +25,7 @@ const postId = defineModel<string | null>('postId', { default: null })
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
 const { openMarketItem } = useMarketplacePanel()
+const { recordPostView } = useRecordPostView()
 
 const loading = ref(false)
 // artifact widened to unknown: the recursive Json type trips TS2589 in spreads.
@@ -53,12 +55,15 @@ watch(postId, async (id) => {
       return
     }
     const [{ data: authorRow }, { data: media }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+      supabase.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', row.profile_id).maybeSingle(),
       supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
     ])
     if (postId.value !== id) return
     post.value = { ...(row as unknown as Omit<PostRow, 'artifact'> & { artifact: unknown }), media: (media ?? []) as ProfileFeedMedia[] }
     author.value = (authorRow as AuthorRow | null) ?? null
+    // Opened, not merely scrolled past. The listing branch above returned already:
+    // record_asset_view counts the backing post's view on that path.
+    void recordPostView(id)
   } finally {
     loading.value = false
   }

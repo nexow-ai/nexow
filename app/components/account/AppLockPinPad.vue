@@ -116,11 +116,11 @@ onBeforeUnmount(() => {
 })
 
 const keyClass = computed(() => [
-  'flex items-center justify-center rounded-full border border-white/10 bg-white/[0.05]',
+  'flex items-center justify-center rounded-full border border-neutral-400/20 bg-neutral-400/[0.05]',
   'font-light text-white/90 tabular-nums select-none',
   'transition-all duration-150 ease-out',
-  'hover:border-white/25 hover:bg-white/[0.14] active:scale-90 active:bg-white/25',
-  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/40',
+  'hover:border-neutral-300/35 hover:bg-neutral-400/[0.14] active:scale-90 active:bg-neutral-300/25',
+  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-neutral-300/40',
   'disabled:pointer-events-none disabled:opacity-30',
   props.compact ? 'size-12 text-lg' : 'size-16 text-xl'
 ])
@@ -142,8 +142,8 @@ const keyClass = computed(() => [
           shaking
             ? 'border-red-400 bg-red-400/90 shadow-[0_0_14px_rgba(248,113,113,0.55)]'
             : i <= digits.length
-              ? 'scale-110 border-white bg-white shadow-[0_0_12px_rgba(255,255,255,0.55)]'
-              : 'border-white/30 bg-white/5'
+              ? 'scale-110 border-neutral-200 bg-neutral-200 shadow-[0_0_12px_rgba(163,163,163,0.45)]'
+              : 'border-neutral-400/35 bg-neutral-400/10'
         "
       />
     </div>

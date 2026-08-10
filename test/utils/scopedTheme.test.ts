@@ -18,6 +18,9 @@ describe('scopedThemeVars', () => {
     const dark = scopedThemeVars(theme({ neutral: 'slate' }), 'dark')
     expect(dark['--ui-bg']).toBe('var(--color-slate-900)')
     expect(dark['--ui-bg-elevated']).toBe('var(--color-slate-800)')
+    expect(dark['--ui-border']).toBe('var(--color-slate-800)')
+    // Same rung as border — a lighter muted stroke read as white on dark stages.
+    expect(dark['--ui-border-muted']).toBe('var(--color-slate-800)')
     expect(dark['--ui-text-highlighted']).toBe('#ffffff')
   })
 

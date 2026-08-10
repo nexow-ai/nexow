@@ -52,7 +52,13 @@ vi.mock('~/composables/links/useLinkLogs', () => ({
 const records = new Map<string, { versions: { id: string, code: string }[], activeVersionId: string }>()
 vi.mock('~/widgets/db', () => ({ getWidgetRecord: vi.fn(async (id: string) => records.get(id) ?? null) }))
 
-const stubs = { CodeTab: true, WidgetsVersionHistory: true, WidgetsLogPanel: true, CodeBlock: true }
+const stubs = {
+  CodeTab: true,
+  WidgetsVersionHistory: true,
+  WidgetsLogPanel: true,
+  CodeBlock: true,
+  LinksWaitingAscii: { template: '<div data-testid="waiting-ascii" />' }
+}
 
 function rec(code: string) {
   return { versions: [{ id: 'v1', code }], activeVersionId: 'v1' }
@@ -102,7 +108,7 @@ describe('LinksTabEditor', () => {
 
   it('goes back to the list', async () => {
     const wrapper = await mount()
-    await wrapper.find('button[aria-label="Back to links"]').trigger('click')
+    await wrapper.find('button[aria-label="Back to wires"]').trigger('click')
 
     expect(wrapper.emitted('back')).toHaveLength(1)
   })
@@ -191,9 +197,20 @@ describe('LinksTabEditor', () => {
       streamedCode.value = 'export function link() {}'
       const wrapper = await mount()
 
+      expect(wrapper.find('[data-testid="waiting-ascii"]').exists()).toBe(false)
       expect(wrapper.findComponent({ name: 'CodeBlock' }).props('code')).toBe('export function link() {}')
       await wrapper.findAll('button').find(b => b.text().includes('Stop'))!.trigger('click')
       expect(api.cancel).toHaveBeenCalled()
+    })
+
+    it('shows waiting ASCII art before any stream chunk arrives', async () => {
+      generating.value = true
+      streamedCode.value = ''
+      const wrapper = await mount()
+
+      expect(wrapper.find('[data-testid="waiting-ascii"]').exists()).toBe(true)
+      expect(wrapper.findComponent({ name: 'CodeBlock' }).exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('// Generating')
     })
 
     it('offers Regenerate once a version exists', async () => {
@@ -408,7 +425,7 @@ describe('LinksTabEditor', () => {
 
   it('offers a way back to the list from the gone state', async () => {
     const wrapper = await mount({ linkId: 'gone' })
-    const back = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Back to links')!
+    const back = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Back to wires')!
     await back.trigger('click')
 
     expect(wrapper.emitted('back')).toHaveLength(1)

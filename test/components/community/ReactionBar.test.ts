@@ -48,6 +48,7 @@ const post = (over: Partial<InteractionPost> = {}): InteractionPost => ({
 function mount(props: {
   post: InteractionPost
   commentCount?: number | null
+  viewCount?: number | null
   commentsActive?: boolean
   size?: 'xs' | '3xs'
   showLikeCount?: boolean
@@ -205,5 +206,45 @@ describe('CommunityReactionBar — comments and reactions', () => {
     quick!.dispatchEvent(new Event('click', { bubbles: true }))
     await nextTick()
     expect(toggleReaction).toHaveBeenCalledWith('post-1', '🔥')
+  })
+})
+
+describe('CommunityReactionBar — the view count', () => {
+  // Views are the one number here nobody can act on: it reports what already
+  // happened. So the test is that it reads, and that it never invites a tap.
+  it('shows the count with the eye icon, and offers nothing to press', async () => {
+    const wrapper = await mount({ post: post(), viewCount: 42 })
+
+    const chip = wrapper.find('[aria-label="42 views"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.text()).toContain('42')
+    expect(chip.element.tagName).toBe('SPAN')
+    expect(chip.find('button').exists()).toBe(false)
+  })
+
+  it('says "view", singular, for exactly one', async () => {
+    const wrapper = await mount({ post: post(), viewCount: 1 })
+    expect(wrapper.find('[aria-label="1 view"]').exists()).toBe(true)
+  })
+
+  it('compacts a big number rather than spelling it out', async () => {
+    const wrapper = await mount({ post: post(), viewCount: 15400 })
+    // Same formatter the marketplace cards use, so a post and a listing never
+    // print the same number two different ways.
+    expect(wrapper.text()).toContain('15k')
+  })
+
+  it('still shows the zero, because the counts beside it do', async () => {
+    // The like and comment counts have always rendered their zeroes. A views chip
+    // that only appears past some threshold reads as a glitch — "did it break?" —
+    // rather than as the fact that nobody has opened the post yet.
+    const zero = await mount({ post: post(), viewCount: 0 })
+    expect(zero.find('[aria-label="0 views"]').exists()).toBe(true)
+  })
+
+  it('hides only when the surface supplies no count at all', async () => {
+    const absent = await mount({ post: post() })
+    expect(absent.findAll('[aria-label]').filter((el) => /views?$/.test(el.attributes('aria-label') || '')))
+      .toHaveLength(0)
   })
 })

@@ -289,7 +289,8 @@ function labelFor(node: RailNode): string {
       :ui="{ content: 'w-64 p-0 overflow-hidden' }"
     >
       <div class="version-rail-head" :aria-label="t('widget.chat.versions', { count: nodes.length })">
-        <UIcon name="i-lucide-git-commit-vertical" class="size-3.5" />
+        <UIcon name="i-lucide-git-commit-vertical" class="size-3.5 shrink-0" />
+        <span class="version-rail-title">{{ t('widget.chat.versionRail.title') }}</span>
       </div>
 
       <template #content>
@@ -455,9 +456,19 @@ function labelFor(node: RailNode): string {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  padding-top: 0.15rem;
+  gap: 0.3rem;
+  /* Align with the node gutter + meta column below, not the rail's left edge. */
+  padding: 0.15rem 0 0 4px;
   color: var(--ui-text-dimmed);
+}
+
+.version-rail-title {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A long-lived widget accumulates commits without limit, so the track scrolls. The
@@ -652,6 +663,15 @@ function labelFor(node: RailNode): string {
     width: 4.5rem;
   }
 
+  .version-rail-title {
+    display: none;
+  }
+
+  .version-rail-head {
+    justify-content: center;
+    padding-left: 0;
+  }
+
   .version-node-time {
     flex-direction: column;
     gap: 0;
@@ -672,6 +692,12 @@ function labelFor(node: RailNode): string {
     padding-left: 0.15rem;
   }
 
+  .version-rail-head {
+    justify-content: center;
+    padding-left: 0;
+  }
+
+  .version-rail-title,
   .version-node-meta,
   .version-node-jump,
   .version-node-forkmark {

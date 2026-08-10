@@ -11,7 +11,7 @@
     "cancel": "Cancel",
     "remove": "Remove workspace",
     "removeTitle": "Remove workspace?",
-    "removeDescription": "This permanently deletes “{name}” and its {count} widget(s) across all its screens. This can't be undone.",
+    "removeDescription": "“{name}” will be removed from your rail and archived in your library, so you can open it again later.",
     "removeConfirm": "Remove workspace"
   }
 }

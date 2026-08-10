@@ -85,10 +85,58 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('every other id 400s server-side')
   })
 
-  it('steers "earth view"/"globe" phrasing at the satellite style, not an unsupported 3D globe', () => {
-    expect(WIDGET_CONTRACT_PROMPT).toContain('there is no 3D/rotating-globe rendering path')
+  // CHANGED 2026-08-08: this used to assert the prompt says "there is no
+  // 3D/rotating-globe rendering path". That claim was FALSE and had to go — a
+  // globe.gl/three.js globe works, because textures load as <img> through
+  // ctx.image() (the missing piece was a CORS header on the image proxy, not a
+  // rendering limitation). The prompt now documents the globe recipe and steers
+  // "satellite view of a place" at the flat map, which is a different judgement
+  // than "3D is impossible".
+  it('offers a real 3D globe path, and still steers "satellite view" at the flat map', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('3D / GLOBE / EARTH VIEW is supported')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('globe.gl')
     expect(WIDGET_CONTRACT_PROMPT).toContain('"earth view"')
-    expect(WIDGET_CONTRACT_PROMPT).toContain("style: 'satellite'")
+    expect(WIDGET_CONTRACT_PROMPT).not.toContain('there is no 3D/rotating-globe rendering path')
+  })
+
+  it('names hybrid as the style for seeing a specific place, not bare satellite', () => {
+    // The transcript's unanswered ask was "activate the full google maps so I can
+    // see even the street". Bare 'satellite' has no labels, so at high zoom the
+    // viewer cannot tell which street they are looking at.
+    expect(WIDGET_CONTRACT_PROMPT).toContain("'hybrid'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('THE DEFAULT CHOICE whenever the user wants to see a specific place')
+  })
+
+  it('tells the model to stack the label overlay and cap native zoom on imagery', () => {
+    // Aerial imagery no longer necessarily comes from Google — it refuses satellite
+    // tiles outright for EEA-billed projects, so those styles fall back to a keyless
+    // provider whose tiles are BARE and only photographed to zoom 20. Both facts are
+    // invisible from inside the widget, and getting either wrong is a map that
+    // renders but cannot be read: unlabelled imagery, or grey "Map data not yet
+    // available" placeholders at the zoom a precise location actually opens at.
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.labelsUrl()')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.maxNativeZoomFor(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('AERIAL IMAGERY')
+  })
+
+  it('tells the model never to claim Google Maps is unavailable', () => {
+    // The single most damaging line in the real transcript was "there's no Google
+    // Maps connector available and its tiles need a key the sandbox can't attach"
+    // — false, and it ended the conversation.
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map serves real Google Maps Platform tiles')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('NEVER tell the user that Google Maps is unavailable')
+  })
+
+  it('tells the model to verify a data claim instead of asserting a limit from memory', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('CHECK BEFORE YOU CLAIM A LIMIT')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('Hand-curated sample data is the LAST rung')
+  })
+
+  it('surfaces wikidata as the general-purpose "map every X" source', () => {
+    // The gap that made the original request unanswerable: no venue covered
+    // structured world facts, so a hand-typed list was the only available answer.
+    expect(WIDGET_CONTRACT_PROMPT).toContain('wikidata')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('map/list/chart every X')
   })
 
   it('documents that map tiles are theme-aware and how to repaint an already-mounted map', () => {
@@ -96,8 +144,13 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('tiles.setUrl(ctx.map.tileUrl())')
   })
 
-  it('warns against fetching map tiles directly and confirms the map is interactive by default', () => {
-    expect(WIDGET_CONTRACT_PROMPT).toContain('do not `fetch()`/`XMLHttpRequest` it either')
+  // CHANGED 2026-08-08: the warning used to be "do not fetch() the tile URL", which
+  // was about the CSP. That reason is gone (same-origin fetches are allowed now), but
+  // the tile URL still must not be passed through anything — it is a TEMPLATE with
+  // literal {z}/{x}/{y} tokens, and ctx.image() percent-encodes them before Leaflet
+  // can substitute them. That is the mistake a real build actually shipped.
+  it('warns against wrapping the tile template and confirms the map is interactive by default', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('NEVER wrap it in `ctx.image(...)`')
     expect(WIDGET_CONTRACT_PROMPT).toContain('interactive out of the box')
   })
 
@@ -378,9 +431,31 @@ describe('lintWidgetCode', () => {
     expect(issues.some((i) => i.includes('L.tileLayer(...) or registerMap') || i.includes('img-src CSP has no allowance'))).toBe(false)
   })
 
-  it('flags a Mapbox GL / MapLibre GL map as structurally unsupported', () => {
-    const issues = lintWidgetCode(r('new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })'), providers)
-    expect(issues.some((i) => i.includes('Mapbox GL') && i.includes('Leaflet'))).toBe(true)
+  // CHANGED 2026-08-08: a vector map is no longer structurally impossible. It was,
+  // while connect-src was 'none' (the library fetches its style JSON and every tile
+  // itself); now that connect-src allows our own origin, MapLibre renders fine over
+  // ctx.map's raster tiles — which is how a widget offers a TILTED/rotated view that
+  // Leaflet cannot do. What is still broken, and still flagged, is a FOREIGN style URL.
+  it('flags a vector map pointed at a third-party style host', () => {
+    const issues = lintWidgetCode(r("new mapboxgl.Map({ container: el, style: 'mapbox://styles/mapbox/streets-v12' })"), providers)
+    expect(issues.some((i) => i.includes('third-party style'))).toBe(true)
+  })
+
+  it('does not flag a vector map built on an inline style over our own tiles', () => {
+    const code = r("new maplibregl.Map({ container: el, style: { version: 8, sources: { base: { type: 'raster', tiles: [ctx.map.tileUrl('hybrid')] } }, layers: [] }, pitch: 60 })")
+    expect(lintWidgetCode(code, providers).some((i) => i.includes('third-party style'))).toBe(false)
+  })
+
+  it('flags a Leaflet map built without its stylesheet — the blank-box failure', () => {
+    // Mounts, pans and zooms perfectly while rendering nothing. Cost a full billed
+    // repair round in a real build, misdiagnosed as a tile problem.
+    const issues = lintWidgetCode(r("const map = L.map(div).setView([0,0], 2)"), providers)
+    expect(issues.some((i) => i.includes('leaflet.css'))).toBe(true)
+  })
+
+  it('flags a tile template wrapped in ctx.image() — the workaround a model invents', () => {
+    const issues = lintWidgetCode(r("L.tileLayer(ctx.image('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'))"), providers)
+    expect(issues.some((i) => i.includes('percent-encodes'))).toBe(true)
   })
 })
 
