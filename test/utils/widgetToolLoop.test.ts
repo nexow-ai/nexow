@@ -584,12 +584,24 @@ describe('runWidgetToolLoop verifier', () => {
 // the builder is back to shipping URLs it never checked. The names here are the
 // wire contract between the toolsets and the three executors.
 describe('toolsets', () => {
-  it('chat exposes docs + probe + write, in that order', () => {
-    expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url', 'write_widget'])
+  it('chat exposes docs + probe + api search + write, in that order', () => {
+    expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual([
+      'get_venue_doc',
+      'probe_url',
+      'search_public_apis',
+      'write_widget'
+    ])
   })
 
-  it('one-shot generation always carries the probe, docs only when indexed', () => {
-    expect(widgetGenerationTools(false).map((t) => t.name)).toEqual(['probe_url'])
-    expect(widgetGenerationTools(true).map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url'])
+  // The directory search rides with the probe in EVERY mode for the same reason the
+  // probe does: the prompt carries only the 47 category names, so a mode without it
+  // sends the model back to inventing endpoints.
+  it('one-shot generation always carries the probe and the api search, docs only when indexed', () => {
+    expect(widgetGenerationTools(false).map((t) => t.name)).toEqual(['probe_url', 'search_public_apis'])
+    expect(widgetGenerationTools(true).map((t) => t.name)).toEqual([
+      'get_venue_doc',
+      'probe_url',
+      'search_public_apis'
+    ])
   })
 })

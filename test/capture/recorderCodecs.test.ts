@@ -95,4 +95,32 @@ describe('recordingFileName', () => {
     const late = recordingFileName('video/mp4', new Date('2026-08-07T14:00:00Z'))
     expect([late, early].sort()).toEqual([early, late])
   })
+
+  it('names what was recorded when the caller knows', () => {
+    // A widget take says which widget; a dashboard take has nothing more
+    // specific to offer and keeps the bare form asserted above.
+    const at = new Date('2026-08-07T14:25:30.123Z')
+    expect(recordingFileName('video/mp4', at, 'BTC Order Book'))
+      .toBe('nexow-btc-order-book-20260807T142530.mp4')
+  })
+
+  it('keeps accented titles readable instead of dashing them out', () => {
+    const at = new Date('2026-08-07T14:25:30.000Z')
+    expect(recordingFileName('video/mp4', at, 'Cotización café'))
+      .toBe('nexow-cotizacion-cafe-20260807T142530.mp4')
+  })
+
+  it('falls back to the bare name when a title leaves nothing usable', () => {
+    // Filenames must never come out as `nexow--20260807T142530.mp4`.
+    const at = new Date('2026-08-07T14:25:30.000Z')
+    expect(recordingFileName('video/mp4', at, '🎉🎉')).toBe('nexow-recording-20260807T142530.mp4')
+    expect(recordingFileName('video/mp4', at, '   ')).toBe('nexow-recording-20260807T142530.mp4')
+  })
+
+  it('never lets a long title run away with the file name', () => {
+    const at = new Date('2026-08-07T14:25:30.000Z')
+    const name = recordingFileName('video/mp4', at, 'a'.repeat(300))
+    expect(name.length).toBeLessThan(80)
+    expect(name.endsWith('-20260807T142530.mp4')).toBe(true)
+  })
 })

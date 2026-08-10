@@ -100,15 +100,13 @@ const emit = defineEmits<{
         :class="labeled ? 'right-0.5 top-0.5' : '-right-1 -top-1'"
       >
         <UDropdownMenu :items="item.menu" :content="{ align: 'end' }">
-          <UButton
-            icon="i-lucide-ellipsis"
-            size="xs"
-            color="neutral"
-            variant="solid"
-            square
-            class="size-5! min-h-5! p-0!"
+          <button
+            type="button"
+            class="theme-menu-btn"
             :aria-label="$t('themes.themeActions', { name: item.label })"
-          />
+          >
+            <UIcon name="i-lucide-ellipsis" class="size-3" />
+          </button>
         </UDropdownMenu>
       </div>
 
@@ -136,5 +134,28 @@ const emit = defineEmits<{
 }
 .theme-tier-badge:hover {
   background: color-mix(in oklch, var(--tier) 28%, transparent);
+}
+
+/* Tiny kebab on the swatch: grid-center so the lucide ellipsis sits dead
+   middle — UButton's xs padding/gap fight a forced size-5 circle. */
+.theme-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-bg-inverted);
+  color: var(--ui-text-inverted);
+  line-height: 0;
+  cursor: pointer;
+}
+.theme-menu-btn:hover {
+  opacity: 0.92;
+}
+.theme-menu-btn:focus-visible {
+  outline: 1px solid var(--ui-primary);
+  outline-offset: 1px;
 }
 </style>

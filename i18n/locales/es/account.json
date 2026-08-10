@@ -571,8 +571,8 @@
       "ctaHint": "Gratis · sin tarjeta · 30 segundos",
       "items": {
         "credits": {
-          "title": "10.000 créditos de IA gratis",
-          "desc": "Genera widgets, links y agentes: sin necesidad de tu propia clave de API."
+          "title": "100.000 créditos de IA gratis",
+          "desc": "Genera widgets, cables y agentes: sin necesidad de tu propia clave de API."
         },
         "signupCredits": {
           "title": "100.000 CRÉDITOS GRATIS",
@@ -645,7 +645,7 @@
             "unlimited": "Pantallas, espacios y widgets ilimitados",
             "connections": "Conexiones de navegador ilimitadas",
             "sync": "Sincronización de dispositivos ilimitada",
-            "credits": "10.000 créditos al registrarte · compra más cuando quieras",
+            "credits": "100.000 créditos al registrarte · compra más cuando quieras",
             "copilot": "Copilot global",
             "security": "Seguridad de cuenta avanzada",
             "community": "Acceso a la comunidad y los mercados"
@@ -721,14 +721,20 @@
       "creditsPendingBody": "Tus créditos se están procesando — actualiza en un momento o revisa Cuenta → Planes → Facturación.",
       "done": "Listo"
     },
+    "signupBonus": {
+      "title": "¡Bonus de bienvenida desbloqueado!",
+      "body": "Tus créditos de IA gratis ya están listos: suficientes para crear tus primeros widgets, cables y agentes sin una clave propia.",
+      "amount": "+{n} CRÉDITOS GRATIS",
+      "cta": "Empezar a crear"
+    },
     "usage": {
-      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
       "areaAgents": "Agentes",
       "areaCopilot": "Copilot",
       "areaCommunity": "Comunidad",
-      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, links y títulos aparecerá aquí.",
+      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
       "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
       "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
       "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
@@ -739,7 +745,7 @@
       "cache": "Caché",
       "tokens": "{tokens} tokens",
       "kindWidget": "Widget",
-      "kindLink": "Link",
+      "kindLink": "Cable",
       "kindTitle": "Título",
       "kindBot": "Bot",
       "kindAgent": "Agente",
@@ -835,7 +841,7 @@
         },
         "workspaces": {
           "title": "Espacios",
-          "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos."
+          "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos. Te he dejado uno llamado Ejemplos: diez widgets que funcionan, cada uno con la conversación que lo construyó."
         },
         "library": {
           "title": "Widgets",
@@ -926,6 +932,19 @@
         "feeds": "Un feed de titulares en vivo sobre {subject}, lo más reciente primero, con marcas de tiempo.",
         "surprise": "Sorpréndeme con algo en vivo y visualmente llamativo sobre {subject}."
       }
+    },
+    "starterPack": {
+      "workspace": "Ejemplos",
+      "screens": {
+        "liveWorld": "Mundo en vivo",
+        "markets": "Mercados",
+        "makeAndPlay": "Crea y juega"
+      },
+      "settingsTitle": "Widgets de ejemplo",
+      "settingsHint": "Diez widgets terminados, con las conversaciones que los construyeron, añadidos como un nuevo espacio Ejemplos.",
+      "settingsAction": "Añadir ejemplos",
+      "added": "Espacio Ejemplos añadido",
+      "addFailed": "No se pudieron añadir los ejemplos"
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",

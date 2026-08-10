@@ -9,7 +9,8 @@ import {
   markArriving,
   clearChoreography,
   ARRIVE_MS,
-  ARRANGE_MS
+  ARRANGE_MS,
+  LAND_MS
 } from '~/composables/widgets/useLayoutChoreography'
 
 describe('useLayoutChoreography', () => {
@@ -67,5 +68,45 @@ describe('useLayoutChoreography', () => {
     const { arranging } = useLayoutChoreography()
     markArranging([])
     expect(arranging.value).toEqual([])
+  })
+})
+
+describe('landing / settling (the link-opens-a-website flight)', () => {
+  it('hides a box, then reveals it when the flyer lands', () => {
+    const { isLanding, isSettling, markLanding, clearLanding, markSettling } = useLayoutChoreography()
+    markLanding('w1')
+    expect(isLanding('w1')).toBe(true)
+    clearLanding('w1')
+    expect(isLanding('w1')).toBe(false)
+    markSettling('w1')
+    expect(isSettling('w1')).toBe(true)
+  })
+
+  it('self-expires so a crashed flight can never leave an invisible widget', async () => {
+    const { isLanding, markLanding } = useLayoutChoreography()
+    vi.useFakeTimers()
+    try {
+      markLanding('w2')
+      expect(isLanding('w2')).toBe(true)
+      vi.advanceTimersByTime(LAND_MS + 10)
+      expect(isLanding('w2')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clearLanding on an unknown id is a no-op', () => {
+    const { clearLanding, isLanding } = useLayoutChoreography()
+    expect(() => clearLanding('nope')).not.toThrow()
+    expect(isLanding('nope')).toBe(false)
+  })
+
+  it('clearChoreography drops the new marks too', () => {
+    const { markLanding, markSettling, isLanding, isSettling, clearChoreography } = useLayoutChoreography()
+    markLanding('w3')
+    markSettling('w3')
+    clearChoreography()
+    expect(isLanding('w3')).toBe(false)
+    expect(isSettling('w3')).toBe(false)
   })
 })

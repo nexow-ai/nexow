@@ -97,11 +97,13 @@ const WIDGET_TAB = '__widget__'
 const tabItems = computed((): PromptTabItem[] => {
   const items: PromptTabItem[] = [
     { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
-    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
-    { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
+    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' }
   ]
+  // Wires sits between Builder and Code: it is another way to SHAPE the widget,
+  // so it belongs beside the builder rather than after the source.
+  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
   if (hasCode.value) {
-    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
     items.push({
       value: 'logs',
       label: t('widget.tabs.logs'),
@@ -258,7 +260,13 @@ function onCancelCode() {
             <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
                  made the log taller than the panel and pushed the tabs off screen. -->
             <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-              <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+              <WidgetsLogsTab
+                :entries="logs"
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :version-id="activeVersion?.id ?? null"
+                @clear="emit('clearLogs')"
+              />
             </div>
           </div>
         </Transition>

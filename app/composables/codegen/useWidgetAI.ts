@@ -23,10 +23,12 @@ import {
   type ProbeHttpResponse
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
-import { venueFromDocPath } from '~/codegen/activity'
+import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { loadDoc } from '~/connections/connectionDocs'
+import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
+import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import {
@@ -63,6 +65,7 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
   return async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'probe_url') return executeProbe(input)
+    if (name === 'search_public_apis') return executeApiSearch(input)
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) {
@@ -72,6 +75,15 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
     if (text == null) return `Document '${path}' not found.`
     return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
   }
+}
+
+/** Client-side executor for search_public_apis: the directory JSON is already lazy
+ *  and memoized in the browser (loadPublicApiDirectory), so private mode answers this
+ *  entirely locally — nothing about what the user is building leaves the device. */
+async function executeApiSearch(input: Record<string, unknown>): Promise<string> {
+  const query = String(input?.query ?? '')
+  const { apis } = await loadPublicApiDirectory()
+  return formatApiSearchResults(query, searchPublicApis(apis, query))
 }
 
 /** Client-side executor for probe_url (private/BYOK mode): verify a public endpoint
@@ -189,15 +201,17 @@ export function useWidgetAI(widgetId: string) {
         phase.value = 'reading-docs'
         // Platform mode replays tool activity with the label in `path` whatever the
         // tool was (see useAnthropicStream); BYOK passes the real input through.
-        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+        const label = toolInputLabel(toolInput)
         if (name === 'probe_url') {
           probes.value = [...probes.value, { host: probeHostLabel(label), done: false }]
         } else {
+          // search_public_apis lands here too: one-shot has no persisted action list,
+          // so the directory query rides the doc-read lane rather than nothing at all.
           docReads.value = [...docReads.value, { path: label, done: false }]
         }
       },
       onToolEnd: ({ name, input: toolInput }) => {
-        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+        const label = toolInputLabel(toolInput)
         if (name === 'probe_url') {
           const host = probeHostLabel(label)
           markDone(probes, (p) => p.host === host)
@@ -426,17 +440,26 @@ export function useWidgetAI(widgetId: string) {
             probes.value = [...probes.value, { host, done: false, ...(agent ? { agent } : {}) }]
             // "Verified a data source": record which endpoint the agent tested.
             actions.push({ kind: 'probe', detail: host, done: false })
+          } else if (name === 'search_public_apis') {
+            // A directory lookup is retrieval, same as a doc read — but it has no
+            // path, so it gets its own action rather than an empty docReads chip.
+            phase.value = 'reading-docs'
+            actions.push({ kind: 'api-search', detail: toolInputLabel(toolInput), done: false })
           } else if (name === 'write_widget') {
             phase.value = 'writing'
             streamedCode.value = ''
           }
         },
         onToolEnd: ({ name, input: toolInput }) => {
-          const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+          const label = toolInputLabel(toolInput)
           if (name === 'probe_url') {
             const host = probeHostLabel(label)
             markDone(probes, (p) => p.host === host)
             finishAction('probe')
+            return
+          }
+          if (name === 'search_public_apis') {
+            finishAction('api-search')
             return
           }
           if (name !== 'get_venue_doc') return

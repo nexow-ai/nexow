@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "The most active prediction markets on Polymarket right now: the question, the current probability of each outcome as a percentage, and the volume. Public data, no key.",
+    "at": 1786237528457,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your Polymarket widget! It shows the top 15 most active prediction markets right now, sorted by 24h volume by default, with each outcome displayed as a colour-coded probability bar (green = high, amber = middling, red = low) and the volume figure. You can switch sorting between **24h Volume**, **Total Volume**, and **Liquidity**, and click any card to open it on Polymarket. Data refreshes on demand via the ↻ button.",
+    "at": 1786237583453,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Sort by volume, show the top outcome as a filled bar so the probabilities are readable at a glance, and let me search the questions.",
+    "at": 1786237583453,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's the updated widget! Each outcome now has a **filled colour bar** showing its probability at a glance — green for high (≥70%), amber for mid-range, red for low — with the percentage shown inside the bar when there's room, or right next to it when not. A **search box** lets you filter markets by keyword in real time, and sorting by 24h volume is the default (switchable to Total or Liquidity). Volume and end date are shown on each card.",
+    "at": 1786237630998,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Refresh on a sensible interval, show when it last updated, and render a real message when the API returns nothing rather than an empty box.",
+    "at": 1786237630998,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now auto-refreshes every 60 seconds, shows an exact timestamp (\"Updated 14:32:07\") after each successful fetch, and handles three distinct failure states with clear visible messages: an API error with the status code, an empty response with an explanatory prompt, and a network failure — none of which leave a blank box. Data also re-fetches automatically when you return to the screen.",
+    "at": 1786237688075,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]

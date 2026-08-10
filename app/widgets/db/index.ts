@@ -120,10 +120,11 @@ export interface WidgetVersionProvenance {
  *  sync, not just the live "what it's doing" feed. */
 export interface WidgetChatAction {
   /** Drives the icon/label. 'connector' = read a venue reference (recognized a
-   *  connector); 'web-search' = an Anthropic web_search; 'probe' = verified a
+   *  connector); 'web-search' = an Anthropic web_search; 'api-search' = looked a
+   *  topic up in the keyless Public APIs directory; 'probe' = verified a
    *  public endpoint with probe_url; 'writing' = wrote the widget module;
    *  'thinking' = a reasoning pass. */
-  kind: 'connector' | 'web-search' | 'probe' | 'writing' | 'thinking'
+  kind: 'connector' | 'web-search' | 'api-search' | 'probe' | 'writing' | 'thinking'
   /** Short detail: venue name, search query, probed host, etc. */
   detail?: string
   /** Web-search results, when kind === 'web-search'. */
@@ -249,6 +250,12 @@ export interface WidgetChatMessage {
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
    *  was charged — shown as a "try again shortly" card, never as a credits problem. */
   aiUnavailable?: boolean
+  /** The USER is out of Nexow credits (a 402 from the credit gate). The exact opposite of
+   *  aiUnavailable, and the reason the two are separate flags: this one is the user's to
+   *  fix (top up, or switch to their own Anthropic key) and the card has to say so.
+   *  Without it the turn fell through to the generic transport card, which blamed the
+   *  user's connection for a billing state. */
+  needCredits?: boolean
   /**
    * The turn ended without the model saying anything — the stream stopped before a
    * single word or line of code arrived.

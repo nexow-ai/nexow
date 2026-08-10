@@ -25,7 +25,7 @@
     },
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
-      "library": "Explora widgets, grupos y enlaces para añadir a tu panel.",
+      "library": "Explora widgets, grupos y cables para añadir a tu panel.",
       "bots": "Automatizaciones en la nube que vigilan tus datos y envían señales y alertas a tus widgets.",
       "themes": "Crea y comparte temas de apariencia — colores, fuentes, bordes, densidad y más.",
       "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
+      "quickInsert": "Inserción rápida",
       "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",
@@ -196,7 +197,16 @@
       "noCamera": "No hay cámara en este dispositivo",
       "mic": "Micrófono",
       "noMic": "No hay micrófono en este dispositivo",
-      "tabAudio": "Audio de la pestaña"
+      "tabAudio": "Audio de la pestaña",
+      "scopeLabel": "Qué grabar",
+      "scope": {
+        "canvas": "Esta pantalla",
+        "canvasHint": "Solo el tablero: sin cabecera, paneles ni barra.",
+        "tab": "Toda la app",
+        "tabHint": "Todo lo que hay en la pestaña, paneles y menús incluidos.",
+        "screen": "Pantalla completa",
+        "screenHint": "Más allá del navegador: otras apps y tu escritorio. Graba a 720p."
+      }
     },
     "hud": {
       "label": "Controles de grabación",
@@ -209,7 +219,9 @@
       "unmuteTab": "Activar audio de la pestaña",
       "showCamera": "Mostrar burbuja de cámara",
       "hideCamera": "Ocultar burbuja de cámara",
-      "moveCamera": "Mover burbuja de cámara"
+      "turnOnCamera": "Encender la cámara",
+      "cameraBubble": "Burbuja de cámara: arrástrala para moverla",
+      "cameraBlocked": "Cámara bloqueada para este sitio: permítela en tu navegador y vuelve a pulsar"
     },
     "review": {
       "title": "Grabación lista",
@@ -230,12 +242,15 @@
       "empty": "La grabación salió vacía.",
       "blankSource": "La fuente compartida no envía imagen — la grabación puede salir en blanco.",
       "saveFailed": "No se pudo guardar la grabación.",
-      "cameraDenied": "Se denegó el acceso a la cámara — grabando solo la pantalla.",
+      "cameraDenied": "Cámara bloqueada para este sitio. Permítela desde el icono de la barra de direcciones y enciéndela en los controles de grabación.",
       "cameraUnavailable": "La cámara no está disponible — grabando solo la pantalla.",
       "micUnavailable": "El micrófono no está disponible — grabando sin él.",
       "limitReached": "Límite de grabación alcanzado — deteniendo y conservando lo capturado.",
       "limitNearDuration": "Acercándose al límite de 10 minutos.",
-      "limitNearSize": "Acercándose al tamaño máximo de grabación."
+      "limitNearSize": "Acercándose al tamaño máximo de grabación.",
+      "widgetNeedsThisTab": "Elige esta pestaña en el selector para grabar un widget.",
+      "widgetGone": "El widget salió de la pantalla, así que la grabación se detuvo.",
+      "widgetUnsupported": "Grabar un solo widget requiere un navegador Chromium en escritorio."
     }
   }
 }

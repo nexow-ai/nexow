@@ -64,7 +64,9 @@ const stubs = {
     template: '<button class="chat-stub" @click="$emit(\'rename\', \'BTC Candles\')">chat</button>',
     emits: ['rename']
   },
-  WidgetsLogPanel: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
+  // The Logs tab body is now LogsTab (list vs Terminal mode); the panel only
+  // cares that `clear` still bubbles out of it.
+  WidgetsLogsTab: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 

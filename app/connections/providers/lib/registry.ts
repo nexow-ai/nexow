@@ -95,6 +95,10 @@ import { apify } from '../apify'
 import { brightData } from '../bright-data'
 import { tavily } from '../tavily'
 import { nominatim } from '../nominatim'
+import { wikidata } from '../wikidata'
+import { gdelt } from '../gdelt'
+import { overpass } from '../overpass'
+import { acled } from '../acled'
 import { opensky } from '../opensky'
 import { publicApis } from '../public-apis'
 
@@ -191,6 +195,10 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   bright_data: brightData,
   tavily,
   nominatim,
+  wikidata,
+  gdelt,
+  overpass,
+  acled,
   opensky
 }
 export const PROVIDER_LIST: MarketProvider[] = [
@@ -283,6 +291,10 @@ export const PROVIDER_LIST: MarketProvider[] = [
   brightData,
   tavily,
   nominatim,
+  wikidata,
+  gdelt,
+  overpass,
+  acled,
   opensky
 ]
 

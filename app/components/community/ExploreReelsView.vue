@@ -16,6 +16,7 @@
 // opinion on desktop-modal vs. mobile-permalink.
 import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
+import { compactCount } from '~/marketplace/cardStats'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -327,6 +328,15 @@ async function onLike(item: CommunityFeedItem) {
             <UIcon name="i-lucide-message-circle" class="size-7 drop-shadow" />
             <span class="text-xs font-medium tabular-nums drop-shadow">{{ item.comment_count }}</span>
           </button>
+          <!-- Read-only: swiping past a reel is not an open, so there is nothing
+               here to press — it just reports what the post has earned elsewhere. -->
+          <span
+            class="flex flex-col items-center gap-1 text-white"
+            :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
+          >
+            <UIcon name="i-lucide-eye" class="size-7 drop-shadow" />
+            <span class="text-xs font-medium tabular-nums drop-shadow">{{ compactCount(item.view_count) }}</span>
+          </span>
           <CommunityShareMenu :url="sharePayload(item).url" :text="sharePayload(item).text" :title="sharePayload(item).title">
             <button type="button" class="reel-action flex flex-col items-center gap-1 text-white" :aria-label="t('community.share.share')">
               <UIcon name="i-lucide-share-2" class="size-7 drop-shadow" />

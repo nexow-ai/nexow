@@ -5,6 +5,9 @@
 // toggle, edit-all-prompts, maximize, lock/remove). Pure chrome — every action
 // bubbles to GroupBox, which owns the group state.
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
+import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+
+const { kbdsFor } = useShortcutConfig()
 
 defineProps<{
   group: Group
@@ -137,7 +140,7 @@ onBeforeUnmount(() => {
           @click="emit('toggleAllPrompt')"
         />
       </UTooltip>
-      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')">
+      <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
         <UButton
           icon="i-lucide-minimize-2"
           color="neutral"
@@ -150,9 +153,9 @@ onBeforeUnmount(() => {
           @click="emit('minimize')"
         />
       </UTooltip>
-      <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')">
+      <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
         <UButton
-          :icon="maximized ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2'"
+          :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
           color="neutral"
           variant="ghost"
           size="xs"

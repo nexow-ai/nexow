@@ -20,6 +20,8 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
   { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
   { id: 'toggle-widget-lock', label: 'Lock / unlock widget', group: 'Widgets', defaultCombo: 'l' },
+  { id: 'toggle-tile', label: 'Collapse / open tile', group: 'Widgets', defaultCombo: 'k' },
+  { id: 'minimize-widget', label: 'Minimize widget', group: 'Widgets', defaultCombo: 's' },
   { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
   { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
   { id: 'remove-widget', label: 'Remove widget', group: 'Widgets', defaultCombo: 'backspace' },
@@ -57,6 +59,11 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 // the English fallback / inline doc. SettingsPanel renders the translated label.
 export const FIXED_SHORTCUTS = [
   { key: 'toggle-fullscreen', label: 'Full screen', group: 'General', kbds: ['F11'] },
+  // Page zoom is owned by useUiZoom (Settings → General): same chords as the
+  // browser, but applied in-app so they don't stack with CSS zoom.
+  { key: 'zoom-in', label: 'Zoom in', group: 'General', kbds: ['meta', '+'] },
+  { key: 'zoom-out', label: 'Zoom out', group: 'General', kbds: ['meta', '-'] },
+  { key: 'zoom-reset', label: 'Reset zoom', group: 'General', kbds: ['meta', '0'] },
   { key: 'screen-1-9', label: 'Go to screen 1–9', group: 'Screens', kbds: ['1...9'] },
   { key: 'submit-prompt', label: 'Submit prompt', group: 'Widgets', kbds: ['meta', 'enter'] },
 ] as const

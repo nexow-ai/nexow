@@ -58,6 +58,26 @@ describe('public APIs directory', () => {
     }
   })
 
+  // POPULAR_ENDPOINTS.md is HAND-AUTHORED and lives inside the generated docs tree.
+  // The generator used to rmSync that whole directory, so regenerating the directory
+  // silently deleted the curated shortlist — and the brief that points at it is
+  // itself regenerated, so the pointer would vanish too. Both halves are guarded here
+  // because the damage only shows up months later, on the next regeneration.
+  it('keeps the curated shortlist, and the generator cannot delete it', () => {
+    const brief = readFileSync(join(DOCS_DIR, 'PUBLIC_APIS.md'), 'utf8')
+    const shortlist = readFileSync(join(DOCS_DIR, 'POPULAR_ENDPOINTS.md'), 'utf8')
+    expect(shortlist.length).toBeGreaterThan(500)
+    expect(brief).toContain('POPULAR_ENDPOINTS.md')
+
+    const script = readFileSync(join(process.cwd(), 'scripts/generate-public-apis.mjs'), 'utf8')
+    // It may clear the categories tree (stale categories must not linger) but never
+    // the docs directory itself.
+    expect(script).toContain("rmSync(join(DOCS_DIR, 'categories')")
+    expect(script).not.toMatch(/rmSync\(\s*DOCS_DIR/)
+    // ...and the brief it writes must keep carrying the pointer.
+    expect(script).toContain('POPULAR_ENDPOINTS.md')
+  })
+
   it('registers the venue as an available keyless service', () => {
     const venue = getVenue('public_apis')
     expect(venue?.available).toBe(true)

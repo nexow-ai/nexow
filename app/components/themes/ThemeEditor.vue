@@ -307,7 +307,10 @@ function customized(section: ResettableSection): boolean {
     case 'elevation': return p.elevation !== d.elevation
     case 'glass': return p.glass !== d.glass
     case 'profileGlow': return p.profileGlow !== d.profileGlow
-    case 'panelSurface': return p.panelGlass !== d.panelGlass || p.panelGlow !== d.panelGlow
+    case 'panelSurface':
+      return p.panelGlass !== d.panelGlass
+        || p.panelGlow !== d.panelGlow
+        || p.panelAccentBorder !== d.panelAccentBorder
     case 'canvasPattern':
       return p.canvasPattern !== d.canvasPattern
         || p.canvasPatternScale !== d.canvasPatternScale
@@ -338,7 +341,7 @@ function customized(section: ResettableSection): boolean {
 </script>
 
 <template>
-  <div class="pb-3">
+  <div class="min-w-0 pb-3">
     <!-- Which half is under edit: a theme carries BOTH light + dark; the color
          mode decides which one the controls below touch. -->
     <div class="flex items-center justify-between gap-2 px-3 pt-2">
@@ -381,14 +384,17 @@ function customized(section: ResettableSection): boolean {
          component header) — every edit below lands here first. -->
     <ThemesPreviewStage />
 
-    <!-- Domain tabs -->
-    <div class="px-2 pt-2">
-      <UiSegmentedControl
-        fill
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as EditorTab"
-      />
+    <!-- Domain tabs — accent track; fill collapses unselected labels to icon+tooltip. -->
+    <div class="min-w-0 px-2 pt-2">
+      <div class="flex min-w-0 w-full max-w-full items-center rounded-full bg-elevated/40 p-0.5 leading-none ring-1 ring-inset ring-primary/50">
+        <UiSegmentedControl
+          fill
+          class="min-w-0 leading-none"
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as EditorTab"
+        />
+      </div>
     </div>
 
     <!-- ======================= General (base look) ======================= -->
@@ -856,6 +862,21 @@ function customized(section: ResettableSection): boolean {
             @update:model-value="setGated('panelGlass', $event as PanelGlassKey, 'panelGlass')"
           />
         </ThemesTierGate>
+
+        <!-- The open panel's left edge: accent, or the neutral border (default). -->
+        <div class="mt-2 flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('themes.editor.panelAccentBorderTitle') }}</span>
+            <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.panelAccentBorderHint') }}</p>
+          </div>
+          <USwitch
+            :model-value="prefs.panelAccentBorder"
+            size="sm"
+            class="mt-0.5 shrink-0"
+            :aria-label="t('themes.editor.panelAccentBorderTitle')"
+            @update:model-value="prefs.panelAccentBorder = $event; touched()"
+          />
+        </div>
 
         <!-- Accent bloom along the open panel's edge. -->
         <ThemesTierGate feature="panelGlow" class="mt-2">

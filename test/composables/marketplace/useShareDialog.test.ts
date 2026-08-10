@@ -19,13 +19,21 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 
 interface FakeProfile {
   username: string | null
-  payout_wallet: string | null
 }
 
 const auth = {
   userId: ref<string>(''),
   isAuthenticated: ref(false),
-  profile: ref<FakeProfile | null>(null)
+  profile: ref<FakeProfile | null>(null),
+  // The payout wallet is no longer a profile column the browser can read (0138); it
+  // arrives through my_marketplace_identity(), which is scoped to the caller's row.
+  marketplaceIdentity: ref({
+    payoutWallet: null as string | null,
+    termsVersion: null as number | null,
+    termsWallet: null as string | null,
+    termsSignedAt: null as string | null,
+    termsSigned: false
+  })
 }
 
 // Declared parameters, so `openAuth.mock.calls[0][0]` is indexable (a bare vi.fn()
@@ -62,14 +70,22 @@ describe('useShareDialog', () => {
     auth.userId.value = ''
     auth.isAuthenticated.value = false
     auth.profile.value = null
+    auth.marketplaceIdentity.value = {
+      payoutWallet: null,
+      termsVersion: null,
+      termsWallet: null,
+      termsSignedAt: null,
+      termsSigned: false
+    }
     openAuth.mockClear()
   })
 
-  it('prefills the payout address from the profile, and is empty when there is none', () => {
+  it('prefills the payout address from the identity RPC, and is empty when there is none', () => {
     const share = useShareDialog()
     expect(share.savedWallet.value).toBeNull()
 
-    auth.profile.value = { username: 'alice', payout_wallet: 'So1anaAddr' }
+    auth.profile.value = { username: 'alice' }
+    auth.marketplaceIdentity.value.payoutWallet = 'So1anaAddr'
     expect(share.savedWallet.value).toBe('So1anaAddr')
     expect(share.username.value).toBe('alice')
   })

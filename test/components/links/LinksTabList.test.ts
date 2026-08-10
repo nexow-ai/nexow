@@ -16,8 +16,9 @@
 //   * A PLAN IS APPLIED, NOT SHOWN. A 'link' plan creates the link with the
 //     planner's direction/title and asks the host to generate straight away; an
 //     'attach' plan only stages, because a rebuild costs a paid turn.
-//   * WIRING COMES BEFORE BROWSING. "My wiring" renders ABOVE the picker: the list you
-//     return to manage must not sit under a grid you only need when adding something.
+//   * WIRING COMES FIRST. "My wiring" renders at the top (under the intro): the list
+//     you return to manage must not sit under the radial map, the composer, or the
+//     picker grid you only need when adding something.
 //   * THE ATTACHMENTS STORE IS LOADED HERE. Nothing else populates it, so without this
 //     mount every attachment vanished from the UI on reload while the rows survived.
 //   * ROWS SHOW THE LIVE NAME. The stored label is a snapshot for the day the target is
@@ -53,6 +54,20 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
     refreshLabel,
     remove: removeAttachment,
     setEnabled: setAttachmentEnabled
+  })
+}))
+
+// Venues the widget's runtime actually called. Separate store from attachments:
+// an attachment is declared through the picker, this is observed from ctx.data.
+const venueUsage = ref<{ venueId: string }[]>([])
+const hydrateVenues = vi.fn(async () => {})
+vi.mock('~/composables/widgets/useWidgetConnections', () => ({
+  useWidgetConnections: () => ({
+    usage: ref({}),
+    record: vi.fn(),
+    usageFor: () => venueUsage.value,
+    hydrateFor: hydrateVenues,
+    clear: vi.fn()
   })
 }))
 
@@ -132,6 +147,7 @@ const search = (wrapper: Awaited<ReturnType<typeof mount>>) => wrapper.find('inp
 beforeEach(() => {
   linksArr.value = []
   attachmentsArr.value = []
+  venueUsage.value = []
   widgetEntries.value = [widget(), widget({ id: 'w3', title: 'News', scope: 'workspace' })]
   sourceCards.value = [
     { kind: 'connection', id: 'binance', label: 'Binance', status: 'keyless', icon: 'i-lucide-plug' },
@@ -358,7 +374,7 @@ describe('LinksTabList', () => {
       const wrapper = await mount()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
-      expect(wrapper.text()).toContain('What are Links?')
+      expect(wrapper.text()).toContain('What are Wires?')
     })
 
     it('lists links touching this widget, from either end', async () => {
@@ -418,7 +434,7 @@ describe('LinksTabList', () => {
       linksArr.value = [link({ id: 'L7' })]
       const wrapper = await mount()
 
-      await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      await wrapper.find('button[aria-label="Delete wire"]').trigger('click')
       expect(removeLink).not.toHaveBeenCalled()
 
       wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('confirm')
@@ -431,7 +447,7 @@ describe('LinksTabList', () => {
       linksArr.value = [link({ id: 'L7' })]
       const wrapper = await mount()
 
-      await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      await wrapper.find('button[aria-label="Delete wire"]').trigger('click')
       wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('update:open', false)
       await flushPromises()
 
@@ -485,13 +501,19 @@ describe('LinksTabList', () => {
       expect(loadAttachments).toHaveBeenCalled()
     })
 
-    it('renders the wiring list above the picker', async () => {
+    it('renders the wiring list above the map, composer, and picker', async () => {
       linksArr.value = [link()]
       const wrapper = await mount()
       const html = wrapper.html()
+      const wiringAt = html.indexOf('My wiring')
+      const wiredCountAt = html.indexOf('Wired to')
+      const addWireAt = html.indexOf('Add wire')
 
-      expect(html.indexOf('My wiring')).toBeGreaterThanOrEqual(0)
-      expect(html.indexOf('My wiring')).toBeLessThan(html.indexOf('Add wiring'))
+      expect(wiringAt).toBeGreaterThanOrEqual(0)
+      expect(wiredCountAt).toBeGreaterThanOrEqual(0)
+      expect(addWireAt).toBeGreaterThanOrEqual(0)
+      expect(wiringAt).toBeLessThan(wiredCountAt)
+      expect(wiringAt).toBeLessThan(addWireAt)
     })
 
     it('counts everything wired, links and attachments alike', async () => {
@@ -601,7 +623,7 @@ describe('LinksTabList', () => {
       await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(false)
-      expect(wrapper.text()).toContain('What are Links?')
+      expect(wrapper.text()).toContain('What are Wires?')
     })
 
     it('drops the radial map on a short panel too', async () => {
@@ -673,5 +695,78 @@ describe('LinksTabList', () => {
       const keys = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('attachedKeys') as string[]
       expect(keys).toEqual(['bot:bot-1'])
     })
+  })
+})
+
+describe('LinksTabList — connections the widget actually uses', () => {
+  // A widget that pulls Binance candles IS wired to Binance, whether or not anyone
+  // declared it through the picker. The tab used to insist nothing was wired while
+  // the header's connections popover named the venue right above it.
+  it('lists a venue the widget calls instead of claiming nothing is wired', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Nothing wired yet')
+    expect(wrapper.text()).toContain('Binance')
+    expect(wrapper.text()).toContain('In use')
+  })
+
+  it('seeds the venue list from the widget head on mount', async () => {
+    // Otherwise the tab is only right for a widget that happens to be mounted and
+    // has already re-issued a request.
+    await mount()
+    expect(hydrateVenues).toHaveBeenCalledWith('w1')
+  })
+
+  it('offers no remove or toggle for one, because it is an observation', async () => {
+    // A delete button would promise something it cannot deliver: the next request
+    // records the venue straight back.
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const row = wrapper.findAll('.wiring-row').find((r) => r.text().includes('Binance'))!
+    expect(row.exists()).toBe(true)
+    expect(row.findAll('button')).toHaveLength(0)
+    expect(row.findComponent({ name: 'USwitch' }).exists()).toBe(false)
+  })
+
+  it('renders once when the venue is also an explicit attachment', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    attachmentsArr.value = [{
+      id: 'A1', widgetId: 'w1', kind: 'connection', targetId: 'binance',
+      label: 'Binance', enabled: true, createdAt: 1
+    } as WidgetAttachment]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.wiring-row').filter((r) => r.text().includes('Binance'))
+    expect(rows).toHaveLength(1)
+    // The attachment is the richer row, so it is the one that survives.
+    expect(rows[0]!.text()).not.toContain('In use')
+  })
+
+  it('counts a used venue toward the wiring total', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Wired to 1')
+  })
+
+  it('marks a used venue as already wired in the picker', async () => {
+    venueUsage.value = [{ venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+
+    const keys = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('attachedKeys') as string[]
+    expect(keys).toContain('connection:binance')
+  })
+
+  it('dedupes a venue recorded more than once', async () => {
+    venueUsage.value = [{ venueId: 'binance' }, { venueId: 'binance' }]
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.findAll('.wiring-row').filter((r) => r.text().includes('Binance'))).toHaveLength(1)
   })
 })

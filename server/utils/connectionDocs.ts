@@ -8,6 +8,8 @@
 // the browser never bundles. The two loaders share one source of truth on disk —
 // only the read mechanism differs (Vite glob in the client, Nitro storage here).
 
+import { briefText } from '../../app/codegen/brief'
+
 const docs = () => useStorage('assets:connection-docs')
 
 // unstorage keys are ':'-separated; callers pass a docs/-relative POSIX path like
@@ -34,8 +36,9 @@ export async function loadServerDoc(relPath: string): Promise<string | null> {
 export async function loadServerBrief(relPath: string, maxChars = 3000): Promise<string | null> {
   const text = await loadServerDoc(relPath)
   if (text == null) return null
-  const trimmed = text.trim()
-  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars)}\n…(truncated)` : trimmed
+  // Shared with the client loader so a truncated brief names its get_venue_doc path
+  // identically in platform and private mode.
+  return briefText(text, relPath, maxChars)
 }
 
 /** Every doc path under docs/, in 'oanda/OANDA.md' form — for a listing/retrieval tool. */

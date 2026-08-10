@@ -52,10 +52,10 @@
     "editWidgets": "Editar widgets",
     "editAllPrompts": "Editar todas las instrucciones",
     "editWidgetPrompt": "Editar instrucción del widget",
-    "linkTo": "Enlazar con…",
+    "linkTo": "Cablear con…",
     "groupWith": "Agrupar con…",
     "joinWith": "Unir con…",
-    "dragToLink": "Arrastra para enlazar con otro widget",
+    "dragToLink": "Arrastra para cablear con otro widget",
     "mosaic": "Mosaico",
     "mosaicLayout": "Diseño en mosaico",
     "tabsLayout": "Diseño en pestañas",
@@ -130,6 +130,16 @@
         "openOnYoutube": "Abrir en YouTube"
       }
     },
+    "site": {
+      "lockedTitle": "Los sitios web forman parte de {tier}",
+      "lockedBody": "Abre cualquier enlace de un widget directamente en tu lienzo.",
+      "seePlans": "Ver planes",
+      "opened": "{host} abierto",
+      "alreadyOpen": "{host} ya está abierto",
+      "tooMany": "Hay demasiados sitios web en esta pantalla. Cierra algunos antes de abrir más.",
+      "noRoom": "No queda espacio en esta pantalla para otro sitio web.",
+      "flyLabel": "Abriendo {host}"
+    },
     "video": {
       "loading": "Cargando transmisión…",
       "loadingViaRelay": "Pidiendo ayuda al servidor para transmitir esto…",
@@ -156,6 +166,7 @@
     "removeWidgetConfirm": "¿Eliminar widget?",
     "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
     "widgetClosedToast": "«{name}» cerrado",
+    "widgetClosedToastSaved": "Tu widget está guardado en tu Biblioteca",
     "untitledWidget": "Widget",
     "screenEmpty": "Esta pantalla está vacía",
     "selectedCount": "{count} seleccionados",
@@ -287,6 +298,7 @@
       "chose": "Elegido",
       "versions": "Versiones ({count})",
       "versionRail": {
+        "title": "Historial Git",
         "select": "Cargar la versión {n}",
         "current": "Versión {n} — cargada ahora",
         "loaded": "Cargada",
@@ -314,6 +326,8 @@
       "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
       "aiUnavailableTitle": "Servicio de IA no disponible",
       "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
+      "needCreditsTitle": "Sin créditos",
+      "needCreditsBody": "Esta construcción necesita más créditos de los que quedan en tu cuenta. Recarga en Ajustes → Facturación, o usa tu propia clave de Anthropic en Ajustes → General, y reintenta.",
       "interruptedTitle": "Construcción interrumpida",
       "interruptedBody": "Esta conversación se cortó antes de que el widget terminara de construirse — probablemente la página se cerró a mitad. Reintenta para continuar donde lo dejaste.",
       "emptyReplyTitle": "La respuesta no llegó",
@@ -324,6 +338,8 @@
       "hideReasoning": "Ocultar razonamiento",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Mostrar esta versión en el panel del widget",
+      "now": "ahora",
+      "sentAt": "Enviado {time}",
       "contextMenu": {
         "copy": "Copiar",
         "edit": "Editar",
@@ -391,6 +407,8 @@
         "connectorGeneric": "Leer referencia del conector",
         "webSearch": "Búsqueda en la web",
         "webSearchQuery": "Buscado: {query}",
+        "apiSearch": "Buscó APIs públicas: {query}",
+        "apiSearchGeneric": "Buscó APIs públicas",
         "probe": "Probó {host}",
         "probeGeneric": "Probó una fuente de datos",
         "writing": "Escribió el widget",
@@ -422,8 +440,8 @@
       "widget": "Widget",
       "prompt": "Constructor",
       "code": "Código",
-      "links": "Enlaces",
-      "logs": "Registros"
+      "links": "Cables",
+      "logs": "Terminal"
     },
     "logs": {
       "all": "Todos {count}",
@@ -432,6 +450,74 @@
       "copy": "Copiar registros",
       "clear": "Borrar registros",
       "empty": "Aún no hay registros."
+    },
+    "terminal": {
+      "label": "Terminal",
+      "logsLabel": "Registros",
+      "showLogs": "Ver registros simples",
+      "showTerminal": "Ver terminal",
+      "crt": "Aspecto CRT",
+      "crtOn": "Aspecto CRT activado",
+      "crtOff": "Aspecto CRT desactivado",
+      "title": "x terminal",
+      "placeholder": "Escribe una expresión, o help",
+      "send": "Ejecutar",
+      "region": "Salida del terminal",
+      "boot": "x-terminal — {widget}",
+      "bootHint": "Escribe help para ver los comandos.",
+      "starting": "Iniciando la sandbox…",
+      "ready": "Sandbox lista.",
+      "unavailable": "Sandbox no disponible: los comandos están desactivados.",
+      "versionChanged": "El código del widget ha cambiado. Escribe reload para reiniciar la sandbox.",
+      "busy": "El comando anterior sigue ejecutándose.",
+      "timeout": "Tiempo agotado tras {seconds} s.",
+      "failed": "El comando ha fallado: {reason}",
+      "help": {
+        "banner": " ██╗  ██╗    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄\n ╚██╗██╔╝    ░▒▓█  T E R M I N A L  █▓▒░\n  ╚███╔╝     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n  ██╔██╗\n ██╔╝ ██╗    · repl de la sandbox del widget ·\n ╚═╝  ╚═╝",
+        "intro": "Un REPL de JavaScript con el ctx de este widget.\nLas expresiones se evalúan en la sandbox en vivo — las\nmismas APIs que recibe render() — e imprimen el resultado.",
+        "usage": "USO\n  Escribe una expresión JS y pulsa Intro para evaluarla.\n  await de nivel superior funciona. Se ejecuta un comando\n  a la vez, con un timeout de evaluación de 30 s.\n  Una palabra suelta como help es comando; help() es JS,\n  así que los globales del widget nunca se ocultan.",
+        "ctxHeader": "CTX  ·  disponible: {keys}",
+        "ctxPending": "(esperando la sandbox…)",
+        "ctxOther": "  {key}",
+        "ctx": {
+          "mount": "  mount           raíz DOM — añade aquí tu UI",
+          "data": "  data            venues y feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
+          "embed": "  embed           overlays del host — media(), web(),\n                  camera(), clear()",
+          "store": "  store           clave/valor durable — put/get/list/delete\n                  (contenido del usuario; sobrevive recargas)",
+          "theme": "  theme           paleta en vivo — colors, dark, …",
+          "onThemeChange": "  onThemeChange   (cb) → unsubscribe; al cambiar el tema",
+          "onResume": "  onResume        (cb) → unsubscribe; al volver visible\n                  la pantalla",
+          "state": "  state           blob efímero persistido (lectura)",
+          "setState": "  setState        (patch) merge superficial + persistir",
+          "map": "  map             tiles Leaflet — tileUrl, geocode,\n                  streetViewUrl, reverseGeocode, …",
+          "user": "  user            identidad del viewer, o null sin sesión",
+          "usage": "  usage           ranking publicado — record(), list()",
+          "room": "  room            tablero compartido en vivo — get/put/\n                  send/members (widgets publicados)",
+          "wallet": "  wallet          address(), proposeTransfer() — hoja de\n                  aprobación del host en cada transferencia",
+          "image": "  image           (url) → src CSP-seguro para img",
+          "video": "  video           (url) → src CSP-seguro para video",
+          "emit": "  emit            (topic, payload?) → widgets enlazados",
+          "on": "  on              (topic, handler) → unsubscribe",
+          "onCleanup": "  onCleanup       (fn) al desmontar el widget"
+        },
+        "examples": "EJEMPLOS\n  ctx.state\n  ctx.theme.colors\n  Object.keys(ctx.data)\n  await ctx.map.geocode('Madrid')\n  await ctx.store.list()\n  ctx.emit('refresh')",
+        "commands": "COMANDOS\n  help             mostrar esta pantalla\n  clear            vaciar el transcript y el log del host\n  history          listar las expresiones que has ejecutado\n  version          id de la versión activa del widget\n  reload           reiniciar la sandbox (coge cambios de código)",
+        "keys": "TECLAS\n  Intro            ejecutar — espera si hay llaves o\n                   paréntesis abiertos, para que un objeto\n                   multilínea pegado no falle\n  Ctrl/Cmd+Intro   forzar la ejecución de un borrador\n                   aparentemente incompleto\n  Mayús+Intro      insertar nueva línea\n  ↑ / ↓            recorrer el historial (sin builtins)\n  Esc              vaciar el borrador\n  Ctrl/Cmd+L       limpiar la pantalla\n  Haz clic en la pantalla para enfocar el prompt."
+      },
+      "history": {
+        "empty": "Aún no hay comandos."
+      },
+      "version": {
+        "line": "Versión activa {id}.",
+        "none": "No hay ninguna versión cargada."
+      },
+      "reload": {
+        "starting": "Reiniciando la sandbox…"
+      },
+      "a11y": {
+        "warn": "Aviso",
+        "error": "Error"
+      }
     },
     "code": {
       "view": "Ver",
@@ -478,7 +564,7 @@
         "Susurrándole piropos a la API…",
         "Contando hasta el infinito — dos veces…",
         "Buscando dónde dejamos ese corchete…",
-        "Descargando más RAM (es broma)…",
+        "Descargando más RAM…",
         "Pidiéndole al modelo… con educación…",
         "Alucinando con responsabilidad…",
         "Echando tokens al horno…",
@@ -509,6 +595,15 @@
       "slow-frames": "Su animación es tan pesada que la página se entrecorta",
       "blank-render": "No mostró nada: los lectores verían una tarjeta vacía",
       "runtime-error": "Registró un error mientras se ejecutaba"
-    }
+    },
+    "recordWidget": "Grabar widget",
+    "recordHint": "Graba la vista de este widget hasta que lo detengas, hasta 10 minutos.",
+    "recordBusy": "Ya hay otra grabación en curso",
+    "stopRecording": "Detener grabación",
+    "cameraBubbleHint": "Un círculo que puedes arrastrar por todo el widget",
+    "captureWidget": "Capturar widget",
+    "captureWidgetAria": "Capturar este widget",
+    "downloadImageHint": "Guarda un PNG de este widget.",
+    "sendImageToPostHint": "Abre el editor con la imagen adjunta."
   }
 }

@@ -8,6 +8,8 @@
 // — opening a venue detail, or assembling a generation prompt, pulls only what it
 // needs. This is a Vite feature and works fine in the ssr:false SPA.
 
+import { briefText } from '~/codegen/brief'
+
 const modules = import.meta.glob('../assets/connections/docs/**/*.md', {
   query: '?raw',
   import: 'default'
@@ -43,6 +45,5 @@ export async function loadDoc(relPath: string): Promise<string | null> {
 export async function loadBrief(relPath: string, maxChars = 3000): Promise<string | null> {
   const text = await loadDoc(relPath)
   if (text == null) return null
-  const trimmed = text.trim()
-  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars)}\n…(truncated)` : trimmed
+  return briefText(text, relPath, maxChars)
 }

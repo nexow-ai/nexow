@@ -196,12 +196,14 @@ describe('useAppShortcuts', () => {
 
       press({ key: 'e' })
       press({ key: 'l' })
+      press({ key: 'k' })
+      press({ key: 's' })
       press({ key: 'f' })
       press({ key: 'h' })
       press({ key: 'Backspace' })
 
       expect(handler.mock.calls.map(c => c[0])).toEqual([
-        'toggle-edit', 'toggle-lock', 'toggle-maximize', 'toggle-header', 'remove'
+        'toggle-edit', 'toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-header', 'remove'
       ])
 
       press({ key: 'Escape' })
@@ -511,12 +513,14 @@ describe('handleWidgetShortcutKey', () => {
     focus.registerHandler('w9', handler)
 
     handleWidgetShortcutKey(key({ key: 'l', keyCode: 76 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'k', keyCode: 75 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 's', keyCode: 83 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'f', keyCode: 70 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'h', keyCode: 72 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8 }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))
-      .toEqual(['toggle-lock', 'toggle-maximize', 'toggle-header', 'remove'])
+      .toEqual(['toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-header', 'remove'])
     focus.unregisterHandler('w9')
   })
 

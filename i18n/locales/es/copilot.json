@@ -99,6 +99,8 @@
     "attachedData": "Se añadieron datos de {name}",
     "attachError": "No se pudo adjuntar {name}",
     "sendError": "No se pudo enviar al Copilot",
+    "busyTitle": "El Copilot aún está respondiendo",
+    "busyBody": "Tu mensaje ha vuelto al cuadro de texto. Espera a que termine este turno, pulsa Detener o abre un chat nuevo para preguntar otra cosa en paralelo.",
     "upload": "Subida",
     "widget": "widget",
     "skills": {

@@ -379,6 +379,11 @@ export function useConnections() {
         id: p.id,
         name: p.name,
         connected: isVenueConnected(p.id),
+        // isVenueConnected() folds "keyless" into "connected" on purpose (see its
+        // comment) — which loses exactly the fact the builder needs to advise on
+        // keys, since a keyless venue's placeOrder still 401s without one. Carry
+        // the stored-credential half separately so the card can say which is which.
+        credentialed: connectionsForVenue(p.id).length > 0,
         description: p.description,
         requiresKey: p.requiresKey,
         // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable

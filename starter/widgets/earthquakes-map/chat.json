@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "A map of every earthquake in the last 24 hours from the USGS feed, each one a circle sized and coloured by magnitude. Use the built-in map tiles. I want to be able to pan and zoom around it.",
+    "at": 1786236753814,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your earthquake map! It shows every USGS-reported earthquake in the last 24 hours as an interactive circle — sized exponentially by magnitude and colour-coded from blue (small) through orange to red (M7+). You can pan, zoom, and click any circle for a popup with magnitude, location, depth, time, and a link to the USGS details page. The feed refreshes automatically every 60 seconds.",
+    "at": 1786236789972,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a quake should show its magnitude, depth, place and how long ago it was. Add a list beside the map, strongest first, and clicking a row should fly the map to it.",
+    "at": 1786236789972,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The endpoint shape was already pinned down exactly in the reference doc I read first, so no probe needed. Here's what changed:\n\n- **Popups** now show magnitude, depth, place, and time-ago (e.g. \"3h 12m ago\") in a clean card with a USGS link\n- **Sidebar list** on the left shows all quakes sorted strongest-first, each with a coloured magnitude badge, place name, and how long ago it happened\n- **Click any row** to fly the map smoothly to that quake and auto-open its popup",
+    "at": 1786236832487,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me switch the window between the last hour, day and week, and show a count and the strongest magnitude for whatever window is selected.",
+    "at": 1786236832487,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a **Last Hour / Last 24h / Last Week** toggle at the top — clicking switches the feed and refreshes instantly. The toolbar also shows a live count and the strongest magnitude (coloured by severity) for whichever window you're viewing. Your last-selected window is remembered across reloads.",
+    "at": 1786236885711,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  }
+]

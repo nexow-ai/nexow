@@ -129,8 +129,8 @@ onBeforeUnmount(() => {
       @click.self="close"
     >
       <!-- Same shell as MarketplaceAssetPage. -->
-      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-default bg-default shadow-2xl">
-        <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
+      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl">
+        <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
           <UIcon :name="headerIcon" class="size-4 shrink-0 text-primary" />
           <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
             {{ headerTitle }}

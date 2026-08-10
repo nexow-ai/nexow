@@ -584,7 +584,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
           <button
             type="button"
             class="flex size-7 items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-sm transition hover:bg-black/75"
-            :class="videoLoop ? 'border border-dashed border-white/80' : ''"
+            :class="videoLoop ? 'border border-dashed border-neutral-400/80' : ''"
             :aria-label="videoLoop ? t('widget.board.videoLoopOff') : t('widget.board.videoLoopOn')"
             :aria-pressed="videoLoop"
             @click.stop="toggleVideoLoop()"

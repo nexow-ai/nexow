@@ -10,6 +10,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import {
+  adjacentSlotGeometry,
   BORDER_MERGE_PX,
   cascadeResizeEdge,
   contentExtents,
@@ -48,6 +49,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
@@ -1511,6 +1513,80 @@ export function useDashboards() {
     return true
   }
 
+  /** Canvas-space rect of the widget a link was clicked in, for placing its child
+   *  next to it. A GROUP MEMBER's fractions are relative to the group's content
+   *  area, not the canvas, so the group's own rect is the right anchor — using the
+   *  member's would place the new box somewhere unrelated. */
+  function canvasAnchorFor(d: Dashboard, widgetId: string): FracGeom | null {
+    const w = d.widgets.find((x) => x.id === widgetId)
+    if (!w) return null
+    if (w.groupId) {
+      const g = (d.groups ?? []).find((x) => x.id === w.groupId)
+      return g ? { fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh } : null
+    }
+    return { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
+  }
+
+  /**
+   * Drop a website widget on the canvas — a link inside another widget, or in a
+   * copilot answer, was clicked (see useSiteLaunch).
+   *
+   * Always the ordinary web-embed starter, the same module the "Insert web page"
+   * dialog writes. A site that refuses to be framed is NOT a special payload: the
+   * embed runtime's blocked panel is what offers the server-rendered preview and
+   * the remote browser, and a widget that never calls ctx.embed.web can't reach
+   * either of them.
+   *
+   * Modelled on addImageWidget rather than composed from addWidget +
+   * applyStarterCode, because those snapshot separately: one click would cost the
+   * user TWO undo presses. Placed beside `near` when there is room, since the new
+   * widget is semantically that widget's child. Deliberately does NOT markArriving
+   * — the launcher hides the box and reveals it when the flyer lands.
+   *
+   * Returns the new widget's id, or null when the dashboard is locked or missing,
+   * or when the canvas is too full to take it without resizing something the user
+   * placed by hand.
+   */
+  async function addSiteWidget(
+    input: { url: string; title?: string; near?: string },
+    dashboardId?: string
+  ): Promise<string | null> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !input.url.trim()) return null
+
+    const anchor = input.near ? canvasAnchorFor(d, input.near) : null
+    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'tall', {
+      avoidTiny: avoidTinySlot(),
+      // A link click must never silently halve a widget the user built by hand.
+      noSplit: true
+    })
+    if (!geom) return null
+
+    snapshot()
+    const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
+    const widgetId = uid()
+    const version: WidgetVersion = {
+      id: uid(),
+      prompt: `Opened link: ${input.url}`,
+      code: embedWidgetCode({ url: input.url, title }),
+      createdAt: Date.now()
+    }
+    await createWidgetRecord(widgetId, [version], version.id)
+    d.widgets.push({ id: widgetId, title, ...geom })
+
+    // On a phone the canvas reflows into a vertical stack ordered by mobileOrder,
+    // and anything missing from it falls in at the BOTTOM — potentially thousands
+    // of pixels below the link that was just tapped. Slot the child in right after
+    // its parent instead. Only meaningful once an order exists (the user has
+    // rearranged); otherwise reading order already puts it near the source.
+    if (input.near && d.mobileOrder?.length) {
+      const at = d.mobileOrder.indexOf(input.near)
+      if (at >= 0) d.mobileOrder = [...d.mobileOrder.slice(0, at + 1), widgetId, ...d.mobileOrder.slice(at + 1)]
+    }
+
+    return widgetId
+  }
+
   /**
    * Give an EMPTY widget already on the canvas its first version straight from a
    * pre-built code module — no AI turn, no new widget: the empty-hero's photo /
@@ -2398,6 +2474,7 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    addSiteWidget,
     applyStarterCode,
     addBoardElement,
     updateBoardElement,

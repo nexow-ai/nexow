@@ -49,10 +49,20 @@ const starter = {
   createStarterWidget: vi.fn((_picks: Record<string, string> | undefined): string | null => 'w1')
 }
 
+const signupBonus = {
+  offer: vi.fn(),
+  acknowledge: vi.fn(),
+  seen: ref(false),
+  open: ref(false),
+  amount: 100_000
+}
+
 mockNuxtImport('useOnboarding', () => () => onboarding)
 mockNuxtImport('useAppBoot', () => () => ({ bootState }))
 mockNuxtImport('useOnboardingStage', () => () => stage)
 mockNuxtImport('useOnboardingStarter', () => () => starter)
+mockNuxtImport('useSignupBonus', () => () => signupBonus)
+mockNuxtImport('useStarterPack', () => () => ({ seedStarterPack: vi.fn() }))
 
 const TerminalStub = defineComponent({
   name: 'AccountOnboardingTerminal',
@@ -125,6 +135,8 @@ beforeEach(() => {
   stepIndex.value = 0
   onboarding.pendingNewAccount.value = false
   bootState.value = 'ready'
+  signupBonus.seen.value = false
+  signupBonus.open.value = false
   vi.clearAllMocks()
   starter.starterPrompt.mockReturnValue(STARTER_PROMPT)
   starter.createStarterWidget.mockReturnValue('w1')
@@ -347,5 +359,31 @@ describe('OnboardingTour — act 3, the send-off', () => {
     expect(starter.createStarterWidget).not.toHaveBeenCalled()
     expect(stage.restore).toHaveBeenCalledTimes(1)
     expect(onboarding.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers the signup-credit celebration when a new account finishes the send-off', async () => {
+    onboarding.pendingNewAccount.value = true
+    // dismiss() is mocked — clear the pending flag the way the real one does so
+    // we prove the host captured it BEFORE calling dismiss.
+    onboarding.dismiss.mockImplementation(() => {
+      onboarding.pendingNewAccount.value = false
+      onboarding.phase.value = 'idle'
+    })
+    const wrapper = await mount()
+    await setPhase(wrapper, 'finale')
+    bodyButton('Take me to my canvas')!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(signupBonus.offer).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not celebrate a Settings → replay (pendingNewAccount is false)', async () => {
+    onboarding.pendingNewAccount.value = false
+    const wrapper = await mount()
+    await setPhase(wrapper, 'finale')
+    bodyButton('Take me to my canvas')!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(signupBonus.offer).not.toHaveBeenCalled()
   })
 })

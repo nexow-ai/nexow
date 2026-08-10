@@ -16,7 +16,7 @@ defineProps<{
   <div
     class="chrome-panel-stack flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
     :class="overlay
-      ? 'chrome-panel-stack--overlay fixed top-7 bottom-0 right-0 z-[70] h-auto'
+      ? 'chrome-panel-stack--overlay fixed top-(--nexow-chrome-bar-size) bottom-0 right-0 z-[70] h-auto'
       : 'relative z-[70] h-full'"
   >
     <!-- Same order as PANEL_ACTIONS (strip left → right). -->

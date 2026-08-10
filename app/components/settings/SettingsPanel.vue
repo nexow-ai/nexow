@@ -9,10 +9,10 @@ const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } =
 
 const tabItems = computed(() => [
   { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
-  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' },
   { value: 'security', label: t('settings.tabs.security'), icon: 'i-lucide-shield' },
   { value: 'device', label: t('settings.tabs.device'), icon: 'i-lucide-smartphone' },
-  { value: 'devices', label: t('settings.tabs.devices'), icon: 'i-lucide-monitor-smartphone' }
+  { value: 'devices', label: t('settings.tabs.devices'), icon: 'i-lucide-monitor-smartphone' },
+  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' }
 ])
 
 interface ShortcutRow {
@@ -57,6 +57,8 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'add-widget': 'i-lucide-plus',
   'toggle-edit': 'i-lucide-wand-sparkles',
   'toggle-widget-lock': 'i-lucide-lock',
+  'toggle-tile': 'i-lucide-minimize',
+  'minimize-widget': 'i-lucide-minimize-2',
   'toggle-maximize': 'i-lucide-maximize-2',
   'toggle-header': 'i-lucide-panel-top',
   'remove-widget': 'i-lucide-trash-2',
@@ -90,6 +92,9 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'copilot-reasoning-deep': 'i-lucide-telescope',
 
   'fixed-toggle-fullscreen': 'i-lucide-maximize',
+  'fixed-zoom-in': 'i-lucide-zoom-in',
+  'fixed-zoom-out': 'i-lucide-zoom-out',
+  'fixed-zoom-reset': 'i-lucide-rotate-ccw',
   'fixed-screen-1-9': 'i-lucide-hash',
   'fixed-submit-prompt': 'i-lucide-corner-down-left'
 }

@@ -15,6 +15,7 @@ import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import { notify } from '~/utils/notify'
+import { compactCount } from '~/marketplace/cardStats'
 import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
@@ -399,6 +400,7 @@ const showPostQuote = computed(() =>
         v-if="showInteractions"
         :post="interactionPost"
         :comment-count="item.comment_count"
+        :view-count="item.view_count"
         :comments-active="showComments"
         size="3xs"
         show-like-count
@@ -412,6 +414,13 @@ const showPostQuote = computed(() =>
         <span class="flex items-center gap-1">
           <UIcon name="i-lucide-message-circle" class="size-3.5" />
           <span class="tabular-nums">{{ item.comment_count }}</span>
+        </span>
+        <span
+          class="flex items-center gap-1"
+          :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)"
+        >
+          <UIcon name="i-lucide-eye" class="size-3.5" />
+          <span class="tabular-nums">{{ compactCount(item.view_count) }}</span>
         </span>
       </template>
     </div>

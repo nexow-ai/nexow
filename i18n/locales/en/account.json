@@ -571,8 +571,8 @@
       "ctaHint": "Free · no credit card · 30 seconds",
       "items": {
         "credits": {
-          "title": "10,000 free AI credits",
-          "desc": "Generate widgets, links and agents — no API key of your own needed."
+          "title": "100,000 free AI credits",
+          "desc": "Generate widgets, wires and agents — no API key of your own needed."
         },
         "signupCredits": {
           "title": "100,000 FREE CREDITS",
@@ -645,7 +645,7 @@
             "unlimited": "Unlimited screens, workspaces & widgets",
             "connections": "Unlimited browser connections",
             "sync": "Unlimited device sync",
-            "credits": "10,000 credits on sign-up · buy more anytime",
+            "credits": "100,000 credits on sign-up · buy more anytime",
             "copilot": "Global Copilot",
             "security": "Advanced account security",
             "community": "Community & marketplace access"
@@ -721,14 +721,20 @@
       "creditsPendingBody": "Your credits are still processing — refresh in a moment or check Account → Plans → Billing.",
       "done": "Done"
     },
+    "signupBonus": {
+      "title": "Welcome bonus unlocked!",
+      "body": "Your free AI credits are ready — enough to build your first widgets, wires and agents with no key of your own.",
+      "amount": "+{n} FREE CREDITS",
+      "cta": "Start building"
+    },
     "usage": {
-      "empty": "No AI usage yet — token spend from widget, link and title generations will appear here.",
+      "empty": "No AI usage yet — token spend from widget, wire and title generations will appear here.",
       "areaWidgets": "Widgets",
       "areaBots": "Bots",
       "areaAgents": "Agents",
       "areaCopilot": "Copilot",
       "areaCommunity": "Community",
-      "emptyWidgets": "No AI usage yet — token spend from widget, link and title generations will appear here.",
+      "emptyWidgets": "No AI usage yet — token spend from widget, wire and title generations will appear here.",
       "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
       "emptyAgents": "No agent usage yet — token spend from testing your agents will appear here.",
       "emptyCopilot": "No Copilot usage yet — token spend from your Copilot chats will appear here.",
@@ -739,7 +745,7 @@
       "cache": "Cache",
       "tokens": "{tokens} tokens",
       "kindWidget": "Widget",
-      "kindLink": "Link",
+      "kindLink": "Wire",
       "kindTitle": "Title",
       "kindBot": "Bot",
       "kindAgent": "Agent",
@@ -835,7 +841,7 @@
         },
         "workspaces": {
           "title": "Workspaces",
-          "body": "This rail down the side holds your workspaces. Each one is a separate world of screens — trading in one, research in another. Click a square to fly between them."
+          "body": "This rail down the side holds your workspaces. Each one is a separate world of screens — trading in one, research in another. Click a square to fly between them. I left you one called Examples: ten working widgets, each with the conversation that built it."
         },
         "library": {
           "title": "Widgets",
@@ -926,6 +932,19 @@
         "feeds": "A live headline feed about {subject}, newest first, with timestamps.",
         "surprise": "Surprise me with something live and visually striking about {subject}."
       }
+    },
+    "starterPack": {
+      "workspace": "Examples",
+      "screens": {
+        "liveWorld": "Live world",
+        "markets": "Markets",
+        "makeAndPlay": "Make & play"
+      },
+      "settingsTitle": "Example widgets",
+      "settingsHint": "Ten finished widgets, with the conversations that built them, added as a new Examples workspace.",
+      "settingsAction": "Add examples",
+      "added": "Examples workspace added",
+      "addFailed": "Could not add the examples"
     },
     "auth": {
       "emailTitle": "Sign in or create an account",

@@ -2,6 +2,7 @@
 // Full interactive post surface for Discover overlays: the Explore desktop modal
 // and the Feed Discover sidebar. Accepts an in-feed item when available; otherwise
 // fetches by id (deep links, search results).
+import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
+const { recordPostView } = useRecordPostView()
 
 type LoadedPost = Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact'> & {
   artifact: unknown
@@ -42,6 +44,9 @@ watch(
   async ([id, item]) => {
     fetched.value = null
     fetchedAuthor.value = null
+    // Before the feed-item shortcut below: an item handed over from the feed window
+    // was still OPENED, and skipping the fetch must not skip the view.
+    void recordPostView(id)
     if (item?.id === id) return
     if (!id) return
     loading.value = true
@@ -49,7 +54,7 @@ watch(
       const { data: row } = await supabase.from('profile_posts').select('*').eq('id', id).maybeSingle()
       if (!row || props.postId !== id) return
       const [{ data: authorRow }, { data: media }] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+        supabase.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', row.profile_id).maybeSingle(),
         supabase
           .from('profile_post_media')
           .select('*')

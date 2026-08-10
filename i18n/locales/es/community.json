@@ -271,6 +271,10 @@
         "failed": "No se pudo actualizar la publicación."
       }
     },
+    "stats": {
+      "views": "{n} visita | {n} visitas",
+      "viewsHint": "Personas que han abierto esta publicación"
+    },
     "share": {
       "share": "Compartir",
       "native": "Compartir vía…",
@@ -386,6 +390,7 @@
       "block": "Bloquear",
       "unblock": "Desbloquear",
       "blocked": "Bloqueados",
+      "contactBadge": "Contacto",
       "moreActions": "Más acciones para {name}",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo."
     },

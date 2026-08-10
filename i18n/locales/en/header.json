@@ -25,7 +25,7 @@
     },
     "descriptions": {
       "connectors": "Connect exchanges, brokers and data providers, then manage your accounts and API keys.",
-      "library": "Browse widgets, groups and links to add to your dashboard.",
+      "library": "Browse widgets, groups and wires to add to your dashboard.",
       "bots": "Cloud automations that watch your data and send signals and alerts to your widgets.",
       "themes": "Create and share appearance themes — colors, fonts, radius, density and more.",
       "copilot": "AI assistant that searches the web, reads your connections and widgets, and builds new ones — privately in your browser.",
@@ -42,6 +42,7 @@
     },
     "toolbar": {
       "addWidget": "Add widget",
+      "quickInsert": "Quick insert",
       "autoLayout": "Arrange layout",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",
@@ -196,7 +197,16 @@
       "noCamera": "No camera on this device",
       "mic": "Microphone",
       "noMic": "No microphone on this device",
-      "tabAudio": "Tab audio"
+      "tabAudio": "Tab audio",
+      "scopeLabel": "What to record",
+      "scope": {
+        "canvas": "This screen",
+        "canvasHint": "Just the dashboard — no header, panels or toolbar.",
+        "tab": "Whole app",
+        "tabHint": "Everything in the tab, panels and menus included.",
+        "screen": "Whole screen",
+        "screenHint": "Beyond the browser — other apps and your desktop. Records at 720p."
+      }
     },
     "hud": {
       "label": "Recording controls",
@@ -209,7 +219,9 @@
       "unmuteTab": "Unmute tab audio",
       "showCamera": "Show camera bubble",
       "hideCamera": "Hide camera bubble",
-      "moveCamera": "Move camera bubble"
+      "turnOnCamera": "Turn on the camera",
+      "cameraBubble": "Camera bubble — drag it to move it",
+      "cameraBlocked": "Camera blocked for this site — allow it in your browser, then click again"
     },
     "review": {
       "title": "Recording ready",
@@ -230,12 +242,15 @@
       "empty": "The recording came out empty.",
       "blankSource": "The shared source isn't sending any picture — the recording may come out blank.",
       "saveFailed": "Could not save the recording.",
-      "cameraDenied": "Camera access was denied — recording the screen only.",
+      "cameraDenied": "Camera blocked for this site. Allow it from the icon in your browser’s address bar, then turn the camera on from the recording controls.",
       "cameraUnavailable": "The camera is unavailable — recording the screen only.",
       "micUnavailable": "The microphone is unavailable — recording without it.",
       "limitReached": "Recording limit reached — stopping and keeping what was captured.",
       "limitNearDuration": "Approaching the 10 minute limit.",
-      "limitNearSize": "Approaching the maximum recording size."
+      "limitNearSize": "Approaching the maximum recording size.",
+      "widgetNeedsThisTab": "Choose this tab in the sharing picker to record a widget.",
+      "widgetGone": "The widget left the screen, so the recording stopped.",
+      "widgetUnsupported": "Recording a single widget needs a Chromium browser on desktop."
     }
   }
 }

@@ -162,7 +162,7 @@
         "db": "Read-only SQL against a connected database.",
         "vector": "Search a connected vector database.",
         "social": "Read or search connected social feeds.",
-        "widgets": "List, create, refine and link dashboard widgets.",
+        "widgets": "List, create, refine and wire dashboard widgets.",
         "signals": "Send signals to your alert inbox and to widgets listening on the agent's channel.",
         "trading": "Place or close orders. Test runs always ask you to confirm."
       }

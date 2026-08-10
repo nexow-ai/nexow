@@ -17,9 +17,21 @@
 //      never a crash.
 
 import {
+  LABELS_MAP_STYLE,
   MapTileError,
+  buildCelestialTileUrl,
+  buildGibsTileUrl,
+  buildImageryFallbackTileUrl,
+  buildLabelsTileUrl,
   buildMapTileUpstreamUrl,
+  googleImageryLive,
+  isCelestialStyle,
+  isGibsStyle,
+  isImageryStyle,
+  isKeylessStyle,
+  isGoogleImageryBlocked,
   mapTileProviderConfig,
+  markGoogleImageryBlocked,
   parseTileCoords,
   resolveMapSession,
   resolveUpstreamStyle
@@ -32,6 +44,38 @@ const RATE_WINDOW_MS = 60_000
 const rateStore = new Map<string, RateLimitState>()
 
 const TILE_CACHE_CONTROL = 'public, max-age=86400, immutable'
+
+// Same reasoning as image.get.ts / video.get.ts: a tile displayed as a plain <img>
+// never needed CORS, but anything that reads its pixels does — the widget iframe's
+// origin is opaque, so our own tiles are cross-origin for canvas-tainting purposes.
+// This is what lets a widget drape tiles onto a WebGL globe / three.js texture, or
+// composite them onto a canvas, instead of only showing them in a Leaflet <img>.
+const TILE_CORS_ORIGIN = '*'
+
+// A 1x1 fully transparent PNG — the 'labels' overlay's no-op, served when the
+// imagery underneath already carries its own labels. Leaflet stretches a tile to fill
+// its cell, so one transparent pixel is all it takes; nobody ever sees this image.
+const TRANSPARENT_TILE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
+
+// Deliberately shorter-lived than a real tile. This response encodes a VERDICT about
+// the deployment (Google is serving imagery, so labels are already drawn) rather than
+// imagery that is true forever, and that verdict flips when billing, an API or a
+// project's region changes. An hour bounds how long a deployment that just regained
+// — or just lost — Google imagery renders with the wrong number of label layers.
+const NOOP_TILE_CACHE_CONTROL = 'public, max-age=3600'
+
+function transparentTile(): Response {
+  const raw = atob(TRANSPARENT_TILE_PNG)
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'content-type': 'image/png',
+      'cache-control': NOOP_TILE_CACHE_CONTROL,
+      'access-control-allow-origin': TILE_CORS_ORIGIN
+    }
+  })
+}
 
 /** The Workers Cache API binding, when running on the real Cloudflare runtime.
  *  `caches` is not defined under Nitro's dev/test presets, so this degrades to "no
@@ -49,8 +93,20 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  const { apiKey } = mapTileProviderConfig(event)
-  if (!apiKey) {
+  // Moon/Mars (NASA Trek) and the Earth-observation layers (NASA GIBS) are KEYLESS, so
+  // they must not be gated on the Google key — they are the part of ctx.map that works
+  // on a deployment with no Maps billing at all.
+  //
+  // The imagery styles and the labels overlay join them in NOT being gated, for a
+  // different reason: both have a keyless provider to fall back to, so a missing or
+  // refused key costs them picture quality, never the picture. 503-ing them here
+  // would hand the widget a blank rectangle in exactly the case this fallback exists
+  // to survive.
+  const keyless = isKeylessStyle(coords.style)
+  const imagery = isImageryStyle(coords.style)
+  const labels = coords.style === LABELS_MAP_STYLE
+  const { apiKey } = keyless ? { apiKey: '' } : mapTileProviderConfig(event)
+  if (!keyless && !imagery && !labels && !apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'Maps are not configured on this deployment' })
   }
 
@@ -75,17 +131,51 @@ export default defineEventHandler(async (event) => {
     if (hit) return hit
   }
 
-  let session: string
-  try {
-    session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey)
-  } catch (err) {
-    if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
-    throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+  // A widget stacks the 'labels' overlay on top of imagery to rebuild a hybrid map.
+  // When GOOGLE is drawing that imagery its 'hybrid' already carries labels, so the
+  // overlay has to draw NOTHING or every place name renders twice. Deciding it here
+  // rather than in the widget is what lets ONE recipe be correct on both kinds of
+  // deployment: the widget always stacks the layer, and the server — the only side
+  // that knows who served the imagery — decides whether it has anything to say.
+  if (labels && (await googleImageryLive(apiKey))) return transparentTile()
+
+  // The NASA services serve plain WMTS tiles with no session handshake; Google needs one.
+  let upstreamUrl: string
+  if (isGibsStyle(coords.style)) {
+    upstreamUrl = buildGibsTileUrl(coords)
+  } else if (isCelestialStyle(coords.style)) {
+    upstreamUrl = buildCelestialTileUrl(coords)
+  } else if (labels) {
+    upstreamUrl = buildLabelsTileUrl(coords)
+  } else {
+    // Imagery asks Google only while Google is still answering: a key it has already
+    // refused is skipped outright, so a permanently-restricted deployment stops
+    // paying a failed round-trip on every tile of every pan.
+    let session: string | null = null
+    if (!imagery || (apiKey && !isGoogleImageryBlocked(apiKey))) {
+      try {
+        session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey, coords.scale)
+      } catch (err) {
+        // A DRAWN basemap has nowhere else to go, so Google's refusal is still the
+        // user's answer — passed through verbatim, since every realistic cause is a
+        // deployment misconfiguration with a precise fix. Imagery does have somewhere
+        // to go: remember the refusal and fall back, rather than turning a policy
+        // change into a blank rectangle.
+        if (!imagery) {
+          if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+          throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+        }
+        markGoogleImageryBlocked(apiKey)
+      }
+    }
+    upstreamUrl = session
+      ? buildMapTileUpstreamUrl(coords, apiKey, session)
+      : buildImageryFallbackTileUrl(coords)
   }
 
   let upstream: Response
   try {
-    upstream = await fetch(buildMapTileUpstreamUrl(coords, apiKey, session))
+    upstream = await fetch(upstreamUrl)
   } catch {
     throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
   }
@@ -106,7 +196,11 @@ export default defineEventHandler(async (event) => {
   const body = await upstream.arrayBuffer()
   const response = new Response(body, {
     status: 200,
-    headers: { 'content-type': contentType, 'cache-control': TILE_CACHE_CONTROL }
+    headers: {
+      'content-type': contentType,
+      'cache-control': TILE_CACHE_CONTROL,
+      'access-control-allow-origin': TILE_CORS_ORIGIN
+    }
   })
   if (cache) event.waitUntil?.(cache.put(cacheKey, response.clone()))
   return response

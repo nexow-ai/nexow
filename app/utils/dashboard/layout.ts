@@ -145,6 +145,22 @@ export function nextSlotGeometry(
   b: Bounds,
   opts: { avoidTiny?: boolean } = {}
 ): FracGeom {
+  return freeSlotGeometry(widgets, b, opts) ?? splitLargest(widgets, b)
+}
+
+/**
+ * The non-destructive half of {@link nextSlotGeometry}: the same hero → default →
+ * minimum search, returning null instead of making room when the canvas is full.
+ *
+ * Split out because "place this without disturbing anything" is a real caller
+ * need — a widget spawned by a link click must never silently halve a widget the
+ * user built by hand (see adjacentSlotGeometry's `noSplit`).
+ */
+export function freeSlotGeometry(
+  widgets: LayoutItem[],
+  b: Bounds,
+  opts: { avoidTiny?: boolean } = {}
+): FracGeom | null {
   if (!widgets.length) return heroGeometry(b)
 
   const rects = toPxRects(widgets, b)
@@ -166,7 +182,11 @@ export function nextSlotGeometry(
     slot = findFreeSlot(rects, size, b)
   }
   if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+  return null
+}
 
+/** Make room on a full canvas by halving the biggest widget IN PLACE. */
+function splitLargest(widgets: LayoutItem[], b: Bounds): FracGeom {
   let largest = widgets[0]!
   for (const w of widgets) if (w.fw * w.fh > largest.fw * largest.fh) largest = w
   if (largest.fw * b.w >= largest.fh * b.h) {
@@ -221,6 +241,76 @@ export function presetSlotGeometry(
     if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
   }
   return nextSlotGeometry(widgets, b, opts)
+}
+
+/** Gap left between a widget and the child slot placed beside it. */
+const ADJACENT_GAP_PX = 12
+/** Keep an adjacent slot off the canvas edge, matching findFreeSlot's margin. */
+const ADJACENT_MARGIN_PX = 24
+
+/**
+ * A slot for a widget that is semantically a CHILD of `anchor` — the website
+ * widget a link inside `anchor` just opened. Tries right, below, left, above
+ * (edge-aligned to the anchor, clamped into bounds) and takes the first candidate
+ * that overlaps nothing, so the new box lands next to what produced it instead of
+ * wherever the raster scan happens to reach first.
+ *
+ * Falls back to the ordinary preset search, then to any free slot. With
+ * `noSplit` it returns null rather than reaching nextSlotGeometry's
+ * make-room-by-halving branch: a link click must never resize a widget the user
+ * built by hand. Never moves an existing box.
+ */
+export function adjacentSlotGeometry(
+  anchor: FracGeom | null,
+  widgets: LayoutItem[],
+  b: Bounds,
+  preset: SizePreset,
+  opts: { avoidTiny?: boolean; noSplit?: boolean } = {}
+): FracGeom | null {
+  const target = PRESET_FRACS[preset]
+  const rects = toPxRects(widgets, b)
+  const maxW = b.w - ADJACENT_MARGIN_PX * 2
+  const maxH = b.h - ADJACENT_MARGIN_PX * 2
+
+  if (anchor && maxW >= MIN_PX.w && maxH >= MIN_PX.h) {
+    const a = { x: anchor.fx * b.w, y: anchor.fy * b.h, w: anchor.fw * b.w, h: anchor.fh * b.h }
+    for (const scale of [1, 0.85, 0.7]) {
+      const size = {
+        w: Math.min(maxW, Math.max(MIN_PX.w, Math.round(b.w * target.w * scale))),
+        h: Math.min(maxH, Math.max(MIN_PX.h, Math.round(b.h * target.h * scale)))
+      }
+      const candidates = [
+        { x: a.x + a.w + ADJACENT_GAP_PX, y: a.y },
+        { x: a.x, y: a.y + a.h + ADJACENT_GAP_PX },
+        { x: a.x - ADJACENT_GAP_PX - size.w, y: a.y },
+        { x: a.x, y: a.y - ADJACENT_GAP_PX - size.h }
+      ]
+      for (const c of candidates) {
+        const x = Math.min(Math.max(c.x, ADJACENT_MARGIN_PX), b.w - ADJACENT_MARGIN_PX - size.w)
+        const y = Math.min(Math.max(c.y, ADJACENT_MARGIN_PX), b.h - ADJACENT_MARGIN_PX - size.h)
+        const rect = { x, y, w: size.w, h: size.h }
+        if (!rects.some((o) => rectsOverlap(rect, o))) {
+          return { fx: x / b.w, fy: y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+        }
+      }
+    }
+  }
+
+  if (widgets.length) {
+    const ideal = { w: Math.round(b.w * target.w), h: Math.round(b.h * target.h) }
+    for (const scale of [1, 0.85, 0.7]) {
+      const size = {
+        w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
+        h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
+      }
+      const slot = findFreeSlot(rects, size, b)
+      if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+    }
+  }
+
+  const free = freeSlotGeometry(widgets, b, opts)
+  if (free) return free
+  return opts.noSplit ? null : splitLargest(widgets, b)
 }
 
 /**

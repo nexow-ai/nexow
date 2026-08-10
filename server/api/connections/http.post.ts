@@ -1,10 +1,9 @@
 // The open-API proxy behind ctx.data.http(): a widget's only route to a public endpoint.
 //
-// Widget code cannot reach the network itself — the sandbox sets `connect-src 'none'`, which
-// blocks fetch / XHR / WebSocket / EventSource / sendBeacon inside the iframe. That lock
-// stays (an AI-authored module must not be able to exfiltrate the account data it was shown),
-// so a request for public data goes the same way market data does: the widget asks the host,
-// and the host asks here.
+// Widget code cannot reach an arbitrary host itself — the sandbox's connect-src allows only
+// this app's own origin and the module CDNs, so fetch / XHR / WebSocket / EventSource /
+// sendBeacon against anywhere else fail inside the iframe. A request for public data therefore
+// goes the same way market data does: the widget asks the host, and the host asks here.
 //
 // It sits under /api/connections/* on purpose — that path maps to the guard's 'connection'
 // scope, so it inherits the existing per-IP rate limit and body cap alongside every other
@@ -21,6 +20,9 @@ interface OpenHttpBody {
   as?: unknown
   headers?: unknown
   cacheSeconds?: unknown
+  method?: unknown
+  body?: unknown
+  timeoutMs?: unknown
 }
 
 export default defineEventHandler(async (event) => {
@@ -38,12 +40,22 @@ export default defineEventHandler(async (event) => {
       ? (body.headers as Record<string, string>)
       : undefined
 
+  // Anything other than an explicit POST is a GET. Deliberately a whitelist, not a
+  // pass-through of whatever string arrived: PUT/DELETE/PATCH against someone else's
+  // public API is not a widget's business, and openHttpFetch would happily send them.
+  const method = typeof body?.method === 'string' && body.method.toUpperCase() === 'POST' ? 'POST' : 'GET'
+
   try {
     return await openHttpFetch({
       url,
-      as: body?.as === 'text' ? 'text' : 'json',
+      // 'binary' is what makes a non-text asset reachable at all — a .glb model, a
+      // .wasm module, a font, a zip. Everything else stays 'json'.
+      as: body?.as === 'text' || body?.as === 'binary' ? body.as : 'json',
       headers,
-      cacheSeconds: typeof body?.cacheSeconds === 'number' ? body.cacheSeconds : undefined
+      cacheSeconds: typeof body?.cacheSeconds === 'number' ? body.cacheSeconds : undefined,
+      method,
+      body: method === 'POST' ? body?.body : undefined,
+      timeoutMs: typeof body?.timeoutMs === 'number' ? body.timeoutMs : undefined
     })
   } catch (err) {
     if (err instanceof OpenHttpError) {

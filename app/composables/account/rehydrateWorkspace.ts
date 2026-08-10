@@ -7,6 +7,7 @@ import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
+import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
 import { emptyAnswers, isOnboardingAnswers } from '~/onboarding/script'
 import { revokeCaptureFrame, type ScreenCaptureFrame } from '~/composables/ui-chrome/useScreenCapture'
@@ -180,6 +181,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-panels-same-size', false)
   reloadPersistedBooleanState('nexow-url-sync', true)
   reloadPersistedBooleanState('nexow-tips-enabled', true)
+  reloadUiZoom()
   reloadPersistedBooleanState('nexow-library-open')
   reloadPersistedBooleanState('nexow-connectors-open')
   reloadPersistedNullableStringState('nexow-connectors-selected')
@@ -198,6 +200,12 @@ export async function rehydrateWorkspace(): Promise<void> {
   // tour (armed by markNewAccount) silently never started.
   reloadPersistedBooleanState('nexow-onboarding-seen')
   reloadPersistedJsonState('nexow-onboarding-answers', emptyAnswers, isOnboardingAnswers)
+  // Same reason: without it an in-place account switch would read the OUTGOING
+  // account's "already celebrated" flag and skip (or re-show) the bonus modal.
+  reloadPersistedBooleanState('nexow-signup-bonus-seen')
+  // Same reason: without it an in-place account switch would read the OUTGOING
+  // account's "already has the examples" flag and skip seeding the new one.
+  reloadPersistedBooleanState('nexow-starter-seeded')
 
   await useConnections().reloadFromStorage()
 

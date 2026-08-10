@@ -28,6 +28,7 @@
 //     in-app browser, which injects a provider exactly as the extension does, after
 //     which every function in this file works unchanged.
 
+import { base58Encode, base58Decode as decodeBase58 } from '~/marketplace/base58'
 import {
   mergeLegsByWallet,
   orderMemo,
@@ -257,57 +258,25 @@ export async function signMessageWithPhantom(message: string): Promise<string> {
   }
 }
 
-const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-
-/** Bytes → base58, the encoding every Solana signature is read in. Leading zero
- *  bytes become leading '1's, which is what makes the encoding round-trip.
+/** Bytes → base58 and back. The codec itself lives in `marketplace/base58.ts` so
+ *  the server can verify a seller's signature without importing this browser-only
+ *  module; these two keep the names and the PayError contract every caller here
+ *  already depends on.
  *
- *  Exported for its tests: what is stored as proof of a seller's consent is only
+ *  Exported for their tests: what is stored as proof of a seller's consent is only
  *  worth anything if it is the signature the wallet actually produced. */
-export function base58(bytes: Uint8Array): string {
-  let value = 0n
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
+export const base58 = base58Encode
 
-  let out = ''
-  while (value > 0n) {
-    const remainder = Number(value % 58n)
-    out = BASE58_ALPHABET[remainder] + out
-    value /= 58n
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break
-    out = `1${out}`
-  }
-  return out || '1'
-}
-
-/**
- * base58 → bytes, the other half of the round trip.
- *
- * Needed since the mobile hand-off started speaking Phantom's deep-link protocol:
- * everything that comes back from the wallet — its encryption key, the nonce, the
- * encrypted payload — arrives base58-encoded in a query string, and none of it can
- * be read without this. Throws rather than returning garbage on a bad character,
- * because a mangled payload must fail loudly, not decrypt to nonsense.
- */
+/** base58 → bytes, throwing a PayError so checkout paths catch it like any other
+ *  wallet failure. Needed since the mobile hand-off started speaking Phantom's
+ *  deep-link protocol: the wallet's encryption key, the nonce and the encrypted
+ *  payload all arrive base58-encoded in a query string. */
 export function base58Decode(text: string): Uint8Array {
-  let value = 0n
-  for (const char of text) {
-    const index = BASE58_ALPHABET.indexOf(char)
-    if (index < 0) throw new PayError('failed', `invalid base58 character: ${char}`)
-    value = value * 58n + BigInt(index)
+  try {
+    return decodeBase58(text)
+  } catch (err) {
+    throw new PayError('failed', errorText(err))
   }
-
-  const bytes: number[] = []
-  while (value > 0n) {
-    bytes.unshift(Number(value & 0xffn))
-    value >>= 8n
-  }
-  for (const char of text) {
-    if (char !== '1') break
-    bytes.unshift(0)
-  }
-  return Uint8Array.from(bytes)
 }
 
 function errorText(err: unknown): string {

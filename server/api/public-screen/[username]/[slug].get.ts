@@ -5,6 +5,7 @@
 // the resolved profile id — the public-profile endpoint pattern.
 
 import { serverSupabaseServiceRole } from '#supabase/server'
+import { scrubPublicProfile } from '../../../utils/publicProfile'
 import type { Database } from '~/types/database.types'
 import type { PublicSharedScreenSnapshot } from '~/types/sharedScreens'
 
@@ -30,9 +31,10 @@ export default defineEventHandler(async (event): Promise<PublicSharedScreenSnaps
   }
   if (!profile) return { profile: null, screen: null }
 
-  // The profiles row carries internal columns (storage mode); normalize before
-  // shipping the snapshot to the world.
-  profile.storage_mode = 'cloud'
+  // Anonymous snapshot of a service-role read: the row goes out through the same
+  // scrub as the other public surfaces. It used to normalize `storage_mode` alone,
+  // which left the seller's marketplace identity on a page anyone can open.
+  scrubPublicProfile(profile)
 
   const { data: row, error: rowError } = await client
     .from('shared_screens')
