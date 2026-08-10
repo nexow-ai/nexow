@@ -2,6 +2,52 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.6-dev.2](https://github.com/nexow-ai/nexow/compare/v0.8.6-dev.1...v0.8.6-dev.2) (2026-08-10)
+
+
+### Bug Fixes
+
+* **capture:** surface a site-level camera block in the HUD ([c38144f](https://github.com/nexow-ai/nexow/commit/c38144fa5f0c5d6073f72e52c524950182c743c9))
+* **community:** keep showing zero view counts beside likes ([bc0f609](https://github.com/nexow-ai/nexow/commit/bc0f609c3de51e1c837e2dc74c1ae0cac004e0e3))
+* **db:** grant anon select on profile_friend_tags ([9e0cdc4](https://github.com/nexow-ai/nexow/commit/9e0cdc4aa161aa3c2ecff9bbb1ec1485915d3c4f))
+* **db:** grant UPDATE on profiles.id for PostgREST upserts ([0525fe3](https://github.com/nexow-ai/nexow/commit/0525fe392c60f52edb86ee60b6ecca873691b201))
+* **maps:** wire the tile route for imagery and labels fallbacks ([475d7f9](https://github.com/nexow-ai/nexow/commit/475d7f96a13476ebd439d0fd4eea4772e6f5eaf2))
+* **ui:** delay the dock puck fade until the pill has collapsed ([17f932c](https://github.com/nexow-ai/nexow/commit/17f932c75703a7de047f1d136ff84ab1186af8db))
+* **ui:** drop chrome-tab hover fills and pin overlays to the bar token ([83c97b2](https://github.com/nexow-ai/nexow/commit/83c97b2697eef3fbcff520797be0a17fba4dd2f8))
+* **ui:** honour flex-1 on SegmentedControl fill icon slots ([3cf0025](https://github.com/nexow-ai/nexow/commit/3cf002573dbcffc6ddff9821f95bcb9ab237c2b5))
+* **ui:** reserve the selected SegmentedControl label before tightening ([ad017c1](https://github.com/nexow-ai/nexow/commit/ad017c1f8ba29c54d7524b3ab4105a0114a9e367))
+* **ui:** stop SegmentedControl measure loops and tab-stroke hover fights ([f03511e](https://github.com/nexow-ai/nexow/commit/f03511ed604ca78b2470b0e3a19025e12d6aa40b))
+* **widgets:** forward optional tone through LogTerminal print ([252f85b](https://github.com/nexow-ai/nexow/commit/252f85b22d34caece22fc83bf42f79afc8cbd031))
+
+
+### Features
+
+* **account:** open and copy the public profile from the panel header ([c6c80f5](https://github.com/nexow-ai/nexow/commit/c6c80f5700c9d02c4e95f39118292fa0b5223682))
+* **account:** seed a deterministic banner when none is uploaded ([6021f62](https://github.com/nexow-ai/nexow/commit/6021f62b1d8770b9b4357fa991b1f6a2d2a4f920))
+* **billing:** raise the signup bonus to 100k and celebrate it ([b7d9c3c](https://github.com/nexow-ai/nexow/commit/b7d9c3ca3d261840777a9c1d33bcfcb8aa5abefc))
+* **capture:** add an opt-in whole-screen recording scope ([fbf1bbf](https://github.com/nexow-ai/nexow/commit/fbf1bbfc21b20c59724126a7c1c58d44675effba))
+* **capture:** record canvas or whole tab with a DOM camera bubble ([a5276a9](https://github.com/nexow-ai/nexow/commit/a5276a96ee1f8acc1c56453a9dd8898db5f0726d))
+* **community:** show Ctrl/Cmd+Enter on the Post button ([b3847fa](https://github.com/nexow-ai/nexow/commit/b3847fa1f2b21ecd78c87477efd7aeee4523cf3e))
+* **dashboard:** open Collaborate live from the canvas context menu ([3f773ce](https://github.com/nexow-ai/nexow/commit/3f773cee4f33f48e006d69d61028bb84ea3f0d90))
+* **dashboard:** turn the widget record control into a capture menu ([035fdec](https://github.com/nexow-ai/nexow/commit/035fdecec22b35fc1150e1441b933fe631eb5beb))
+* **links:** list venues the widget runtime already calls ([aa0d552](https://github.com/nexow-ai/nexow/commit/aa0d55277dc8cbb36c44c733315685fd3cf2d3ad))
+* **links:** put a dismissible Wires intro above the composer ([5bfaf41](https://github.com/nexow-ai/nexow/commit/5bfaf41c76e2e34d58cbb6055d87c73ea66322f8))
+* **links:** put My wiring above the radial map and composer ([62af777](https://github.com/nexow-ai/nexow/commit/62af777b09fc646fdb1792deeb4601b3be3b9a7a))
+* **links:** show waiting ASCII until the first codegen chunk ([0217ef0](https://github.com/nexow-ai/nexow/commit/0217ef0cfbed66acecf38ddd8c875c8352c18fee))
+* **maps:** fall back to Esri imagery when Google refuses satellite ([183de3d](https://github.com/nexow-ai/nexow/commit/183de3d44ca2ae910190681b5bd96cd10d5a6794))
+* **maps:** ship labels overlay, native zoom caps, and sandbox v24 ([cb93858](https://github.com/nexow-ai/nexow/commit/cb9385869a6c06f5172cdeb31e5da77c30ac442b))
+* **motion:** start the site-launch flyer as the clicked link's twin ([f0b23f2](https://github.com/nexow-ai/nexow/commit/f0b23f2fd80ae6c27d0c8998e15f0f42f67cee8b))
+* **server:** follow CDN redirect chains and proxy audio/binary ([b0fe34c](https://github.com/nexow-ai/nexow/commit/b0fe34c5b8ccace2ebb57a53a77a3e61d9653b9b))
+* **settings:** add app-wide interface zoom in General settings ([65c6610](https://github.com/nexow-ai/nexow/commit/65c66104f2f50925ae618fab7028ac808cd7ddad))
+* **settings:** own Ctrl± page zoom in 10% steps ([99e707c](https://github.com/nexow-ai/nexow/commit/99e707cae8d788eb24f0a98612ecaaf9913e0fc1))
+* **widgets:** add ctx.audio and ctx.data.asset in sandbox v25 ([d4900de](https://github.com/nexow-ai/nexow/commit/d4900dee9309642cbb2c996b09d9e949d061b99e))
+* **widgets:** auto-fetch server preview for blocked embeds ([ee30a2f](https://github.com/nexow-ai/nexow/commit/ee30a2f6f94acf4477de358f58fa10e54185327f))
+* **widgets:** expand the LogTerminal help into a ctx reference ([13a4edb](https://github.com/nexow-ai/nexow/commit/13a4edb96c86e9babc4a181f8dea91dc3e6cb167))
+* **widgets:** label the version rail as Git history ([c825021](https://github.com/nexow-ai/nexow/commit/c825021b42a626e8fc582e66431ceb3b2d13edb2))
+* **widgets:** open the Terminal tab on the terminal by default ([a4074e3](https://github.com/nexow-ai/nexow/commit/a4074e350b386b9a0b70cc917364873e775f2f83))
+* **widgets:** show time, copy and edit under user chat bubbles ([cff38ab](https://github.com/nexow-ai/nexow/commit/cff38ab59410257a35911db26333137a5c77d30b))
+* **widgets:** style LogTerminal help as X Terminal with toned lines ([59f06c5](https://github.com/nexow-ai/nexow/commit/59f06c5b544bf98c768f10a0e0d05fb699c2b927))
+
 ## [0.8.6-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.5...v0.8.6-dev.1) (2026-08-09)
 
 
