@@ -492,7 +492,12 @@ export function hash(s: string): string {
 // vanity host -> edge -> signed URL exceeds routinely), re-validating every hop.
 // v26: added ctx.data.sheet() / ctx.data.sheetTabs() (a SPREADSHEET venue, e.g. Google
 // Sheets) — reuses the existing data:request RPC, no new message type or CSP change.
-export const SANDBOX_VERSION = 'sandbox-v26'
+// v27: form submissions are cancelled in capture phase. The frame has no allow-forms,
+// so any <form> submit — including the implicit one an <input> fires on Enter — was
+// blocked by the browser with only a console line to show for it: the user typed an
+// entry, pressed Enter, and nothing happened. Widgets keep their own submit handlers
+// (preventDefault, not stopPropagation); only the dead-end navigation is dropped.
+export const SANDBOX_VERSION = 'sandbox-v27'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1329,6 +1334,15 @@ function nexowReportSiteOpen(e){
 }
 window.addEventListener('click', nexowReportSiteOpen);
 window.addEventListener('auxclick', nexowReportSiteOpen);
+// A <form> in here can only ever navigate: this frame is sandbox="allow-scripts"
+// with no allow-forms, so the browser BLOCKS the submission and logs
+// "Blocked form submission to '' because the form's frame is sandboxed". Generated
+// widgets reach for a form constantly (any <input> inside one submits implicitly on
+// Enter), and when they do, the user's typed entry vanishes with nothing on screen
+// to explain it. Cancelling the default here makes Enter a no-op instead of a dead
+// end — and it is capture-phase preventDefault, NOT stopPropagation, so the
+// widget's own 'submit' handler still runs and can do the real work.
+document.addEventListener('submit', (e) => { e.preventDefault(); }, true);
 parent.postMessage({ __nexow:true, type:'ready' }, '*');
 <\/script></body></html>`
 

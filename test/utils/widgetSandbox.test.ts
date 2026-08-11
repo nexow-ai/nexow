@@ -54,6 +54,18 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).not.toContain("addEventListener('click', nexowReportSiteOpen, true)")
   })
 
+  it('cancels form submissions, which this frame can only ever fail', () => {
+    // No allow-forms on the iframe, so a submit is blocked by the browser with
+    // nothing but a console line — an <input> inside a <form> fires one
+    // IMPLICITLY on Enter, and the user's typed entry disappears. Capture phase
+    // is required here (the opposite of the anchor handler above): the default
+    // must be cancelled before the browser acts on it. preventDefault only —
+    // stopPropagation would kill the widget's own submit handler, which is the
+    // thing that actually saves the entry.
+    expect(SANDBOX_SRCDOC).toContain("document.addEventListener('submit', (e) => { e.preventDefault(); }, true)")
+    expect(SANDBOX_SRCDOC).not.toContain("addEventListener('submit', (e) => { e.stopPropagation")
+  })
+
   it('exposes the spreadsheet reads on ctx.data (Google Sheets)', () => {
     expect(SANDBOX_SRCDOC).toContain("sheet: (params) => request('sheet', params)")
     expect(SANDBOX_SRCDOC).toContain("sheetTabs: (params) => request('sheetTabs', params)")
