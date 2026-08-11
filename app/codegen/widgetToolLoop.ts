@@ -351,7 +351,8 @@ export function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
       : Array.isArray(last.content)
         ? [...last.content]
         : [last.content]
-  if (!blocks.length) return messages
+  // Nothing to mark — but still hand back the BUDGETED list, not the original.
+  if (!blocks.length) return trimmed
   const lastBlock = blocks[blocks.length - 1] as Record<string, unknown>
   blocks[blocks.length - 1] = { ...lastBlock, cache_control: { type: 'ephemeral' } }
   return [...trimmed.slice(0, -1), { ...last, content: blocks }]
@@ -370,8 +371,19 @@ export function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
  */
 const MAX_INBOUND_BREAKPOINTS = 2
 
-/** Drop cache markers past the budget, keeping the EARLIEST — they sit at the front of
- *  the prefix, which is exactly the span worth reusing across turns. */
+/**
+ * Drop cache markers past the budget, keeping the EARLIEST — they sit at the front of
+ * the prefix, which is exactly the span worth reusing across turns — and NORMALIZE the
+ * ones that survive.
+ *
+ * The normalization is the half that is about money rather than validity. `cache_control`
+ * takes an optional `ttl`, and the two values are priced differently on the write: the
+ * default 5-minute entry bills at 1.25x input, a `"1h"` entry at 2x. `creditsFor` has one
+ * cache-write rate and charges the user 1.25x either way, so a body that arrives from the
+ * browser asking for `ttl: "1h"` would spend the OPERATOR's key at the higher rate and
+ * bill the difference to nobody. Rewriting every kept marker to the bare ephemeral form
+ * makes what we pay match what we charge, whatever the client sent.
+ */
 function withinBreakpointBudget(messages: MessageParam[]): MessageParam[] {
   let seen = 0
   let trimmedAny = false
@@ -381,10 +393,16 @@ function withinBreakpointBudget(messages: MessageParam[]): MessageParam[] {
     const blocks = m.content.map((block) => {
       const b = block as Record<string, unknown> | null
       if (!b || typeof b !== 'object' || !b.cache_control) return block
-      if (++seen <= MAX_INBOUND_BREAKPOINTS) return block
+      if (++seen > MAX_INBOUND_BREAKPOINTS) {
+        changed = true
+        const { cache_control: _dropped, ...rest } = b
+        return rest
+      }
+      const cc = b.cache_control as Record<string, unknown>
+      // Already the plain 5-minute form — leave the object identity alone.
+      if (cc && cc.type === 'ephemeral' && cc.ttl === undefined) return block
       changed = true
-      const { cache_control: _dropped, ...rest } = b
-      return rest
+      return { ...b, cache_control: { type: 'ephemeral' } }
     })
     if (!changed) return m
     trimmedAny = true

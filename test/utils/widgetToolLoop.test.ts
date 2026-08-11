@@ -352,6 +352,23 @@ describe('withCacheBreakpoint', () => {
     withCacheBreakpoint(messages as never)
     expect(messages[0]!.content).toBe('hello')
   })
+
+  // A 1-hour cache entry bills at 2x input on the write; the default 5-minute one at
+  // 1.25x, which is the single rate creditsFor charges. `messages` comes from the
+  // browser, so a body asking for the longer TTL would spend the operator's key at the
+  // higher rate and bill the difference to nobody.
+  it('normalizes an inbound ttl away, so what we pay matches what we charge', () => {
+    const out = withCacheBreakpoint([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'STABLE', cache_control: { type: 'ephemeral', ttl: '1h' } },
+          { type: 'text', text: 'volatile' }
+        ]
+      }
+    ] as never) as never as { content: { cache_control?: Record<string, unknown> }[] }[]
+    expect(out[0]!.content[0]!.cache_control).toEqual({ type: 'ephemeral' })
+  })
 })
 
 /** Apply code patches the way both transports do, so a test asserts the module the
