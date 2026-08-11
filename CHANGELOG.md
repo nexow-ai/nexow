@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.8-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.7...v0.8.8-dev.1) (2026-08-11)
+
+
+### Bug Fixes
+
+* **capture:** repair MediaRecorder MP4 duration headers ([6e31412](https://github.com/nexow-ai/nexow/commit/6e314126664135d8d35084bd4412a1d917002e9f))
+* **widgets:** give builds a 300s ceiling separate from codegen ([e1bb66b](https://github.com/nexow-ai/nexow/commit/e1bb66b86ea4be2bb502c12e62bdb7e20e2dfa33))
+* **widgets:** hoist stable chat context to a fixed leading message ([8c988a5](https://github.com/nexow-ai/nexow/commit/8c988a5e616e0b4c2770827ff8e4da029d3afd7c))
+* **widgets:** isolate recent-failures read from active build refresh ([9859c1b](https://github.com/nexow-ai/nexow/commit/9859c1b3f1dd32e1bba0e5d95c03f3930d65b73d))
+* **widgets:** keep chat venue context grow-only across turns ([3bf524d](https://github.com/nexow-ai/nexow/commit/3bf524d21df775785faa560d81300117e23d23fa))
+* **widgets:** leave the leading context message out of the history cap ([4edff2b](https://github.com/nexow-ai/nexow/commit/4edff2b516bd4442b7a923f949fed2a552c50970))
+* **widgets:** normalize inbound cache_control to the 5-minute TTL ([0bc2d4a](https://github.com/nexow-ai/nexow/commit/0bc2d4a18d244493ce690f71d08bd72535816fd6))
+* **widgets:** show build failure reason on interrupted chat cards ([20463b4](https://github.com/nexow-ai/nexow/commit/20463b498b37891f39f4e3c961141b6265f70411))
+* **widgets:** split chat turns at the cacheability seam ([aaebbb0](https://github.com/nexow-ai/nexow/commit/aaebbb0779b1b5b1b2751796e5b9dd8064a70bbf))
+* **widgets:** stream write_widget as patches, not snapshots ([2ac91ae](https://github.com/nexow-ai/nexow/commit/2ac91ae589952fe4b7e7ad91b3c6eedfc63bf6a0))
+* **widgets:** treat build timeouts as terminal failures ([c4e7902](https://github.com/nexow-ai/nexow/commit/c4e7902fb27918d8c0900adbe3f16e7abb615542))
+
 ## [0.8.7](https://github.com/nexow-ai/nexow/compare/v0.8.6...v0.8.7) (2026-08-10)
 
 
