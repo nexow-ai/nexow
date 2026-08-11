@@ -300,7 +300,13 @@ export function validateWidgetGenerateBody(body: unknown): Violation | null {
 export function validateWidgetChatBody(body: unknown): Violation | null {
   const b = asRecord(body)
   const checks: (Violation | null)[] = [
-    capArray('messages', b.messages, FIELD_CAPS.historyItems),
+    // +1 for the synthetic leading context message. A chat request is
+    // [stable context, ...the thread, this turn], so capping the ARRAY at
+    // historyItems would silently cost the user one turn of conversation compared
+    // with before that message existed — a 413 arriving a turn early, on a thread
+    // nothing trims. The budget being spent here is thread length, so the frame the
+    // client adds around it must not come out of the user's share.
+    capArray('messages', b.messages, FIELD_CAPS.historyItems + 1),
     capArray('docIndex', b.docIndex, FIELD_CAPS.docIndex),
     capString('label', b.label, FIELD_CAPS.reportTitle),
     // Background-build job fields (durable widget builds).

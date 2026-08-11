@@ -131,8 +131,16 @@ describe('validateWidgetChatBody', () => {
       })
     ).toBeNull()
   })
-  it('rejects too many conversation turns with 413', () => {
+  // The array is [stable context, ...the thread, this turn], so the cap has to leave
+  // historyItems for the THREAD. Counting the client's framing message against the
+  // user's share would cost them a turn of conversation — a 413 a turn early, on a
+  // thread nothing trims.
+  it('still allows a full-length thread once the leading context message is added', () => {
     const messages = Array.from({ length: FIELD_CAPS.historyItems + 1 }, () => ({ role: 'user', content: 'h' }))
+    expect(validateWidgetChatBody({ messages })).toBeNull()
+  })
+  it('rejects too many conversation turns with 413', () => {
+    const messages = Array.from({ length: FIELD_CAPS.historyItems + 2 }, () => ({ role: 'user', content: 'h' }))
     expect(validateWidgetChatBody({ messages })).toMatchObject({ statusCode: 413 })
   })
   it('rejects an oversized message content', () => {
