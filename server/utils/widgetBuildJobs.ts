@@ -45,7 +45,7 @@ import { loadServerDoc } from './connectionDocs'
 import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
-import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
+import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -74,10 +74,10 @@ export interface WidgetBuildPayload {
 const MAX_DOC_CHARS = 16000
 
 // The route holds the job lease for the attached run; the sweep re-leases per
-// attempt. Must comfortably exceed CODEGEN_TIMEOUT_MS so a live run is never
+// attempt. Must comfortably exceed WIDGET_BUILD_TIMEOUT_MS so a live run is never
 // double-claimed, while an evicted worker's job is rescued within ~1 minute after
 // its timeout would have fired anyway.
-export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
+export const BUILD_LEASE_MS = WIDGET_BUILD_TIMEOUT_MS + 60_000
 
 /** What a build that ran out of its own wall-clock budget tells the user. One
  *  constant because the route and the sweep both reach this outcome and a build
@@ -86,7 +86,7 @@ export const BUILD_TIMEOUT_MESSAGE =
   'this build did not finish inside the time limit — try asking for a smaller change'
 
 /**
- * The build hit CODEGEN_TIMEOUT_MS rather than failing.
+ * The build hit WIDGET_BUILD_TIMEOUT_MS rather than failing.
  *
  * Typed because the two are worth opposite reactions and were indistinguishable: a
  * transient upstream error is worth another attempt, while a turn that does not FIT
@@ -184,7 +184,7 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
  * A timeout was previously classified as transient and identical to a dead connection, so the
  * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
  * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
- * text, no captured code) — so a prompt that simply does not fit in CODEGEN_TIMEOUT_MS cost up
+ * text, no captured code) — so a prompt that simply does not fit in WIDGET_BUILD_TIMEOUT_MS cost up
  * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
  *
  * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
@@ -670,7 +670,7 @@ async function runBuildJob(
   }
 
   const ac = new AbortController()
-  const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+  const timeout = setTimeout(() => ac.abort(), WIDGET_BUILD_TIMEOUT_MS)
   let usage = zeroUsage()
   let thinking = ''
   let outChars = 0

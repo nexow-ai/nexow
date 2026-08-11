@@ -126,10 +126,32 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
 export const CODEGEN_TIMEOUT_MS = 120_000
 
 /**
+ * The same budget for a WIDGET BUILD, which needs longer than everything else here.
+ *
+ * A build turn's cost is dominated by output, and output is the one thing no amount of
+ * caching or streaming can shorten: `write_widget` has to emit the COMPLETE module, so
+ * editing a 40KB widget means the model generating 40KB before the turn can end. At
+ * 120s that was not a slow build, it was an impossible one — the turn was aborted
+ * mid-module every time, however many times it was retried, and the user got "Build
+ * interrupted" on a request that was simply larger than the clock.
+ *
+ * Split from CODEGEN_TIMEOUT_MS rather than raising it: the Copilot, links, bots and
+ * agent routes share that constant, and the agent tick in particular runs on a cron
+ * whose invocation budget should not quietly grow because widgets need room.
+ *
+ * Sized for the model, not the transport. Streaming keeps the connection alive
+ * throughout, so the ceiling only has to exceed how long a large module legitimately
+ * takes to write; a runaway turn is still bounded, just at a length a real build can
+ * reach. BUILD_LEASE_MS and the client's build-stream stall window are both derived
+ * from this — raising it alone would let a live run outlast its own lease.
+ */
+export const WIDGET_BUILD_TIMEOUT_MS = 300_000
+
+/**
  * On a client disconnect, only attempt to finish an ALREADY-IN-FLIGHT generation
  * detached (inside event.waitUntil) rather than aborting it and handing the job to
- * the once-a-minute widgets:build sweep — when this little of CODEGEN_TIMEOUT_MS's
- * budget remains. Cloudflare Workers' waitUntil() extends execution roughly 30s past
+ * the once-a-minute widgets:build sweep — when this little of the build's
+ * WIDGET_BUILD_TIMEOUT_MS budget remains. Cloudflare Workers' waitUntil() extends execution roughly 30s past
  * the response ending, shared across every waitUntil call for the request — NOT "as
  * long as the request needs" — so this must stay small enough to comfortably finish
  * (persist writes included) inside that window. A disconnect earlier than this still

@@ -107,6 +107,11 @@ export interface StreamOptions {
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
   /** Cancels the in-flight request across all three transport paths. */
   signal?: AbortSignal
+  /** How long the platform stream may go SILENT before it is treated as a dead
+   *  connection. Must exceed the route's own deadline, or the guard kills healthy runs
+   *  — see streamWatchdog. Defaults to the 120s-route window; the widget builder passes
+   *  the longer build window because its route runs to WIDGET_BUILD_TIMEOUT_MS. */
+  stallMs?: number
 }
 
 export async function streamCompletion(opts: StreamOptions): Promise<string> {
@@ -229,7 +234,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // Stall-guarded: a black-holed connection never closes and never errors, so an
   // unguarded read() would hang forever — holding `generating` true and the composer
   // locked for the rest of the session (see codegen/streamWatchdog.ts).
-  const reader = stallGuarded(res.body.getReader())
+  const reader = stallGuarded(res.body.getReader(), opts.stallMs)
   const decoder = new TextDecoder()
   // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
   // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at

@@ -33,7 +33,7 @@ import { loadServerDoc } from '../../utils/connectionDocs'
 import { loadServerPublicApiDirectory } from '../../utils/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../../app/codegen/publicApiSearch'
 import {
-  CODEGEN_TIMEOUT_MS,
+  WIDGET_BUILD_TIMEOUT_MS,
   DETACH_MAX_REMAINING_MS,
   chatInputChars,
   validateWidgetGenerateBody,
@@ -288,7 +288,7 @@ export default defineEventHandler(async (event) => {
   const ac = new AbortController()
   let cancelled = false
   const requestStartedAt = Date.now()
-  const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+  const timeout = setTimeout(() => ac.abort(), WIDGET_BUILD_TIMEOUT_MS)
 
   // Accumulated across the whole tool loop (all turns) — settled once at the end.
   // Hoisted so the cancel() disconnect path can settle the partial spend too.
@@ -518,7 +518,7 @@ export default defineEventHandler(async (event) => {
             // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
             // each opening a fresh credit gate and spending a full turn's tokens, with nothing
             // from the timed-out attempt reused. A prompt that simply does not fit in
-            // CODEGEN_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
+            // WIDGET_BUILD_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
             // error — and re-running it was never going to make it fit.
             //
             // So: hand a timeout to the sweep ONCE (a genuinely stalled upstream can succeed on
@@ -558,7 +558,7 @@ export default defineEventHandler(async (event) => {
       // from scratch. Any earlier disconnect still falls back to the unchanged
       // abort+requeue path below — checkpointing an early disconnect's partial
       // progress would need a materially bigger change than this one.
-      const remainingMs = CODEGEN_TIMEOUT_MS - (Date.now() - requestStartedAt)
+      const remainingMs = WIDGET_BUILD_TIMEOUT_MS - (Date.now() - requestStartedAt)
       const detachEligible =
         !!(jobDb && jobId && widgetId && loopPromise && gate) &&
         remainingMs <= DETACH_MAX_REMAINING_MS &&

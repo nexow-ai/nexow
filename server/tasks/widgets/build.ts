@@ -27,7 +27,7 @@
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { BuildTimeoutError, executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
 
-// Builds are heavy (a model stream up to CODEGEN_TIMEOUT_MS each). BATCH is also the
+// Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
 // a Worker invocation's simultaneous-connection allowance with room for each build's
 // probe/doc/DB subrequests; leftovers stay due and the next minute's sweep picks
@@ -39,7 +39,7 @@ const MAX_ATTEMPTS = 3
  *
  * `attempts` is incremented at CLAIM time, so a claim this invocation never gets to
  * run — historically possible because builds ran sequentially AFTER earlier claims,
- * for up to CODEGEN_TIMEOUT_MS each — advanced the counter with ZERO work done, and
+ * for up to WIDGET_BUILD_TIMEOUT_MS each — advanced the counter with ZERO work done, and
  * three such abandonments terminally marked a build "kept failing" without the model
  * ever having been called. Claims now all land BEFORE any build starts and every
  * claimed job is launched immediately, so the only thing left for this budget to

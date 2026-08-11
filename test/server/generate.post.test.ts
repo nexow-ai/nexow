@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vite
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { drainActivity } from '~/codegen/activity'
+import { WIDGET_BUILD_TIMEOUT_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
@@ -546,8 +547,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const result = await handler(event)
     await awaitStreamOpen(result)
     // Elapsed time since request start is near-zero here — nowhere near
-    // DETACH_MAX_REMAINING_MS of CODEGEN_TIMEOUT_MS's budget, so this is the ordinary
-    // "disconnected early" case.
+    // DETACH_MAX_REMAINING_MS of WIDGET_BUILD_TIMEOUT_MS's budget, so this is the
+    // ordinary "disconnected early" case.
     await result.cancel('client went away')
     await Promise.all(tasks)
 
@@ -567,9 +568,10 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    // Advance well past CODEGEN_TIMEOUT_MS - DETACH_MAX_REMAINING_MS, so the
-    // disconnect lands inside the detach-eligible window.
-    vi.advanceTimersByTime(110_000)
+    // Land inside the detach-eligible window. Derived from the constants rather than
+    // written out: this used to be a literal 110_000, which silently stopped meaning
+    // "late" the moment the build ceiling moved.
+    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     // The generation was still genuinely in flight when the disconnect happened —
     // it was NOT aborted, and resolves normally afterward.

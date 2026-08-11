@@ -30,6 +30,7 @@ import { loadDoc } from '~/connections/connectionDocs'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import {
   useWidgetGeneration,
@@ -190,6 +191,10 @@ export function useWidgetAI(widgetId: string) {
       system: WIDGET_CONTRACT_PROMPT,
       userContent: buildGenerationPrompt(input),
       endpoint: '/api/widgets/generate',
+      // The build route runs to WIDGET_BUILD_TIMEOUT_MS, so the browser's silence
+      // deadline has to outlast it — otherwise the guard meant to catch dead
+      // connections starts aborting healthy long builds instead.
+      stallMs: AI_STREAM_BUILD_STALL_MS,
       body: input,
       tools: widgetGenerationTools(hasDocs),
       executeTool: makeDocExecutor(input.docIndex),
@@ -399,6 +404,7 @@ export function useWidgetAI(widgetId: string) {
         userContent: '',
         history: input.apiMessages,
         endpoint: '/api/widgets/generate',
+        stallMs: AI_STREAM_BUILD_STALL_MS,
         body: {
           messages: input.apiMessages,
           docIndex: input.docIndex,
