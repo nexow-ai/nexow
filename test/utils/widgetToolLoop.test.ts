@@ -5,7 +5,8 @@ import {
   widgetGenerationTools,
   WIDGET_DOC_TOOLS,
   WIDGET_CHAT_TOOLS,
-  type AnthropicLike
+  type AnthropicLike,
+  type WidgetCodePatch
 } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
@@ -218,18 +219,89 @@ describe('runWidgetToolLoop chat mode', () => {
       },
       { text: ['Done.'], content: [] }
     ])
-    const deltas: string[] = []
+    const patches: WidgetCodePatch[] = []
     const out = await runWidgetToolLoop({
       ...chatBase,
       client,
       executeTool: async () => 'saved',
       onDelta: () => {},
-      onWidgetCodeDelta: (c) => deltas.push(c)
+      onWidgetCodeDelta: (p) => patches.push(p)
     })
-    expect(deltas).toEqual(['export ', code])
+    // The module OPENS once and is EXTENDED thereafter — never re-sent whole.
+    expect(patches).toEqual([{ replace: 'export ' }, { append: 'async function render(ctx){}\n' }])
+    expect(reassemble(patches)).toBe(code)
     expect(out).toBe('Done.')
   })
+
+  // THE regression this protocol exists for. The SDK hands back the entire
+  // accumulated tool input on every inputJson event, so forwarding the snapshot made
+  // the emitted bytes grow as the SQUARE of the module: a 45KB widget cost tens of
+  // MB of progress records and the build stalled behind its own stream. Patches must
+  // stay proportional to the module, whatever the delta count.
+  it('emits bytes linear in module size, not quadratic in delta count', async () => {
+    const line = 'const x = 1;'.padEnd(64, ' ') + '\n'
+    const chunks = Array.from({ length: 200 }, (_, i) => line.repeat(i + 1))
+    const code = chunks[chunks.length - 1]!
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: chunks.map((c) => ({ partial: '…', snapshot: { code: c } })),
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'saved',
+      onDelta: () => {},
+      onWidgetCodeDelta: (p) => patches.push(p)
+    })
+    const emitted = patches.reduce((n, p) => n + ('replace' in p ? p.replace.length : p.append.length), 0)
+    // Snapshot-per-delta would have emitted sum(1..200) lines ≈ 100× the module.
+    expect(emitted).toBe(code.length)
+    expect(reassemble(patches)).toBe(code)
+    // …and coalesced, so 200 deltas do not become 200 records.
+    expect(patches.length).toBeLessThan(30)
+  })
+
+  // A repair round rewrites the module from scratch: its first patch must RESET the
+  // consumer's buffer, or the second module is appended onto the first.
+  it('opens a fresh module with a replace on a later round', async () => {
+    const first = 'export async function render(a){}\n'
+    const second = 'export async function render(b){}\n'
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: [{ partial: '…', snapshot: { code: first } }],
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: first } }]
+      },
+      {
+        text: [''],
+        inputJson: [{ partial: '…', snapshot: { code: second } }],
+        content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: second } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'saved',
+      onDelta: () => {},
+      onWidgetCodeDelta: (p) => patches.push(p)
+    })
+    expect(patches).toEqual([{ replace: first }, { replace: second }])
+    expect(reassemble(patches)).toBe(second)
+  })
 })
+
+/** Apply code patches the way both transports do, so a test asserts the module the
+ *  build stage would actually show. */
+function reassemble(patches: WidgetCodePatch[]): string {
+  return patches.reduce((code, p) => ('replace' in p ? p.replace : code + p.append), '')
+}
 
 // A fake client that also records the second (options) argument, so we can assert
 // the AbortSignal the server route threads in reaches messages.stream().

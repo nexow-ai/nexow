@@ -163,6 +163,35 @@ export interface WidgetSearchResult {
 }
 
 /**
+ * One step of the live write_widget stream: open a module (`replace`) or extend the
+ * one already open (`append`).
+ *
+ * This is a patch and not a snapshot for a reason that was costing whole builds. The
+ * SDK's `inputJson` event hands back the ENTIRE accumulated tool input on every
+ * `input_json_delta` — so forwarding `snapshot.code` re-sent the whole module on every
+ * chunk, and the bytes crossing the wire grew as the SQUARE of the module's size. A
+ * 45 KB module streams in ~2500 deltas: ~56 MB of JSON-escaped, TextEncoder-ed,
+ * enqueued text for 45 KB of code. On a Worker that is minutes of CPU and buffered
+ * memory, which is exactly what "nothing for two minutes, then the whole widget at
+ * once" looks like from the browser — the code was not arriving late, it was arriving
+ * in a flood the connection could not carry. Small widgets stayed under the knee of
+ * the curve, which is why this only ever bit an already-large widget.
+ *
+ * Patches make the stream linear: 45 KB of code costs 45 KB on the wire.
+ */
+export type WidgetCodePatch = { replace: string } | { append: string }
+
+/**
+ * Coalesce appends until this many characters are pending.
+ *
+ * The deltas land far faster than a frame (the consumer re-renders on a 90 ms
+ * throttle), so one record per SDK event is ~2500 records nobody can see the
+ * difference between. A few hundred characters is under a line or two of source —
+ * still continuous to the eye, at a twentieth of the record count.
+ */
+const WIDGET_CODE_CHUNK_CHARS = 512
+
+/**
  * One turn of a chat conversation on the wire. `content` is plain text for every
  * turn the user typed on its own; a turn that carries attachments sends the
  * Anthropic content-block list instead (image / document blocks before the text),
@@ -261,8 +290,9 @@ export interface WidgetToolLoopOptions {
   /** A web_search returned (or errored) — results for the recorded action list. */
   onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
   /** Incremental write_widget tool input as the model streams the module source
-   *  (chat mode). Fires with the best-effort partial `code` string so far. */
-  onWidgetCodeDelta?: (code: string) => void
+   *  (chat mode). See WidgetCodePatch: `replace` opens a module, `append` extends
+   *  it. NEVER the whole snapshot per event — that was quadratic (see below). */
+  onWidgetCodeDelta?: (patch: WidgetCodePatch) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
    *  reset its display — the final, code-bearing turn replaces the previous one. */
   onTurnBoundary?: () => void
@@ -483,15 +513,46 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       turnText += delta
       opts.onDelta(delta)
     })
+    // How much of the module the consumer has already been sent, and what has not
+    // been flushed yet. Both are per-ROUND: a repair round rewrites the module from
+    // scratch, so its first record must reset the consumer's buffer rather than
+    // append to the previous round's source.
+    let emittedCode = ''
+    let pendingCode = ''
+    const flushCode = () => {
+      if (!pendingCode) return
+      opts.onWidgetCodeDelta?.({ append: pendingCode })
+      pendingCode = ''
+    }
     stream.on('inputJson', (_partial, snapshot) => {
+      // Only write_widget's input has a `code` field — probe_url / get_venue_doc
+      // blocks stream their own input through here and are skipped.
       const code = typeof (snapshot as { code?: unknown } | null)?.code === 'string'
         ? (snapshot as { code: string }).code
         : ''
-      if (!code) return
-      if (!sawWidgetCode) { sawWidgetCode = true; opts.onPhase?.('writing') }
-      opts.onWidgetCodeDelta?.(code)
+      if (!code || code === emittedCode) return
+      if (!sawWidgetCode) {
+        sawWidgetCode = true
+        opts.onPhase?.('writing')
+      }
+      // The snapshot is re-parsed from the raw JSON buffer on every delta, so a
+      // half-arrived escape sequence can make it briefly disagree with what was
+      // already sent. An append is only safe when it genuinely extends what the
+      // consumer holds; anything else resynchronizes with the full module.
+      if (emittedCode && code.startsWith(emittedCode)) {
+        pendingCode += code.slice(emittedCode.length)
+        emittedCode = code
+        if (pendingCode.length >= WIDGET_CODE_CHUNK_CHARS) flushCode()
+        return
+      }
+      pendingCode = ''
+      emittedCode = code
+      opts.onWidgetCodeDelta?.({ replace: code })
     })
     const msg = await stream.finalMessage()
+    // The tail is below the coalescing threshold by definition — flush it before the
+    // round settles, so the stage shows the closing lines rather than stopping short.
+    flushCode()
     const turnUsage = usageFromMessage(msg)
     if (turnUsage) opts.onUsage?.(turnUsage)
     // A tools-only repair round leaves the settled prose in place.

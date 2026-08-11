@@ -471,8 +471,14 @@ export default defineEventHandler(async (event) => {
             finishAction('web-search', { results: error ? [] : results })
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error })))
           },
-          onWidgetCodeDelta: (code) => {
-            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'widget-delta', code })))
+          // A patch, never a snapshot: forwarding the whole module per chunk made
+          // this enqueue O(module²) bytes and was what stalled large builds.
+          onWidgetCodeDelta: (patch) => {
+            if (cancelled) return
+            const record = 'replace' in patch
+              ? ({ t: 'widget-delta', code: patch.replace } as const)
+              : ({ t: 'widget-append', d: patch.append } as const)
+            controller.enqueue(encoder.encode(encodeActivity(record)))
           },
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
