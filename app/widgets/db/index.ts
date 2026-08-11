@@ -245,6 +245,11 @@ export interface WidgetChatMessage {
    *  hydrate when the stored thread ends on a user message; shown as a retryable
    *  "build interrupted" card so the conversation is never silently truncated. */
   interrupted?: boolean
+  /** What the durable build job said when it gave up, when it said anything — e.g. a
+   *  turn that ran past its time limit. The interrupted card's default copy blames a
+   *  closed page, which for any other terminal outcome is a guess and sends the user
+   *  looking in the wrong place; this replaces it with what actually happened. */
+  reason?: string
   /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
   authRequired?: boolean
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing

@@ -3,16 +3,24 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { markWidgetTurnSettled, useWidgetBuildJobs } from '~/composables/widgets/useWidgetBuildJobs'
+import {
+  markWidgetTurnSettled,
+  useWidgetBuildFailures,
+  useWidgetBuildJobs
+} from '~/composables/widgets/useWidgetBuildJobs'
 
 const state = {
   rows: [] as unknown[],
+  /** Rows for the second query refresh() runs: recently-failed jobs, whose `error`
+   *  text is what lets the chat card say why a build stopped. */
+  failed: [] as unknown[],
   error: null as { message: string } | null,
   queries: [] as Array<{ table: string, filters: Record<string, unknown> }>
 }
 
 function reset() {
   state.rows = []
+  state.failed = []
   state.error = null
   state.queries = []
 }
@@ -32,7 +40,14 @@ const client = {
         q.filters[col] = val
         return chain
       },
-      in: () => Promise.resolve({ data: state.rows, error: state.error })
+      gte: (col: string, val: unknown) => {
+        q.filters[`${col}.gte`] = val
+        return chain
+      },
+      // The two queries refresh() runs are told apart by how they END: the active
+      // set by `.in(status)`, the recent failures by `.order(updated_at)`.
+      in: () => Promise.resolve({ data: state.rows, error: state.error }),
+      order: () => Promise.resolve({ data: state.failed, error: null })
     }
     return chain
   }),
@@ -84,6 +99,33 @@ describe('useWidgetBuildJobs', () => {
     expect(state.queries[0]?.filters).toMatchObject({ user_id: 'user-1' })
     expect(client.channel).toHaveBeenCalledWith(expect.stringMatching(/^widget-builds:user-1:/))
     expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1', status: 'running', phase: 'writing' })
+  })
+
+  // The row knows WHY a build stopped; nothing read it, so every terminal outcome
+  // reached the user as "the page probably closed mid-run" — wrong, and wrong in the
+  // direction that sends them to check their connection instead of asking for less.
+  it('mirrors a recent build failure reason so the chat card can explain itself', async () => {
+    state.failed = [
+      { widget_id: 'w-1', error: 'did not finish inside the time limit', turn_id: 't-1', updated_at: fresh() }
+    ]
+    const { start, failures } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(failures.value['w-1']).toMatchObject({
+      reason: 'did not finish inside the time limit'
+    })
+    expect(useWidgetBuildFailures().value['w-1']).toBeDefined()
+  })
+
+  it('does not mirror a failure for a turn this device already settled', async () => {
+    markWidgetTurnSettled('t-done')
+    state.failed = [
+      { widget_id: 'w-1', error: 'stale rescue of a turn we already committed', turn_id: 't-done', updated_at: fresh() }
+    ]
+    const { start, failures } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(failures.value['w-1']).toBeUndefined()
   })
 
   it('gives every subscribe its own channel topic', async () => {

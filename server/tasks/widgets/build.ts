@@ -25,9 +25,9 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
+import { BuildTimeoutError, executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
 
-// Builds are heavy (a model stream up to CODEGEN_TIMEOUT_MS each). BATCH is also the
+// Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
 // a Worker invocation's simultaneous-connection allowance with room for each build's
 // probe/doc/DB subrequests; leftovers stay due and the next minute's sweep picks
@@ -39,7 +39,7 @@ const MAX_ATTEMPTS = 3
  *
  * `attempts` is incremented at CLAIM time, so a claim this invocation never gets to
  * run — historically possible because builds ran sequentially AFTER earlier claims,
- * for up to CODEGEN_TIMEOUT_MS each — advanced the counter with ZERO work done, and
+ * for up to WIDGET_BUILD_TIMEOUT_MS each — advanced the counter with ZERO work done, and
  * three such abandonments terminally marked a build "kept failing" without the model
  * ever having been called. Claims now all land BEFORE any build starts and every
  * claimed job is launched immediately, so the only thing left for this budget to
@@ -196,6 +196,15 @@ export default defineTask({
             await executeBuildJob(supabase, job)
             summary.ok++
           } catch (err) {
+            // A turn that ran out of wall clock is TERMINAL on the spot. Re-running it
+            // cannot make it fit, and treating it as transient is what turned one
+            // over-budget build into four full model runs across ten minutes — each
+            // opening its own credit gate — before saying anything to the user.
+            if (err instanceof BuildTimeoutError) {
+              await markJobError(supabase, job.id, err.message)
+              summary.failed++
+              continue
+            }
             // Terminal on the last allowed attempt; otherwise back to the queue for the
             // next sweep (transient upstream failures usually clear within a minute).
             if (job.attempts >= MAX_ATTEMPTS) {

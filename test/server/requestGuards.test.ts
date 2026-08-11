@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { BUILD_LEASE_MS } from '~~/server/utils/widgetBuildJobs'
+import { AI_STREAM_STALL_MS, AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
 import {
   FIELD_CAPS,
   RATE_RULES,
+  CODEGEN_TIMEOUT_MS,
+  WIDGET_BUILD_TIMEOUT_MS,
+  DETACH_MAX_REMAINING_MS,
   MAX_BODY_BYTES,
   guardScope,
   chatInputChars,
@@ -131,8 +136,30 @@ describe('validateWidgetChatBody', () => {
       })
     ).toBeNull()
   })
-  it('rejects too many conversation turns with 413', () => {
+  // The array is [stable context, ...the thread, this turn], so the cap has to leave
+  // historyItems for the THREAD. Counting the client's framing message against the
+  // user's share would cost them a turn of conversation — a 413 a turn early, on a
+  // thread nothing trims.
+  it('still allows a full-length thread once the leading context message is added', () => {
     const messages = Array.from({ length: FIELD_CAPS.historyItems + 1 }, () => ({ role: 'user', content: 'h' }))
+    expect(validateWidgetChatBody({ messages })).toBeNull()
+  })
+  // These four move together or not at all. The client's silence deadline has to
+  // outlast the route's own deadline (otherwise the guard meant to catch dead
+  // connections aborts healthy long builds), and the job lease has to outlast the run
+  // (otherwise the sweep claims a build that is still going and runs it twice).
+  it('keeps the build ceiling, the job lease and the client stall window ordered', () => {
+    expect(WIDGET_BUILD_TIMEOUT_MS).toBeGreaterThan(CODEGEN_TIMEOUT_MS)
+    expect(BUILD_LEASE_MS).toBeGreaterThan(WIDGET_BUILD_TIMEOUT_MS)
+    expect(AI_STREAM_BUILD_STALL_MS).toBeGreaterThan(WIDGET_BUILD_TIMEOUT_MS)
+    // The shared window still covers every OTHER route's deadline.
+    expect(AI_STREAM_STALL_MS).toBeGreaterThan(CODEGEN_TIMEOUT_MS)
+    // A detached finish must fit inside waitUntil's ~30s extension.
+    expect(DETACH_MAX_REMAINING_MS).toBeLessThan(30_000)
+  })
+
+  it('rejects too many conversation turns with 413', () => {
+    const messages = Array.from({ length: FIELD_CAPS.historyItems + 2 }, () => ({ role: 'user', content: 'h' }))
     expect(validateWidgetChatBody({ messages })).toMatchObject({ statusCode: 413 })
   })
   it('rejects an oversized message content', () => {
