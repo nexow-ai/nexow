@@ -74,6 +74,7 @@ import {
   pickRecorderMime,
   recordingFileName
 } from '~/capture/recorderCodecs'
+import { withRepairedDuration } from '~/capture/mp4Duration'
 import {
   BUBBLE_SIZES,
   bubbleDiameterFor,
@@ -1046,16 +1047,26 @@ export function useScreenRecorder() {
       return
     }
 
-    const file = new File([blob], recordingFileName(mime, new Date(), label), { type: mime })
+    // MediaRecorder writes the MP4 header before it knows how long the take will
+    // be and never corrects it, so the file ships claiming the length of its
+    // FIRST fragment — about three seconds, whatever the real duration. Chrome
+    // and ffmpeg scan the fragments and recover the truth, which is why this
+    // never showed up in the review overlay; GStreamer, QuickTime and anything
+    // streaming the file from a URL believe the header and stop early. Patched
+    // here rather than at each destination, so Save, Share and Publish all hand
+    // out the same honest file.
+    const repaired = await withRepairedDuration(blob)
+
+    const file = new File([repaired], recordingFileName(mime, new Date(), label), { type: mime })
     result.value = {
       file,
       objectUrl: URL.createObjectURL(file),
       durationMs,
-      bytes: blob.size,
+      bytes: file.size,
       needsDurationFix: needsDurationFix(mime)
     }
     elapsedMs.value = durationMs
-    bytes.value = blob.size
+    bytes.value = file.size
     state.value = 'reviewing'
     playHaptic('success')
   }
