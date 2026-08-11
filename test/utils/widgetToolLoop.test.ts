@@ -5,6 +5,7 @@ import {
   widgetGenerationTools,
   WIDGET_DOC_TOOLS,
   WIDGET_CHAT_TOOLS,
+  withCacheBreakpoint,
   type AnthropicLike,
   type WidgetCodePatch
 } from '~/codegen/widgetToolLoop'
@@ -294,6 +295,62 @@ describe('runWidgetToolLoop chat mode', () => {
     })
     expect(patches).toEqual([{ replace: first }, { replace: second }])
     expect(reassemble(patches)).toBe(second)
+  })
+})
+
+// Anthropic allows 4 cache breakpoints per request and rejects the whole request past
+// that. cachedSystem() spends one, the caller's stable context block spends another,
+// and this module adds the tail — so the budget has to be enforced on the way in, not
+// assumed. `messages` arrives over HTTP from the browser.
+describe('withCacheBreakpoint', () => {
+  const mark = { type: 'ephemeral' } as const
+  const bp = (m: { content: unknown }) =>
+    (Array.isArray(m.content) ? m.content : []).filter(
+      (b) => !!(b as { cache_control?: unknown })?.cache_control
+    ).length
+  const total = (msgs: { content: unknown }[]) => msgs.reduce((n, m) => n + bp(m), 0)
+
+  it('marks the tail of the last message', () => {
+    const out = withCacheBreakpoint([{ role: 'user', content: 'hello' }] as never) as never as {
+      content: { cache_control?: unknown }[]
+    }[]
+    expect(out[0]!.content[0]!.cache_control).toEqual(mark)
+  })
+
+  it('keeps the caller stable-context breakpoint and adds its own', () => {
+    const out = withCacheBreakpoint([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'STABLE', cache_control: mark },
+          { type: 'text', text: 'volatile' }
+        ]
+      }
+    ] as never) as never as { content: { cache_control?: unknown }[] }[]
+    // Both survive: the stable prefix is what later turns read back.
+    expect(total(out as never)).toBe(2)
+    expect(out[0]!.content[0]!.cache_control).toEqual(mark)
+    expect(out[0]!.content[1]!.cache_control).toEqual(mark)
+  })
+
+  it('drops inbound breakpoints past the budget, keeping the earliest', () => {
+    const flooded = Array.from({ length: 6 }, (_, i) => ({
+      role: 'user' as const,
+      content: [{ type: 'text', text: `m${i}`, cache_control: mark }]
+    }))
+    const out = withCacheBreakpoint(flooded as never) as never as { content: unknown }[]
+    // 2 inbound survivors + the tail this module adds = 3, leaving room for the system
+    // breakpoint inside Anthropic's limit of 4.
+    expect(total(out)).toBe(3)
+    expect(bp(out[0]!)).toBe(1)
+    expect(bp(out[1]!)).toBe(1)
+    expect(bp(out[2]!)).toBe(0)
+  })
+
+  it('leaves the caller array untouched', () => {
+    const messages = [{ role: 'user', content: 'hello' }]
+    withCacheBreakpoint(messages as never)
+    expect(messages[0]!.content).toBe('hello')
   })
 })
 

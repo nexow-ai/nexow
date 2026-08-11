@@ -341,9 +341,10 @@ function parseSearchResults(block: ContentBlock): { results: WidgetSearchResult[
  * prefix, and lets the next chat turn reuse this one's cache (within the ~5 min
  * ephemeral TTL) instead of reprocessing the whole thread from scratch.
  */
-function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
+export function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
   if (!messages.length) return messages
-  const last = messages[messages.length - 1]!
+  const trimmed = withinBreakpointBudget(messages)
+  const last = trimmed[trimmed.length - 1]!
   const blocks: unknown[] =
     typeof last.content === 'string'
       ? [{ type: 'text', text: last.content }]
@@ -353,7 +354,43 @@ function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
   if (!blocks.length) return messages
   const lastBlock = blocks[blocks.length - 1] as Record<string, unknown>
   blocks[blocks.length - 1] = { ...lastBlock, cache_control: { type: 'ephemeral' } }
-  return [...messages.slice(0, -1), { ...last, content: blocks }]
+  return [...trimmed.slice(0, -1), { ...last, content: blocks }]
+}
+
+/**
+ * How many cache breakpoints a message list may carry BEFORE this module adds the
+ * tail one.
+ *
+ * Anthropic allows 4 per request and `cachedSystem` already spends one on the contract,
+ * so three are left: the current turn's stable context block (marked by the caller that
+ * built it — see buildChatTurnParts), the tail this module adds, and one spare. A
+ * request that exceeds the limit is rejected outright, so the budget is enforced here
+ * rather than trusted: `messages` arrives over HTTP from the browser, and a turn that
+ * 400s because a client sent one marker too many is a turn the user cannot send at all.
+ */
+const MAX_INBOUND_BREAKPOINTS = 2
+
+/** Drop cache markers past the budget, keeping the EARLIEST — they sit at the front of
+ *  the prefix, which is exactly the span worth reusing across turns. */
+function withinBreakpointBudget(messages: MessageParam[]): MessageParam[] {
+  let seen = 0
+  let trimmedAny = false
+  const out = messages.map((m) => {
+    if (!Array.isArray(m.content)) return m
+    let changed = false
+    const blocks = m.content.map((block) => {
+      const b = block as Record<string, unknown> | null
+      if (!b || typeof b !== 'object' || !b.cache_control) return block
+      if (++seen <= MAX_INBOUND_BREAKPOINTS) return block
+      changed = true
+      const { cache_control: _dropped, ...rest } = b
+      return rest
+    })
+    if (!changed) return m
+    trimmedAny = true
+    return { ...m, content: blocks }
+  })
+  return trimmedAny ? out : messages
 }
 
 /** Surface any web searches performed this turn (server_tool_use start + result

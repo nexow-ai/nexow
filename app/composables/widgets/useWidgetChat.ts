@@ -29,7 +29,7 @@ import {
   InsufficientCreditsError
 } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
-import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { buildChatTurnParts, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
 import {
   findPublicApiByPin,
@@ -538,7 +538,7 @@ export function useWidgetChat(widgetId: () => string) {
       // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
       // error into chat from memory. Handing it to the model is the difference between an
       // agent that can fix its own output and one that cannot see it.
-      const turnText = buildChatTurn({
+      const { stable, volatile } = buildChatTurnParts({
         text: t,
         previousCode: currentCode,
         providers: providersWithBriefs,
@@ -546,13 +546,28 @@ export function useWidgetChat(widgetId: () => string) {
         pinned,
         knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
       })
-      // Attachments turn the current turn into a content-block list (media first, then
-      // the built text). Earlier turns replay as plain text — their bytes are gone by
-      // design, and the model already answered with them in view.
+      // THE TURN IS THREE BLOCKS, AND THE ORDER IS THE WHOLE POINT.
+      //
+      // `stable` (capability cards, venue briefs, doc index — ~112KB of ~131KB) is
+      // identical turn to turn, so it carries the cache breakpoint and everything that
+      // changes has to come AFTER it. Caching is a prefix match: one volatile byte
+      // ahead of the marker and the entire block re-bills at full price.
+      //
+      // That is why the staged media sits BETWEEN the two rather than first, where it
+      // used to go. Attachments differ per turn; ahead of the marker they would break
+      // the prefix for every conversation that ever attached a file. The model still
+      // reads context → evidence → request, which is the order it wants anyway.
+      //
+      // Earlier turns replay as plain text — their bytes are gone by design, and the
+      // model already answered with them in view.
       const blocks = attachmentBlocks(staged)
       const latest = {
         role: 'user' as const,
-        content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
+        content: [
+          { type: 'text', text: stable, cache_control: { type: 'ephemeral' } },
+          ...blocks,
+          { type: 'text', text: volatile }
+        ]
       }
       const apiMessages = [...priorTurns, latest]
 

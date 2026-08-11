@@ -4,6 +4,7 @@ import {
   parseAssistantOptions,
   connectedSummary,
   buildChatTurn,
+  buildChatTurnParts,
   lintWidgetCode,
   hasNamedExport,
   WIDGET_CHAT_SYSTEM,
@@ -147,6 +148,60 @@ describe('buildChatTurn', () => {
     })
     expect(turn).toContain('Connected data connections')
     expect(turn).toContain('New request:\na BTC candlestick chart')
+  })
+})
+
+// The seam these parts describe is a CACHE boundary, not a formatting preference:
+// `stable` carries the breakpoint, so anything that changes turn to turn must land in
+// `volatile`. A volatile byte that drifts into `stable` silently re-bills ~112KB of
+// context at full price on every turn (and at 1.25x, since it writes an entry nothing
+// will ever read back).
+describe('buildChatTurnParts', () => {
+  const opts = {
+    text: 'add a close button',
+    previousCode: 'export async function render(ctx) {}',
+    providers: [provider({ id: 'binance', name: 'Binance', connected: true, brief: 'BINANCE NOTES' })],
+    docIndex: [{ id: 'binance', name: 'Binance', paths: ['binance/BINANCE.md'] }],
+    knownIssues: ['render() threw: x is not defined']
+  }
+
+  it('puts the connection context in stable and everything per-turn in volatile', () => {
+    const { stable, volatile } = buildChatTurnParts(opts)
+
+    expect(stable).toContain('Connected data connections')
+    expect(stable).toContain('BINANCE NOTES')
+    expect(stable).toContain('binance/BINANCE.md')
+
+    expect(volatile).toContain('New request:\nadd a close button')
+    expect(volatile).toContain('export async function render(ctx) {}')
+    expect(volatile).toContain('x is not defined')
+
+    // …and nothing per-turn leaked across the seam.
+    expect(stable).not.toContain('add a close button')
+    expect(stable).not.toContain('export async function render')
+    expect(stable).not.toContain('x is not defined')
+  })
+
+  it('keeps stable byte-identical when only the request and code change', () => {
+    const first = buildChatTurnParts(opts)
+    const second = buildChatTurnParts({
+      ...opts,
+      text: 'now make it blue',
+      previousCode: 'export async function render(ctx) { /* v2 */ }',
+      knownIssues: ['a different runtime error']
+    })
+    expect(second.stable).toBe(first.stable)
+    expect(second.volatile).not.toBe(first.volatile)
+  })
+
+  it('still reads diagnosis-then-request, so the agent sees what is broken first', () => {
+    const { volatile } = buildChatTurnParts(opts)
+    expect(volatile.indexOf('x is not defined')).toBeLessThan(volatile.indexOf('New request:'))
+  })
+
+  it('joins to exactly what buildChatTurn returns', () => {
+    const { stable, volatile } = buildChatTurnParts(opts)
+    expect(buildChatTurn(opts)).toBe(`${stable}\n\n---\n\n${volatile}`)
   })
 })
 

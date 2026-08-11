@@ -581,6 +581,51 @@ function formatProviderCard(p: GenProvider): string {
   return lines.join('\n')
 }
 
+/** Section separator shared by every assembled prompt. */
+const PROMPT_SEP = '\n\n---\n\n'
+
+/**
+ * Capability cards + authoritative venue notes.
+ *
+ * Extracted so the chat turn and one-shot generation build this identically, and — the
+ * reason it is its own function — so the chat turn can put it in a SEPARATE, cacheable
+ * content block from the parts that change every turn. See buildChatTurnParts.
+ */
+function providerContext(providers?: GenProvider[]): string[] {
+  if (!providers?.length) return []
+  const parts = [
+    'Data providers available to this user. Target one via the `provider` field on every ctx.data ' +
+      "call; write symbols in that venue's own format, use its interval strings, and only call " +
+      'account/order/closePosition on a venue whose card lists that capability:\n\n' +
+      providers.map(formatProviderCard).join('\n\n')
+  ]
+  // Authoritative per-venue API notes for connected venues, so generated code
+  // targets the right endpoints/symbol formats. Kept short upstream (loadBrief).
+  const briefs = providers.filter((p) => p.brief)
+  if (briefs.length) {
+    parts.push(
+      'Connected venue notes (authoritative — follow these for exact symbols, intervals and capabilities):\n\n' +
+        briefs.map((p) => `## ${p.id} (${p.name})\n${p.brief}`).join('\n\n')
+    )
+  }
+  return parts
+}
+
+/** The reference-doc index (paths get_venue_doc will accept). Stable per connection set. */
+function docIndexContext(docIndex?: { id: string; name: string; paths: string[] }[]): string[] {
+  const withPaths = docIndex?.filter((d) => d.paths.length)
+  if (!withPaths?.length) return []
+  return [
+    'Available reference docs. The brief notes above are summaries; when you need an exact ' +
+      'endpoint path, parameter name, symbol format or response field, call the get_venue_doc ' +
+      'tool with one of these EXACT paths to read the full reference before writing dependent ' +
+      'code. Only these paths are valid:\n\n' +
+      withPaths
+        .map((d) => `## ${d.id} (${d.name})\n${d.paths.map((p) => `- ${p}`).join('\n')}`)
+        .join('\n\n')
+  ]
+}
+
 /**
  * Build the user message for a generation request. When iterating, the previous
  * code and prior prompts are included so the model refines rather than restarts.
@@ -593,36 +638,7 @@ export function buildGenerationPrompt(opts: {
   /** Deep reference doc paths per venue the model may pull via get_venue_doc. */
   docIndex?: { id: string; name: string; paths: string[] }[]
 }): string {
-  const parts: string[] = []
-  if (opts.providers?.length) {
-    parts.push(
-      'Data providers available to this user. Target one via the `provider` field on every ctx.data ' +
-        "call; write symbols in that venue's own format, use its interval strings, and only call " +
-        'account/order/closePosition on a venue whose card lists that capability:\n\n' +
-        opts.providers.map(formatProviderCard).join('\n\n')
-    )
-    // Authoritative per-venue API notes for connected venues, so generated code
-    // targets the right endpoints/symbol formats. Kept short upstream (loadBrief).
-    const briefs = opts.providers.filter((p) => p.brief)
-    if (briefs.length) {
-      parts.push(
-        'Connected venue notes (authoritative — follow these for exact symbols, intervals and capabilities):\n\n' +
-          briefs.map((p) => `## ${p.id} (${p.name})\n${p.brief}`).join('\n\n')
-      )
-    }
-  }
-  const docIndex = opts.docIndex?.filter((d) => d.paths.length)
-  if (docIndex?.length) {
-    parts.push(
-      'Available reference docs. The brief notes above are summaries; when you need an exact ' +
-        'endpoint path, parameter name, symbol format or response field, call the get_venue_doc ' +
-        'tool with one of these EXACT paths to read the full reference before writing dependent ' +
-        'code. Only these paths are valid:\n\n' +
-        docIndex
-          .map((d) => `## ${d.id} (${d.name})\n${d.paths.map((p) => `- ${p}`).join('\n')}`)
-          .join('\n\n')
-    )
-  }
+  const parts: string[] = [...providerContext(opts.providers), ...docIndexContext(opts.docIndex)]
   if (opts.history?.length) {
     parts.push(
       'Earlier prompts for this widget (most recent last):\n' +
@@ -696,18 +712,61 @@ export function buildChatTurn(opts: {
    *  the user had to retype an error out of the Logs tab by hand. */
   knownIssues?: string[]
 }): string {
-  const parts = [connectedSummary(opts.providers)]
-  if (opts.pinned?.length) parts.push(pinnedSummary(opts.pinned))
-  if (opts.knownIssues?.length) parts.push(knownIssuesSummary(opts.knownIssues))
-  parts.push(
-    buildGenerationPrompt({
-      prompt: opts.text,
-      previousCode: opts.previousCode,
-      providers: opts.providers,
-      docIndex: opts.docIndex
-    })
-  )
-  return parts.join('\n\n---\n\n')
+  const { stable, volatile } = buildChatTurnParts(opts)
+  return `${stable}${PROMPT_SEP}${volatile}`
+}
+
+/**
+ * A chat turn split at its cacheability seam.
+ *
+ * `stable` is the same bytes on every turn for a given set of connections and pins —
+ * capability cards for every venue, the authoritative briefs, the reference-doc index.
+ * In production that is ~112KB of a ~131KB turn. `volatile` is rebuilt each time: what
+ * is currently broken, the module as it stands, and what the user just asked for.
+ *
+ * THE POINT IS THE SEAM. These used to be one concatenated string with the loop's only
+ * message breakpoint at the very end of it, so the whole turn was a single cache entry
+ * keyed on bytes that change every turn — it could never be read back. Measured against
+ * the real API, that shape re-wrote the entire block on every turn and read none of it,
+ * which is WORSE than not caching at all: a cache write bills at 1.25x input, so the
+ * heavy half of every turn cost 125% of list price to produce an entry nothing would
+ * ever hit. Splitting the two and giving `stable` its own breakpoint turns that half
+ * into a cache READ at ~0.1x.
+ */
+export interface ChatTurnParts {
+  /** Cacheable prefix — identical turn to turn while connections and pins hold. */
+  stable: string
+  /** Rebuilt every turn; must come AFTER the breakpoint, never before it. */
+  volatile: string
+}
+
+export function buildChatTurnParts(opts: {
+  text: string
+  previousCode?: string
+  providers?: GenProvider[]
+  docIndex?: { id: string; name: string; paths: string[] }[]
+  pinned?: { id: string; name: string }[]
+  knownIssues?: string[]
+}): ChatTurnParts {
+  const stable = [connectedSummary(opts.providers)]
+  if (opts.pinned?.length) stable.push(pinnedSummary(opts.pinned))
+  stable.push(...providerContext(opts.providers), ...docIndexContext(opts.docIndex))
+
+  // Known issues moved from the top of the turn to here — still ahead of the user's
+  // message (the agent reads the diagnosis before the request, which is what that
+  // placement was for), but no longer wedged between two stable sections where it
+  // would break the prefix every time a lint finding or runtime error changed.
+  const volatile: string[] = []
+  if (opts.knownIssues?.length) volatile.push(knownIssuesSummary(opts.knownIssues))
+  if (opts.previousCode) {
+    volatile.push(
+      'Here is the current widget code. Modify it to satisfy the new request; keep what still works:\n\n' +
+        opts.previousCode
+    )
+  }
+  volatile.push(`New request:\n${opts.text}`)
+
+  return { stable: stable.join(PROMPT_SEP), volatile: volatile.join(PROMPT_SEP) }
 }
 
 /**
