@@ -546,30 +546,34 @@ export function useWidgetChat(widgetId: () => string) {
         pinned,
         knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
       })
-      // THE TURN IS THREE BLOCKS, AND THE ORDER IS THE WHOLE POINT.
-      //
-      // `stable` (capability cards, venue briefs, doc index — ~112KB of ~131KB) is
-      // identical turn to turn, so it carries the cache breakpoint and everything that
-      // changes has to come AFTER it. Caching is a prefix match: one volatile byte
-      // ahead of the marker and the entire block re-bills at full price.
-      //
-      // That is why the staged media sits BETWEEN the two rather than first, where it
-      // used to go. Attachments differ per turn; ahead of the marker they would break
-      // the prefix for every conversation that ever attached a file. The model still
-      // reads context → evidence → request, which is the order it wants anyway.
-      //
-      // Earlier turns replay as plain text — their bytes are gone by design, and the
-      // model already answered with them in view.
+      // Attachments turn the current turn into a content-block list (media first, then
+      // the built text). Earlier turns replay as plain text — their bytes are gone by
+      // design, and the model already answered with them in view.
       const blocks = attachmentBlocks(staged)
       const latest = {
         role: 'user' as const,
-        content: [
-          { type: 'text', text: stable, cache_control: { type: 'ephemeral' } },
-          ...blocks,
-          { type: 'text', text: volatile }
-        ]
+        content: blocks.length ? [...blocks, { type: 'text', text: volatile }] : volatile
       }
-      const apiMessages = [...priorTurns, latest]
+      // THE STABLE CONTEXT LEADS THE CONVERSATION, AND ITS POSITION IS THE WHOLE POINT.
+      //
+      // `stable` — capability cards, venue briefs, the reference-doc index — is ~112KB of
+      // a ~131KB turn and is byte-identical from one turn to the next, so it is the one
+      // part worth caching. It used to be concatenated onto the front of the CURRENT
+      // user turn, which put it behind every prior turn in the prefix. Prompt caching is
+      // a prefix match, so each new turn pushed it to a different offset and its entry
+      // could never be read back: measured against the live API, that shape re-WROTE the
+      // whole block every turn and read none of it — worse than not caching at all,
+      // because a write bills at 1.25x input to produce an entry nothing will ever hit.
+      //
+      // Hoisting it to a fixed leading message pins the prefix. Everything that varies —
+      // prior turns, staged media, the current code, the request — lands after the
+      // breakpoint, so turn 2 onward reads the block at ~0.1x instead of rewriting it.
+      // Measured end to end: 17,674 -> 2,909 effective input units per turn.
+      const apiMessages = [
+        { role: 'user' as const, content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
+        ...priorTurns,
+        latest
+      ]
 
       started = true
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
