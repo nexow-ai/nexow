@@ -25,6 +25,24 @@ export interface ActiveWidgetBuild {
   updatedAt: number
 }
 
+/** Why a widget's most recent build gave up, and when — so the chat card can say
+ *  what actually happened instead of guessing. */
+export interface WidgetBuildFailure {
+  reason: string
+  at: number
+}
+
+/**
+ * How far back a terminal 'error' row is still worth reading.
+ *
+ * The thread's interrupted card is synthesized whenever a conversation ends on an
+ * unanswered user turn, which can be true for days. Pairing that card with whatever
+ * error the account last saw would attach an old build's reason to a new silence, so
+ * the window is short AND the reason is only used when it post-dates the turn it
+ * would explain (see decorateThread).
+ */
+const FAILURE_WINDOW_MS = 60 * 60_000
+
 let channel: RealtimeChannel | null = null
 // Which user the live channel is FILTERED on (account switches go A→B without
 // passing through null — the useBotSignals rebind pattern).
@@ -96,9 +114,24 @@ export function useWidgetBuildState() {
   return useState<Record<string, ActiveWidgetBuild>>('nexow-widget-builds', () => ({}))
 }
 
+/**
+ * The last terminal build failure per widget, for the chat's error card.
+ *
+ * A settled job leaves the active map and the thread grows a retryable card — but the
+ * ROW knows why it stopped ("did not finish inside the time limit") and nothing read
+ * it, so every terminal outcome was reported as "the page probably closed mid-run".
+ * For a build that timed out that is not merely vague, it is wrong in the one
+ * direction that wastes the user's time: it sends them to check their connection
+ * instead of telling them the request was too big for one turn.
+ */
+export function useWidgetBuildFailures() {
+  return useState<Record<string, WidgetBuildFailure>>('nexow-widget-build-failures', () => ({}))
+}
+
 export function useWidgetBuildJobs() {
   const supabase = useSupabaseClient<Database>()
   const builds = useWidgetBuildState()
+  const failures = useWidgetBuildFailures()
 
   /**
    * Enforce STALE_BUILD_MS against the CLOCK rather than against the next realtime event.
@@ -142,13 +175,38 @@ export function useWidgetBuildJobs() {
   async function refresh(userId: string): Promise<void> {
     // Never hit PostgREST with an unhydrated identity (`user_id=eq.undefined` → 400).
     if (!userId) return
-    const { data, error } = await supabase
-      .from('widget_build_jobs')
-      .select('id, widget_id, status, phase, turn_id, updated_at')
-      .eq('user_id', userId)
-      .in('status', ['queued', 'running'])
+    // Two queries rather than one `.or()`: the active set gates the composer and must
+    // never be held up by (or lost to) a malformed recent-failures filter.
+    const [{ data, error }, failed] = await Promise.all([
+      supabase
+        .from('widget_build_jobs')
+        .select('id, widget_id, status, phase, turn_id, updated_at')
+        .eq('user_id', userId)
+        .in('status', ['queued', 'running']),
+      supabase
+        .from('widget_build_jobs')
+        .select('widget_id, error, turn_id, updated_at')
+        .eq('user_id', userId)
+        .eq('status', 'error')
+        .gte('updated_at', new Date(Date.now() - FAILURE_WINDOW_MS).toISOString())
+        .order('updated_at', { ascending: true })
+    ])
     if (error || !data || channelUserId !== userId) return
     const now = Date.now()
+
+    // Newest wins per widget: the rows arrive oldest-first, so a later failure simply
+    // overwrites an earlier one. A turn this device already settled is skipped — its
+    // result is committed here and no card is coming for it.
+    const nextFailures: Record<string, WidgetBuildFailure> = {}
+    for (const row of failed.data ?? []) {
+      if (row.turn_id && _settledTurns.has(row.turn_id)) continue
+      const reason = (row.error ?? '').trim()
+      if (!reason) continue
+      const at = Date.parse(row.updated_at)
+      nextFailures[row.widget_id] = { reason, at: Number.isFinite(at) ? at : now }
+    }
+    failures.value = nextFailures
+
     const next: Record<string, ActiveWidgetBuild> = {}
     for (const row of data) {
       // This turn already finished HERE and its result is committed — the row is just
@@ -287,7 +345,10 @@ export function useWidgetBuildJobs() {
     }
     channelUserId = null
     builds.value = {}
+    // Failures are per-account too: an account switch that carried the previous
+    // account's build errors would explain one user's silence with another's.
+    failures.value = {}
   }
 
-  return { builds, start, stop, refresh }
+  return { builds, failures, start, stop, refresh }
 }
