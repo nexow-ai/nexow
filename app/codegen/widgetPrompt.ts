@@ -719,10 +719,17 @@ export function buildChatTurn(opts: {
 /**
  * A chat turn split at its cacheability seam.
  *
- * `stable` is the same bytes on every turn for a given set of connections and pins —
- * capability cards for every venue, the authoritative briefs, the reference-doc index.
- * In production that is ~112KB of a ~131KB turn. `volatile` is rebuilt each time: what
- * is currently broken, the module as it stands, and what the user just asked for.
+ * `stable` holds the capability cards for every venue, the authoritative briefs, and the
+ * reference-doc index — ~112KB of a ~131KB turn. `volatile` is rebuilt each time: what is
+ * currently broken, the module as it stands, and what the user just asked for.
+ *
+ * "Stable" is a claim about these bytes NOT VARYING WITH THE REQUEST, and it only holds
+ * if the caller feeds it a venue set chosen the same way each turn. The cards come from
+ * the user's connections and hold still on their own; the briefs and doc index come from
+ * whichever venues the caller passed, and the chat caller derives those from a relevance
+ * match that would otherwise move every turn — see widenContextVenues in useWidgetChat,
+ * which makes that set grow-only for exactly this reason. Pass a set that churns and this
+ * function still splits the turn correctly, but the cache it exists to enable will miss.
  *
  * THE POINT IS THE SEAM. These used to be one concatenated string with the loop's only
  * message breakpoint at the very end of it, so the whole turn was a single cache entry

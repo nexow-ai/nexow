@@ -203,6 +203,42 @@ describe('buildChatTurnParts', () => {
     const { stable, volatile } = buildChatTurnParts(opts)
     expect(buildChatTurn(opts)).toBe(`${stable}\n\n---\n\n${volatile}`)
   })
+
+  // The caller does not hold `providers`/`docIndex` fixed — it derives them from a
+  // relevance match. Holding them fixed in a test pins the one input that actually moves
+  // in production, which is how a "stable" block could churn every turn with the guard
+  // test still green. So: assert what a MOVING venue set does, and assert the ordering
+  // contract the caller has to satisfy for the prefix to survive.
+  it('changes stable when the venue set changes — the caller must not let it churn', () => {
+    const wider = buildChatTurnParts({
+      ...opts,
+      providers: [
+        provider({ id: 'binance', name: 'Binance', connected: true, brief: 'BINANCE NOTES' }),
+        provider({ id: 'kraken', name: 'Kraken', connected: true, brief: 'KRAKEN NOTES' })
+      ],
+      docIndex: [
+        { id: 'binance', name: 'Binance', paths: ['binance/BINANCE.md'] },
+        { id: 'kraken', name: 'Kraken', paths: ['kraken/KRAKEN.md'] }
+      ]
+    })
+    expect(wider.stable).not.toBe(buildChatTurnParts(opts).stable)
+    expect(wider.stable).toContain('KRAKEN NOTES')
+  })
+
+  it('is byte-identical for the same venue set in the same order', () => {
+    expect(buildChatTurnParts(opts).stable).toBe(buildChatTurnParts({ ...opts, text: 'different ask' }).stable)
+  })
+
+  it('is NOT byte-identical when the same venues arrive in a different order', () => {
+    // Why widenContextVenues sorts: same set, different order, different bytes.
+    const two = [
+      provider({ id: 'binance', name: 'Binance', connected: true, brief: 'B' }),
+      provider({ id: 'kraken', name: 'Kraken', connected: true, brief: 'K' })
+    ]
+    const a = buildChatTurnParts({ ...opts, providers: two, docIndex: [] })
+    const b = buildChatTurnParts({ ...opts, providers: [two[1]!, two[0]!], docIndex: [] })
+    expect(a.stable).not.toBe(b.stable)
+  })
 })
 
 describe('WIDGET_STARTER_TEMPLATE', () => {
