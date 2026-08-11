@@ -40,7 +40,7 @@
 // but every claim/requeue/fail decision around it is, and markJobError runs for real.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { BUILD_LEASE_MS } from '~~/server/utils/widgetBuildJobs'
+import { BUILD_LEASE_MS, BuildTimeoutError } from '~~/server/utils/widgetBuildJobs'
 
 type Row = Record<string, any>
 
@@ -527,6 +527,22 @@ describe('widgets:build — failures never strand a job', () => {
       lease_until: null,
       attempts: MAX_ATTEMPTS
     })
+  })
+
+  // A build that ran out of wall clock will not fit on the retry either. Retrying it
+  // anyway cost four full model runs (route + three sweeps) across ten minutes, each
+  // opening its own credit gate, before the user was told anything at all.
+  it('fails a timed-out build on the spot instead of spending the attempt budget', async () => {
+    const job = seedJob({ id: 'j1' })
+    executeBuildJob.mockRejectedValueOnce(new BuildTimeoutError())
+
+    const res = await sweep.run()
+
+    expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 1, requeued: 0 })
+    expect(job.status).toBe('error')
+    expect(job.attempts).toBe(1) // NOT driven up to MAX_ATTEMPTS by pointless re-runs
+    // …and the row carries a reason the chat card can actually show.
+    expect(job.error).toMatch(/time limit/i)
   })
 
   it('stops paying for a job past the attempt cap instead of re-running it', async () => {

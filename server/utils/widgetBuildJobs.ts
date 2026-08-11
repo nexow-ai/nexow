@@ -79,6 +79,28 @@ const MAX_DOC_CHARS = 16000
 // its timeout would have fired anyway.
 export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
 
+/** What a build that ran out of its own wall-clock budget tells the user. One
+ *  constant because the route and the sweep both reach this outcome and a build
+ *  should not describe itself two different ways depending on which one got there. */
+export const BUILD_TIMEOUT_MESSAGE =
+  'this build did not finish inside the time limit — try asking for a smaller change'
+
+/**
+ * The build hit CODEGEN_TIMEOUT_MS rather than failing.
+ *
+ * Typed because the two are worth opposite reactions and were indistinguishable: a
+ * transient upstream error is worth another attempt, while a turn that does not FIT
+ * in the budget will not fit on the retry either. The sweep read every failure as the
+ * first kind, so a too-big build was re-run until MAX_ATTEMPTS — four full model runs,
+ * ten minutes, four times the spend, to reach the answer the first one already had.
+ */
+export class BuildTimeoutError extends Error {
+  constructor() {
+    super(BUILD_TIMEOUT_MESSAGE)
+    this.name = 'BuildTimeoutError'
+  }
+}
+
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
   db: Db,
@@ -178,11 +200,7 @@ export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
     .maybeSingle()
   if (error) return
   if ((data?.attempts ?? 0) >= 1) {
-    await markJobError(
-      db,
-      jobId,
-      'this build did not finish inside the time limit — try asking for a smaller change'
-    )
+    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
     return
   }
   await requeueJob(db, jobId)
@@ -717,6 +735,11 @@ async function runBuildJob(
     })
   } catch (err) {
     await gate.finish({ usage, outChars, label })
+    // Nothing else can abort a detached run — there is no client on the other end —
+    // so an aborted signal here means the budget ran out, not that anything broke.
+    // Say so in the type: the sweep must not spend the rest of the attempt budget
+    // re-running a turn that cannot fit.
+    if (ac.signal.aborted) throw new BuildTimeoutError()
     throw err
   } finally {
     clearTimeout(timeout)
