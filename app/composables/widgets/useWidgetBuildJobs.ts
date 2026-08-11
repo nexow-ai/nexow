@@ -172,24 +172,51 @@ export function useWidgetBuildJobs() {
     }, Math.max(1_000, soonest))
   }
 
-  async function refresh(userId: string): Promise<void> {
-    // Never hit PostgREST with an unhydrated identity (`user_id=eq.undefined` → 400).
-    if (!userId) return
-    // Two queries rather than one `.or()`: the active set gates the composer and must
-    // never be held up by (or lost to) a malformed recent-failures filter.
-    const [{ data, error }, failed] = await Promise.all([
-      supabase
-        .from('widget_build_jobs')
-        .select('id, widget_id, status, phase, turn_id, updated_at')
-        .eq('user_id', userId)
-        .in('status', ['queued', 'running']),
-      supabase
+  /**
+   * Terminal build failures recent enough to still explain a card, or [] if they can't
+   * be read.
+   *
+   * Total by contract. This is diagnostics: it turns "Build interrupted" into "this
+   * build did not finish inside the time limit". Nothing about the composer, the lock
+   * or the thread depends on it, so a rejection here must never reach refresh() —
+   * where it would take the ACTIVE-set update down with it and leave every widget
+   * mirroring a stale build state.
+   */
+  async function recentFailures(userId: string): Promise<{
+    widget_id: string
+    error: string | null
+    turn_id: string | null
+    updated_at: string
+  }[]> {
+    try {
+      const { data, error } = await supabase
         .from('widget_build_jobs')
         .select('widget_id, error, turn_id, updated_at')
         .eq('user_id', userId)
         .eq('status', 'error')
         .gte('updated_at', new Date(Date.now() - FAILURE_WINDOW_MS).toISOString())
         .order('updated_at', { ascending: true })
+      return error ? [] : (data ?? [])
+    } catch {
+      return []
+    }
+  }
+
+  async function refresh(userId: string): Promise<void> {
+    // Never hit PostgREST with an unhydrated identity (`user_id=eq.undefined` → 400).
+    if (!userId) return
+    // Two queries rather than one `.or()`: the active set gates the composer and must
+    // never be held up by (or lost to) the recent-failures read. They run concurrently,
+    // and the failures half is wrapped so it can only ever ADD an explanation — the
+    // active set is what decides whether a widget is locked, and it must survive a
+    // backend (or a test double) that cannot serve the second query at all.
+    const [{ data, error }, failed] = await Promise.all([
+      supabase
+        .from('widget_build_jobs')
+        .select('id, widget_id, status, phase, turn_id, updated_at')
+        .eq('user_id', userId)
+        .in('status', ['queued', 'running']),
+      recentFailures(userId)
     ])
     if (error || !data || channelUserId !== userId) return
     const now = Date.now()
@@ -198,7 +225,7 @@ export function useWidgetBuildJobs() {
     // overwrites an earlier one. A turn this device already settled is skipped — its
     // result is committed here and no card is coming for it.
     const nextFailures: Record<string, WidgetBuildFailure> = {}
-    for (const row of failed.data ?? []) {
+    for (const row of failed) {
       if (row.turn_id && _settledTurns.has(row.turn_id)) continue
       const reason = (row.error ?? '').trim()
       if (!reason) continue
