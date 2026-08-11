@@ -25,6 +25,7 @@ the capability flag:
 | positions       | `fetchPositions?`                                                    | `Position[]`                | OANDA/Alpaca   |
 | trading         | `placeOrder?`, `closePosition?`                                      | `OrderResult`               | OANDA/Alpaca   |
 | SQL database    | `query?`                                                            | `QueryResult` (columns/rows)| **ClickHouse** |
+| spreadsheet     | `fetchSheet?` (+ `listSheetTabs?`)                                   | `SheetTable` (columns/rows) / `SheetTab[]` | **Google Sheets** |
 | vector database | `vectorSearch?` (+ `vectorRetrieve?`/`vectorScroll?`/`vectorCount?`/`vectorUpsert?`/`vectorDelete?`/`listCollections?`/`getCollection?`) | `VectorPoint[]` / `DbScrollResult` / `CollectionInfo` | **Qdrant** |
 | social feed     | `fetchFeed?`                                                         | `SocialPost[]`              | Telegram/X     |
 | options chain   | `fetchOptionsChain?`                                                 | `OptionContract[]`          | **Massive**    |
@@ -33,20 +34,26 @@ the capability flag:
 
 All shapes live in `app/connections/contract.ts`. `query`/`vectorSearch` were added when
 ClickHouse and Qdrant were actually wired — the interface was shaped by a real adapter,
-which is why they fit cleanly rather than leaking into `Candle`.
+which is why they fit cleanly rather than leaking into `Candle`. `fetchSheet` followed the
+same rule when Google Sheets shipped: a spreadsheet returns the SAME `{columns, rows}`
+table as `query`, but it has no query language, so reusing `query` would have meant
+inventing a SQL dialect for it — the shape is shared, the ADDRESSING (file + tab + A1
+range) is what needed its own seam.
 
 ### How a capability flows to the model and the runtime
 
 Presence of the method is the single source of truth; three layers read it:
 
-1. **Capability flags** — `useConnectors.ts` derives `{ data, account, trading, query,
-   vector }` from method presence (`!!p.query`, `!!p.vectorSearch`, `!!p.placeOrder`,
-   `!!p.fetchAccount`). A `query`/`vector` venue is a **database**, so it drops the
-   candle `data` flag (`data: !p.query && !p.vectorSearch`) — the card never tells the
+1. **Capability flags** — `useConnections.ts` derives `{ data, account, trading, query,
+   vector, sheet }` from method presence (`!!p.query`, `!!p.vectorSearch`,
+   `!!p.fetchSheet`, `!!p.placeOrder`, `!!p.fetchAccount`). A `query`/`vector`/`sheet`
+   venue is a **database**, so it drops the candle `data` flag
+   (`data: !p.query && !p.vectorSearch && !p.fetchSheet && …`) — the card never tells the
    model to chart a database.
 2. **Codegen capability card** — `widgetPrompt.ts` turns those flags into the venue's
-   `can:` line (`data`, `account`, `trading`, `query (SQL)`, `vector search`). The model
-   is instructed to call only what a venue's card lists.
+   `can:` line (`data`, `account`, `trading`, `query (SQL)`, `spreadsheet
+   (ctx.data.sheet)`, `vector search`). The model is instructed to call only what a
+   venue's card lists.
 3. **Runtime bridge** — `useWidgetBridge.ts` rejects a `ctx.data.*` call to a venue whose
    provider lacks the backing method, so an over-eager generation fails safe with a
    "connect a … venue" message instead of a broken call.
@@ -69,7 +76,12 @@ book, options chain, fundamentals, news, …):
    calls it where present.
 5. **Wire the bridge** (`useWidgetBridge.ts`) to route `ctx.data.<newShape>()` to the
    method and reject it where the capability is absent.
-6. **Test the mapping** through the public method with `$fetch` mocked (the map* helpers
+6. **Classify it for published endpoints** — `app/widgets/dataSignature.ts` is exhaustive
+   over `WidgetDataApi`, so the new method must land in `PUBLISHABLE_DATA_METHODS` or
+   `BLOCKED_DATA_METHODS` (with its scalar/opaque param split) before the app compiles. A
+   publishable one also needs a case in `server/utils/widgetDataFeed.ts` and a migration
+   widening `widget_data_endpoints_method_check` — the SQL half of the same whitelist.
+7. **Test the mapping** through the public method with `$fetch` mocked (the map* helpers
    are intentionally not exported — drive them via `PROVIDERS`), mirroring
    `test/utils/providerRouting.test.ts`.
 

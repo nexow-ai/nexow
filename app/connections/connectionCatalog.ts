@@ -58,6 +58,7 @@ export type Capability =
   | 'db_sql'
   | 'db_nosql'
   | 'db_vector'
+  | 'db_sheet'
   | 'social_feed'
   | 'social_search'
   | 'web_browser'
@@ -68,7 +69,7 @@ export type Capability =
   | 'payments'
   | 'wallet_tracking'
 
-export type DbType = 'sql' | 'nosql' | 'vector'
+export type DbType = 'sql' | 'nosql' | 'vector' | 'sheet'
 
 /** External link surfaced in the venue detail UI (label + URL from JSON). */
 export interface VenueLink {
@@ -167,6 +168,7 @@ export const CAPABILITIES: Capability[] = [
   'db_sql',
   'db_nosql',
   'db_vector',
+  'db_sheet',
   'social_feed',
   'social_search',
   'web_browser',
@@ -178,7 +180,7 @@ export const CAPABILITIES: Capability[] = [
 ]
 
 /** Capabilities that hide market asset/instrument facets when exclusively selected. */
-export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_vector'])
+export const DB_CAPABILITIES = new Set<Capability>(['db_sql', 'db_nosql', 'db_vector', 'db_sheet'])
 
 /** Capabilities exclusive to social venues (drive the Socials tab facet). */
 export const SOCIAL_CAPABILITIES_SET = new Set<Capability>(['social_feed', 'social_search'])
@@ -266,6 +268,7 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   db_sql: { labelKey: 'connections.catalog.capabilities.db_sql', class: 'bg-warning/15 text-warning' },
   db_nosql: { labelKey: 'connections.catalog.capabilities.db_nosql', class: 'bg-warning/15 text-warning' },
   db_vector: { labelKey: 'connections.catalog.capabilities.db_vector', class: 'bg-warning/15 text-warning' },
+  db_sheet: { labelKey: 'connections.catalog.capabilities.db_sheet', class: 'bg-warning/15 text-warning' },
   social_feed: { labelKey: 'connections.catalog.capabilities.social_feed', class: 'bg-primary/15 text-primary' },
   social_search: { labelKey: 'connections.catalog.capabilities.social_search', class: 'bg-primary/15 text-primary' },
   web_browser: { labelKey: 'connections.catalog.capabilities.web_browser', class: 'bg-primary/15 text-primary' },
@@ -348,6 +351,9 @@ function resolveDbType(v: RawVenue): DbType {
 function dbCapability(dbType: DbType): Capability {
   if (dbType === 'nosql') return 'db_nosql'
   if (dbType === 'vector') return 'db_vector'
+  // A spreadsheet is tabular like SQL but has no query language, so it gets its
+  // own facet rather than promising `db_sql` the venue cannot honour.
+  if (dbType === 'sheet') return 'db_sheet'
   return 'db_sql'
 }
 
@@ -415,6 +421,7 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   db_sql: 'i-lucide-table',
   db_nosql: 'i-lucide-files',
   db_vector: 'i-lucide-sparkles',
+  db_sheet: 'i-lucide-sheet',
   social_feed: 'i-lucide-message-square',
   social_search: 'i-lucide-search',
   web_browser: 'i-lucide-globe-2',

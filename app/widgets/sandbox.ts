@@ -490,7 +490,9 @@ export function hash(s: string): string {
 // bytes. connect-src gains blob: so a loader can actually read what asset() returns.
 // All three proxies now follow up to 3 redirects (was exactly 1, which a CDN chain of
 // vanity host -> edge -> signed URL exceeds routinely), re-validating every hop.
-export const SANDBOX_VERSION = 'sandbox-v25'
+// v26: added ctx.data.sheet() / ctx.data.sheetTabs() (a SPREADSHEET venue, e.g. Google
+// Sheets) — reuses the existing data:request RPC, no new message type or CSP change.
+export const SANDBOX_VERSION = 'sandbox-v26'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -885,6 +887,8 @@ const data = {
   order: (params) => request('order', params),
   closePosition: (params) => request('closePosition', params),
   query: (params) => request('query', params),
+  sheet: (params) => request('sheet', params),
+  sheetTabs: (params) => request('sheetTabs', params),
   collections: (params) => request('collections', params),
   collection: (params) => request('collection', params),
   search: (params) => request('search', params),

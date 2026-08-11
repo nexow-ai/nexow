@@ -54,6 +54,11 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).not.toContain("addEventListener('click', nexowReportSiteOpen, true)")
   })
 
+  it('exposes the spreadsheet reads on ctx.data (Google Sheets)', () => {
+    expect(SANDBOX_SRCDOC).toContain("sheet: (params) => request('sheet', params)")
+    expect(SANDBOX_SRCDOC).toContain("sheetTabs: (params) => request('sheetTabs', params)")
+  })
+
   it('closes its inline module script tag', () => {
     expect(SANDBOX_SRCDOC).toContain('</script></body></html>')
   })

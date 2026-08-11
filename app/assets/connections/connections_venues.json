@@ -2286,6 +2286,72 @@
       }
     },
     {
+      "id": "google_sheets",
+      "name": "Google Sheets",
+      "kind": "db",
+      "dbType": "sheet",
+      "venue_type": "spreadsheet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Your own Google spreadsheets read as tables — ctx.data.sheet({ spreadsheet, sheet, range }) returns { columns, rows, rowCount } like a SQL result, and ctx.data.sheetTabs({ spreadsheet }) lists a file's tabs. Connect a service-account JSON key (then share the file with its client_email) for private spreadsheets, or a plain Google API key for files shared as \"anyone with the link can view\". Read-only.",
+      "status": "available",
+      "logo": "google_sheets/google-sheets-icon.svg",
+      "logoFit": "contain",
+      "docs": [
+        "google_sheets/GOOGLE_SHEETS.md"
+      ],
+      "keywords": [
+        "spreadsheet",
+        "spreadsheets",
+        "sheet",
+        "sheets",
+        "google sheets",
+        "tableur",
+        "gsheet",
+        "csv",
+        "excel",
+        "tabular"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://console.cloud.google.com/apis/credentials",
+          "label": "Create a Google Cloud credential"
+        },
+        "officialDocs": {
+          "url": "https://developers.google.com/sheets/api/reference/rest",
+          "label": "Google Sheets API v4 reference"
+        },
+        "website": {
+          "url": "https://www.google.com/sheets/about/",
+          "label": "Google Sheets"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Service account JSON or API key",
+            "type": "password",
+            "placeholder": "Paste the service-account JSON key file, or a Google API key"
+          },
+          {
+            "key": "spreadsheet",
+            "label": "Default spreadsheet",
+            "type": "text",
+            "placeholder": "Spreadsheet id or URL — optional",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
       "id": "weaviate",
       "name": "Weaviate",
       "kind": "db",
