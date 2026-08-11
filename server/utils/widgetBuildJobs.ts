@@ -45,7 +45,7 @@ import { loadServerDoc } from './connectionDocs'
 import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
-import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
+import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -74,10 +74,32 @@ export interface WidgetBuildPayload {
 const MAX_DOC_CHARS = 16000
 
 // The route holds the job lease for the attached run; the sweep re-leases per
-// attempt. Must comfortably exceed CODEGEN_TIMEOUT_MS so a live run is never
+// attempt. Must comfortably exceed WIDGET_BUILD_TIMEOUT_MS so a live run is never
 // double-claimed, while an evicted worker's job is rescued within ~1 minute after
 // its timeout would have fired anyway.
-export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
+export const BUILD_LEASE_MS = WIDGET_BUILD_TIMEOUT_MS + 60_000
+
+/** What a build that ran out of its own wall-clock budget tells the user. One
+ *  constant because the route and the sweep both reach this outcome and a build
+ *  should not describe itself two different ways depending on which one got there. */
+export const BUILD_TIMEOUT_MESSAGE =
+  'this build did not finish inside the time limit — try asking for a smaller change'
+
+/**
+ * The build hit WIDGET_BUILD_TIMEOUT_MS rather than failing.
+ *
+ * Typed because the two are worth opposite reactions and were indistinguishable: a
+ * transient upstream error is worth another attempt, while a turn that does not FIT
+ * in the budget will not fit on the retry either. The sweep read every failure as the
+ * first kind, so a too-big build was re-run until MAX_ATTEMPTS — four full model runs,
+ * ten minutes, four times the spend, to reach the answer the first one already had.
+ */
+export class BuildTimeoutError extends Error {
+  constructor() {
+    super(BUILD_TIMEOUT_MESSAGE)
+    this.name = 'BuildTimeoutError'
+  }
+}
 
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
@@ -162,7 +184,7 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
  * A timeout was previously classified as transient and identical to a dead connection, so the
  * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
  * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
- * text, no captured code) — so a prompt that simply does not fit in CODEGEN_TIMEOUT_MS cost up
+ * text, no captured code) — so a prompt that simply does not fit in WIDGET_BUILD_TIMEOUT_MS cost up
  * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
  *
  * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
@@ -178,11 +200,7 @@ export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
     .maybeSingle()
   if (error) return
   if ((data?.attempts ?? 0) >= 1) {
-    await markJobError(
-      db,
-      jobId,
-      'this build did not finish inside the time limit — try asking for a smaller change'
-    )
+    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
     return
   }
   await requeueJob(db, jobId)
@@ -652,7 +670,7 @@ async function runBuildJob(
   }
 
   const ac = new AbortController()
-  const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
+  const timeout = setTimeout(() => ac.abort(), WIDGET_BUILD_TIMEOUT_MS)
   let usage = zeroUsage()
   let thinking = ''
   let outChars = 0
@@ -717,6 +735,11 @@ async function runBuildJob(
     })
   } catch (err) {
     await gate.finish({ usage, outChars, label })
+    // Nothing else can abort a detached run — there is no client on the other end —
+    // so an aborted signal here means the budget ran out, not that anything broke.
+    // Say so in the type: the sweep must not spend the rest of the attempt budget
+    // re-running a turn that cannot fit.
+    if (ac.signal.aborted) throw new BuildTimeoutError()
     throw err
   } finally {
     clearTimeout(timeout)

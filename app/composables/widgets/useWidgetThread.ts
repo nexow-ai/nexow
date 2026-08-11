@@ -16,7 +16,11 @@
 
 import { getWidgetRecord, newId, type WidgetChatMessage } from '~/widgets/db'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import {
+  useWidgetBuildFailures,
+  useWidgetBuildState,
+  type WidgetBuildFailure
+} from '~/composables/widgets/useWidgetBuildJobs'
 
 /** The synthetic in-memory bubble shown while a DETACHED build (background job) is
  *  running for the widget. Pending, so persist() never stores it. */
@@ -46,7 +50,7 @@ export function pendingExpired(m: WidgetChatMessage, now = Date.now()): boolean 
  */
 export function decorateThread(
   stored: WidgetChatMessage[],
-  opts: { building: boolean }
+  opts: { building: boolean; failure?: WidgetBuildFailure }
 ): WidgetChatMessage[] {
   const thread = stored.map((m) => ({ ...m, pending: false }))
   const last = thread[thread.length - 1]
@@ -54,6 +58,10 @@ export function decorateThread(
   if (opts.building) {
     thread.push({ id: BACKGROUND_BUILD_MSG_ID, role: 'assistant', content: '', pending: true })
   } else {
+    // Only a failure that POST-DATES this turn can be its explanation. Without the
+    // check, an unanswered question from last week would inherit the reason from
+    // whatever the account built (and failed) most recently.
+    const failure = opts.failure && opts.failure.at >= (last.at ?? 0) ? opts.failure : undefined
     thread.push({
       id: newId(),
       role: 'assistant',
@@ -61,7 +69,8 @@ export function decorateThread(
       pending: false,
       error: true,
       retryable: true,
-      interrupted: true
+      interrupted: true,
+      ...(failure ? { reason: failure.reason } : {})
     })
   }
   return thread
@@ -78,11 +87,16 @@ export function settledIds(msgs: WidgetChatMessage[]): string {
 }
 
 /** Which tail state a decorated thread ends in — the thing that flips when a build
- *  starts or settles without the settled turns themselves changing. */
-function tailKind(msgs: WidgetChatMessage[]): 'building' | 'interrupted' | 'settled' {
+ *  starts or settles without the settled turns themselves changing.
+ *
+ *  The reason is part of the identity, not decoration: the failure row is read by a
+ *  query that lands AFTER the card is first synthesized, so a tail keyed on
+ *  'interrupted' alone would latch the vague card and never adopt the explanation
+ *  that arrived a moment later. */
+function tailKind(msgs: WidgetChatMessage[]): string {
   const last = msgs[msgs.length - 1]
   if (last?.id === BACKGROUND_BUILD_MSG_ID) return 'building'
-  if (last?.interrupted) return 'interrupted'
+  if (last?.interrupted) return `interrupted:${last.reason ?? ''}`
   return 'settled'
 }
 
@@ -105,11 +119,13 @@ export async function hydrateWidgetThread(widgetId: string): Promise<boolean> {
   const rec = await getWidgetRecord(widgetId)
   const stored = rec?.chat ?? []
   const building = !!builds.value[widgetId]
+  const failure = useWidgetBuildFailures().value[widgetId]
+  const decorate = (msgs: WidgetChatMessage[]) => decorateThread(msgs, { building, failure })
   const current = chatMessages.value
 
   if (!current.length) {
     if (!stored.length) return false
-    chatMessages.value = decorateThread(stored, { building })
+    chatMessages.value = decorate(stored)
     return true
   }
 
@@ -120,14 +136,14 @@ export async function hydrateWidgetThread(widgetId: string): Promise<boolean> {
 
   // Another device (or a background build) settled a turn we haven't seen.
   if (stored.length && settledIds(stored) !== settledIds(current)) {
-    chatMessages.value = decorateThread(stored, { building })
+    chatMessages.value = decorate(stored)
     return true
   }
 
   // Same settled turns — but the TAIL may need to flip (job appeared → pending bubble;
   // job settled with no result → interrupted card; and vice versa).
   const base = stored.length ? stored : current.filter((m) => !m.pending && !m.interrupted)
-  const decorated = decorateThread(base, { building })
+  const decorated = decorate(base)
   if (settledIds(decorated) === settledIds(current) && tailKind(decorated) !== tailKind(current)) {
     chatMessages.value = decorated
     return true

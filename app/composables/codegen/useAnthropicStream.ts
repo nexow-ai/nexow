@@ -88,8 +88,9 @@ export interface StreamOptions {
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
   onWidgetCode?: (code: string) => void
   /** Incremental write_widget tool input as the model streams the module source
-   *  (chat mode). Wired from the tool loop's inputJson events / `widget-delta`
-   *  activity records so the Code tab can render live. */
+   *  (chat mode). Fires with the module SO FAR — both transports send patches on
+   *  the wire (see WidgetCodePatch) and reassemble them here, so callers keep
+   *  binding a snapshot straight to the code stage. */
   onWidgetCodeDelta?: (code: string) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
@@ -106,6 +107,11 @@ export interface StreamOptions {
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
   /** Cancels the in-flight request across all three transport paths. */
   signal?: AbortSignal
+  /** How long the platform stream may go SILENT before it is treated as a dead
+   *  connection. Must exceed the route's own deadline, or the guard kills healthy runs
+   *  — see streamWatchdog. Defaults to the 120s-route window; the widget builder passes
+   *  the longer build window because its route runs to WIDGET_BUILD_TIMEOUT_MS. */
+  stallMs?: number
 }
 
 export async function streamCompletion(opts: StreamOptions): Promise<string> {
@@ -123,6 +129,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     // boundary so only the final, code-bearing turn shows.
     if (opts.tools?.length && opts.executeTool) {
       let turnBuf = ''
+      // The loop emits code PATCHES (open / extend); callers want the module so far.
+      let codeBuf = ''
       return runWidgetToolLoop({
         client: client as never,
         model: opts.model,
@@ -152,7 +160,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         verify: opts.verify,
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,
-        onWidgetCodeDelta: opts.onWidgetCodeDelta,
+        onWidgetCodeDelta: (patch) => {
+          codeBuf = 'replace' in patch ? patch.replace : codeBuf + patch.append
+          opts.onWidgetCodeDelta?.(codeBuf)
+        },
         onUsage: opts.onUsage
       })
     }
@@ -223,7 +234,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // Stall-guarded: a black-holed connection never closes and never errors, so an
   // unguarded read() would hang forever — holding `generating` true and the composer
   // locked for the rest of the session (see codegen/streamWatchdog.ts).
-  const reader = stallGuarded(res.body.getReader())
+  const reader = stallGuarded(res.body.getReader(), opts.stallMs)
   const decoder = new TextDecoder()
   // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
   // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at
@@ -240,6 +251,9 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   let failure: Extract<ActivityEvent, { t: 'error' }> | null = null
   let sawDone = false
   let sawWidgetCode = false
+  // The module reassembled from the stream's code patches — 'widget-delta' opens it,
+  // 'widget-append' extends it. Callers are handed the accumulated snapshot.
+  let widgetCode = ''
   const dispatch = (ev: ActivityEvent) => {
     if (ev.t === 'done') sawDone = true
     else if (ev.t === 'error') failure = ev
@@ -258,8 +272,17 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
       else opts.onSearchStart?.({ toolUseId, query: ev.query })
     }
-    else if (ev.t === 'widget-delta') { sawWidgetCode = true; opts.onWidgetCodeDelta?.(ev.code) }
-    else if (ev.t === 'widget') { sawWidgetCode = true; opts.onWidgetCode?.(ev.code) }
+    else if (ev.t === 'widget-delta') {
+      sawWidgetCode = true
+      widgetCode = ev.code
+      opts.onWidgetCodeDelta?.(widgetCode)
+    }
+    else if (ev.t === 'widget-append') {
+      sawWidgetCode = true
+      widgetCode += ev.d
+      opts.onWidgetCodeDelta?.(widgetCode)
+    }
+    else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code) }
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.

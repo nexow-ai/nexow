@@ -29,7 +29,7 @@ import {
   InsufficientCreditsError
 } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
-import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { buildChatTurnParts, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
 import {
   findPublicApiByPin,
@@ -93,15 +93,30 @@ function translate(key: string, fallback: string): string {
   }
 }
 
-type DocIndex = { id: string; name: string; paths: string[] }[]
+/**
+ * The venues a conversation has drawn on so far, per widget — grow-only.
+ *
+ * Lives at module scope for the same reason the settled-turn set in useWidgetBuildJobs
+ * does: it is per-widget knowledge that has to outlive any one component instance, and
+ * it holds nothing but venue ids. Deliberately NOT persisted — a reload starts the
+ * conversation's cached prefix over anyway (an ephemeral cache entry is long gone), so
+ * there is nothing for stored state to protect.
+ */
+const _contextVenues = new Map<string, string[]>()
 
-/** Union two doc indexes by venue id — the automatic (relevance-matched) set and
- *  the pinned one overlap whenever the message names a pinned venue, and a
- *  duplicated entry would list the same paths to the model twice. */
-function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
-  const byId = new Map(a.map((d) => [d.id, d]))
-  for (const d of b) if (!byId.has(d.id)) byId.set(d.id, d)
-  return [...byId.values()]
+/** Widen this widget's venue set with whatever this turn matched, and return the union
+ *  in a STABLE order — the same ids in a different order are different bytes, and
+ *  different bytes are a cache miss. */
+export function widenContextVenues(widgetId: string, matched: string[]): string[] {
+  const merged = [...new Set([...(_contextVenues.get(widgetId) ?? []), ...matched])].sort()
+  _contextVenues.set(widgetId, merged)
+  return merged
+}
+
+/** Forget a widget's accumulated venues — a reset starts the conversation over, so the
+ *  context it had widened into should go with it. */
+export function clearContextVenues(widgetId: string): void {
+  _contextVenues.delete(widgetId)
 }
 
 /**
@@ -145,7 +160,7 @@ export function useWidgetChat(widgetId: () => string) {
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
   const builds = useWidgetBuildState()
-  const { providerInfo, connectedVenueBriefs, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
+  const { providerInfo, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
   const attachments = useWidgetChatAttachments(widgetId)
 
   const messages = chatMessages
@@ -508,12 +523,33 @@ export function useWidgetChat(widgetId: () => string) {
       try {
         await versions.refresh()
         currentCode = versions.activeVersion.value?.code ?? ''
+        // WHICH VENUES THIS CONVERSATION IS ABOUT — accumulated, not recomputed.
+        //
+        // The relevance match runs over the user's message AND the current module, both
+        // of which change every turn, so the matched set moves for reasons that have
+        // nothing to do with what the user connected: it moves the first time a widget
+        // HAS any code at all (turn 1 matches against an empty string, turn 2 against a
+        // module), and again whenever the wording shifts. Those venues' briefs and doc
+        // index are the bulk of the cacheable prefix, so recomputing them per turn threw
+        // the cache away on exactly the turns it was meant to serve — and a miss here is
+        // not neutral, it re-WRITES ~112KB at 1.25x to build an entry the next turn will
+        // miss just as badly.
+        //
+        // Unioning instead makes the set grow-only: it still picks up a venue the moment
+        // the conversation needs one (nothing is withheld from the model), but it never
+        // drops one just because this turn's phrasing stopped mentioning it. So the
+        // prefix changes when the conversation genuinely widens — once, and then holds —
+        // instead of on every turn.
         const relevantTo = `${t}\n${currentCode}`
+        const venueIds = widenContextVenues(widgetId(), [
+          ...connectedVenueDocs(relevantTo).map((d) => d.id),
+          ...pinnedIds
+        ])
         const providers = providerInfo()
-        const briefs = [...(await connectedVenueBriefs(relevantTo)), ...(await venueBriefs(pinnedIds))]
+        const briefs = await venueBriefs(venueIds)
         const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
         providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-        docIndex = mergeDocIndex(connectedVenueDocs(relevantTo), venueDocs(pinnedIds))
+        docIndex = venueDocs(venueIds)
       } catch (err) {
         // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
         // it alone — losing the capability cards would make the model forget every
@@ -538,7 +574,7 @@ export function useWidgetChat(widgetId: () => string) {
       // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
       // error into chat from memory. Handing it to the model is the difference between an
       // agent that can fix its own output and one that cannot see it.
-      const turnText = buildChatTurn({
+      const { stable, volatile } = buildChatTurnParts({
         text: t,
         previousCode: currentCode,
         providers: providersWithBriefs,
@@ -552,9 +588,28 @@ export function useWidgetChat(widgetId: () => string) {
       const blocks = attachmentBlocks(staged)
       const latest = {
         role: 'user' as const,
-        content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
+        content: blocks.length ? [...blocks, { type: 'text', text: volatile }] : volatile
       }
-      const apiMessages = [...priorTurns, latest]
+      // THE STABLE CONTEXT LEADS THE CONVERSATION, AND ITS POSITION IS THE WHOLE POINT.
+      //
+      // `stable` — capability cards, venue briefs, the reference-doc index — is ~112KB of
+      // a ~131KB turn and is byte-identical from one turn to the next, so it is the one
+      // part worth caching. It used to be concatenated onto the front of the CURRENT
+      // user turn, which put it behind every prior turn in the prefix. Prompt caching is
+      // a prefix match, so each new turn pushed it to a different offset and its entry
+      // could never be read back: measured against the live API, that shape re-WROTE the
+      // whole block every turn and read none of it — worse than not caching at all,
+      // because a write bills at 1.25x input to produce an entry nothing will ever hit.
+      //
+      // Hoisting it to a fixed leading message pins the prefix. Everything that varies —
+      // prior turns, staged media, the current code, the request — lands after the
+      // breakpoint, so turn 2 onward reads the block at ~0.1x instead of rewriting it.
+      // Measured end to end: 17,674 -> 2,909 effective input units per turn.
+      const apiMessages = [
+        { role: 'user' as const, content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
+        ...priorTurns,
+        latest
+      ]
 
       started = true
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
@@ -804,6 +859,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
+    clearContextVenues(widgetId())
     persist({ replace: true })
   }
 
