@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.8-dev.2](https://github.com/nexow-ai/nexow/compare/v0.8.8-dev.1...v0.8.8-dev.2) (2026-08-12)
+
+
+### Bug Fixes
+
+* **widgets:** prevent sandbox form submissions ([fcdca80](https://github.com/nexow-ai/nexow/commit/fcdca807bcedd965134782ffcfb24aa575bb4d5f))
+
+
+### Features
+
+* **connections:** add Google Sheets connector ([8d189f0](https://github.com/nexow-ai/nexow/commit/8d189f052c3b74e5bf1c1ca5914c2417caec57e8))
+
 ## [0.8.8-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.7...v0.8.8-dev.1) (2026-08-11)
 
 
