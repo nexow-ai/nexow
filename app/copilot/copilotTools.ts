@@ -19,6 +19,7 @@ import type {
   DbSearchParams,
   OrderParams,
   QueryParams,
+  SheetParams,
   SocialFeedParams
 } from '~/connections/contract'
 import type { ToolDef, ToolExecutor, ToolResult, ServerToolSpec } from './copilotAgentLoop'
@@ -185,6 +186,23 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
             limit: { type: 'number', description: 'Max rows to return (host clamps to a safe maximum).' }
           },
           required: ['sql']
+        }
+      },
+      {
+        name: 'read_sheet',
+        description: "Read a range of the user's own Google spreadsheet as a table, or list a file's tabs. A spreadsheet has no query language: address it by file + tab + A1 range. Omit `sheet` and `range` to read the first tab; pass `tabs: true` to list tab names instead of reading cells.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            spreadsheet: { type: 'string', description: 'Spreadsheet id or its full docs.google.com URL. Omit to use the connection default.' },
+            sheet: { type: 'string', description: 'Tab name, exactly as it appears in the spreadsheet.' },
+            range: { type: 'string', description: "A1 range, e.g. 'A1:F200' or 'Sheet1!A1:F200'." },
+            header: { type: 'boolean', description: 'First row holds column names (default true).' },
+            tabs: { type: 'boolean', description: "List the file's tabs instead of reading a range." },
+            venueId: { type: 'string', description: 'Which spreadsheet venue (e.g. "google_sheets"). Omit to use the only connected one.' },
+            limit: { type: 'number', description: 'Max rows to return (host clamps to a safe maximum).' }
+          },
+          required: []
         }
       },
       {
@@ -412,7 +430,7 @@ function capJson(value: unknown, maxChars = 6000): string {
   return s.length > maxChars ? `${s.slice(0, maxChars)}… (truncated)` : s
 }
 
-type Capability = 'query' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
+type Capability = 'query' | 'fetchSheet' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
 
 /** Optional UI hooks the executor can call while a tool is still running. */
 export interface CopilotExecutorHooks {
@@ -447,6 +465,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
     }
     const hint =
       capability === 'query' ? 'a database (e.g. ClickHouse)'
+      : capability === 'fetchSheet' ? 'a spreadsheet (e.g. Google Sheets)'
       : capability === 'vectorSearch' ? 'a vector database (e.g. Qdrant)'
       : capability === 'fetchFeed' ? 'a social account (e.g. Telegram, X)'
       : 'a broker (e.g. OANDA)'
@@ -472,6 +491,28 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           const params: QueryParams = { sql: String(input.sql ?? ''), provider: provider.id, limit: input.limit as number | undefined }
           const res = await provider.query!(params, conn)
           return { content: `Returned ${res.rowCount} row(s). Columns: ${res.columns.join(', ')}.\n${capJson(res.rows)}`, meta: { columns: res.columns, rowCount: res.rowCount, rows: res.rows.slice(0, 50) } }
+        }
+
+        case 'read_sheet': {
+          const { provider, conn } = resolveCapable(input.venueId as string | undefined, 'fetchSheet')
+          const spreadsheet = input.spreadsheet as string | undefined
+          if (input.tabs === true) {
+            const tabs = provider.listSheetTabs ? await provider.listSheetTabs({ spreadsheet, provider: provider.id }, conn) : []
+            return { content: `Tabs in the spreadsheet:\n${capJson(tabs)}`, meta: { venueId: provider.id, tabs } }
+          }
+          const params: SheetParams = {
+            provider: provider.id,
+            spreadsheet,
+            sheet: input.sheet as string | undefined,
+            range: input.range as string | undefined,
+            header: input.header as boolean | undefined,
+            limit: input.limit as number | undefined
+          }
+          const table = await provider.fetchSheet!(params, conn)
+          return {
+            content: `Returned ${table.rowCount} row(s) from ${table.sheet || 'the first tab'}. Columns: ${table.columns.join(', ')}.\n${capJson(table.rows)}`,
+            meta: { venueId: provider.id, columns: table.columns, rowCount: table.rowCount, rows: table.rows.slice(0, 50), sheet: table.sheet, range: table.range }
+          }
         }
 
         case 'market_history': {
@@ -712,6 +753,7 @@ export function copilotToolTitle(name: string): string {
     case 'web_search': return 'web.search'
     case 'list_connections': return 'connections.list'
     case 'query_database': return 'db.query'
+    case 'read_sheet': return 'sheet.read'
     case 'market_history': return 'market.history'
     case 'social_feed': return 'social.feed'
     case 'vector_search': return 'vector.search'
@@ -737,6 +779,7 @@ export function copilotToolKind(name: string): string {
   switch (name) {
     case 'web_search': return 'search'
     case 'query_database': return 'db'
+    case 'read_sheet': return 'db'
     case 'market_history': return 'market'
     case 'social_feed': return 'social'
     case 'vector_search': return 'vector'

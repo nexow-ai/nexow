@@ -195,6 +195,8 @@ export async function executeEndpoint(
     switch (endpoint.method as PublishableDataMethod) {
       case 'history': return () => provider.fetchHistory(params as never, runtime)
       case 'query': return provider.query && (() => provider.query!(params as never, runtime))
+      case 'sheet': return provider.fetchSheet && (() => provider.fetchSheet!(params as never, runtime))
+      case 'sheetTabs': return provider.listSheetTabs && (() => provider.listSheetTabs!(params as never, runtime))
       // listCollections is the one publishable method that takes no params — it
       // lists what the connection can see, so there is nothing to vary.
       case 'collections': return provider.listCollections && (() => provider.listCollections!(runtime))

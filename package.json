@@ -83,6 +83,7 @@
     "husky": "^9.1.7",
     "semantic-release": "^25.0.5",
     "vitest": "^4.1.9",
-    "vue-tsc": "^3.3.5"
+    "vue-tsc": "^3.3.5",
+    "wrangler": "4.120.1"
   }
 }

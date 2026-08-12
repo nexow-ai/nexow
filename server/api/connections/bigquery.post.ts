@@ -16,19 +16,17 @@
 // number of times. The guard, JWT/crypto helpers, token cache, result mapper and
 // error mapper live in server/utils/bigquery.ts (pure + unit-tested).
 
+import { GOOGLE_TOKEN_URL, parseServiceAccount, type ServiceAccount } from '../../utils/googleAuth'
 import {
   BIGQUERY_MAX_ROWS,
-  GOOGLE_TOKEN_URL,
   bigqueryError,
   getCachedBigqueryToken,
   isReadOnlyBigquerySql,
   mapBigqueryResult,
-  parseServiceAccount,
   setCachedBigqueryToken,
   signBigqueryJwt,
   type BigqueryField,
-  type BigqueryRow,
-  type ServiceAccount
+  type BigqueryRow
 } from '../../utils/bigquery'
 
 interface BigqueryProxyBody {

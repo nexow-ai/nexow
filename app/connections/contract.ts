@@ -134,6 +134,84 @@ export interface QueryResult {
 }
 
 // ---------------------------------------------------------------------------
+// Spreadsheet shapes (kind=db, dbType=sheet, e.g. Google Sheets). A spreadsheet
+// venue is the third tabular surface next to SQL and vectors: the user's OWN
+// rows, addressed by file + tab + A1 range instead of by a query. It gets its own
+// call rather than reusing `query` because a spreadsheet has no query language —
+// forcing SQL onto it would mean inventing one — but it returns the SAME
+// {columns, rows} table, so anything that renders a query result renders a sheet.
+// Like every other call these run HOST-SIDE (the credential never enters the
+// iframe) and are surfaced to widgets as ctx.data.sheet / ctx.data.sheetTabs.
+// ---------------------------------------------------------------------------
+
+/** A read of one range from a connected spreadsheet venue. */
+export interface SheetParams {
+  /** Venue id (e.g. 'google_sheets'). Omit to use the only spreadsheet venue. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Spreadsheet id, or its full URL. Omit to use the connection's default
+   *  spreadsheet, when one was configured at connect time. */
+  spreadsheet?: string
+  /** Tab name, exactly as it appears in the spreadsheet. Omit with no `range` to
+   *  read the first tab. */
+  sheet?: string
+  /** A1 range, qualified ('Sheet1!A1:D100') or not ('A1:D100'). Omit to read the
+   *  whole tab (capped by `limit`). */
+  range?: string
+  /** Treat the first row as column names (default true). False names the columns
+   *  by spreadsheet letter — A, B, C… */
+  header?: boolean
+  /** Max data rows to return; the host clamps to a safe maximum. */
+  limit?: number
+}
+
+/** A range read back as a table. `columns`/`rows`/`rowCount` are exactly the
+ *  `QueryResult` shape, so one renderer serves both. */
+export interface SheetTable {
+  /** Column names — the header row, or spreadsheet letters when `header: false`.
+   *  Blank headers fall back to the letter and duplicates get a `_2` suffix. */
+  columns: string[]
+  /** Data rows keyed by column name. Empty cells are null; numbers and booleans
+   *  keep their JSON type (dates come back as the spreadsheet's own string). */
+  rows: Record<string, unknown>[]
+  rowCount: number
+  /** The spreadsheet actually read. */
+  spreadsheetId: string
+  /** The spreadsheet's file name, when the call already had to read metadata. */
+  title?: string
+  /** The tab actually read — resolved by the host when the request named none. */
+  sheet?: string
+  /** The fully-qualified A1 range the venue returned. */
+  range?: string
+}
+
+/** Which spreadsheet a tab listing targets. */
+export interface SheetTabsParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Spreadsheet id or URL; omit to use the connection's default. */
+  spreadsheet?: string
+}
+
+/** One tab (sheet) inside a spreadsheet. */
+export interface SheetTab {
+  /** Tab name — what `SheetParams.sheet` takes. */
+  title: string
+  /** Google's numeric tab id (the `gid` in a spreadsheet URL). */
+  sheetId: number
+  /** Position in the tab bar, 0-based. */
+  index: number
+  /** Grid size as the spreadsheet declares it — the allocated grid, not
+   *  necessarily how many rows hold data. */
+  rowCount?: number
+  columnCount?: number
+  /** Hidden tabs are listed (they still read) but flagged. */
+  hidden?: boolean
+}
+
+// ---------------------------------------------------------------------------
 // Vector-database shapes (kind=db, dbType=vector, e.g. Qdrant). A vector venue is
 // the counterpart to the SQL `query` surface above: instead of {columns,rows} it
 // answers nearest-neighbour search and point reads/writes over the user's OWN
@@ -501,6 +579,11 @@ export interface WidgetDataApi {
   closePosition(params: ClosePositionParams): Promise<OrderResult>
   /** Run read-only SQL against a connected database venue (e.g. ClickHouse). */
   query(params: QueryParams): Promise<QueryResult>
+  /** Read a range from a connected SPREADSHEET venue (e.g. Google Sheets) as a
+   *  {columns, rows} table. */
+  sheet(params: SheetParams): Promise<SheetTable>
+  /** List the tabs of a spreadsheet, so a widget can read one by name. */
+  sheetTabs(params?: SheetTabsParams): Promise<SheetTab[]>
   /** List collections on a connected vector database (e.g. Qdrant). */
   collections(params?: DbSelector): Promise<CollectionInfo[]>
   /** Describe one collection (size, dimensionality, metric). */

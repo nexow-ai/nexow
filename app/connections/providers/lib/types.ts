@@ -44,6 +44,10 @@ import type {
   QueryResult,
   ScrapeParams,
   ScrapeResult,
+  SheetParams,
+  SheetTab,
+  SheetTable,
+  SheetTabsParams,
   SocialFeedParams,
   SocialPost,
   VectorPoint,
@@ -144,6 +148,15 @@ export interface MarketProvider {
    *  ClickHouse) — these serve query results instead of candles, so a widget calls
    *  ctx.data.query() rather than history()/subscribe(). */
   query?: (params: QueryParams, conn: ProviderConnection | null) => Promise<QueryResult>
+  /** Read a range of a spreadsheet as a {columns, rows} table. Present only for
+   *  SPREADSHEET venues (kind=db, dbType=sheet, e.g. Google Sheets) — these have
+   *  no query language, so a widget addresses them by file + tab + A1 range with
+   *  ctx.data.sheet() rather than ctx.data.query(). Its presence IS the
+   *  spreadsheet capability marker. */
+  fetchSheet?: (params: SheetParams, conn: ProviderConnection | null) => Promise<SheetTable>
+  /** List a spreadsheet's tabs, so a widget can read one by name. Rides along
+   *  with `fetchSheet` on every spreadsheet venue. */
+  listSheetTabs?: (params: SheetTabsParams, conn: ProviderConnection | null) => Promise<SheetTab[]>
   // --- Vector database surface (kind=db, dbType=vector, e.g. Qdrant). A vector
   // venue implements these instead of fetchHistory/subscribe and is surfaced to
   // widgets as ctx.data.search / retrieve / scroll / count / upsert / delete.
