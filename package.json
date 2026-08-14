@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.8.7",
+  "version": "0.8.8-dev.3",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -83,6 +83,7 @@
     "husky": "^9.1.7",
     "semantic-release": "^25.0.5",
     "vitest": "^4.1.9",
-    "vue-tsc": "^3.3.5"
+    "vue-tsc": "^3.3.5",
+    "wrangler": "4.120.1"
   }
 }

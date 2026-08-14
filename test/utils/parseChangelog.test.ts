@@ -65,11 +65,17 @@ describe('parseChangelogHighlights', () => {
     expect(parseChangelogHighlights(SAMPLE, '9.9.9')).toEqual([])
   })
 
-  it('parses the repo CHANGELOG for the current package version', () => {
+  it('parses the repo CHANGELOG for a released version with highlights', () => {
     const root = fileURLToPath(new URL('../..', import.meta.url))
     const changelog = readFileSync(`${root}/CHANGELOG.md`, 'utf8')
-    const pkg = JSON.parse(readFileSync(`${root}/package.json`, 'utf8')) as { version: string }
-    const highlights = parseChangelogHighlights(changelog, pkg.version)
+    const version = changelog
+      .split('\n')
+      .map((line) => line.match(/^##\s+\[([^\]]+)\]/)?.[1])
+      .filter((v): v is string => Boolean(v))
+      .find((v) => parseChangelogHighlights(changelog, v).length > 0)
+
+    expect(version).toBeDefined()
+    const highlights = parseChangelogHighlights(changelog, version!)
     expect(highlights.length).toBeGreaterThan(0)
     expect(highlights.length).toBeLessThanOrEqual(6)
   })

@@ -40,6 +40,8 @@ import type { WidgetDataApi } from '~/connections/contract'
 export const PUBLISHABLE_DATA_METHODS = [
   'history',
   'query',
+  'sheet',
+  'sheetTabs',
   'collections',
   'collection',
   'search',
@@ -115,6 +117,8 @@ export type ScalarParam = string | number | boolean
 const SCALAR_PARAMS: Record<PublishableDataMethod, readonly string[]> = {
   history: ['symbol', 'interval', 'limit'],
   query: ['database', 'limit'],
+  sheet: ['sheet', 'range', 'header', 'limit'],
+  sheetTabs: [],
   collections: [],
   collection: ['collection'],
   search: ['collection', 'using', 'limit', 'scoreThreshold', 'withPayload', 'withVector'],
@@ -141,7 +145,13 @@ const SCALAR_PARAMS: Record<PublishableDataMethod, readonly string[]> = {
  */
 const OPAQUE_PARAMS: Record<PublishableDataMethod, readonly string[]> = {
   history: [],
+  // `spreadsheet` is opaque, not a URL scalar: for a file shared as "anyone with
+  // the link can view", the id IS the link — publishing it in the endpoint URL
+  // would hand every reader of that URL direct access to the author's file,
+  // outside the endpoint's own cache and rate limits.
   query: ['sql'],
+  sheet: ['spreadsheet'],
+  sheetTabs: ['spreadsheet'],
   collections: [],
   collection: [],
   search: ['vector', 'id', 'filter'],

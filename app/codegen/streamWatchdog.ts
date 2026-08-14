@@ -35,6 +35,18 @@ import { AiStreamInterruptedError } from './credits'
 export const AI_STREAM_STALL_MS = 150_000
 
 /**
+ * The same window for a WIDGET BUILD, whose route runs to WIDGET_BUILD_TIMEOUT_MS.
+ *
+ * The invariant above is what makes this a second constant rather than a bigger first
+ * one: the guard has to outlast the server's own deadline, or it starts killing healthy
+ * builds instead of dead connections — and the widget route's deadline is now 300s while
+ * every other AI route still ends itself at 120s. Raising the shared window to cover
+ * widgets would make a dead phone connection take five and a half minutes to surface on
+ * the Copilot too, so the longer wait is scoped to the one route that earned it.
+ */
+export const AI_STREAM_BUILD_STALL_MS = 330_000
+
+/**
  * How long an AI request may take to ANSWER AT ALL — i.e. to deliver response headers.
  *
  * The stall guard below wraps the body READER, so it only starts protecting once there

@@ -58,6 +58,26 @@ describe('decorateThread', () => {
     expect(out[1]).toMatchObject({ error: true, retryable: true, interrupted: true, pending: false })
   })
 
+  // The generic card blames a closed page. When the job row says otherwise — a turn
+  // that ran past its time limit — that is what the user needs to read, because it is
+  // the only version of the story they can act on.
+  it('carries the build failure reason onto the interrupted card', () => {
+    const out = decorateThread([{ ...user('u1', 'hi'), at: 1000 }], {
+      building: false,
+      failure: { reason: 'did not finish inside the time limit', at: 2000 }
+    })
+    expect(out[1]).toMatchObject({ interrupted: true, reason: 'did not finish inside the time limit' })
+  })
+
+  it('ignores a failure that predates the turn it would explain', () => {
+    const out = decorateThread([{ ...user('u1', 'hi'), at: 5000 }], {
+      building: false,
+      failure: { reason: 'some older build died', at: 2000 }
+    })
+    expect(out[1]!.interrupted).toBe(true)
+    expect(out[1]!.reason).toBeUndefined()
+  })
+
   it('settledIds ignores transients so a tail flip is not mistaken for a new turn', () => {
     const stored = [user('u1', 'hi')]
     const building = decorateThread(stored, { building: true })

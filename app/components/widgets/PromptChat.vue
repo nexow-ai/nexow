@@ -534,6 +534,11 @@ function errorCardTitle(m: WidgetChatMessage): string {
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
 }
 function errorCardBody(m: WidgetChatMessage): string {
+  // What the build itself said, when it said anything. The generic interrupted copy
+  // blames a closed page — true for a real disconnect, and actively misleading for a
+  // turn that ran out of time, which is the one case where the user can do something
+  // about it (ask for less).
+  if (m.reason) return m.reason
   if (m.interrupted) return t('widget.chat.interruptedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.needCredits) return t('widget.chat.needCreditsBody')

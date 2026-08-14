@@ -1,10 +1,10 @@
 # Connectors (venues) — index
 
 Nexow calls a "connector" (also "connection" or "venue") any external broker,
-exchange, database, wallet, social platform, or service that a widget can pull
-data from or act on. 160 venues are catalogued as of 2026-08-09 — 94
-`available` (a real adapter exists, so they can be connected) and 66
-`coming_soon` (browsable in the catalog, no adapter yet). **All 94 connectable
+exchange, database, spreadsheet, wallet, social platform, or service that a
+widget can pull data from or act on. 161 venues are catalogued as of 2026-08-11 —
+95 `available` (a real adapter exists, so they can be connected) and 66
+`coming_soon` (browsable in the catalog, no adapter yet). **All 95 connectable
 venues have a per-venue reference doc.** This page is the map: where the code
 lives, where each layer of documentation lives, and the full venue list with
 doc status. It complements, not replaces, two deeper docs:
@@ -32,7 +32,7 @@ app/connections/
 ├── publicApiDirectory.ts    — the keyless "Public APIs" directory (separate from the venue catalog)
 └── providers/                — the executable adapters, one file per venue
     ├── index.ts               — public re-export of registry + types
-    ├── <venue-id>.ts           — one file per ADAPTER (95), kebab-case venue id (oanda.ts, alpha-vantage.ts, …)
+    ├── <venue-id>.ts           — one file per ADAPTER (96), kebab-case venue id (oanda.ts, alpha-vantage.ts, …)
     └── lib/                    — shared machinery (types.ts, registry.ts, direct.ts, evmWallet.ts, wallet.ts, …)
 ```
 
@@ -44,7 +44,7 @@ calls). Shared server utils: `server/utils/cloudConnections.ts`, `server/utils/c
 composables in `app/composables/connections/{useConnections.ts, useConnectionsPanel.ts, useConnectionDirect.ts}`.
 
 **Data:** `app/assets/connections/connections_venues.json` — the static venue
-metadata for all 157 catalogued venues (name, notes, region, asset classes,
+metadata for all 161 catalogued venues (name, notes, region, asset classes,
 `docs: string[]`, links, auth fields). `app/connections/connectionCatalog.ts`
 merges this with the executable `PROVIDERS` registry to derive what the catalog
 UI actually shows — a venue is truly `available` only when it appears in BOTH,
@@ -182,12 +182,13 @@ supplementary detail for the venues it already covers.
 | CCXT | `ccxt` | keyed |  | [CCXT.md](../app/assets/connections/docs/ccxt/CCXT.md) |
 | Dome | `dome` | keyed |  | [DOME.md](../app/assets/connections/docs/dome/DOME.md) |
 
-### Databases
+### Databases (and spreadsheets)
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | BigQuery | `bigquery` | keyed |  | [BIGQUERY.md](../app/assets/connections/docs/bigquery/BIGQUERY.md) |
 | ClickHouse | `clickhouse` | keyed |  | [CLICKHOUSE.md](../app/assets/connections/docs/clickhouse/CLICKHOUSE.md) |
+| Google Sheets | `google_sheets` | keyed |  | [GOOGLE_SHEETS.md](../app/assets/connections/docs/google_sheets/GOOGLE_SHEETS.md) |
 | Milvus | `milvus` | keyed |  | [MILVUS.md](../app/assets/connections/docs/milvus/MILVUS.md) |
 | MongoDB | `mongodb` | keyed |  | [MONGODB.md](../app/assets/connections/docs/mongodb/MONGODB.md) |
 | MySQL | `mysql` | keyed |  | [MYSQL.md](../app/assets/connections/docs/mysql/MYSQL.md) |

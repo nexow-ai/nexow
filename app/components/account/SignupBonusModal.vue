@@ -25,7 +25,7 @@ function close() {
 </script>
 
 <template>
-  <UiModal :open="open" :ui="{ content: 'max-w-sm' }" @update:open="(v) => { if (!v) close() }">
+  <UiModal :open="open" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) close() }">
     <template #body>
       <div class="celebrate flex flex-col items-center gap-3 py-5 text-center">
         <span class="burst-wrap">

@@ -175,6 +175,13 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   mongodb: 'connections.detail.directBlockedMongodb',
   snowflake: 'connections.detail.directBlockedSnowflake',
   bigquery: 'connections.detail.directBlockedBigquery',
+  // Google Sheets is proxy-only for the same reason as BigQuery, minus the SQL:
+  // a service-account key must be RS256-signed into an access token, which means
+  // holding the PEM private key — never in browser JavaScript — and the token is
+  // minted with only the spreadsheets.readonly scope, so the proxy is also the
+  // authoritative read-only boundary. (Even the lighter API-key path stays here:
+  // sheets.googleapis.com sends no CORS for our origin.)
+  google_sheets: 'connections.detail.directBlockedGoogleSheets',
   // Weaviate / Pinecone / Milvus are proxy-only exactly like Qdrant: self-hosted
   // instances sit on localhost / private networks, the managed clouds send no CORS
   // for our origin, and the proxy keeps the key/token off the wire to anyone but

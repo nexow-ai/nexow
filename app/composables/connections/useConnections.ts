@@ -386,17 +386,19 @@ export function useConnections() {
         credentialed: connectionsForVenue(p.id).length > 0,
         description: p.description,
         requiresKey: p.requiresKey,
-        // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
-        // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
-        // points / a posts feed, not candles — so they do NOT advertise the candle
-        // `data` capability. Same reasoning for a custom API / scraping connection:
-        // neither has a fetchHistory/subscribe of its own either.
+        // A query-/vector-/sheet-capable venue is a DATABASE (kind=db) and a
+        // feed-capable one is a SOCIAL venue (kind=social) — they serve SQL results
+        // / vector points / spreadsheet rows / a posts feed, not candles — so they
+        // do NOT advertise the candle `data` capability. Same reasoning for a
+        // custom API / scraping connection: neither has a fetchHistory/subscribe of
+        // its own either.
         capabilities: {
-          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData && !p.restCustomApi && !p.scrape,
+          data: !p.query && !p.vectorSearch && !p.fetchSheet && !p.fetchFeed && !openData && !p.restCustomApi && !p.scrape,
           account: !!p.fetchAccount,
           trading: !!p.placeOrder,
           query: !!p.query,
           vector: !!p.vectorSearch,
+          sheet: !!p.fetchSheet,
           social: !!p.fetchFeed,
           // Coexist with candle `data`: an options-reference / economy venue still charts.
           options: !!p.fetchOptionsChain,

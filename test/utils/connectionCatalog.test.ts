@@ -21,6 +21,7 @@ describe('connectionCatalog', () => {
       'db_sql',
       'db_nosql',
       'db_vector',
+      'db_sheet',
       'social_feed',
       'social_search',
       'web_browser',
@@ -36,6 +37,16 @@ describe('connectionCatalog', () => {
     expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
     expect(getVenue('massive')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
+    // A spreadsheet is tabular but has no query language, so it gets its own
+    // facet rather than promising the SQL one.
+    const sheets = getVenue('google_sheets')
+    expect(sheets?.capabilities).toEqual(['db_sheet'])
+    // Connectable: declared available AND a registry adapter exists (the catalog
+    // derives one from the other, so this also guards the registry wiring).
+    expect(sheets?.available).toBe(true)
+    expect(sheets?.logoUrl).toBeTruthy()
+    // Discoverable from a prompt that never names the venue.
+    expect(venueMatchesQuery('google_sheets', 'chart my spreadsheet')).toBe(true)
   })
 
   it('marks Alpaca available with market data and trading', () => {

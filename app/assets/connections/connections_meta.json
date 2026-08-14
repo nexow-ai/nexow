@@ -11,7 +11,7 @@
         "'Futures' / 'Options' as a browse category = (any asset_class) + future / option. Do not duplicate them as asset classes.",
         "Use 'valid_instrument_types' on each asset_class to suppress empty filter combinations in the UI.",
         "A venue lists every (asset_class, instrument_type) pair it can actually route or stream, so filtering is set-membership: show venue if it covers ALL selected facet values.",
-        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false), news (news: true); db_sql / db_nosql / db_vector for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
+        "capability facets are non-exclusive for market venues: market_data (all data APIs), trading (trading: true), economic_data (trading: false), news (news: true); db_sql / db_nosql / db_vector / db_sheet for database connectors. venue_type covers broker/exchange/etc. db connectors carry no asset_class/instrument_type."
       ]
     },
     "vocabularies": {
@@ -34,6 +34,7 @@
         "aggregator": "Unified API layer across multiple underlying venues or providers.",
         "prop_trading_firm": "Funded-trader or evaluation firm providing capital-backed or simulated market access (e.g. Apex, Topstep).",
         "database": "Connector for querying user-owned SQL, document, or vector data.",
+        "spreadsheet": "Spreadsheet connector for reading the user's own sheets as tables (e.g. Google Sheets).",
         "messaging": "Chat / messaging platform reached through a bot token (e.g. Telegram).",
         "social_network": "Public social network posts and search (e.g. X).",
         "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
@@ -61,6 +62,7 @@
         "db_sql": "Relational SQL database connectors.",
         "db_nosql": "Document and key-value database connectors.",
         "db_vector": "Vector database connectors for embeddings and similarity search.",
+        "db_sheet": "Spreadsheet connectors — read a range of the user's own sheet as columns and rows.",
         "social_feed": "Read a feed of posts, messages, or videos from a channel/handle.",
         "social_search": "Keyword search across a social platform's public content.",
         "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews.",

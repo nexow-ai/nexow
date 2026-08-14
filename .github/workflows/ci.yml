@@ -13,6 +13,7 @@ jobs:
       # Production deploys set real values at build time (see nuxt.config guard).
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
       NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+      NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - uses: actions/checkout@v4
 

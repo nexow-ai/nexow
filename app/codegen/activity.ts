@@ -54,7 +54,16 @@ export type ActivityEvent =
   // Incremental write_widget tool input as it streams in (chat mode). The partial
   // module source rides in the record body; JSON.stringify escapes its newlines/
   // braces so it can never be mistaken for surrounding text or another marker.
+  //
+  // Two shapes, because one of them used to be the whole stream. 'widget-delta'
+  // OPENS a module (the consumer's buffer becomes exactly `code`); 'widget-append'
+  // EXTENDS the open one. Sending a snapshot per chunk — which is what the SDK's
+  // inputJson event hands you — made the bytes on the wire grow as the square of the
+  // module size, so a large widget's build drowned in its own progress reports (see
+  // WidgetCodePatch in codegen/widgetToolLoop.ts). A round emits one 'widget-delta'
+  // followed by many 'widget-append'.
   | { t: 'widget-delta'; code: string }
+  | { t: 'widget-append'; d: string }
   // The chat's write_widget tool produced a complete module. The full source rides
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.

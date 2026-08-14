@@ -5,7 +5,9 @@ import {
   widgetGenerationTools,
   WIDGET_DOC_TOOLS,
   WIDGET_CHAT_TOOLS,
-  type AnthropicLike
+  withCacheBreakpoint,
+  type AnthropicLike,
+  type WidgetCodePatch
 } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
@@ -218,18 +220,162 @@ describe('runWidgetToolLoop chat mode', () => {
       },
       { text: ['Done.'], content: [] }
     ])
-    const deltas: string[] = []
+    const patches: WidgetCodePatch[] = []
     const out = await runWidgetToolLoop({
       ...chatBase,
       client,
       executeTool: async () => 'saved',
       onDelta: () => {},
-      onWidgetCodeDelta: (c) => deltas.push(c)
+      onWidgetCodeDelta: (p) => patches.push(p)
     })
-    expect(deltas).toEqual(['export ', code])
+    // The module OPENS once and is EXTENDED thereafter — never re-sent whole.
+    expect(patches).toEqual([{ replace: 'export ' }, { append: 'async function render(ctx){}\n' }])
+    expect(reassemble(patches)).toBe(code)
     expect(out).toBe('Done.')
   })
+
+  // THE regression this protocol exists for. The SDK hands back the entire
+  // accumulated tool input on every inputJson event, so forwarding the snapshot made
+  // the emitted bytes grow as the SQUARE of the module: a 45KB widget cost tens of
+  // MB of progress records and the build stalled behind its own stream. Patches must
+  // stay proportional to the module, whatever the delta count.
+  it('emits bytes linear in module size, not quadratic in delta count', async () => {
+    const line = 'const x = 1;'.padEnd(64, ' ') + '\n'
+    const chunks = Array.from({ length: 200 }, (_, i) => line.repeat(i + 1))
+    const code = chunks[chunks.length - 1]!
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: chunks.map((c) => ({ partial: '…', snapshot: { code: c } })),
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'saved',
+      onDelta: () => {},
+      onWidgetCodeDelta: (p) => patches.push(p)
+    })
+    const emitted = patches.reduce((n, p) => n + ('replace' in p ? p.replace.length : p.append.length), 0)
+    // Snapshot-per-delta would have emitted sum(1..200) lines ≈ 100× the module.
+    expect(emitted).toBe(code.length)
+    expect(reassemble(patches)).toBe(code)
+    // …and coalesced, so 200 deltas do not become 200 records.
+    expect(patches.length).toBeLessThan(30)
+  })
+
+  // A repair round rewrites the module from scratch: its first patch must RESET the
+  // consumer's buffer, or the second module is appended onto the first.
+  it('opens a fresh module with a replace on a later round', async () => {
+    const first = 'export async function render(a){}\n'
+    const second = 'export async function render(b){}\n'
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: [{ partial: '…', snapshot: { code: first } }],
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: first } }]
+      },
+      {
+        text: [''],
+        inputJson: [{ partial: '…', snapshot: { code: second } }],
+        content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: second } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'saved',
+      onDelta: () => {},
+      onWidgetCodeDelta: (p) => patches.push(p)
+    })
+    expect(patches).toEqual([{ replace: first }, { replace: second }])
+    expect(reassemble(patches)).toBe(second)
+  })
 })
+
+// Anthropic allows 4 cache breakpoints per request and rejects the whole request past
+// that. cachedSystem() spends one, the caller's stable context block spends another,
+// and this module adds the tail — so the budget has to be enforced on the way in, not
+// assumed. `messages` arrives over HTTP from the browser.
+describe('withCacheBreakpoint', () => {
+  const mark = { type: 'ephemeral' } as const
+  const bp = (m: { content: unknown }) =>
+    (Array.isArray(m.content) ? m.content : []).filter(
+      (b) => !!(b as { cache_control?: unknown })?.cache_control
+    ).length
+  const total = (msgs: { content: unknown }[]) => msgs.reduce((n, m) => n + bp(m), 0)
+
+  it('marks the tail of the last message', () => {
+    const out = withCacheBreakpoint([{ role: 'user', content: 'hello' }] as never) as never as {
+      content: { cache_control?: unknown }[]
+    }[]
+    expect(out[0]!.content[0]!.cache_control).toEqual(mark)
+  })
+
+  it('keeps the caller stable-context breakpoint and adds its own', () => {
+    const out = withCacheBreakpoint([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'STABLE', cache_control: mark },
+          { type: 'text', text: 'volatile' }
+        ]
+      }
+    ] as never) as never as { content: { cache_control?: unknown }[] }[]
+    // Both survive: the stable prefix is what later turns read back.
+    expect(total(out as never)).toBe(2)
+    expect(out[0]!.content[0]!.cache_control).toEqual(mark)
+    expect(out[0]!.content[1]!.cache_control).toEqual(mark)
+  })
+
+  it('drops inbound breakpoints past the budget, keeping the earliest', () => {
+    const flooded = Array.from({ length: 6 }, (_, i) => ({
+      role: 'user' as const,
+      content: [{ type: 'text', text: `m${i}`, cache_control: mark }]
+    }))
+    const out = withCacheBreakpoint(flooded as never) as never as { content: unknown }[]
+    // 2 inbound survivors + the tail this module adds = 3, leaving room for the system
+    // breakpoint inside Anthropic's limit of 4.
+    expect(total(out)).toBe(3)
+    expect(bp(out[0]!)).toBe(1)
+    expect(bp(out[1]!)).toBe(1)
+    expect(bp(out[2]!)).toBe(0)
+  })
+
+  it('leaves the caller array untouched', () => {
+    const messages = [{ role: 'user', content: 'hello' }]
+    withCacheBreakpoint(messages as never)
+    expect(messages[0]!.content).toBe('hello')
+  })
+
+  // A 1-hour cache entry bills at 2x input on the write; the default 5-minute one at
+  // 1.25x, which is the single rate creditsFor charges. `messages` comes from the
+  // browser, so a body asking for the longer TTL would spend the operator's key at the
+  // higher rate and bill the difference to nobody.
+  it('normalizes an inbound ttl away, so what we pay matches what we charge', () => {
+    const out = withCacheBreakpoint([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'STABLE', cache_control: { type: 'ephemeral', ttl: '1h' } },
+          { type: 'text', text: 'volatile' }
+        ]
+      }
+    ] as never) as never as { content: { cache_control?: Record<string, unknown> }[] }[]
+    expect(out[0]!.content[0]!.cache_control).toEqual({ type: 'ephemeral' })
+  })
+})
+
+/** Apply code patches the way both transports do, so a test asserts the module the
+ *  build stage would actually show. */
+function reassemble(patches: WidgetCodePatch[]): string {
+  return patches.reduce((code, p) => ('replace' in p ? p.replace : code + p.append), '')
+}
 
 // A fake client that also records the second (options) argument, so we can assert
 // the AbortSignal the server route threads in reaches messages.stream().

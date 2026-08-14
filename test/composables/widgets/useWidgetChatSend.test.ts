@@ -173,11 +173,11 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async () => {
 })
 
 vi.mock('~/codegen/widgetPrompt', () => ({
-  buildChatTurn: () => {
-    // The turn-building window: buildChatTurn, recentIssues and attachmentBlocks all
+  buildChatTurnParts: () => {
+    // The turn-building window: the turn builder, recentIssues and attachmentBlocks all
     // ran here, outside any try that could resolve the placeholder.
     if (h.breakTurnBuild) throw new Error('prompt assembly blew up')
-    return 'BUILT TURN'
+    return { stable: 'STABLE CONTEXT', volatile: 'BUILT TURN' }
   },
   parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
   lintWidgetCode: () => []
