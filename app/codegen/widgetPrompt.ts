@@ -69,6 +69,7 @@ EXECUTION ENVIRONMENT
     * any other BINARY file — a .glb/.gltf 3D model, a .wasm module, a font, a zip -> \`await ctx.data.asset(url)\`, which returns a blob: URL to hand the loader (see BINARY ASSETS below). Never let a loader fetch the https URL itself.
     * an in-widget MAP with your own drawing layers -> ctx.map.tileUrl()/ctx.map.attribution, handed to L.tileLayer() (see MAPS below) — the same rule applies: never fetch a tile URL yourself.
   (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
+- FORMS DO NOT SUBMIT. The iframe sandbox has no \`allow-forms\`, so a \`<form>\` submission is blocked by the browser and there is no server to submit to anyway. This bites even when you never write a submit button: an \`<input>\` inside a \`<form>\` submits IMPLICITLY when the user presses Enter. Wire the real work to a \`click\` handler on the button AND a \`keydown\` handler for Enter on the input, and if you do use a \`<form>\`, always \`e.preventDefault()\` in its \`submit\` handler. The host cancels the navigation for you as a backstop, but only your own handler can actually add the todo / save the entry.
 
 CHART LIBRARIES
 - Any charting library can be pulled in via CDN import (see EXECUTION ENVIRONMENT above) — pick by what you're actually showing, not habit:
@@ -100,6 +101,8 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.data.order({ symbol, units, type, price, tif, takeProfit, stopLoss, provider }) -> Promise<OrderResult>  // PLACES A REAL ORDER. units: positive = buy/long, negative = sell/short. type 'market' (default) or 'limit' (needs price). Returns { status:'filled'|'pending'|'cancelled'|'rejected', orderId, tradeId, price, units, reason }.
 - ctx.data.closePosition({ symbol, side, provider }) -> Promise<OrderResult>  // closes an open position (side omitted = whole position).
 - ctx.data.query({ sql, provider, database, limit }) -> Promise<QueryResult>  // runs READ-ONLY SQL against a connected DATABASE venue (a card whose \`can\` line lists \`query (SQL)\`, e.g. ClickHouse). QueryResult = { columns: string[], rows: object[] (keyed by column name), rowCount }. Pass \`provider\` explicitly. Only SELECT/WITH/SHOW/DESCRIBE/EXPLAIN — the host rejects writes. Do NOT add a FORMAT clause. \`database\` optionally overrides the connection's default; \`limit\` caps rows.
+- ctx.data.sheet({ spreadsheet, sheet, range, header, limit, provider }) -> Promise<SheetTable>  // reads a range of a connected SPREADSHEET venue (a card whose \`can\` line lists \`spreadsheet (ctx.data.sheet)\`, e.g. google_sheets). SheetTable = { columns: string[], rows: object[] (keyed by column name), rowCount, spreadsheetId, title, sheet, range } — the same table shape ctx.data.query() returns, so render it the same way. \`spreadsheet\` is the file id or its full URL (omit it to use the connection's default file, when the user set one); \`sheet\` is the TAB name; \`range\` is A1 notation ('A1:D100', or 'Sheet1!A1:D100' which carries its own tab). Omit both \`sheet\` and \`range\` to read the first tab. The first row becomes the column names unless you pass \`header: false\` (then columns are the spreadsheet letters A, B, C…); empty cells are null and numbers/booleans keep their type. \`limit\` caps data rows. Pass \`provider\` explicitly.
+- ctx.data.sheetTabs({ spreadsheet, provider }) -> Promise<SheetTab[]>  // lists a spreadsheet's tabs: [{ title, sheetId, index, rowCount, columnCount, hidden }]. Call it when the user names a file but not a tab, and read \`title\` back into ctx.data.sheet({ sheet }) — NEVER guess 'Sheet1'.
 - ctx.data.search({ collection, vector, id, limit, filter, scoreThreshold, withPayload, withVector, using, provider }) -> Promise<VectorPoint[]>  // nearest-neighbour search on a VECTOR DATABASE (a card whose \`can\` line lists \`vector search\`, e.g. Qdrant). VectorPoint = { id, score, payload, vector }. Pass either \`vector\` (a number[] embedding) OR \`id\` (search by an existing point — needs no embedding). Pass \`provider\` explicitly. See VECTOR DATABASES below.
 - ctx.data.collections({ provider }) -> Promise<CollectionInfo[]>  // [{ name, pointsCount, dimension, distance, status }] for a vector database.
 - ctx.data.collection({ collection, provider }) -> Promise<CollectionInfo>  // describe one collection.
@@ -140,7 +143,7 @@ THE ctx OBJECT (the only capabilities you have)
 
 DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do — the \`can\` line.
-- The \`can\` line tells you WHICH ctx.data call to use, and they are mutually exclusive for most venues: \`data\` -> history/subscribe (candles); \`query (SQL)\` -> ctx.data.query; \`vector search\` -> ctx.data.search and friends; \`social feed\` -> ctx.data.feed; \`public HTTP (ctx.data.http)\` -> ctx.data.http({ url }) against the endpoint named in that venue's description. Calling the wrong one rejects — a weather venue has no candles, an exchange has no SQL.
+- The \`can\` line tells you WHICH ctx.data call to use, and they are mutually exclusive for most venues: \`data\` -> history/subscribe (candles); \`query (SQL)\` -> ctx.data.query; \`spreadsheet (ctx.data.sheet)\` -> ctx.data.sheet / ctx.data.sheetTabs; \`vector search\` -> ctx.data.search and friends; \`social feed\` -> ctx.data.feed; \`public HTTP (ctx.data.http)\` -> ctx.data.http({ url }) against the endpoint named in that venue's description. Calling the wrong one rejects — a weather venue has no candles, an exchange has no SQL.
 - Treat that list as the source of truth. Pass \`provider\` explicitly (do not rely on a default), write symbols in that venue's own format, use its interval strings, and only call account/order/closePosition on a venue whose card lists that capability. The connected-venue notes below the cards are authoritative for any finer detail.
 - Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
@@ -246,6 +249,14 @@ DATABASE VENUES (SQL)
 - A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
 - Queries are READ-ONLY: write SELECT / WITH / SHOW / DESCRIBE / EXPLAIN. The host rejects INSERT/UPDATE/DDL. Do not append a FORMAT clause; the rows come back as { columns, rows, rowCount } with rows keyed by column name.
 - You don't know the user's schema up front — discover it when needed with \`SHOW TABLES\`, \`DESCRIBE <table>\`, or a small \`SELECT … LIMIT\`, then build the real query. Add a sensible \`LIMIT\` to avoid pulling huge result sets, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
+
+SPREADSHEETS (Google Sheets)
+- A card whose \`can\` line lists \`spreadsheet (ctx.data.sheet)\` (e.g. google_sheets) is a SPREADSHEET, not a market feed and not SQL. It has no symbols/intervals/history()/subscribe() and no query language — read it ONLY with ctx.data.sheet({ ... , provider: '<id>' }), passing the venue id explicitly.
+- It returns the SAME table as ctx.data.query — { columns, rows, rowCount } with rows keyed by column name — so build the table/chart exactly as you would for a SQL result. Filtering, sorting and aggregating happen in YOUR code, not in a query.
+- Addressing: \`spreadsheet\` is the file id or the full https://docs.google.com/spreadsheets/d/… URL the user pasted (omit it only when the connection has a default file). \`sheet\` is the TAB name and \`range\` is A1 notation. When the user names a file but no tab, call ctx.data.sheetTabs({ spreadsheet }) first and use a real \`title\` — never assume 'Sheet1'.
+- The first row is taken as the header (column names) unless you pass \`header: false\`. Empty cells are null, numbers/booleans keep their JSON type, and dates arrive as the spreadsheet's own formatted string — so parse dates from the string, and guard for null before doing arithmetic.
+- Bound the read: pass \`limit\` (or a narrow \`range\` like 'A1:F500') rather than pulling an entire sheet, and handle the empty/error case (catch the rejection, show a small "Connect google_sheets" or error message in ctx.mount).
+- READ-ONLY: there is no write/append call. If the user asks to WRITE into their sheet, say plainly that this connector reads only.
 
 VECTOR DATABASES (similarity search)
 - A card whose \`can\` line lists \`vector search\` (e.g. qdrant) is a VECTOR DATABASE, not a market feed. It has no symbols/intervals/history()/subscribe(); read it with ctx.data.search/collections/collection/retrieve/scroll/count and write it with ctx.data.upsert/delete — always pass \`provider: '<id>'\` explicitly.
@@ -407,6 +418,9 @@ export interface GenProvider {
     trading?: boolean
     query?: boolean
     vector?: boolean
+    /** A SPREADSHEET venue (kind=db, e.g. Google Sheets) — read with
+     *  ctx.data.sheet()/ctx.data.sheetTabs(); it has no query language. */
+    sheet?: boolean
     social?: boolean
     options?: boolean
     economy?: boolean
@@ -559,6 +573,9 @@ function formatProviderCard(p: GenProvider): string {
   if (p.capabilities?.trading) can.push(`trading${needsKey}`)
   if (p.capabilities?.query) can.push('query (SQL)')
   if (p.capabilities?.vector) can.push('vector search')
+  // A spreadsheet venue (Google Sheets) — tabular like SQL, but addressed by
+  // file/tab/range because it has no query language.
+  if (p.capabilities?.sheet) can.push('spreadsheet (ctx.data.sheet)')
   if (p.capabilities?.social) can.push('social feed')
   if (p.capabilities?.options) can.push('options chain')
   if (p.capabilities?.economy) can.push('economic series')

@@ -11,17 +11,15 @@
 
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GOOGLE_TOKEN_URL, b64url, parseServiceAccount } from '~~/server/utils/googleAuth'
 import {
   BIGQUERY_MAX_ROWS,
   BIGQUERY_SCOPE,
-  GOOGLE_TOKEN_URL,
-  b64url,
   buildBigqueryClaims,
   clearBigqueryTokenCache,
   getCachedBigqueryToken,
   isReadOnlyBigquerySql,
   mapBigqueryResult,
-  parseServiceAccount,
   setCachedBigqueryToken,
   signBigqueryJwt,
   bigqueryError

@@ -52,6 +52,7 @@ import { mysql } from '../mysql'
 import { mongodb } from '../mongodb'
 import { snowflake } from '../snowflake'
 import { bigquery } from '../bigquery'
+import { googleSheets } from '../google-sheets'
 import { qdrant } from '../qdrant'
 import { weaviate } from '../weaviate'
 import { pinecone } from '../pinecone'
@@ -151,6 +152,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   mongodb,
   snowflake,
   bigquery,
+  google_sheets: googleSheets,
   qdrant,
   weaviate,
   pinecone,
@@ -247,6 +249,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   mongodb,
   snowflake,
   bigquery,
+  googleSheets,
   qdrant,
   weaviate,
   pinecone,

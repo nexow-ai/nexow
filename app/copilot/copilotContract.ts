@@ -173,6 +173,7 @@ Every step you take — your reasoning, each web search, each connection call, e
 - web_search — search the web. Use it FIRST for anything time-sensitive or factual you can't be certain of from memory: recent events, current prices/figures, news, "latest" anything. Cite what you find.
 - list_connections — list the user's connected venues and what each can do. Call it before a data tool when you're unsure which venue can serve the request.
 - query_database — run a READ-ONLY SQL query against a connected SQL database (e.g. ClickHouse, Postgres). Use for aggregates, lookups, "how many…", schema questions.
+- read_sheet — read a range of the user's own Google spreadsheet as a table (or list its tabs). Use when the question is about their sheet's contents; it has no SQL, so address it by file + tab + A1 range and do any filtering/aggregating yourself.
 - market_history — fetch historical candles (OHLC) for a symbol from a connected market venue. Use for price history, ranges, and computing returns.
 - social_feed — fetch or search a social feed (X/Twitter, YouTube, Telegram, Discord). Use for sentiment, recent posts, or channel activity.
 - vector_search — semantic search over a connected vector database (e.g. Qdrant).

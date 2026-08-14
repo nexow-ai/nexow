@@ -21,6 +21,8 @@ import type {
   EconomicParams,
   OptionsChainParams,
   ScrapeParams,
+  SheetParams,
+  SheetTabsParams,
   SocialFeedParams,
   VenueRestParams
 } from '~/connections/contract'
@@ -58,6 +60,7 @@ type BrokerCapability =
   | 'placeOrder'
   | 'closePosition'
   | 'query'
+  | 'fetchSheet'
   | 'vectorSearch'
   | 'fetchFeed'
   | 'fetchOptionsChain'
@@ -571,6 +574,7 @@ export function useWidgetBridge(opts: {
     }
     throw new Error(
       capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
+      : capability === 'fetchSheet' ? 'Connect a spreadsheet (e.g. Google Sheets) for this operation'
       : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
       : capability === 'fetchFeed' ? 'Connect a social account (e.g. Telegram) for this operation'
       : capability === 'fetchOptionsChain' ? 'Connect an options-capable data venue (e.g. Massive) for this operation'
@@ -1344,6 +1348,30 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'query', m)
             return provider.query!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'sheet') {
+        // Read a range of a connected SPREADSHEET venue (e.g. Google Sheets) as
+        // a { columns, rows } table — the same shape `query` returns, addressed
+        // by file/tab/range because a spreadsheet has no query language.
+        const params = m.params as SheetParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchSheet', m)
+            return provider.fetchSheet!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'sheetTabs') {
+        // List a spreadsheet's tabs, so a widget can read one by name instead of
+        // guessing 'Sheet1'. Same capability marker as `sheet`.
+        const params = (m.params ?? {}) as SheetTabsParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchSheet', m)
+            if (!provider.listSheetTabs) throw new Error(`${provider.name} cannot list spreadsheet tabs`)
+            return provider.listSheetTabs(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => handleDataError(m, err))

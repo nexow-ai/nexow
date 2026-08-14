@@ -8,10 +8,11 @@
 // NO DRIVER. Google's @google-cloud/bigquery client is far too heavy for the
 // Cloudflare Workers bundle, but BigQuery is a plain REST API once you have an
 // OAuth token. The user pastes their service-account JSON; the proxy mints a
-// token itself: build a JWT (header/claims base64url), sign it RS256 with
-// node:crypto over the PEM private key (nodejs_compat provides createSign on
-// Workers), and exchange it at https://oauth2.googleapis.com/token for a ~1h
-// access token, cached ~50min per client_email.
+// token itself — the key parsing, RS256 JWT signing and token cache are the
+// generic Google machinery in server/utils/googleAuth.ts, shared with the other
+// Google connectors. Import those helpers from there directly — re-exporting
+// them here would give Nitro's server auto-import the same name from two
+// modules.
 //
 // READ-ONLY BY SCOPE. The JWT requests only
 // https://www.googleapis.com/auth/bigquery.readonly, so the token Google returns
@@ -19,7 +20,15 @@
 // lexical SQL guard below is defense in depth on top, mirroring the other SQL
 // venues.
 
-import { createSign } from 'node:crypto'
+import {
+  GOOGLE_TOKEN_TTL_MS,
+  buildServiceAccountClaims,
+  clearGoogleTokenCache,
+  getCachedGoogleToken,
+  setCachedGoogleToken,
+  signServiceAccountJwt,
+  type ServiceAccount
+} from './googleAuth'
 
 // ---------------------------------------------------------------------------
 // Read-only SQL guard. BigQuery GoogleSQL has no SHOW/DESCRIBE and EXPLAIN is a
@@ -65,46 +74,9 @@ export function isReadOnlyBigquerySql(sql: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Service-account JSON + JWT minting.
+// Service-account JWT minting. The mechanism is generic (googleAuth.ts); what is
+// BigQuery's own — and must never be shared — is the SCOPE.
 // ---------------------------------------------------------------------------
-
-/** The two fields of a service-account key file we actually need. */
-export interface ServiceAccount {
-  client_email: string
-  private_key: string
-}
-
-/** Parse the pasted service-account JSON, insisting on the two fields token
- *  minting needs. The messages spell out what to download because "invalid key"
- *  on a paste box is a dead end. */
-export function parseServiceAccount(raw: string): ServiceAccount {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse((raw || '').trim())
-  } catch {
-    throw new Error('Paste the full service-account JSON key file (IAM → Service accounts → Keys → Add key → JSON)')
-  }
-  const sa = parsed as Partial<ServiceAccount> | null
-  if (!sa || typeof sa !== 'object' || typeof sa.client_email !== 'string' || !sa.client_email) {
-    throw new Error('Service-account JSON is missing "client_email" — paste the whole key file, not just the key')
-  }
-  if (typeof sa.private_key !== 'string' || !sa.private_key.includes('PRIVATE KEY')) {
-    throw new Error('Service-account JSON is missing a PEM "private_key" — paste the whole key file, not just the key')
-  }
-  return { client_email: sa.client_email, private_key: sa.private_key }
-}
-
-/** RFC 7515 base64url: standard base64 with the URL-safe alphabet, no padding. */
-export function b64url(input: Buffer | string): string {
-  return (typeof input === 'string' ? Buffer.from(input, 'utf8') : input)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-}
-
-/** The OAuth token endpoint — both the JWT audience and where it is exchanged. */
-export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 
 /** The one scope the proxy ever requests: read-only BigQuery. This is the
  *  authoritative read-only boundary — a token minted with it cannot run DML/DDL
@@ -115,53 +87,34 @@ export const BIGQUERY_SCOPE = 'https://www.googleapis.com/auth/bigquery.readonly
  *  injected for tests). Google requires iss = the service account, aud = the
  *  token endpoint, and caps exp at one hour out. */
 export function buildBigqueryClaims(clientEmail: string, nowSec: number): Record<string, string | number> {
-  return {
-    iss: clientEmail,
-    scope: BIGQUERY_SCOPE,
-    aud: GOOGLE_TOKEN_URL,
-    iat: nowSec,
-    exp: nowSec + 3600
-  }
+  return buildServiceAccountClaims(clientEmail, BIGQUERY_SCOPE, nowSec)
 }
 
-/** Assemble and RS256-sign the JWT: base64url(header).base64url(claims) signed
- *  with the service account's PEM key via node:crypto (SHA-256 + RSASSA-PKCS1-v1_5
- *  — deterministic, so tests can round-trip verify with a throwaway key). */
+/** Assemble and RS256-sign the JWT for the read-only BigQuery scope. */
 export function signBigqueryJwt(sa: ServiceAccount, nowSec = Math.floor(Date.now() / 1000)): string {
-  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
-  const claims = b64url(JSON.stringify(buildBigqueryClaims(sa.client_email, nowSec)))
-  const signingInput = `${header}.${claims}`
-  const signer = createSign('RSA-SHA256')
-  signer.update(signingInput)
-  const signature = b64url(signer.sign(sa.private_key))
-  return `${signingInput}.${signature}`
+  return signServiceAccountJwt(sa, BIGQUERY_SCOPE, nowSec)
 }
 
 // ---------------------------------------------------------------------------
-// Token cache. Google access tokens live ~60min; caching ~50min per
-// client_email means one signature + one token round-trip per key per Worker
-// instance, not per query. Never keyed by (or storing) the private key.
+// Token cache — the shared (client_email, scope)-keyed store, bound to BigQuery's
+// scope here so callers keep the one-argument shape.
 // ---------------------------------------------------------------------------
 
-export const BQ_TOKEN_TTL_MS = 50 * 60_000
-
-const tokenCache = new Map<string, { token: string; expiresAt: number }>()
+export const BQ_TOKEN_TTL_MS = GOOGLE_TOKEN_TTL_MS
 
 /** The cached access token for a service account, or null when absent/expired. */
 export function getCachedBigqueryToken(clientEmail: string, nowMs = Date.now()): string | null {
-  const hit = tokenCache.get(clientEmail)
-  if (!hit || hit.expiresAt <= nowMs) return null
-  return hit.token
+  return getCachedGoogleToken(clientEmail, BIGQUERY_SCOPE, nowMs)
 }
 
 /** Cache a freshly minted access token for ~50 minutes. */
 export function setCachedBigqueryToken(clientEmail: string, token: string, nowMs = Date.now()): void {
-  tokenCache.set(clientEmail, { token, expiresAt: nowMs + BQ_TOKEN_TTL_MS })
+  setCachedGoogleToken(clientEmail, BIGQUERY_SCOPE, token, nowMs)
 }
 
 /** Test hook: the cache is module-level state, so suites reset it between cases. */
 export function clearBigqueryTokenCache(): void {
-  tokenCache.clear()
+  clearGoogleTokenCache()
 }
 
 // ---------------------------------------------------------------------------
