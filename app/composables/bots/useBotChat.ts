@@ -21,7 +21,7 @@
 // everything the user wired by hand. Without that rule, "make it check every 5 minutes
 // instead" would have silently unwired a bot's database sink.
 
-import type { Ref } from 'vue'
+import type { ComputedRef, Ref, WritableComputedRef } from 'vue'
 import type { Database, Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
 import { generateBot } from '~/composables/codegen/useBotAI'
@@ -74,10 +74,12 @@ function rowToMessage(r: MessageRow): BotChatMessage {
 }
 
 export interface UseBotChat {
-  messages: Ref<BotChatMessage[]>
-  draft: Ref<string>
+  messages: ComputedRef<BotChatMessage[]>
+  /** Writable: the composer binds it. Held per bot so switching bots does not carry a
+   *  half-typed request onto a different one. */
+  draft: WritableComputedRef<string>
   busy: Ref<boolean>
-  loaded: Ref<boolean>
+  loaded: ComputedRef<boolean>
   /** Load the persisted thread for the current bot. */
   load(): Promise<void>
   /** Run one turn. Resolves when it has settled (committed, refused, or failed). */
@@ -113,18 +115,21 @@ export function useBotChat(
   // the other. The empty-string key holds the thread of an unsaved draft.
   const byBot = useState<Record<string, BotChatMessage[]>>('bot-chat', () => ({}))
   const loadedIds = useState<Record<string, boolean>>('bot-chat-loaded', () => ({}))
-  const draft = useState<string>('bot-chat-draft', () => '')
+  const drafts = useState<Record<string, string>>('bot-chat-drafts', () => ({}))
   const busy = ref(false)
   let controller: AbortController | null = null
 
+  /** The thread key. `''` is the unsaved draft's — a bot that does not exist yet still has
+   *  a conversation, and it is carried onto the real row the moment one is created. */
   const key = () => botId() ?? ''
 
-  const messages = computed({
-    get: () => byBot.value[key()] ?? [],
-    set: (list: BotChatMessage[]) => { byBot.value = { ...byBot.value, [key()]: list.slice(-MAX_THREAD) } }
-  }) as Ref<BotChatMessage[]>
+  const messages = computed(() => byBot.value[key()] ?? [])
+  const loaded = computed(() => !!loadedIds.value[key()])
 
-  const loaded = computed(() => !!loadedIds.value[key()]) as unknown as Ref<boolean>
+  const draft = computed({
+    get: () => drafts.value[key()] ?? '',
+    set: (text: string) => { drafts.value = { ...drafts.value, [key()]: text } }
+  })
 
   function setMessages(id: string, list: BotChatMessage[]) {
     byBot.value = { ...byBot.value, [id]: list.slice(-MAX_THREAD) }
@@ -258,22 +263,25 @@ export function useBotChat(
         await persist(id, userMsg)
       }
 
-      const version = await versions.commit({
+      const commit = await versions.commit({
         prompt: text,
         code: serializeBotDoc(doc),
         origin: 'ai',
         usage: res.usage
       })
 
-      const content = version
+      // The turn SUCCEEDED when the bot changed — `applied` — not when the history write
+      // did. A commit that could not be recorded still leaves a bot the user asked for,
+      // and telling them the turn failed would invite them to run it a second time.
+      const content = commit.applied
         ? t('bots.chat.built', { processor: t('bots.proc.' + doc.spec.processor) })
         : (versions.error.value ?? t('bots.chat.failed'))
       patchMessage(id, assistantId, {
         pending: false,
         content,
-        versionId: version?.id ?? null,
+        versionId: commit.version?.id ?? null,
         usage: res.usage,
-        ...(version ? {} : { error: true, retryable: true })
+        ...(commit.applied ? {} : { error: true, retryable: true })
       })
       const settled = (byBot.value[id] ?? []).find((m) => m.id === assistantId)
       if (settled) await persist(id, settled)

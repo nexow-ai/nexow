@@ -13,8 +13,6 @@
 // runtime, not a shortcut.
 import type { WidgetVersion } from '~/widgets/db'
 import { formatTokens, totalTokens } from '~/codegen/usage'
-import { useBotChat } from '~/composables/bots/useBotChat'
-import { useBotVersions } from '~/composables/bots/useBotVersions'
 import type { BotDoc } from '~/bots/source'
 
 const props = withDefaults(

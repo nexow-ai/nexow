@@ -60,6 +60,20 @@ function rowToVersion(r: VersionRow): BotVersion {
   }
 }
 
+/**
+ * What a commit actually achieved — two facts, because they can differ.
+ *
+ * `applied` is the one that matters to the user: the bot now runs this configuration.
+ * `version` is whether the change was also RECORDED. They come apart when the history
+ * write fails but the row write succeeded (most plausibly against a database that has not
+ * had migration 0145 applied), and a caller that collapsed them would tell the user their
+ * save failed when their bot had in fact just changed behaviour.
+ */
+export interface CommitResult {
+  applied: boolean
+  version: BotVersion | null
+}
+
 export interface CommitInput {
   /** What was asked for — the chat turn's message, or a label for a hand edit. */
   prompt: string
@@ -91,9 +105,9 @@ export interface UseBotVersions {
   isModified(draft: string): boolean
   /** Read this bot's history, minting the first version from the row when it has none. */
   load(): Promise<void>
-  /** Append a commit AND make it the running configuration. Resolves to the new version,
-   *  or null when the document is invalid / the write failed (`error` says which). */
-  commit(input: CommitInput): Promise<BotVersion | null>
+  /** Apply a document to the bot AND record it as a commit. See CommitResult for why
+   *  those are two answers; `error` says what went wrong when either is missing. */
+  commit(input: CommitInput): Promise<CommitResult>
   /** Roll the bot back to a previous commit: it becomes the running configuration.
    *  Resolves false when that version no longer exists. */
   restore(versionId: string): Promise<boolean>
@@ -191,9 +205,25 @@ export function useBotVersions(botId: () => string | null): UseBotVersions {
     loadedIds.value = { ...loadedIds.value, [id]: true }
   }
 
+  /**
+   * Loads already in flight, keyed by bot id.
+   *
+   * Not an optimization — a CORRECTNESS guard. Several surfaces call `load()` for the same
+   * bot at once (the workbench on a botId change, the chat when it mounts, the panel when
+   * it seeds a fresh bot), and the mint below is read-then-write: two overlapping loads
+   * would both see an empty history and both insert a first version, leaving the bot with
+   * two identical "existing configuration" commits at the root of its rail.
+   *
+   * Module-level rather than per-instance, because the racing callers ARE different
+   * instances — a per-instance flag would guard nothing.
+   */
+  const inFlight = useState<Record<string, boolean>>('bot-versions-inflight', () => ({}))
+
   async function load(): Promise<void> {
     const id = botId()
     if (!id || !userId.value) return
+    if (inFlight.value[id]) return
+    inFlight.value = { ...inFlight.value, [id]: true }
     loading.value = true
     error.value = null
     try {
@@ -217,6 +247,8 @@ export function useBotVersions(botId: () => string | null): UseBotVersions {
       error.value = e instanceof Error ? e.message : 'Could not load the bot history'
     } finally {
       loading.value = false
+      const { [id]: _done, ...rest } = inFlight.value
+      inFlight.value = rest
     }
   }
 
@@ -245,9 +277,9 @@ export function useBotVersions(botId: () => string | null): UseBotVersions {
     return rowToVersion(data)
   }
 
-  async function commit(input: CommitInput): Promise<BotVersion | null> {
+  async function commit(input: CommitInput): Promise<CommitResult> {
     const id = botId()
-    if (!id) return null
+    if (!id) return { applied: false, version: null }
     error.value = null
 
     // Validate BEFORE writing anything. A version is a record of a configuration that
@@ -256,26 +288,41 @@ export function useBotVersions(botId: () => string | null): UseBotVersions {
     const parsed = parseBotDoc(input.code)
     if (!parsed.ok) {
       error.value = parsed.error
-      return null
+      return { applied: false, version: null }
     }
     // Re-serialize from the parsed document rather than storing the user's keystrokes:
     // the stored text is then canonical, so its hash is comparable with every other copy
     // and a reformat is not a commit.
     const code = serializeBotDoc(parsed.doc)
 
-    const version = await insertVersion(id, { ...input, code })
-    if (!version) return null
-
-    // The SECOND write, and the one that makes a commit mean something: the `bots` row is
-    // what the cloud scheduler reads. Until this lands the bot is still running the old
-    // configuration, however the history reads.
+    // ── ORDER MATTERS, AND IT IS THE ROW FIRST ──
+    // The `bots` row is what the cloud scheduler actually reads; the version list is the
+    // record of how it got that way. Writing the row first means the two failure modes
+    // are the right way round:
+    //
+    //   row fails    → nothing is committed, and the history does not claim a change that
+    //                  never took effect.
+    //   version fails → the bot IS saved and running, and only its history is short a
+    //                  line. That is the correct degradation for a database that has not
+    //                  had migration 0145 applied yet: every save this panel makes still
+    //                  works, and `error` says what was lost.
+    //
+    // The reverse order would make an un-migrated database unable to edit bots at all.
     try {
-      await store.update(id, { ...docToRowPatch(parsed.doc), activeVersion: version.id })
+      await store.update(id, docToRowPatch(parsed.doc))
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Saved the version but could not apply it'
-      // Keep the version in the list anyway: it exists in the database, and hiding it
-      // would leave a commit nobody can see or restore from.
+      error.value = e instanceof Error ? e.message : 'Could not save the bot'
+      return { applied: false, version: null }
     }
+
+    const version = await insertVersion(id, { ...input, code })
+    if (!version) return { applied: true, version: null }
+
+    // Only now is there an id to point at. A failure here leaves the row correct and the
+    // pointer stale, which `activeBotVersion` already reads as "the newest commit".
+    try {
+      await store.update(id, { activeVersion: version.id })
+    } catch { /* see above — the fallback covers it */ }
 
     const next = [version, ...versions.value]
     setVersions(id, next.slice(0, MAX_BOT_VERSIONS))
@@ -286,7 +333,7 @@ export function useBotVersions(botId: () => string | null): UseBotVersions {
       const doomed = next.slice(MAX_BOT_VERSIONS).map((v) => v.id)
       void supabase.from('bot_versions').delete().in('id', doomed)
     }
-    return version
+    return { applied: true, version }
   }
 
   async function restore(versionId: string): Promise<boolean> {

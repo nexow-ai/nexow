@@ -193,6 +193,36 @@
     "describeTitle": "Describe it with AI",
     "formTitle": "Your bot",
     "editingTitle": "Editing · {title}",
+    "formEdit": "Edited in the form",
+    "workbench": {
+      "bot": "Bot",
+      "chat": "Chat",
+      "code": "Code",
+      "runs": "Runs",
+      "noRuns": "No runs yet. Enable the bot, or run it now from My bots."
+    },
+    "code": {
+      "commit": "Save as new version",
+      "format": "Format",
+      "handEdit": "Edited in the code editor",
+      "upToDate": "This is the configuration the bot is running."
+    },
+    "chat": {
+      "emptyTitle": "Describe the bot you want",
+      "emptyBody": "Ask for a change and it lands as a new version — the timeline on the right keeps every one of them.",
+      "thinking": "Working on it…",
+      "built": "Updated the bot — it now runs the {processor} processor.",
+      "committed": "Committed",
+      "viewVersion": "Load this version",
+      "retry": "Retry",
+      "stop": "Stop",
+      "send": "Send",
+      "failed": "That didn't work. Try rewording it.",
+      "hint": "Each answer is committed as a version you can roll back to.",
+      "ph1": "Alert me when BTC drops 5% in an hour",
+      "ph2": "Check every 5 minutes instead",
+      "ph3": "Watch ETH volume for a spike"
+    },
     "form": {
       "optionalHint": "Every setting below already has a working default — tweak what you like, then deploy.",
       "auto": "Automatic",
@@ -400,6 +430,9 @@
         "schedule": "Heartbeat",
         "outputs": "Outputs",
         "recentRuns": "Recent runs",
+        "history": "Version history",
+        "noHistory": "No versions yet — open the bot to start its history.",
+        "activeCommit": "active",
         "lastRun": "Last run",
         "neverRun": "Never run",
         "running": "Running…",

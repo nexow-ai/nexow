@@ -22,8 +22,6 @@
 // until something has been committed, and an editor over a document that has never been
 // saved would be a fourth place to author a bot that the other three do not know about.
 import { parseBotDoc, serializeBotDoc, type BotDoc } from '~/bots/source'
-import { useBotVersions } from '~/composables/bots/useBotVersions'
-import { useBotRuns } from '~/composables/bots/useBotRuns'
 import BotCodeTab from './BotCodeTab.vue'
 import BotChat from './BotChat.vue'
 import BotLogsViewer from './mission-control/BotLogsViewer.vue'
@@ -109,15 +107,18 @@ async function onCommitCode() {
   saving.value = true
   saveError.value = null
   try {
-    const version = await versions.commit({
+    const res = await versions.commit({
       prompt: t('bots.code.handEdit'),
       code: codeDraft.value,
       origin: 'manual'
     })
-    if (!version) {
+    if (!res.applied) {
       saveError.value = versions.error.value
       return
     }
+    // The edit is live even if the history write failed — say so rather than pretending
+    // nothing happened, and keep the editor in the state that matches the bot.
+    if (!res.version) saveError.value = versions.error.value
     // Adopt the CANONICAL text the commit stored, not the keystrokes that produced it —
     // otherwise a draft that differs only in whitespace stays marked as modified forever.
     syncDraft(true)

@@ -193,6 +193,36 @@
     "describeTitle": "Descríbelo con IA",
     "formTitle": "Tu bot",
     "editingTitle": "Editando · {title}",
+    "formEdit": "Editado en el formulario",
+    "workbench": {
+      "bot": "Bot",
+      "chat": "Chat",
+      "code": "Código",
+      "runs": "Ejecuciones",
+      "noRuns": "Aún no hay ejecuciones. Activa el bot o ejecútalo desde Mis bots."
+    },
+    "code": {
+      "commit": "Guardar como nueva versión",
+      "format": "Formatear",
+      "handEdit": "Editado en el editor de código",
+      "upToDate": "Esta es la configuración que el bot está ejecutando."
+    },
+    "chat": {
+      "emptyTitle": "Describe el bot que quieres",
+      "emptyBody": "Pide un cambio y se guardará como una nueva versión — la línea de tiempo de la derecha las conserva todas.",
+      "thinking": "Trabajando en ello…",
+      "built": "Bot actualizado — ahora ejecuta el procesador {processor}.",
+      "committed": "Confirmado",
+      "viewVersion": "Cargar esta versión",
+      "retry": "Reintentar",
+      "stop": "Detener",
+      "send": "Enviar",
+      "failed": "No ha funcionado. Prueba a reformularlo.",
+      "hint": "Cada respuesta se guarda como una versión a la que puedes volver.",
+      "ph1": "Avísame cuando BTC caiga un 5% en una hora",
+      "ph2": "Compruébalo cada 5 minutos",
+      "ph3": "Vigila un pico de volumen en ETH"
+    },
     "form": {
       "optionalHint": "Todo lo de abajo ya viene con un valor que funciona: ajusta lo que quieras y despliega.",
       "auto": "Automático",
@@ -400,6 +430,9 @@
         "schedule": "Latido",
         "outputs": "Salidas",
         "recentRuns": "Ejecuciones recientes",
+        "history": "Historial de versiones",
+        "noHistory": "Aún no hay versiones — abre el bot para iniciar su historial.",
+        "activeCommit": "activa",
         "lastRun": "Última ejecución",
         "neverRun": "Sin ejecutar",
         "running": "Ejecutando…",

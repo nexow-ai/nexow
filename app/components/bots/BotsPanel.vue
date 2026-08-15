@@ -46,7 +46,6 @@ import BotHealthLine from './BotHealthLine.vue'
 import BotWorkbench from './BotWorkbench.vue'
 import { summarizeBuilder } from '~/bots/summary'
 import { builderToDoc, serializeBotDoc } from '~/bots/source'
-import { useBotVersions } from '~/composables/bots/useBotVersions'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -386,12 +385,15 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
       // is the thing it acts on unattended, so replacing it has to leave a record of what
       // it replaced. `commit` writes the version AND applies it to the row, so this is
       // still one user-visible save.
-      const version = await versions.commit({
+      const res = await versions.commit({
         prompt: t('bots.formEdit'),
         code: serializeBotDoc(builderToDoc(builder)),
         origin: 'manual'
       })
-      if (!version) throw new Error(versions.error.value ?? t('bots.saveFailed'))
+      // `applied`, not `version`: the save succeeded the moment the bot's configuration
+      // changed. A history write that failed is worth surfacing, but it is not a reason
+      // to tell the user their edit was lost when the bot is already running it.
+      if (!res.applied) throw new Error(versions.error.value ?? t('bots.saveFailed'))
       saved = store.bots.value.find((b) => b.id === builder.id) ?? null
     } else {
       saved = await store.create({ ...payload, enabled: opts?.enable ?? false })
