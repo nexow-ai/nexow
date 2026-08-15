@@ -153,8 +153,8 @@ export function nextSlotGeometry(
  * minimum search, returning null instead of making room when the canvas is full.
  *
  * Split out because "place this without disturbing anything" is a real caller
- * need — a widget spawned by a link click must never silently halve a widget the
- * user built by hand (see adjacentSlotGeometry's `noSplit`).
+ * need: {@link adjacentSlotGeometry} asks this first and only reaches for a
+ * canvas that grows — or for the make-room split — once it comes back empty.
  */
 export function freeSlotGeometry(
   widgets: LayoutItem[],
@@ -255,18 +255,19 @@ const ADJACENT_MARGIN_PX = 24
  * that overlaps nothing, so the new box lands next to what produced it instead of
  * wherever the raster scan happens to reach first.
  *
- * Falls back to the ordinary preset search, then to any free slot. With
- * `noSplit` it returns null rather than reaching nextSlotGeometry's
- * make-room-by-halving branch: a link click must never resize a widget the user
- * built by hand. Never moves an existing box.
+ * Falls back to the ordinary preset search, then to any free slot. Placement
+ * never fails: on a full canvas `grow` decides HOW room appears — a screen with a
+ * scroll axis enabled gets a bigger content layer ({@link grownSlotGeometry}),
+ * one without has its largest widget halved. Only that last branch ever touches a
+ * box that is already on the canvas.
  */
 export function adjacentSlotGeometry(
   anchor: FracGeom | null,
   widgets: LayoutItem[],
   b: Bounds,
   preset: SizePreset,
-  opts: { avoidTiny?: boolean; noSplit?: boolean } = {}
-): FracGeom | null {
+  opts: { avoidTiny?: boolean; grow?: { x?: boolean; y?: boolean } } = {}
+): FracGeom {
   const target = PRESET_FRACS[preset]
   const rects = toPxRects(widgets, b)
   const maxW = b.w - ADJACENT_MARGIN_PX * 2
@@ -310,7 +311,66 @@ export function adjacentSlotGeometry(
 
   const free = freeSlotGeometry(widgets, b, opts)
   if (free) return free
-  return opts.noSplit ? null : splitLargest(widgets, b)
+  return opts.grow?.x || opts.grow?.y
+    ? grownSlotGeometry(anchor, widgets, b, preset, opts.grow)
+    : splitLargest(widgets, b)
+}
+
+/** How many viewports deep the scan below looks for an existing gap before it
+ *  gives up and simply appends past the end. A box dragged far out on a
+ *  scroll-enabled screen can put the content extent thousands of pixels away, and
+ *  appending is a perfectly good answer for anything past this — so the cap costs
+ *  nothing but bounds the raster scan. */
+const SCROLL_SCAN_SCREENS = 8
+
+/**
+ * A slot on a canvas that is allowed to SCROLL.
+ *
+ * The viewport is full, but this screen has a scroll axis enabled, so "no room"
+ * isn't a thing here: the content layer is sized from the widget extents
+ * (see {@link contentExtents}), so a box placed past the fold simply makes the
+ * canvas bigger. Nothing already placed is moved or resized.
+ *
+ * Looks through the space that already exists past the fold first — a screen
+ * scrolled deep usually has gaps in it, and using one beats making the user
+ * scroll further — and only then appends past the last thing on the canvas.
+ * Vertical wins when both axes are enabled: a canvas that grows downward is the
+ * one people expect to read. The cross axis is aligned to the anchor, so a child
+ * still lands in its parent's column (or row).
+ */
+export function grownSlotGeometry(
+  anchor: FracGeom | null,
+  widgets: LayoutItem[],
+  b: Bounds,
+  preset: SizePreset,
+  grow: { x?: boolean; y?: boolean }
+): FracGeom {
+  const target = PRESET_FRACS[preset]
+  // Sized against the VIEWPORT, not the grown content: a website widget on a
+  // canvas ten screens deep should still be the size of a website widget.
+  const size = {
+    w: Math.max(MIN_PX.w, Math.min(Math.round(b.w * target.w), b.w - ADJACENT_MARGIN_PX * 2)),
+    h: Math.max(MIN_PX.h, Math.min(Math.round(b.h * target.h), b.h - ADJACENT_MARGIN_PX * 2))
+  }
+  const rects = toPxRects(widgets, b)
+  const content = contentExtents(widgets, b, { allowX: grow.x, allowY: grow.y })
+  const slot = findFreeSlot(rects, size, {
+    w: Math.min(content.w, b.w * SCROLL_SCAN_SCREENS),
+    h: Math.min(content.h, b.h * SCROLL_SCAN_SCREENS)
+  })
+  if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
+
+  const clamp = (v: number, hi: number) =>
+    Math.min(Math.max(v, ADJACENT_MARGIN_PX), Math.max(ADJACENT_MARGIN_PX, hi))
+  let end = 0
+  if (grow.y) {
+    for (const w of widgets) end = Math.max(end, (w.fy + w.fh) * b.h)
+    const x = clamp(anchor ? anchor.fx * b.w : ADJACENT_MARGIN_PX, content.w - ADJACENT_MARGIN_PX - size.w)
+    return { fx: x / b.w, fy: (end + ADJACENT_GAP_PX) / b.h, fw: size.w / b.w, fh: size.h / b.h }
+  }
+  for (const w of widgets) end = Math.max(end, (w.fx + w.fw) * b.w)
+  const y = clamp(anchor ? anchor.fy * b.h : ADJACENT_MARGIN_PX, content.h - ADJACENT_MARGIN_PX - size.h)
+  return { fx: (end + ADJACENT_GAP_PX) / b.w, fy: y / b.h, fw: size.w / b.w, fh: size.h / b.h }
 }
 
 /**

@@ -1543,9 +1543,12 @@ export function useDashboards() {
    * widget is semantically that widget's child. Deliberately does NOT markArriving
    * — the launcher hides the box and reveals it when the flyer lands.
    *
-   * Returns the new widget's id, or null when the dashboard is locked or missing,
-   * or when the canvas is too full to take it without resizing something the user
-   * placed by hand.
+   * A full canvas is never a refusal: a screen with a scroll axis enabled grows
+   * its content layer to take the new box, and one with both axes off makes room
+   * the way every other placement does — by halving its largest widget. Landing
+   * the site is what the click asked for, and undo is one press away either way.
+   *
+   * Returns the new widget's id, or null when the dashboard is locked or missing.
    */
   async function addSiteWidget(
     input: { url: string; title?: string; near?: string },
@@ -1557,10 +1560,10 @@ export function useDashboards() {
     const anchor = input.near ? canvasAnchorFor(d, input.near) : null
     const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'tall', {
       avoidTiny: avoidTinySlot(),
-      // A link click must never silently halve a widget the user built by hand.
-      noSplit: true
+      // Where the room comes from on a full canvas: a scrollable screen just gets
+      // taller (or wider) and nothing already placed is touched.
+      grow: { x: !!d.allowXScroll, y: !!d.allowYScroll }
     })
-    if (!geom) return null
 
     snapshot()
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)

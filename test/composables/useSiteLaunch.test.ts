@@ -194,6 +194,9 @@ describe('bounds', () => {
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }))
   })
 
+  // The store only refuses a locked (or vanished) screen now — a full canvas
+  // grows or makes room instead of sending back null, so this path no longer
+  // means "no space" and must not say so.
   it('reports when the store refuses rather than failing silently', async () => {
     h.addSiteWidget.mockResolvedValue(null)
     await click()

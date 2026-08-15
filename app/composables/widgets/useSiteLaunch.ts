@@ -242,8 +242,12 @@ export function useSiteLaunch() {
       //    blocked panel (MediaEmbed) offers them, plus "Open original", so the
       //    card's only working action survives too. See docs/web-embeds.md.
       //
-      //    Null means locked, gone, or too full to fit without resizing something
-      //    the user placed by hand.
+      //    Null means the screen won't take a widget at all — locked, or gone.
+      //    A full canvas is NOT one of the reasons: the store grows a scrollable
+      //    screen to fit the box, and splits the largest widget on one that can't
+      //    scroll. Refusing a click the user made because the geometry was tight
+      //    was the wrong trade — the link is what they asked for, and the layout
+      //    is theirs to rearrange (or undo) afterwards.
       const id = await dashboards.addSiteWidget({
         url: intent.url,
         title: embedWidgetTitle(intent.url),
@@ -251,7 +255,7 @@ export function useSiteLaunch() {
       }, active.id)
       if (!id) {
         handle?.abort()
-        notify({ level: 'warn', title: t('widget.site.noRoom'), force: true })
+        notify({ level: 'warn', title: t('widget.site.screenLocked'), force: true })
         return
       }
       createdId = id

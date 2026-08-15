@@ -137,7 +137,7 @@
       "opened": "{host} abierto",
       "alreadyOpen": "{host} ya está abierto",
       "tooMany": "Hay demasiados sitios web en esta pantalla. Cierra algunos antes de abrir más.",
-      "noRoom": "No queda espacio en esta pantalla para otro sitio web.",
+      "screenLocked": "Esa pantalla está bloqueada: desbloquéala para abrir sitios web en ella.",
       "flyLabel": "Abriendo {host}"
     },
     "video": {
