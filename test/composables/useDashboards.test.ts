@@ -745,6 +745,37 @@ describe('useDashboards', () => {
     expect(d.allowYScroll).toBe(false)
   })
 
+  it('zooms the canvas in steps, within range, without an undo step', async () => {
+    const { addDashboard, addWidget, setCanvasSize, zoomCanvas, resetCanvasZoom, undo } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const widget = addWidget(d.id)!
+
+    expect(d.zoom).toBeUndefined()
+    zoomCanvas(-1, d.id)
+    expect(d.zoom).toBe(0.9)
+    for (let i = 0; i < 20; i++) zoomCanvas(-1, d.id)
+    expect(d.zoom).toBe(0.3)
+    for (let i = 0; i < 40; i++) zoomCanvas(1, d.id)
+    expect(d.zoom).toBe(2)
+
+    resetCanvasZoom(d.id)
+    expect(d.zoom).toBe(1)
+
+    // Zooming is looking, not editing: ⌘Z after it undoes the last thing BUILT.
+    await undo()
+    const after = useDashboards().dashboards.value.find((x) => x.id === d.id)!
+    expect(after.widgets.find((w) => w.id === widget)).toBeUndefined()
+  })
+
+  it('zooms a locked screen — looking closer is not an edit', () => {
+    const { addDashboard, toggleLock, zoomCanvas } = useDashboards()
+    const d = addDashboard()
+    toggleLock(d.id)
+    zoomCanvas(1, d.id)
+    expect(d.zoom).toBe(1.1)
+  })
+
   it('clearWidgets empties an unlocked screen', () => {
     const { addDashboard, addWidget, setCanvasSize, clearWidgets } = useDashboards()
     setCanvasSize(1000, 800)
