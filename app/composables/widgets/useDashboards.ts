@@ -1557,6 +1557,11 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked || !input.url.trim()) return null
 
+    // Snapshot BEFORE placement: adjacentSlotGeometry may halve the largest
+    // widget in place when the canvas is full and cannot scroll. Capturing
+    // after that would make one undo drop the new site and leave the neighbor
+    // permanently half-sized.
+    snapshot()
     const anchor = input.near ? canvasAnchorFor(d, input.near) : null
     const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'tall', {
       avoidTiny: avoidTinySlot(),
@@ -1564,8 +1569,6 @@ export function useDashboards() {
       // taller (or wider) and nothing already placed is touched.
       grow: { x: !!d.allowXScroll, y: !!d.allowYScroll }
     })
-
-    snapshot()
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
     const widgetId = uid()
     const version: WidgetVersion = {

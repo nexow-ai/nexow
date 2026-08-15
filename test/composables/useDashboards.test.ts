@@ -1535,7 +1535,7 @@ describe('addSiteWidget', () => {
   // click is the user's, so the site lands and the layout absorbs it — how depends
   // entirely on whether the screen has anywhere to grow.
   it('halves the largest widget when the canvas is full and cannot scroll', async () => {
-    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    const { dashboards, addDashboard, addWidget, addSiteWidget, setCanvasSize, undo } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
     const big = addWidget(d.id)!
@@ -1544,6 +1544,14 @@ describe('addSiteWidget', () => {
     expect(id).toBeTruthy()
     expect(d.widgets).toHaveLength(2)
     expect(d.widgets.find((w) => w.id === big)!.fw).toBeLessThan(1)
+
+    // Snapshot is taken BEFORE the split, so one undo restores the neighbor
+    // as well as removing the site — not a permanently half-sized leftover.
+    await undo()
+    const restored = dashboards.value.find((x) => x.id === d.id)!
+    expect(restored.widgets).toHaveLength(1)
+    expect(restored.widgets.find((w) => w.id === big)!.fw).toBe(1)
+    expect(restored.widgets.find((w) => w.id === big)!.fh).toBe(1)
   })
 
   it('grows the scroll axis instead, leaving the hand-placed widget whole', async () => {
