@@ -1,517 +1,492 @@
+
 export async function render(ctx) {
   const { colors, dark } = ctx.theme
 
-  // ── Presets ──────────────────────────────────────────────────────────────────
+  // ─── Presets ────────────────────────────────────────────────────────────────
   const PRESETS = [
     {
       id: 'volcanoes',
-      label: '🌋 Volcanoes',
-      query: `SELECT ?item ?itemLabel ?coord ?img ?country WHERE {
+      label: '🌋 Active Volcanoes',
+      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?elevation WHERE {
   ?item wdt:P31/wdt:P279* wd:Q8072 .
+  ?item wdt:P685 ?code .
   ?item wdt:P625 ?coord .
-  OPTIONAL { ?item wdt:P18 ?img . }
-  OPTIONAL { ?item wdt:P17 ?countryItem .
-             ?countryItem rdfs:label ?country FILTER(LANG(?country)="en") }
+  OPTIONAL { ?item wdt:P17 ?country . }
+  OPTIONAL { ?item wdt:P2044 ?elevation . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} LIMIT 2000`
+}
+LIMIT 3000`,
     },
     {
-      id: 'nuclear',
+      id: 'reactors',
       label: '⚛️ Nuclear Reactors',
-      query: `SELECT ?item ?itemLabel ?coord ?img ?country WHERE {
+      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?starttime WHERE {
   ?item wdt:P31/wdt:P279* wd:Q134447 .
   ?item wdt:P625 ?coord .
-  OPTIONAL { ?item wdt:P18 ?img . }
-  OPTIONAL { ?item wdt:P17 ?countryItem .
-             ?countryItem rdfs:label ?country FILTER(LANG(?country)="en") }
+  OPTIONAL { ?item wdt:P17 ?country . }
+  OPTIONAL { ?item wdt:P729 ?starttime . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} LIMIT 2000`
+}
+LIMIT 3000`,
     },
     {
       id: 'buildings',
-      label: '🏙️ Tallest Buildings',
-      query: `SELECT ?item ?itemLabel ?height ?coord ?img ?country WHERE {
-  ?item wdt:P31/wdt:P279* wd:Q41176 .
+      label: '🏙 Tallest Buildings',
+      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?height WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q11303 .
   ?item wdt:P2048 ?height .
-  FILTER(?height >= 200)
-  OPTIONAL { ?item wdt:P625 ?coord . }
-  OPTIONAL { ?item wdt:P18 ?img . }
-  OPTIONAL { ?item wdt:P17 ?countryItem .
-             ?countryItem rdfs:label ?country FILTER(LANG(?country)="en") }
+  ?item wdt:P625 ?coord .
+  OPTIONAL { ?item wdt:P17 ?country . }
+  FILTER(?height > 200)
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} ORDER BY DESC(?height) LIMIT 500`
+}
+ORDER BY DESC(?height)
+LIMIT 1000`,
     },
     {
       id: 'unesco',
-      label: '🏛️ UNESCO Sites',
-      query: `SELECT ?item ?itemLabel ?coord ?img ?country WHERE {
+      label: '🏛 UNESCO Sites',
+      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?img WHERE {
   ?item wdt:P31/wdt:P279* wd:Q9259 .
   ?item wdt:P625 ?coord .
+  OPTIONAL { ?item wdt:P17 ?country . }
   OPTIONAL { ?item wdt:P18 ?img . }
-  OPTIONAL { ?item wdt:P17 ?countryItem .
-             ?countryItem rdfs:label ?country FILTER(LANG(?country)="en") }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} LIMIT 2000`
+}
+LIMIT 3000`,
     },
-    {
-      id: 'airports',
-      label: '✈️ Major Airports',
-      query: `SELECT ?item ?itemLabel ?coord ?iata ?img ?country WHERE {
-  ?item wdt:P31/wdt:P279* wd:Q1248784 .
-  ?item wdt:P238 ?iata .
-  ?item wdt:P625 ?coord .
-  OPTIONAL { ?item wdt:P18 ?img . }
-  OPTIONAL { ?item wdt:P17 ?countryItem .
-             ?countryItem rdfs:label ?country FILTER(LANG(?country)="en") }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} LIMIT 2000`
-    }
   ]
 
-  // ── State ─────────────────────────────────────────────────────────────────────
-  let activeId    = ctx.state.activeId    || 'volcanoes'
-  let customQuery = ctx.state.customQuery || null   // per-preset edits
-  let editorOpen  = false
-  let currentRows = []
-  let sortCol     = null
-  let sortAsc     = true
-  let renderMode  = ''
-  let modeReason  = ''
-  let leafletMap  = null
-  let markerLayer = null
-  let chartInst   = null
+  // ─── State ───────────────────────────────────────────────────────────────────
+  let activePreset = ctx.state.activePreset || 'volcanoes'
+  let customQueries = ctx.state.customQueries || {}
+  let results = []
+  let sparqlEditorOpen = ctx.state.sparqlEditorOpen || false
+  let sortCol = null, sortDir = 1
+  let mapInstance = null, markerGroup = null
+  let displayMode = null // 'map' | 'chart' | 'table'
+  let modeReason = ''
 
-  // ── Helpers ───────────────────────────────────────────────────────────────────
+  // ─── Root layout ─────────────────────────────────────────────────────────────
+  const root = ctx.mount
+  root.style.cssText = `display:flex;flex-direction:column;height:100%;background:${colors.background};color:${colors.text};font-family:system-ui,sans-serif;overflow:hidden;`
+
+  root.innerHTML = `
+    <div id="toolbar" style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid ${colors.grid};flex-wrap:wrap;flex-shrink:0;">
+      ${PRESETS.map(p => `<button data-preset="${p.id}" style="padding:5px 10px;border-radius:6px;border:1px solid ${colors.grid};cursor:pointer;font-size:12px;white-space:nowrap;">${p.label}</button>`).join('')}
+      <div style="flex:1"></div>
+      <button id="editBtn" style="padding:5px 10px;border-radius:6px;border:1px solid ${colors.grid};cursor:pointer;font-size:12px;">✏️ Edit SPARQL</button>
+    </div>
+    <div id="editorPanel" style="display:none;flex-direction:column;border-bottom:1px solid ${colors.grid};background:${dark?'#1a1a2e':'#f8f8ff'};flex-shrink:0;">
+      <textarea id="sparqlEditor" spellcheck="false" style="width:100%;height:160px;box-sizing:border-box;padding:10px;font-family:monospace;font-size:12px;border:none;outline:none;background:transparent;color:${colors.text};resize:vertical;"></textarea>
+      <div style="display:flex;gap:8px;padding:6px 10px;border-top:1px solid ${colors.grid};">
+        <button id="runBtn" style="padding:4px 14px;border-radius:5px;background:${colors.accent};color:#fff;border:none;cursor:pointer;font-size:12px;">▶ Run</button>
+        <button id="resetBtn" style="padding:4px 14px;border-radius:5px;border:1px solid ${colors.grid};background:transparent;color:${colors.text};cursor:pointer;font-size:12px;">↺ Reset to preset</button>
+        <span id="editorStatus" style="font-size:11px;color:${colors.text};opacity:0.6;align-self:center;"></span>
+      </div>
+    </div>
+    <div id="modeBar" style="display:none;padding:4px 12px;font-size:11px;background:${dark?'#0f1a2e':'#eef4ff'};border-bottom:1px solid ${colors.grid};flex-shrink:0;color:${dark?'#7aa8e0':'#3366aa'};">
+    </div>
+    <div id="main" style="display:flex;flex:1;overflow:hidden;min-height:0;">
+      <div id="mapDiv" style="flex:1;min-width:0;position:relative;"></div>
+      <div id="tableDiv" style="width:310px;overflow-y:auto;border-left:1px solid ${colors.grid};font-size:12px;flex-shrink:0;"></div>
+    </div>
+    <div id="statusBar" style="padding:4px 12px;font-size:11px;opacity:0.6;border-top:1px solid ${colors.grid};flex-shrink:0;"></div>
+  `
+
+  // ─── Leaflet ──────────────────────────────────────────────────────────────────
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'
+  document.head.appendChild(link)
+  const mcLink = document.createElement('link')
+  mcLink.rel = 'stylesheet'
+  mcLink.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css'
+  document.head.appendChild(mcLink)
+  const mcLink2 = document.createElement('link')
+  mcLink2.rel = 'stylesheet'
+  mcLink2.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css'
+  document.head.appendChild(mcLink2)
+
+  const L = (await import('https://esm.sh/leaflet@1.9.4')).default
+  await import('https://esm.sh/leaflet.markercluster@1')
+  const { Chart, registerables } = await import('https://esm.sh/chart.js@4/auto')
+
+  L.Icon.Default.mergeOptions({
+    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  })
+
+  const mapDiv = root.querySelector('#mapDiv')
+  mapInstance = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([20, 0], 2)
+  L.tileLayer(ctx.map.tileUrl('dataviz'), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(mapInstance)
+
+  const ro = new ResizeObserver(() => mapInstance.invalidateSize())
+  ro.observe(mapDiv)
+  ctx.onCleanup(() => ro.disconnect())
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────────
   function latLng(wkt) {
     const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(wkt || '')
     return m ? [Number(m[2]), Number(m[1])] : null
   }
 
-  function activePreset() { return PRESETS.find(p => p.id === activeId) }
+  function preset() { return PRESETS.find(p => p.id === activePreset) }
 
-  function getQuery() {
-    const saved = ctx.state[`query_${activeId}`]
-    return saved || activePreset().query
+  function currentSparql() {
+    return customQueries[activePreset] || preset().sparql
   }
 
-  // ── Detect result shape ───────────────────────────────────────────────────────
-  function detectMode(rows) {
-    if (!rows.length) return { mode: 'table', reason: 'No rows returned — showing empty table.' }
-    const sample = rows[0]
-    const keys = Object.keys(sample)
+  function setStatus(msg) {
+    root.querySelector('#statusBar').textContent = msg
+  }
 
-    // MAP: any row has a coord field
-    const coordKey = keys.find(k => sample[k] && /Point\(/.test(sample[k]))
+  function setEditorStatus(msg) {
+    root.querySelector('#editorStatus').textContent = msg
+  }
+
+  // ─── Mode detection ──────────────────────────────────────────────────────────
+  function detectMode(bindings) {
+    if (!bindings.length) return { mode: 'table', reason: 'No results returned — showing table.' }
+
+    const keys = Object.keys(bindings[0])
+
+    // Check for coords
+    const coordKey = keys.find(k => bindings.some(r => r[k]?.value && /^Point\(/.test(r[k].value)))
     if (coordKey) {
-      const mappable = rows.filter(r => r[coordKey] && latLng(r[coordKey]))
-      if (mappable.length > 0) {
-        return { mode: 'map', reason: `Found coordinate field "${coordKey}" — ${mappable.length} of ${rows.length} rows are mappable.`, coordKey }
+      const mappable = bindings.filter(r => r[coordKey]?.value && /^Point\(/.test(r[coordKey].value))
+      return {
+        mode: 'map',
+        reason: `📍 Map mode — ${mappable.length} of ${bindings.length} rows have coordinates (column "${coordKey}").`,
+        coordKey,
+        mappable,
       }
     }
 
-    // CHART: has a label-like column + a numeric column
-    const labelKey = keys.find(k => k.toLowerCase().includes('label') || k === 'name' || k === 'item')
-    const numKey   = keys.find(k => {
-      if (k === labelKey || k === 'item') return false
-      return rows.slice(0, 20).some(r => r[k] && !isNaN(Number(r[k])))
-    })
+    // Check for label + number pair
+    const labelKey = keys.find(k => k.endsWith('Label') || k === 'label' || k === 'name')
+    const numKey = keys.find(k => k !== labelKey && bindings.some(r => r[k]?.value && !isNaN(Number(r[k].value))))
     if (labelKey && numKey) {
-      return { mode: 'chart', reason: `Found label field "${labelKey}" and numeric field "${numKey}" — showing bar chart.`, labelKey, numKey }
-    }
-
-    // TABLE fallback
-    return { mode: 'table', reason: `No coordinates or label+number pair detected — showing plain table.` }
-  }
-
-  // ── DOM skeleton ──────────────────────────────────────────────────────────────
-  ctx.mount.innerHTML = ''
-  ctx.mount.style.cssText = 'display:flex;flex-direction:column;height:100%;background:' + colors.background + ';color:' + colors.text + ';font-family:system-ui,sans-serif;overflow:hidden'
-
-  // toolbar
-  const toolbar = document.createElement('div')
-  toolbar.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 10px;flex-wrap:wrap;border-bottom:1px solid ' + colors.grid + ';flex-shrink:0'
-  ctx.mount.appendChild(toolbar)
-
-  // preset buttons
-  const presetBtns = {}
-  PRESETS.forEach(p => {
-    const b = document.createElement('button')
-    b.textContent = p.label
-    b.style.cssText = `padding:4px 10px;border-radius:4px;border:1px solid ${colors.grid};background:transparent;color:${colors.text};cursor:pointer;font-size:12px;white-space:nowrap`
-    b.addEventListener('click', () => selectPreset(p.id))
-    toolbar.appendChild(b)
-    presetBtns[p.id] = b
-  })
-
-  // spacer
-  const spacer = document.createElement('div'); spacer.style.flex = '1'; toolbar.appendChild(spacer)
-
-  // edit button
-  const editBtn = document.createElement('button')
-  editBtn.style.cssText = `padding:4px 10px;border-radius:4px;border:1px solid ${colors.grid};background:transparent;color:${colors.text};cursor:pointer;font-size:12px`
-  editBtn.textContent = '{ } Edit SPARQL'
-  toolbar.appendChild(editBtn)
-
-  // editor panel
-  const editorPanel = document.createElement('div')
-  editorPanel.style.cssText = `display:none;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid ${colors.grid};flex-shrink:0;background:${dark ? '#1a1a2e' : '#f8f8ff'}`
-  ctx.mount.appendChild(editorPanel)
-
-  const textarea = document.createElement('textarea')
-  textarea.style.cssText = `width:100%;box-sizing:border-box;min-height:140px;max-height:240px;font-family:monospace;font-size:12px;background:${dark ? '#0d0d1a' : '#fff'};color:${colors.text};border:1px solid ${colors.grid};border-radius:4px;padding:8px;resize:vertical;tab-size:2`
-  editorPanel.appendChild(textarea)
-
-  const editorRow = document.createElement('div')
-  editorRow.style.cssText = 'display:flex;gap:8px;align-items:center'
-  editorPanel.appendChild(editorRow)
-
-  const runBtn = document.createElement('button')
-  runBtn.textContent = '▶ Run'
-  runBtn.style.cssText = `padding:4px 14px;border-radius:4px;border:none;background:${colors.accent};color:#fff;cursor:pointer;font-size:12px`
-
-  const resetBtn = document.createElement('button')
-  resetBtn.textContent = '↺ Reset'
-  resetBtn.style.cssText = `padding:4px 10px;border-radius:4px;border:1px solid ${colors.grid};background:transparent;color:${colors.text};cursor:pointer;font-size:12px`
-
-  const modeLabel = document.createElement('span')
-  modeLabel.style.cssText = `font-size:11px;color:${dark ? '#aaa' : '#666'};flex:1;margin-left:8px`
-
-  editorRow.appendChild(runBtn)
-  editorRow.appendChild(resetBtn)
-  editorRow.appendChild(modeLabel)
-
-  // content area
-  const contentArea = document.createElement('div')
-  contentArea.style.cssText = 'display:flex;flex:1;overflow:hidden;min-height:0'
-  ctx.mount.appendChild(contentArea)
-
-  // map pane
-  const mapPane = document.createElement('div')
-  mapPane.style.cssText = 'flex:1;min-width:0;position:relative'
-  contentArea.appendChild(mapPane)
-
-  // right pane (table or chart)
-  const rightPane = document.createElement('div')
-  rightPane.style.cssText = `width:340px;flex-shrink:0;border-left:1px solid ${colors.grid};display:flex;flex-direction:column;overflow:hidden`
-  contentArea.appendChild(rightPane)
-
-  const rightHeader = document.createElement('div')
-  rightHeader.style.cssText = `padding:6px 10px;font-size:11px;color:${dark ? '#aaa' : '#666'};border-bottom:1px solid ${colors.grid};flex-shrink:0;background:${colors.background}`
-  rightPane.appendChild(rightHeader)
-
-  const rightContent = document.createElement('div')
-  rightContent.style.cssText = 'flex:1;overflow:auto;min-height:0'
-  rightPane.appendChild(rightContent)
-
-  // loading overlay
-  const loadingEl = document.createElement('div')
-  loadingEl.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:${colors.text};background:${colors.background};z-index:999`
-  loadingEl.textContent = 'Loading…'
-  mapPane.appendChild(loadingEl)
-
-  // ── Leaflet setup ─────────────────────────────────────────────────────────────
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'
-  document.head.appendChild(link)
-  const L = (await import('https://esm.sh/leaflet@1.9.4')).default
-  L.Icon.Default.mergeOptions({
-    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
-  })
-
-  const mcLink1 = document.createElement('link'); mcLink1.rel='stylesheet'
-  mcLink1.href='https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css'; document.head.appendChild(mcLink1)
-  const mcLink2 = document.createElement('link'); mcLink2.rel='stylesheet'
-  mcLink2.href='https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css'; document.head.appendChild(mcLink2)
-  await import('https://esm.sh/leaflet.markercluster@1')
-
-  leafletMap = L.map(mapPane, { maxZoom: ctx.map.maxZoom }).setView([20, 0], 2)
-  const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(leafletMap)
-  ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl()))
-
-  const ro = new ResizeObserver(() => leafletMap.invalidateSize())
-  ro.observe(mapPane)
-  ctx.onCleanup(() => { ro.disconnect(); leafletMap.remove() })
-
-  // ── Chart.js ──────────────────────────────────────────────────────────────────
-  const { Chart } = await import('https://esm.sh/chart.js@4/auto')
-
-  // ── Editor toggle ─────────────────────────────────────────────────────────────
-  editBtn.addEventListener('click', () => {
-    editorOpen = !editorOpen
-    editorPanel.style.display = editorOpen ? 'flex' : 'none'
-    editBtn.style.background = editorOpen ? colors.accent : 'transparent'
-    editBtn.style.color = editorOpen ? '#fff' : colors.text
-    if (editorOpen) textarea.value = getQuery()
-  })
-
-  textarea.addEventListener('keydown', e => {
-    if (e.key === 'Tab') { e.preventDefault(); const s = textarea.selectionStart; textarea.setRangeText('  ', s, s, 'end') }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runCustom()
-  })
-
-  runBtn.addEventListener('click', runCustom)
-  resetBtn.addEventListener('click', () => {
-    const states = {}
-    states[`query_${activeId}`] = null
-    ctx.setState(states)
-    textarea.value = activePreset().query
-    runCustom()
-  })
-
-  function runCustom() {
-    const q = textarea.value.trim()
-    if (!q) return
-    const states = {}
-    states[`query_${activeId}`] = q
-    ctx.setState(states)
-    loadAndRender(q)
-  }
-
-  // ── Preset selection ──────────────────────────────────────────────────────────
-  function selectPreset(id) {
-    activeId = id
-    ctx.setState({ activeId })
-    PRESETS.forEach(p => {
-      const b = presetBtns[p.id]
-      b.style.background = p.id === id ? colors.accent : 'transparent'
-      b.style.color = p.id === id ? '#fff' : colors.text
-    })
-    if (editorOpen) textarea.value = getQuery()
-    loadAndRender(getQuery())
-  }
-
-  // ── Main data + render ────────────────────────────────────────────────────────
-  async function loadAndRender(query) {
-    loadingEl.style.display = 'flex'
-    loadingEl.textContent = 'Running SPARQL…'
-
-    // clear previous
-    if (markerLayer) { leafletMap.removeLayer(markerLayer); markerLayer = null }
-    if (chartInst) { chartInst.destroy(); chartInst = null }
-    rightContent.innerHTML = ''
-    rightHeader.textContent = ''
-    modeLabel.textContent = ''
-
-    try {
-      const res = await ctx.data.http({
-        url: 'https://query.wikidata.org/sparql',
-        method: 'POST',
-        body: query,
-        headers: { 'content-type': 'application/sparql-query', accept: 'application/sparql-results+json' },
-        timeoutMs: 30000,
-        cacheSeconds: 300
-      })
-
-      if (res.status !== 200) {
-        loadingEl.textContent = `SPARQL error ${res.status}: ${res.text?.slice(0, 200) || 'unknown error'}`
-        return
+      const chartable = bindings.filter(r => r[labelKey]?.value && r[numKey]?.value && !isNaN(Number(r[numKey].value)))
+      return {
+        mode: 'chart',
+        reason: `📊 Chart mode — rows have labels ("${labelKey}") and numbers ("${numKey}"), no coordinates found.`,
+        labelKey,
+        numKey,
+        chartable,
       }
+    }
 
-      const bindings = res.data?.results?.bindings || []
-      // flatten: each row is { key: rawValue }
-      currentRows = bindings.map(b => {
-        const row = {}
-        Object.keys(b).forEach(k => { row[k] = b[k]?.value ?? null })
-        return row
-      })
-
-      const detected = detectMode(currentRows)
-      renderMode  = detected.mode
-      modeReason  = detected.reason
-      modeLabel.textContent = `Mode: ${renderMode} — ${modeReason}`
-
-      if (renderMode === 'map') {
-        renderMap(currentRows, detected.coordKey, L)
-        renderTable(currentRows, detected.coordKey)
-      } else if (renderMode === 'chart') {
-        renderMapEmpty(L)
-        renderChart(currentRows, detected.labelKey, detected.numKey)
-      } else {
-        renderMapEmpty(L)
-        renderTable(currentRows, null)
-      }
-
-      loadingEl.style.display = 'none'
-      rightHeader.textContent = `${currentRows.length} rows · ${renderMode} mode`
-
-    } catch (err) {
-      loadingEl.textContent = 'Error: ' + err.message
+    return {
+      mode: 'table',
+      reason: `📋 Table mode — no coordinates or label+number pairs found; showing all ${bindings.length} rows as a table.`,
     }
   }
 
-  // ── Map rendering ─────────────────────────────────────────────────────────────
-  function renderMap(rows, coordKey, L) {
-    const group = L.markerClusterGroup({ maxClusterRadius: 40 })
-    const mappable = rows.filter(r => r[coordKey] && latLng(r[coordKey]))
+  // ─── Chart rendering ─────────────────────────────────────────────────────────
+  let chartInstance = null
+  function renderChart(modeInfo) {
+    // hide map, show chart canvas in mapDiv
+    mapDiv.style.display = 'none'
 
-    mappable.forEach(row => {
-      const ll = latLng(row[coordKey])
-      if (!ll) return
-      const label  = row.itemLabel || row.label || row.name || row.item?.split('/').pop() || '?'
-      const imgUrl = row.img
-        ? ctx.image(`https://commons.wikimedia.org/wiki/Special:FilePath/${row.img.split('/').pop()}?width=200`)
-        : null
-      const wdUrl  = row.item ? `https://www.wikidata.org/wiki/${row.item.split('/').pop()}` : '#'
-
-      // extra fields for popup
-      const extras = Object.keys(row)
-        .filter(k => !['item','itemLabel','coord','img','coordKey',coordKey].includes(k) && k !== coordKey && row[k])
-        .slice(0, 4)
-        .map(k => `<tr><td style="color:#888;padding-right:6px;font-size:11px">${k}</td><td style="font-size:11px">${String(row[k]).slice(0,80)}</td></tr>`)
-        .join('')
-
-      const popup = `
-        <div style="max-width:220px;font-family:system-ui">
-          ${imgUrl ? `<img src="${imgUrl}" style="width:100%;border-radius:4px;margin-bottom:6px">` : ''}
-          <b style="font-size:13px">${label}</b>
-          ${extras ? `<table style="margin-top:6px;border-collapse:collapse">${extras}</table>` : ''}
-          <a href="${wdUrl}" target="_blank" style="font-size:11px;color:#4a9eff;display:block;margin-top:6px">Wikidata ↗</a>
-        </div>`
-
-      L.circleMarker(ll, { radius: 6, fillColor: colors.accent, color: '#fff', weight: 1, fillOpacity: 0.85 })
-        .bindPopup(popup)
-        .addTo(group)
-    })
-
-    leafletMap.addLayer(group)
-    markerLayer = group
-
-    if (mappable.length) {
-      try { leafletMap.fitBounds(group.getBounds(), { padding: [20, 20] }) } catch (e) {}
+    let chartWrap = root.querySelector('#chartWrap')
+    if (!chartWrap) {
+      chartWrap = document.createElement('div')
+      chartWrap.id = 'chartWrap'
+      chartWrap.style.cssText = `flex:1;min-width:0;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;`
+      mapDiv.parentNode.insertBefore(chartWrap, mapDiv)
     }
-  }
+    chartWrap.style.display = 'flex'
 
-  function renderMapEmpty(L) {
-    // show a dimmed "no map data" label on the map
-    const info = L.control({ position: 'bottomleft' })
-    info.onAdd = () => {
-      const d = L.DomUtil.create('div')
-      d.style.cssText = `background:${colors.background};color:${colors.text};padding:4px 8px;border-radius:4px;font-size:11px;opacity:0.7`
-      d.textContent = 'No coordinates in this result'
-      return d
-    }
-    info.addTo(leafletMap)
-    markerLayer = { remove: () => leafletMap.removeControl(info) }  // reuse cleanup slot
-    // override remove to call removeControl
-    markerLayer = { _isControl: true, _ctrl: info, L }
-  }
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null }
+    chartWrap.innerHTML = ''
 
-  // ── Chart rendering ───────────────────────────────────────────────────────────
-  function renderChart(rows, labelKey, numKey) {
-    const top = rows.slice(0, 40)
-    const labels = top.map(r => String(r[labelKey] || '?').slice(0, 30))
-    const values = top.map(r => Number(r[numKey]) || 0)
+    const { labelKey, numKey, chartable } = modeInfo
+    const top = chartable.slice(0, 40)
 
     const canvas = document.createElement('canvas')
-    canvas.style.cssText = 'width:100%;height:100%'
-    rightContent.innerHTML = ''
-    rightContent.appendChild(canvas)
+    chartWrap.appendChild(canvas)
 
-    chartInst = new Chart(canvas, {
+    chartInstance = new Chart(canvas, {
       type: 'bar',
       data: {
-        labels,
+        labels: top.map(r => r[labelKey]?.value || '?'),
         datasets: [{
           label: numKey,
-          data: values,
+          data: top.map(r => Number(r[numKey]?.value)),
           backgroundColor: colors.accent + 'cc',
           borderColor: colors.accent,
-          borderWidth: 1
+          borderWidth: 1,
         }]
       },
       options: {
-        indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
-          y: { ticks: { color: colors.text, font: { size: 10 } }, grid: { color: colors.grid } }
+          x: { ticks: { color: colors.text, font: { size: 10 }, maxRotation: 45 }, grid: { color: colors.grid } },
+          y: { ticks: { color: colors.text }, grid: { color: colors.grid } },
         }
       }
     })
   }
 
-  // ── Table rendering ───────────────────────────────────────────────────────────
-  function renderTable(rows, coordKey) {
-    if (!rows.length) {
-      rightContent.innerHTML = `<div style="padding:16px;color:${colors.text};opacity:.6;font-size:13px">No results</div>`
+  // ─── Map rendering ────────────────────────────────────────────────────────────
+  const PRESET_COLORS = { volcanoes: '#e74c3c', reactors: '#3498db', buildings: '#f39c12', unesco: '#27ae60' }
+
+  function renderMap(modeInfo, bindings) {
+    // restore map, hide chart
+    mapDiv.style.display = ''
+    const chartWrap = root.querySelector('#chartWrap')
+    if (chartWrap) chartWrap.style.display = 'none'
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null }
+
+    if (markerGroup) { mapInstance.removeLayer(markerGroup) }
+    markerGroup = L.markerClusterGroup({ maxClusterRadius: 40 })
+
+    const color = PRESET_COLORS[activePreset] || colors.accent
+    const keys = Object.keys(bindings[0] || {}).filter(k => k !== modeInfo.coordKey)
+    const { coordKey, mappable } = modeInfo
+
+    const iconHtml = `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`
+    const icon = L.divIcon({ html: iconHtml, className: '', iconSize: [14, 14], iconAnchor: [7, 7] })
+
+    mappable.forEach(row => {
+      const ll = latLng(row[coordKey].value)
+      if (!ll) return
+      const label = row.itemLabel?.value || row.label?.value || 'Unknown'
+      let popupHtml = `<b style="font-size:13px;">${label}</b><br/>`
+      if (row.img?.value) {
+        const file = row.img.value.split('/').pop()
+        const src = ctx.image(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=240`)
+        popupHtml += `<img src="${src}" style="max-width:220px;max-height:140px;object-fit:cover;border-radius:4px;margin:4px 0;display:block;"/>`
+      }
+      keys.filter(k => k !== 'item' && k !== 'itemLabel' && k !== 'img').forEach(k => {
+        const v = row[k]?.value
+        if (!v) return
+        const disp = v.startsWith('http://www.wikidata.org/entity/') ? null : v.length > 80 ? v.slice(0, 80) + '…' : v
+        if (disp) popupHtml += `<span style="font-size:11px;opacity:.8;">${k}: <b>${disp}</b></span><br/>`
+      })
+      const wd = row.item?.value
+      if (wd) popupHtml += `<a href="${wd}" target="_blank" style="font-size:10px;color:${colors.accent};">Wikidata ↗</a>`
+      L.marker(ll, { icon }).bindPopup(popupHtml, { maxWidth: 260 }).addTo(markerGroup)
+    })
+
+    mapInstance.addLayer(markerGroup)
+    if (mappable.length > 0) {
+      try { mapInstance.fitBounds(markerGroup.getBounds(), { padding: [30, 30] }) } catch (_) {}
+    }
+  }
+
+  // ─── Table rendering ──────────────────────────────────────────────────────────
+  function renderTable(bindings, modeInfo) {
+    const div = root.querySelector('#tableDiv')
+    if (!bindings.length) { div.innerHTML = `<div style="padding:16px;opacity:.6;">No results</div>`; return }
+
+    const keys = Object.keys(bindings[0]).filter(k => k !== 'item')
+    const isMap = modeInfo.mode === 'map'
+    const coordKey = modeInfo.coordKey
+
+    // for chart mode, show the side table too
+    const rows = bindings
+
+    let sorted = [...rows]
+    if (sortCol) {
+      sorted.sort((a, b) => {
+        const av = a[sortCol]?.value || '', bv = b[sortCol]?.value || ''
+        const an = Number(av), bn = Number(bv)
+        if (!isNaN(an) && !isNaN(bn)) return (an - bn) * sortDir
+        return av.localeCompare(bv) * sortDir
+      })
+    }
+
+    const displayKeys = keys.filter(k => k !== coordKey && k !== 'img')
+    const labelKey = modeInfo.labelKey
+
+    div.innerHTML = `
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr style="position:sticky;top:0;background:${colors.background};z-index:1;">
+            ${displayKeys.map(k => `<th data-col="${k}" style="padding:6px 8px;text-align:left;border-bottom:1px solid ${colors.grid};cursor:pointer;font-size:11px;white-space:nowrap;user-select:none;">${k}${sortCol===k?(sortDir===1?' ▲':' ▼'):''}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${sorted.slice(0, 500).map((row, i) => {
+            const label = row.itemLabel?.value || row[labelKey]?.value || ''
+            return `<tr data-idx="${i}" style="cursor:pointer;border-bottom:1px solid ${colors.grid}22;">
+              ${displayKeys.map(k => {
+                let v = row[k]?.value || ''
+                if (v.startsWith('http://www.wikidata.org/entity/')) v = ''
+                if (v.length > 40) v = v.slice(0, 40) + '…'
+                return `<td style="padding:5px 8px;font-size:11px;white-space:nowrap;overflow:hidden;max-width:150px;">${v}</td>`
+              }).join('')}
+            </tr>`
+          }).join('')}
+        </tbody>
+      </table>
+    `
+
+    // Sort headers
+    div.querySelectorAll('th[data-col]').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = th.getAttribute('data-col')
+        if (sortCol === col) sortDir *= -1
+        else { sortCol = col; sortDir = 1 }
+        renderTable(bindings, modeInfo)
+      })
+    })
+
+    // Click row → fly map
+    if (isMap) {
+      div.querySelectorAll('tr[data-idx]').forEach(tr => {
+        tr.addEventListener('mouseenter', () => tr.style.background = dark ? '#ffffff11' : '#00000011')
+        tr.addEventListener('mouseleave', () => tr.style.background = '')
+        tr.addEventListener('click', () => {
+          const idx = Number(tr.getAttribute('data-idx'))
+          const row = sorted[idx]
+          const ll = latLng(row[coordKey]?.value)
+          if (ll) mapInstance.flyTo(ll, 8, { duration: 1 })
+        })
+      })
+    }
+  }
+
+  // ─── Run query ────────────────────────────────────────────────────────────────
+  async function runQuery(sparql) {
+    setStatus('⏳ Running query…')
+    root.querySelector('#modeBar').style.display = 'none'
+    root.querySelector('#tableDiv').innerHTML = ''
+
+    const res = await ctx.data.http({
+      url: 'https://query.wikidata.org/sparql',
+      method: 'POST',
+      body: sparql,
+      headers: { 'content-type': 'application/sparql-query', accept: 'application/sparql-results+json' },
+      timeoutMs: 30000,
+      cacheSeconds: 600,
+    })
+
+    if (res.status !== 200) {
+      setStatus(`❌ Query failed (HTTP ${res.status})`)
+      root.querySelector('#tableDiv').innerHTML = `<div style="padding:16px;color:#e74c3c;font-size:12px;">Error: ${res.text?.slice(0, 300) || 'Unknown error'}</div>`
       return
     }
 
-    // columns: skip raw item URIs and coord if mapped
-    const allKeys = Object.keys(rows[0])
-    const skip = new Set(['img'])
-    if (coordKey) skip.add(coordKey)
-    const cols = allKeys.filter(k => !skip.has(k))
+    const bindings = res.data?.results?.bindings || []
+    results = bindings
 
-    // sort
-    let displayed = [...rows]
-    if (sortCol) {
-      displayed.sort((a, b) => {
-        const av = a[sortCol] || ''; const bv = b[sortCol] || ''
-        const an = Number(av); const bn = Number(bv)
-        const cmp = (!isNaN(an) && !isNaN(bn)) ? an - bn : String(av).localeCompare(String(bv))
-        return sortAsc ? cmp : -cmp
-      })
+    const modeInfo = detectMode(bindings)
+    displayMode = modeInfo.mode
+    modeReason = modeInfo.reason
+
+    // Show mode bar
+    const modeBar = root.querySelector('#modeBar')
+    modeBar.textContent = modeReason
+    modeBar.style.display = ''
+
+    if (modeInfo.mode === 'map') {
+      renderMap(modeInfo, bindings)
+      renderTable(bindings, modeInfo)
+      setStatus(`✓ ${modeInfo.mappable.length} locations mapped from ${bindings.length} results`)
+    } else if (modeInfo.mode === 'chart') {
+      renderChart(modeInfo)
+      renderTable(bindings, modeInfo)
+      setStatus(`✓ ${modeInfo.chartable.length} rows charted`)
+    } else {
+      // table-only: hide map, show full-width table
+      mapDiv.style.display = 'none'
+      const chartWrap = root.querySelector('#chartWrap')
+      if (chartWrap) chartWrap.style.display = 'none'
+      root.querySelector('#tableDiv').style.width = '100%'
+      root.querySelector('#tableDiv').style.borderLeft = 'none'
+      renderTable(bindings, modeInfo)
+      setStatus(`✓ ${bindings.length} results`)
     }
-
-    const table = document.createElement('table')
-    table.style.cssText = `width:100%;border-collapse:collapse;font-size:11px`
-
-    const thead = document.createElement('thead')
-    const hrow  = document.createElement('tr')
-    cols.forEach(k => {
-      const th = document.createElement('th')
-      th.textContent = (sortCol === k ? (sortAsc ? '▲ ' : '▼ ') : '') + k
-      th.style.cssText = `padding:5px 8px;text-align:left;background:${dark ? '#1e1e2e' : '#f0f0f0'};color:${colors.text};cursor:pointer;position:sticky;top:0;border-bottom:1px solid ${colors.grid};white-space:nowrap`
-      th.addEventListener('click', () => {
-        if (sortCol === k) sortAsc = !sortAsc; else { sortCol = k; sortAsc = true }
-        renderTable(rows, coordKey)
-      })
-      hrow.appendChild(th)
-    })
-    thead.appendChild(hrow)
-    table.appendChild(thead)
-
-    const tbody = document.createElement('tbody')
-    displayed.slice(0, 500).forEach((row, i) => {
-      const tr = document.createElement('tr')
-      tr.style.background = i % 2 === 0 ? 'transparent' : (dark ? '#ffffff08' : '#00000005')
-      cols.forEach(k => {
-        const td = document.createElement('td')
-        td.style.cssText = `padding:4px 8px;border-bottom:1px solid ${colors.grid};max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`
-        const val = row[k]
-        if (val && val.startsWith?.('http')) {
-          const a = document.createElement('a')
-          a.href = val; a.target = '_blank'
-          a.textContent = val.includes('wikidata.org') ? val.split('/').pop() : '↗'
-          a.style.color = colors.accent
-          td.appendChild(a)
-        } else {
-          td.textContent = val != null ? String(val).slice(0, 120) : ''
-        }
-        tr.appendChild(td)
-      })
-      tbody.appendChild(tr)
-    })
-    table.appendChild(tbody)
-
-    rightContent.innerHTML = ''
-    rightContent.appendChild(table)
   }
 
-  // ── Cleanup old marker layer helper ──────────────────────────────────────────
-  const origLoad = loadAndRender
-  // patch cleanup before each run already done above via if(markerLayer)
+  // ─── Toolbar buttons ──────────────────────────────────────────────────────────
+  function updatePresetButtons() {
+    root.querySelectorAll('[data-preset]').forEach(btn => {
+      const active = btn.getAttribute('data-preset') === activePreset
+      btn.style.background = active ? colors.accent : (dark ? '#2a2a3e' : '#f0f0f0')
+      btn.style.color = active ? '#fff' : colors.text
+      btn.style.fontWeight = active ? '600' : '400'
+      btn.style.borderColor = active ? colors.accent : colors.grid
+    })
+  }
 
-  // ── Boot ──────────────────────────────────────────────────────────────────────
-  selectPreset(activeId)
+  function openEditor() {
+    const panel = root.querySelector('#editorPanel')
+    const textarea = root.querySelector('#sparqlEditor')
+    textarea.value = currentSparql()
+    panel.style.display = 'flex'
+    setEditorStatus('')
+    root.querySelector('#editBtn').textContent = '✕ Close'
+  }
+  function closeEditor() {
+    root.querySelector('#editorPanel').style.display = 'none'
+    root.querySelector('#editBtn').textContent = '✏️ Edit SPARQL'
+  }
+
+  root.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activePreset = btn.getAttribute('data-preset')
+      sortCol = null
+      // reset table width
+      root.querySelector('#tableDiv').style.width = '310px'
+      root.querySelector('#tableDiv').style.borderLeft = `1px solid ${colors.grid}`
+      ctx.setState({ activePreset, customQueries, sparqlEditorOpen })
+      updatePresetButtons()
+      if (sparqlEditorOpen) root.querySelector('#sparqlEditor').value = currentSparql()
+      runQuery(currentSparql())
+    })
+  })
+
+  root.querySelector('#editBtn').addEventListener('click', () => {
+    sparqlEditorOpen = !sparqlEditorOpen
+    if (sparqlEditorOpen) openEditor()
+    else closeEditor()
+    ctx.setState({ activePreset, customQueries, sparqlEditorOpen })
+  })
+
+  root.querySelector('#runBtn').addEventListener('click', () => {
+    const sparql = root.querySelector('#sparqlEditor').value.trim()
+    if (!sparql) return
+    customQueries = { ...customQueries, [activePreset]: sparql }
+    ctx.setState({ activePreset, customQueries, sparqlEditorOpen })
+    setEditorStatus('Running custom query…')
+    runQuery(sparql).then(() => setEditorStatus('✓ Done'))
+  })
+
+  root.querySelector('#resetBtn').addEventListener('click', () => {
+    const updated = { ...customQueries }
+    delete updated[activePreset]
+    customQueries = updated
+    ctx.setState({ activePreset, customQueries, sparqlEditorOpen })
+    root.querySelector('#sparqlEditor').value = preset().sparql
+    setEditorStatus('Reset to preset')
+    runQuery(preset().sparql).then(() => setEditorStatus('✓ Done'))
+  })
+
+  // Tab key in textarea
+  root.querySelector('#sparqlEditor').addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      const ta = e.target, s = ta.selectionStart, en = ta.selectionEnd
+      ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(en)
+      ta.selectionStart = ta.selectionEnd = s + 2
+    }
+  })
+
+  // ─── Init ─────────────────────────────────────────────────────────────────────
+  updatePresetButtons()
+  if (sparqlEditorOpen) openEditor()
+  setStatus('Loading…')
+  await runQuery(currentSparql())
 
   ctx.onCleanup(() => {
-    if (chartInst) chartInst.destroy()
+    if (mapInstance) mapInstance.remove()
+    if (chartInstance) chartInstance.destroy()
   })
 }

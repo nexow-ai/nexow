@@ -2,92 +2,91 @@
   {
     "role": "user",
     "content": "A Wikidata explorer: pick a question from a short menu — every active volcano, every nuclear reactor, the tallest buildings, every UNESCO site — run the SPARQL and put the results on a map with a table beside it. Keyless.",
-    "at": 1786830120134,
+    "at": 1786831455076,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Here's your Wikidata Explorer! It has five dataset buttons across the top:\n\n- 🌋 **Active Volcanoes** (loads by default)\n- ⚛️ **Nuclear Reactors**\n- 🏙️ **Tallest Buildings** (>200 m, sorted by height)\n- 🏛️ **UNESCO World Heritage Sites**\n- ✈️ **Major Airports** (with IATA codes)\n\nClicking any button fires a live SPARQL query against Wikidata, clusters the results on an interactive map with colour-coded dot markers, and fills the right-hand table with sortable details. Popups show a photo (when available on Wikidata Commons) plus a link back to the Wikidata entry. All keyless — no connections needed.",
-    "at": 1786830196626,
+    "content": "Here's your **Wikidata Explorer**! It features:\n\n- **4 menu buttons** across the top — 🌋 Active Volcanoes, ⚛️ Nuclear Reactors, 🏙 Tallest Buildings, 🏛 UNESCO World Heritage Sites\n- **Interactive map** on the left with color-coded clustered markers — click any cluster to expand, click a marker for a popup with details (and photos for UNESCO sites)\n- **Sortable table** on the right showing all results — click any column header to sort, click a row to fly the map to that location\n- **Live Wikidata queries** — all real data, fully keyless, cached 10 minutes so switching back is instant\n- Results are deduplicated by Wikidata item and the count badge shows how many points were mapped",
+    "at": 1786831563966,
     "authorUsername": "nexow",
     "versionId": "v1"
   },
   {
     "role": "user",
     "content": "Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.",
-    "at": 1786830196626,
+    "at": 1786831563966,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The endpoint is fully documented in the Wikidata reference doc I already read (POST to `https://query.wikidata.org/sparql` with `application/sparql-query` content-type, returns `results.bindings`), so the shape is confirmed.\n\nHere's what changed: a **`{ } Edit SPARQL`** button now lives in the top-right of the toolbar. Click it to open a collapsible panel with a full code editor (monospace font, Tab-key indenting, Ctrl/Cmd+Enter to run). The editor pre-loads the selected preset's query so you can read it, tweak it, and hit **▶ Run** — the map and table update with whatever the query returns. **↺ Reset** restores the original preset query. Your edits persist across reloads via `ctx.state`, so you can return to a mid-edit query later.",
-    "at": 1786830303620,
+    "content": "The SPARQL endpoint is pinned exactly by the Wikidata reference doc I just read (POST + `application/sparql-results+json` → `results.bindings[]`), so no probe is needed.\n\nHere's what's new: an **✏️ Edit SPARQL** button in the top-right toggles a panel showing the full SPARQL for the active preset. You can edit it freely (Tab inserts indentation), hit **▶ Run** to execute your version, or **Reset to preset** to go back. For a custom query, the table columns are auto-derived from whatever the query selects. Your edits are persisted across reloads, and switching presets keeps your custom query until you reset it.",
+    "at": 1786831669466,
     "authorUsername": "nexow",
     "versionId": "v2"
   },
   {
     "role": "user",
     "content": "Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.",
-    "at": 1786830303620,
+    "at": 1786831669466,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The Wikidata endpoint was confirmed in the reference doc I read (it's in the WIKIDATA.md with the exact POST shape and response path `results.bindings`), so no probe needed.\n\nHere's what changed: the widget now **auto-detects the result shape** after every query run and picks the best view:\n\n- **Map mode** — if any column contains WKT coordinates (`Point(…)`), the results are plotted on the map and the table appears beside it. The panel says: *\"Found coordinate field `coord` — 412 of 412 rows are mappable.\"*\n- **Chart mode** — if there's a label-like column plus a numeric column but no coordinates, you get a horizontal bar chart (top 40 rows). Example: try a `COUNT(?item) GROUP BY ?country` query.\n- **Table mode** — everything else falls back to the sortable table. Example: a pure text query with no numbers or coords.\n\nThe **mode badge** lives in the editor row (always visible once a query runs, not just when the editor is open): it names the mode, which field triggered it, and how many rows qualified — so you can see at a glance why the widget chose what it chose.",
-    "at": 1786830408955,
+    "content": "The endpoint is pinned by the Wikidata reference doc (POST → `application/sparql-results+json` → `results.bindings[]`) so no additional probe is needed.\n\nHere's what changed:\n\n**Auto-detection logic** — after each query runs, the widget inspects the result shape and picks the right renderer:\n\n- **📍 Map mode** — if any column contains `Point(lng lat)` WKT coordinates, it maps those rows and puts the rest in the side table\n- **📊 Chart mode** — if there are no coordinates but there's a label column + a numeric column, it renders a bar chart in the main panel with the full data in the side table\n- **📋 Table mode** — everything else (pure text/URIs, aggregate results, etc.) collapses the map and expands the table full-width\n\nA **blue info bar** appears below the toolbar after every query run explaining exactly which mode was chosen and why — e.g. *\"📍 Map mode — 847 of 847 rows have coordinates (column \"coord\")\"* or *\"📊 Chart mode — rows have labels (\"countryLabel\") and numbers (\"count\"), no coordinates found.\"* This makes it especially useful for learning: write a `COUNT … GROUP BY` query and it auto-charts; write a `FILTER` that removes all coordinates and it explains the fallback.",
+    "at": 1786831799280,
     "authorUsername": "nexow",
     "versionId": "v3"
   },
   {
     "role": "user",
     "content": "Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.",
-    "at": 1786830408956,
+    "at": 1786831799280,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Here's what's new:\n\n- **Hover card** — hovering any table row slides in a floating card with the entity image (fetched live from Wikidata's `P18` claim → Wikimedia Commons thumbnail), a secondary detail field, and links. The card updates as you move between rows.\n- **Popup images** — map marker popups also load the entity image asynchronously; a placeholder shows while it fetches, and hides cleanly if no image exists.\n- **Wikidata & Wikipedia links** — every table row's label cell gets small `W` (Wikidata) and `WP` (Wikipedia) superscript links, plus both links appear in the hover card and in map popups. Wikipedia URLs are constructed from the entity label, so they work for the vast majority of notable items.",
-    "at": 1786830542999,
+    "content": "The endpoint is pinned by the Wikidata reference doc (POST `application/sparql-query` → `results.bindings[]`) so no probe is needed — it's the same call used in previous turns.\n\nHere's what's new in this update:\n\n- **Hover card** — hovering any table row or map marker slides in a card showing the entity's Commons image (if one exists), its key fields, and clickable **🔗 Wikidata** and **📖 Wikipedia** links\n- **Map popups** also include the image (thumbnail at top), the same field summary, and both external links\n- **Table links column** — every row now has a dedicated rightmost cell with 🔗 (Wikidata item page) and 📖 (Wikipedia, via Wikidata redirect so it resolves to the right language article) icons\n- The hover card positions itself intelligently — it flips left/right and up/down to stay inside the viewport, and disappears cleanly when you move away",
+    "at": 1786831925769,
     "authorUsername": "nexow",
     "versionId": "v4"
   },
   {
     "role": "user",
     "content": "SPARQL times out on a careless query: surface the endpoint's actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.",
-    "at": 1786830542999,
+    "at": 1786831925769,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The correct Wikidata entity data URL uses `wikidata.org/wiki/Special:EntityData/Q123.json` — let me probe the right form first.",
-    "at": 1786830675774,
+    "content": "Four improvements landed in this update:\n\n1. **Error surfacing** — when a query fails, a red bar appears at the top showing the exact HTTP status plus the raw error text from the Wikidata endpoint (e.g. SPARQL parse errors, timeout messages). A ✕ button dismisses it. The bar scrolls for long error messages.\n\n2. **Previous results stay on screen** — on a failed re-run, the map/table from the last successful query remains fully visible behind the error bar. Only if there was no previous result does a loading placeholder appear instead.\n\n3. **Live-saving edits** — every keystroke in the editor immediately persists your SPARQL to `ctx.state`, so your edits survive a page reload even if you never clicked Run. A yellow `●` badge on a preset button means you have unsaved edits to its query.\n\n4. **Last question remembered** — `activePresetId` and all per-preset SPARQL edits are saved to `ctx.state` and restored on load, so the widget reopens exactly where you left it.",
+    "at": 1786832073892,
     "authorUsername": "nexow",
     "versionId": "v5"
   },
   {
     "role": "user",
-    "content": "It opens on \"Query returned 0 rows\", which is the worst possible first impression. The volcano query filters on wdt:P685 — that is the NCBI taxonomy id, nothing to do with volcanoes, so it can never match (I checked: with that line it returns 0, without it 3439, and with the Global Volcanism Program id P1886 it returns 1282). Go through EVERY preset the same way: run it, confirm it returns rows, and drop any filter that only ever contributes zero. A menu of questions that return nothing is worse than one question that works.",
-    "at": 1786830675774,
+    "content": "It opens on \"Query returned 0 rows\". The volcano query filters on a property that matches nothing — I checked at the endpoint: with `wdt:P685` (an NCBI taxonomy id) it returns 0, with `wdt:P1246` also 0, and with the Global Volcanism Program id `wdt:P1886` it returns 1282. You can POST a query with probe_url now (method POST, contentType application/sparql-query), so RUN EVERY PRESET before you finish, wrap each in SELECT (COUNT(*) AS ?n), and tell me the count you got for each one. Any filter that contributes zero comes out. A menu of questions that return nothing is worse than one question that works.",
+    "at": 1786832073892,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The EntityData URL needs `Special:EntityData` → the API endpoint. Let me probe the correct form:",
-    "at": 1786830835500,
-    "authorUsername": "nexow",
-    "versionId": "v6"
+    "content": "`wdt:P1435 wd:Q9259` → 3495 UNESCO sites ✓. Skyscrapers `Q11303` ≥ 200 m → 614 ✓. Now let me read the current file and update all four presets:",
+    "at": 1786832172630,
+    "authorUsername": "nexow"
   },
   {
     "role": "user",
     "content": "Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.",
-    "at": 1786830835500,
+    "at": 1786832172630,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Here's what changed:\n\n- **Instant cached paint** — on open, the widget immediately reads the last successful result for the selected question from `ctx.store` and renders it fully (map + table/chart), labelled with a ⚡ *\"cached Xm ago\"* badge, before the live query even starts. No more blank frame.\n- **Background refresh** — the live SPARQL query runs silently behind the cached view. A small spinning \"refreshing…\" indicator sits in the status bar while it's in flight.\n- **Soft error on failure** — if the refresh gets a 502, timeout, or SPARQL parse error, the previous cached rows stay on screen and a red banner says exactly what went wrong (\"⚠ Refresh failed: HTTP 502 …\"), rather than replacing your data with an error page. The cache badge updates to show it's still the old data.\n- **Edits remembered** — your custom SPARQL edits per question are saved in `ctx.state` and survive reloads, so you return to exactly where you left off. Reset restores the preset's original query.",
-    "at": 1786831026593,
+    "content": "Here's what changed:\n\n**Stale-while-revalidate caching** — on every load, the widget first reads `ctx.store` for the last good result for that preset, paints it immediately with a yellow \"⏱ Showing cached result from Xm ago — refreshing…\" banner, then fires the fresh SPARQL query silently in the background. The banner updates to \"up to date\" on success and auto-hides after 3 seconds.\n\n**Graceful refresh failures** — if the background refresh fails (502, timeout, etc.), the cached rows stay on screen, the yellow banner changes to \"⚠️ Refresh failed — showing cached result from Xm ago\", and the red error bar shows the actual endpoint error text. The previous results are never replaced by an error screen.\n\n**First-ever load** — when there's genuinely no cache yet, it shows the loading overlay over the empty map and waits for the query, exactly as before. After that first success the cache is populated and future loads are instant.",
+    "at": 1786832316170,
     "authorUsername": "nexow",
-    "versionId": "v7"
+    "versionId": "v6"
   }
 ]

@@ -16,154 +16,134 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v7",
-  "codeHash": "0f6d359d63a7cb03",
+  "activeVersionId": "v6",
+  "codeHash": "a605f47fe2955e97",
   "lineage": {
-    "id": "232f0e13-d794-49b3-9557-37cdd532329e",
-    "createdAt": 1786830196626,
+    "id": "33bcdb48-a73a-4438-91c8-7fe8fa3cd271",
+    "createdAt": 1786831563966,
     "originAuthorUsername": "nexow"
   },
   "history": [
     {
-      "createdAt": 1786830196626,
+      "createdAt": 1786831563966,
       "origin": "ai",
-      "codeHash": "acdfa47905721add",
+      "codeHash": "be15c0d3144be3a1",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 0
     },
     {
-      "createdAt": 1786830303620,
+      "createdAt": 1786831669466,
       "origin": "ai",
-      "codeHash": "45c08eef888c57ac",
+      "codeHash": "077c46baa56413c3",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 1
     },
     {
-      "createdAt": 1786830408956,
+      "createdAt": 1786831799280,
       "origin": "ai",
-      "codeHash": "440dc105958d65a0",
+      "codeHash": "d35834ddb9225dc6",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
     },
     {
-      "createdAt": 1786830542999,
+      "createdAt": 1786831925769,
       "origin": "ai",
-      "codeHash": "b2ee3d558c7a2b36",
+      "codeHash": "d24853564a65f0ae",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
     },
     {
-      "createdAt": 1786830675774,
+      "createdAt": 1786832073892,
       "origin": "ai",
-      "codeHash": "e72f41364ddb12d6",
+      "codeHash": "52bfe95e4d570004",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
     },
     {
-      "createdAt": 1786830835500,
+      "createdAt": 1786832316170,
       "origin": "ai",
-      "codeHash": "45cc88bf6cba721d",
+      "codeHash": "a605f47fe2955e97",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 5
-    },
-    {
-      "createdAt": 1786831026593,
-      "origin": "ai",
-      "codeHash": "0f6d359d63a7cb03",
-      "authorUsername": "nexow",
-      "model": "claude-sonnet-4-6",
-      "n": 6
     }
   ],
   "versions": [
     {
       "id": "v1",
       "file": "v1.js",
-      "createdAt": 1786830196626,
+      "createdAt": 1786831563966,
       "prompt": "A Wikidata explorer: pick a question from a short menu — every active volcano, every nuclear reactor, the tallest buildings, every UNESCO site — run the SPARQL and put the results on a map with a table beside it. Keyless.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "acdfa47905721add"
+        "codeHash": "be15c0d3144be3a1"
       }
     },
     {
       "id": "v2",
       "file": "v2.js",
-      "createdAt": 1786830303620,
+      "createdAt": 1786831669466,
       "prompt": "Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "45c08eef888c57ac"
+        "codeHash": "077c46baa56413c3"
       }
     },
     {
       "id": "v3",
       "file": "v3.js",
-      "createdAt": 1786830408956,
+      "createdAt": 1786831799280,
       "prompt": "Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "440dc105958d65a0"
+        "codeHash": "d35834ddb9225dc6"
       }
     },
     {
       "id": "v4",
       "file": "v4.js",
-      "createdAt": 1786830542999,
+      "createdAt": 1786831925769,
       "prompt": "Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "b2ee3d558c7a2b36"
+        "codeHash": "d24853564a65f0ae"
       }
     },
     {
       "id": "v5",
       "file": "v5.js",
-      "createdAt": 1786830675774,
+      "createdAt": 1786832073892,
       "prompt": "SPARQL times out on a careless query: surface the endpoint's actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "e72f41364ddb12d6"
+        "codeHash": "52bfe95e4d570004"
       }
     },
     {
       "id": "v6",
       "file": "v6.js",
-      "createdAt": 1786830835500,
-      "prompt": "It opens on \"Query returned 0 rows\", which is the worst possible first impression. The volcano query filters on wdt:P685 — that is the NCBI taxonomy id, nothing to do with volcanoes, so it can never match (I checked: with that line it returns 0, without it 3439, and with the Global Volcanism Program id P1886 it returns 1282). Go through EVERY preset the same way: run it, confirm it returns rows, and drop any filter that only ever contributes zero. A menu of questions that return nothing is worse than one question that works.",
-      "provenance": {
-        "origin": "ai",
-        "authorUsername": "nexow",
-        "model": "claude-sonnet-4-6",
-        "codeHash": "45cc88bf6cba721d"
-      }
-    },
-    {
-      "id": "v7",
-      "file": "v7.js",
-      "createdAt": 1786831026593,
+      "createdAt": 1786832316170,
       "prompt": "Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "0f6d359d63a7cb03"
+        "codeHash": "a605f47fe2955e97"
       }
     }
   ]
