@@ -17,6 +17,51 @@
  *  payload eat the context the code still has to fit in. */
 export const PROBE_RESULT_MAX_CHARS = 6000
 
+/**
+ * A probe request, normalized from the model's tool input into the shape every
+ * executor sends to the open-HTTP proxy.
+ *
+ * POST is here because ctx.data.http() has it, and the gap between the two was a real
+ * hole: a SPARQL, Overpass QL or GraphQL query does not fit in a URL, so the endpoints
+ * MOST likely to be written wrong were exactly the ones the model could not verify. A
+ * GET probe of them proves nothing either — Overpass answers 400 without a query and
+ * WDQS just holds the connection open — so a wrong query looked identical to a right
+ * one until someone ran the widget. (A Wikidata example shipped twice filtering on a
+ * property that matches zero items, which one POST probe would have caught.)
+ *
+ * Kept in this shared module for the same reason the formatters are: four executors
+ * (the Nitro generate route, the widgets:build sweep, the BYOK in-browser loop and the
+ * starter-pack build script) must send byte-identical requests.
+ */
+export interface ProbeRequest {
+  url: string
+  as: 'json' | 'text'
+  /** Only POST is ever sent; anything else normalizes to a plain GET. */
+  method?: 'POST'
+  /** Verbatim request body — the query itself, never JSON-re-encoded. */
+  body?: string
+  /** Only `content-type` survives; the proxy drops everything else anyway. */
+  headers?: Record<string, string>
+}
+
+/** Normalize `probe_url` tool input into a ProbeRequest. */
+export function probeRequestFrom(input: Record<string, unknown>): ProbeRequest {
+  const req: ProbeRequest = {
+    url: String(input?.url ?? ''),
+    as: input?.as === 'text' ? 'text' : 'json'
+  }
+  if (String(input?.method ?? '').toUpperCase() !== 'POST') return req
+  req.method = 'POST'
+  req.body = typeof input?.body === 'string' ? input.body : JSON.stringify(input?.body ?? {})
+  const contentType = typeof input?.contentType === 'string' && input.contentType.trim()
+    ? input.contentType.trim()
+    // A body with no stated type is JSON far more often than not, and the proxy needs
+    // one: a SPARQL endpoint handed `application/json` rejects the query outright.
+    : 'application/json'
+  req.headers = { 'content-type': contentType }
+  return req
+}
+
 /** Structural mirror of openHttp's OpenHttpResponse / the /api/connections/http
  *  body, declared locally so this module imports nothing server-side. */
 export interface ProbeHttpResponse {
