@@ -53,7 +53,16 @@ const h = vi.hoisted(() => ({
   persisted: [] as WidgetChatMessage[][],
   /** Called by the useWidgetBuildJobs mock's refresh(): tests override this to simulate
    *  the async build-job mirror catching up (or not) while send()'s catch is racing it. */
-  refreshBuilds: async (_builds: { value: Record<string, unknown> }, _userId: string) => {}
+  refreshBuilds: async (_builds: { value: Record<string, unknown> }, _userId: string) => {},
+  // ── compaction ──
+  /** Every transcript handed to the summariser, in order. */
+  compactions: [] as string[],
+  /** What the summariser "writes". Empty = a fold that produced nothing. */
+  summaryText: 'Earlier: the user wanted a BTC candles widget on binance.',
+  /** Make the summariser reject as an abort (the user pressed Stop mid-fold). */
+  compactAborts: false,
+  /** The request the last turn actually assembled. */
+  lastApiMessages: [] as unknown[]
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -89,7 +98,8 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
     useWidgetAI: () => ({
       generating: shared.generating,
       error: shared.error,
-      async chat(opts: { onText?: (full: string) => void }) {
+      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[] }) {
+        h.lastApiMessages = opts.apiMessages ?? []
         shared.generating.value = true
         try {
           if (h.streamText) opts.onText?.(h.streamText)
@@ -173,6 +183,9 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async () => {
 })
 
 vi.mock('~/codegen/widgetPrompt', () => ({
+  WIDGET_CHAT_SYSTEM: 'SYSTEM',
+  WIDGET_SUMMARY_SYSTEM: 'SUMMARY SYSTEM',
+  WIDGET_SUMMARY_MAX_TOKENS: 1500,
   buildChatTurnParts: () => {
     // The turn-building window: the turn builder, recentIssues and attachmentBlocks all
     // ran here, outside any try that could resolve the placeholder.
@@ -182,6 +195,30 @@ vi.mock('~/codegen/widgetPrompt', () => ({
   parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
   lintWidgetCode: () => []
 }))
+
+vi.mock('~/composables/codegen/useAnthropicStream', () => ({
+  summarizeWidgetChat: vi.fn(async (opts: { transcript: string, signal?: AbortSignal }) => {
+    h.compactions.push(opts.transcript)
+    // Honour the signal like the real fetch does — the caller distinguishes "the user
+    // pressed Stop" from "the fold failed" by asking its own controller, so a mock that
+    // rejected on its own would exercise the wrong branch.
+    if (h.compactAborts) {
+      await new Promise<void>((resolve) => {
+        if (opts.signal?.aborted) return resolve()
+        opts.signal?.addEventListener('abort', () => resolve(), { once: true })
+      })
+      throw new Error('The operation was aborted')
+    }
+    return { summary: h.summaryText, usage: null }
+  })
+}))
+
+vi.mock('~/composables/codegen/useApiKey', async () => {
+  const { ref } = await import('vue')
+  return { useApiKey: () => ({ model: ref('claude-sonnet-4-6'), mode: ref('platform') }) }
+})
+
+vi.mock('~/composables/account/useUsage', () => ({ recordUsage: vi.fn(async () => {}) }))
 
 vi.mock('~/connections/connectionCatalog', () => ({ getVenue: () => undefined }))
 
@@ -218,6 +255,13 @@ const shared = useWidgetGeneration(WID) as unknown as {
 }
 const chat = () => useWidgetChat(() => WID)
 const thread = () => shared.chatMessages.value
+/** The persistence spy, for asserting a fold persists as a REPLACE. */
+const setWidgetChatMock = vi.mocked((await import('~/widgets/db')).setWidgetChat)
+/** Silence the console for a case that is SUPPOSED to log, and restore after. */
+async function quietly<T>(run: () => Promise<T>): Promise<T> {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try { return await run() } finally { warn.mockRestore() }
+}
 const assistant = () => thread().find((m) => m.role === 'assistant')
 
 beforeEach(() => {
@@ -235,6 +279,10 @@ beforeEach(() => {
   h.persisted = []
   h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
   h.refreshBuilds = async () => {}
+  h.compactions = []
+  h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
+  h.compactAborts = false
+  h.lastApiMessages = []
   syncMode.cloud = false
   authState.userId = ''
   useWidgetBuildState().value = {}
@@ -523,5 +571,173 @@ describe('useWidgetChat.send — a turn that dies before the request leaves', ()
     await chat().send('a BTC chart')
     warn.mockRestore()
     expect(assistant()).toMatchObject({ content: 'built it', pending: false })
+  })
+})
+
+// ── Compaction ─────────────────────────────────────────────────────────────────
+//
+// A builder turn re-sends the whole thread on top of ~32k of capability cards and the
+// entire current module, so a long conversation quietly raises the price of every new
+// question. Compaction folds the older turns into one summary. What matters here: that
+// it replaces the right span, that the summary reaches the model as a RECORD rather
+// than as something the user asked for, that the code is never what gets dropped, and
+// that the ceiling fires by itself without eating the send.
+
+/** A thread of `turns` exchanges, each roughly `chars` long. */
+function seedThread(turns = 8, chars = 90_000): WidgetChatMessage[] {
+  const msgs: WidgetChatMessage[] = []
+  for (let i = 0; i < turns; i++) {
+    msgs.push({ id: `u${i}`, role: 'user', content: `q${i} ${'x'.repeat(chars)}` })
+    msgs.push({ id: `a${i}`, role: 'assistant', content: `a${i} ${'x'.repeat(chars)}` })
+  }
+  shared.chatMessages.value = msgs
+  return msgs
+}
+
+const summaryTurn = () => shared.chatMessages.value.find((m) => m.summary)
+
+describe('useWidgetChat — compacting a long conversation', () => {
+  it('replaces the older turns with one summary and keeps the recent ones verbatim', async () => {
+    seedThread()
+    const c = chat()
+    const before = c.contextTokens.value
+
+    expect(await c.compactContext()).toBe(true)
+
+    const msgs = shared.chatMessages.value
+    expect(h.compactions).toHaveLength(1)
+    expect(msgs[0]!.summary?.droppedMessages).toBe(12)
+    expect(msgs[0]!.content).toBe(h.summaryText)
+    expect(msgs[0]!.role).toBe('user')
+    expect(msgs.slice(1).map((m) => m.id)).toEqual(['u6', 'a6', 'u7', 'a7'])
+    expect(msgs[0]!.summary!.tokensAfter).toBeLessThan(msgs[0]!.summary!.tokensBefore)
+    expect(c.contextTokens.value).toBeLessThan(before)
+  })
+
+  it('hands the summariser the conversation, not the widget code', async () => {
+    seedThread(3, 40)
+    await chat().compactContext()
+    const transcript = h.compactions[0]!
+    expect(transcript).toContain('User: q0')
+    expect(transcript).toContain('Builder: a0')
+  })
+
+  it('persists the fold as a REPLACE, so the dropped turns cannot come back', async () => {
+    seedThread()
+    await chat().compactContext()
+    // A merging persist would leave the dropped per-message docs alive for the next
+    // reconcile to re-adopt — the fold has to say it removed them.
+    const lastCall = setWidgetChatMock.mock.calls[setWidgetChatMock.mock.calls.length - 1]!
+    expect(lastCall[2]).toEqual({ replace: true })
+  })
+
+  it('sends the summary as tagged history, never as a fresh request', async () => {
+    seedThread(3, 40)
+    const c = chat()
+    await c.compactContext()
+    await c.send('and now?')
+
+    const wire = JSON.stringify(h.lastApiMessages)
+    expect(wire).toContain('<conversation_summary>')
+    expect(wire).toContain(h.summaryText)
+  })
+
+  it('leaves the transcript alone when the summariser answers nothing', async () => {
+    seedThread()
+    h.summaryText = ''
+    const before = shared.chatMessages.value.map((m) => m.id)
+
+    expect(await quietly(() => chat().compactContext())).toBe(false)
+
+    expect(shared.chatMessages.value.map((m) => m.id)).toEqual(before)
+    expect(summaryTurn()).toBeUndefined()
+  })
+
+  it('refuses to fold a thread that has nothing to gain from it', async () => {
+    shared.chatMessages.value = [
+      { id: 'u0', role: 'user', content: 'make a chart' },
+      { id: 'a0', role: 'assistant', content: 'done' }
+    ]
+    expect(await chat().compactContext()).toBe(false)
+    expect(h.compactions).toHaveLength(0)
+  })
+
+  it('never folds while a build is running', async () => {
+    seedThread()
+    shared.generating.value = true
+    expect(await chat().compactContext()).toBe(false)
+    expect(h.compactions).toHaveLength(0)
+  })
+})
+
+describe('useWidgetChat — compacting on its own at the ceiling', () => {
+  it('folds before the next turn goes out, and still answers it', async () => {
+    seedThread()
+    const c = chat()
+    expect(c.contextRatio.value).toBeGreaterThanOrEqual(0.95)
+
+    await c.send('what did we decide about the timeframe?')
+
+    expect(h.compactions).toHaveLength(1)
+    const msgs = shared.chatMessages.value
+    // The summary sits ABOVE the question that triggered it, not between the user and
+    // the answer.
+    expect(msgs[0]!.summary).toBeTruthy()
+    expect(msgs[msgs.length - 1]!.role).toBe('assistant')
+    expect(msgs[msgs.length - 1]!.pending).toBeFalsy()
+    // And the request that went out is the SHORT one.
+    expect(JSON.stringify(h.lastApiMessages)).toContain('<conversation_summary>')
+  })
+
+  it('leaves a thread with room to spare alone', async () => {
+    seedThread(2, 200)
+    const c = chat()
+    expect(c.contextRatio.value).toBeLessThan(0.95)
+    await c.send('carry on')
+    expect(h.compactions).toHaveLength(0)
+  })
+
+  it('sends anyway when the fold fails — a failed compaction is not a lost turn', async () => {
+    seedThread()
+    h.summaryText = ''
+    await quietly(() => chat().send('still need an answer'))
+    const last = shared.chatMessages.value[shared.chatMessages.value.length - 1]!
+    expect(last.role).toBe('assistant')
+    expect(last.error).toBeFalsy()
+  })
+
+  it('treats Stop during the fold as cancelling the send', async () => {
+    seedThread()
+    h.compactAborts = true
+    const c = chat()
+    // The abort has to reach compactThread's own controller, which stop() aborts.
+    const send = c.send('never mind')
+    // Stop once the fold is genuinely in flight — before that there is no controller to
+    // abort, exactly as in the app.
+    await vi.waitFor(() => expect(h.compactions).toHaveLength(1))
+    c.stop()
+    expect(await send).toBeNull()
+    // Nothing was appended: no bubble, no orphaned pending placeholder.
+    expect(shared.chatMessages.value.some((m) => m.content === 'never mind')).toBe(false)
+    expect(shared.chatMessages.value.some((m) => m.pending)).toBe(false)
+  })
+})
+
+describe('useWidgetChat — what the context meter is measuring', () => {
+  it('records the size of the request it actually sent', async () => {
+    const c = chat()
+    await c.send('build me a chart')
+    const assistant = shared.chatMessages.value.find((m) => m.role === 'assistant')!
+    // Measured from the assembled request, so it exists in both transports — platform
+    // mode never reports round-one input on the wire.
+    expect(assistant.promptTokens).toBeGreaterThan(0)
+  })
+
+  it('grows as the conversation does', async () => {
+    const c = chat()
+    await c.send('one')
+    const after1 = c.contextTokens.value
+    await c.send('two')
+    expect(c.contextTokens.value).toBeGreaterThan(after1)
   })
 })

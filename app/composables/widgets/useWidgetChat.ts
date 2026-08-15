@@ -9,7 +9,7 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed, getCurrentInstance } from 'vue'
+import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -30,7 +30,23 @@ import {
   InsufficientCreditsError
 } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
-import { buildChatTurnParts, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
+import {
+  buildChatTurnParts,
+  parseAssistantOptions,
+  lintWidgetCode,
+  WIDGET_CHAT_SYSTEM
+} from '~/codegen/widgetPrompt'
+import {
+  CONTEXT_COMPACT_AUTO,
+  contextFillRatio,
+  estimateContextTokens,
+  estimateTokens,
+  planCompaction
+} from '~/codegen/aiContext'
+import { widgetContextLimit } from '~/codegen/config'
+import { summarizeWidgetChat } from '~/composables/codegen/useAnthropicStream'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { recordUsage } from '~/composables/account/useUsage'
 import { getVenue } from '~/connections/connectionCatalog'
 import {
   findPublicApiByPin,
@@ -39,7 +55,7 @@ import {
   publicApiPinNote,
   type PublicApi
 } from '~/connections/publicApiDirectory'
-import { getVersionLogs, setWidgetChat, type WidgetChatAuthor } from '~/widgets/db'
+import { getVersionLogs, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -103,6 +119,11 @@ function translate(key: string, fallback: string): string {
  * conversation's cached prefix over anyway (an ephemeral cache entry is long gone), so
  * there is nothing for stored state to protect.
  */
+/** Ceiling on the transcript handed to the summariser, in chars — matched to the
+ *  route's own cap (FIELD_CAPS.code). A thread long enough to exceed it keeps its most
+ *  recent half: the tail is what the summary most needs to be accurate about. */
+const SUMMARY_TRANSCRIPT_CHARS = 200_000
+
 const _contextVenues = new Map<string, string[]>()
 
 /** Widen this widget's venue set with whatever this turn matched, and return the union
@@ -162,6 +183,9 @@ export function useWidgetChat(widgetId: () => string) {
   const { prefs } = useWidgetChatPrefs(widgetId)
   const builds = useWidgetBuildState()
   const { providerInfo, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
+  // The codegen model + transport mode this widget's turns run on. useWidgetAI reads
+  // the same source internally; the context budget and the summariser need it here.
+  const { model: aiModel, mode: aiMode } = useApiKey()
   const attachments = useWidgetChatAttachments(widgetId)
 
   const messages = chatMessages
@@ -345,6 +369,161 @@ export function useWidgetChat(widgetId: () => string) {
     await hydrateWidgetThread(widgetId())
   }
 
+  // ── Context accounting + compaction ──────────────────────────────────────
+  //
+  // Every turn re-sends the whole thread, so a long build conversation pays for its own
+  // history on each question — on top of the ~32k of capability cards and the entire
+  // current module that ride along regardless.
+
+  /** How a stored message goes onto the wire. A compaction summary IS the history it
+   *  replaced, so it is tagged rather than sent as something the user asked for. */
+  function asPriorTurn(m: WidgetChatMessage): { role: 'user' | 'assistant', content: string } {
+    return m.summary
+      ? { role: 'user', content: `<conversation_summary>\n${m.content}\n</conversation_summary>` }
+      : { role: m.role, content: m.content }
+  }
+
+  /**
+   * What the next request will occupy, in tokens.
+   *
+   * Anchored on the last turn that recorded its own prompt size (`promptTokens`), plus
+   * an estimate of everything since — including that turn's own reply, which was not in
+   * its prompt but will be in the next one.
+   *
+   * Anchoring rather than estimating from scratch is not an optimisation, it is the only
+   * option: the leading context block is ~85% of a turn and is assembled from async
+   * venue briefs, so there is nothing to measure between sends. Until a thread has sent
+   * one turn under this build (a conversation restored from storage that predates it),
+   * the figure is the thread plus the system prompt and therefore reads low.
+   */
+  function threadContextTokens(): number {
+    const msgs = chatMessages.value
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const anchored = msgs[i]!.promptTokens ?? 0
+      if (anchored > 0) {
+        return anchored + estimateContextTokens(msgs.slice(i).map(asPriorTurn))
+      }
+    }
+    return estimateTokens(WIDGET_CHAT_SYSTEM.length) + estimateContextTokens(msgs.map(asPriorTurn))
+  }
+
+  function threadContextRatio(): number {
+    return contextFillRatio(threadContextTokens(), widgetContextLimit(aiModel.value))
+  }
+
+  // A ref driven by a watcher, NOT a computed: patch() replaces the whole array on every
+  // streamed chunk, so a computed reading the serialised thread would re-stringify the
+  // conversation hundreds of times a turn. What moves the number is a turn being added
+  // or settling.
+  const contextTokens = ref(0)
+  const contextLimit = computed(() => widgetContextLimit(aiModel.value))
+  const contextRatio = computed(() => contextFillRatio(contextTokens.value, contextLimit.value))
+  function recomputeContext(): void {
+    contextTokens.value = threadContextTokens()
+  }
+  watch(
+    () => [chatMessages.value.length, generating.value] as const,
+    () => recomputeContext(),
+    { immediate: true }
+  )
+
+  /** What a compaction attempt did. 'aborted' is distinct from 'failed' because the
+   *  caller has to honour Stop — see the auto-fold call site in send(). */
+  type CompactOutcome = 'compacted' | 'skipped' | 'failed' | 'aborted'
+
+  /** True while a fold is in flight — the composer is gated on it like a build. */
+  const compacting = ref(false)
+  let compactController: AbortController | null = null
+
+  /**
+   * Fold this conversation's older turns into one model-written summary.
+   *
+   * The widget's CODE is never at risk here: it lives in versions and is re-sent in full
+   * on every turn regardless, so what compaction trades away is the prose around it —
+   * which is exactly what the summary is written to preserve (see WIDGET_SUMMARY_SYSTEM).
+   *
+   * Persisted with `replace: true` — a fold REMOVES messages, and an ordinary merging
+   * persist would leave the dropped turns alive as per-message docs for the reconcile to
+   * bring straight back.
+   */
+  async function compactThread(opts: { auto?: boolean } = {}): Promise<CompactOutcome> {
+    if (!import.meta.client) return 'skipped'
+    if (compacting.value || generating.value || builds.value[widgetId()]) return 'skipped'
+
+    const plan = planCompaction(chatMessages.value.filter((m) => !m.pending && m.content))
+    if (!plan.drop.length) return 'skipped'
+
+    const transcript = plan.drop
+      .map((m) => `${m.role === 'user' ? 'User' : 'Builder'}: ${m.content}`)
+      .join('\n\n')
+      .slice(-SUMMARY_TRANSCRIPT_CHARS)
+    if (!transcript.trim()) return 'skipped'
+
+    const tokensBefore = threadContextTokens()
+    const controller = new AbortController()
+    compactController = controller
+    compacting.value = true
+    try {
+      const { summary, usage } = await summarizeWidgetChat({
+        transcript,
+        model: aiModel.value,
+        signal: controller.signal
+      })
+      // A fold that produced nothing must not replace the conversation with nothing.
+      if (!summary) throw new Error('The summary came back empty')
+
+      // Re-plan against the thread as it stands NOW: the summariser call is awaited, and
+      // a reconcile or another device's turn can land underneath it. Replacing a stale
+      // `plan.keep` would delete whatever arrived in between.
+      const fresh = planCompaction(chatMessages.value.filter((m) => !m.pending && m.content))
+      if (!fresh.drop.length) return 'skipped'
+
+      const at = Date.now()
+      const summaryMsg: WidgetChatMessage = {
+        id: uid(),
+        role: 'user',
+        content: summary,
+        at,
+        summary: {
+          droppedMessages: fresh.drop.length,
+          tokensBefore,
+          tokensAfter: 0,
+          at,
+          ...(opts.auto ? { auto: true } : {})
+        }
+      }
+      const next = [summaryMsg, ...fresh.keep]
+      summaryMsg.summary!.tokensAfter =
+        estimateTokens(WIDGET_CHAT_SYSTEM.length) + estimateContextTokens(next.map(asPriorTurn))
+      chatMessages.value = next
+      persist({ replace: true })
+      recomputeContext()
+      if (usage && totalTokens(usage) > 0) {
+        void recordUsage({ kind: 'widget', mode: aiMode.value, model: aiModel.value, widgetId: widgetId(), label: 'compact chat', usage })
+      }
+      return 'compacted'
+    } catch (err) {
+      if (controller.signal.aborted) return 'aborted'
+      console.warn('[nexow] widget chat could not compact the conversation', err)
+      if (!opts.auto) {
+        notify({
+          level: 'error',
+          source: 'widgets',
+          title: translate('widget.chat.compactFailed', 'Couldn’t compact this conversation')
+        })
+      }
+      return 'failed'
+    } finally {
+      compacting.value = false
+      compactController = null
+    }
+  }
+
+  /** Fold the conversation on request (the composer's Compact button). */
+  async function compactContext(): Promise<boolean> {
+    return (await compactThread()) === 'compacted'
+  }
+
   /** Send one user message: append the turn, stream the assistant reply, and — if the
    *  model built the widget — persist it as a new version. Resolves to whether a new
    *  version was written (so the host can react, e.g. auto-title on the first build). */
@@ -392,6 +571,18 @@ export function useWidgetChat(widgetId: () => string) {
     // takes a short, expiring claim first; the loser's message still lands as a
     // chat turn (it is part of the conversation either way) but launches no
     // build, and is told who is working.
+    // NEARLY FULL: fold the old turns away BEFORE this question is appended, so the
+    // summary card lands above it in the transcript rather than between the user and the
+    // answer. Single-shot and tolerated — a fold that fails or is declined just means
+    // this turn goes out on the full history, which still works.
+    if (threadContextRatio() >= CONTEXT_COMPACT_AUTO) {
+      const outcome = await compactThread({ auto: true }).catch((): CompactOutcome => 'failed')
+      // Stop pressed during the fold cancels the SEND too: there is no bubble yet, so
+      // carrying on would run the very turn the user just cancelled. The caller restores
+      // the draft on a null return, exactly as for the other refusals above.
+      if (outcome === 'aborted') return null
+    }
+
     const collabSession = widgetCollabId(widgetId())
     if (collabSession) {
       const claim = await claimCollabBuild(collabSession, widgetId())
@@ -567,7 +758,7 @@ export function useWidgetChat(widgetId: () => string) {
       // still-streaming placeholder and the current user turn (it becomes `latest`).
       const priorTurns = chatMessages.value
         .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
-        .map((m) => ({ role: m.role, content: m.content }))
+        .map((m) => asPriorTurn(m))
       // SELF-REPAIR CONTEXT. What went wrong with the code currently running: the lint
       // findings from the last build plus any runtime errors the sandbox reported. Both were
       // previously dead ends — lint issues were computed and discarded, and console/runtime
@@ -611,6 +802,12 @@ export function useWidgetChat(widgetId: () => string) {
         ...priorTurns,
         latest
       ]
+
+      // THE MEASUREMENT. `apiMessages` is the request, so its size is not an estimate of
+      // the context — it is the context, known exactly here and nowhere else. Stamped on
+      // the assistant turn below so the meter survives a reload: the leading block is
+      // assembled from async venue briefs and cannot be rebuilt just to redraw a badge.
+      const promptTokens = estimateContextTokens(apiMessages)
 
       started = true
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
@@ -657,7 +854,8 @@ export function useWidgetChat(widgetId: () => string) {
         actions: actions.length ? actions : undefined,
         thinking: thinking.trim() || undefined,
         usage: usage && totalTokens(usage) > 0 ? usage : undefined,
-        durationMs: Date.now() - startedAt
+        durationMs: Date.now() - startedAt,
+        promptTokens
       })
 
       if (code) {
@@ -839,6 +1037,9 @@ export function useWidgetChat(widgetId: () => string) {
       }
     }
     activeTurnId.value = null
+    // A fold is a turn too: it holds the composer and spends tokens, so Stop has to
+    // reach it. Harmless when nothing is folding.
+    compactController?.abort()
     ai.abort(turnId ?? undefined)
     clearBuildMirror()
   }
@@ -913,6 +1114,12 @@ export function useWidgetChat(widgetId: () => string) {
     backgroundBuilding,
     stop,
     reset,
+    // How full the next request is, and the fold that empties it.
+    contextTokens,
+    contextLimit,
+    contextRatio,
+    compacting,
+    compactContext,
     // Version read/actions the chat panel surfaces (compact history + restore), plus
     // the first-prompt/auto-title hooks — all from the one shared versions instance.
     record: versions.record,

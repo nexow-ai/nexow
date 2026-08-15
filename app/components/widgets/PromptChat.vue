@@ -4,6 +4,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
+import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -43,7 +44,7 @@ import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 const { t, locale } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('widget.chat.now'), { locale })
 const chat = useWidgetChat(() => props.widgetId)
-const { messages, sending, backgroundBuilding, error, history } = chat
+const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting } = chat
 const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 /** Files staged for the next turn (top-level so the template unwraps it). */
@@ -72,7 +73,9 @@ const naming = ref(false)
 // no Stop to press (the Stop button used to render on `sending` alone). Two independent
 // fixes: the request is deadlined now (see generateTitle), and a name being decided is no
 // longer a reason the user cannot type.
-const busy = computed(() => sending.value || backgroundBuilding.value)
+// A fold is a turn too — it spends tokens and rewrites the thread — so it gates the
+// composer exactly like a build, and Stop reaches it.
+const busy = computed(() => sending.value || backgroundBuilding.value || compacting.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
@@ -841,6 +844,53 @@ const turnMetaById = computed(() => {
   return out
 })
 
+// ── Context meter + compaction ──
+//
+// Every turn re-sends the whole thread on top of the capability cards and the current
+// module, so a long conversation quietly raises the price of each new question. The ring
+// says how full the next request is; the pill folds the older turns into a summary.
+
+const CONTEXT_RING_R = 8
+const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
+const contextRingDash = computed(() => {
+  const filled = CONTEXT_RING_C * contextRatio.value
+  return `${filled} ${CONTEXT_RING_C - filled}`
+})
+// Amber once Compact appears, red once the next send folds the thread by itself — the
+// ring is the only warning either is coming.
+const contextRingTone = computed(() =>
+  contextRatio.value >= CONTEXT_COMPACT_AUTO
+    ? 'is-critical'
+    : contextRatio.value >= CONTEXT_COMPACT_WARN
+      ? 'is-warning'
+      : ''
+)
+const contextTip = computed(() =>
+  t('widget.chat.contextTip', {
+    used: formatTokens(contextTokens.value),
+    limit: formatTokens(contextLimit.value),
+    pct: Math.round(contextRatio.value * 100)
+  })
+)
+
+const canCompact = computed(() => messages.value.length > 5)
+const showCompact = computed(() => canCompact.value && contextRatio.value >= CONTEXT_COMPACT_WARN)
+const compactTip = computed(() => `${t('widget.chat.toggles.compact')} — ${t('widget.chat.toggles.compactHint')}`)
+
+async function onCompact() {
+  if (busy.value) return
+  await chat.compactContext()
+}
+
+// Summary cards start collapsed — the point of folding is not to read it back.
+const openSummaries = ref<Set<string>>(new Set())
+function toggleSummary(id: string) {
+  const next = new Set(openSummaries.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  openSummaries.value = next
+}
+
 function onMessageContextMenu(e: MouseEvent, messageId: string) {
   e.preventDefault()
   e.stopPropagation()
@@ -987,9 +1037,42 @@ async function likeBuild(m: WidgetChatMessage) {
           </div>
 
           <template v-for="m in messages" :key="m.id">
+            <!-- Compacted history: what stands in for the turns above it. Deliberately
+                 visible — that detail is genuinely gone from the builder's view, and a
+                 conversation that silently forgot would read as a broken one. -->
+            <div
+              v-if="m.summary"
+              :data-message-id="m.id"
+              class="chat-compacted rounded-xl border border-default bg-default/40 px-3 py-2 text-[11px] leading-relaxed text-muted"
+            >
+              <div class="flex items-start gap-1.5">
+                <UIcon name="i-lucide-fold-vertical" class="mt-0.5 size-3.5 shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <p>
+                    {{ t('widget.chat.compacted', { count: m.summary.droppedMessages }) }}
+                    <span class="text-[10px] tabular-nums text-dimmed">
+                      {{ formatTokens(m.summary.tokensBefore) }} → {{ formatTokens(m.summary.tokensAfter) }}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    class="user-msg-action mt-1"
+                    @click="toggleSummary(m.id)"
+                  >
+                    <UIcon :name="openSummaries.has(m.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3" />
+                    {{ t('widget.chat.compactedShow') }}
+                  </button>
+                  <p
+                    v-if="openSummaries.has(m.id)"
+                    class="mt-1 whitespace-pre-wrap break-words text-dimmed"
+                  >{{ m.content }}</p>
+                </div>
+              </div>
+            </div>
+
             <!-- User bubble -->
             <div
-              v-if="m.role === 'user'"
+              v-else-if="m.role === 'user'"
               :data-message-id="m.id"
               class="flex flex-col items-end gap-1"
               :class="{ 'message-flash': flashMessageId === m.id }"
@@ -1449,6 +1532,47 @@ async function likeBuild(m: WidgetChatMessage) {
                     </button>
                   </UTooltip>
 
+                  <!-- Surfaces once the thread is big enough that folding it is worth an
+                       AI call. Below that the conversation is cheap and the pill would
+                       only be one more thing in a narrow row. -->
+                  <UTooltip v-if="showCompact" :text="compactTip">
+                    <button
+                      type="button"
+                      class="composer-toggle"
+                      :disabled="busy"
+                      :aria-label="$t('widget.chat.toggles.compact')"
+                      @click="onCompact"
+                    >
+                      <UIcon
+                        :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                        class="size-3.5"
+                        :class="{ 'animate-spin': compacting }"
+                      />
+                      <span class="composer-toggle-label">{{ $t('widget.chat.toggles.compact') }}</span>
+                    </button>
+                  </UTooltip>
+
+                  <!-- How full the next request is. Sits with the toggles because it is
+                       the price tag on them: every one of those adds to the same turn. -->
+                  <UTooltip v-if="messages.length" :text="contextTip">
+                    <span class="context-badge" :class="contextRingTone" :aria-label="contextTip">
+                      <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
+                        <circle class="context-badge-track" cx="10" cy="10" :r="CONTEXT_RING_R" fill="none" stroke-width="2" />
+                        <circle
+                          class="context-badge-fill"
+                          cx="10"
+                          cy="10"
+                          :r="CONTEXT_RING_R"
+                          fill="none"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          :stroke-dasharray="contextRingDash"
+                          transform="rotate(-90 10 10)"
+                        />
+                      </svg>
+                    </span>
+                  </UTooltip>
+
                   <!-- Dictation. Renders only where the browser has speech
                        recognition; describing a widget out loud beats typing it on a
                        phone by a wide margin. First control dropped when the box is
@@ -1640,6 +1764,13 @@ async function likeBuild(m: WidgetChatMessage) {
   }
 
   .composer-voice {
+    display: none;
+  }
+
+  /* Dropped with dictation, and for the same reason: the row has to stay on one line.
+     The meter is a hint, not a control — the Compact pill and the auto-fold at the
+     ceiling both keep working without it. */
+  .context-badge {
     display: none;
   }
 }
@@ -1967,6 +2098,49 @@ async function likeBuild(m: WidgetChatMessage) {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
   background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
   color: var(--ui-primary);
+}
+
+.composer-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* How full the next request is — a ring rather than a number, because the exact figure
+   matters far less than which third of the budget the conversation is in. */
+.context-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+}
+
+.context-badge-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.context-badge-track {
+  stroke: color-mix(in oklch, var(--ui-text-dimmed) 35%, transparent);
+}
+
+.context-badge-fill {
+  stroke: var(--ui-primary);
+  transition: stroke-dasharray 240ms ease, stroke 240ms ease;
+}
+
+/* The ring is the only notice that Compact has appeared, or that the next send will
+   fold the thread by itself. */
+.context-badge.is-warning .context-badge-fill {
+  stroke: var(--ui-warning);
+}
+
+.context-badge.is-critical .context-badge-fill {
+  stroke: var(--ui-error);
 }
 
 /* The "+" that opens the attach / connections menu — square sibling of the pills. */

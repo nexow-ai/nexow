@@ -413,8 +413,14 @@
         "web": "Web",
         "webHint": "Busca en la web detalles actuales de APIs",
         "reasoning": "Razonamiento",
-        "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat"
+        "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat",
+        "compact": "Compactar",
+        "compactHint": "Resume los turnos antiguos para liberar contexto"
       },
+      "contextTip": "{used} / {limit} de contexto ({pct}%)",
+      "compacted": "Se compactó {count} mensaje anterior | Se compactaron {count} mensajes anteriores",
+      "compactedShow": "Ver resumen",
+      "compactFailed": "No se pudo compactar esta conversación",
       "action": {
         "connector": "Leer referencia de {venue}",
         "connectorGeneric": "Leer referencia del conector",
