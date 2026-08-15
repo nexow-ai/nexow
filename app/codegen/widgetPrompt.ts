@@ -14,6 +14,8 @@ import {
   detectTileTemplateThroughImageProxy,
   detectVectorMapLibraryUsage
 } from '../connections/scanWidgetCode'
+import type { WidgetFile } from '~/widgets/files'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -949,8 +951,17 @@ function moduleSyntaxError(code: string): string | null {
   }
 }
 
-export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
+export function lintWidgetCode(code: string, providers?: GenProvider[], files?: readonly WidgetFile[]): string[] {
   const issues: string[] = []
+  // Cross-file imports, when this widget is a tree. The sandbox has NO resolver — every
+  // file becomes its own data: URL and relative specifiers are rewritten against an
+  // import map — so an unresolvable import is a hard boot failure, not a warning. Caught
+  // here it costs the verifier's one repair round; missed, it costs the user a widget
+  // that renders a red error panel.
+  if (files && files.length > 1) {
+    const linked = linkWidgetFiles(files)
+    if (!linked.ok) issues.push(linked.error)
+  }
   // The most common hard-fail the provider-only lint missed: code with no render
   // entry point. The sandbox throws "no render() export" at runtime; catch it here
   // so the single repair turn can fix it before the widget ever mounts (#38).
