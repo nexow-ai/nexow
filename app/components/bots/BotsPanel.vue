@@ -199,6 +199,27 @@ watch([activeBotId, bots], ([wanted, list]) => {
   const found = list.find((b) => b.id === wanted)
   if (found) editBot(found)
 }, { immediate: true })
+/** A chat turn CREATED the bot (the first message on a blank draft). Bind the panel to
+ *  the new row so every other tab — the form, the code editor, the rail — is looking at
+ *  the same bot the conversation just made. */
+async function onWorkbenchCreated(id: string) {
+  await store.load()
+  const row = bots.value.find((b) => b.id === id)
+  if (!row) return
+  loadBuilder(rowToBuilder(row))
+  activeBotId.value = id
+  manualBuild.value = true
+}
+
+/** The running configuration changed underneath the form — a commit from the code editor
+ *  or the chat, or a restore from the rail. Re-read the row so the form is not still
+ *  showing the fields of a version that is no longer running. */
+function onWorkbenchChanged() {
+  if (!builder.id) return
+  const row = bots.value.find((b) => b.id === builder.id)
+  if (row) loadBuilder(rowToBuilder(row))
+}
+
 // From the fleet monitor's empty state / welcome CTA: jump into Build (recipes, not an empty modal).
 function startFirstBot() {
   dismissWelcome()
@@ -739,8 +760,14 @@ function fmtPayload(payload: Record<string, unknown>): string {
             </template>
           </UiPanelTabs>
 
-          <div class="min-h-0 flex-1 overflow-y-auto p-2">
-            <div class="flex flex-col gap-3">
+          <!-- Inbox and the fleet are plain lists, so the panel body scrolls them. Build is
+               the WORKBENCH, whose tabs (chat, code) size themselves to the panel and scroll
+               inside — so for that view the body stops scrolling and hands over its height. -->
+          <div
+            class="min-h-0 flex-1 p-2"
+            :class="view === 'build' ? 'overflow-hidden' : 'overflow-y-auto'"
+          >
+            <div class="flex min-h-0 flex-col gap-3" :class="view === 'build' ? 'h-full' : ''">
               <!-- ============ INBOX ============ -->
               <template v-if="view === 'inbox'">
                 <!-- Welcome hero when there's nothing in the inbox yet (mirrors the
@@ -779,6 +806,20 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <!-- ============ CREATE ============ -->
               <template v-else-if="view === 'build'">
+                <!-- Bot | Chat | Code | Runs — the same authoring surface a widget has.
+                     Everything that was here before is the "Bot" tab: the on-ramps, the
+                     guided form and the cloud connections still own that screen. What is
+                     new sits beside it — the conversation that built the bot, its source,
+                     and what it actually did. -->
+                <BotWorkbench
+                  :bot-id="builder.id"
+                  :draft-doc="draftDoc"
+                  class="min-h-0 flex-1"
+                  @created="onWorkbenchCreated"
+                  @changed="onWorkbenchChanged"
+                >
+                  <template #bot>
+                    <div class="flex flex-col gap-3">
                 <!-- Empty Build: AI + templates own the viewport. The form stays
                      behind a template pick / generate / "start from scratch" so
                      first users see the easy on-ramps, not a wall of fields. -->
@@ -910,6 +951,9 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     </p>
                   </div>
                 </template>
+                    </div>
+                  </template>
+                </BotWorkbench>
               </template>
 
               <!-- ============ MY BOTS ============ -->
