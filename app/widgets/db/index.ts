@@ -31,6 +31,7 @@ import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS,
 import { plainWidgetChat } from './plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
 import { hashWidgetCode } from './codeHash'
+import type { WidgetFile } from '~/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
@@ -44,7 +45,36 @@ export type { LibraryHistoryPatch } from './libraryMerge'
 export interface WidgetVersion {
   id: string
   prompt: string
+  /**
+   * The ENTRY module's source — and, for the one-file widgets that are still the
+   * overwhelming majority, the whole widget.
+   *
+   * Kept REQUIRED and always written, even once `files` is the real source of truth. It is
+   * what every already-published marketplace artifact carries, what the Postgres publish
+   * sanitizers rebuild field-by-field, and what a client running an older deploy will read.
+   * A stale reader handed a multi-file widget therefore runs index.js and fails on its first
+   * unresolved import — a real, legible error in the Logs tab — rather than rendering a
+   * blank tile with nothing to explain it.
+   *
+   * Do not read this directly to INSPECT a widget: `versionFiles()` / `scannableCode()` in
+   * ~/widgets/files are the accessors, and using `code` where a scanner belongs silently
+   * stops seeing everything outside the entry file.
+   */
   code: string
+  /**
+   * The widget's source tree, when it has more than the entry file. Absent on every version
+   * written before repos existed and on any widget that is still a single module — see
+   * `versionFiles()`, which is the total read adapter over both shapes.
+   *
+   * An ARRAY, not a record: Postgres jsonb does not preserve object key order, so a record
+   * would come back from user_docs ordered differently than it went in and the tree's content
+   * hash would disagree between privacy mode and cloud mode. See ~/widgets/files.
+   *
+   * NOTE ON SIZE: this does not make history sparse. A version has always stored its complete
+   * source and still does; the cap simply rises from one module to MAX_TREE_CHARS. Files exist
+   * to make an EDIT cost the size of the edit, not to shrink storage.
+   */
+  files?: WidgetFile[]
   createdAt: number
   parentId?: string
   /** Tokens spent generating this version — absent on manual saves and on
@@ -255,6 +285,11 @@ export interface WidgetChatMessage {
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
    *  was charged — shown as a "try again shortly" card, never as a credits problem. */
   aiUnavailable?: boolean
+  /** The model hit its output cap mid-answer with code in flight, so the half-written
+   *  module was DISCARDED rather than committed. The only error here that is not
+   *  retryable: the cap is a function of the request, so the same request truncates at
+   *  the same point — the card asks for a smaller change instead of offering Retry. */
+  truncated?: boolean
   /** The USER is out of Nexow credits (a 402 from the credit gate). The exact opposite of
    *  aiUnavailable, and the reason the two are separate flags: this one is the user's to
    *  fix (top up, or switch to their own Anthropic key) and the card has to say so.
