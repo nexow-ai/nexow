@@ -1,0 +1,130 @@
+{
+  "slug": "deribit-options",
+  "title": "Options smile",
+  "description": "The BTC and ETH volatility smile and term structure from Deribit, with open interest by strike. Keyless.",
+  "category": "markets",
+  "tags": [
+    "options",
+    "volatility",
+    "deribit",
+    "smile"
+  ],
+  "connectors": [
+    "deribit"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "8e3089bc355ccbdf",
+  "lineage": {
+    "id": "6091c727-4370-46f9-9318-1f0042d1cc90",
+    "createdAt": 1786830248414,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786830248414,
+      "origin": "ai",
+      "codeHash": "f1a3532bc0349721",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786830358529,
+      "origin": "ai",
+      "codeHash": "206f58513328b1f0",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786830511413,
+      "origin": "ai",
+      "codeHash": "1c6165d1e4c991ab",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786830782121,
+      "origin": "ai",
+      "codeHash": "5a7b4c8f4830b7ad",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786830931040,
+      "origin": "ai",
+      "codeHash": "8e3089bc355ccbdf",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786830248414,
+      "prompt": "A volatility smile for Deribit BTC options: pick an expiry, plot implied volatility against strike for calls and puts, and mark the current index price. Deribit's public API is keyless — `/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option` gives every contract with its mark IV and open interest, and `/api/v2/public/get_index_price?index_name=btc_usd` the spot index.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f1a3532bc0349721"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786830358529,
+      "prompt": "Put the term structure beside it: ATM implied vol per expiry, nearest first, so I can see whether the front is bid relative to the back. Let me switch the underlying between BTC and ETH.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "206f58513328b1f0"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786830511413,
+      "prompt": "Hovering a point should give me the instrument name, strike, mark IV, delta and open interest; clicking it pins it to a small watch list under the chart that survives a reload.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1c6165d1e4c991ab"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786830782121,
+      "prompt": "Degrade honestly: an expiry with too few quoted strikes to draw a smile should say that rather than drawing a jagged line through three points, and if Deribit is unreachable keep the last good data with a stale badge.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "5a7b4c8f4830b7ad"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786830931040,
+      "prompt": "The DVOL tile is permanently empty because it reads `get_index_price?index_name=dvol_btc`, and that is not an index name Deribit knows. DVOL has its own endpoint: `/api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp=…&end_timestamp=…&resolution=3600`, which returns OHLC rows (I get 35.02 for BTC right now). Read the latest close into the tile, and show a small line of the last day beside it rather than a bare number.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "8e3089bc355ccbdf"
+      }
+    }
+  ]
+}

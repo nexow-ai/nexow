@@ -1,0 +1,130 @@
+{
+  "slug": "mastodon-trends",
+  "title": "Fediverse trends",
+  "description": "Trending posts, hashtags and links on any Mastodon instance, with a tag drill-down.",
+  "category": "social",
+  "tags": [
+    "mastodon",
+    "fediverse",
+    "trends",
+    "hashtags"
+  ],
+  "connectors": [
+    "mastodon"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "e9c0f25e99f6301e",
+  "lineage": {
+    "id": "9ac4cdd3-9c00-4968-933a-f9d0ebcaeeb6",
+    "createdAt": 1786825937637,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786825937637,
+      "origin": "ai",
+      "codeHash": "54b33287d805deef",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786826011680,
+      "origin": "ai",
+      "codeHash": "47a647fac7c81365",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786826088651,
+      "origin": "ai",
+      "codeHash": "a2ef7fd5a16f9cdf",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786826168581,
+      "origin": "ai",
+      "codeHash": "19dbeafbb702537d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786826279766,
+      "origin": "ai",
+      "codeHash": "e9c0f25e99f6301e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786825937637,
+      "prompt": "What is trending on Mastodon: the trending posts from mastodon.social with author, content, boosts and favourites. Use the trends endpoint — the public timeline needs authentication, trends does not.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "54b33287d805deef"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786826011680,
+      "prompt": "Add trending hashtags and trending links as two more views I can switch between, with each tag's recent usage as a small bar.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "47a647fac7c81365"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786826088651,
+      "prompt": "Let me change the instance — mastodon.online, fosstodon.org, whatever I type — remember it, and always show which instance the data came from.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a2ef7fd5a16f9cdf"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786826168581,
+      "prompt": "Clicking a hashtag shows the trending posts carrying it, with a way back to the trends list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "19dbeafbb702537d"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786826279766,
+      "prompt": "Strip the HTML content into readable text safely, collapse long posts behind a \"more\", and show a real message when an instance refuses unauthenticated reads rather than an empty list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e9c0f25e99f6301e"
+      }
+    }
+  ]
+}

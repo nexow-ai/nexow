@@ -1,0 +1,130 @@
+{
+  "slug": "kraken-orderbook",
+  "title": "Order book depth",
+  "description": "A live Kraken order book — depth, spread, imbalance and the trade tape beside it. Keyless.",
+  "category": "trading",
+  "tags": [
+    "order book",
+    "depth",
+    "kraken",
+    "microstructure"
+  ],
+  "connectors": [
+    "kraken"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "744a4e76843df2e8",
+  "lineage": {
+    "id": "3e1e7296-e4bf-4e78-a852-72b8dc005ea4",
+    "createdAt": 1786824994525,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786824994525,
+      "origin": "ai",
+      "codeHash": "ef933cfc1a5f7ffb",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786825093813,
+      "origin": "ai",
+      "codeHash": "ff6668ba4d33979f",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786825198918,
+      "origin": "ai",
+      "codeHash": "1afc51418c9f77cb",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786825325783,
+      "origin": "ai",
+      "codeHash": "17e6aeaf0e9b99df",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786825457894,
+      "origin": "ai",
+      "codeHash": "744a4e76843df2e8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786824994525,
+      "prompt": "A live order book for Kraken spot: XBT/USD, bids and asks as a depth chart around the mid, the spread in both absolute terms and basis points, and a ladder of the nearest levels with cumulative size. Kraken's public data is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ef933cfc1a5f7ffb"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786825093813,
+      "prompt": "Add a book-imbalance meter — how much size is bid versus offered inside a band I can set — and a recent-trades tape beside the ladder, colouring buys and sells.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ff6668ba4d33979f"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786825198918,
+      "prompt": "Let me change the pair and the depth band, remembering both, and poll fast enough to feel alive without hammering Kraken; a second or two is plenty.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1afc51418c9f77cb"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786825325783,
+      "prompt": "Overlay a small price line built from the trade tape so I can see where price went while the book moved, and mark the largest resting order on each side.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "17e6aeaf0e9b99df"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786825457894,
+      "prompt": "Make it safe in the corner of a dashboard: pause polling when the screen is hidden and resume cleanly, keep the last book on screen with a stale badge when a poll fails, and stop the ladder reflowing so much that it flickers.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "744a4e76843df2e8"
+      }
+    }
+  ]
+}

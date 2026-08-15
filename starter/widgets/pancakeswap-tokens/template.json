@@ -1,0 +1,130 @@
+{
+  "slug": "pancakeswap-tokens",
+  "title": "BSC token explorer",
+  "description": "Token prices and charts across PancakeSwap-indexed chains, with a normalised comparison mode.",
+  "category": "markets",
+  "tags": [
+    "pancakeswap",
+    "bnb chain",
+    "tokens",
+    "defi"
+  ],
+  "connectors": [
+    "pancakeswap"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "657adf9d9aa927ce",
+  "lineage": {
+    "id": "7477b6d9-8472-46c7-814e-cf948d8a2e12",
+    "createdAt": 1786828718405,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786828718405,
+      "origin": "ai",
+      "codeHash": "1f85907247742eda",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786828827055,
+      "origin": "ai",
+      "codeHash": "71fd990b5d870f12",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786828932824,
+      "origin": "ai",
+      "codeHash": "99c856ff652c4e7d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786829027194,
+      "origin": "ai",
+      "codeHash": "79e87dc2d1f9239c",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786829148967,
+      "origin": "ai",
+      "codeHash": "657adf9d9aa927ce",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786828718405,
+      "prompt": "A token explorer over PancakeSwap's indexed chains: CAKE, BNB and a few majors on BNB Chain with price, 24h change and a daily chart, keyless through the explorer API.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1f85907247742eda"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786828827055,
+      "prompt": "Let me switch chain (BNB Chain, Ethereum, Base) and see the same tokens priced there, flagging clearly when a token is not indexed on that chain instead of drawing nothing.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "71fd990b5d870f12"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786828932824,
+      "prompt": "Add a comparison mode: two tokens on one chart, both rebased to 100 at the start of the window, so relative performance is actually readable.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "99c856ff652c4e7d"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786829027194,
+      "prompt": "Let me pick the window (1d, 7d, 30d, 90d) and remember chain, tokens and window.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "79e87dc2d1f9239c"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786829148967,
+      "prompt": "This API is undocumented and will change shape one day — be defensive: validate what comes back, show a plain message when a response is not what we expect, and never leave the tile blank.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "657adf9d9aa927ce"
+      }
+    }
+  ]
+}

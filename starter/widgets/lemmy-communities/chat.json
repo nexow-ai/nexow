@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A Lemmy digest from lemmy.world: posts with title, community, author, score and comment count, sorted by hot. Keyless.",
+    "at": 1786825906238,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your Lemmy digest — it pulls the top 50 hot posts from **lemmy.world** and displays each one with its title, community, author, score, and comment count. You can re-sort the list by **Score**, **Comments**, or keep the original **Hot** feed order using the buttons at the top. Clicking any post opens the original thread.",
+    "at": 1786825944632,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me switch the sort (hot, active, new, top of the day, top of the week) and the community, remembering both, with a community search.",
+    "at": 1786825944632,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has five sort buttons (Hot, Active, New, Top Day, Top Week) and a community picker with live search — type in the dropdown to find any community by name across lemmy.world. Both the selected sort and community are remembered across reloads via `ctx.setState`.",
+    "at": 1786826020663,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Show the thumbnail and link domain where a post has one, and let me expand a post's body text in place rather than leaving the widget.",
+    "at": 1786826020663,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The community search endpoint is confirmed and returns the expected shape. The widget is live with all the new features: thumbnails, link domain badges, expandable body text inline, five sort modes, and community search with remembered state.",
+    "at": 1786826106797,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add an instance switcher (lemmy.ml, programming.dev, sh.itjust.works) and show which instance answered — in the fediverse the same community name exists in several places and that matters.",
+    "at": 1786826106797,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has an instance switcher at the top (lemmy.world, lemmy.ml, programming.dev, sh.itjust.works) — both the instance and community are remembered. Every post shows an instance badge: green when the post originated from a federated instance (different from the one you're querying), subtle grey when it's local. The community search also queries the currently selected instance, so you get results relevant to wherever you're looking.",
+    "at": 1786826175731,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Make it robust: an instance that is down, a community with no posts and a post with no body should all render something sensible, and the list should keep its scroll position when it refreshes.",
+    "at": 1786826175731,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now handles all three failure modes gracefully:\n\n- **Instance down** → clear ⚠️ error with a plain message (timeout vs. HTTP error) and no broken state\n- **Empty community** → a 🪹 placeholder explains which community returned nothing on which instance\n- **No body text** → the \"Read more\" button simply doesn't appear for posts without one\n\nScroll position is also preserved across both background refreshes (every 90 s) and expand/collapse toggles, so the list doesn't jump around. The `ctx.onResume` hook also triggers a reload when you navigate back to this screen after being away.",
+    "at": 1786826279248,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

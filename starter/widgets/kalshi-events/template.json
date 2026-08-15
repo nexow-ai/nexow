@@ -1,0 +1,110 @@
+{
+  "slug": "kalshi-events",
+  "title": "Event contracts",
+  "description": "Kalshi event markets as probabilities, grouped by series, with each market's history. Keyless.",
+  "category": "markets",
+  "tags": [
+    "kalshi",
+    "prediction markets",
+    "probability",
+    "events"
+  ],
+  "connectors": [
+    "kalshi"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v4",
+  "codeHash": "c0ba950c2adcf30e",
+  "lineage": {
+    "id": "ce9de1db-64a5-4d2c-a220-183861ba6a3a",
+    "createdAt": 1786829596525,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786829596525,
+      "origin": "ai",
+      "codeHash": "630a52dc6f7a5cdb",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786829665088,
+      "origin": "ai",
+      "codeHash": "488cebf015c8c047",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786829874550,
+      "origin": "ai",
+      "codeHash": "1deee958db6cb9e2",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786830005748,
+      "origin": "ai",
+      "codeHash": "c0ba950c2adcf30e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786829596525,
+      "prompt": "A board of Kalshi's active event contracts: the question, the YES price as a probability in percent, today's move and the volume, grouped by series. Kalshi's public market data needs no account — `https://api.elections.kalshi.com/trade-api/v2/events?with_nested_markets=true&limit=200&status=open` returns the events with their markets nested, and prices are in cents so a price of 63 means 63%.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "630a52dc6f7a5cdb"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786829665088,
+      "prompt": "Let me search, filter by category — economics, weather, politics, crypto — and sort by volume or by biggest move today.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "488cebf015c8c047"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786829874550,
+      "prompt": "Remember my filter, sort and open market; refresh a few times a minute and show when it last updated.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1deee958db6cb9e2"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786830005748,
+      "prompt": "It never manages to paint: 200 events with their markets nested is a couple of thousand rows, and building them all in one pass means the widget cannot even produce a thumbnail — the capture gives up after 30 seconds. Show the top series and the top markets within each, cap what is rendered at once with a \"show more\" for the rest, and say how many markets matched in total so nothing looks hidden.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "c0ba950c2adcf30e"
+      }
+    }
+  ]
+}

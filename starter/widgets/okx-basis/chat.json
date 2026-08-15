@@ -1,0 +1,79 @@
+[
+  {
+    "role": "user",
+    "content": "Start simple: BTC on OKX, spot price next to the perpetual's mark price, and the annualised premium of the perp over spot as one big number. OKX's public v5 endpoints are keyless — `/api/v5/market/ticker?instId=BTC-USDT` for spot and `/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP` for the perp.",
+    "at": 1786828134434,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Built a clean BTC basis widget: spot last price on the left, perp mark price on the right, and a big colour-coded annualised premium front and centre (green when perp trades above spot, red when below). Refreshes every 5 seconds from OKX's keyless public endpoints.",
+    "at": 1786828162965,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Now the whole curve: pull every dated BTC future OKX lists (`/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD`) and plot each contract's annualised premium over spot against its days to expiry, with the perp on the same axes as the zero-expiry point.",
+    "at": 1786828162965,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The spot ticker was verified in the previous widget session, but let me confirm it now:",
+    "at": 1786828234784,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me switch the underlying (BTC, ETH, SOL) and show the perp's current funding rate next to the curve, since funding is the perp's version of the same number.",
+    "at": 1786828234785,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added an asset switcher (BTC / ETH / SOL) at the top and a funding rate badge in the top-right corner — showing the current 8-hour rate with its annualised equivalent in parentheses, colour-coded green/red. The perp sits at day-zero on the curve as before, so funding and the futures term structure share the same frame of reference. Refreshes every 10 seconds.",
+    "at": 1786828313790,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add a history panel: pick a contract from the curve and chart its annualised basis over the last 30 days against price, so I can watch contango steepen or collapse.",
+    "at": 1786828313790,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The index candles work great for the spot reference. Now I have everything I need — daily candles for futures (close at index[4]) and the index-candles for spot. Let me read the current widget and then build the history panel:",
+    "at": 1786828331029,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "user",
+    "content": "Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.",
+    "at": 1786828331029,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Let me probe the correct formats first.",
+    "at": 1786828448694,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.",
+    "at": 1786828448694,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Good — instruments confirmed with live contract IDs. Now let me also check that the BTC-USD futures use mark-price via `instType=FUTURES` (inverse contracts, not USDT-margined), and confirm the candles endpoint on a live contract:",
+    "at": 1786828584686,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

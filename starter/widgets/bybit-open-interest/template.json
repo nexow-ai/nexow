@@ -1,0 +1,130 @@
+{
+  "slug": "bybit-open-interest",
+  "title": "Open interest pulse",
+  "description": "Open interest against price on Bybit perpetuals, with the long/short ratio and where they diverge. Keyless.",
+  "category": "analytics",
+  "tags": [
+    "open interest",
+    "bybit",
+    "perpetuals",
+    "positioning"
+  ],
+  "connectors": [
+    "bybit"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "c7d69dd6f5cd29ad",
+  "lineage": {
+    "id": "60fe82f0-f26f-4580-b513-85229a3b5368",
+    "createdAt": 1786827924344,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786827924344,
+      "origin": "ai",
+      "codeHash": "b24ed05edf68c4f4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786828032677,
+      "origin": "ai",
+      "codeHash": "a1f742b9e95e2fea",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786828154475,
+      "origin": "ai",
+      "codeHash": "6a4ebef02cfa447c",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786828286319,
+      "origin": "ai",
+      "codeHash": "b0982033dd014773",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786828439917,
+      "origin": "ai",
+      "codeHash": "c7d69dd6f5cd29ad",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786827924344,
+      "prompt": "Open interest against price for Bybit's USDT perpetuals: pick a symbol, start with BTCUSDT, chart the last few days of price with open interest underneath, and show current funding, 24h volume and how much OI changed over the window. Bybit's v5 public endpoints are keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b24ed05edf68c4f4"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786828032677,
+      "prompt": "Add the long/short account ratio from Bybit's public endpoint as a third strip, and mark on the chart where OI rose while price fell (shorts building) versus OI rising with price (longs building) — that divergence is the entire reason to look at this.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a1f742b9e95e2fea"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786828154475,
+      "prompt": "Let me switch symbol and window (4h, 1d, 7d, 30d) and remember both, with a small search over the tradable USDT perps instead of a hardcoded list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "6a4ebef02cfa447c"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786828286319,
+      "prompt": "Make the numbers legible: humanised open interest (1.24B, not 1240000000), a signed and coloured delta badge, and a crosshair tooltip giving me price, OI and funding at the hovered time.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b0982033dd014773"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786828439917,
+      "prompt": "Robustness pass: a symbol with no OI history should say so, polling should stop while the widget is off-screen and refetch on resume, and a rate limit from Bybit should show as a wait, not an exception.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "c7d69dd6f5cd29ad"
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A desk view of Hyperliquid's perpetual markets: every coin with mark price, 24h change, funding rate, open interest and the premium to the oracle price, sorted by open interest. Hyperliquid's info API is keyless.",
+    "at": 1786829539615,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your Hyperliquid perps desk! It pulls live data from the keyless Hyperliquid Info API and shows every perpetual market with:\n\n- **Mark Price** — current mid/mark\n- **24h Change** — colour-coded green/red\n- **Funding Rate** — per 8h, with annualised rate on hover\n- **Open Interest** — in USD (coins × mark price)\n- **Premium** — (Mark − Oracle) / Oracle, colour-coded\n\nSorted by Open Interest descending by default. Click any column header to re-sort (click again to reverse). Refreshes automatically every 15 seconds, or hit the ↻ button to force an immediate update.",
+    "at": 1786829603621,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a coin charts it — candles with the funding rate as a strip underneath — and let me switch the interval.",
+    "at": 1786829603621,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Clicking any coin now opens a split view: the right pane shows a candlestick chart with volume bars underneath, plus a **Funding Rate (8h %)** histogram strip below it — green bars for positive funding, red for negative — synced so panning/zooming either chart moves both together. The interval switcher at the top lets you flip between 1m all the way to 1w, and the live WebSocket subscription keeps the forming candle updating in real time. The table stays on the left with the same sorting and auto-refresh.",
+    "at": 1786829696485,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Add a \"what changed\" strip: biggest movers by funding, by open-interest change and by price over the last day, as three short lists.",
+    "at": 1786829696485,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Replaced `fetch()` with `ctx.data.http()` for all Info API calls, and replaced the raw `WebSocket` with `ctx.data.subscribe()` for the live candle stream.",
+    "at": 1786829898896,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Let me search and pin coins, remember the pins and the selected coin, and refresh on an interval with a last-updated stamp.",
+    "at": 1786829898897,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's new:\n\n- **Search** — type in the top bar to filter the coin list live; the chart and movers strip stay untouched\n- **Pin coins** — click the `·` dot on any row to pin it (📌); pinned coins float to the top of the table regardless of sort order\n- **Persistent state** — pins, selected coin, chosen interval, sort column/direction all survive a page reload via `ctx.state`\n- **Last-updated stamp** — top-right shows the exact time of the last successful fetch; the ↻ button triggers an immediate refresh, and the widget auto-refreshes every 15 s and on tab resume",
+    "at": 1786829998915,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Robustness and polish: survive the info endpoint returning a shape we did not expect, keep the layout stable while loading with skeleton rows rather than a jumping table, and show funding annualised as well as raw so it is comparable to a centralised venue.",
+    "at": 1786829998915,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what changed across all four robustness/polish goals:\n\n- **Defensive parsing** — every field access is guarded with `safeNum()`/`safeArray()` helpers; if the Info API returns a shape we haven't seen (missing keys, wrong types, truncated arrays) the widget still renders with whatever is valid instead of throwing\n- **Skeleton rows** — on the first load, 18 pulsing placeholder rows fill the table immediately before the first `await`, so there's no layout jump when real data arrives; subsequent refreshes keep the live rows in place\n- **Annualised funding** — each funding cell shows the raw 8h rate (e.g. `+0.0100%`), and hovering it reveals the annualised figure (`+10.9% pa`, calculated as 8h rate × 3 × 365); the movers strip now also shows both side by side (e.g. `+0.0100% / +10.9% pa`)\n- **Error resilience** — HTTP non-200s and thrown errors both update the stamp with a ⚠ message; if we already have live data those rows stay visible while retries happen in the background",
+    "at": 1786830135525,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

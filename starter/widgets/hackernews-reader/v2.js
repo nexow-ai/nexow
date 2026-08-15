@@ -1,307 +1,382 @@
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
-  // ── Persist mode + search query across reloads ──
-  const saved = ctx.state;
-  let mode = saved.mode || 'top';       // 'top' | 'new' | 'search'
-  let searchQuery = saved.searchQuery || '';
+  // --- Restore persisted mode ---
+  let mode = ctx.state.mode || 'front';
+  let searchQuery = ctx.state.searchQuery || '';
 
-  // ── Styles ──
+  // --- Styles ---
   const style = document.createElement('style');
   style.textContent = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
     #hn-root {
-      display: flex; flex-direction: column; height: 100%;
-      background: ${colors.background}; color: ${colors.text};
-      overflow: hidden;
-    }
-    #hn-header {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      padding: 10px 12px 8px;
-      background: #ff6600;
-      flex-shrink: 0;
-    }
-    #hn-logo {
-      font-weight: 700; font-size: 15px; color: #fff;
-      white-space: nowrap; letter-spacing: -0.3px;
-    }
-    #hn-logo span {
-      display: inline-block; background: #fff; color: #ff6600;
-      padding: 0 4px; margin-right: 4px; border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      background: ${colors.background};
+      color: ${colors.text};
+      font-family: system-ui, -apple-system, sans-serif;
       font-size: 13px;
     }
+    #hn-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)'};
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .hn-logo {
+      font-weight: 800;
+      font-size: 15px;
+      color: #ff6600;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .hn-tabs {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
     .hn-tab {
-      background: none; border: none; cursor: pointer;
-      color: rgba(255,255,255,0.75); font-size: 13px; font-weight: 500;
-      padding: 4px 10px; border-radius: 12px; transition: all 0.15s;
-    }
-    .hn-tab:hover { color: #fff; background: rgba(255,255,255,0.15); }
-    .hn-tab.active { color: #ff6600; background: #fff; font-weight: 600; }
-    #hn-search-wrap {
-      display: flex; align-items: center; gap: 6px;
-      flex: 1; min-width: 160px;
-      background: rgba(255,255,255,0.2); border-radius: 16px;
       padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid ${dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'};
+      background: transparent;
+      color: ${colors.text};
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
     }
-    #hn-search-wrap svg { flex-shrink: 0; opacity: 0.85; }
-    #hn-search {
-      background: none; border: none; outline: none; flex: 1;
-      color: #fff; font-size: 13px; min-width: 0;
+    .hn-tab:hover {
+      background: ${dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.07)'};
     }
-    #hn-search::placeholder { color: rgba(255,255,255,0.65); }
-    #hn-refresh {
-      background: none; border: none; cursor: pointer; color: #fff;
-      font-size: 16px; padding: 2px 4px; opacity: 0.85; flex-shrink: 0;
-      transition: opacity 0.15s; border-radius: 4px;
+    .hn-tab.active {
+      background: #ff6600;
+      border-color: #ff6600;
+      color: #fff;
+      font-weight: 600;
     }
-    #hn-refresh:hover { opacity: 1; background: rgba(255,255,255,0.15); }
+    #hn-search-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 12px;
+      border-bottom: 1px solid ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)'};
+      flex-shrink: 0;
+    }
+    #hn-search-row.hidden { display: none; }
+    #hn-search-input {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid ${dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.18)'};
+      background: ${dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'};
+      color: ${colors.text};
+      font-size: 13px;
+      outline: none;
+    }
+    #hn-search-input:focus {
+      border-color: #ff6600;
+    }
+    #hn-search-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: none;
+      background: #ff6600;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #hn-search-btn:hover { background: #e55d00; }
+    .hn-refresh-btn {
+      margin-left: auto;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid ${dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'};
+      background: transparent;
+      color: ${colors.text};
+      cursor: pointer;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .hn-refresh-btn:hover { background: ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}; }
     #hn-list {
-      flex: 1; overflow-y: auto; padding: 6px 0;
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0;
     }
-    #hn-list::-webkit-scrollbar { width: 6px; }
-    #hn-list::-webkit-scrollbar-track { background: transparent; }
-    #hn-list::-webkit-scrollbar-thumb { background: ${dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'}; border-radius: 3px; }
     .hn-item {
-      display: flex; align-items: baseline; gap: 10px;
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      gap: 0 8px;
       padding: 8px 12px;
-      border-bottom: 1px solid ${dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'};
+      border-bottom: 1px solid ${dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)'};
+      align-items: start;
       transition: background 0.1s;
     }
     .hn-item:hover { background: ${dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)'}; }
     .hn-rank {
-      color: ${dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)'};
-      font-size: 12px; min-width: 22px; text-align: right; flex-shrink: 0;
-      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 700;
+      color: ${dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'};
+      text-align: right;
+      padding-top: 2px;
+      user-select: none;
     }
-    .hn-body { flex: 1; min-width: 0; }
-    .hn-title-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+    .hn-title-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
     .hn-title {
-      font-size: 14px; font-weight: 500; line-height: 1.35;
-      color: ${colors.text}; text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: ${colors.text};
+      text-decoration: none;
+      line-height: 1.35;
     }
     .hn-title:hover { color: #ff6600; }
     .hn-domain {
-      font-size: 11px; color: ${dark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.38)'};
-      background: ${dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)'};
-      padding: 1px 5px; border-radius: 3px; white-space: nowrap; flex-shrink: 0;
+      font-size: 11px;
+      color: ${dark ? 'rgba(255,255,255,0.38)' : 'rgba(0,0,0,0.38)'};
+      flex-shrink: 0;
     }
     .hn-meta {
-      margin-top: 3px; font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
       color: ${dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.45)'};
-      display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
     }
-    .hn-points { color: #ff6600; font-weight: 600; }
-    .hn-sep { opacity: 0.4; }
-    .hn-author {
-      color: ${dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)'};
-      text-decoration: none; font-weight: 500;
+    .hn-pts {
+      color: #ff6600;
+      font-weight: 600;
     }
-    .hn-author:hover { color: #ff6600; }
-    .hn-comments {
-      color: ${dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)'};
+    .hn-cmts {
+      color: ${dark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)'};
       text-decoration: none;
     }
-    .hn-comments:hover { color: #ff6600; }
+    .hn-cmts:hover { color: #ff6600; }
     #hn-status {
-      padding: 40px 20px; text-align: center;
-      color: ${dark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.35)'};
-      font-size: 14px;
-    }
-    .spin { display: inline-block; animation: spin 0.8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    #hn-footer {
-      padding: 6px 12px; font-size: 11px; text-align: center; flex-shrink: 0;
-      color: ${dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'};
-      border-top: 1px solid ${dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'};
+      padding: 32px 16px;
+      text-align: center;
+      color: ${dark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'};
+      font-size: 13px;
     }
   `;
   document.head.appendChild(style);
 
-  // ── DOM ──
+  // --- DOM ---
+  ctx.mount.innerHTML = '';
   const root = document.createElement('div');
   root.id = 'hn-root';
   ctx.mount.appendChild(root);
 
-  root.innerHTML = `
-    <div id="hn-header">
-      <div id="hn-logo"><span>Y</span>Hacker News</div>
-      <button class="hn-tab${mode === 'top' ? ' active' : ''}" data-mode="top">Top</button>
-      <button class="hn-tab${mode === 'new' ? ' active' : ''}" data-mode="new">New</button>
-      <div id="hn-search-wrap">
-        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="white" stroke-width="2.2">
-          <circle cx="8.5" cy="8.5" r="5.5"/><line x1="13" y1="13" x2="18" y2="18"/>
-        </svg>
-        <input id="hn-search" type="text" placeholder="Search stories…" value="${searchQuery.replace(/"/g, '&quot;')}">
-      </div>
-      <button id="hn-refresh" title="Refresh">↻</button>
-    </div>
-    <div id="hn-list"><div id="hn-status"><span class="spin">↻</span> Loading…</div></div>
-    <div id="hn-footer">Powered by Algolia HN Search API</div>
+  // Header
+  const header = document.createElement('div');
+  header.id = 'hn-header';
+  header.innerHTML = `<span class="hn-logo">HN</span>`;
+
+  const tabs = document.createElement('div');
+  tabs.className = 'hn-tabs';
+  const tabDefs = [
+    { id: 'front',  label: 'Front Page' },
+    { id: 'new',    label: 'Newest' },
+    { id: 'search', label: '🔍 Search' },
+  ];
+  tabDefs.forEach(({ id, label }) => {
+    const btn = document.createElement('button');
+    btn.className = 'hn-tab' + (mode === id ? ' active' : '');
+    btn.textContent = label;
+    btn.dataset.mode = id;
+    tabs.appendChild(btn);
+  });
+  header.appendChild(tabs);
+
+  const refreshBtn = document.createElement('button');
+  refreshBtn.className = 'hn-refresh-btn';
+  refreshBtn.title = 'Refresh';
+  refreshBtn.textContent = '↻';
+  header.appendChild(refreshBtn);
+  root.appendChild(header);
+
+  // Search row
+  const searchRow = document.createElement('div');
+  searchRow.id = 'hn-search-row';
+  if (mode !== 'search') searchRow.classList.add('hidden');
+  searchRow.innerHTML = `
+    <input id="hn-search-input" type="text" placeholder="Search stories…" value="${searchQuery.replace(/"/g, '&quot;')}">
+    <button id="hn-search-btn">Search</button>
   `;
+  root.appendChild(searchRow);
 
-  const listEl = root.querySelector('#hn-list');
-  const searchEl = root.querySelector('#hn-search');
-  const refreshBtn = root.querySelector('#hn-refresh');
-  const tabs = root.querySelectorAll('.hn-tab');
+  // List
+  const list = document.createElement('div');
+  list.id = 'hn-list';
+  list.innerHTML = '<div id="hn-status">Loading…</div>';
+  root.appendChild(list);
 
-  // ── Helpers ──
-  function getDomain(url) {
-    if (!url) return null;
-    try {
-      let h = new URL(url).hostname;
-      return h.replace(/^www\./, '');
-    } catch { return null; }
-  }
-
+  // --- Helpers ---
   function timeAgo(unix) {
     const s = Math.floor(Date.now() / 1000) - unix;
     if (s < 60) return `${s}s ago`;
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    return `${Math.floor(s / 86400)}d ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
   }
 
-  function extractLink(text) {
-    // text field: first line = title, optional second line = submitted URL
-    if (!text) return null;
-    const lines = text.split('\n');
-    if (lines.length > 1) {
-      const candidate = lines[lines.length - 1].trim();
-      if (candidate.startsWith('http')) return candidate;
-    }
-    return null;
+  function parseDomain(url) {
+    if (!url) return null;
+    try { return new URL(url).hostname.replace(/^www\./, ''); }
+    catch { return null; }
   }
 
-  function setTabs() {
-    tabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  // Map a raw Algolia hit to a display row
+  function hitToRow(h) {
+    return {
+      id: h.objectID,
+      title: h.title || '(untitled)',
+      url: h.url || null,
+      discussionUrl: `https://news.ycombinator.com/item?id=${h.objectID}`,
+      domain: parseDomain(h.url),
+      points: h.points || 0,
+      comments: h.num_comments || 0,
+      author: h.author || '?',
+      createdAt: h.created_at_i || 0,
+    };
   }
 
-  // ── Render stories ──
-  function renderStories(posts) {
-    if (!posts.length) {
-      listEl.innerHTML = `<div id="hn-status">No stories found.</div>`;
+  // Map a SocialPost to a display row (front page / keyword search)
+  function postToRow(post, i) {
+    const lines = (post.text || '').split('\n');
+    const title = lines[0] || '(untitled)';
+    const extUrl = lines.length > 1 && lines[1].startsWith('http') ? lines[1].trim() : null;
+    return {
+      id: post.id,
+      title,
+      url: extUrl,
+      discussionUrl: post.url || `https://news.ycombinator.com/item?id=${post.id}`,
+      domain: parseDomain(extUrl),
+      points: post.metrics?.likes ?? 0,
+      comments: post.metrics?.replies ?? 0,
+      author: post.author || post.handle || '?',
+      createdAt: post.createdAt || 0,
+    };
+  }
+
+  function renderRows(rows) {
+    if (!rows.length) {
+      list.innerHTML = '<div id="hn-status">No stories found.</div>';
       return;
     }
-    listEl.innerHTML = posts.map((p, i) => {
-      // Extract the submitted external URL from text (second line) or fall back to discussion url
-      const submittedUrl = extractLink(p.text);
-      const titleLine = p.text ? p.text.split('\n')[0] : '(untitled)';
-      const articleUrl = submittedUrl || p.url;
-      const domain = submittedUrl ? getDomain(submittedUrl) : null;
-      const discussUrl = p.url; // always the discussion page
-      const points = p.metrics?.likes ?? 0;
-      const comments = p.metrics?.replies ?? 0;
-      const ago = p.createdAt ? timeAgo(p.createdAt) : '';
-      const author = p.author || p.handle || '';
-
-      return `
-        <div class="hn-item">
-          <div class="hn-rank">${i + 1}</div>
-          <div class="hn-body">
-            <div class="hn-title-row">
-              <a class="hn-title" href="${articleUrl}" target="_blank" rel="noopener">${titleLine}</a>
-              ${domain ? `<span class="hn-domain">${domain}</span>` : ''}
-            </div>
-            <div class="hn-meta">
-              <span class="hn-points">▲ ${points}</span>
-              <span class="hn-sep">·</span>
-              <a class="hn-author" href="https://news.ycombinator.com/user?id=${encodeURIComponent(author)}" target="_blank" rel="noopener">${author}</a>
-              <span class="hn-sep">·</span>
-              <span>${ago}</span>
-              <span class="hn-sep">·</span>
-              <a class="hn-comments" href="${discussUrl}" target="_blank" rel="noopener">💬 ${comments}</a>
-            </div>
+    list.innerHTML = '';
+    rows.forEach((row, i) => {
+      const href = row.url || row.discussionUrl;
+      const item = document.createElement('div');
+      item.className = 'hn-item';
+      item.innerHTML = `
+        <div class="hn-rank">${i + 1}</div>
+        <div class="hn-content">
+          <div class="hn-title-row">
+            <a class="hn-title" href="${href}" target="_blank" rel="noopener">${row.title}</a>
+            ${row.domain ? `<span class="hn-domain">(${row.domain})</span>` : ''}
+          </div>
+          <div class="hn-meta">
+            <span class="hn-pts">▲ ${row.points}</span>
+            <span>by ${row.author}</span>
+            <span>${timeAgo(row.createdAt)}</span>
+            <a class="hn-cmts" href="${row.discussionUrl}" target="_blank" rel="noopener">💬 ${row.comments}</a>
           </div>
         </div>
       `;
-    }).join('');
-  }
-
-  // ── Fetch ──
-  async function load() {
-    listEl.innerHTML = `<div id="hn-status"><span class="spin">↻</span> Loading…</div>`;
-    try {
-      let posts;
-      if (mode === 'search' && searchQuery.trim()) {
-        posts = await ctx.data.feed({ provider: 'hackernews', query: searchQuery.trim(), limit: 30 });
-      } else if (mode === 'new') {
-        // Newest via direct API (search_by_date)
-        const res = await ctx.data.http({
-          url: `https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=30`,
-          cacheSeconds: 60
-        });
-        if (res.status !== 200) throw new Error(`API error ${res.status}`);
-        posts = (res.data?.hits || []).map(h => ({
-          text: h.title + (h.url ? '\n' + h.url : ''),
-          url: `https://news.ycombinator.com/item?id=${h.objectID}`,
-          author: h.author,
-          createdAt: h.created_at_i,
-          metrics: { likes: h.points ?? 0, replies: h.num_comments ?? 0 }
-        }));
-      } else {
-        // Top / front page
-        posts = await ctx.data.feed({ provider: 'hackernews', limit: 30 });
-      }
-      renderStories(posts);
-    } catch (err) {
-      listEl.innerHTML = `<div id="hn-status">⚠ ${err.message || 'Failed to load'}</div>`;
-    }
-  }
-
-  // ── Tab click ──
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      mode = tab.dataset.mode;
-      setTabs();
-      ctx.setState({ mode, searchQuery });
-      load();
+      list.appendChild(item);
     });
-  });
+  }
 
-  // ── Search ──
-  let searchTimer = null;
-  searchEl.addEventListener('input', () => {
-    searchQuery = searchEl.value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      if (searchQuery.trim()) {
-        mode = 'search';
-        setTabs();
-        ctx.setState({ mode, searchQuery });
-        load();
-      } else if (mode === 'search') {
-        mode = 'top';
-        setTabs();
-        ctx.setState({ mode, searchQuery: '' });
-        load();
-      }
-    }, 400);
-  });
+  async function load() {
+    list.innerHTML = '<div id="hn-status">Loading…</div>';
+    try {
+      if (mode === 'front') {
+        const posts = await ctx.data.feed({ provider: 'hackernews', limit: 30 });
+        renderRows((posts || []).map(postToRow));
 
-  searchEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      clearTimeout(searchTimer);
-      searchQuery = searchEl.value;
-      if (searchQuery.trim()) {
-        mode = 'search';
-      } else if (mode === 'search') {
-        mode = 'top';
+      } else if (mode === 'new') {
+        const res = await ctx.data.http({
+          url: 'https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=30',
+          cacheSeconds: 60,
+        });
+        if (res.status !== 200) {
+          list.innerHTML = `<div id="hn-status">Error ${res.status} fetching newest stories.</div>`;
+          return;
+        }
+        renderRows((res.data?.hits || []).map(hitToRow));
+
+      } else {
+        // search mode
+        const q = document.getElementById('hn-search-input')?.value.trim() || searchQuery;
+        if (!q) {
+          list.innerHTML = '<div id="hn-status">Enter a keyword and press Search.</div>';
+          return;
+        }
+        const posts = await ctx.data.feed({ provider: 'hackernews', query: q, limit: 30 });
+        renderRows((posts || []).map(postToRow));
       }
-      setTabs();
-      ctx.setState({ mode, searchQuery });
-      load();
+    } catch (e) {
+      list.innerHTML = `<div id="hn-status">Error: ${e.message}</div>`;
     }
+  }
+
+  function setMode(m) {
+    mode = m;
+    ctx.setState({ mode, searchQuery });
+    tabs.querySelectorAll('.hn-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === m);
+    });
+    searchRow.classList.toggle('hidden', m !== 'search');
+    if (m !== 'search') {
+      load();
+    } else if (searchQuery) {
+      load();
+    } else {
+      list.innerHTML = '<div id="hn-status">Enter a keyword and press Search.</div>';
+    }
+  }
+
+  // --- Events ---
+  tabs.addEventListener('click', e => {
+    const btn = e.target.closest('.hn-tab');
+    if (btn) setMode(btn.dataset.mode);
   });
 
-  // ── Refresh ──
-  refreshBtn.addEventListener('click', load);
+  refreshBtn.addEventListener('click', () => load());
 
-  // ── Initial load ──
-  load();
+  const searchInput = document.getElementById('hn-search-input');
+  const searchBtn   = document.getElementById('hn-search-btn');
 
-  ctx.onCleanup(() => {
-    clearTimeout(searchTimer);
-    style.remove();
-  });
+  function doSearch() {
+    const q = searchInput?.value.trim() || '';
+    searchQuery = q;
+    ctx.setState({ mode, searchQuery });
+    load();
+  }
+
+  searchBtn?.addEventListener('click', doSearch);
+  searchInput?.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+  // --- Initial load ---
+  if (mode === 'search' && !searchQuery) {
+    list.innerHTML = '<div id="hn-status">Enter a keyword and press Search.</div>';
+  } else {
+    load();
+  }
+
+  ctx.onCleanup(() => style.remove());
 }

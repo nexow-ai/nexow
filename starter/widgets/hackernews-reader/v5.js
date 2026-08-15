@@ -1,557 +1,879 @@
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
-  /* ── Fonts ── */
-  const font = document.createElement('link');
-  font.rel = 'stylesheet';
-  font.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap';
-  document.head.appendChild(font);
-
-  /* ── State ── */
-  let mode = ctx.state.mode || 'top';   // 'top' | 'new' | 'search' | 'saved'
-  let query = ctx.state.query || '';
+  // ── Persist state ─────────────────────────────────────────────
+  let mode = ctx.state.mode || 'front';   // 'front' | 'newest' | 'search'
+  let lastQuery = ctx.state.query || '';
+  let selectedIdx = 0;
   let stories = [];
-  let cursor = -1;                       // keyboard-selected index
-  let openStory = null;                  // { id, title, url, points, author, time, comments }
-  let comments = [];
-  let readSet = new Set();
-  let savedMap = new Map();              // id -> story object
   let loading = false;
   let errorMsg = '';
-  let commentLoading = false;
-  let commentError = '';
-  let debounceTimer = null;
-  let expandedComments = new Set();
+  let view = 'list'; // 'list' | 'story'
+  let currentStory = null;
 
-  /* ── Load persisted read/saved from ctx.store ── */
-  const storeItems = await ctx.store.list();
-  for (const item of storeItems) {
-    if (item.key.startsWith('read:')) readSet.add(item.key.slice(5));
-    if (item.key.startsWith('saved:')) savedMap.set(item.key.slice(6), item.value);
-  }
+  // ── Durable sets ──────────────────────────────────────────────
+  let readSet = new Set();
+  let savedMap = {};  // id -> story object
 
-  /* ── Root layout ── */
-  ctx.mount.style.cssText = `
-    display:flex; flex-direction:column; height:100%; overflow:hidden;
-    background:${colors.background}; color:${colors.text};
-    font-family:'Inter',sans-serif; font-size:13px;
-  `;
-
-  /* ── Header ── */
-  const header = document.createElement('div');
-  header.style.cssText = `
-    display:flex; align-items:center; gap:8px; padding:8px 12px;
-    border-bottom:1px solid ${dark ? '#2a2a2a' : '#e5e5e5'};
-    flex-shrink:0; flex-wrap:wrap;
-  `;
-
-  const logo = document.createElement('span');
-  logo.innerHTML = `<span style="background:#ff6600;color:#fff;font-weight:700;padding:2px 6px;border-radius:3px;font-size:12px;letter-spacing:.3px">YC</span>`;
-  header.appendChild(logo);
-
-  const tabs = ['top','new','search','saved'];
-  const tabLabels = { top:'Top', new:'New', search:'Search', saved:'🔖 Saved' };
-  const tabEls = {};
-  const tabBar = document.createElement('div');
-  tabBar.style.cssText = 'display:flex;gap:4px;';
-  for (const t of tabs) {
-    const btn = document.createElement('button');
-    btn.textContent = tabLabels[t];
-    btn.style.cssText = `
-      background:none; border:none; cursor:pointer; padding:4px 10px;
-      border-radius:4px; font-size:12px; font-weight:500;
-      font-family:'Inter',sans-serif;
-      color:${colors.text}; opacity:.55; transition:opacity .15s,background .15s;
-    `;
-    btn.addEventListener('mouseenter', () => { if (mode !== t) btn.style.opacity='.85'; });
-    btn.addEventListener('mouseleave', () => { if (mode !== t) btn.style.opacity='.55'; });
-    btn.addEventListener('click', () => switchMode(t));
-    tabEls[t] = btn;
-    tabBar.appendChild(btn);
-  }
-  header.appendChild(tabBar);
-
-  /* Search input */
-  const searchWrap = document.createElement('div');
-  searchWrap.style.cssText = 'flex:1; min-width:120px; max-width:260px; position:relative;';
-  const searchInput = document.createElement('input');
-  searchInput.placeholder = 'Search stories…';
-  searchInput.value = query;
-  searchInput.style.cssText = `
-    width:100%; box-sizing:border-box; padding:5px 10px;
-    border-radius:6px; border:1px solid ${dark ? '#333' : '#ddd'};
-    background:${dark ? '#1a1a1a' : '#f5f5f5'}; color:${colors.text};
-    font-size:12px; font-family:'Inter',sans-serif; outline:none;
-  `;
-  searchInput.addEventListener('input', () => {
-    query = searchInput.value.trim();
-    clearTimeout(debounceTimer);
-    if (query) {
-      debounceTimer = setTimeout(() => switchMode('search'), 350);
+  // Load persisted read/saved from ctx.store
+  async function loadStore() {
+    const items = await ctx.store.list();
+    for (const { key, value } of items) {
+      if (key.startsWith('read:')) readSet.add(key.slice(5));
+      if (key.startsWith('saved:')) savedMap[key.slice(6)] = value;
     }
-  });
-  searchInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { clearTimeout(debounceTimer); if (query) switchMode('search'); }
-    if (e.key === 'Escape') { e.stopPropagation(); searchInput.blur(); }
-  });
-  searchWrap.appendChild(searchInput);
-  header.appendChild(searchWrap);
+  }
 
-  /* Refresh */
-  const refreshBtn = document.createElement('button');
-  refreshBtn.title = 'Refresh (r)';
-  refreshBtn.textContent = '⟳';
-  refreshBtn.style.cssText = `
-    background:none; border:none; cursor:pointer; font-size:16px;
-    color:${colors.text}; opacity:.5; padding:2px 4px; margin-left:auto;
-  `;
-  refreshBtn.addEventListener('click', () => loadStories());
-  header.appendChild(refreshBtn);
+  async function markRead(id) {
+    const sid = String(id);
+    if (!readSet.has(sid)) {
+      readSet.add(sid);
+      await ctx.store.put('read:' + sid, true);
+    }
+  }
 
-  ctx.mount.appendChild(header);
+  async function toggleSaved(story) {
+    const sid = String(story.id);
+    if (savedMap[sid]) {
+      delete savedMap[sid];
+      await ctx.store.delete('saved:' + sid);
+    } else {
+      savedMap[sid] = story;
+      await ctx.store.put('saved:' + sid, story);
+    }
+    renderList();
+  }
 
-  /* ── Body (list / detail) ── */
-  const body = document.createElement('div');
-  body.style.cssText = 'flex:1; overflow-y:auto; position:relative;';
-  ctx.mount.appendChild(body);
-
-  /* ── Story list pane ── */
-  const listPane = document.createElement('div');
-  listPane.style.cssText = 'padding:4px 0;';
-  body.appendChild(listPane);
-
-  /* ── Detail pane ── */
-  const detailPane = document.createElement('div');
-  detailPane.style.cssText = 'display:none; padding:0;';
-  body.appendChild(detailPane);
-
-  /* ── Helpers ── */
+  // ── Helpers ───────────────────────────────────────────────────
   function timeAgo(unix) {
     const s = Math.floor(Date.now() / 1000) - unix;
-    if (s < 60) return `${s}s ago`;
-    if (s < 3600) return `${Math.floor(s/60)}m ago`;
-    if (s < 86400) return `${Math.floor(s/3600)}h ago`;
-    return `${Math.floor(s/86400)}d ago`;
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
   }
+
   function domain(url) {
     if (!url) return '';
-    try { return new URL(url).hostname.replace(/^www\./,''); } catch { return ''; }
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
   }
-  function esc(s) {
-    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  }
-  function pl(n, w) { return `${n} ${w}${n===1?'':'s'}`; }
 
-  function updateTabStyles() {
+  function decodeHtml(str) {
+    if (!str) return '';
+    return str
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, '/')
+      .replace(/&nbsp;/g, ' ');
+  }
+
+  function storyFromPost(post) {
+    const lines = (post.text || '').split('\n');
+    const title = lines[0] || '(no title)';
+    const externalUrl = lines[1] || null;
+    const hnUrl = post.url; // always the discussion URL
+    return {
+      id: post.id,
+      title,
+      url: externalUrl,
+      hnUrl,
+      author: post.author,
+      points: post.metrics?.likes ?? 0,
+      comments: post.metrics?.replies ?? 0,
+      time: post.createdAt,
+      domain: domain(externalUrl),
+    };
+  }
+
+  // ── CSS ───────────────────────────────────────────────────────
+  const style = document.createElement('style');
+  style.textContent = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { margin: 0; }
+    #hn-root {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 13px;
+      background: ${colors.background};
+      color: ${colors.text};
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #hn-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px 0;
+      flex-shrink: 0;
+    }
+    .tab {
+      padding: 5px 11px;
+      border-radius: 6px 6px 0 0;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      border: none;
+      background: transparent;
+      color: ${colors.text}99;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .tab:hover { background: ${colors.grid}44; color: ${colors.text}; }
+    .tab.active { background: ${colors.grid}33; color: ${colors.accent}; }
+    #search-bar {
+      display: flex; gap: 6px; align-items: center;
+      padding: 6px 10px 6px;
+      flex-shrink: 0;
+    }
+    #search-input {
+      flex: 1;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid ${colors.grid};
+      background: ${colors.grid}22;
+      color: ${colors.text};
+      font-size: 13px;
+      outline: none;
+    }
+    #search-input:focus { border-color: ${colors.accent}; }
+    #search-btn {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: none;
+      background: ${colors.accent};
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #divider {
+      height: 1px;
+      background: ${colors.grid}44;
+      flex-shrink: 0;
+    }
+    #story-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0 8px;
+    }
+    .story-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 10px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: background 0.1s;
+    }
+    .story-row:hover { background: ${colors.grid}22; }
+    .story-row.focused { border-left-color: ${colors.accent}; background: ${colors.grid}22; }
+    .rank {
+      min-width: 22px;
+      text-align: right;
+      color: ${colors.text}44;
+      font-size: 12px;
+      padding-top: 2px;
+      flex-shrink: 0;
+    }
+    .story-body { flex: 1; min-width: 0; }
+    .story-title {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.35;
+      color: ${colors.text};
+      text-decoration: none;
+      display: block;
+    }
+    .story-title:hover { color: ${colors.accent}; }
+    .story-title.read { color: ${colors.text}66; }
+    .story-domain {
+      font-size: 11px;
+      color: ${colors.text}55;
+      margin-left: 5px;
+    }
+    .story-meta {
+      margin-top: 3px;
+      font-size: 11px;
+      color: ${colors.text}66;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .meta-pts { color: ${colors.up}; font-weight: 600; }
+    .meta-link { color: ${colors.text}77; text-decoration: none; }
+    .meta-link:hover { color: ${colors.accent}; text-decoration: underline; }
+    .save-btn {
+      background: none; border: none; cursor: pointer;
+      font-size: 14px; padding: 0 2px; flex-shrink: 0; margin-top: 2px;
+      opacity: 0.5; transition: opacity 0.15s;
+      line-height: 1;
+    }
+    .save-btn:hover { opacity: 1; }
+    .save-btn.saved { opacity: 1; }
+    /* Refresh / back */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px 0;
+      flex-shrink: 0;
+    }
+    #refresh-btn {
+      background: none; border: none; cursor: pointer;
+      font-size: 15px; color: ${colors.text}88;
+      padding: 2px 6px; border-radius: 5px;
+      transition: background 0.15s;
+    }
+    #refresh-btn:hover { background: ${colors.grid}44; color: ${colors.accent}; }
+    #status-label { font-size: 11px; color: ${colors.text}55; flex: 1; }
+    /* Empty / error states */
+    #state-msg {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: ${colors.text}66;
+      gap: 8px;
+      padding: 20px;
+      text-align: center;
+    }
+    #state-msg .icon { font-size: 28px; }
+    #state-msg .msg { font-size: 13px; line-height: 1.5; }
+    #state-msg .sub { font-size: 11px; color: ${colors.text}44; }
+    /* Story / comments view */
+    #comment-view {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #comment-header {
+      padding: 8px 10px 6px;
+      border-bottom: 1px solid ${colors.grid}44;
+      flex-shrink: 0;
+    }
+    #back-btn {
+      background: none; border: none; cursor: pointer;
+      color: ${colors.accent}; font-size: 12px; font-weight: 600;
+      padding: 0; margin-bottom: 4px; display: flex; align-items: center; gap: 4px;
+    }
+    #back-btn:hover { text-decoration: underline; }
+    #story-headline {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 3px;
+      color: ${colors.text};
+    }
+    #story-headline a { color: inherit; text-decoration: none; }
+    #story-headline a:hover { color: ${colors.accent}; }
+    #story-submeta {
+      font-size: 11px;
+      color: ${colors.text}66;
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    #comment-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0 8px;
+    }
+    .comment-block {
+      padding: 6px 10px 6px;
+      border-left: 2px solid transparent;
+    }
+    .comment-block:hover { background: ${colors.grid}11; }
+    .comment-top {
+      display: flex; align-items: center; gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .comment-author { font-weight: 600; font-size: 11px; color: ${colors.accent}; }
+    .comment-time { font-size: 10px; color: ${colors.text}55; }
+    .comment-toggle { font-size: 10px; color: ${colors.text}44; margin-left: auto; }
+    .comment-body {
+      font-size: 12px;
+      line-height: 1.5;
+      color: ${colors.text}cc;
+      margin-top: 4px;
+      word-break: break-word;
+    }
+    .comment-body p { margin-bottom: 4px; }
+    .comment-body a { color: ${colors.accent}; }
+    .replies-container { margin-left: 14px; border-left: 2px solid ${colors.grid}33; }
+    .reply-block {
+      padding: 5px 8px;
+    }
+    .reply-block:hover { background: ${colors.grid}11; }
+    .reply-top {
+      display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    }
+    .reply-author { font-weight: 600; font-size: 11px; color: ${colors.accent}cc; }
+    .reply-time { font-size: 10px; color: ${colors.text}44; }
+    .reply-toggle { font-size: 10px; color: ${colors.text}33; margin-left: auto; }
+    .reply-body {
+      font-size: 11px;
+      line-height: 1.45;
+      color: ${colors.text}aa;
+      margin-top: 3px;
+      word-break: break-word;
+    }
+    .reply-body a { color: ${colors.accent}; }
+    .loading-comments {
+      text-align: center;
+      padding: 20px;
+      color: ${colors.text}55;
+      font-size: 12px;
+    }
+    /* Scrollbar */
+    #story-list::-webkit-scrollbar,
+    #comment-list::-webkit-scrollbar { width: 4px; }
+    #story-list::-webkit-scrollbar-thumb,
+    #comment-list::-webkit-scrollbar-thumb { background: ${colors.grid}88; border-radius: 2px; }
+    .saved-badge {
+      font-size: 10px;
+      background: ${colors.accent}22;
+      color: ${colors.accent};
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // ── DOM ───────────────────────────────────────────────────────
+  ctx.mount.style.cssText = 'height:100%;overflow:hidden;';
+  const root = document.createElement('div');
+  root.id = 'hn-root';
+
+  // Header tabs
+  const header = document.createElement('div');
+  header.id = 'hn-header';
+  root.appendChild(header);
+
+  const searchBar = document.createElement('div');
+  searchBar.id = 'search-bar';
+  searchBar.style.display = 'none';
+  const searchInput = document.createElement('input');
+  searchInput.id = 'search-input';
+  searchInput.placeholder = 'Search stories…';
+  searchInput.value = lastQuery;
+  const searchBtn = document.createElement('button');
+  searchBtn.id = 'search-btn';
+  searchBtn.textContent = 'Search';
+  searchBar.appendChild(searchInput);
+  searchBar.appendChild(searchBtn);
+  root.appendChild(searchBar);
+
+  const divider = document.createElement('div');
+  divider.id = 'divider';
+  root.appendChild(divider);
+
+  const toolbar = document.createElement('div');
+  toolbar.id = 'toolbar';
+  const statusLabel = document.createElement('span');
+  statusLabel.id = 'status-label';
+  const refreshBtn = document.createElement('button');
+  refreshBtn.id = 'refresh-btn';
+  refreshBtn.title = 'Refresh';
+  refreshBtn.textContent = '↻';
+  toolbar.appendChild(statusLabel);
+  toolbar.appendChild(refreshBtn);
+  root.appendChild(toolbar);
+
+  // List view
+  const listView = document.createElement('div');
+  listView.id = 'story-list';
+  root.appendChild(listView);
+
+  // Comment view (hidden initially)
+  const commentView = document.createElement('div');
+  commentView.id = 'comment-view';
+  commentView.style.display = 'none';
+
+  const commentHeader = document.createElement('div');
+  commentHeader.id = 'comment-header';
+  const backBtn = document.createElement('button');
+  backBtn.id = 'back-btn';
+  backBtn.innerHTML = '← Back to stories';
+  const storyHeadline = document.createElement('div');
+  storyHeadline.id = 'story-headline';
+  const storySubmeta = document.createElement('div');
+  storySubmeta.id = 'story-submeta';
+  commentHeader.appendChild(backBtn);
+  commentHeader.appendChild(storyHeadline);
+  commentHeader.appendChild(storySubmeta);
+
+  const commentList = document.createElement('div');
+  commentList.id = 'comment-list';
+
+  commentView.appendChild(commentHeader);
+  commentView.appendChild(commentList);
+  root.appendChild(commentView);
+
+  ctx.mount.appendChild(root);
+
+  // ── Tab rendering ─────────────────────────────────────────────
+  const tabs = [
+    { id: 'front', label: '🔥 Front Page' },
+    { id: 'newest', label: '🆕 Newest' },
+    { id: 'saved', label: '🔖 Saved' },
+    { id: 'search', label: '🔍 Search' },
+  ];
+
+  function renderTabs() {
+    header.innerHTML = '';
     for (const t of tabs) {
-      const btn = tabEls[t];
-      if (t === mode) {
-        btn.style.background = dark ? '#2a2a2a' : '#eee';
-        btn.style.opacity = '1';
-        btn.style.color = colors.accent || '#ff6600';
-      } else {
-        btn.style.background = 'none';
-        btn.style.opacity = '.55';
-        btn.style.color = colors.text;
-      }
-    }
-  }
-
-  function setCursor(idx) {
-    const items = listPane.querySelectorAll('[data-idx]');
-    items.forEach(el => {
-      const i = parseInt(el.dataset.idx);
-      el.style.background = i === idx
-        ? (dark ? '#1e1e1e' : '#f0f0f0')
-        : 'transparent';
-    });
-    cursor = idx;
-    if (idx >= 0 && idx < items.length) {
-      items[idx].scrollIntoView({ block: 'nearest' });
-    }
-  }
-
-  function renderList() {
-    listPane.style.display = '';
-    detailPane.style.display = 'none';
-    listPane.innerHTML = '';
-    cursor = -1;
-
-    if (loading) {
-      listPane.innerHTML = `<div style="padding:40px;text-align:center;opacity:.5">
-        <div style="font-size:22px;margin-bottom:8px">⟳</div>Loading…</div>`;
-      return;
-    }
-    if (errorMsg) {
-      listPane.innerHTML = `<div style="padding:40px;text-align:center;">
-        <div style="font-size:28px;margin-bottom:12px">⚠️</div>
-        <div style="font-weight:600;margin-bottom:6px;color:#e55">API Error</div>
-        <div style="opacity:.65;font-size:12px;max-width:280px;margin:0 auto">${esc(errorMsg)}</div>
-        <button id="retryBtn" style="margin-top:16px;padding:6px 18px;border-radius:6px;
-          border:1px solid ${dark?'#444':'#ccc'};background:none;color:${colors.text};
-          cursor:pointer;font-family:'Inter',sans-serif;font-size:12px">Retry</button>
-      </div>`;
-      listPane.querySelector('#retryBtn')?.addEventListener('click', loadStories);
-      return;
-    }
-    if (!stories.length) {
-      const empty = mode === 'saved'
-        ? { icon:'🔖', title:'No saved stories', sub:'Hit + save on any story to add it here.' }
-        : mode === 'search'
-        ? { icon:'🔍', title:'No results', sub:`Nothing found for "${esc(query)}". Try different keywords.` }
-        : { icon:'📭', title:'Nothing here', sub:'Check your connection and try refreshing.' };
-      listPane.innerHTML = `<div style="padding:40px;text-align:center;">
-        <div style="font-size:32px;margin-bottom:12px">${empty.icon}</div>
-        <div style="font-weight:600;margin-bottom:6px">${empty.title}</div>
-        <div style="opacity:.55;font-size:12px">${empty.sub}</div>
-      </div>`;
-      return;
-    }
-
-    stories.forEach((s, idx) => {
-      const isRead = readSet.has(String(s.id));
-      const isSaved = savedMap.has(String(s.id));
-      const dm = domain(s.externalUrl);
-      const row = document.createElement('div');
-      row.dataset.idx = idx;
-      row.style.cssText = `
-        padding:10px 14px; border-bottom:1px solid ${dark?'#1e1e1e':'#f0f0f0'};
-        cursor:pointer; transition:background .1s;
-        opacity:${isRead ? '.45' : '1'};
-      `;
-      row.innerHTML = `
-        <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:11px;opacity:.3;min-width:18px;text-align:right">${idx+1}</span>
-          <span class="title" style="font-weight:500;font-size:13px;flex:1;line-height:1.4;
-            color:${colors.text}">${esc(s.title)}</span>
-          ${dm ? `<span style="font-size:10px;opacity:.4;white-space:nowrap;border:1px solid ${dark?'#333':'#ddd'};
-            padding:1px 5px;border-radius:3px">${esc(dm)}</span>` : ''}
-        </div>
-        <div style="display:flex;align-items:center;gap:12px;margin-top:5px;padding-left:26px;flex-wrap:wrap;">
-          <span style="color:#ff6600;font-size:11px;font-weight:600">▲ ${s.points}</span>
-          <span style="opacity:.45;font-size:11px">by <span style="opacity:1">${esc(s.author)}</span></span>
-          <span style="opacity:.35;font-size:11px">${timeAgo(s.time)}</span>
-          <span style="opacity:.45;font-size:11px">💬 ${s.comments}</span>
-          <button class="saveBtn" data-id="${s.id}" style="margin-left:auto;background:none;border:none;
-            cursor:pointer;font-size:11px;padding:2px 6px;border-radius:4px;
-            color:${isSaved ? '#ff6600' : colors.text};opacity:${isSaved?'1':'.4'};
-            font-family:'Inter',sans-serif;transition:opacity .15s">
-            ${isSaved ? '🔖' : '+ save'}
-          </button>
-          ${s.externalUrl ? `<a class="extLink" href="${s.externalUrl}" target="_blank"
-            style="font-size:11px;opacity:.3;text-decoration:none;color:${colors.text}" title="Open article">↗</a>` : ''}
-        </div>
-      `;
-
-      row.addEventListener('click', e => {
-        if (e.target.classList.contains('saveBtn') || e.target.classList.contains('extLink')) return;
-        setCursor(idx);
-        openDetail(s);
-      });
-      row.querySelector('.saveBtn').addEventListener('click', e => {
-        e.stopPropagation();
-        toggleSave(s, row);
-      });
-      row.querySelector('.extLink')?.addEventListener('click', e => e.stopPropagation());
-
-      listPane.appendChild(row);
-    });
-  }
-
-  async function toggleSave(s, row) {
-    const key = 'saved:' + s.id;
-    if (savedMap.has(String(s.id))) {
-      savedMap.delete(String(s.id));
-      await ctx.store.delete(key);
-    } else {
-      savedMap.set(String(s.id), s);
-      await ctx.store.put(key, s);
-    }
-    const isSaved = savedMap.has(String(s.id));
-    const btn = row?.querySelector('.saveBtn');
-    if (btn) {
-      btn.textContent = isSaved ? '🔖' : '+ save';
-      btn.style.color = isSaved ? '#ff6600' : colors.text;
-      btn.style.opacity = isSaved ? '1' : '.4';
-    }
-    if (mode === 'saved') { stories = [...savedMap.values()]; renderList(); }
-  }
-
-  /* ── Comment rendering ── */
-  function renderComment(c, depth) {
-    if (!c || !c.id) return '';
-    const hasKids = c.children && c.children.length > 0;
-    const expanded = expandedComments.has(c.id);
-    const indent = depth * 14;
-    const borderColor = ['#ff6600','#4b9eff','#7ec87e','#c87ec8','#e0a040'][depth % 5];
-    const txt = (c.text || '').replace(/<p>/gi,'\n').replace(/<[^>]+>/g,' ').trim();
-    if (!txt && !c.by) return '';
-    return `
-      <div class="comment" data-id="${c.id}" style="margin-left:${indent}px;
-        border-left:2px solid ${borderColor}22;padding:8px 0 8px 10px;
-        margin-top:${depth===0?'12px':'4px'}">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-          <span style="font-weight:600;font-size:11px;color:${borderColor}">${esc(c.by||'[deleted]')}</span>
-          <span style="opacity:.35;font-size:11px">${c.time ? timeAgo(c.time) : ''}</span>
-          ${hasKids ? `<button class="toggleBtn" data-cid="${c.id}" style="background:none;border:none;
-            cursor:pointer;font-size:10px;padding:1px 5px;border-radius:3px;
-            border:1px solid ${dark?'#333':'#ddd'};color:${colors.text};opacity:.55;
-            font-family:'Inter',sans-serif">
-            ${expanded ? '▾' : '▸'} ${pl(c.children.length,'reply')}
-          </button>` : ''}
-        </div>
-        <div style="font-size:12.5px;line-height:1.55;opacity:${c.text?'.85':'.35'};
-          word-break:break-word">${txt || '[deleted]'}</div>
-        ${hasKids && expanded
-          ? `<div class="replies">${c.children.map(k => renderComment(k, depth+1)).join('')}</div>`
-          : ''}
-      </div>`;
-  }
-
-  async function openDetail(s) {
-    openStory = s;
-    commentLoading = true;
-    commentError = '';
-    expandedComments.clear();
-
-    /* Mark read */
-    if (!readSet.has(String(s.id))) {
-      readSet.add(String(s.id));
-      await ctx.store.put('read:' + s.id, true);
-      /* dim the row */
-      const row = listPane.querySelector(`[data-idx]`);
-      listPane.querySelectorAll('[data-idx]').forEach(el => {
-        const si = stories[parseInt(el.dataset.idx)];
-        if (si && String(si.id) === String(s.id)) el.style.opacity = '.45';
-      });
-    }
-
-    listPane.style.display = 'none';
-    detailPane.style.display = 'block';
-    renderDetail();
-
-    try {
-      const res = await ctx.data.http({ url: `https://hn.algolia.com/api/v1/items/${s.id}`, cacheSeconds: 60 });
-      if (res.status !== 200) throw new Error(`API returned ${res.status}`);
-      const data = res.data;
-      comments = (data.children || []);
-      commentLoading = false;
-    } catch (err) {
-      commentLoading = false;
-      commentError = err.message || 'Failed to load comments';
-    }
-    renderDetail();
-  }
-
-  function renderDetail() {
-    const dm = domain(openStory.externalUrl);
-    const isSaved = savedMap.has(String(openStory.id));
-    detailPane.innerHTML = `
-      <div style="padding:12px 14px 8px;border-bottom:1px solid ${dark?'#222':'#eee'};
-        position:sticky;top:0;background:${colors.background};z-index:10">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-          <button id="backBtn" style="background:none;border:none;cursor:pointer;
-            font-size:18px;padding:0 6px 0 0;color:${colors.text};opacity:.6;line-height:1">←</button>
-          <div style="flex:1">
-            <div style="font-weight:600;font-size:13px;line-height:1.4">${esc(openStory.title)}</div>
-            ${dm ? `<div style="font-size:10px;opacity:.4;margin-top:2px">${esc(dm)}</div>` : ''}
-          </div>
-          <button id="saveDetailBtn" style="background:none;border:none;cursor:pointer;font-size:12px;
-            padding:3px 8px;border-radius:5px;border:1px solid ${dark?'#333':'#ddd'};
-            color:${isSaved?'#ff6600':colors.text};font-family:'Inter',sans-serif;white-space:nowrap">
-            ${isSaved ? '🔖 Saved' : '+ save'}
-          </button>
-        </div>
-        <div style="display:flex;gap:12px;font-size:11px;flex-wrap:wrap;padding-left:28px">
-          <span style="color:#ff6600;font-weight:600">▲ ${openStory.points}</span>
-          <span style="opacity:.5">by ${esc(openStory.author)}</span>
-          <span style="opacity:.35">${timeAgo(openStory.time)}</span>
-          <span style="opacity:.5">💬 ${openStory.comments}</span>
-          ${openStory.externalUrl
-            ? `<a href="${openStory.externalUrl}" target="_blank"
-                style="color:#4b9eff;text-decoration:none;opacity:.8">↗ open article</a>`
-            : ''}
-          <a href="https://news.ycombinator.com/item?id=${openStory.id}" target="_blank"
-            style="color:#ff6600;text-decoration:none;opacity:.7">↗ HN thread</a>
-        </div>
-      </div>
-      <div id="commentArea" style="padding:0 14px 16px">
-        ${commentLoading
-          ? `<div style="padding:40px;text-align:center;opacity:.45">
-               <div style="font-size:20px;margin-bottom:8px">⟳</div>Loading comments…</div>`
-          : commentError
-          ? `<div style="padding:40px;text-align:center;">
-               <div style="font-size:28px;margin-bottom:10px">⚠️</div>
-               <div style="font-weight:600;color:#e55;margin-bottom:6px">Failed to load comments</div>
-               <div style="opacity:.55;font-size:12px">${esc(commentError)}</div>
-               <button id="retryCommentBtn" style="margin-top:14px;padding:5px 16px;border-radius:6px;
-                 border:1px solid ${dark?'#444':'#ccc'};background:none;color:${colors.text};
-                 cursor:pointer;font-size:12px;font-family:'Inter',sans-serif">Retry</button>
-             </div>`
-          : !comments.length
-          ? `<div style="padding:40px;text-align:center;opacity:.45">
-               <div style="font-size:28px;margin-bottom:10px">💬</div>
-               <div>No comments yet</div></div>`
-          : comments.map(c => renderComment(c, 0)).join('')
-        }
-      </div>
-    `;
-
-    detailPane.querySelector('#backBtn').addEventListener('click', goBack);
-    detailPane.querySelector('#saveDetailBtn').addEventListener('click', () => {
-      toggleSave(openStory, null).then(() => renderDetail());
-    });
-    detailPane.querySelector('#retryCommentBtn')?.addEventListener('click', () => {
-      commentLoading = true; commentError = '';
-      renderDetail();
-      openDetail(openStory);
-    });
-
-    /* Toggle comment replies */
-    detailPane.querySelectorAll('.toggleBtn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const cid = parseInt(btn.dataset.cid);
-        if (expandedComments.has(cid)) expandedComments.delete(cid);
-        else expandedComments.add(cid);
-        renderDetail();
-        /* restore scroll */
-      });
-    });
-  }
-
-  function goBack() {
-    openStory = null;
-    detailPane.style.display = 'none';
-    listPane.style.display = '';
-    body.scrollTop = 0;
-  }
-
-  /* ── Load stories ── */
-  async function loadStories() {
-    loading = true; errorMsg = '';
-    renderList();
-    try {
-      if (mode === 'saved') {
-        stories = [...savedMap.values()];
-        loading = false;
-        renderList();
-        return;
-      }
-      let posts;
-      if (mode === 'search' && query) {
-        posts = await ctx.data.feed({ provider: 'hackernews', query, limit: 30 });
-      } else if (mode === 'new') {
-        const res = await ctx.data.http({
-          url: 'https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=30',
-          cacheSeconds: 60
-        });
-        if (res.status !== 200) throw new Error(`API returned ${res.status}`);
-        posts = (res.data.hits || []).map(h => ({
-          id: h.objectID,
-          title: h.title,
-          author: h.author,
-          time: h.created_at_i,
-          points: h.points || 0,
-          comments: h.num_comments || 0,
-          externalUrl: h.url || null
-        }));
-        stories = posts;
-        loading = false;
-        renderList();
-        return;
-      } else {
-        posts = await ctx.data.feed({ provider: 'hackernews', limit: 30 });
-      }
-      stories = posts.map(p => {
-        const lines = (p.text || '').split('\n');
-        let externalUrl = null;
-        for (const l of lines) {
-          const t = l.trim();
-          if (t.startsWith('http')) { externalUrl = t; break; }
-        }
-        return {
-          id: p.id,
-          title: lines[0] || '(no title)',
-          author: p.author || p.handle || '',
-          time: p.createdAt,
-          points: p.metrics?.likes ?? 0,
-          comments: p.metrics?.replies ?? 0,
-          externalUrl
-        };
-      });
-      loading = false;
-      renderList();
-    } catch (err) {
-      loading = false;
-      errorMsg = err.message || 'Network error — check your connection.';
-      renderList();
+      const btn = document.createElement('button');
+      btn.className = 'tab' + (mode === t.id ? ' active' : '');
+      btn.textContent = t.label;
+      btn.addEventListener('click', () => switchMode(t.id));
+      header.appendChild(btn);
     }
   }
 
   function switchMode(m) {
     mode = m;
-    if (m === 'search' && searchInput.value.trim()) query = searchInput.value.trim();
-    ctx.setState({ mode, query });
-    updateTabStyles();
-    if (openStory) goBack();
-    loadStories();
+    ctx.setState({ mode, query: lastQuery });
+    selectedIdx = 0;
+    searchBar.style.display = m === 'search' ? 'flex' : 'none';
+    renderTabs();
+    if (m === 'saved') {
+      stories = Object.values(savedMap);
+      renderList();
+    } else if (m === 'search') {
+      searchInput.focus();
+      if (lastQuery) fetchStories();
+      else renderEmpty('Type a keyword and press Enter to search');
+    } else {
+      fetchStories();
+    }
   }
 
-  /* ── Keyboard navigation ── */
-  function handleKey(e) {
-    /* Don't steal keys from search input (except Escape) */
-    if (document.activeElement === searchInput && e.key !== 'Escape') return;
+  // ── Fetch stories ─────────────────────────────────────────────
+  async function fetchStories() {
+    loading = true;
+    errorMsg = '';
+    renderLoading();
+    try {
+      let posts;
+      if (mode === 'search') {
+        if (!lastQuery.trim()) { renderEmpty('Type a keyword and press Enter to search'); return; }
+        posts = await ctx.data.feed({ provider: 'hackernews', query: lastQuery, limit: 30 });
+      } else if (mode === 'newest') {
+        const res = await ctx.data.http({ url: 'https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=30', cacheSeconds: 60 });
+        if (res.status !== 200) throw new Error('API error ' + res.status);
+        posts = (res.data.hits || []).map(h => ({
+          id: h.objectID,
+          text: h.title + (h.url ? '\n' + h.url : ''),
+          author: h.author,
+          createdAt: h.created_at_i,
+          metrics: { likes: h.points || 0, replies: h.num_comments || 0 },
+          url: 'https://news.ycombinator.com/item?id=' + h.objectID,
+        }));
+      } else {
+        posts = await ctx.data.feed({ provider: 'hackernews', limit: 30 });
+      }
+      stories = posts.map(storyFromPost);
+      if (selectedIdx >= stories.length) selectedIdx = 0;
+      loading = false;
+      renderList();
+    } catch (e) {
+      loading = false;
+      errorMsg = e.message || 'Unknown error';
+      renderError(errorMsg);
+    }
+  }
 
-    if (openStory) {
-      if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); goBack(); }
+  // ── List rendering ────────────────────────────────────────────
+  function renderLoading() {
+    listView.innerHTML = '';
+    const d = document.createElement('div');
+    d.id = 'state-msg';
+    d.innerHTML = `<div class="icon">⏳</div><div class="msg">Loading…</div>`;
+    listView.appendChild(d);
+    statusLabel.textContent = '';
+  }
+
+  function renderEmpty(msg) {
+    listView.innerHTML = '';
+    const d = document.createElement('div');
+    d.id = 'state-msg';
+    d.innerHTML = `<div class="icon">🔍</div><div class="msg">${msg}</div><div class="sub">Try a different keyword</div>`;
+    listView.appendChild(d);
+    statusLabel.textContent = '';
+  }
+
+  function renderError(msg) {
+    listView.innerHTML = '';
+    const d = document.createElement('div');
+    d.id = 'state-msg';
+    d.innerHTML = `<div class="icon">⚠️</div><div class="msg">Could not load stories</div><div class="sub">${msg}</div>`;
+    listView.appendChild(d);
+    statusLabel.textContent = '';
+  }
+
+  function renderList() {
+    showListView();
+    listView.innerHTML = '';
+
+    if (mode === 'saved' && stories.length === 0) {
+      const d = document.createElement('div');
+      d.id = 'state-msg';
+      d.innerHTML = `<div class="icon">🔖</div><div class="msg">No saved stories yet</div><div class="sub">Bookmark a story with the ★ button</div>`;
+      listView.appendChild(d);
+      statusLabel.textContent = '';
       return;
     }
 
-    if (e.key === 'j' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      const next = Math.min(cursor + 1, stories.length - 1);
-      setCursor(next);
-    } else if (e.key === 'k' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const prev = Math.max(cursor - 1, 0);
-      setCursor(prev);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (cursor >= 0 && cursor < stories.length) openDetail(stories[cursor]);
-    } else if (e.key === 'Escape') {
-      searchInput.blur();
-      cursor = -1;
-      setCursor(-1);
-    } else if (e.key === 'r' && !e.metaKey && !e.ctrlKey) {
-      loadStories();
-    } else if (e.key === '/') {
-      e.preventDefault();
-      searchInput.focus();
-      searchInput.select();
+    if (stories.length === 0 && mode === 'search') {
+      renderEmpty('No results for "' + lastQuery + '"');
+      return;
+    }
+
+    statusLabel.textContent = stories.length + ' stories · j/k to move · Enter to open';
+
+    stories.forEach((s, i) => {
+      const sid = String(s.id);
+      const isRead = readSet.has(sid);
+      const isSaved = !!savedMap[sid];
+      const isFocused = i === selectedIdx;
+
+      const row = document.createElement('div');
+      row.className = 'story-row' + (isFocused ? ' focused' : '');
+      row.dataset.idx = i;
+
+      const rank = document.createElement('div');
+      rank.className = 'rank';
+      rank.textContent = i + 1;
+
+      const body = document.createElement('div');
+      body.className = 'story-body';
+
+      const titleLine = document.createElement('span');
+      const titleLink = document.createElement('a');
+      titleLink.className = 'story-title' + (isRead ? ' read' : '');
+      titleLink.textContent = s.title;
+      titleLink.href = s.url || s.hnUrl;
+      titleLink.target = '_blank';
+      titleLink.addEventListener('click', e => {
+        e.stopPropagation();
+        markRead(s.id);
+      });
+
+      const domainSpan = document.createElement('span');
+      domainSpan.className = 'story-domain';
+      if (s.domain) domainSpan.textContent = '(' + s.domain + ')';
+
+      titleLine.appendChild(titleLink);
+      titleLine.appendChild(domainSpan);
+
+      const meta = document.createElement('div');
+      meta.className = 'story-meta';
+
+      const pts = document.createElement('span');
+      pts.className = 'meta-pts';
+      pts.textContent = s.points + ' pts';
+
+      const by = document.createElement('span');
+      by.textContent = 'by ' + (s.author || '?');
+
+      const ago = document.createElement('span');
+      ago.textContent = timeAgo(s.time);
+
+      const cmts = document.createElement('a');
+      cmts.className = 'meta-link';
+      cmts.textContent = s.comments + ' comments';
+      cmts.href = s.hnUrl;
+      cmts.target = '_blank';
+      cmts.addEventListener('click', e => e.stopPropagation());
+
+      if (isSaved) {
+        const badge = document.createElement('span');
+        badge.className = 'saved-badge';
+        badge.textContent = 'saved';
+        meta.appendChild(badge);
+      }
+
+      meta.appendChild(pts);
+      meta.appendChild(by);
+      meta.appendChild(ago);
+      meta.appendChild(cmts);
+
+      body.appendChild(titleLine);
+      body.appendChild(meta);
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'save-btn' + (isSaved ? ' saved' : '');
+      saveBtn.title = isSaved ? 'Remove from saved' : 'Save story';
+      saveBtn.textContent = isSaved ? '★' : '☆';
+      saveBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        toggleSaved(s);
+      });
+
+      row.appendChild(rank);
+      row.appendChild(body);
+      row.appendChild(saveBtn);
+
+      row.addEventListener('click', () => {
+        selectedIdx = i;
+        openStory(s);
+      });
+
+      listView.appendChild(row);
+    });
+
+    // Scroll focused item into view
+    const focusedEl = listView.querySelector('.story-row.focused');
+    if (focusedEl) focusedEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  function updateFocus(oldIdx, newIdx) {
+    const rows = listView.querySelectorAll('.story-row');
+    if (rows[oldIdx]) rows[oldIdx].classList.remove('focused');
+    if (rows[newIdx]) {
+      rows[newIdx].classList.add('focused');
+      rows[newIdx].scrollIntoView({ block: 'nearest' });
+    }
+    selectedIdx = newIdx;
+  }
+
+  // ── Story / comments view ─────────────────────────────────────
+  function showListView() {
+    listView.style.display = 'block';
+    commentView.style.display = 'none';
+    toolbar.style.display = 'flex';
+    view = 'list';
+  }
+
+  function showCommentView() {
+    listView.style.display = 'none';
+    commentView.style.display = 'flex';
+    toolbar.style.display = 'none';
+    view = 'story';
+  }
+
+  async function openStory(story) {
+    await markRead(story.id);
+    renderList(); // update dimming
+    showCommentView();
+    currentStory = story;
+
+    // Header
+    storyHeadline.innerHTML = '';
+    const titleA = document.createElement('a');
+    titleA.href = story.url || story.hnUrl;
+    titleA.target = '_blank';
+    titleA.textContent = story.title;
+    storyHeadline.appendChild(titleA);
+    if (story.domain) {
+      const dm = document.createElement('span');
+      dm.style.cssText = `font-size:11px;color:${colors.text}55;margin-left:8px;font-weight:400;`;
+      dm.textContent = '(' + story.domain + ')';
+      storyHeadline.appendChild(dm);
+    }
+
+    storySubmeta.innerHTML = `
+      <span style="color:${colors.up};font-weight:600;">${story.points} pts</span>
+      <span>by ${story.author || '?'}</span>
+      <span>${timeAgo(story.time)}</span>
+      <a href="${story.hnUrl}" target="_blank" style="color:${colors.accent};text-decoration:none;">${story.comments} comments on HN ↗</a>
+    `;
+
+    // Load comments
+    commentList.innerHTML = `<div class="loading-comments">Loading comments…</div>`;
+    try {
+      const res = await ctx.data.http({ url: `https://hn.algolia.com/api/v1/items/${story.id}` });
+      if (res.status !== 200) throw new Error('API error ' + res.status);
+      const data = res.data;
+      const topComments = (data.children || []).filter(c => c.type === 'comment' || c.text);
+
+      commentList.innerHTML = '';
+
+      if (topComments.length === 0) {
+        commentList.innerHTML = `<div class="loading-comments" style="color:${colors.text}55;">No comments yet — be the first!</div>`;
+        return;
+      }
+
+      for (const c of topComments) {
+        commentList.appendChild(buildComment(c, false));
+      }
+    } catch (e) {
+      commentList.innerHTML = `<div class="loading-comments" style="color:${colors.down};">⚠️ Could not load comments: ${e.message}</div>`;
+    }
+  }
+
+  function renderCommentText(html) {
+    if (!html) return '';
+    // Convert <p> tags to newlines, strip other tags
+    return html
+      .replace(/<p>/gi, '\n\n')
+      .replace(/<\/p>/gi, '')
+      .replace(/<a\s+href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '<a href="$1" target="_blank">$2</a>')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, '/')
+      .replace(/&nbsp;/g, ' ')
+      .trim();
+  }
+
+  function buildComment(c, isReply) {
+    const block = document.createElement('div');
+    block.className = isReply ? 'reply-block' : 'comment-block';
+
+    const top = document.createElement('div');
+    top.className = isReply ? 'reply-top' : 'comment-top';
+
+    const author = document.createElement('span');
+    author.className = isReply ? 'reply-author' : 'comment-author';
+    author.textContent = c.author || '[deleted]';
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = isReply ? 'reply-time' : 'comment-time';
+    timeSpan.textContent = c.created_at_i ? timeAgo(c.created_at_i) : '';
+
+    const toggle = document.createElement('span');
+    toggle.className = isReply ? 'reply-toggle' : 'comment-toggle';
+    const replyCount = (c.children || []).length;
+    toggle.textContent = replyCount > 0 ? `▶ ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}` : '';
+
+    top.appendChild(author);
+    top.appendChild(timeSpan);
+    if (replyCount > 0) top.appendChild(toggle);
+    block.appendChild(top);
+
+    // Body (starts collapsed for replies, open for top-level)
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = isReply ? 'reply-body' : 'comment-body';
+    bodyDiv.innerHTML = renderCommentText(c.text || '') || '<em style="opacity:0.4">[deleted]</em>';
+    bodyDiv.style.display = isReply ? 'none' : 'block';
+    block.appendChild(bodyDiv);
+
+    // Replies container (collapsed by default)
+    let repliesRendered = false;
+    let repliesContainer = null;
+    let repliesOpen = false;
+
+    if (replyCount > 0) {
+      repliesContainer = document.createElement('div');
+      repliesContainer.className = 'replies-container';
+      repliesContainer.style.display = 'none';
+      block.appendChild(repliesContainer);
+    }
+
+    top.addEventListener('click', () => {
+      if (isReply) {
+        const open = bodyDiv.style.display !== 'none';
+        bodyDiv.style.display = open ? 'none' : 'block';
+        toggle.textContent = replyCount > 0 ? (open ? `▶ ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}` : `▼ ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}`) : '';
+      } else {
+        if (replyCount === 0) return;
+        repliesOpen = !repliesOpen;
+        toggle.textContent = repliesOpen ? `▼ ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}` : `▶ ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}`;
+        if (repliesOpen) {
+          if (!repliesRendered) {
+            for (const child of (c.children || [])) {
+              repliesContainer.appendChild(buildComment(child, true));
+            }
+            repliesRendered = true;
+          }
+          repliesContainer.style.display = 'block';
+        } else {
+          repliesContainer.style.display = 'none';
+        }
+      }
+    });
+
+    return block;
+  }
+
+  // ── Keyboard navigation ───────────────────────────────────────
+  function handleKey(e) {
+    // Don't capture when typing in search input
+    if (document.activeElement === searchInput) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        doSearch();
+      }
+      if (e.key === 'Escape') {
+        searchInput.blur();
+      }
+      return;
+    }
+
+    if (view === 'list') {
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (selectedIdx < stories.length - 1) updateFocus(selectedIdx, selectedIdx + 1);
+      } else if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (selectedIdx > 0) updateFocus(selectedIdx, selectedIdx - 1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (stories[selectedIdx]) openStory(stories[selectedIdx]);
+      } else if (e.key === 'Escape') {
+        if (mode === 'search') {
+          switchMode('front');
+        }
+      } else if (e.key === 's') {
+        e.preventDefault();
+        if (stories[selectedIdx]) toggleSaved(stories[selectedIdx]);
+      }
+    } else if (view === 'story') {
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        showListView();
+        renderList();
+      }
     }
   }
 
   document.addEventListener('keydown', handleKey);
   ctx.onCleanup(() => document.removeEventListener('keydown', handleKey));
 
-  /* ── Keyboard hint bar ── */
-  const hint = document.createElement('div');
-  hint.style.cssText = `
-    padding:4px 14px; font-size:10px; opacity:.3; flex-shrink:0;
-    border-top:1px solid ${dark?'#1e1e1e':'#eee'};
-    display:flex; gap:14px; flex-wrap:wrap;
-  `;
-  hint.innerHTML = [
-    '<kbd style="font-family:monospace">j/k</kbd> move',
-    '<kbd style="font-family:monospace">Enter</kbd> open',
-    '<kbd style="font-family:monospace">Esc</kbd> back',
-    '<kbd style="font-family:monospace">/</kbd> search',
-    '<kbd style="font-family:monospace">r</kbd> refresh',
-  ].join('<span style="opacity:.4">·</span>');
-  ctx.mount.appendChild(hint);
+  // ── Search ────────────────────────────────────────────────────
+  function doSearch() {
+    const q = searchInput.value.trim();
+    if (!q) { renderEmpty('Type a keyword and press Enter to search'); return; }
+    lastQuery = q;
+    ctx.setState({ mode, query: lastQuery });
+    fetchStories();
+  }
 
-  /* ── Init ── */
-  updateTabStyles();
-  if (mode === 'search' && query) searchInput.value = query;
-  await loadStories();
+  searchBtn.addEventListener('click', doSearch);
+
+  // ── Refresh ───────────────────────────────────────────────────
+  refreshBtn.addEventListener('click', () => {
+    if (mode === 'saved') return;
+    fetchStories();
+  });
+
+  // ── Back button ───────────────────────────────────────────────
+  backBtn.addEventListener('click', () => {
+    showListView();
+    renderList();
+  });
+
+  // ── Init ──────────────────────────────────────────────────────
+  renderTabs();
+  showListView();
+  renderLoading();
+
+  await loadStore();
+
+  if (mode === 'search') {
+    searchBar.style.display = 'flex';
+    if (lastQuery) {
+      fetchStories();
+    } else {
+      renderEmpty('Type a keyword and press Enter to search');
+    }
+  } else if (mode === 'saved') {
+    stories = Object.values(savedMap);
+    renderList();
+  } else {
+    fetchStories();
+  }
 }

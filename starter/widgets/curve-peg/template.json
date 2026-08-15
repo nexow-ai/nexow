@@ -1,0 +1,130 @@
+{
+  "slug": "curve-peg",
+  "title": "Stablecoin peg watch",
+  "description": "How far each major stablecoin is from $1, now and over the last months, from Curve. Keyless.",
+  "category": "analytics",
+  "tags": [
+    "stablecoins",
+    "peg",
+    "curve",
+    "defi"
+  ],
+  "connectors": [
+    "curve_finance"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "dade362553040747",
+  "lineage": {
+    "id": "e43629d6-55a3-4f5a-a970-9b75e1f2bb4d",
+    "createdAt": 1786828500796,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786828500796,
+      "origin": "ai",
+      "codeHash": "8168d8d32c437df5",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786828558415,
+      "origin": "ai",
+      "codeHash": "dd3720ef4635ebe6",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786828682326,
+      "origin": "ai",
+      "codeHash": "3594b375fc051ba8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786828821334,
+      "origin": "ai",
+      "codeHash": "10e64d5b71f6b7d0",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786828946052,
+      "origin": "ai",
+      "codeHash": "dade362553040747",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786828500796,
+      "prompt": "A peg watch for stablecoins on Curve's keyless price data: USDT, USDC, DAI, crvUSD and a couple of others against $1, with today's deviation in basis points and a 30-day line each.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "8168d8d32c437df5"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786828558415,
+      "prompt": "Rank them by their worst deviation over the window rather than by where they are right now, and mark the biggest depeg moment on each line with its date and size.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dd3720ef4635ebe6"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786828682326,
+      "prompt": "Add a pair view: pick two of them and chart the actual exchange rate between them inside a Curve pool, which is where a depeg shows up first.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3594b375fc051ba8"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786828821334,
+      "prompt": "Let me change the window (7d, 30d, 90d, 1y) and remember it, and give me a deviation threshold I can set — anything outside it gets flagged in the list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "10e64d5b71f6b7d0"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786828946052,
+      "prompt": "Presentation and failure pass: the sparklines have to stay legible when the tile is small, a coin Curve does not track should be dropped with a note rather than plotted as zero, and the widget should always say when it last refreshed.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dade362553040747"
+      }
+    }
+  ]
+}

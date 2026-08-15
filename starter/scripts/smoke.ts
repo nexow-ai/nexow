@@ -80,15 +80,34 @@ interface Observed {
  * error, which is exactly what the widget would get from an account with no connections
  * — the condition the pack is built for.
  */
-async function runInPage(input: { sandboxUrl: string; providersUrl: string; code: string; settleMs: number }): Promise<Observed> {
+async function runInPage(input: {
+  sandboxUrl: string
+  providersUrl: string
+  moduleGraphUrl: string
+  code: string
+  settleMs: number
+}): Promise<Observed> {
   // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
   // and evaluates it there, so it may only touch browser globals and `input`.
-  const { sandboxUrl, providersUrl, code, settleMs } = input
+  const { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs } = input
   // Built through `new Function` rather than written as a literal `import()`: this
   // module is transpiled by jiti, which rewrites a literal dynamic import into its own
   // helper — and that helper does not exist in the browser this function is shipped to.
   const load = new Function('u', 'return import(/* @vite-ignore */ u)') as (u: string) => Promise<any>
   const mod = await load(sandboxUrl)
+
+  // LINKING HAPPENS ON THE HOST, so the harness has to do it too. The sandbox boots
+  // from an `entryUrl` (a data: URL) plus, for a multi-file widget, an import map —
+  // never from a code string — so posting `code` alone leaves it importing `undefined`
+  // and every widget "fails" identically. Calling the host's own linker rather than
+  // hand-rolling a data: URL here is what keeps this honest the next time the module
+  // graph changes shape.
+  const graph = await load(moduleGraphUrl)
+  const linkResult = graph.linkWidgetFiles([{ path: 'index.js', code }], 'widget')
+  if (!linkResult?.ok) {
+    return { logs: [], captured: false, screenshot: null, error: `link failed: ${linkResult?.error ?? 'unknown'}` }
+  }
+  const linked = linkResult.linked as { entryUrl: string; imports?: Record<string, string> }
 
   // THE KEYLESS ADAPTERS, imported live from the dev server exactly like the sandbox.
   //
@@ -266,7 +285,8 @@ async function runInPage(input: { sandboxUrl: string; providersUrl: string; code
   post({
     type: 'init',
     mode: 'widget',
-    code,
+    entryUrl: linked.entryUrl,
+    ...(linked.imports ? { imports: linked.imports } : {}),
     // The default dark palette (app/widgets/theme.ts). A widget reads ctx.theme.colors
     // in its first line; handing it null is a host bug, not a widget failure.
     theme: {
@@ -359,6 +379,7 @@ async function main() {
     // Vite serves any project file under /_nuxt/@fs/<abs path>.
     const sandboxUrl = `/_nuxt/@fs${resolve(ROOT, 'app/widgets/sandbox.ts')}`
     const providersUrl = `/_nuxt/@fs${resolve(ROOT, 'app/connections/providers/index.ts')}`
+    const moduleGraphUrl = `/_nuxt/@fs${resolve(ROOT, 'app/widgets/moduleGraph.ts')}`
 
     const report: { slug: string; verdict: SmokeVerdict }[] = []
     let failures = 0
@@ -369,12 +390,36 @@ async function main() {
         ?? [...widget.code.values()].pop()
         ?? ''
       process.stdout.write(`  ${slug} `)
-      const observed = (await page.evaluate(runInPage, {
-        sandboxUrl,
-        providersUrl,
-        code,
-        settleMs: SETTLE_MS
-      })) as Observed
+      const args = { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs: SETTLE_MS }
+      // "Execution context was destroyed" = the dev server full-reloaded the page
+      // underneath us — an HMR update that could not hot-apply, a Vite dep
+      // re-optimization, or simply someone editing the repo while this runs (writing a
+      // widget folder does it, because starterPackFiles.ts globs this directory
+      // eagerly). It says nothing about the widget, but it used to abort the whole run
+      // and report that widget as broken. Reload and try again before believing it.
+      let observed: Observed | null = null
+      for (let attempt = 0; attempt < 3 && !observed; attempt++) {
+        try {
+          observed = (await page.evaluate(runInPage, args)) as Observed
+        } catch (err) {
+          const message = String((err as { message?: string })?.message ?? err)
+          const reloaded = /Execution context was destroyed|Target closed|detached Frame/i.test(message)
+          if (!reloaded || attempt === 2) throw err
+          process.stdout.write('(page reloaded, retrying) ')
+          // Generous, and itself retried: the reload that just killed the context is
+          // usually a Vite recompile, and the dev server can take a while to answer
+          // again while it finishes. Failing here would blame the widget for it.
+          for (let nav = 0; ; nav++) {
+            try {
+              await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 120000 })
+              break
+            } catch (navErr) {
+              if (nav === 2) throw navErr
+            }
+          }
+        }
+      }
+      if (!observed) throw new Error(`${slug}: the page never stayed up long enough to run it`)
 
       // A capture that came back with an error PROVES the widget was alive enough to
       // try — the opposite of a blank render (see the header).

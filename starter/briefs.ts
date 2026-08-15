@@ -225,11 +225,12 @@ export const BRIEFS: StarterBrief[] = [
     tags: ['options', 'volatility', 'deribit', 'smile'],
     venues: ['deribit'],
     turns: [
-      'A volatility smile for Deribit BTC options: pick an expiry, plot implied volatility against strike for calls and puts, and mark the current index price. Deribit\'s public book summary is keyless — no account needed.',
+      'A volatility smile for Deribit BTC options: pick an expiry, plot implied volatility against strike for calls and puts, and mark the current index price. Deribit\'s public API is keyless — `/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option` gives every contract with its mark IV and open interest, and `/api/v2/public/get_index_price?index_name=btc_usd` the spot index.',
       'Put the term structure beside it: ATM implied vol per expiry, nearest first, so I can see whether the front is bid relative to the back. Let me switch the underlying between BTC and ETH.',
       'Show the numbers a trader actually reads: DVOL, 24h option volume, total open interest for the chosen expiry, and the put/call open-interest split as a bar.',
       'Hovering a point should give me the instrument name, strike, mark IV, delta and open interest; clicking it pins it to a small watch list under the chart that survives a reload.',
-      'Degrade honestly: an expiry with too few quoted strikes to draw a smile should say that rather than drawing a jagged line through three points, and if Deribit is unreachable keep the last good data with a stale badge.'
+      'Degrade honestly: an expiry with too few quoted strikes to draw a smile should say that rather than drawing a jagged line through three points, and if Deribit is unreachable keep the last good data with a stale badge.',
+      'The DVOL tile is permanently empty because it reads `get_index_price?index_name=dvol_btc`, and that is not an index name Deribit knows. DVOL has its own endpoint: `/api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp=…&end_timestamp=…&resolution=3600`, which returns OHLC rows (I get 35.02 for BTC right now). Read the latest close into the tile, and show a small line of the last day beside it rather than a bare number.'
     ]
   },
   {
@@ -240,7 +241,8 @@ export const BRIEFS: StarterBrief[] = [
     tags: ['basis', 'futures', 'okx', 'contango'],
     venues: ['okx'],
     turns: [
-      'The basis curve on OKX: for BTC, take spot, the perpetual and every dated future, and plot each one\'s annualised premium over spot against its days to expiry. OKX\'s public v5 endpoints are keyless.',
+      'Start simple: BTC on OKX, spot price next to the perpetual\'s mark price, and the annualised premium of the perp over spot as one big number. OKX\'s public v5 endpoints are keyless — `/api/v5/market/ticker?instId=BTC-USDT` for spot and `/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP` for the perp.',
+      'Now the whole curve: pull every dated BTC future OKX lists (`/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD`) and plot each contract\'s annualised premium over spot against its days to expiry, with the perp on the same axes as the zero-expiry point.',
       'Let me switch the underlying (BTC, ETH, SOL) and show the perp\'s current funding rate next to the curve, since funding is the perp\'s version of the same number.',
       'Add a history panel: pick a contract from the curve and chart its annualised basis over the last 30 days against price, so I can watch contango steepen or collapse.',
       'Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.',
@@ -278,7 +280,8 @@ export const BRIEFS: StarterBrief[] = [
       'Let me filter by quote currency (USDT, USDC, BTC), by a minimum volume so I am not reading dead pairs, and search by symbol — and remember the filters.',
       'Add a sparkline per row from the last 24 hourly candles, fetched only for the rows actually on screen so we do not fire a hundred requests at once.',
       'Give me a gainers/losers split as a second view, and a summary line at the top: how many pairs are up, how many down, and the median move — a one-glance read of the market\'s mood.',
-      'Clicking a row pins it: pinned pairs stay at the top across reloads, and the click also emits the symbol on the widget bus so a chart wired to this can follow. An empty result should name the filter that is hiding everything.'
+      'Clicking a row pins it: pinned pairs stay at the top across reloads, and the click also emits the symbol on the widget bus so a chart wired to this can follow. An empty result should name the filter that is hiding everything.',
+      'It never finishes painting. KuCoin lists about 1,400 pairs and the table builds every one of them in a single pass, so the widget cannot even produce a thumbnail — the capture times out after 30 seconds. Render only what is actually on screen: cap the table to the top rows for the current sort, page or virtualise the rest, keep the true total in the summary line, and keep the sparklines lazy so they only draw for visible rows.'
     ]
   },
   {
@@ -293,7 +296,8 @@ export const BRIEFS: StarterBrief[] = [
       'Chart the dispersion over time: max minus min across venues, in basis points, over the last day, so I can see when they disagree and by how much.',
       'Let me change the pair, and be honest about symbol vocabulary — each venue spells the same pair differently, so show the actual symbol used under each venue name.',
       'Handle a venue being down or simply not listing the pair: drop it from the calculation, grey the row with the reason, and never let one failing venue blank the widget.',
-      'Refresh on an interval I can pause, remember the pair, and sort rows by price so the cheapest venue is always at the top with the gap to the dearest spelled out in both basis points and the quote currency.'
+      'Refresh on an interval I can pause, remember the pair, and sort rows by price so the cheapest venue is always at the top with the gap to the dearest spelled out in both basis points and the quote currency.',
+      'Two things about the first thirty seconds. The dispersion chart sits on "Collecting history…" because it only plots samples taken since the widget opened — seed it from each venue\'s recent one-minute candles so there is a real line immediately, then keep extending it live. And the CCXT row shows the adapter\'s raw error ("Set an Exchange ID on this CCXT connection") because CCXT alone needs a connection naming which exchange it should speak to — no key, just a choice. Make that row a friendly invitation instead: say what CCXT is, that adding it takes one dropdown and no credentials, and keep the other four venues working meanwhile.'
     ]
   },
   {
@@ -387,11 +391,12 @@ export const BRIEFS: StarterBrief[] = [
     tags: ['kalshi', 'prediction markets', 'probability', 'events'],
     venues: ['kalshi'],
     turns: [
-      'A board of Kalshi\'s active event contracts: the question, the YES price as a probability in percent, today\'s move and the volume, grouped by series. Kalshi\'s public market data needs no account.',
+      'A board of Kalshi\'s active event contracts: the question, the YES price as a probability in percent, today\'s move and the volume, grouped by series. Kalshi\'s public market data needs no account — `https://api.elections.kalshi.com/trade-api/v2/events?with_nested_markets=true&limit=200&status=open` returns the events with their markets nested, and prices are in cents so a price of 63 means 63%.',
       'Let me search, filter by category — economics, weather, politics, crypto — and sort by volume or by biggest move today.',
       'Clicking a market charts its probability over time from Kalshi\'s candlesticks, with the current level called out and the resolution date shown.',
       'Remember my filter, sort and open market; refresh a few times a minute and show when it last updated.',
-      'Handle the edges: a market with no trades yet, one that has closed or settled, and an empty search should each read as a sentence rather than an empty box — and keep the probability bars readable when the widget is narrow.'
+      'Handle the edges: a market with no trades yet, one that has closed or settled, and an empty search should each read as a sentence rather than an empty box — and keep the probability bars readable when the widget is narrow.',
+      'It never manages to paint: 200 events with their markets nested is a couple of thousand rows, and building them all in one pass means the widget cannot even produce a thumbnail — the capture gives up after 30 seconds. Show the top series and the top markets within each, cap what is rendered at once with a "show more" for the rest, and say how many markets matched in total so nothing looks hidden.'
     ]
   },
   {
@@ -534,7 +539,8 @@ export const BRIEFS: StarterBrief[] = [
       'Let me pin places to a saved list that survives reloads, each with a note I can edit, and show every pin on the map at once.',
       'Clicking anywhere on the map should reverse-geocode that point and offer to pin it, so I can collect places whose name I do not know.',
       'Add distances: with a pin selected, show how far each other pin is from it, sorted, and draw the line between them on the map.',
-      'Be a good OSM citizen — debounce the search, cache repeated lookups, and show a clear message on no results or a rate limit. A failed lookup must never lose a pin.'
+      'Be a good OSM citizen — debounce the search, cache repeated lookups, and show a clear message on no results or a rate limit. A failed lookup must never lose a pin.',
+      'On a fresh install it opens on a world map with an empty panel saying "search for a place", which teaches nobody anything. Start it with three or four example pins already dropped on well-known places, zoomed to fit them, each visibly marked as an example and clearable in one action — so a new user sees the pins, the notes and the distance measuring working before typing a word. Once they add their own pin the examples stop coming back.'
     ]
   },
   {
@@ -569,7 +575,9 @@ export const BRIEFS: StarterBrief[] = [
       'Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.',
       'Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.',
       'Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.',
-      'SPARQL times out on a careless query: surface the endpoint\'s actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.'
+      'SPARQL times out on a careless query: surface the endpoint\'s actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.',
+      'It opens on "Query returned 0 rows". The volcano query filters on a property that matches nothing — I checked at the endpoint: with `wdt:P685` (an NCBI taxonomy id) it returns 0, with `wdt:P1246` also 0, and with the Global Volcanism Program id `wdt:P1886` it returns 1282. You can POST a query with probe_url now (method POST, contentType application/sparql-query), so RUN EVERY PRESET before you finish, wrap each in SELECT (COUNT(*) AS ?n), and tell me the count you got for each one. Any filter that contributes zero comes out. A menu of questions that return nothing is worse than one question that works.',
+      'Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.'
     ]
   },
   {
@@ -584,7 +592,9 @@ export const BRIEFS: StarterBrief[] = [
       'Add a volume timeline under the map — articles per day mentioning the topic over the window — and let me brush a range on it to filter both the map and the list.',
       'Colour the points by tone, which GDELT scores, with a legend, so I can see where the coverage is negative and where it is positive.',
       'Let me change the window (24h, 3d, 7d, 30d) and the language, remembering the topic, window and language.',
-      'GDELT returns nothing for plenty of queries and sometimes answers with an HTML error page instead of JSON — handle both explicitly, and cluster the points when there are hundreds so the map stays readable.'
+      'GDELT returns nothing for plenty of queries and sometimes answers with an HTML error page instead of JSON — handle both explicitly, and cluster the points when there are hundreds so the map stays readable.',
+      'It opens on an empty map saying "Enter a topic above and press Search", which is the worst thing a widget can do on someone\'s first day — the whole point is that there is something alive on screen before they touch anything. Open on a sensible default topic straight away (something always in the news, and say which topic it picked), and remember the last topic I searched so it comes back to mine after that.',
+      'Now it opens on the default topic but shows "0 articles", which is not what happened — GDELT rate-limits hard (I hit 429 after a handful of requests in a row) and the widget reports the empty result as if the topic had no coverage. A 429, and the HTML error page GDELT sometimes serves instead of JSON, each need their own state: say it is rate-limited, retry after a wait, and keep whatever was already on screen. Space the article-list and timeline-volume calls rather than firing them together, since that doubles the rate immediately. The query syntax itself is right — `climate change sourcelang:English` returns articles.'
     ]
   },
   {
@@ -599,7 +609,8 @@ export const BRIEFS: StarterBrief[] = [
       'Show the endpoint behind each tile in small type, with a "raw response" toggle that reveals the JSON that produced what I am looking at — half the point is teaching what these APIs are.',
       'Add a "surprise me" button that refreshes everything at once with a slight stagger, and let me hide tiles I do not care about, remembering which.',
       'Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.',
-      'These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.'
+      'These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.',
+      'One content problem: the advice/fact tiles are pulling from APIs that serve adult-flavoured one-liners — the first load gave me a joke about going commando to a meeting. This is the first thing a brand-new user sees in the app, so every tile has to be reliably family-safe. Replace those sources with ones whose whole corpus is safe (an activity suggestion, a cat fact, a number/date fact, a public-domain quote), verify each one actually answers, and keep the tile count and layout as they are.'
     ]
   }
 ]

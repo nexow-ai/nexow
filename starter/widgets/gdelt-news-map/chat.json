@@ -1,0 +1,93 @@
+[
+  {
+    "role": "user",
+    "content": "A world news map from GDELT: I search a topic, and the matching articles of the last few days appear on a map by where they were reported, with a list beside it showing source, headline and time. Keyless.",
+    "at": 1786830170955,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your GDELT world news map! Type any topic in the search bar, pick a time window (24h / 3 days / 7 days), and hit Search. Articles are clustered on the map by the country where they were reported — click any marker or cluster to see headlines, source domains, and article images in a popup. The right panel lists all matching articles chronologically with thumbnails; clicking one opens the full article. Results are cached for an hour to respect GDELT's rate limit.",
+    "at": 1786830288205,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add a volume timeline under the map — articles per day mentioning the topic over the window — and let me brush a range on it to filter both the map and the list.",
+    "at": 1786830288205,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "I've added a brushable volume timeline at the bottom of the widget. Here's what's new:\n\n- **Articles-per-day bars** are drawn from GDELT's `timelinevol` mode, fetched in parallel with the article list (no extra latency).\n- **Brush to filter** — click and drag on the timeline to select a date range; both the map markers and the right-hand article list instantly update to show only articles within that window. The selected range is highlighted in blue.\n- **Drag handles** — grab either edge of the brush to resize it, or drag the middle to slide the whole window.\n- **Double-click** the timeline to reset the brush back to the full range.",
+    "at": 1786830400996,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Colour the points by tone, which GDELT scores, with a legend, so I can see where the coverage is negative and where it is positive.",
+    "at": 1786830400996,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what changed:\n\n- **Tone-coloured markers** — each map dot is now **red** (negative, < −2), **amber** (neutral, −2 to +2), or **green** (positive, > +2) based on GDELT's tone score, fetched from the `artlist` mode and matched to the geo features by URL.\n- **Legend** — a small floating legend on the map explains the three tone bands; it appears once results load.\n- **Timeline bars are also tone-tinted** — each day's bar is coloured by the average tone of articles that day, and dims to grey outside the brush selection so the in-range bars pop.\n- **Tone score in popups and list** — click any marker or article card to see the numeric tone score in the popup; the coloured dot in the list also reflects it.",
+    "at": 1786830523762,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Let me change the window (24h, 3d, 7d, 30d) and the language, remembering the topic, window and language.",
+    "at": 1786830523762,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Three things added and wired together:\n\n- **30-day window** — the selector now has 24 h · 3 days · 7 days · **30 days**, and changing it immediately re-searches.\n- **Language selector** — choose from All, English, Spanish, French, German, Arabic, Chinese, Russian, Portuguese, Japanese, or Hindi. Selecting one appends `sourcelang:…` to the GDELT query and re-searches automatically.\n- **Persistent state** — `ctx.setState` saves your topic, window, and language across reloads; the saved topic is also auto-searched on load so the widget comes back where you left it.",
+    "at": 1786830639712,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "GDELT returns nothing for plenty of queries and sometimes answers with an HTML error page instead of JSON — handle both explicitly, and cluster the points when there are hundreds so the map stays readable.",
+    "at": 1786830639712,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Three improvements in this update:\n\n- **HTML error detection** — every GDELT response is checked before JSON parsing; if the body starts with `<` it's treated as an error page and a clear human-readable message is shown in the list panel (e.g. *\"GDELT returned an error page — try a broader query or different language\"*).\n- **Empty results** — when GDELT returns a valid JSON response but zero articles and zero geo features, the widget shows *\"No results found for '…' — try a broader query\"* instead of leaving the map and list blank.\n- **Marker clustering** — all points are now added to a `leaflet.markercluster` group; dozens of nearby pins collapse into numbered cluster circles whose colour reflects the average tone of their children, keeping the map readable even with 200+ results. Clusters expand on click as usual.",
+    "at": 1786830761039,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "It opens on an empty map saying \"Enter a topic above and press Search\", which is the worst thing a widget can do on someone's first day — the whole point is that there is something alive on screen before they touch anything. Open on a sensible default topic straight away (something always in the news, and say which topic it picked), and remember the last topic I searched so it comes back to mine after that.",
+    "at": 1786830761039,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Two changes working together now:\n\n- **Always opens live** — on first load the widget immediately searches `\"climate change\"` (a topic that always has GDELT coverage worldwide) and shows a subtle notice bar: *\"Showing default topic: climate change — search anything to switch\"*. The notice disappears the moment you run your own search.\n- **Remembers your last search** — after your first real search, `ctx.setState` saves it; every subsequent load restores your topic, window, and language and auto-searches them, so the map comes back exactly where you left it.",
+    "at": 1786830874136,
+    "authorUsername": "nexow",
+    "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Now it opens on the default topic but shows \"0 articles\", which is not what happened — GDELT rate-limits hard (I hit 429 after a handful of requests in a row) and the widget reports the empty result as if the topic had no coverage. A 429, and the HTML error page GDELT sometimes serves instead of JSON, each need their own state: say it is rate-limited, retry after a wait, and keep whatever was already on screen. Space the article-list and timeline-volume calls rather than firing them together, since that doubles the rate immediately. The query syntax itself is right — `climate change sourcelang:English` returns articles.",
+    "at": 1786830874136,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Four specific fixes, carefully separated:\n\n- **429 is now its own state** — when GDELT rate-limits, the notice bar shows *\"⏳ GDELT rate-limited — retrying in 12 s…\"* and a `setTimeout` fires the exact same search again after 12 seconds. Whatever was already on screen stays there; nothing is cleared.\n- **HTML error page is its own state** — the response text is checked *before* JSON parsing; if it starts with `<` it shows *\"⚠ GDELT returned an error page — try a broader query\"* and stops, rather than crashing or silently counting zero articles.\n- **Staggered calls** — the timeline-volume fetch now waits **2.5 seconds** after the article-list response before firing, so the two requests never hit GDELT simultaneously. If the volume call itself gets 429'd, the articles and map are already shown and the timeline just draws empty — no retry loop needed for the secondary call.\n- **Retry is scoped** — each search increments a `searchSeq` counter; if a new search is triggered while a retry is pending, the old timer is cancelled and stale results are silently ignored.",
+    "at": 1786831005380,
+    "authorUsername": "nexow",
+    "versionId": "v7"
+  }
+]

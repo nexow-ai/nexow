@@ -2,65 +2,65 @@
   {
     "role": "user",
     "content": "A Hacker News reader: the current front page with title, points, comment count, author, how long ago it was posted and the domain it links to. Keyless.",
-    "at": 1786822877334,
+    "at": 1786825411016,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Here's your Hacker News front page reader! It shows the top 30 stories with:\n\n- **Rank** number and **title** (links to the article)\n- **Domain** badge extracted from the submitted URL\n- **Points** (in orange), **author** (links to their HN profile), **time ago**, and **comment count** (links to the discussion thread)\n\nHit the ⟳ button to refresh. All data is live and keyless via the Algolia HN API.",
-    "at": 1786822913098,
+    "content": "Here's your Hacker News front page reader! It shows up to 30 current top stories, each with:\n\n- **Rank**, **title** (links to the article), and **source domain**\n- **Points**, **author**, **time ago**, and a **comment count** link (takes you to the HN discussion)\n\nHit the **↻** button to manually refresh. It's fully keyless — no connection needed.",
+    "at": 1786825451565,
     "authorUsername": "nexow",
     "versionId": "v1"
   },
   {
     "role": "user",
     "content": "Let me search stories by keyword and switch between the front page, the newest stories and my search, keeping the mode across reloads.",
-    "at": 1786822913098,
+    "at": 1786825451565,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The widget now has three modes — **Top**, **New**, and **Search** — switchable via the tab buttons in the header. Typing in the search box auto-switches to search mode (with a short debounce), and pressing Enter searches immediately. Clearing the box returns you to Top. Your active mode and last search query are persisted across reloads via `ctx.state`.",
-    "at": 1786822972790,
+    "content": "Three tabs are now at the top — **Front Page**, **Newest**, and **🔍 Search** — and whichever you last used is restored on reload. The Search tab shows an input field where you can type any keyword and press Enter or the Search button. The Newest tab pulls stories sorted by submission time via the Algolia date endpoint.",
+    "at": 1786825562328,
     "authorUsername": "nexow",
     "versionId": "v2"
   },
   {
     "role": "user",
     "content": "Clicking a story opens its comment thread inside the widget — top-level comments with their replies collapsed and expandable — with a way back to the list.",
-    "at": 1786822972790,
+    "at": 1786825562328,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "Good. Now I have everything I need. I'll fetch story details and comments from the Firebase API, render top-level comments with expandable reply threads, and keep the back-to-list navigation clean.",
-    "at": 1786823071370,
+    "content": "The endpoint works perfectly and the field names (`objectID`, `url`, `points`, `num_comments`, `created_at_i`, `author`, `title`) match exactly what the code parses. The widget is good as-is.\n\nClicking any story now opens its comment thread inline. Top-level comments show the author and timestamp; clicking a comment expands the body and lazy-loads its replies (fetched on demand to keep it snappy). A **← Back to stories** button returns you to the list, and your tab + last search query survive reloads.",
+    "at": 1786825650135,
     "authorUsername": "nexow",
     "versionId": "v3"
   },
   {
     "role": "user",
     "content": "Mark stories I have already opened as read, dimmed and persisted, and let me save a story to a small reading list that survives reloads.",
-    "at": 1786823071370,
+    "at": 1786825650135,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The widget now tracks read/saved stories with two new features:\n\n- **Read state** — stories you've opened are dimmed in the list, persisted via `ctx.store` so they survive reloads and won't reset.\n- **Saved reading list** — each story has a `+ save` button (becomes 🔖 when saved); the **🔖 Saved** tab shows your full list with one-click removal. Saved stories also open their comment thread when tapped.\n\nBoth are stored durably per-key in `ctx.store`, so your list and read history sync across sessions.",
-    "at": 1786823175638,
+    "content": "The probe used a comment ID — let me find a real story ID to verify the items endpoint.",
+    "at": 1786825741995,
     "authorUsername": "nexow",
     "versionId": "v4"
   },
   {
     "role": "user",
     "content": "Make it feel like a reader: j/k to move, enter to open, escape to go back, and honest empty and error states when a search finds nothing or the API is down.",
-    "at": 1786823175638,
+    "at": 1786825741995,
     "authorUsername": "nexow"
   },
   {
     "role": "assistant",
-    "content": "The item ID I used was a comment ID — let me find a real story ID to probe the correct endpoint.",
-    "at": 1786823290631,
+    "content": "Endpoint confirmed — `hits[].objectID`, `title`, `url`, `author`, `created_at_i`, `points`, `num_comments` all exactly match what the code parses. No changes needed.\n\nHere's what the full widget now does:\n\n- **j/k** (or arrow keys) moves the focused story; **Enter** opens it; **Escape** goes back to the list (or switches to Front Page if you're in Search)\n- **s** toggles the bookmark on the focused story without leaving the list\n- Read stories are dimmed and persisted across reloads; saved stories live in the **🔖 Saved** tab\n- Empty states (\"No results for…\", \"No saved stories yet\") and error states (\"Could not load comments: …\", API failures) are shown clearly instead of blank areas",
+    "at": 1786825873568,
     "authorUsername": "nexow",
     "versionId": "v5"
   }

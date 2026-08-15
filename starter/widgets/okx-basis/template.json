@@ -1,0 +1,130 @@
+{
+  "slug": "okx-basis",
+  "title": "Basis curve",
+  "description": "Annualised futures basis across the whole OKX curve — spot, perp and every dated future. Keyless.",
+  "category": "markets",
+  "tags": [
+    "basis",
+    "futures",
+    "okx",
+    "contango"
+  ],
+  "connectors": [
+    "okx"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "f2e1272061662343",
+  "lineage": {
+    "id": "3bcee969-ac9f-47c9-b726-6d7cf9e14fef",
+    "createdAt": 1786828162965,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786828162965,
+      "origin": "ai",
+      "codeHash": "5d485568755e7675",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786828234784,
+      "origin": "ai",
+      "codeHash": "de1a5387d544cd1a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786828313790,
+      "origin": "ai",
+      "codeHash": "7b4491b1d0513988",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786828448694,
+      "origin": "ai",
+      "codeHash": "f8fbe3306a31a669",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786828584686,
+      "origin": "ai",
+      "codeHash": "f2e1272061662343",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786828162965,
+      "prompt": "Start simple: BTC on OKX, spot price next to the perpetual's mark price, and the annualised premium of the perp over spot as one big number. OKX's public v5 endpoints are keyless — `/api/v5/market/ticker?instId=BTC-USDT` for spot and `/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP` for the perp.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "5d485568755e7675"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786828234784,
+      "prompt": "Now the whole curve: pull every dated BTC future OKX lists (`/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD`) and plot each contract's annualised premium over spot against its days to expiry, with the perp on the same axes as the zero-expiry point.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "de1a5387d544cd1a"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786828313790,
+      "prompt": "Let me switch the underlying (BTC, ETH, SOL) and show the perp's current funding rate next to the curve, since funding is the perp's version of the same number.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7b4491b1d0513988"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786828448694,
+      "prompt": "Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f8fbe3306a31a669"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786828584686,
+      "prompt": "Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f2e1272061662343"
+      }
+    }
+  ]
+}

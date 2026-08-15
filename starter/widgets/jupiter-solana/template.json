@@ -1,0 +1,130 @@
+{
+  "slug": "jupiter-solana",
+  "title": "Solana token desk",
+  "description": "Solana token prices from Jupiter plus a live price-impact curve for any size. Keyless, no wallet.",
+  "category": "markets",
+  "tags": [
+    "solana",
+    "jupiter",
+    "liquidity",
+    "slippage"
+  ],
+  "connectors": [
+    "jupiter"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "e8b21a2f94699a2b",
+  "lineage": {
+    "id": "c4eac448-1a0f-47d6-a248-1677d395c09d",
+    "createdAt": 1786829357205,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786829357205,
+      "origin": "ai",
+      "codeHash": "7661b67f65a170ae",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786829450280,
+      "origin": "ai",
+      "codeHash": "733952aeab9a7446",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786829570136,
+      "origin": "ai",
+      "codeHash": "b31b309f61ea09d2",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786829812350,
+      "origin": "ai",
+      "codeHash": "f771a78666768b2c",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786829951031,
+      "origin": "ai",
+      "codeHash": "e8b21a2f94699a2b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786829357205,
+      "prompt": "A Solana token desk on Jupiter: price, 24h change and a chart for SOL, JUP, BONK and a couple of majors, keyless and with no wallet connected. Let me switch which token is charted.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7661b67f65a170ae"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786829450280,
+      "prompt": "Add a swap-quote simulator: for the selected token against USDC, quote $100, $1k, $10k and $100k and show the price impact of each, so I can see how deep the liquidity really is.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "733952aeab9a7446"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786829570136,
+      "prompt": "Let me paste any token mint address to add it to the list, resolving its symbol and icon, and remember what I added.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b31b309f61ea09d2"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786829812350,
+      "prompt": "Chart the price-impact curve rather than four numbers — size on one axis, impact on the other — and mark where impact crosses 1%.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f771a78666768b2c"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786829951031,
+      "prompt": "Make failures legible: an unknown mint, a token with no route, a rate-limited quote — each should say what happened in place, and the widget must keep working for the tokens that do resolve.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e8b21a2f94699a2b"
+      }
+    }
+  ]
+}

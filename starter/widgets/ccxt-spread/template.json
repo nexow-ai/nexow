@@ -1,0 +1,154 @@
+{
+  "slug": "ccxt-spread",
+  "title": "Cross-exchange spread",
+  "description": "One pair priced simultaneously on five keyless exchanges, with the dispersion charted over time.",
+  "category": "analytics",
+  "tags": [
+    "arbitrage",
+    "spread",
+    "ccxt",
+    "exchanges"
+  ],
+  "connectors": [
+    "ccxt",
+    "kraken",
+    "okx",
+    "kucoin",
+    "bybit"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v6",
+  "codeHash": "e08b251c94045288",
+  "lineage": {
+    "id": "a2ec73fa-a200-42c4-92d9-b604548cdf2f",
+    "createdAt": 1786830225193,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786830225193,
+      "origin": "ai",
+      "codeHash": "4391277228331a9a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786830267579,
+      "origin": "ai",
+      "codeHash": "3cb5edcb10dd2b3d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786830350429,
+      "origin": "ai",
+      "codeHash": "7d57231b1316b8d3",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786830432267,
+      "origin": "ai",
+      "codeHash": "b2fcf56e587262f9",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786830531590,
+      "origin": "ai",
+      "codeHash": "18ec5336240a826d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    },
+    {
+      "createdAt": 1786830625266,
+      "origin": "ai",
+      "codeHash": "e08b251c94045288",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 5
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786830225193,
+      "prompt": "Compare one pair across exchanges: BTC/USDT priced at the same moment through CCXT's unified interface, Kraken, OKX, KuCoin and Bybit — all keyless — one row per venue with last price, its difference from the cross-venue median in basis points, and who is highest and lowest right now.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4391277228331a9a"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786830267579,
+      "prompt": "Chart the dispersion over time: max minus min across venues, in basis points, over the last day, so I can see when they disagree and by how much.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3cb5edcb10dd2b3d"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786830350429,
+      "prompt": "Let me change the pair, and be honest about symbol vocabulary — each venue spells the same pair differently, so show the actual symbol used under each venue name.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7d57231b1316b8d3"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786830432267,
+      "prompt": "Handle a venue being down or simply not listing the pair: drop it from the calculation, grey the row with the reason, and never let one failing venue blank the widget.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b2fcf56e587262f9"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786830531590,
+      "prompt": "Refresh on an interval I can pause, remember the pair, and sort rows by price so the cheapest venue is always at the top with the gap to the dearest spelled out in both basis points and the quote currency.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "18ec5336240a826d"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1786830625266,
+      "prompt": "Two things about the first thirty seconds. The dispersion chart sits on \"Collecting history…\" because it only plots samples taken since the widget opened — seed it from each venue's recent one-minute candles so there is a real line immediately, then keep extending it live. And the CCXT row shows the adapter's raw error (\"Set an Exchange ID on this CCXT connection\") because CCXT alone needs a connection naming which exchange it should speak to — no key, just a choice. Make that row a friendly invitation instead: say what CCXT is, that adding it takes one dropdown and no credentials, and keep the other four venues working meanwhile.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e08b251c94045288"
+      }
+    }
+  ]
+}

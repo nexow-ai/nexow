@@ -1,0 +1,130 @@
+{
+  "slug": "devto-digest",
+  "title": "DEV digest",
+  "description": "DEV Community articles by tag with a durable reading list and a tag breakdown of the feed.",
+  "category": "social",
+  "tags": [
+    "dev.to",
+    "articles",
+    "reading list",
+    "tags"
+  ],
+  "connectors": [
+    "devto"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "51e378bd3aeb77e8",
+  "lineage": {
+    "id": "b7a46753-10f3-486d-aeaa-c95426aabae4",
+    "createdAt": 1786825958480,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786825958480,
+      "origin": "ai",
+      "codeHash": "73e06cb169820b5b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786826030902,
+      "origin": "ai",
+      "codeHash": "2927bf5e4a73025e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786826114556,
+      "origin": "ai",
+      "codeHash": "54daa3d7b22c98ff",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786826316645,
+      "origin": "ai",
+      "codeHash": "3e2d945a6fc3f257",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786826440888,
+      "origin": "ai",
+      "codeHash": "51e378bd3aeb77e8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786825958480,
+      "prompt": "A DEV Community digest: the latest articles with title, author, tags, reading time and reactions. Keyless through the public Forem API.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "73e06cb169820b5b"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786826030902,
+      "prompt": "Let me filter by tag — javascript, python, rust, ai, whatever I type — and switch between latest and top of the week, remembering both.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2927bf5e4a73025e"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786826114556,
+      "prompt": "Add a reading list I can add articles to, stored durably so it survives everything, with a read/unread toggle.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "54daa3d7b22c98ff"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786826316645,
+      "prompt": "Show the cover image where an article has one, in a card layout that stays tidy when images are missing, and give me a compact/comfortable density toggle.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3e2d945a6fc3f257"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786826440888,
+      "prompt": "Add a small chart of the tags present in the current feed so I can see what the community is writing about right now, and make every failure state say something specific.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "51e378bd3aeb77e8"
+      }
+    }
+  ]
+}
