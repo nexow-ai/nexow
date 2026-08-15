@@ -69,6 +69,9 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'add-screen': 'i-lucide-plus',
   'prev-screen': 'i-lucide-chevron-left',
   'next-screen': 'i-lucide-chevron-right',
+  'canvas-zoom-in': 'i-lucide-zoom-in',
+  'canvas-zoom-out': 'i-lucide-zoom-out',
+  'canvas-zoom-reset': 'i-lucide-scan',
 
   'toggle-connectors': 'i-lucide-plug',
   'toggle-library': 'i-lucide-box',

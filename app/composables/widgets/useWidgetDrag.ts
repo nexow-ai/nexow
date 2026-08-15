@@ -66,10 +66,13 @@ export function useWidgetDrag(opts: {
   reflowRect?: () => Rect | null
   // Every box's flow rect, for resolving the swap drop target by geometry.
   reflowRects?: () => Map<string, Rect>
-  // Client coords → canvas content coords (accounts for the reflow scroller).
+  // Client coords → canvas content coords (accounts for scroll and zoom).
   toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
-  // Nudge the reflow scroller while the pointer rides its top/bottom edge.
-  edgeAutoScroll?: (clientY: number) => void
+  // Pan the canvas while the pointer rides one of its edges; true when it moved.
+  edgeAutoScroll?: (clientX: number, clientY: number) => boolean
+  // Canvas zoom (1 = 100%). Client-pixel deltas are divided by it, so a gesture
+  // moves the box by what the user sees rather than by raw mouse travel.
+  zoom?: () => number
   // Commit a swap drop: trade places with `targetId` (store action). Both layouts
   // use it — the host decides whether that means canvas rects or phone-stack slots.
   onSwap?: (targetId: string) => void
@@ -137,9 +140,11 @@ export function useWidgetDrag(opts: {
   let reflowGesture = false
   let startX = 0
   let startY = 0
-  // Gesture-start point in canvas content coords (reflow swap drag only): the
-  // float offset is content-point deltas so the ghost tracks the finger even as
-  // the reflow scroller auto-scrolls underneath it.
+  // Gesture-start point in canvas CONTENT coords. Every drag measures against it
+  // rather than against client deltas, because the canvas moves under the pointer:
+  // the reflow scroller auto-scrolls, the free canvas pans at its edges, and a
+  // zoomed canvas turns one pixel of mouse travel into more (or less) than one
+  // pixel of canvas. Content deltas are all three of those at once.
   let startContent: { x: number; y: number } | null = null
   let origX = 0
   let origY = 0
@@ -161,13 +166,32 @@ export function useWidgetDrag(opts: {
   let swapRaf: number | null = null
   let pendingSwap: { clientX: number; clientY: number; dx: number; dy: number } | null = null
 
+  // Edge panning: the last pointer position, replayed each frame for as long as
+  // the canvas keeps scrolling under it (see flushDrag).
+  let panRaf: number | null = null
+  let panPending: { x: number; y: number; clientX: number; clientY: number } | null = null
+
+  function panFrame() {
+    panRaf = null
+    const at = panPending
+    if (mode !== 'drag' || !at) return
+    pendingDrag = at
+    flushDrag()
+  }
+
+  function stopPan() {
+    if (panRaf != null) cancelAnimationFrame(panRaf)
+    panRaf = null
+    panPending = null
+  }
+
   function flushSwap() {
     swapRaf = null
     const pending = pendingSwap
     if (!pending) return
     pendingSwap = null
 
-    opts.edgeAutoScroll?.(pending.clientY)
+    opts.edgeAutoScroll?.(pending.clientX, pending.clientY)
     const pt = opts.toContentPoint?.(pending.clientX, pending.clientY) ?? null
     // Content-point delta when available (scroll-proof); client delta fallback.
     dragOffset.value =
@@ -244,8 +268,24 @@ export function useWidgetDrag(opts: {
     const h = cur.h
     const maxX = opts.allowXScroll?.() ? SCROLL_AXIS_MAX - w : Math.max(0, cw - w)
     const maxY = opts.allowYScroll?.() ? SCROLL_AXIS_MAX - h : Math.max(0, ch - h)
-    const rawX = Math.min(Math.max(0, pending.x), maxX)
-    const rawY = Math.min(Math.max(0, pending.y), maxY)
+    // Where the pointer is on the CANVAS, not how far the mouse has travelled.
+    // The two stop agreeing the moment the canvas moves underneath the gesture —
+    // which is exactly what edge panning does, and the only way a box can be
+    // carried to a part of a scrollable screen that isn't on screen yet.
+    const panned = opts.edgeAutoScroll?.(pending.clientX, pending.clientY) ?? false
+    const pt = opts.toContentPoint?.(pending.clientX, pending.clientY) ?? null
+    const target = pt && startContent
+      ? { x: origX + (pt.x - startContent.x), y: origY + (pt.y - startContent.y) }
+      : pending
+    // Keep panning while the pointer sits in the edge zone. It has to be its own
+    // frame loop: a pointer held still fires no events, and holding still at the
+    // edge is precisely how you ask a canvas to keep scrolling.
+    if (panned) {
+      panPending = pending
+      if (panRaf == null) panRaf = requestAnimationFrame(panFrame)
+    }
+    const rawX = Math.min(Math.max(0, target.x), maxX)
+    const rawY = Math.min(Math.max(0, target.y), maxY)
     const next = resolveDragRect({ x: cur.x, y: cur.y, w, h }, rawX, rawY, others)
 
     // Light up the box under the pointer as the swap partner this drop would take.
@@ -347,7 +387,7 @@ export function useWidgetDrag(opts: {
     if (next === 'resize') opts.onResizeStart()
     startX = e.clientX
     startY = e.clientY
-    startContent = reflowing ? (opts.toContentPoint?.(e.clientX, e.clientY) ?? null) : null
+    startContent = opts.toContentPoint?.(e.clientX, e.clientY) ?? null
     // Reflow gestures originate from the flow rect (what the user actually sees),
     // classic ones from the fraction-derived rect.
     const p = (reflowing ? opts.reflowRect?.() : null) ?? opts.px()
@@ -511,8 +551,11 @@ export function useWidgetDrag(opts: {
       }
     }
 
-    const dx = e.clientX - startX
-    const dy = e.clientY - startY
+    // Mouse travel is in SCREEN pixels; the canvas thinks in its own, which a
+    // zoom makes bigger or smaller. Everything below wants canvas pixels.
+    const scale = opts.zoom?.() || 1
+    const dx = (e.clientX - startX) / scale
+    const dy = (e.clientY - startY) / scale
 
     if (mode === 'drag') opts.teleport?.move(e.clientX, e.clientY)
 
@@ -539,6 +582,9 @@ export function useWidgetDrag(opts: {
   }
 
   function onUp() {
+    // The canvas stops panning the instant the pointer is up — the loop below
+    // would otherwise keep scrolling the screen after the drop.
+    stopPan()
     // Apply the final size synchronously so the gesture ends on the exact release
     // position, not the last frame's coalesced value.
     if (dragRaf != null) {
@@ -583,6 +629,7 @@ export function useWidgetDrag(opts: {
   }
 
   function teardown() {
+    stopPan()
     mode = null
     reflowGesture = false
     interacting.value = false

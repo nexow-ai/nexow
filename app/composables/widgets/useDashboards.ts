@@ -28,6 +28,7 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { CANVAS_ZOOM_DEFAULT, clampCanvasZoom, steppedCanvasZoom } from '~/utils/dashboard/zoom'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
@@ -150,6 +151,11 @@ export interface Dashboard {
   // widgets can be placed beyond the initial screen bounds. Stored per screen.
   allowXScroll?: boolean
   allowYScroll?: boolean
+  // How big this screen's canvas is DRAWN (1 = 100%); see utils/dashboard/zoom.
+  // A view transform, not geometry: every fraction below is still relative to
+  // the unzoomed viewport, so a zoomed screen and an unzoomed one are the same
+  // layout. Absent = 100%.
+  zoom?: number
   // Stack order for the small-screen flow layout: canvas-level box ids (free
   // widgets + groups) top to bottom. Written ONLY by the phone arrange gesture,
   // read ONLY by the flow layout — the desktop canvas has no notion of order, so
@@ -2030,6 +2036,32 @@ export function useDashboards() {
   }
 
   /**
+   * Set how big this screen's canvas is DRAWN. Purely a view transform — no
+   * widget geometry moves — so unlike every other screen setting it takes no
+   * undo snapshot: pressing ⌘Z after zooming out should undo the last thing you
+   * BUILT, not put the magnification back. A locked screen still zooms, for the
+   * same reason: looking closer is not editing.
+   */
+  function setCanvasZoom(zoom: number, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = clampCanvasZoom(zoom)
+  }
+
+  /** Zoom one 10% step in or out. */
+  function zoomCanvas(direction: 1 | -1, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = steppedCanvasZoom(d.zoom, direction)
+  }
+
+  function resetCanvasZoom(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = CANVAS_ZOOM_DEFAULT
+  }
+
+  /**
    * Toggle the per-widget lock. No-op while the dashboard is locked: the
    * dashboard lock owns every widget, so per-widget locking only applies once
    * the dashboard itself is unlocked.
@@ -2500,6 +2532,9 @@ export function useDashboards() {
     toggleLock,
     toggleAllowXScroll,
     toggleAllowYScroll,
+    setCanvasZoom,
+    zoomCanvas,
+    resetCanvasZoom,
     toggleWidgetLock,
     toggleWidgetHeader,
     toggleWidgetHidden,
