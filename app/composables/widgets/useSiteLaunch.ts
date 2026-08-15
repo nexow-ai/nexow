@@ -118,13 +118,46 @@ export function useSiteLaunch() {
       : null
   }
 
+  /** Scroll offset that centres `[boxStart, boxStart + boxSize]` inside a scroll
+   *  port, or leaves the offset alone when it is already fully visible. */
+  function axisScroll(
+    current: number,
+    boxStart: number,
+    boxSize: number,
+    portStart: number,
+    portSize: number
+  ): number {
+    const offset = boxStart - portStart
+    if (offset >= 0 && offset + boxSize <= portSize) return current
+    return current + offset - (portSize - boxSize) / 2
+  }
+
   /** Bring a box into view. No widget-box scroll helper existed before this — on a
-   *  phone the canvas reflows to a tall stack and a new box can land far below. */
+   *  phone the canvas reflows to a tall stack and a new box can land far below,
+   *  and on a scrollable screen a new box lands past the fold on purpose.
+   *
+   *  Scrolls the CANVAS by hand rather than calling `el.scrollIntoView`, which
+   *  walks EVERY scrollable ancestor and centres the box in each one. `<main>` in
+   *  AppWorkspace is such an ancestor — `overflow-hidden` around a track that is
+   *  `wsCount * 100%` tall — so centring there shunts the whole app up by a few
+   *  hundred pixels, leaving dead space under the canvas that nothing scrolls
+   *  back: the workspace slide is transform-driven and never touches scrollTop.
+   *  PromptChat sidesteps the same trap for chat bubbles. */
   async function scrollBoxIntoView(widgetId: string, behavior: ScrollBehavior): Promise<void> {
     const el = boxEl(widgetId)
     if (!el) return
     if (rectInViewport(toFlyRect(el.getBoundingClientRect()), 24)) return
-    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior })
+    const scroller = el.closest<HTMLElement>('[data-nexow-dashboard-canvas]')
+    if (!scroller) return
+    const box = el.getBoundingClientRect()
+    const port = scroller.getBoundingClientRect()
+    // Out-of-range values are clamped by the browser, so a screen with only one
+    // scroll axis enabled simply stays put on the other.
+    scroller.scrollTo({
+      top: axisScroll(scroller.scrollTop, box.top, box.height, port.top, port.height),
+      left: axisScroll(scroller.scrollLeft, box.left, box.width, port.left, port.width),
+      behavior
+    })
   }
 
   function boxRadius(el: HTMLElement): number {
