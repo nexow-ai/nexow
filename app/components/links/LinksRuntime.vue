@@ -5,7 +5,7 @@
 // `feed` with the routing hub so the hub can push source events in, and forward
 // the Link's toA/toB outputs back to the hub for delivery into the target widget.
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { sandboxSrcdoc, hash } from '~/widgets/sandbox'
+import { SANDBOX_VERSION, sandboxSrcdoc, hash } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
@@ -18,7 +18,13 @@ const iframeEl = ref<HTMLIFrameElement | null>(null)
 
 // Recreate the iframe whenever the Link code changes (fresh, clean document).
 // length + hash avoids a 32-bit hash collision sharing a key across two bodies.
-const frameKey = computed(() => `${props.code.length}.${hash(props.code)}`)
+//
+// SANDBOX_VERSION is part of the key for the same reason it is part of the widget
+// frameKey (see its docstring in ~/widgets/sandbox): changing the srcdoc glue must
+// recreate ALREADY-MOUNTED frames, even when the Link's code is untouched. Without
+// it a long-lived session kept running old glue against a new init contract, and
+// only a full reload fixed it.
+const frameKey = computed(() => `${SANDBOX_VERSION}:${props.code.length}.${hash(props.code)}`)
 
 function post(msg: Record<string, unknown>) {
   iframeEl.value?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
