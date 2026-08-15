@@ -43,7 +43,10 @@ import BotHub from './BotHub.vue'
 import BotGuidedForm from './BotGuidedForm.vue'
 import BotSpecPreview from './BotSpecPreview.vue'
 import BotHealthLine from './BotHealthLine.vue'
+import BotWorkbench from './BotWorkbench.vue'
 import { summarizeBuilder } from '~/bots/summary'
+import { builderToDoc, serializeBotDoc } from '~/bots/source'
+import { useBotVersions } from '~/composables/bots/useBotVersions'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -118,6 +121,22 @@ const saving = ref(false)
 // editing an existing one.
 const builder = reactive<BotBuilder>(emptyBuilder())
 const editing = computed(() => builder.id !== null)
+
+// The draft's commit history. Every save from this panel goes through it, so a bot's
+// configuration is never overwritten without a record of what it was — see
+// ~/composables/bots/useBotVersions.
+const versions = useBotVersions(() => builder.id)
+// The draft as a source document, so a first chat turn on a never-saved bot starts from
+// what the user has already filled in rather than from nothing.
+const draftDoc = computed(() => builderToDoc(builder))
+
+// A second binding, aimed at a bot that is NOT the one being edited — used once, to start
+// the history of a bot the instant it is created. It exists because `useBotVersions` is
+// bound to a getter at setup time and a composable cannot be instantiated after an await
+// (there is no Nuxt instance to read from by then). Its `load()` mints the first commit
+// from the row when the bot has none, which is exactly the seeding a fresh bot needs.
+const seedingBotId = ref<string | null>(null)
+const historySeeder = useBotVersions(() => seedingBotId.value)
 // The bot that was just created: highlights its card for a beat and scrolls it into
 // view. The saved list sits at the BOTTOM of a long panel, so without this a
 // successful create happens entirely off-screen.
@@ -341,9 +360,25 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
   // the save itself failing.
   let saved: BotRow | null = null
   try {
-    saved = wasEditing
-      ? await store.update(builder.id!, payload)
-      : await store.create({ ...payload, enabled: opts?.enable ?? false })
+    if (wasEditing) {
+      // Editing goes through the history, not straight at the row: a bot's configuration
+      // is the thing it acts on unattended, so replacing it has to leave a record of what
+      // it replaced. `commit` writes the version AND applies it to the row, so this is
+      // still one user-visible save.
+      const version = await versions.commit({
+        prompt: t('bots.formEdit'),
+        code: serializeBotDoc(builderToDoc(builder)),
+        origin: 'manual'
+      })
+      if (!version) throw new Error(versions.error.value ?? t('bots.saveFailed'))
+      saved = store.bots.value.find((b) => b.id === builder.id) ?? null
+    } else {
+      saved = await store.create({ ...payload, enabled: opts?.enable ?? false })
+      // Start its history at what it was deployed as, so the record reaches back to the
+      // bot's first breath rather than beginning at whatever is edited next.
+      seedingBotId.value = saved.id
+      await historySeeder.load()
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Could not save'
     saveError.value = msg
