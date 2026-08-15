@@ -868,6 +868,23 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   await tx.done
 }
 
+/** Record the published listing / community post this live widget now corresponds
+ *  to, so the header can link there and a later version can offer republish. */
+export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
+  if (_collab(widgetId)) return collab.stampWidgetRecordOrigin(_collab(widgetId)!, widgetId, origin)
+  if (isCloudMode()) return cloud.stampWidgetRecordOrigin(widgetId, origin)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (!existing) {
+    await tx.done
+    return
+  }
+  existing.origin = origin
+  await tx.store.put(existing)
+  await tx.done
+}
+
 /** Replace the venue ids this widget's runtime has requested (see WidgetRecord.venues). */
 export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
   if (_collab(widgetId)) return collab.setWidgetVenues(_collab(widgetId)!, widgetId, venues)

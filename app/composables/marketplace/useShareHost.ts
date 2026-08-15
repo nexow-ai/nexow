@@ -74,6 +74,8 @@ export interface SharePostRequest {
   url?: string
   imageUrl?: string
   entry?: LibraryEntry
+  /** Live canvas widget to stamp after the post lands, so the header can link it. */
+  widgetId?: string
 }
 
 /**
@@ -144,7 +146,12 @@ export function useShareHost() {
     postOpen.value = true
   }
 
-  function sharePostFromCode(title: string, code: string, entry?: LibraryEntry): boolean {
+  function sharePostFromCode(
+    title: string,
+    code: string,
+    entry?: LibraryEntry,
+    widgetId?: string
+  ): boolean {
     const kind = widgetPublishKind(code)
     if (kind === 'code') return false
     const embed = readEmbedWidget(code)
@@ -154,7 +161,8 @@ export function useShareHost() {
       title,
       ...(embed ? { url: embed.url } : {}),
       ...(image ? { imageUrl: image.url } : {}),
-      ...(kind === 'other' && entry ? { entry } : {})
+      ...(entry ? { entry } : {}),
+      ...(widgetId ? { widgetId } : {})
     })
     return true
   }
@@ -190,7 +198,7 @@ export function useShareHost() {
     }
     const title = widget.title.trim() || entry.title
     const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
-    if (sharePostFromCode(title, code, entry)) return
+    if (sharePostFromCode(title, code, entry, widget.id)) return
     // Best-effort mosaic/catalogue picture, captured from the still-live canvas
     // widget while it's right here — a failed/slow capture just leaves the
     // listing on its placeholder card, never blocks the share.
@@ -243,8 +251,13 @@ export function useShareHost() {
         return { connectors, payload: (payload ?? { kind: 'widget', title }) as unknown as AssetPayload }
       },
       stamp: async (origin) => {
-        const { stampLibraryEntryOrigin } = await import('~/widgets/db')
-        await stampLibraryEntryOrigin(entry.id, origin).catch(() => {})
+        const { stampLibraryEntryOrigin, stampWidgetRecordOrigin } = await import('~/widgets/db')
+        const { bumpWidgetOriginTick } = await import('~/composables/widgets/useWidgetOriginTick')
+        await Promise.all([
+          stampLibraryEntryOrigin(entry.id, origin).catch(() => {}),
+          stampWidgetRecordOrigin(widget.id, origin).catch(() => {})
+        ])
+        bumpWidgetOriginTick()
       }
     })
   }
@@ -319,6 +332,28 @@ export function useShareHost() {
     })
   }
 
+  /**
+   * Reshare a live widget to the community feed only — a new post, not a new
+   * marketplace version. Starters keep their preview modal; code widgets attach
+   * the library entry as a widget artifact.
+   */
+  async function shareCanvasCommunity(widget: { id: string; title: string }) {
+    if (!requireAccount()) return
+    const entry = await saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
+    if (!entry) {
+      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
+      return
+    }
+    if (isCompiledWidget(entry)) {
+      notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
+      return
+    }
+    const title = widget.title.trim() || entry.title
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    if (sharePostFromCode(title, code, entry, widget.id)) return
+    sharePost({ kind: 'other', title, entry, widgetId: widget.id })
+  }
+
   return {
     request,
     open,
@@ -331,6 +366,7 @@ export function useShareHost() {
     shareLibraryWidget,
     originIsMine,
     shareCanvasWidget,
+    shareCanvasCommunity,
     shareLiveScreen,
     shareLiveWorkspace
   }

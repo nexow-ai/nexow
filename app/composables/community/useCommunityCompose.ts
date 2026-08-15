@@ -310,7 +310,7 @@ export function useCommunityCompose() {
     files?: File[]
     artifact?: PostArtifact | null
     link?: PostLinkArtifact | null
-  }): Promise<{ error?: string }> {
+  }): Promise<{ error?: string; postId?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const text = input.body.trim()
@@ -367,7 +367,7 @@ export function useCommunityCompose() {
         const { error: mediaErr } = await supabase.from('profile_post_media').insert(rows)
         if (mediaErr) return { error: 'failed' }
       }
-      return {}
+      return { postId: post.id }
     } finally {
       if (!held) posting.value = false
     }

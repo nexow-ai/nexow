@@ -25,8 +25,26 @@ vi.mock('~/utils/notify', async (importOriginal) => ({
 
 vi.stubGlobal('$fetch', fetchMock)
 
+const { stampLibraryEntryOrigin, stampWidgetRecordOrigin, bumpWidgetOriginTick } = vi.hoisted(() => ({
+  stampLibraryEntryOrigin: vi.fn(async () => {}),
+  stampWidgetRecordOrigin: vi.fn(async () => {}),
+  bumpWidgetOriginTick: vi.fn()
+}))
+
+vi.mock('~/widgets/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/widgets/db')>()),
+  stampLibraryEntryOrigin,
+  stampWidgetRecordOrigin
+}))
+
+vi.mock('~/composables/widgets/useWidgetOriginTick', () => ({
+  useWidgetOriginTick: () => ref(0),
+  bumpWidgetOriginTick
+}))
+
 mockNuxtImport('useAuth', () => () => ({
-  profile: ref({ display_name: 'Ada', username: 'ada', avatar_url: null })
+  profile: ref({ display_name: 'Ada', username: 'ada', avatar_url: null }),
+  userId: ref('user-1')
 }))
 
 const posting = ref(false)
@@ -86,6 +104,26 @@ describe('CommunitySharePostModal', () => {
     expect(wrapper.text()).toContain('Post preview')
     expect(wrapper.text()).toContain('Example Domain')
     expect(wrapper.text()).toContain('https://example.com/')
+  })
+
+  it('keeps Post disabled until the website preview settles', async () => {
+    let resolvePreview: (value: { provider: string; title: string }) => void = () => {}
+    fetchMock.mockReturnValue(new Promise((resolve) => {
+      resolvePreview = resolve
+    }))
+    const wrapper = await mount({
+      kind: 'website',
+      title: 'example.com',
+      url: 'https://example.com/'
+    })
+
+    const postBtn = wrapper.findAll('button').find((b) => b.text() === 'Post')!
+    expect(postBtn.attributes('disabled')).toBeDefined()
+    await postBtn.trigger('click')
+    expect(publishDirect).not.toHaveBeenCalled()
+
+    resolvePreview({ provider: 'web', title: 'Example Domain' })
+    await vi.waitFor(() => expect(postBtn.attributes('disabled')).toBeUndefined())
   })
 
   it('posts a website with the resolved link, without touching the composer draft', async () => {
@@ -157,5 +195,36 @@ describe('CommunitySharePostModal', () => {
         provider: 'web'
       })
     }))
+  })
+
+  it('stamps the library entry and live widget with the new post id', async () => {
+    publishDirect.mockResolvedValueOnce({ postId: 'post-1' })
+    const entry = {
+      id: 'lib-1',
+      title: 'Cam',
+      versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+      activeVersionId: 'v1',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const wrapper = await mount({
+      kind: 'other',
+      title: 'Cam',
+      entry: entry as SharePostRequest['entry'],
+      widgetId: 'w-live'
+    })
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
+    await vi.waitFor(() => expect(stampWidgetRecordOrigin).toHaveBeenCalled())
+
+    expect(stampLibraryEntryOrigin).toHaveBeenCalledWith(
+      'lib-1',
+      expect.objectContaining({ postId: 'post-1', authorId: 'user-1', authorUsername: 'ada' })
+    )
+    expect(stampWidgetRecordOrigin).toHaveBeenCalledWith(
+      'w-live',
+      expect.objectContaining({ postId: 'post-1' })
+    )
+    expect(bumpWidgetOriginTick).toHaveBeenCalled()
   })
 })

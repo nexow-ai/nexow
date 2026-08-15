@@ -6,6 +6,9 @@ import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
 import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import type { PostArtifact } from '~/types/profileFeed'
+import { originFromOwnPost } from '~/marketplace/assetTypes'
+import { stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
+import { bumpWidgetOriginTick } from '~/composables/widgets/useWidgetOriginTick'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{
@@ -18,7 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { profile } = useAuth()
+const { profile, userId } = useAuth()
 const { publishDirect, posting, visibility } = useCommunityCompose()
 
 const caption = ref('')
@@ -41,7 +44,12 @@ const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
 const canPost = computed(() => {
   if (posting.value || !props.request) return false
   if (props.request.kind === 'image') return !!props.request.imageUrl
-  if (props.request.kind === 'website' || props.request.kind === 'media') return !!props.request.url
+  // Website / media shares are link-card posts. Enable only once the preview
+  // request has settled (success or fallback) so Post cannot fire with a null
+  // artifact and insert a plain-text URL instead.
+  if (props.request.kind === 'website' || props.request.kind === 'media') {
+    return !!props.request.url && !!link.value && !linkLoading.value
+  }
   return !!props.request.entry
 })
 
@@ -105,6 +113,7 @@ function widgetArtifact(): PostArtifact | null {
 async function onPost() {
   const request = props.request
   if (!request || !canPost.value) return
+  if ((request.kind === 'website' || request.kind === 'media') && !link.value) return
   const body = caption.value.trim()
     || (request.url ?? '')
     || request.title
@@ -124,7 +133,7 @@ async function onPost() {
     ? { kind: 'link' as const, url: request.imageUrl, provider: 'web', title: request.title }
     : null
 
-  const { error } = await publishDirect({
+  const { error, postId } = await publishDirect({
     body: request.kind === 'image' ? (caption.value.trim() || (imageAsLink ? request.imageUrl! : '')) : body,
     files,
     artifact: request.kind === 'other' ? widgetArtifact() : null,
@@ -133,6 +142,18 @@ async function onPost() {
   if (error) {
     notify({ level: 'error', title: t(`community.compose.errors.${error}`) })
     return
+  }
+  if (postId) {
+    const origin = originFromOwnPost(
+      postId,
+      { id: userId.value, username: profile.value?.username ?? '' },
+      request.entry?.origin
+    )
+    await Promise.all([
+      request.entry ? stampLibraryEntryOrigin(request.entry.id, origin).catch(() => {}) : Promise.resolve(),
+      request.widgetId ? stampWidgetRecordOrigin(request.widgetId, origin).catch(() => {}) : Promise.resolve()
+    ])
+    bumpWidgetOriginTick()
   }
   notify({ level: 'success', title: t('community.sharePost.posted') })
   emit('update:open', false)

@@ -218,6 +218,15 @@ export async function setWidgetMeta(sessionId: string, widgetId: string, meta: W
   patchHead(sessionId, widgetId, { meta: clone(meta) })
 }
 
+export async function stampWidgetRecordOrigin(
+  sessionId: string,
+  widgetId: string,
+  origin: AssetOrigin
+): Promise<void> {
+  if (refused(widgetId, 'stampWidgetRecordOrigin')) return
+  patchHead(sessionId, widgetId, { origin: clone(origin) })
+}
+
 export async function setWidgetVenues(sessionId: string, widgetId: string, venues: string[]): Promise<void> {
   if (refused(widgetId, 'setWidgetVenues')) return
   const list = [...new Set(venues)].slice(0, 24)

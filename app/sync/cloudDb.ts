@@ -220,6 +220,16 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   } satisfies WidgetRecord)
 }
 
+export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  enqueueDoc('widget', widgetId, {
+    ...headOnly({ ...head, widgetId }),
+    origin: clone(origin)
+  } satisfies WidgetRecord)
+}
+
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   const record = assembleRecord(widgetId)
   // Tombstone the whole cascade together — the queue drains in one upsert batch, so

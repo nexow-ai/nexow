@@ -45,6 +45,17 @@
     "shareToCommunityStaged": "{name} está listo para publicarse",
     "shareToCommunityNoCode": "Genera este widget antes de publicarlo",
     "shareToCommunityError": "No se pudo preparar este widget para publicarlo",
+    "publishLinks": {
+      "marketplace": "Abrir listado del marketplace",
+      "community": "Abrir publicación de la comunidad"
+    },
+    "republish": {
+      "title": "Nueva versión lista",
+      "body": "¿Actualizar lo que ya publicaste?",
+      "marketplace": "Republicar en el marketplace",
+      "community": "Volver a compartir en la comunidad",
+      "dismiss": "Ahora no"
+    },
     "showWidget": "Mostrar widget",
     "showWidgets": "Mostrar widgets",
     "showAllWidgets": "Mostrar todos los widgets",
