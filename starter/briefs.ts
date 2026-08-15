@@ -1,5 +1,5 @@
 /**
- * WHAT THE TEN EXAMPLES ARE ASKED FOR.
+ * WHAT THE EXAMPLES ARE ASKED FOR.
  *
  * These are the prompts that get sent, verbatim, to the real codegen loop — so they are
  * also the conversation a new user reads in the widget's chat tab. Written the way a
@@ -13,6 +13,22 @@
  * is what a brand-new account has. Whatever comes out therefore runs on someone's first
  * day, before they have connected anything. An example that opens on "Connect OANDA" is
  * worse than an empty canvas.
+ *
+ * ONE EXAMPLE PER KEYLESS VENUE. Everything a new account can already read — the
+ * open-data venues (Open-Meteo, USGS, Frankfurter, World Bank, Wikipedia, Wikidata,
+ * Overpass, Nominatim, OpenSky, Nager.Date, GDELT, the public-APIs directory), the
+ * keyless market venues (Binance, Kraken, KuCoin, OKX, Bybit, BitMEX, Deribit,
+ * Hyperliquid, CCXT, LMAX, Jupiter, Curve, PancakeSwap), the prediction markets
+ * (Polymarket, Kalshi, PredictIt) and the keyless social venues (Hacker News, Bluesky,
+ * Mastodon, Lemmy, DEV) — gets one finished widget that shows what that venue is FOR.
+ * A venue nobody has an example for may as well not be in the catalogue: the point of
+ * the pack is that the first thing a user sees is the range of what this app reads.
+ *
+ * So these are deliberately not small demos. Every brief pushes past "fetch and list" into
+ * the thing that makes the data worth looking at — a cross-section, a divergence, a
+ * curve, a map, a comparison — and into how the user TOUCHES it: selections that
+ * persist, brushing, pinning, keyboard paths, events emitted onto the widget bus for a
+ * wired neighbour to pick up.
  */
 
 export interface StarterBrief {
@@ -164,6 +180,426 @@ export const BRIEFS: StarterBrief[] = [
       'What happened on today\'s date in history, from Wikipedia\'s on-this-day feed: the year, what happened, and a link through to the article. Keyless.',
       'Show a thumbnail where the entry has one, and let me switch between events, births and deaths.',
       'Let me step to another date with a small date picker, and keep it readable when an entry has no image — the layout should not jump.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // DERIVATIVES — the keyless derivatives venues, each showing the number that
+  // venue is actually consulted for: funding, open interest, implied vol, basis.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'bitmex-funding',
+    title: 'Funding radar',
+    description: 'Funding rates across every BitMEX perpetual, annualised, with the history behind each one. Keyless.',
+    category: 'markets',
+    tags: ['funding', 'perpetuals', 'bitmex', 'derivatives'],
+    venues: ['bitmex'],
+    turns: [
+      'A funding radar for BitMEX perpetual swaps — XBTUSD, ETHUSD and the rest — as a sortable board: current funding rate, the annualised equivalent, mark price, and 24h change. BitMEX public market data needs no key, so this has to work with nothing connected.',
+      'Colour each row by who is paying whom — longs paying shorts one way, shorts paying longs the other — and put a countdown to the next funding stamp at the top. Let me sort by rate, by annualised rate or by 24h volume, and remember the sort.',
+      'Clicking a contract opens a detail strip under the board: its last couple of hundred funding stamps as a bar chart with the mean marked, and the same contract\'s price above it, so I can see whether funding leads price or follows it.',
+      'Add a filter box, keep the selection and the filter across reloads, refresh a couple of times a minute with a discreet "updated 34s ago", and if BitMEX answers with nothing or an error, say what happened in the widget instead of leaving a blank board.',
+      'When I pick a contract, broadcast the symbol on the widget bus so a chart wired to this one follows along. And make it readable at half width — drop to the columns that matter when it gets narrow rather than scrolling sideways.'
+    ]
+  },
+  {
+    slug: 'bybit-open-interest',
+    title: 'Open interest pulse',
+    description: 'Open interest against price on Bybit perpetuals, with the long/short ratio and where they diverge. Keyless.',
+    category: 'analytics',
+    tags: ['open interest', 'bybit', 'perpetuals', 'positioning'],
+    venues: ['bybit'],
+    turns: [
+      'Open interest against price for Bybit\'s USDT perpetuals: pick a symbol, start with BTCUSDT, chart the last few days of price with open interest underneath, and show current funding, 24h volume and how much OI changed over the window. Bybit\'s v5 public endpoints are keyless.',
+      'Add the long/short account ratio from Bybit\'s public endpoint as a third strip, and mark on the chart where OI rose while price fell (shorts building) versus OI rising with price (longs building) — that divergence is the entire reason to look at this.',
+      'Let me switch symbol and window (4h, 1d, 7d, 30d) and remember both, with a small search over the tradable USDT perps instead of a hardcoded list.',
+      'Make the numbers legible: humanised open interest (1.24B, not 1240000000), a signed and coloured delta badge, and a crosshair tooltip giving me price, OI and funding at the hovered time.',
+      'Robustness pass: a symbol with no OI history should say so, polling should stop while the widget is off-screen and refetch on resume, and a rate limit from Bybit should show as a wait, not an exception.'
+    ]
+  },
+  {
+    slug: 'deribit-options',
+    title: 'Options smile',
+    description: 'The BTC and ETH volatility smile and term structure from Deribit, with open interest by strike. Keyless.',
+    category: 'markets',
+    tags: ['options', 'volatility', 'deribit', 'smile'],
+    venues: ['deribit'],
+    turns: [
+      'A volatility smile for Deribit BTC options: pick an expiry, plot implied volatility against strike for calls and puts, and mark the current index price. Deribit\'s public book summary is keyless — no account needed.',
+      'Put the term structure beside it: ATM implied vol per expiry, nearest first, so I can see whether the front is bid relative to the back. Let me switch the underlying between BTC and ETH.',
+      'Show the numbers a trader actually reads: DVOL, 24h option volume, total open interest for the chosen expiry, and the put/call open-interest split as a bar.',
+      'Hovering a point should give me the instrument name, strike, mark IV, delta and open interest; clicking it pins it to a small watch list under the chart that survives a reload.',
+      'Degrade honestly: an expiry with too few quoted strikes to draw a smile should say that rather than drawing a jagged line through three points, and if Deribit is unreachable keep the last good data with a stale badge.'
+    ]
+  },
+  {
+    slug: 'okx-basis',
+    title: 'Basis curve',
+    description: 'Annualised futures basis across the whole OKX curve — spot, perp and every dated future. Keyless.',
+    category: 'markets',
+    tags: ['basis', 'futures', 'okx', 'contango'],
+    venues: ['okx'],
+    turns: [
+      'The basis curve on OKX: for BTC, take spot, the perpetual and every dated future, and plot each one\'s annualised premium over spot against its days to expiry. OKX\'s public v5 endpoints are keyless.',
+      'Let me switch the underlying (BTC, ETH, SOL) and show the perp\'s current funding rate next to the curve, since funding is the perp\'s version of the same number.',
+      'Add a history panel: pick a contract from the curve and chart its annualised basis over the last 30 days against price, so I can watch contango steepen or collapse.',
+      'Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.',
+      'Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // EXCHANGES — the keyless spot venues: microstructure, breadth, dispersion.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'kraken-orderbook',
+    title: 'Order book depth',
+    description: 'A live Kraken order book — depth, spread, imbalance and the trade tape beside it. Keyless.',
+    category: 'trading',
+    tags: ['order book', 'depth', 'kraken', 'microstructure'],
+    venues: ['kraken'],
+    turns: [
+      'A live order book for Kraken spot: XBT/USD, bids and asks as a depth chart around the mid, the spread in both absolute terms and basis points, and a ladder of the nearest levels with cumulative size. Kraken\'s public data is keyless.',
+      'Add a book-imbalance meter — how much size is bid versus offered inside a band I can set — and a recent-trades tape beside the ladder, colouring buys and sells.',
+      'Let me change the pair and the depth band, remembering both, and poll fast enough to feel alive without hammering Kraken; a second or two is plenty.',
+      'Overlay a small price line built from the trade tape so I can see where price went while the book moved, and mark the largest resting order on each side.',
+      'Make it safe in the corner of a dashboard: pause polling when the screen is hidden and resume cleanly, keep the last book on screen with a stale badge when a poll fails, and stop the ladder reflowing so much that it flickers.'
+    ]
+  },
+  {
+    slug: 'kucoin-screener',
+    title: 'Market screener',
+    description: 'Every KuCoin spot market screened by move, volume and quote, with sparklines and pinning. Keyless.',
+    category: 'markets',
+    tags: ['screener', 'kucoin', 'movers', 'breadth'],
+    venues: ['kucoin'],
+    turns: [
+      'A screener over every KuCoin spot market: symbol, last price, 24h change and 24h volume in the quote currency, sorted so the movers are at the top. KuCoin\'s public ticker endpoint returns them all in one call and needs no key.',
+      'Let me filter by quote currency (USDT, USDC, BTC), by a minimum volume so I am not reading dead pairs, and search by symbol — and remember the filters.',
+      'Add a sparkline per row from the last 24 hourly candles, fetched only for the rows actually on screen so we do not fire a hundred requests at once.',
+      'Give me a gainers/losers split as a second view, and a summary line at the top: how many pairs are up, how many down, and the median move — a one-glance read of the market\'s mood.',
+      'Clicking a row pins it: pinned pairs stay at the top across reloads, and the click also emits the symbol on the widget bus so a chart wired to this can follow. An empty result should name the filter that is hiding everything.'
+    ]
+  },
+  {
+    slug: 'ccxt-spread',
+    title: 'Cross-exchange spread',
+    description: 'One pair priced simultaneously on five keyless exchanges, with the dispersion charted over time.',
+    category: 'analytics',
+    tags: ['arbitrage', 'spread', 'ccxt', 'exchanges'],
+    venues: ['ccxt', 'kraken', 'okx', 'kucoin', 'bybit'],
+    turns: [
+      'Compare one pair across exchanges: BTC/USDT priced at the same moment through CCXT\'s unified interface, Kraken, OKX, KuCoin and Bybit — all keyless — one row per venue with last price, its difference from the cross-venue median in basis points, and who is highest and lowest right now.',
+      'Chart the dispersion over time: max minus min across venues, in basis points, over the last day, so I can see when they disagree and by how much.',
+      'Let me change the pair, and be honest about symbol vocabulary — each venue spells the same pair differently, so show the actual symbol used under each venue name.',
+      'Handle a venue being down or simply not listing the pair: drop it from the calculation, grey the row with the reason, and never let one failing venue blank the widget.',
+      'Refresh on an interval I can pause, remember the pair, and sort rows by price so the cheapest venue is always at the top with the gap to the dearest spelled out in both basis points and the quote currency.'
+    ]
+  },
+  {
+    slug: 'lmax-fx',
+    title: 'FX tick tape',
+    description: 'Live FX and metals from LMAX public market data — spreads, a tape, and candles built from ticks.',
+    category: 'markets',
+    tags: ['fx', 'lmax', 'spread', 'ticks'],
+    venues: ['lmax', 'lmax_digital'],
+    turns: [
+      'A live FX tape from LMAX\'s public market data — EUR/USD, GBP/USD, USD/JPY and gold — with the current price, the spread in pips, and the direction of the last tick. LMAX\'s public data API is keyless.',
+      'Build one-minute candles from the stream for whichever instrument I select and chart them live. LMAX serves no candle history, so be upfront in the UI that the chart starts when the widget opens rather than pretending to have a past.',
+      'Add a spread meter per instrument: the current spread against its rolling average since the widget opened, so I can see the moment the market goes thin.',
+      'Let me choose which instruments are on the tape from what LMAX lists, including their crypto venue, and remember both my picks and the selected instrument.',
+      'Make it survive a bad connection: show a reconnecting state if the stream drops, resume without losing the candles built so far, and cap how much it keeps in memory so it can stay open all day.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // ON-CHAIN — DEX and on-chain venues, which read nothing like a CEX.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'hyperliquid-perps',
+    title: 'Perp DEX desk',
+    description: 'Every Hyperliquid perpetual with funding, open interest and oracle premium, and a chart per coin.',
+    category: 'markets',
+    tags: ['hyperliquid', 'perpetuals', 'on-chain', 'funding'],
+    venues: ['hyperliquid'],
+    turns: [
+      'A desk view of Hyperliquid\'s perpetual markets: every coin with mark price, 24h change, funding rate, open interest and the premium to the oracle price, sorted by open interest. Hyperliquid\'s info API is keyless.',
+      'Clicking a coin charts it — candles with the funding rate as a strip underneath — and let me switch the interval.',
+      'Add a "what changed" strip: biggest movers by funding, by open-interest change and by price over the last day, as three short lists.',
+      'Let me search and pin coins, remember the pins and the selected coin, and refresh on an interval with a last-updated stamp.',
+      'Robustness and polish: survive the info endpoint returning a shape we did not expect, keep the layout stable while loading with skeleton rows rather than a jumping table, and show funding annualised as well as raw so it is comparable to a centralised venue.'
+    ]
+  },
+  {
+    slug: 'jupiter-solana',
+    title: 'Solana token desk',
+    description: 'Solana token prices from Jupiter plus a live price-impact curve for any size. Keyless, no wallet.',
+    category: 'markets',
+    tags: ['solana', 'jupiter', 'liquidity', 'slippage'],
+    venues: ['jupiter'],
+    turns: [
+      'A Solana token desk on Jupiter: price, 24h change and a chart for SOL, JUP, BONK and a couple of majors, keyless and with no wallet connected. Let me switch which token is charted.',
+      'Add a swap-quote simulator: for the selected token against USDC, quote $100, $1k, $10k and $100k and show the price impact of each, so I can see how deep the liquidity really is.',
+      'Let me paste any token mint address to add it to the list, resolving its symbol and icon, and remember what I added.',
+      'Chart the price-impact curve rather than four numbers — size on one axis, impact on the other — and mark where impact crosses 1%.',
+      'Make failures legible: an unknown mint, a token with no route, a rate-limited quote — each should say what happened in place, and the widget must keep working for the tokens that do resolve.'
+    ]
+  },
+  {
+    slug: 'curve-peg',
+    title: 'Stablecoin peg watch',
+    description: 'How far each major stablecoin is from $1, now and over the last months, from Curve. Keyless.',
+    category: 'analytics',
+    tags: ['stablecoins', 'peg', 'curve', 'defi'],
+    venues: ['curve_finance'],
+    turns: [
+      'A peg watch for stablecoins on Curve\'s keyless price data: USDT, USDC, DAI, crvUSD and a couple of others against $1, with today\'s deviation in basis points and a 30-day line each.',
+      'Rank them by their worst deviation over the window rather than by where they are right now, and mark the biggest depeg moment on each line with its date and size.',
+      'Add a pair view: pick two of them and chart the actual exchange rate between them inside a Curve pool, which is where a depeg shows up first.',
+      'Let me change the window (7d, 30d, 90d, 1y) and remember it, and give me a deviation threshold I can set — anything outside it gets flagged in the list.',
+      'Presentation and failure pass: the sparklines have to stay legible when the tile is small, a coin Curve does not track should be dropped with a note rather than plotted as zero, and the widget should always say when it last refreshed.'
+    ]
+  },
+  {
+    slug: 'pancakeswap-tokens',
+    title: 'BSC token explorer',
+    description: 'Token prices and charts across PancakeSwap-indexed chains, with a normalised comparison mode.',
+    category: 'markets',
+    tags: ['pancakeswap', 'bnb chain', 'tokens', 'defi'],
+    venues: ['pancakeswap'],
+    turns: [
+      'A token explorer over PancakeSwap\'s indexed chains: CAKE, BNB and a few majors on BNB Chain with price, 24h change and a daily chart, keyless through the explorer API.',
+      'Let me switch chain (BNB Chain, Ethereum, Base) and see the same tokens priced there, flagging clearly when a token is not indexed on that chain instead of drawing nothing.',
+      'Add a comparison mode: two tokens on one chart, both rebased to 100 at the start of the window, so relative performance is actually readable.',
+      'Let me pick the window (1d, 7d, 30d, 90d) and remember chain, tokens and window.',
+      'This API is undocumented and will change shape one day — be defensive: validate what comes back, show a plain message when a response is not what we expect, and never leave the tile blank.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // ODDS — the two prediction venues Polymarket does not cover.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'kalshi-events',
+    title: 'Event contracts',
+    description: 'Kalshi event markets as probabilities, grouped by series, with each market\'s history. Keyless.',
+    category: 'markets',
+    tags: ['kalshi', 'prediction markets', 'probability', 'events'],
+    venues: ['kalshi'],
+    turns: [
+      'A board of Kalshi\'s active event contracts: the question, the YES price as a probability in percent, today\'s move and the volume, grouped by series. Kalshi\'s public market data needs no account.',
+      'Let me search, filter by category — economics, weather, politics, crypto — and sort by volume or by biggest move today.',
+      'Clicking a market charts its probability over time from Kalshi\'s candlesticks, with the current level called out and the resolution date shown.',
+      'Remember my filter, sort and open market; refresh a few times a minute and show when it last updated.',
+      'Handle the edges: a market with no trades yet, one that has closed or settled, and an empty search should each read as a sentence rather than an empty box — and keep the probability bars readable when the widget is narrow.'
+    ]
+  },
+  {
+    slug: 'predictit-politics',
+    title: 'Political odds',
+    description: 'PredictIt markets as a live probability board, with the field of each race stacked. Keyless.',
+    category: 'news',
+    tags: ['predictit', 'politics', 'odds', 'prediction markets'],
+    venues: ['predictit'],
+    turns: [
+      'PredictIt\'s political markets as a board: each market with its contracts, the last trade price as a probability, and the change since yesterday\'s close. The public marketdata API is keyless and read-only.',
+      'For a multi-contract market — a nomination race, say — show the whole field as stacked bars summing toward 100%, so the shape of the race is visible, and flag when the book sums well above 100.',
+      'Let me search markets and pin the ones I care about to the top, remembering the pins.',
+      'Add a movers list: the biggest probability changes since yesterday across every market, up and down.',
+      'PredictIt has no history endpoint, so be honest about it — label everything as a snapshot with the time it was taken, poll gently, and if the API is unreachable keep the last snapshot with a stale badge instead of blanking.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // SOCIAL — the keyless social venues, each read the way its community reads it.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'hackernews-reader',
+    title: 'Hacker News reader',
+    description: 'The HN front page with in-widget comment threads, a read marker and a saved reading list.',
+    category: 'social',
+    tags: ['hacker news', 'reader', 'comments', 'tech'],
+    venues: ['hackernews'],
+    turns: [
+      'A Hacker News reader: the current front page with title, points, comment count, author, how long ago it was posted and the domain it links to. Keyless.',
+      'Let me search stories by keyword and switch between the front page, the newest stories and my search, keeping the mode across reloads.',
+      'Clicking a story opens its comment thread inside the widget — top-level comments with their replies collapsed and expandable — with a way back to the list.',
+      'Mark stories I have already opened as read, dimmed and persisted, and let me save a story to a small reading list that survives reloads.',
+      'Make it feel like a reader: j/k to move, enter to open, escape to go back, and honest empty and error states when a search finds nothing or the API is down.'
+    ]
+  },
+  {
+    slug: 'bluesky-feed',
+    title: 'Bluesky pulse',
+    description: 'Any Bluesky handle or search as a feed, with the engagement of each post charted over time.',
+    category: 'social',
+    tags: ['bluesky', 'feed', 'engagement', 'atproto'],
+    venues: ['bluesky'],
+    turns: [
+      'A Bluesky reader: posts from a handle I choose, with author, text, time and the like/repost/reply counts, plus images where a post has them. The public AppView is keyless.',
+      'Let me switch between a handle\'s posts and a keyword search, remembering which I was looking at and what I typed.',
+      'Add an engagement view: the handle\'s recent posts plotted by likes over time, so I can see which ones landed — clicking a point jumps to that post in the list.',
+      'Render images properly through the host image helper, keep the layout stable while they load, and let me open any post on bsky.app in a new tab.',
+      'Handle a handle that does not exist, an empty feed and a rate limit each with their own message, and cap the feed length so scrolling stays fast.'
+    ]
+  },
+  {
+    slug: 'mastodon-trends',
+    title: 'Fediverse trends',
+    description: 'Trending posts, hashtags and links on any Mastodon instance, with a tag drill-down.',
+    category: 'social',
+    tags: ['mastodon', 'fediverse', 'trends', 'hashtags'],
+    venues: ['mastodon'],
+    turns: [
+      'What is trending on Mastodon: the trending posts from mastodon.social with author, content, boosts and favourites. Use the trends endpoint — the public timeline needs authentication, trends does not.',
+      'Add trending hashtags and trending links as two more views I can switch between, with each tag\'s recent usage as a small bar.',
+      'Let me change the instance — mastodon.online, fosstodon.org, whatever I type — remember it, and always show which instance the data came from.',
+      'Clicking a hashtag shows the trending posts carrying it, with a way back to the trends list.',
+      'Strip the HTML content into readable text safely, collapse long posts behind a "more", and show a real message when an instance refuses unauthenticated reads rather than an empty list.'
+    ]
+  },
+  {
+    slug: 'lemmy-communities',
+    title: 'Lemmy digest',
+    description: 'Posts across Lemmy communities and instances, sortable, with thumbnails and inline bodies.',
+    category: 'social',
+    tags: ['lemmy', 'fediverse', 'communities', 'reader'],
+    venues: ['lemmy'],
+    turns: [
+      'A Lemmy digest from lemmy.world: posts with title, community, author, score and comment count, sorted by hot. Keyless.',
+      'Let me switch the sort (hot, active, new, top of the day, top of the week) and the community, remembering both, with a community search.',
+      'Show the thumbnail and link domain where a post has one, and let me expand a post\'s body text in place rather than leaving the widget.',
+      'Add an instance switcher (lemmy.ml, programming.dev, sh.itjust.works) and show which instance answered — in the fediverse the same community name exists in several places and that matters.',
+      'Make it robust: an instance that is down, a community with no posts and a post with no body should all render something sensible, and the list should keep its scroll position when it refreshes.'
+    ]
+  },
+  {
+    slug: 'devto-digest',
+    title: 'DEV digest',
+    description: 'DEV Community articles by tag with a durable reading list and a tag breakdown of the feed.',
+    category: 'social',
+    tags: ['dev.to', 'articles', 'reading list', 'tags'],
+    venues: ['devto'],
+    turns: [
+      'A DEV Community digest: the latest articles with title, author, tags, reading time and reactions. Keyless through the public Forem API.',
+      'Let me filter by tag — javascript, python, rust, ai, whatever I type — and switch between latest and top of the week, remembering both.',
+      'Add a reading list I can add articles to, stored durably so it survives everything, with a read/unread toggle.',
+      'Show the cover image where an article has one, in a card layout that stays tidy when images are missing, and give me a compact/comfortable density toggle.',
+      'Add a small chart of the tags present in the current feed so I can see what the community is writing about right now, and make every failure state say something specific.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // PLACES — the geo venues. All three are map-first and keyless.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'opensky-flights',
+    title: 'Flights overhead',
+    description: 'Every aircraft in the air over an area, live on a map, followable, with an altitude profile.',
+    category: 'monitoring',
+    tags: ['flights', 'opensky', 'map', 'aviation'],
+    venues: ['opensky', 'nominatim'],
+    turns: [
+      'Live aircraft over an area: a map with every plane currently in the air inside the visible box, each drawn as an arrow rotated to its heading, from OpenSky\'s keyless state vectors.',
+      'Let me search a place to move the map — geocode the name — and refetch as I pan and zoom, with a debounce and a bounding box so the requests stay sane.',
+      'Clicking a plane shows its callsign, origin country, altitude, ground speed, vertical rate and how stale the position is — and lets me follow it, with the map keeping it centred as it updates.',
+      'Add a list of the aircraft in view beside the map, sorted by altitude, and a small histogram of altitudes so the traffic layers are visible at a glance.',
+      'OpenSky rate-limits anonymous callers hard: poll gently, back off visibly on a 429 rather than hammering, and keep the last positions on the map with a stale badge instead of clearing it.'
+    ]
+  },
+  {
+    slug: 'overpass-nearby',
+    title: 'What\'s around here',
+    description: 'Every café, pharmacy, ATM or hospital within a radius, from OpenStreetMap, mapped and listed.',
+    category: 'utilities',
+    tags: ['openstreetmap', 'overpass', 'places', 'map'],
+    venues: ['overpass', 'nominatim'],
+    turns: [
+      'Show me what is around a place: I type a place name, and every café, pharmacy, ATM and hospital within a radius appears on a map, straight from OpenStreetMap through Overpass. Both keyless.',
+      'Let me toggle which categories are shown, set the radius, and see the count per category update as I change them.',
+      'Add a list beside the map sorted by distance from the centre with the distance in metres — clicking a row highlights its marker, clicking a marker highlights the row.',
+      'Remember my place, radius and categories, and open on a busy city centre by default so the widget is never empty on first load.',
+      'Overpass can be slow or refuse an oversized query: show a real progress state, say plainly when the area is too big and the radius should come down, and never leave a spinner running forever.'
+    ]
+  },
+  {
+    slug: 'nominatim-places',
+    title: 'Place pins',
+    description: 'Search or click any place on Earth, pin it with a note, and measure between your pins. Keyless.',
+    category: 'utilities',
+    tags: ['geocoding', 'nominatim', 'pins', 'map'],
+    venues: ['nominatim'],
+    turns: [
+      'A place notebook: search any place or address with OpenStreetMap\'s keyless geocoder, see the matches with their type and full address, and put the chosen one on a map.',
+      'Let me pin places to a saved list that survives reloads, each with a note I can edit, and show every pin on the map at once.',
+      'Clicking anywhere on the map should reverse-geocode that point and offer to pin it, so I can collect places whose name I do not know.',
+      'Add distances: with a pin selected, show how far each other pin is from it, sorted, and draw the line between them on the map.',
+      'Be a good OSM citizen — debounce the search, cache repeated lookups, and show a clear message on no results or a rate limit. A failed lookup must never lose a pin.'
+    ]
+  },
+  {
+    slug: 'nager-holidays',
+    title: 'Holiday planner',
+    description: 'Public holidays for any two countries side by side, with long weekends and best-bridge suggestions.',
+    category: 'productivity',
+    tags: ['holidays', 'calendar', 'planning', 'countries'],
+    venues: ['nager_date'],
+    turns: [
+      'Public holidays for a country I choose, for this year: a year view with the holidays marked and a list with dates, names and whether each is nationwide. Nager.Date is keyless.',
+      'Put the next holiday as a countdown at the top, and highlight long weekends — where a holiday falls next to a weekend.',
+      'Let me compare two countries side by side, because half the point is knowing when the other office is shut.',
+      'Let me change the year, remember both countries and the year, and say so plainly when a country code has no data rather than showing an empty year.',
+      'Add a bridge planner: for a number of vacation days I pick, suggest the days off that produce the longest continuous breaks, and keep the year view readable when the tile is small.'
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // EXPLORE — the general-purpose knowledge venues, where the widget is the
+  // query interface rather than a fixed report.
+  // -------------------------------------------------------------------------
+  {
+    slug: 'wikidata-explorer',
+    title: 'Ask Wikidata',
+    description: 'Run real SPARQL against Wikidata and get a map, a chart or a table depending on what comes back.',
+    category: 'data',
+    tags: ['wikidata', 'sparql', 'map', 'query'],
+    venues: ['wikidata'],
+    turns: [
+      'A Wikidata explorer: pick a question from a short menu — every active volcano, every nuclear reactor, the tallest buildings, every UNESCO site — run the SPARQL and put the results on a map with a table beside it. Keyless.',
+      'Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.',
+      'Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.',
+      'Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.',
+      'SPARQL times out on a careless query: surface the endpoint\'s actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.'
+    ]
+  },
+  {
+    slug: 'gdelt-news-map',
+    title: 'World news map',
+    description: 'Any topic\'s global coverage mapped and timelined from GDELT, coloured by tone. Keyless.',
+    category: 'news',
+    tags: ['gdelt', 'news', 'map', 'timeline'],
+    venues: ['gdelt'],
+    turns: [
+      'A world news map from GDELT: I search a topic, and the matching articles of the last few days appear on a map by where they were reported, with a list beside it showing source, headline and time. Keyless.',
+      'Add a volume timeline under the map — articles per day mentioning the topic over the window — and let me brush a range on it to filter both the map and the list.',
+      'Colour the points by tone, which GDELT scores, with a legend, so I can see where the coverage is negative and where it is positive.',
+      'Let me change the window (24h, 3d, 7d, 30d) and the language, remembering the topic, window and language.',
+      'GDELT returns nothing for plenty of queries and sometimes answers with an HTML error page instead of JSON — handle both explicitly, and cluster the points when there are hundreds so the map stays readable.'
+    ]
+  },
+  {
+    slug: 'api-playground',
+    title: 'API playground',
+    description: 'Six keyless public APIs in one board, each showing its endpoint and the raw JSON behind it.',
+    category: 'fun',
+    tags: ['public apis', 'playground', 'json', 'learning'],
+    venues: ['public_apis'],
+    turns: [
+      'A playground of keyless public APIs, one tile each: a random dog photo, today\'s XKCD, a random fact, where the ISS is right now, something to do when bored, and a random quote. Each tile refreshes on its own button. Pick APIs you can verify actually answer right now.',
+      'Show the endpoint behind each tile in small type, with a "raw response" toggle that reveals the JSON that produced what I am looking at — half the point is teaching what these APIs are.',
+      'Add a "surprise me" button that refreshes everything at once with a slight stagger, and let me hide tiles I do not care about, remembering which.',
+      'Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.',
+      'These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.'
     ]
   }
 ]
