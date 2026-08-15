@@ -17,6 +17,7 @@
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
@@ -258,6 +259,14 @@ function openPublish(entry: LibraryEntry) {
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
 const originIsMine = computed(() => isMine(publishTarget.value?.origin))
+
+/** The "Insert website" starter is a wrapper around a URL, not something to sell. */
+const publishIsWebsite = computed(() => {
+  const entry = publishTarget.value
+  if (!entry) return false
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions.at(-1)
+  return !!readEmbedWidget(active?.code)
+})
 
 /** Say what the pre-publish run found. A warning, never a refusal: the author may
  *  be publishing a widget that needs a venue this check has no connection to, and
@@ -640,6 +649,7 @@ function createWidget() {
     :publishing="publishing"
     :version-count="publishTarget?.versions.length ?? 0"
     :chat-count="publishTarget?.chat?.length ?? 0"
+    :is-website="publishIsWebsite"
     @publish="onPublish"
   />
 </template>

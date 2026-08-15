@@ -21,6 +21,7 @@ import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope } from '~/types/profileFeed'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { buildFeedEndpoints, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 import type { WidgetDataCall } from '~/widgets/dataSignature'
@@ -49,6 +50,9 @@ export interface ShareRequest {
   /** Lineage the feed is keyed on — the only widget identity that survives install
    *  and fork, so every installed copy resolves the same feed. */
   dataFeedLineageId?: string
+  /** True when this is the "Insert website" / link-launch starter — a wrapper
+   *  around someone else's URL, which has no business on the marketplace shelf. */
+  isWebsite?: boolean
   /** The payload + connector facets, built at publish time — after the author has
    *  said how much of it should travel. */
   build: (scope: WidgetPublishScope) => { payload: AssetPayload; connectors: string[] }
@@ -135,6 +139,7 @@ export function useShareHost() {
       return
     }
     const title = widget.title.trim() || entry.title
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
     // Best-effort mosaic/catalogue picture, captured from the still-live canvas
     // widget while it's right here — a failed/slow capture just leaves the
     // listing on its placeholder card, never blocks the share.
@@ -148,6 +153,7 @@ export function useShareHost() {
     share({
       kind: 'widget',
       title,
+      isWebsite: !!readEmbedWidget(code),
       summary: t('marketplace.publish.summaryWidget'),
       widgetCount: 1,
       description: entry.meta?.description,

@@ -89,6 +89,13 @@ const props = defineProps<{
    * no decision to make here.
    */
   dataFeedEndpoints?: FeedEndpointDraft[]
+  /**
+   * True when this widget is the "Insert website" / link-launch starter — a
+   * wrapper around someone else's URL. Those cannot be listed on the marketplace
+   * shelf (there is nothing original to sell), so the listing switch and the
+   * price that depends on it stay off.
+   */
+  isWebsite?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -163,9 +170,10 @@ watch(
     subcategory.value = props.subcategory ?? ''
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
-    listInMarketplace.value = true
+    listInMarketplace.value = marketplaceAllowed.value
     // Feed card only exists for widget / screen / workspace — the rest stay shelf-only.
-    shareToFeed.value = !['bot', 'agent', 'theme'].includes(props.kind)
+    // A website widget has nowhere else to go, so the feed stays on.
+    shareToFeed.value = !marketplaceAllowed.value || !['bot', 'agent', 'theme'].includes(props.kind)
     feedVisibility.value = asPostVisibility(profile.value?.default_post_visibility)
     publishDataFeed.value = false
     dataFeedTtl.value = '300'
@@ -310,6 +318,9 @@ const scope = computed<WidgetPublishScope>(() => {
 // what publish_marketplace_asset enforces, so the switch never promises a post the
 // server will silently skip.
 const feedSupportsKind = computed(() => !['bot', 'agent', 'theme'].includes(props.kind))
+/** A website widget is someone else's page in a frame — it does not belong on the
+ *  shelf, and there is nothing original to put a price on. */
+const marketplaceAllowed = computed(() => !(props.kind === 'widget' && props.isWebsite))
 const isPaid = computed(() => pricing.value === 'paid')
 
 const MAX_ROYALTY_PERCENT = MAX_ROYALTY_BPS / 100
@@ -323,15 +334,21 @@ const feedBlockedReason = computed(() => {
   if (isPaid.value) return t('marketplace.publish.feedPaid')
   return ''
 })
-/** Bots/agents/themes and paid listings have nowhere else to go — the shelf stays on. */
-const canToggleMarketplace = computed(() => canShareToFeed.value && shareToFeed.value)
+/** Bots/agents/themes and paid listings have nowhere else to go — the shelf stays on.
+ *  A website widget is the opposite: the shelf is not offered, so the switch is gone. */
+const canToggleMarketplace = computed(
+  () => marketplaceAllowed.value && feedSupportsKind.value
+)
 /** Whether the announcement post is actually going out — the audience the data
  *  feed inherits only exists when it is. */
 const draftShareToFeed = computed(() => canShareToFeed.value && shareToFeed.value)
 const canToggleFeed = computed(() => canShareToFeed.value && listInMarketplace.value)
 const hasDestination = computed(() =>
-  listInMarketplace.value || (canShareToFeed.value && shareToFeed.value)
+  (marketplaceAllowed.value && listInMarketplace.value) || (canShareToFeed.value && shareToFeed.value)
 )
+/** Price and royalty only exist for a marketplace listing. Hidden (and reset)
+ *  when the shelf is off — including for website widgets, where it never comes on. */
+const showPricing = computed(() => marketplaceAllowed.value && listInMarketplace.value)
 
 const feedVisibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   label: t(`community.visibility.${tier}`),
@@ -341,13 +358,29 @@ const feedVisibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   onSelect: () => { feedVisibility.value = tier }
 })))
 
-// Kinds with no feed card can't leave the shelf empty.
+// Kinds with no feed card can't leave the shelf empty. A website widget can't
+// leave the feed empty — the shelf is not offered.
 watch(canShareToFeed, (ok) => {
+  if (!marketplaceAllowed.value) {
+    listInMarketplace.value = false
+    shareToFeed.value = true
+    return
+  }
   if (!ok) {
     listInMarketplace.value = true
     shareToFeed.value = false
   }
 }, { immediate: true })
+
+// Turning the shelf off also turns the price off: a USDC amount with nowhere to
+// list it would be a form contradicting itself. The feed takes over as the
+// remaining destination so the author is never left with nowhere to publish.
+watch(listInMarketplace, (on) => {
+  if (on) return
+  pricing.value = 'free'
+  royaltyPercent.value = 0
+  if (feedSupportsKind.value) shareToFeed.value = true
+})
 
 // ---- Price -------------------------------------------------------------------
 
@@ -377,9 +410,14 @@ const canPublish = computed(
 
 // Paid needs the shelf (and skips the feed). Switching to a price is also the
 // moment to ask for seller terms — being told what selling means AFTER filling
-// in a price would be an ambush.
+// in a price would be an ambush. A website widget cannot be priced, so a paid
+// click is refused rather than quietly listing it.
 watch(pricing, (mode) => {
   if (mode !== 'paid') return
+  if (!marketplaceAllowed.value) {
+    pricing.value = 'free'
+    return
+  }
   listInMarketplace.value = true
   shareToFeed.value = false
   if (!seller.accepted.value) seller.openSetup()

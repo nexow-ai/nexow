@@ -97,6 +97,7 @@ async function onPublish(meta: ShareMeta) {
     :version-count="request.versionCount ?? 0"
     :chat-count="request.chatCount ?? 0"
     :data-feed-endpoints="request.dataFeedEndpoints ?? []"
+    :is-website="request.isWebsite === true"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />
