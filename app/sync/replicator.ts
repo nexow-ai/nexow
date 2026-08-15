@@ -86,6 +86,7 @@ let _exitFlushBound = false
 /** True once the deferred half of the boot hydration landed for this account. */
 let _deferredHydrated = false
 let _deferredPull: Promise<void> | null = null
+let _deferredPullUid: string | null = null
 /**
  * Docs whose remote row we declined to apply because a local write was still queued for
  * them (the pending-writes shadow), keyed `collection\0docId`.
@@ -411,8 +412,13 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
  */
 export async function hydrateDeferredCollections(): Promise<void> {
   if (_deferredHydrated) return
-  if (_deferredPull) return _deferredPull
   const uidAtStart = _channelUserId
+  // Keyed by account, not just "in flight": a switch during a backoff sleep leaves
+  // the outgoing account's pull pending, and handing that promise to the incoming
+  // account would resolve as soon as it bails on its own uid guard — with nothing
+  // pulled. The stale pull is left to expire on its own.
+  if (_deferredPull && _deferredPullUid === uidAtStart) return _deferredPull
+  _deferredPullUid = uidAtStart
   _deferredPull = (async () => {
     for (let attempt = 0; ; attempt++) {
       const client = syncClient()
@@ -432,7 +438,7 @@ export async function hydrateDeferredCollections(): Promise<void> {
       await new Promise((r) => setTimeout(r, RESUBSCRIBE_DELAYS_MS[attempt]!))
     }
   })().finally(() => {
-    _deferredPull = null
+    if (_deferredPullUid === uidAtStart) _deferredPull = null
   })
   return _deferredPull
 }
@@ -821,6 +827,7 @@ export function __resetReplicator(): void {
   _hydrated.value = false
   _deferredHydrated = false
   _deferredPull = null
+  _deferredPullUid = null
   _workspacesAdopter = null
   _collectionAppliers.clear()
   _settingsApplier = null
