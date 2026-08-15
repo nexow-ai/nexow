@@ -795,11 +795,21 @@ describe('runWidgetToolLoop verifier', () => {
 // the builder is back to shipping URLs it never checked. The names here are the
 // wire contract between the toolsets and the three executors.
 describe('toolsets', () => {
-  it('chat exposes docs + probe + api search + write, in that order', () => {
+  it('chat exposes docs + probe + api search + the FILE tools, with write_widget last', () => {
+    // write_widget stays registered as a deprecated alias that writes the entry file: the
+    // widgets:build sweep replays payloads recorded before the file tools existed, and a
+    // model with a strong prior may still reach for it. Last, so the file tools read as
+    // the primary way to change a widget.
     expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual([
       'get_venue_doc',
       'probe_url',
       'search_public_apis',
+      'list_files',
+      'read_file',
+      'write_file',
+      'edit_file',
+      'delete_file',
+      'move_file',
       'write_widget'
     ])
   })

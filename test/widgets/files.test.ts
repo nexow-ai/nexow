@@ -8,6 +8,7 @@ import {
   MAX_FILES,
   MAX_TREE_CHARS,
   canonicalTree,
+  commitFields,
   entryCode,
   isSingleFile,
   isValidPath,
@@ -189,5 +190,37 @@ describe('canonicalTree + hashWidgetFiles', () => {
     // through editors, diffs and patch tooling.
     const src = readFileSync(join(process.cwd(), 'app', 'widgets', 'files.ts'), 'utf8')
     expect(src.includes(String.fromCharCode(0))).toBe(false)
+  })
+})
+
+describe('commitFields — what a version actually stores', () => {
+  it('stores NO files key for a single-file widget', () => {
+    // The whole point: an existing widget's record is byte-identical to what it was
+    // before repos — nothing new in the doc, nothing new for the SQL sanitizers to
+    // carry, and no change to its content hash.
+    expect(commitFields({ code: 'export function render(){}' }))
+      .toEqual({ code: 'export function render(){}' })
+    expect(commitFields({ files: [f(ENTRY_PATH, 'X')] })).toEqual({ code: 'X' })
+  })
+
+  it('stores the tree AND the entry as `code` once there is more than one file', () => {
+    const out = commitFields({ files: [f('lib/a.js', 'A'), f(ENTRY_PATH, 'E')] })
+    // `code` stays the entry so every legacy reader keeps working, and a client on an
+    // older deploy fails on an unresolved import rather than rendering a blank tile.
+    expect(out.code).toBe('E')
+    expect(out.files).toEqual([{ path: ENTRY_PATH, code: 'E' }, { path: 'lib/a.js', code: 'A' }])
+  })
+
+  it('keeps a single-file commit on its pre-repo hash', () => {
+    const code = 'export async function render(ctx){ ctx.mount.textContent = "hi" }'
+    const stored = commitFields({ code })
+    expect(hashWidgetFiles(versionFiles(stored))).toBe(hashWidgetCode(code))
+  })
+
+  it('is canonical regardless of the order the caller supplied', () => {
+    const a = commitFields({ files: [f(ENTRY_PATH, 'E'), f('b.js', 'B'), f('a.js', 'A')] })
+    const b = commitFields({ files: [f('b.js', 'B'), f('a.js', 'A'), f(ENTRY_PATH, 'E')] })
+    expect(a).toEqual(b)
+    expect(hashWidgetFiles(versionFiles(a))).toBe(hashWidgetFiles(versionFiles(b)))
   })
 })

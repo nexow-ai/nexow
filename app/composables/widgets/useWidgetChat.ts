@@ -56,6 +56,7 @@ import {
   type PublicApi
 } from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -710,11 +711,15 @@ export function useWidgetChat(widgetId: () => string) {
       // documentation is.
       const pinned = await resolvePinned(pinnedIds)
       let currentCode = ''
+      let currentFiles: WidgetFile[] = []
       let providersWithBriefs: ReturnType<typeof providerInfo> = []
       let docIndex: ReturnType<typeof connectedVenueDocs> = []
       try {
         await versions.refresh()
         currentCode = versions.activeVersion.value?.code ?? ''
+        // The tree the model edits. A legacy widget reads as one index.js, so the prompt
+        // and the tools describe the same repo either way.
+        currentFiles = versionFiles(versions.activeVersion.value)
         // WHICH VENUES THIS CONVERSATION IS ABOUT — accumulated, not recomputed.
         //
         // The relevance match runs over the user's message AND the current module, both
@@ -769,6 +774,7 @@ export function useWidgetChat(widgetId: () => string) {
       const { stable, volatile } = buildChatTurnParts({
         text: t,
         previousCode: currentCode,
+        previousFiles: currentFiles,
         providers: providersWithBriefs,
         docIndex,
         pinned,
@@ -810,8 +816,9 @@ export function useWidgetChat(widgetId: () => string) {
       const promptTokens = estimateContextTokens(apiMessages)
 
       started = true
-      const { text: reply, code, usage, thinking, actions } = await ai.chat({
+      const { text: reply, code, files, usage, thinking, actions } = await ai.chat({
         apiMessages,
+        previousFiles: currentFiles,
         docIndex,
         // The BYOK verifier lints against the same capability cards this turn's
         // context was built from (platform mode lints server-side, provider-less).
@@ -866,7 +873,7 @@ export function useWidgetChat(widgetId: () => string) {
         const issues = lintWidgetCode(clean, providersWithBriefs)
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
-        await versions.commitGeneratedCode({ prompt: t, code: clean, usage, auto: opts?.auto })
+        await versions.commitGeneratedCode({ prompt: t, code: clean, files, usage, auto: opts?.auto })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.

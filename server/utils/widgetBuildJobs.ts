@@ -28,10 +28,13 @@ import {
   formatProbeFailure,
   formatProbeResult,
   probeHostLabel,
+  probeRequestFrom,
   unprobedHttpUrls,
   writeWidgetToolResult
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
+import { createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
+import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
   DEFAULT_CODEGEN_MODEL,
@@ -327,6 +330,7 @@ export async function persistBuildResult(
     userText: string
     text: string
     code: string | null
+    files?: WidgetFile[] | null
     thinking: string
     actions: WidgetChatAction[]
     usage: TokenUsage | null
@@ -378,7 +382,9 @@ export async function persistBuildResult(
     version = {
       id: newId(),
       prompt: args.userText || '(chat edit)',
-      code: args.code,
+      // Same helper the three client drivers use, so a version written by a rescued
+      // background build is indistinguishable from one a connected client wrote.
+      ...commitFields({ code: args.code, files: args.files ?? undefined }),
       createdAt: Date.now(),
       parentId: record.activeVersionId ?? undefined,
       usage: args.usage ?? undefined
@@ -505,6 +511,7 @@ export async function finishGenerationResult(
     turnId?: string | null
     text: string
     code: string | null
+    files?: WidgetFile[] | null
     thinking: string
     actions: WidgetChatAction[]
     usage: TokenUsage
@@ -581,6 +588,24 @@ export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
   }
 }
 
+/**
+ * The version a rescued turn is editing.
+ *
+ * Read from the stored record rather than reconstructed from the payload: the file tools
+ * operate on a real tree, and seeding from an empty one would make the model believe the
+ * widget has no files and rebuild it from scratch. Absent/unreadable degrades to an empty
+ * tree, which is what a first build legitimately starts from.
+ */
+async function activeVersionForJob(db: Db, job: JobRow): Promise<WidgetVersion | null> {
+  try {
+    const rec = await readWidgetDoc(db, job.user_id, job.widget_id)
+    if (!rec) return null
+    return rec.versions.find((v) => v.id === rec.activeVersionId) ?? rec.versions.at(-1) ?? null
+  } catch {
+    return null
+  }
+}
+
 /** The body of a detached run. Split out so executeBuildJob can own the lease heartbeat. */
 async function runBuildJob(
   db: Db,
@@ -625,6 +650,10 @@ async function runBuildJob(
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
   let capturedCode: string | null = null
+  let capturedFiles: WidgetFile[] | null = null
+  // Seeded from the widget's CURRENT stored tree, so a rescued turn edits the same repo
+  // the client was editing rather than starting from an empty one.
+  const draft = createRepoDraft(versionFiles(await activeVersionForJob(db, job)))
   const actions: WidgetChatAction[] = []
   const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
     for (let i = actions.length - 1; i >= 0; i--) {
@@ -640,9 +669,27 @@ async function runBuildJob(
   const probedUrls: string[] = []
   let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (isRepoTool(name)) {
+      const before = draft.revision
+      const result = draft.apply(name, input)
+      if (draft.revision !== before) {
+        capturedFiles = draft.snapshot()
+        capturedCode = entryCode({ files: capturedFiles })
+        if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
+      }
+      const unprobedTree = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
+      if (!unprobedTree.length) return result
+      const warn = writeWidgetToolResult(unprobedTree, probeWarned)
+      probeWarned = true
+      return `${result}\n\n${warn}`
+    }
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
       if (code.trim()) {
+        // Deprecated alias — and the reason it must keep working: this sweep replays
+        // payloads recorded before the file tools existed.
+        draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        capturedFiles = draft.snapshot()
         capturedCode = code
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
@@ -654,10 +701,10 @@ async function runBuildJob(
     if (name === 'probe_url') {
       // Same fetch path (and SSRF rules) as the runtime ctx.data.http() proxy — see
       // the generate route's executor, which this mirrors for detached re-runs.
-      const url = String((input as { url?: unknown })?.url ?? '')
-      probedUrls.push(url)
+      const req = probeRequestFrom(input as Record<string, unknown>)
+      probedUrls.push(req.url)
       try {
-        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        const res = await openHttpFetch(req)
         return formatProbeResult(res)
       } catch (err) {
         return formatProbeFailure(err)
@@ -734,6 +781,7 @@ async function runBuildJob(
       turnId: payload.turnId,
       text,
       code: capturedCode,
+      files: capturedFiles,
       thinking,
       actions,
       usage,

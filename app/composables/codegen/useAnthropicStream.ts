@@ -87,7 +87,7 @@ export interface StreamOptions {
   /** The chat's write_widget tool produced a complete module (chat mode). Fired in
    *  platform mode from the stream's `widget` activity record; in private mode the
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
-  onWidgetCode?: (code: string) => void
+  onWidgetCode?: (code: string, files?: { path: string; code: string }[]) => void
   /** Incremental write_widget tool input as the model streams the module source
    *  (chat mode). Fires with the module SO FAR — both transports send patches on
    *  the wire (see WidgetCodePatch) and reassemble them here, so callers keep
@@ -283,7 +283,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       widgetCode += ev.d
       opts.onWidgetCodeDelta?.(widgetCode)
     }
-    else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code) }
+    else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code, ev.files) }
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.

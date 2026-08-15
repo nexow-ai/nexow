@@ -30,8 +30,8 @@ import { flushCollabOutbox } from '~/sync/collabOutbox'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
-import { hashWidgetCode } from './codeHash'
-import type { WidgetFile } from '~/widgets/files'
+import { hashWidgetCode, hashWidgetFiles } from './codeHash'
+import { commitFields, versionFiles, type WidgetFile } from '~/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
@@ -789,27 +789,42 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
  *  derived here, never taken from the caller. */
 export type AddVersionProvenance = Omit<WidgetVersionProvenance, 'codeHash'>
 
+/** What a commit carries. `code` alone is the single-file form every existing caller uses;
+ *  `files` supersedes it for a widget with a tree. Shared by all three storage drivers. */
+export interface AddVersionInput {
+  prompt: string
+  code?: string
+  files?: WidgetFile[]
+  parentId?: string
+  usage?: TokenUsage
+  provenance?: AddVersionProvenance
+}
+
 /** Append a new version and make it active. Returns the created version. */
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage; provenance?: AddVersionProvenance }
+  input: AddVersionInput
 ): Promise<WidgetVersion> {
   if (_collab(widgetId)) return collab.addVersion(_collab(widgetId)!, widgetId, input)
   if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
+  // `files` is stored only when the widget actually has a tree, so a single-file widget's
+  // record is unchanged from before repos — same keys, same bytes, same hash.
+  const stored = commitFields(input)
   const version: WidgetVersion = {
     id: uid(),
     prompt: input.prompt,
-    code: input.code,
+    ...stored,
     createdAt: Date.now(),
     parentId: input.parentId,
     usage: input.usage,
     // Stamped at commit time and never rewritten. The hash is computed HERE rather than
-    // trusted from the caller, so it always describes the code actually stored.
+    // trusted from the caller, so it always describes the code actually stored — and it
+    // covers the WHOLE tree, while reproducing the old value exactly for one file.
     provenance: {
       origin: 'ai',
       ...input.provenance,
-      codeHash: hashWidgetCode(input.code)
+      codeHash: hashWidgetFiles(versionFiles(stored))
     }
   }
   // Single transaction: read the current record and write the appended one

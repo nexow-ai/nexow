@@ -212,3 +212,23 @@ export function canonicalTree(files: readonly WidgetFile[]): string {
   if (isSingleFile(files)) return files[0]!.code
   return files.map((f) => `${f.path}\u0000${f.code}`).join('\u0000')
 }
+
+/**
+ * The pair a commit actually stores, from whatever the caller had.
+ *
+ * `files` is written ONLY when the widget has more than one file. That is deliberate: a
+ * single-file widget then stores byte-for-byte what it stored before repos existed — no new
+ * key in the doc, no change to its content hash, and nothing for the publish sanitizers or
+ * an older client to trip over. The tree only starts costing anything once it earns it.
+ *
+ * `code` is always the ENTRY module, so every legacy reader keeps working and a client on an
+ * older deploy that receives a multi-file version runs index.js and fails on its first
+ * unresolved import — a legible error rather than a blank tile.
+ */
+export function commitFields(input: { code?: string; files?: readonly WidgetFile[] }): { code: string; files?: WidgetFile[] } {
+  const tree = input.files?.length
+    ? normalizeFiles(input.files)
+    : [{ path: ENTRY_PATH, code: input.code ?? '' }]
+  const code = tree.find((f) => f.path === ENTRY_PATH)?.code ?? tree[0]?.code ?? ''
+  return isSingleFile(tree) ? { code } : { code, files: tree }
+}

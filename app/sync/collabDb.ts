@@ -24,6 +24,7 @@ import type {
   WidgetStateRecord,
   WidgetThumbnail,
   WidgetVersion,
+  AddVersionInput,
   AddVersionProvenance
 } from '~/widgets/db'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
@@ -31,7 +32,8 @@ import type { PublicCommit } from '~/widgets/history'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_DRAFT_CHARS, newId, pruneVersions } from '~/widgets/db/prune'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
-import { hashWidgetCode } from '~/widgets/db/codeHash'
+import { hashWidgetCode, hashWidgetFiles } from '~/widgets/db/codeHash'
+import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { widgetChildId } from '~/sync/docTypes'
 import { clone, widgetCodec, type DocStore, type WidgetVersionDoc } from '~/sync/docStore'
@@ -118,25 +120,22 @@ export async function getThumbnail(sessionId: string, id: string): Promise<Widge
 export async function addVersion(
   sessionId: string,
   widgetId: string,
-  input: {
-    prompt: string
-    code: string
-    parentId?: string
-    usage?: TokenUsage
-    provenance?: AddVersionProvenance
-  }
+  input: AddVersionInput
 ): Promise<WidgetVersion> {
+  // Same helper as the IndexedDB writer: the three drivers must produce byte-identical
+  // versions, or a widget's content hash would depend on which backend committed it.
+  const stored = commitFields(input)
   const version: WidgetVersion = {
     id: newId(),
     prompt: input.prompt,
-    code: input.code,
+    ...stored,
     createdAt: Date.now(),
     parentId: input.parentId,
     usage: input.usage,
     provenance: {
       origin: 'ai',
       ...input.provenance,
-      codeHash: hashWidgetCode(input.code)
+      codeHash: hashWidgetFiles(versionFiles(stored))
     }
   }
   // A refused write still returns the version object: the caller's optimistic UI
