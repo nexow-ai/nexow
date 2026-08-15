@@ -331,6 +331,40 @@ export interface WidgetChatMessage {
   /** Wall-clock the turn took, from send to settled (ms). Absent on turns that
    *  predate timing. Shown next to the token count so a slow build is legible. */
   durationMs?: number
+  /**
+   * How big the PROMPT was that produced this turn — the whole request as sent
+   * (leading context block, the thread so far, this turn), in tokens.
+   *
+   * Durable on purpose, and distinct from `usage`: `usage` is what the turn SPENT
+   * (every round, output included), which is a different quantity from what the next
+   * request will have to carry. This is the only record of the latter, and keeping it
+   * on the message is what lets the context meter survive a reload — the leading
+   * context block is ~85% of a fresh turn and is far too expensive to rebuild just to
+   * redraw a badge.
+   */
+  promptTokens?: number
+  /** Set on the synthetic turn that replaced compacted history (see WidgetChatSummary). */
+  summary?: WidgetChatSummary
+}
+
+/**
+ * The replacement for a run of older turns that were folded into one summary.
+ *
+ * Rides on a `role: 'user'` message whose `content` IS the summary text, so every
+ * generic reader of a thread (the publish sanitizer, a remixed copy, the library
+ * preview) still sees something meaningful rather than a blank turn. The extra fields
+ * are what the transcript card needs to explain itself; `useWidgetChat` re-tags the
+ * content on the wire so the model reads it as a record rather than as a request.
+ */
+export interface WidgetChatSummary {
+  /** How many messages it stands in for. */
+  droppedMessages: number
+  /** Estimated prompt size before and after the fold, for the card's "42k → 3k". */
+  tokensBefore: number
+  tokensAfter: number
+  at: number
+  /** True when the ceiling triggered it rather than the user. */
+  auto?: boolean
 }
 
 export interface WidgetRecord {
