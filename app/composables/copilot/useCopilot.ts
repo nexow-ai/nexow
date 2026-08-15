@@ -238,6 +238,13 @@ export function useCopilot() {
       : baseSystemTokens() + estimateContextTokens(buildHistory(msgs))
   }
 
+  /** How full one session is, 0..1. Computed on the spot rather than read off
+   *  `contextRatio`: that ref is driven by a watcher for the badge's sake, so it can
+   *  still be a tick behind, and a threshold decision must not turn on flush timing. */
+  function sessionContextRatio(s: CopilotSession): number {
+    return contextFillRatio(sessionContextTokens(s), copilotContextLimit(model.value))
+  }
+
   function recomputeContext(): void {
     const s = activeId.value ? getSession(activeId.value) : undefined
     contextTokens.value = s ? sessionContextTokens(s) : 0
@@ -899,7 +906,7 @@ export function useCopilot() {
     // summary card lands above it in the timeline rather than between the user and the
     // answer. Single-shot and tolerated — a compaction that fails or is declined just
     // means this turn goes out on the full history, which still works.
-    if (contextRatio.value >= COPILOT_COMPACT_AUTO) {
+    if (sessionContextRatio(session) >= COPILOT_COMPACT_AUTO) {
       const outcome = await compactSession(session, { auto: true }).catch((): CompactOutcome => 'failed')
       // Stop pressed during the fold cancels the SEND too, not just the fold — the
       // compaction is the first thing the turn did, and there is no bubble yet, so
