@@ -22,6 +22,12 @@ export function useWidgetRepublishPrompt(opts: {
   const hasMarketplace = computed(() => !!origin.value?.assetId)
   const hasCommunity = computed(() => !!origin.value?.postId)
 
+  watch(() => toValue(opts.widgetId), () => {
+    open.value = false
+    origin.value = null
+    offeredVersionId.value = null
+  })
+
   async function offer() {
     const id = toValue(opts.widgetId)
     const rec = await getWidgetRecord(id)

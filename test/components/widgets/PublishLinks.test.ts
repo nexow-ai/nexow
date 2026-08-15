@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetsPublishLinks from '~/components/widgets/PublishLinks.vue'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
@@ -20,16 +19,15 @@ vi.mock('~/widgets/db', () => ({
   ))
 }))
 
-const openMarketItem = vi.fn()
-vi.mock('~/composables/ui-chrome/useMarketplacePanel', () => ({
-  useMarketplacePanel: () => ({
-    openMarketItem,
-    marketplaceOpen: ref(false),
-    marketItemId: ref<string | null>(null)
-  })
+const { openMarketItem, navigateTo } = vi.hoisted(() => ({
+  openMarketItem: vi.fn(),
+  navigateTo: vi.fn()
 }))
 
-const navigateTo = vi.fn()
+vi.mock('~/composables/ui-chrome/useMarketplacePanel', () => ({
+  useMarketplacePanel: () => ({ openMarketItem })
+}))
+
 mockNuxtImport('navigateTo', () => navigateTo)
 
 function origin(over: Partial<AssetOrigin> = {}): AssetOrigin {
