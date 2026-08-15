@@ -39,7 +39,8 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     endLibraryDrag: vi.fn(),
     publish: vi.fn(async () => ({ result: store.publishResult, error: store.publishError })),
     originFromPublish: vi.fn(() => ({ kind: 'widget', assetId: 'a1', version: 2 })),
-    openAuth: vi.fn()
+    openAuth: vi.fn(),
+    shareLibraryWidget: vi.fn(() => false)
   }
 }))
 
@@ -77,6 +78,9 @@ mockNuxtImport('useShareDialog', () => () => ({
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
 // The real useLibraryLayout reads this to decide which columns fit.
 mockNuxtImport('usePanelBehavior', () => () => ({ widthFor: () => store.panelWidth }))
+mockNuxtImport('useShareHost', () => () => ({
+  shareLibraryWidget: store.shareLibraryWidget
+}))
 
 const HOUR = 3_600_000
 
@@ -711,6 +715,38 @@ describe('LibrarySavedTab', () => {
       expect(share(wrapper).props('open')).toBe(true)
       expect(share(wrapper).props('versionCount')).toBe(2)
       expect(share(wrapper).props('chatCount')).toBe(2)
+      expect(share(wrapper).props('isWebsite')).toBe(false)
+    })
+
+    it('tells the dialog when the widget is a website', async () => {
+      const { embedWidgetCode } = await import('~/utils/dashboard/embedWidget')
+      const website = entry({
+        versions: [{ id: 'v1', code: embedWidgetCode({ url: 'https://example.com/' }) }],
+        activeVersionId: 'v1'
+      })
+      store.library = [website]
+      store.shareLibraryWidget.mockReturnValueOnce(true)
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(store.shareLibraryWidget).toHaveBeenCalledWith(website)
+      expect(share(wrapper).props('open')).toBe(false)
+    })
+
+    it('opens a community post preview for an image widget, not the shelf', async () => {
+      const { imageWidgetCode } = await import('~/utils/dashboard/imageWidget')
+      const photo = entry({
+        title: 'Mood board',
+        versions: [{ id: 'v1', code: imageWidgetCode({ url: 'https://cdn.example/mood.png', title: 'Mood board' }) }],
+        activeVersionId: 'v1'
+      })
+      store.library = [photo]
+      store.shareLibraryWidget.mockReturnValueOnce(true)
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(store.shareLibraryWidget).toHaveBeenCalledWith(photo)
+      expect(share(wrapper).props('open')).toBe(false)
     })
 
     // The scope is the whole point of the dialog: what isn't ticked never leaves

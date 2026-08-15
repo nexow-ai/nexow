@@ -310,6 +310,14 @@
       "metaCategory": "Category",
       "metaTags": "tags, comma, separated"
     },
+    "sharePost": {
+      "title": "Share to community",
+      "captionPlaceholder": "Say something about this…",
+      "preview": "Post preview",
+      "post": "Post",
+      "posted": "Posted to the community",
+      "loadingPreview": "Loading preview…"
+    },
     "mediaViewer": {
       "label": "Media viewer",
       "open": "View full size",

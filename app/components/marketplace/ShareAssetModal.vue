@@ -146,6 +146,7 @@ const media = ref<AssetMedia[]>([])
 const mediaUrl = ref('')
 /** 'form' collects, 'confirm' shows what is about to happen. */
 const stage = ref<'form' | 'confirm'>('form')
+const detailsOpen = ref(false)
 /** How much of a widget travels. Both default to the narrow answer: publishing more
  *  of yourself should be something you chose, never something you didn't notice. */
 const versionScope = ref<'latest' | 'all'>('latest')
@@ -170,10 +171,13 @@ watch(
     subcategory.value = props.subcategory ?? ''
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
-    listInMarketplace.value = marketplaceAllowed.value
+    // `marketplaceAllowed` is declared further down — inline the same test here so
+    // this immediate watcher does not read it before it exists.
+    const websiteWidget = props.kind === 'widget' && !!props.isWebsite
+    listInMarketplace.value = !websiteWidget
     // Feed card only exists for widget / screen / workspace — the rest stay shelf-only.
     // A website widget has nowhere else to go, so the feed stays on.
-    shareToFeed.value = !marketplaceAllowed.value || !['bot', 'agent', 'theme'].includes(props.kind)
+    shareToFeed.value = websiteWidget || !['bot', 'agent', 'theme'].includes(props.kind)
     feedVisibility.value = asPostVisibility(profile.value?.default_post_visibility)
     publishDataFeed.value = false
     dataFeedTtl.value = '300'
@@ -183,6 +187,7 @@ watch(
     media.value = []
     mediaUrl.value = ''
     stage.value = 'form'
+    detailsOpen.value = false
     versionScope.value = 'latest'
     visibility.value = 'private'
     // Prefer a wallet already connected in this session; fall back to the one the
@@ -218,6 +223,18 @@ function tagList(): string[] {
     )
   ].slice(0, 8)
 }
+
+const detailsChip = computed(() => {
+  const parts: string[] = []
+  if (category.value && category.value !== 'other') {
+    parts.push(t(`widget.categories.${category.value}`, category.value))
+  }
+  const sub = subcategory.value.trim()
+  if (sub) parts.push(sub)
+  const tags = tagList()
+  if (tags.length) parts.push(tags.slice(0, 3).map((tag) => `#${tag}`).join(' '))
+  return parts.join(' · ') || t('marketplace.publish.detailsHint')
+})
 
 const summary = computed(() => {
   // A widget's summary is the one that can change while the dialog is open: it
@@ -531,14 +548,14 @@ const draft = computed<ShareMeta>(() => ({
   subcategory: subcategory.value.trim().slice(0, 40),
   tags: tagList(),
   body: body.value.trim(),
-  listInMarketplace: listInMarketplace.value || isPaid.value || !feedSupportsKind.value,
+  listInMarketplace: marketplaceAllowed.value && (listInMarketplace.value || isPaid.value || !feedSupportsKind.value),
   shareToFeed: canShareToFeed.value && shareToFeed.value,
   feedVisibility: feedVisibility.value,
   priceUsdc: isPaid.value && listInMarketplace.value ? (price.value ?? 0) : 0,
   sellerWallet: isPaid.value && listInMarketplace.value ? walletText.value.trim() : '',
   media: media.value,
   scope: scope.value,
-  royaltyBps: royaltyBps.value,
+  royaltyBps: showPricing.value ? royaltyBps.value : 0,
   ...(publishDataFeed.value && canPublishDataFeed.value && dataFeedAudience.value
     ? {
         dataFeed: {
@@ -556,23 +573,11 @@ const confirmFacts = computed(() => {
   if (draft.value.listInMarketplace) {
     facts.push({ icon: 'i-lucide-store', text: t('marketplace.publish.confirm.listed') })
   }
-  facts.push(
-    {
-      icon: draft.value.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift',
-      text: draft.value.priceUsdc > 0
-        ? t('marketplace.publish.confirm.price', {
-            price: formatUsdc(draft.value.priceUsdc),
-            address: shortAddress(draft.value.sellerWallet)
-          })
-        : t('marketplace.publish.confirm.free')
-    },
-    { icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') }
-  )
   // What of the author's own work is in the box. Said on the confirm screen because
   // both of these are irreversible disclosures: a published version can be unlisted
   // but never unsaid, and a conversation is the author's own words.
   if (canChooseScope.value) {
-    facts.splice(1, 0, draft.value.scope.compiled
+    facts.push(draft.value.scope.compiled
       ? { icon: 'i-lucide-package', text: t('marketplace.publish.confirm.compiled') }
       : {
           icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
@@ -581,13 +586,27 @@ const confirmFacts = computed(() => {
             : t('marketplace.publish.confirm.versionsLatest')
         })
     if (draft.value.scope.chat) {
-      facts.splice(2, 0, {
+      facts.push({
         icon: 'i-lucide-messages-square',
         text: t('marketplace.publish.confirm.chat', { n: chatTotal.value }),
         warn: true
       })
     }
   }
+  // Price is a marketplace fact. A feed-only share (website widget, or the shelf
+  // switched off) has nothing to cost, so this bullet stays off with the section.
+  if (draft.value.listInMarketplace) {
+    facts.push({
+      icon: draft.value.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift',
+      text: draft.value.priceUsdc > 0
+        ? t('marketplace.publish.confirm.price', {
+            price: formatUsdc(draft.value.priceUsdc),
+            address: shortAddress(draft.value.sellerWallet)
+          })
+        : t('marketplace.publish.confirm.free')
+    })
+  }
+  facts.push({ icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') })
   // Publishing data from the author's own credential is the most consequential
   // thing this dialog can do, so it is stated in full: who can read it, from which
   // venue, and how often it costs them an upstream call.
@@ -869,6 +888,7 @@ function onPublish() {
           </h3>
 
           <div
+            v-if="marketplaceAllowed"
             class="flex items-start gap-2 rounded-lg border p-2.5"
             :class="listInMarketplace
               ? 'border-primary/30 bg-primary/5'
@@ -946,7 +966,17 @@ function onPublish() {
           </div>
         </section>
 
-        <!-- 3 · What it costs ------------------------------------------------- -->
+        <!-- 3 · What it costs -------------------------------------------------
+             Collapses with the shelf: a price with nowhere to list it is a form
+             contradicting itself, so the section leaves with the switch. -->
+        <div
+          class="publish-slot"
+          data-slot="pricing"
+          :class="{ 'publish-slot--open': showPricing }"
+          :inert="!showPricing"
+          :aria-hidden="!showPricing"
+        >
+          <div class="publish-slot-inner">
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.priceTitle') }}
@@ -1099,12 +1129,40 @@ function onPublish() {
             </p>
           </div>
         </section>
+          </div>
+        </div>
 
-        <!-- 4 · How it is found ----------------------------------------------- -->
-        <section class="flex flex-col gap-2">
-          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
-            {{ t('marketplace.publish.detailsTitle') }}
-          </h3>
+        <!-- 4 · How it is found -----------------------------------------------
+             Folded by default: catalogue metadata, not the thing being shared.
+             The header chip reads back whatever is already filled. -->
+        <section class="flex flex-col">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 text-left"
+            :aria-expanded="detailsOpen"
+            :aria-controls="'publish-details'"
+            @click="detailsOpen = !detailsOpen"
+          >
+            <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+              {{ t('marketplace.publish.detailsTitle') }}
+            </h3>
+            <span class="ml-auto min-w-0 truncate text-[11px] text-muted">{{ detailsChip }}</span>
+            <UIcon
+              name="i-lucide-chevron-down"
+              class="size-3.5 shrink-0 text-dimmed transition-transform"
+              :class="detailsOpen ? 'rotate-180' : ''"
+            />
+          </button>
+          <div
+            id="publish-details"
+            class="publish-slot publish-slot--flush"
+            data-slot="details"
+            :class="{ 'publish-slot--open': detailsOpen }"
+            :inert="!detailsOpen"
+            :aria-hidden="!detailsOpen"
+          >
+            <div class="publish-slot-inner">
+              <div class="flex flex-col gap-2">
           <UTextarea
             v-model="description"
             :rows="2"
@@ -1138,6 +1196,9 @@ function onPublish() {
             :placeholder="t('marketplace.publish.tagsPlaceholder')"
             :aria-label="t('marketplace.publish.tagsLabel')"
           />
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- 5 · How it looks --------------------------------------------------- -->
@@ -1259,3 +1320,41 @@ function onPublish() {
     </template>
   </UiModal>
 </template>
+
+<style scoped>
+/* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as
+   MarketplacePanel / AccountSwitcher / AgentsHarnessDrawer). Closed margin
+   cancels the parent gap-3 so a hidden price section occupies no space. */
+.publish-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  margin-top: -0.75rem;
+  transition:
+    grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    margin-top 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.publish-slot--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+  margin-top: 0;
+}
+.publish-slot--flush {
+  margin-top: 0;
+}
+.publish-slot--flush.publish-slot--open {
+  margin-top: 0.5rem;
+}
+.publish-slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .publish-slot {
+    transition: none;
+  }
+}
+</style>

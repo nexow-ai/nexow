@@ -16,6 +16,7 @@
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
@@ -243,6 +244,7 @@ async function confirmDelete() {
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
+const shareHost = useShareHost()
 
 const publishTarget = ref<LibraryEntry | null>(null)
 const publishOpen = ref(false)
@@ -253,6 +255,7 @@ const thumbnailStage = ref<{
 
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
+  if (shareHost.shareLibraryWidget(entry)) return
   publishTarget.value = entry
   publishOpen.value = true
 }
@@ -288,7 +291,7 @@ function warnSmokeIssues(verdict: SmokeVerdict) {
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
-  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+  const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
   const connectors = detectWidgetConnectors(code)
   // The catalogue picture: reuse the library row's own thumbnail when it has one
   // (most do — see LibraryRow), otherwise stage the widget off-screen just long

@@ -10,6 +10,31 @@ export function imageWidgetTitle(fileName: string | undefined): string {
   return name || 'Image'
 }
 
+/** The `const image = {…};` line imageWidgetCode writes, on its own line. */
+const IMAGE_PAYLOAD_RE = /^ {2}const image = (\{.*\});$/m
+
+/**
+ * The URL and title of a widget that is EXACTLY the photo-drop starter — or
+ * null for anything else. Round-trip against imageWidgetCode so a generated
+ * widget that happens to render an <img> is not reduced to a shareable photo.
+ */
+export function readImageWidget(code: string | null | undefined): ImageWidgetInput | null {
+  if (!code) return null
+  const payload = IMAGE_PAYLOAD_RE.exec(code)?.[1]
+  if (!payload) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(payload)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object') return null
+  const { url, title } = parsed as { url?: unknown; title?: unknown }
+  if (typeof url !== 'string' || typeof title !== 'string') return null
+  const input: ImageWidgetInput = { url, title }
+  return imageWidgetCode(input) === code ? input : null
+}
+
 export function imageWidgetCode(input: ImageWidgetInput): string {
   const image = {
     url: input.url,
