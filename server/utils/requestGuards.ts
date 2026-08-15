@@ -446,9 +446,9 @@ export function validateTitleBody(body: unknown): Violation | null {
  *  far longer than any single request the user typed. */
 export function validateWidgetSummarizeBody(body: unknown): Violation | null {
   const b = asRecord(body)
-  return first(
-    capString('transcript', b.transcript, FIELD_CAPS.code),
-    capString('model', b.model, 128)
+  return (
+    capString('transcript', b.transcript, FIELD_CAPS.code)
+    ?? capString('model', b.model, 128)
   )
 }
 
