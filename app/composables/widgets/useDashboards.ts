@@ -492,9 +492,10 @@ function contentBlob(state: PersistedState): { schemaVersion?: number; workspace
 }
 
 /** The node a live session's row carries: the screen minus the local-only tags
- *  that say which session it belongs to. */
+ *  that say which session it belongs to, and minus the zoom — a live session
+ *  shares the LAYOUT, not how close each person is sitting to it. */
 function collabNodeOf(d: Dashboard) {
-  const { collabId: _id, collabOwned: _owned, ...node } = d
+  const { collabId: _id, collabOwned: _owned, zoom: _zoom, ...node } = d
   return node
 }
 
@@ -985,7 +986,10 @@ export function useDashboards() {
         // own tree.
         id: target.id,
         collabId: sessionId,
-        ...(target.collabOwned ? { collabOwned: true } : {})
+        ...(target.collabOwned ? { collabOwned: true } : {}),
+        // Ours too, and for the same reason: the projection carries no zoom, so
+        // adopting one would reset a guest's view on every peer edit.
+        ...(target.zoom === undefined ? {} : { zoom: target.zoom })
       } as Dashboard
       if (JSON.stringify(collabNodeOf(target)) === JSON.stringify(node)) return
       if (isGesturing()) {
