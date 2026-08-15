@@ -1099,4 +1099,41 @@ describe('PromptChat context meter and compaction', () => {
     // The user-bubble branch is `v-else-if`, so a summary can never take it.
     expect(wrapper.find('.chat-bubble--user').exists()).toBe(false)
   })
+
+  // ---- Jump to latest ------------------------------------------------------
+  // The thread used to paint from the top on every remount (hydrate filled a
+  // scroller that nobody had scrolled), and there was no way back once you
+  // read up the history. The pill is the way back; hydrate lands on the tail.
+  it('hides the jump-to-latest pill while the reader is on the latest turn', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'done' }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.find('[aria-label="Latest"]').exists()).toBe(false)
+  })
+
+  it('shows the jump-to-latest pill after the reader scrolls up, and clicking it returns to the tail', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'done' }
+    ]
+    const wrapper = await mount()
+    const thread = wrapper.find('.chat-thread')
+    const el = thread.element as HTMLElement
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 })
+    el.scrollTop = 0
+    await thread.trigger('scroll')
+    await nextTick()
+
+    const jump = wrapper.find('[aria-label="Latest"]')
+    expect(jump.exists()).toBe(true)
+
+    const scrollTo = vi.fn()
+    el.scrollTo = scrollTo
+    await jump.trigger('click')
+    await nextTick()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
+  })
 })

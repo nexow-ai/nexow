@@ -18,6 +18,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { getVenue } from '~/connections/connectionCatalog'
 import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
+import { useChatScroll } from '~/composables/community/useChatScroll'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
 // ONE widget. The agent asks a short clarifying question when genuinely ambiguous
@@ -76,6 +77,24 @@ const naming = ref(false)
 // A fold is a turn too — it spends tokens and rewrites the thread — so it gates the
 // composer exactly like a build, and Stop reaches it.
 const busy = computed(() => sending.value || backgroundBuilding.value || compacting.value)
+
+// Stick to the latest turn the same way the other threads do: follow only while
+// the reader is already at the bottom; when they have scrolled up, a jump pill
+// appears instead of yanking them down. Opening the panel and starting a turn
+// always land on the tail — that is the message they came to see.
+const { el: threadEl, atBottom, onScroll, scrollToBottom, follow } = useChatScroll()
+const threadInner = ref<HTMLElement | null>(null)
+
+function stickToLatest() {
+  follow()
+}
+
+watch(
+  () => messages.value.map((m) => `${m.id}:${m.content.length}:${m.pending ? 1 : 0}`).join('|'),
+  stickToLatest
+)
+watch(busy, (on) => { if (on) scrollToBottom() })
+
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
@@ -275,7 +294,11 @@ const hasContext = computed(() => pinnedVenues.value.length > 0 || staged.value.
 // through. The version rail simply never appeared when you opened the builder on a
 // widget you had already built.
 onMounted(() => {
-  void chat.hydrate()
+  // Shared per-widget state may already hold the thread (this panel remounts
+  // whenever the box leaves Chat). Land on the latest turn immediately, then
+  // again after hydrate in case a newer copy arrives.
+  if (messages.value.length) scrollToBottom()
+  void chat.hydrate().then(() => scrollToBottom())
   void chat.refresh()
 })
 
@@ -286,10 +309,10 @@ onMounted(() => {
 watch(
   () => buildState.value[props.widgetId]?.status,
   (now, prev) => {
-    if (now) void chat.hydrate()
+    if (now) void chat.hydrate().then(() => stickToLatest())
     else if (prev) {
       setTimeout(() => {
-        void chat.hydrate()
+        void chat.hydrate().then(() => stickToLatest())
         void chat.refresh()
       }, 1200)
     }
@@ -305,7 +328,7 @@ let unbindWidgetPing: (() => void) | null = null
 onMounted(() => {
   unbindWidgetPing = onStoreChange('widgets', (id) => {
     if (id === props.widgetId) {
-      void chat.hydrate()
+      void chat.hydrate().then(() => stickToLatest())
       void chat.refresh()
     }
   })
@@ -316,18 +339,6 @@ onBeforeUnmount(() => {
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = null
 })
-
-// Auto-scroll the thread as messages arrive / stream.
-const threadEl = ref<HTMLElement | null>(null)
-async function scrollToEnd() {
-  await nextTick()
-  const el = threadEl.value
-  if (el) el.scrollTop = el.scrollHeight
-}
-watch(
-  () => messages.value.map((m) => `${m.id}:${m.content.length}:${m.pending ? 1 : 0}`).join('|'),
-  scrollToEnd
-)
 
 async function onSend(text?: string) {
   const msg = (text ?? draft.value).trim()
@@ -367,7 +378,7 @@ async function onSend(text?: string) {
   // thread longer than it was, or retract the turn deliberately, which is itself a reason
   // to hand the text back.
   if (!result && messages.value.length <= threadLength) setDraft(msg)
-  await scrollToEnd()
+  scrollToBottom()
 }
 
 /**
@@ -385,7 +396,7 @@ function onStop() {
 
 async function onRetry() {
   await chat.retry()
-  await scrollToEnd()
+  scrollToBottom()
 }
 
 // Render a version: restore it as the active version (if it isn't already), then
@@ -730,6 +741,7 @@ onBeforeUnmount(stopComposerResize)
 
 let toolbarObserver: ResizeObserver | null = null
 let rootObserver: ResizeObserver | null = null
+let threadObserver: ResizeObserver | null = null
 onMounted(() => {
   measureToolbar()
   measureRoot()
@@ -742,10 +754,18 @@ onMounted(() => {
     rootObserver = new ResizeObserver(measureRoot)
     rootObserver.observe(rootEl.value)
   }
+  // Content (markdown, chips, a hydrated thread) growing inside the scroller
+  // does not resize the scroller itself — watch the inner so a load that
+  // finishes a frame late still lands on the latest message.
+  if (threadInner.value) {
+    threadObserver = new ResizeObserver(() => stickToLatest())
+    threadObserver.observe(threadInner.value)
+  }
 })
 onBeforeUnmount(() => {
   toolbarObserver?.disconnect()
   rootObserver?.disconnect()
+  threadObserver?.disconnect()
 })
 
 // Re-measure across the fold: the toolbar swaps its controls for the bare Stop
@@ -1023,7 +1043,13 @@ async function likeBuild(m: WidgetChatMessage) {
       <!-- Conversation + composer -->
       <div class="chat-col flex min-w-0 flex-1 flex-col gap-2">
         <!-- Thread -->
-        <div ref="threadEl" class="chat-thread min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <div class="relative min-h-0 flex-1">
+        <div
+          ref="threadEl"
+          class="chat-thread absolute inset-0 overflow-y-auto pr-1"
+          @scroll.passive="onScroll"
+        >
+          <div ref="threadInner" class="chat-thread-inner min-h-full space-y-3">
           <!-- Empty state. No min-height: in a box dragged down to a few rows it was
                taller than the thread it sits in, so the pitch scrolled and the icon
                was the only part on screen. -->
@@ -1344,6 +1370,20 @@ async function likeBuild(m: WidgetChatMessage) {
               />
             </div>
           </template>
+          </div>
+        </div>
+        <UTooltip v-if="!atBottom && messages.length" :text="t('widget.chat.jumpToLatest')">
+          <UButton
+            icon="i-lucide-arrow-down"
+            color="neutral"
+            variant="solid"
+            size="xs"
+            square
+            class="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md"
+            :aria-label="t('widget.chat.jumpToLatest')"
+            @click="scrollToBottom('smooth')"
+          />
+        </UTooltip>
         </div>
 
         <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
