@@ -83,6 +83,9 @@ let _pullAgain = false
 let _pullRetryTimer: ReturnType<typeof setTimeout> | null = null
 let _pullRetryAttempt = 0
 let _exitFlushBound = false
+/** True once the deferred half of the boot hydration landed for this account. */
+let _deferredHydrated = false
+let _deferredPull: Promise<void> | null = null
 /**
  * Docs whose remote row we declined to apply because a local write was still queued for
  * them (the pending-writes shadow), keyed `collection\0docId`.
@@ -236,13 +239,18 @@ function writeSettingsMirror(): void {
  * skipped, and the per-key map keeps the newest copy of any row seen twice.
  * (collection, doc_id) tiebreak ordering keeps pages deterministic.
  *
+ * `scope` narrows the pull to (or away from) a set of collections — the two halves
+ * of the split boot hydration below. It never applies to delta pulls: a partial
+ * delta would advance the watermark past rows it declined to read.
+ *
  * Returns null on a query failure OR when a single tie group fills a whole page
  * (no cursor progress is possible; callers retry / surface the error).
  */
 async function fetchRowsSince(
   client: SupabaseClient,
   uid: string,
-  sinceExclusive: string
+  sinceExclusive: string,
+  scope?: { only?: readonly DocCollection[]; except?: readonly DocCollection[] }
 ): Promise<DocRow[] | null> {
   const byKey = new Map<string, DocRow>()
   let cursor = sinceExclusive
@@ -256,6 +264,8 @@ async function fetchRowsSince(
       .order('collection', { ascending: true })
       .order('doc_id', { ascending: true })
       .limit(PAGE_SIZE)
+    if (scope?.only) query = query.in('collection', scope.only as string[])
+    if (scope?.except) query = query.not('collection', 'in', `(${scope.except.join(',')})`)
     if (cursor) query = inclusive ? query.gte('updated_at', cursor) : query.gt('updated_at', cursor)
     const { data, error } = await query
     if (error || !data) return null
@@ -318,19 +328,58 @@ async function rereadDeferred(): Promise<void> {
 }
 
 /**
- * Full hydration: pull every doc of the account, clean-replace the cache, rewrite
- * the localStorage mirrors. Called on boot and on account switch, BEFORE the
+ * Collections held back from the boot pull and fetched right after the workspace is
+ * up (hydrateDeferredCollections).
+ *
+ * The boot used to download EVERY doc of the account before the canvas could paint,
+ * and these four are the ones nothing on that first frame reads:
+ *
+ *   thumbnail  base64 JPEG previews — read by loadThumbnails() when a panel opens
+ *   usage      one row per AI call, append-only and unbounded — the Usage panel
+ *   notice     one row per platform notice, append-only — Account → Notices
+ *   copilot    whole assistant transcripts — read when the Copilot panel opens
+ *
+ * They are also the four heaviest-per-byte collections that grow forever, so on a
+ * long-lived account they dominate the boot payload while contributing nothing to
+ * time-to-canvas. Each has a registered collection applier (or loads on open), so
+ * landing them a moment later refreshes their UI exactly like a remote change does.
+ *
+ * NOT deferrable, and deliberately so: 'widget-version' and 'widget-chat' are the
+ * other big ones, but a widget's ids are derived from its child docs (docStore's
+ * allWidgetIds), so deleting a widget while its children were missing from the cache
+ * would leave orphan rows that resurrect it. 'state'/'widget-data' are read as the
+ * runtime mounts, so deferring them boots widgets with empty state.
+ */
+export const DEFERRED_HYDRATION_COLLECTIONS: readonly DocCollection[] = [
+  'thumbnail',
+  'usage',
+  'notice',
+  'copilot'
+]
+
+/** How many docs a hydration pulled, for the boot trace. */
+export interface HydrationStats {
+  rows: number
+}
+
+/**
+ * Boot hydration: pull the docs the app needs to mount, clean-replace the cache,
+ * rewrite the localStorage mirrors. Called on boot and on account switch, BEFORE the
  * workspace mounts / rehydrates. Throws on failure — the caller decides whether to
  * gate the app or retry; a half-hydrated cache is never left behind.
+ *
+ * The DEFERRED_HYDRATION_COLLECTIONS are not in it; the caller kicks off
+ * hydrateDeferredCollections() once the app is up.
  */
-export async function hydrateFromCloud(): Promise<void> {
+export async function hydrateFromCloud(): Promise<HydrationStats> {
   const client = syncClient()
   if (!client) throw new Error('supabase client unavailable')
   const uid = await liveUid()
   if (!uid) throw new Error('no live session')
 
   _hydrated.value = false
-  const rows = await fetchRowsSince(client, uid, '')
+  _deferredHydrated = false
+  const rows = await fetchRowsSince(client, uid, '', { except: DEFERRED_HYDRATION_COLLECTIONS })
   if (!rows) throw new Error('cloud hydration failed')
   // Tombstones matter for the watermark but not the working set — cacheApplyRow
   // handles both.
@@ -345,6 +394,47 @@ export async function hydrateFromCloud(): Promise<void> {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
+  return { rows: rows.length }
+}
+
+/**
+ * The other half: pull DEFERRED_HYDRATION_COLLECTIONS and fold them into the live
+ * cache. Never awaited by the boot — call it once the workspace is mounted.
+ *
+ * Applied through applyRemoteRows (not cacheReplaceAll, which would wipe the boot
+ * hydration), so each collection's registered applier refreshes its UI the same way
+ * a remote change does, and the watermark ends up where a full pull would have left
+ * it. Retries on a capped backoff: these rows arriving late is invisible, but never
+ * arriving would leave the Usage/Notices/Copilot surfaces looking empty for the
+ * session. Every write path in these collections is per-doc, so a window where they
+ * are absent can drop nothing.
+ */
+export async function hydrateDeferredCollections(): Promise<void> {
+  if (_deferredHydrated) return
+  if (_deferredPull) return _deferredPull
+  const uidAtStart = _channelUserId
+  _deferredPull = (async () => {
+    for (let attempt = 0; ; attempt++) {
+      const client = syncClient()
+      const uid = await liveUid()
+      // The account moved on (switch / sign-out) — its own hydration owns this now.
+      if (!client || !uid || (uidAtStart && uid !== uidAtStart)) return
+      const rows = await fetchRowsSince(client, uid, '', { only: DEFERRED_HYDRATION_COLLECTIONS })
+      if (rows) {
+        applyRemoteRows(rows)
+        _deferredHydrated = true
+        return
+      }
+      if (attempt >= RESUBSCRIBE_DELAYS_MS.length - 1) {
+        console.warn('[nexow] could not load previews, usage and notices — they will fill in on the next sync')
+        return
+      }
+      await new Promise((r) => setTimeout(r, RESUBSCRIBE_DELAYS_MS[attempt]!))
+    }
+  })().finally(() => {
+    _deferredPull = null
+  })
+  return _deferredPull
 }
 
 // ---------------------------------------------------------------------------------
@@ -709,6 +799,9 @@ export function teardownCloudReplication(): void {
   clearOutbox()
   cacheClear()
   _hydrated.value = false
+  // The next account hydrates its own deferred half (and an in-flight pull for the
+  // outgoing one bails on its uid check).
+  _deferredHydrated = false
 }
 
 /** Combined state for UI: live / syncing / offline. */
@@ -726,6 +819,8 @@ export function __resetReplicator(): void {
   stopDocFeed()
   _stopping = false
   _hydrated.value = false
+  _deferredHydrated = false
+  _deferredPull = null
   _workspacesAdopter = null
   _collectionAppliers.clear()
   _settingsApplier = null

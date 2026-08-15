@@ -110,6 +110,10 @@ function userDocsTable() {
   let rangeFrom: number | null = null
   let rangeTo: number | null = null
   let limitTo: number | null = null
+  // The split boot hydration scopes its two halves by collection (see
+  // DEFERRED_HYDRATION_COLLECTIONS).
+  let inFilter: [string, string[]] | null = null
+  let notInFilter: [string, string[]] | null = null
 
   function exec() {
     let rows = [...userDocs.values()].filter((r) =>
@@ -119,6 +123,9 @@ function userDocsTable() {
       const [col, val] = gtFilter
       rows = rows.filter((r) => ((r as unknown as Record<string, unknown>)[col] as string) > val)
     }
+    const cell = (r: UserDocRow, c: string) => String((r as unknown as Record<string, unknown>)[c])
+    if (inFilter) rows = rows.filter((r) => inFilter![1].includes(cell(r, inFilter![0])))
+    if (notInFilter) rows = rows.filter((r) => !notInFilter![1].includes(cell(r, notInFilter![0])))
     rows.sort((a, b) => (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : 0))
     if (head) return { data: null, count: rows.length, error: null }
     if (rangeFrom != null && rangeTo != null) rows = rows.slice(rangeFrom, rangeTo + 1)
@@ -138,6 +145,14 @@ function userDocsTable() {
     gt(col: string, val: string) {
       gtFilter = [col, val]
       deltaPullMarks.push(val)
+      return q
+    },
+    in(col: string, vals: string[]) {
+      inFilter = [col, vals]
+      return q
+    },
+    not(col: string, _op: string, list: string) {
+      notInFilter = [col, list.replace(/[()]/g, '').split(',')]
       return q
     },
     order() {
