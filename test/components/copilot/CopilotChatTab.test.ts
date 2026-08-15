@@ -352,20 +352,23 @@ describe('CopilotChatTab context compaction', () => {
   )
 
   const compactBtn = (wrapper: Awaited<ReturnType<typeof mountTips>>) =>
-    wrapper.find('button.ubtn[aria-label="Compact"]')
+    wrapper.find('button.context-compact[aria-label="Compact"]')
 
-  it('hides the composer Compact button while there is context to spare', async () => {
+  it('hides Compact while the thread is still cheap to re-send', async () => {
     messages.value = longThread()
-    contextTokens.value = 100_000 // 50%
+    contextTokens.value = 20_000 // 10%
     const wrapper = await mountTips()
     expect(compactBtn(wrapper).exists()).toBe(false)
   })
 
-  it('offers Compact once the thread passes 75% of the budget', async () => {
+  it('offers Compact from a quarter of the budget — long before it is a problem', async () => {
     messages.value = longThread()
-    contextTokens.value = 160_000 // 80%
+    contextTokens.value = 60_000 // 30%
     const wrapper = await mountTips()
     expect(compactBtn(wrapper).exists()).toBe(true)
+    // And it sits with the meter it explains, not across the composer from it.
+    expect(wrapper.find('.controls-bar-end .context-compact').exists()).toBe(true)
+    expect(wrapper.find('.controls-bar-end .context-badge').exists()).toBe(true)
   })
 
   it('compacts the conversation when it is pressed', async () => {
@@ -385,8 +388,15 @@ describe('CopilotChatTab context compaction', () => {
     expect(api.compactContext).not.toHaveBeenCalled()
   })
 
+  it('reads the fill as a percentage in the ring', async () => {
+    messages.value = longThread()
+    contextTokens.value = 60_000 // 30%
+    const wrapper = await mountTips()
+    expect(wrapper.find('.context-badge-level').text()).toBe('30')
+  })
+
   it('warns on the ring at 75% and escalates at 95%, where the next send folds it', async () => {
-    contextTokens.value = 100_000
+    contextTokens.value = 100_000 // 50% — the fold is offered here, but nothing is wrong
     expect((await mountTips()).find('.context-badge').classes()).not.toContain('is-warning')
 
     contextTokens.value = 160_000

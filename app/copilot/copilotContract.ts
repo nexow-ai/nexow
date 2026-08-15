@@ -62,16 +62,7 @@ export function copilotContextLimit(model: string): number {
 // The fill levels that surface / trigger compaction live in copilotContext.ts (with
 // the estimator and the split rule); re-exported here so a caller that already has the
 // contract doesn't need a second import to know when the limit above matters.
-export { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
-
-/** One-letter shorthand for the reasoning dial (composer context badge). */
-export function copilotReasoningLevelLetter(level: CopilotReasoningLevel): string {
-  switch (level) {
-    case 'fast': return 'F'
-    case 'balanced': return 'B'
-    case 'deep': return 'D'
-  }
-}
+export { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
 
 /** Whether the model takes adaptive thinking + `output_config.effort` (see
  *  CopilotModel.adaptive). Unknown ids default to true — the current generation. */

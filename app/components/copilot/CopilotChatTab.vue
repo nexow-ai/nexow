@@ -7,7 +7,7 @@
 import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
 import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
-import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
+import { COPILOT_MODELS, copilotContextLimit } from '~/copilot/copilotContract'
 import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
@@ -310,7 +310,6 @@ const contextRingTone = computed(() =>
       : ''
 )
 
-const contextLevelLetter = computed(() => copilotReasoningLevelLetter(copilotPrefs.value.reasoningLevel))
 // The ring reads as a number, not a letter: how full the request is, which is the one
 // thing the badge exists to say. The reasoning dial it used to show is still in the
 // tooltip and is a pressed pill in the panel below.

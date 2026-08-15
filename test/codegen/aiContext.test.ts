@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CONTEXT_COMPACT_AUTO,
   CONTEXT_COMPACT_KEEP,
+  CONTEXT_COMPACT_OFFER,
   CONTEXT_COMPACT_WARN,
   contextFillRatio,
   estimateContextTokens,
@@ -51,7 +52,11 @@ describe('contextFillRatio', () => {
     expect(contextFillRatio(100, 0)).toBe(0)
   })
 
-  it('orders the thresholds so warn always precedes auto', () => {
+  it('orders the three levels: offer, then warn, then fold', () => {
+    // Offering the fold is not a warning — the button shows up long before the meter
+    // turns amber, or a control that could have saved money arrives only once the
+    // expensive turns are already paid for.
+    expect(CONTEXT_COMPACT_OFFER).toBeLessThan(CONTEXT_COMPACT_WARN)
     expect(CONTEXT_COMPACT_WARN).toBeLessThan(CONTEXT_COMPACT_AUTO)
     expect(CONTEXT_COMPACT_AUTO).toBeLessThan(1)
   })
