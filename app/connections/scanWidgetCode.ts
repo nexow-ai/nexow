@@ -115,6 +115,20 @@ const ASSET_ALLOWED_HOSTS = new Set([
   'fonts.gstatic.com'
 ])
 
+// `import { html, ... } from 'https://esm.sh/preact…'` (or react, or preact/compat) —
+// the specifier has to mention preact/react and NOT htm, and the named import list has
+// to contain a bare `html`.
+const HTML_FROM_PREACT_RE =
+  /import\s*\{[^}]*\bhtml\b[^}]*\}\s*from\s*["'`](?![^"'`]*\bhtm\b)[^"'`]*\b(?:preact|react)\b[^"'`]*["'`]/g
+
+// A stylesheet href pointing at an explicit `.css` file, in either the attribute or
+// the `el.href =` property form. Scoped to the extension on purpose: an `href` alone
+// is usually an ordinary link, which is not a resource load and not blocked.
+const STYLESHEET_HREF_RE = /\bhref\s*=\s*["'`](https?:\/\/([\w.-]+)[^"'`]*\.css(?:[?#][^"'`]*)?)["'`]/gi
+
+// `@import 'https://…'` / `@import url(https://…)` inside an injected <style> block.
+const IMPORT_RULE_RE = /@import\s+(?:url\(\s*)?["']?https?:\/\/([\w.-]+)/gi
+
 // A literal external URL assigned straight to a `src` — `<img src="https://...">`
 // or `el.src = 'https://...'`. Deliberately misses a DYNAMIC source (a template
 // expression, a variable, a ctx.image(...)/ctx.video(...) call): those are either
@@ -233,6 +247,57 @@ export function detectRawExternalVideoSrc(code: string): boolean {
   while ((m = RAW_VIDEO_SRC_RE.exec(stripped))) {
     const host = m[2]!.toLowerCase()
     if (!ASSET_ALLOWED_HOSTS.has(host)) return true
+  }
+  return false
+}
+
+/** True when the code imports an `html` binding from preact/react rather than from
+ *  `htm`. Neither library exports one: `html` is htm's tagged template, usually bound
+ *  to preact's `h`. The module then dies on load with "does not provide an export named
+ *  'html'" and the widget is a blank tile — a real starter build shipped exactly this.
+ *  Feeds lintWidgetCode, which points at `https://esm.sh/htm/preact`. */
+export function detectHtmlImportedFromPreact(code: string): boolean {
+  if (!code) return false
+  const stripped = stripComments(code)
+  HTML_FROM_PREACT_RE.lastIndex = 0
+  return HTML_FROM_PREACT_RE.test(stripped)
+}
+
+/** True when the code loads a STYLESHEET from a host `style-src` does not allow.
+ *
+ *  A web font is the case that actually happens: a model reaches for
+ *  `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter…">`
+ *  because that is how every page on the web loads a font. The sandbox allows
+ *  fonts.gstatic.com (where the font FILES live) but not fonts.googleapis.com (where
+ *  the stylesheet describing them lives), so the request is refused, the CSP violation
+ *  is reported as a widget ERROR, and the widget silently falls back to the default
+ *  font — a real starter build failed its smoke verdict on exactly this while looking
+ *  perfect on screen. Feeds lintWidgetCode, which points at the system font stack. */
+export function detectBlockedStylesheetHost(code: string): boolean {
+  if (!code) return false
+  const stripped = stripComments(code)
+  // Google Fonts' CSS endpoint carries no `.css` extension, and is far and away the
+  // common case, so it is matched by host rather than by shape.
+  if (/https?:\/\/fonts\.googleapis\.com\//i.test(stripped)) return true
+  // `<link rel="stylesheet" href="https://…">` written into markup, in either
+  // attribute order.
+  for (const tag of stripped.match(/<link\b[^>]*>/gi) ?? []) {
+    if (!/stylesheet/i.test(tag)) continue
+    const m = /\bhref\s*=\s*["'`]?(https?:\/\/([\w.-]+))/i.exec(tag)
+    if (m && !ASSET_ALLOWED_HOSTS.has(m[2]!.toLowerCase())) return true
+  }
+  // `el.href = 'https://…/x.css'` — the createElement('link') form. Scoped to a `.css`
+  // path so an ordinary outbound <a href> (which is a navigation, not a resource load,
+  // and perfectly fine) is never flagged.
+  STYLESHEET_HREF_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = STYLESHEET_HREF_RE.exec(stripped))) {
+    if (!ASSET_ALLOWED_HOSTS.has(m[2]!.toLowerCase())) return true
+  }
+  // `@import` inside an injected <style> block — same directive, same silent failure.
+  IMPORT_RULE_RE.lastIndex = 0
+  while ((m = IMPORT_RULE_RE.exec(stripped))) {
+    if (!ASSET_ALLOWED_HOSTS.has(m[1]!.toLowerCase())) return true
   }
   return false
 }

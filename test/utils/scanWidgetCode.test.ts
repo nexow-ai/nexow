@@ -9,7 +9,9 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+  detectBlockedStylesheetHost,
   detectDirectNetworkCalls,
+  detectHtmlImportedFromPreact,
   detectHardcodedMapAssetUrl,
   detectLeafletWithoutStylesheet,
   detectRawExternalImageSrc,
@@ -240,6 +242,63 @@ describe('detectTileTemplateThroughImageProxy', () => {
       'const tiles = L.tileLayer(ctx.map.tileUrl());'
     ].join('\n')
     expect(detectTileTemplateThroughImageProxy(code)).toBe(false)
+  })
+})
+
+describe('detectHtmlImportedFromPreact', () => {
+  it('flags `html` imported from preact or react', () => {
+    // Neither exports it — the module dies on load and the tile stays blank.
+    expect(detectHtmlImportedFromPreact("import { html, render } from 'https://esm.sh/preact@10.19.3/compat'")).toBe(true)
+    expect(detectHtmlImportedFromPreact("import { html } from 'https://esm.sh/preact'")).toBe(true)
+    expect(detectHtmlImportedFromPreact("import { useState, html } from 'https://esm.sh/react@18'")).toBe(true)
+  })
+
+  it('does not flag htm, which actually exports it', () => {
+    expect(detectHtmlImportedFromPreact("import { html } from 'https://esm.sh/htm/preact'")).toBe(false)
+    expect(detectHtmlImportedFromPreact("import { render } from 'https://esm.sh/preact'")).toBe(false)
+    expect(detectHtmlImportedFromPreact('')).toBe(false)
+  })
+})
+
+describe('detectBlockedStylesheetHost', () => {
+  it('flags a Google Fonts stylesheet, in either form', () => {
+    // The reflex of every front-end developer, and the one thing style-src cannot
+    // allow: fonts.gstatic.com (the font files) is allowed, fonts.googleapis.com (the
+    // stylesheet) is not — so the widget renders fine and logs a CSP error.
+    expect(detectBlockedStylesheetHost(
+      `root.innerHTML = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter&display=swap">'`
+    )).toBe(true)
+    expect(detectBlockedStylesheetHost(
+      "const l = document.createElement('link'); l.rel = 'stylesheet';"
+      + " l.href = 'https://fonts.googleapis.com/css2?family=Inter'; document.head.appendChild(l);"
+    )).toBe(true)
+    expect(detectBlockedStylesheetHost("style.textContent = \"@import url('https://fonts.googleapis.com/css2?family=Inter');\"")).toBe(true)
+  })
+
+  it('flags any other non-CDN stylesheet host', () => {
+    expect(detectBlockedStylesheetHost(
+      `el.innerHTML = '<link rel="stylesheet" href="https://cdn.example.com/theme.css">'`
+    )).toBe(true)
+    expect(detectBlockedStylesheetHost("link.href = 'https://example.org/assets/app.css'")).toBe(true)
+  })
+
+  it('does not flag a stylesheet from the module CDN the library came from', () => {
+    expect(detectBlockedStylesheetHost(
+      "link.rel = 'stylesheet'; link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css';"
+    )).toBe(false)
+    expect(detectBlockedStylesheetHost(
+      `root.innerHTML = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">'`
+    )).toBe(false)
+  })
+
+  it('does not flag an ordinary outbound link', () => {
+    // A navigation is not a resource load — flagging every <a href> would make the
+    // rule useless in exactly the widgets (readers, feeds) that link out constantly.
+    expect(detectBlockedStylesheetHost(
+      `row.innerHTML = '<a href="https://news.ycombinator.com/item?id=1" target="_blank">read</a>'`
+    )).toBe(false)
+    expect(detectBlockedStylesheetHost('ctx.data.feed({ provider: "hackernews" })')).toBe(false)
+    expect(detectBlockedStylesheetHost('')).toBe(false)
   })
 })
 
