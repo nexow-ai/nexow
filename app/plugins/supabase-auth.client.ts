@@ -20,6 +20,7 @@ import { setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
 import {
+  hydrateDeferredCollections,
   hydrateFromCloud,
   startDocFeed,
   stopDocFeed,
@@ -27,7 +28,9 @@ import {
   registerCollectionApplier,
   registerSettingsApplier
 } from '~/sync/replicator'
+import { startBootTrace } from '~/sync/bootTrace'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
+import { whenAppUnlocked } from '~/utils/security/appLockGate'
 import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheHas } from '~/sync/cache'
@@ -361,8 +364,17 @@ export default defineNuxtPlugin((nuxtApp) => {
     bootedUid = uid
     setBootState('hydrating')
 
+    const trace = startBootTrace()
     const run = (async () => {
       try {
+        // App Lock first: hydrating the account and mounting the workspace behind
+        // the PIN glass is a long stretch of main-thread work under a keypad the
+        // user is typing into — it made the pad stutter and freeze — and none of
+        // it can be reached until the PIN lands. It is also the boot's only safe
+        // order: migrateLegacyIfNeeded reads sealed stores, and openSecret() WAITS
+        // on the vault gate, so a locked boot could park here indefinitely.
+        // Resolves synchronously on any device without App Lock.
+        await whenAppUnlocked()
         const prof = profile.value as { storage_mode?: string } | null
         if (!prof) {
           // FAIL CLOSED: a failed/empty profile read must never default to 'cloud' —
@@ -396,18 +408,16 @@ export default defineNuxtPlugin((nuxtApp) => {
           setBootState('ready')
           return
         }
-        // Legacy copies migrate while the store seams still read IndexedDB.
-        setStorageMode('local')
-        await migrateLegacyIfNeeded()
-        setStorageMode('cloud')
-        const panelSettings = !rebooting ? capturePanelSettings() : []
-        installLocalMirrorReplication()
         // The layout row lives in its own table and the useDashboards chunk is
-        // pure code — start both WHILE hydrateFromCloud's paged pull is on the
-        // wire instead of after it. These were serial round-trips under the
-        // splash for no ordering reason; adoption/seeding still happens after
-        // hydration, inside startLayoutSync. (fetchLayoutRowOnce never rejects,
-        // so an abandoned promise on a failed hydration is inert.)
+        // pure code — start both here, so they ride alongside the legacy probe AND
+        // hydrateFromCloud's paged pull instead of queueing behind them. These were
+        // serial round-trips under the splash for no ordering reason; adoption/
+        // seeding still happens after hydration, inside startLayoutSync.
+        // (fetchLayoutRowOnce never rejects, so an abandoned promise on a failed
+        // hydration is inert.)
+        //
+        // Below the privacy-mode branch on purpose: a local-only account must not
+        // reach for its cloud layout row at all.
         const layoutSyncMod = import('~/sync/layoutSync')
         const layoutRow = layoutSyncMod.then((m) => m.fetchLayoutRowOnce(uid))
         const dashboardsMod = import('~/composables/widgets/useDashboards')
@@ -416,7 +426,16 @@ export default defineNuxtPlugin((nuxtApp) => {
         // rejection (the awaits further down still see and propagate it).
         layoutRow.catch(() => {})
         dashboardsMod.catch(() => {})
-        await hydrateFromCloud()
+        // Legacy copies migrate while the store seams still read IndexedDB.
+        setStorageMode('local')
+        await migrateLegacyIfNeeded()
+        trace.mark('migrate')
+        setStorageMode('cloud')
+        const panelSettings = !rebooting ? capturePanelSettings() : []
+        installLocalMirrorReplication()
+        const { rows } = await hydrateFromCloud()
+        trace.mark('hydrate')
+        trace.detail(`${rows} docs`)
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
         startDocFeed(uid)
@@ -429,7 +448,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           const { createDefaultState } = await dashboardsMod
           await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
+        trace.mark('layout')
         setBootState('ready')
+        trace.finishAfterPaint('mount')
+        // The rest of the account (previews, usage, notices, assistant transcripts)
+        // streams in behind the mounted app — see DEFERRED_HYDRATION_COLLECTIONS.
+        // Never awaited: nothing on the first frame reads any of it.
+        detached(() => hydrateDeferredCollections(), 'loading previews, usage and notices')
       } catch (err) {
         // An involuntary sign-out mid-hydration must land on the wall (a retry with
         // no user is inert); everything else surfaces the retryable error screen.
