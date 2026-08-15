@@ -29,7 +29,18 @@ export function estimateContextTokens(history: unknown[]): number {
   return estimateTokens(JSON.stringify(history).length)
 }
 
-/** Surface the Compact affordance at this fill. */
+/**
+ * Offer the Compact affordance at this fill.
+ *
+ * Deliberately far below the warning level: folding is a normal thing to want, not an
+ * emergency measure, and a control that only appears once a conversation is nearly full
+ * arrives after the expensive turns have already been paid for. A quarter of the budget
+ * is roughly where a thread stops being trivially cheap to re-send.
+ */
+export const CONTEXT_COMPACT_OFFER = 0.25
+
+/** Warn (the meter turns amber) at this fill. Distinct from OFFER on purpose — the
+ *  button showing up must not be dressed as a problem. */
 export const CONTEXT_COMPACT_WARN = 0.75
 
 /** Compact automatically before the next send at this fill. */

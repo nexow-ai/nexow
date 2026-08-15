@@ -18,6 +18,7 @@ import type { CopilotMessage } from './copilotTypes'
 import {
   CONTEXT_COMPACT_AUTO,
   CONTEXT_COMPACT_KEEP,
+  CONTEXT_COMPACT_OFFER,
   CONTEXT_COMPACT_WARN,
   planCompaction as planCompactionShared,
   type CompactionPlan
@@ -25,7 +26,10 @@ import {
 
 export { CHARS_PER_TOKEN, contextFillRatio, estimateContextTokens, estimateTokens } from '~/codegen/aiContext'
 
-/** Show the Compact affordance at this fill. */
+/** Offer the Compact affordance at this fill. */
+export const COPILOT_COMPACT_OFFER = CONTEXT_COMPACT_OFFER
+
+/** Warn (the meter turns amber) at this fill. */
 export const COPILOT_COMPACT_WARN = CONTEXT_COMPACT_WARN
 
 /** Compact automatically before the next send at this fill. */

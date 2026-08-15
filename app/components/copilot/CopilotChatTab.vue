@@ -8,7 +8,7 @@ import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
 import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
-import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
+import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
@@ -311,6 +311,10 @@ const contextRingTone = computed(() =>
 )
 
 const contextLevelLetter = computed(() => copilotReasoningLevelLetter(copilotPrefs.value.reasoningLevel))
+// The ring reads as a number, not a letter: how full the request is, which is the one
+// thing the badge exists to say. The reasoning dial it used to show is still in the
+// tooltip and is a pressed pill in the panel below.
+const contextPct = computed(() => Math.round(contextRatio.value * 100))
 const contextLevelLabel = computed(() =>
   reasoningLevels.value.find((l) => l.value === copilotPrefs.value.reasoningLevel)?.label ?? copilotPrefs.value.reasoningLevel
 )
@@ -327,7 +331,7 @@ const contextBadgeTip = computed(() =>
 // available at any fill (wanting a shorter thread early is legitimate); the composer row
 // only surfaces it once the thread is actually large enough to be worth folding.
 const canCompact = computed(() => messages.value.length > 5)
-const showCompactButton = computed(() => canCompact.value && contextRatio.value >= COPILOT_COMPACT_WARN)
+const showCompactButton = computed(() => canCompact.value && contextRatio.value >= COPILOT_COMPACT_OFFER)
 const compacting = ref(false)
 
 async function onCompact() {
@@ -611,21 +615,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                   @click="pickFiles"
                 />
               </UTooltip>
-              <!-- Surfaces once the thread is large enough that folding it is worth an
-                   AI call; below that it lives in the controls panel only. -->
-              <UTooltip v-if="showCompactButton" :text="compactTip">
-                <UButton
-                  :icon="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  :disabled="compacting || isStreaming"
-                  :ui="{ leadingIcon: compacting ? 'animate-spin' : '' }"
-                  :aria-label="$t('copilot.controls.compact')"
-                  @click="onCompact"
-                />
-              </UTooltip>
               <USelect
                 v-model="model"
                 :items="models"
@@ -665,51 +654,70 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
       <!-- Tool / reasoning controls -->
       <div class="mt-2">
-        <button
-          type="button"
-          class="controls-bar w-full"
-          :aria-expanded="copilotPrefs.controlsOpen"
-          @click="toggleControlsOpen()"
-        >
-          <span class="controls-bar-start">
+        <div class="controls-bar w-full">
+          <button
+            type="button"
+            class="controls-bar-start"
+            :aria-expanded="copilotPrefs.controlsOpen"
+            @click="toggleControlsOpen()"
+          >
             <UIcon
               name="i-lucide-chevron-down"
               class="controls-chevron size-3.5 shrink-0 text-dimmed"
               :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
             />
             <span>{{ $t('copilot.controls.label') }}</span>
-          </span>
+          </button>
           <time
             class="controls-bar-clock font-mono tabular-nums"
             :datetime="localClockIso"
           >{{ localClock }}</time>
-          <UTooltip class="controls-bar-end" :text="contextBadgeTip">
-            <span class="context-badge" :class="contextRingTone" :aria-label="contextBadgeTip">
-              <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
-                <circle
-                  class="context-badge-track"
-                  cx="10"
-                  cy="10"
-                  :r="CONTEXT_RING_R"
-                  fill="none"
-                  stroke-width="2"
+          <span class="controls-bar-end">
+            <!-- Beside the meter, because it is what the meter is FOR: the number says
+                 the thread is getting expensive, and this is the thing to do about it. -->
+            <UTooltip v-if="showCompactButton" :text="compactTip">
+              <button
+                type="button"
+                class="context-compact"
+                :disabled="compacting || isStreaming"
+                :aria-label="$t('copilot.controls.compact')"
+                @click="onCompact"
+              >
+                <UIcon
+                  :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                  class="size-3"
+                  :class="{ 'animate-spin': compacting }"
                 />
-                <circle
-                  class="context-badge-fill"
-                  cx="10"
-                  cy="10"
-                  :r="CONTEXT_RING_R"
-                  fill="none"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  :stroke-dasharray="contextRingDash"
-                  transform="rotate(-90 10 10)"
-                />
-              </svg>
-              <span class="context-badge-level font-mono">{{ contextLevelLetter }}</span>
-            </span>
-          </UTooltip>
-        </button>
+              </button>
+            </UTooltip>
+            <UTooltip :text="contextBadgeTip">
+              <span class="context-badge" :class="contextRingTone" :aria-label="contextBadgeTip">
+                <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle
+                    class="context-badge-track"
+                    cx="10"
+                    cy="10"
+                    :r="CONTEXT_RING_R"
+                    fill="none"
+                    stroke-width="2"
+                  />
+                  <circle
+                    class="context-badge-fill"
+                    cx="10"
+                    cy="10"
+                    :r="CONTEXT_RING_R"
+                    fill="none"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    :stroke-dasharray="contextRingDash"
+                    transform="rotate(-90 10 10)"
+                  />
+                </svg>
+                <span class="context-badge-level font-mono tabular-nums">{{ contextPct }}</span>
+              </span>
+            </UTooltip>
+          </span>
+        </div>
 
         <Transition
           name="controls-panel"
@@ -737,22 +745,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 >
                   <UIcon :name="b.icon" class="size-3.5" />
                   <span class="composer-toggle-label">{{ b.label }}</span>
-                </button>
-              </UTooltip>
-              <UTooltip :text="compactTip">
-                <button
-                  type="button"
-                  class="composer-toggle"
-                  :disabled="!canCompact || compacting || isStreaming"
-                  :aria-label="$t('copilot.controls.compact')"
-                  @click="onCompact"
-                >
-                  <UIcon
-                    :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
-                    class="size-3.5"
-                    :class="{ 'animate-spin': compacting }"
-                  />
-                  <span class="composer-toggle-label">{{ $t('copilot.controls.compact') }}</span>
                 </button>
               </UTooltip>
               <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
@@ -924,23 +916,28 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
   width: 100%;
   align-items: center;
   gap: 0.35rem;
-  border-radius: 0.375rem;
-  border: none;
-  background: transparent;
   padding: 0.15rem 0.25rem;
   font-size: 10.5px;
   font-weight: 550;
   color: var(--ui-text-dimmed);
-  cursor: pointer;
-  transition: color 0.15s, background 0.15s;
 }
 
+/* The disclosure itself. It used to be the whole bar, which is why the meter could not
+   have a button next to it — nothing clickable nests inside a <button>. */
 .controls-bar-start {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   justify-self: start;
   min-width: 0;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  padding: 0.1rem 0.25rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
 }
 
 .controls-bar-clock {
@@ -956,6 +953,33 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
   justify-self: end;
   display: inline-flex;
   align-items: center;
+  gap: 0.25rem;
+}
+
+/* The fold, sized to sit level with the meter beside it. */
+.context-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.context-compact:hover:not(:disabled) {
+  color: var(--ui-text-highlighted);
+  border-color: var(--ui-border-accented);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 65%, transparent);
+}
+
+.context-compact:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .context-badge {
@@ -999,14 +1023,14 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 .context-badge-level {
   position: relative;
   z-index: 1;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.02em;
   color: var(--ui-text-highlighted);
 }
 
-.controls-bar:hover {
+.controls-bar-start:hover {
   color: var(--ui-text-muted);
   background: color-mix(in oklch, var(--ui-bg-elevated) 65%, transparent);
 }
