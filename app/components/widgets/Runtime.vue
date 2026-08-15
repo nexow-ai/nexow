@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -12,7 +13,14 @@ import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 const props = defineProps<{
+  /** The entry module's source. Kept as the primary input because every caller already
+   *  has it and a single-file widget is still the norm; `files` supersedes it when the
+   *  widget actually has a tree. */
   code: string
+  /** The widget's full source tree, when the caller has the version to hand. Absent
+   *  callers degrade to a one-file repo built from `code`, which is exactly what a
+   *  pre-repo widget is. */
+  files?: WidgetFile[]
   widgetId: string
   zoom?: number
   paused?: boolean
@@ -90,7 +98,12 @@ function setEmbeddedMedia(media: EmbeddedMedia | null) {
 // The rerender rev rides along so the header's "rerender" button can force the
 // same rebuild WITHOUT the code changing (a stuck stream / a throwing render).
 const rerender = useWidgetRerender()
-const frameKey = computed(() => `${buildFrameKey(props.code, dark.value)}:${rerender.rev(props.widgetId)}`)
+// One accessor for "the widget's source", so the frame key, the bridge and the demo
+// recorder can never disagree about what is running.
+const files = computed<WidgetFile[]>(() =>
+  props.files?.length ? props.files : versionFiles({ code: props.code })
+)
+const frameKey = computed(() => `${buildFrameKey(files.value, dark.value)}:${rerender.rev(props.widgetId)}`)
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the
@@ -119,7 +132,7 @@ const zoomStyle = computed(() => {
 const bridge = useWidgetBridge({
   iframe: () => iframeEl.value,
   widgetId: () => props.widgetId,
-  code: () => props.code,
+  files: () => files.value,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
   onOpenSite: (p) => emit('openSite', p),

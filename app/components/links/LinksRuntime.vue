@@ -6,6 +6,8 @@
 // the Link's toA/toB outputs back to the hub for delivery into the target widget.
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { SANDBOX_VERSION, sandboxSrcdoc, hash } from '~/widgets/sandbox'
+import { ENTRY_PATH } from '~/widgets/files'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
@@ -42,7 +44,15 @@ function onMessage(e: MessageEvent) {
   if (m.type === 'ready') {
     // Fresh document: (re)register and boot the Link code in link mode.
     bus.registerLink(props.linkId, feed)
-    post({ type: 'init', code: props.code, theme: null, mode: 'link' })
+    // A Wire is one module by construction, so it links to a bare entry URL with no
+    // import map — the same path a single-file widget takes.
+    const linked = linkWidgetFiles([{ path: ENTRY_PATH, code: props.code }], 'link')
+    post({
+      type: 'init',
+      mode: 'link',
+      theme: null,
+      ...(linked.ok ? { entryUrl: linked.linked.entryUrl } : { linkError: linked.error })
+    })
   } else if (m.type === 'link:out') {
     bus.emitFromLink(props.linkId, m.to === 'B' ? 'B' : 'A', String(m.topic), m.payload)
   } else if (m.type === 'log' || m.type === 'error') {

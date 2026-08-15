@@ -54,8 +54,9 @@ const bridge = useWidgetBridge({
   iframe: () => iframeEl.value,
   widgetId: () => props.widgetId,
   mode: () => 'repl',
-  // A repl frame imports nothing, so there is no module code to hand it.
-  code: () => '',
+  // A repl frame never imports the module — boot() returns before linking — so there is
+  // nothing to link and an empty tree is honest.
+  files: () => [],
   theme: () => theme.value,
   title: () => props.title ?? '',
   // Nothing here is on screen, so an embed has no surface to render into and
