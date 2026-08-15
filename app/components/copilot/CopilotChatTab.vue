@@ -8,13 +8,14 @@ import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
 import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
+import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
 import { notify } from '~/utils/notify'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage, activeId } = copilot
+const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, contextTokens, contextRatio, activeId } = copilot
 const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
@@ -294,13 +295,21 @@ async function likeTurn(m: CopilotMessage) {
 const CONTEXT_RING_R = 8
 const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
 
-const contextConsumed = computed(() => totalTokens(sessionUsage.value))
 const contextLimit = computed(() => copilotContextLimit(model.value))
-const contextFill = computed(() => Math.min(1, contextConsumed.value / contextLimit.value))
 const contextRingDash = computed(() => {
-  const filled = CONTEXT_RING_C * contextFill.value
+  const filled = CONTEXT_RING_C * contextRatio.value
   return `${filled} ${CONTEXT_RING_C - filled}`
 })
+// Amber once the Compact button appears, red once the next send folds the thread by
+// itself — the ring is the only warning either is coming.
+const contextRingTone = computed(() =>
+  contextRatio.value >= COPILOT_COMPACT_AUTO
+    ? 'is-critical'
+    : contextRatio.value >= COPILOT_COMPACT_WARN
+      ? 'is-warning'
+      : ''
+)
+
 const contextLevelLetter = computed(() => copilotReasoningLevelLetter(copilotPrefs.value.reasoningLevel))
 const contextLevelLabel = computed(() =>
   reasoningLevels.value.find((l) => l.value === copilotPrefs.value.reasoningLevel)?.label ?? copilotPrefs.value.reasoningLevel
@@ -308,11 +317,40 @@ const contextLevelLabel = computed(() =>
 const contextBadgeTip = computed(() =>
   t('copilot.controls.contextTip', {
     level: contextLevelLabel.value,
-    used: formatTokens(contextConsumed.value),
+    used: formatTokens(contextTokens.value),
     limit: formatTokens(contextLimit.value),
-    pct: Math.round(contextFill.value * 100)
+    pct: Math.round(contextRatio.value * 100)
   })
 )
+
+// Compaction is offered from the moment it would help. The controls panel keeps it
+// available at any fill (wanting a shorter thread early is legitimate); the composer row
+// only surfaces it once the thread is actually large enough to be worth folding.
+const canCompact = computed(() => messages.value.length > 5)
+const showCompactButton = computed(() => canCompact.value && contextRatio.value >= COPILOT_COMPACT_WARN)
+const compacting = ref(false)
+
+async function onCompact() {
+  if (compacting.value || isStreaming.value) return
+  compacting.value = true
+  try {
+    await copilot.compactContext()
+  } finally {
+    compacting.value = false
+  }
+}
+
+const compactTip = computed(() => `${t('copilot.controls.compact')} — ${t('copilot.controls.compactHint')}`)
+
+// Which summary cards have their text expanded (collapsed by default — the point of
+// compacting is not to re-read it).
+const openSummaryIds = ref(new Set<string>())
+function toggleSummary(id: string) {
+  const next = new Set(openSummaryIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  openSummaryIds.value = next
+}
 
 function beforeControlsEnter(el: Element) {
   const node = el as HTMLElement
@@ -410,8 +448,37 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         <p v-if="copilotCrt" class="copilot-boot font-mono text-[10px] text-dimmed">{{ $t('copilot.boot') }}</p>
 
         <template v-for="m in messages" :key="m.id">
+          <!-- Compacted history: what stands in for the turns above it. Deliberately
+               visible — the earlier detail is genuinely gone from the model's view, and
+               a thread that silently forgot would look like a broken one. -->
+          <div v-if="m.summary" class="copilot-compacted rounded-md border border-default bg-elevated/40 px-2 py-1.5 text-xs text-muted">
+            <div class="flex items-start gap-1.5">
+              <UIcon name="i-lucide-fold-vertical" class="mt-0.5 size-3.5 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <p>
+                  {{ $t('copilot.compacted', { count: m.summary.droppedMessages }) }}
+                  <span class="font-mono text-[10px] tabular-nums text-dimmed">
+                    {{ formatTokens(m.summary.tokensBefore) }} → {{ formatTokens(m.summary.tokensAfter) }}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  class="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-dimmed transition-colors hover:text-muted"
+                  @click="toggleSummary(m.id)"
+                >
+                  <span>{{ $t('copilot.compactedShow') }}</span>
+                  <UIcon :name="openSummaryIds.has(m.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3" />
+                </button>
+                <p
+                  v-if="openSummaryIds.has(m.id)"
+                  class="mt-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-dimmed"
+                >{{ m.summary.text }}</p>
+              </div>
+            </div>
+          </div>
+
           <!-- User turn -->
-          <div v-if="m.role === 'user'" class="flex justify-end">
+          <div v-else-if="m.role === 'user'" class="flex justify-end">
             <div class="max-w-[85%] space-y-1.5">
               <div v-for="(part, i) in (m.parts ?? [])" :key="i">
                 <CopilotAttachment v-if="part.type === 'attachment'" :attachment="part.attachment" variant="card" />
@@ -544,6 +611,21 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                   @click="pickFiles"
                 />
               </UTooltip>
+              <!-- Surfaces once the thread is large enough that folding it is worth an
+                   AI call; below that it lives in the controls panel only. -->
+              <UTooltip v-if="showCompactButton" :text="compactTip">
+                <UButton
+                  :icon="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :disabled="compacting || isStreaming"
+                  :ui="{ leadingIcon: compacting ? 'animate-spin' : '' }"
+                  :aria-label="$t('copilot.controls.compact')"
+                  @click="onCompact"
+                />
+              </UTooltip>
               <USelect
                 v-model="model"
                 :items="models"
@@ -602,7 +684,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
             :datetime="localClockIso"
           >{{ localClock }}</time>
           <UTooltip class="controls-bar-end" :text="contextBadgeTip">
-            <span class="context-badge" :aria-label="contextBadgeTip">
+            <span class="context-badge" :class="contextRingTone" :aria-label="contextBadgeTip">
               <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
                 <circle
                   class="context-badge-track"
@@ -655,6 +737,22 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 >
                   <UIcon :name="b.icon" class="size-3.5" />
                   <span class="composer-toggle-label">{{ b.label }}</span>
+                </button>
+              </UTooltip>
+              <UTooltip :text="compactTip">
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :disabled="!canCompact || compacting || isStreaming"
+                  :aria-label="$t('copilot.controls.compact')"
+                  @click="onCompact"
+                >
+                  <UIcon
+                    :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                    class="size-3.5"
+                    :class="{ 'animate-spin': compacting }"
+                  />
+                  <span class="composer-toggle-label">{{ $t('copilot.controls.compact') }}</span>
                 </button>
               </UTooltip>
               <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
@@ -885,7 +983,17 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
 .context-badge-fill {
   stroke: var(--ui-primary);
-  transition: stroke-dasharray 240ms ease;
+  transition: stroke-dasharray 240ms ease, stroke 240ms ease;
+}
+
+/* The ring is the only notice that Compact has appeared, or that the next send will
+   fold the thread by itself. */
+.context-badge.is-warning .context-badge-fill {
+  stroke: var(--ui-warning);
+}
+
+.context-badge.is-critical .context-badge-fill {
+  stroke: var(--ui-error);
 }
 
 .context-badge-level {

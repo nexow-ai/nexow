@@ -59,6 +59,11 @@ export function copilotContextLimit(model: string): number {
   return isCopilotModel(model) ? COPILOT_CONTEXT_LIMIT[model] : 200_000
 }
 
+// The fill levels that surface / trigger compaction live in copilotContext.ts (with
+// the estimator and the split rule); re-exported here so a caller that already has the
+// contract doesn't need a second import to know when the limit above matters.
+export { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
+
 /** One-letter shorthand for the reasoning dial (composer context badge). */
 export function copilotReasoningLevelLetter(level: CopilotReasoningLevel): string {
   switch (level) {
@@ -200,3 +205,37 @@ ${trading}
 - If you place or close a trade, it MUST go through the confirmation dialog — never bypass it.
 ${context}`
 }
+
+// ───────────────────────────── compaction ────────────────────────────────
+
+/** Output cap for the summariser turn. It writes prose, calls no tools, and its
+ *  result is re-sent on every later turn — so a short ceiling is the point. */
+export const COPILOT_SUMMARY_MAX_TOKENS = 2000
+
+/**
+ * System prompt for the compaction turn — a different job from answering, so a
+ * different prompt: it never gets the tool surface or the dashboard context, because
+ * it is summarising a transcript, not acting on the app.
+ *
+ * What it preserves is chosen for what the conversation NEEDS to keep working
+ * afterwards: the summary is all the model will have of everything before it, so ids
+ * (widgets, screens) and stated user preferences matter far more than the prose that
+ * carried them.
+ */
+export function buildCopilotSummaryPrompt(): string {
+  return `You compress the earlier part of a conversation between a user and Copilot, an AI assistant embedded in a dashboard app. Your summary REPLACES those turns: from now on it is the only record of them the assistant has, so anything you leave out is gone.
+
+Write a compact briefing, in plain prose with short headed sections. Preserve, in this order of priority:
+1. What the user is trying to accomplish, and any preference or constraint they stated (naming, styling, venues, timeframes, "always/never do X").
+2. Concrete artefacts that now exist, WITH their identifiers — widgets created or refined (id + what each shows), screens created or switched to, wires between widgets, connections used.
+3. Findings and figures the assistant established that later turns may refer back to. Keep the numbers and the source; drop the working.
+4. Anything left unfinished, unanswered, or explicitly deferred.
+
+Drop entirely: pleasantries, restated questions, step-by-step narration of tool calls, and reasoning the conclusions already capture.
+
+Write only the summary. No preamble, no sign-off, no offer to continue.`
+}
+
+/** The turn that asks for the summary, appended after the transcript being folded. */
+export const COPILOT_SUMMARY_REQUEST =
+  'Summarize the conversation above, following your instructions. This summary replaces those turns.'
