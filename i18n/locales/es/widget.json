@@ -333,6 +333,7 @@
       },
       "resizeComposer": "Redimensionar el campo de prompt",
       "resizeStage": "Redimensionar la vista de creación",
+      "jumpToLatest": "Recientes",
       "errorTitle": "No se pudo contactar con la IA",
       "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
       "aiUnavailableTitle": "Servicio de IA no disponible",
@@ -550,6 +551,8 @@
       "entryBadge": "entrada",
       "unsavedFile": "Cambios sin guardar",
       "writingFile": "Escribiendo este archivo…",
+      "hideFiles": "Ocultar archivos",
+      "showFiles": "Mostrar archivos",
       "resizeExplorer": "Redimensionar la lista de archivos",
       "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos."
     },

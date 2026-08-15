@@ -137,47 +137,48 @@ onBeforeUnmount(() => {
   if (frame) cancelAnimationFrame(frame)
 })
 
-// Narrow container (a widget box a few columns wide): the tree costs more horizontal room
-// than it earns, so it collapses to a one-row switcher in the header. Container query, per
-// the convention the rest of the panel already follows.
-const fileMenuItems = computed(() =>
-  files.value.map((f) => [{
-    label: f.path,
-    icon: f.path === activePath.value ? 'i-lucide-check' : undefined,
-    onSelect: () => { activePath.value = f.path }
-  }])
-)
+// Collapsing is a CHOICE, never a width rule.
+//
+// This started as a container query that hid the pane below 30rem, which was wrong twice:
+// an ordinary dashboard tile makes this panel ~425px, so the sidebar was invisible in the
+// common case — the exact opposite of "show it for every widget" — and a pane that vanishes
+// on its own gives the reader no way to bring it back. Now it is shown at every width and
+// the reader collapses it when they want the room, which is also what makes it safe to keep
+// on a small tile.
+const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
 </script>
 
 <template>
   <div class="code-tab flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-    <!-- Narrow-container file switcher; the tree pane replaces it above 30rem. -->
-    <div class="code-tab-switcher shrink-0 items-center gap-1.5">
-      <UDropdownMenu :items="fileMenuItems" :ui="{ content: 'w-56' }">
-        <UButton
-          size="3xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-folder-tree"
-          trailing-icon="i-lucide-chevron-down"
-          :label="activePath"
-          :ui="{ label: 'truncate' }"
-        />
-      </UDropdownMenu>
-      <span class="text-[10px] text-dimmed tabular-nums">{{ files.length }}</span>
-    </div>
-
     <div class="code-tab-body flex min-h-0 flex-1 gap-0 overflow-hidden">
-      <CodeFileTree
-        v-if="!generating"
-        v-model="activePath"
-        class="code-tab-explorer shrink-0"
-        :style="{ width: `${explorerWidth}px` }"
-        :files="files"
-        :dirty-paths="dirtyPaths"
-      />
+      <!-- One element owns the width so collapse/expand is a single transition rather
+           than a swap between two boxes (which reads as a jump, not a slide). -->
       <div
         v-if="!generating"
+        class="code-tab-explorer shrink-0 overflow-hidden"
+        :class="resizing ? '' : 'code-tab-explorer-animated'"
+        :style="{ width: explorerCollapsed ? '1.75rem' : `${explorerWidth}px` }"
+      >
+        <button
+          v-if="explorerCollapsed"
+          type="button"
+          class="flex size-7 items-center justify-center rounded text-dimmed transition-colors hover:bg-elevated hover:text-muted"
+          :title="t('widget.code.showFiles')"
+          :aria-label="t('widget.code.showFiles')"
+          @click="explorerCollapsed = false"
+        >
+          <UIcon name="i-lucide-folder-tree" class="size-3.5" />
+        </button>
+        <CodeFileTree
+          v-else
+          v-model="activePath"
+          :files="files"
+          :dirty-paths="dirtyPaths"
+          @collapse="explorerCollapsed = true"
+        />
+      </div>
+      <div
+        v-if="!generating && !explorerCollapsed"
         class="code-tab-handle group relative w-1.5 shrink-0 cursor-col-resize"
         role="separator"
         aria-orientation="vertical"
@@ -258,20 +259,20 @@ const fileMenuItems = computed(() =>
 </template>
 
 <style scoped>
-.code-tab {
-  container: code-tab / inline-size;
+/* Never wider than half the panel: on a small tile a fixed 176px pane would leave the
+   editor a sliver, and the reader would have to drag the handle before they could read
+   their own code. */
+.code-tab-explorer {
+  max-width: 50%;
 }
-/* Wide enough for a tree: show the pane, hide the header switcher. */
-.code-tab-switcher {
-  display: none;
+/* Animated only when NOT dragging: transitioning width during a pointer-driven resize
+   makes the handle lag the cursor. */
+.code-tab-explorer-animated {
+  transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-@container code-tab (max-width: 30rem) {
-  .code-tab-switcher {
-    display: flex;
-  }
-  .code-tab-explorer,
-  .code-tab-handle {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  .code-tab-explorer-animated {
+    transition: none;
   }
 }
 </style>

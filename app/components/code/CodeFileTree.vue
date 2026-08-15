@@ -31,7 +31,11 @@ const props = withDefaults(
   { dirtyPaths: () => [], streamingPath: null }
 )
 
-const emit = defineEmits<{ 'update:modelValue': [path: string] }>()
+const emit = defineEmits<{
+  'update:modelValue': [path: string]
+  /** The header was clicked — the host collapses the pane. */
+  collapse: []
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -67,11 +71,18 @@ function onSelect(item: unknown) {
 
 <template>
   <div class="code-file-tree flex h-full min-h-0 flex-col">
-    <div class="flex shrink-0 items-center gap-1.5 px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-      <UIcon name="i-lucide-folder-tree" class="size-3" />
+    <button
+      type="button"
+      class="flex w-full shrink-0 items-center gap-1.5 rounded px-1.5 py-1 text-[10px] font-medium uppercase tracking-wide text-dimmed transition-colors hover:bg-elevated hover:text-muted"
+      :title="t('widget.code.hideFiles')"
+      :aria-label="t('widget.code.hideFiles')"
+      @click="emit('collapse')"
+    >
+      <UIcon name="i-lucide-folder-tree" class="size-3 shrink-0" />
       <span class="truncate">{{ t('widget.code.files') }}</span>
       <span class="ml-auto tabular-nums">{{ files.length }}</span>
-    </div>
+      <UIcon name="i-lucide-chevrons-left" class="size-3 shrink-0 opacity-60" />
+    </button>
     <div class="min-h-0 flex-1 overflow-auto">
       <UTree
         :items="items"

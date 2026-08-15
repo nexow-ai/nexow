@@ -333,6 +333,7 @@
       },
       "resizeComposer": "Resize prompt input",
       "resizeStage": "Resize build view",
+      "jumpToLatest": "Latest",
       "errorTitle": "Couldn't reach the AI",
       "errorBody": "Check your connection and try again.",
       "aiUnavailableTitle": "AI service unavailable",
@@ -550,6 +551,8 @@
       "entryBadge": "entry",
       "unsavedFile": "Unsaved changes",
       "writingFile": "Writing this file…",
+      "hideFiles": "Hide files",
+      "showFiles": "Show files",
       "resizeExplorer": "Resize the file list",
       "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files."
     },

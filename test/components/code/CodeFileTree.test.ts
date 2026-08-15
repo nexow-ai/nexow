@@ -84,6 +84,17 @@ describe('CodeFileTree', () => {
     expect(wrapper.emitted('update:modelValue')).toBeFalsy()
   })
 
+  it('emits collapse when the FILES header is clicked', async () => {
+    const wrapper = await mountSuspended(CodeFileTree, {
+      props: { files: versionFiles({ code: 'x' }), modelValue: ENTRY_PATH }
+    })
+    const header = wrapper.findAll('button').find((b) => b.text().includes('Files'))!
+    await header.trigger('click')
+    expect(wrapper.emitted('collapse')).toBeTruthy()
+    // The header is not a tree row, so it must not also change the selected file.
+    expect(wrapper.emitted('update:modelValue')).toBeFalsy()
+  })
+
   it('keeps same-named files in different folders as distinct rows', async () => {
     // UTree keys by LABEL unless :get-key is passed; both of these are "index.js".
     const wrapper = await mountSuspended(CodeFileTree, {

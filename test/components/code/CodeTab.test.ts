@@ -235,6 +235,51 @@ describe('CodeTab', () => {
       expect(wrapper.text()).toContain('Only index.js can be edited here')
     })
 
+    it('stays visible on a NARROW panel — collapsing is a choice, not a width rule', async () => {
+      // Regression: a container query used to hide the pane below 30rem, so an ordinary
+      // dashboard tile (~425px of panel) showed no explorer at all — the opposite of
+      // "show it for every widget".
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false },
+        attrs: { style: 'width: 380px' }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+      expect(wrapper.find('.code-tab-explorer').exists()).toBe(true)
+    })
+
+    it('collapses from the header and re-opens from the small icon', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      // Expanded by default.
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('collapse')
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(false)
+      // The pane itself survives as a thin rail carrying the re-open control — a
+      // collapse with no way back is a dead end.
+      const rail = wrapper.find('.code-tab-explorer')
+      expect(rail.exists()).toBe(true)
+      const reopen = rail.find('button')
+      expect(reopen.exists()).toBe(true)
+
+      await reopen.trigger('click')
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+    })
+
+    it('hides the resize handle while collapsed', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      expect(wrapper.find('.code-tab-handle').exists()).toBe(true)
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('collapse')
+      await nextTick()
+      expect(wrapper.find('.code-tab-handle').exists()).toBe(false)
+      // Restore, so the shared collapse state cannot leak into another test.
+      await wrapper.find('.code-tab-explorer button').trigger('click')
+    })
+
     it('falls back to the entry when the selected file disappears', async () => {
       const multi: WidgetVersion = {
         ...activeVersion,
