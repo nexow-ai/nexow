@@ -48,6 +48,7 @@ import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoHistory'
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
@@ -1563,7 +1564,10 @@ export function useDashboards() {
     // permanently half-sized.
     snapshot()
     const anchor = input.near ? canvasAnchorFor(d, input.near) : null
-    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'tall', {
+    // 'phone', not 'tall': a website is a page, and the web that a page is
+    // designed for is a handset — the mobile layout is the one that fits a box
+    // this size, and the shape says "this is a site" at a glance on the canvas.
+    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'phone', {
       avoidTiny: avoidTinySlot(),
       // Where the room comes from on a full canvas: a scrollable screen just gets
       // taller (or wider) and nothing already placed is touched.

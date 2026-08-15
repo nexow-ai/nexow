@@ -903,3 +903,41 @@ describe('grownSlotGeometry', () => {
     expect(px(geom).x).toBeCloseTo(anchor.fx * b.w, 5)
   })
 })
+
+describe('the phone preset', () => {
+  // A handset is a SHAPE. Every other preset is a pair of viewport fractions, and
+  // those give a different rectangle on every screen — which is exactly what a
+  // website widget must not do.
+  const PHONE = 9 / 19.5
+  const ratio = (g: { fw: number; fh: number }, b: { w: number; h: number }) =>
+    (g.fw * b.w) / (g.fh * b.h)
+
+  it('holds its aspect on a wide canvas and on a tall one', () => {
+    for (const b of [{ w: 1600, h: 900 }, { w: 900, h: 1600 }, { w: 1200, h: 800 }]) {
+      const one = { fx: 0, fy: 0, fw: 0.5, fh: 0.5 }
+      expect(ratio(adjacentSlotGeometry(one, [one], b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+    }
+  })
+
+  it('keeps the shape on every rung of the ladder, not just the first', () => {
+    const b = { w: 1200, h: 800 }
+    // Empty canvas (hero), full + scrollable (grown), full + fixed (split): none
+    // of the three sizes its own answer from the preset, so all three have to be
+    // shaped on the way out.
+    const full = () => [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    expect(ratio(adjacentSlotGeometry(null, [], b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+    expect(ratio(adjacentSlotGeometry(null, full(), b, 'phone', { grow: { y: true } }), b))
+      .toBeCloseTo(PHONE, 2)
+    expect(ratio(adjacentSlotGeometry(null, full(), b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+  })
+
+  it('never outgrows the slot it was given — a shaped box cannot start overlapping', () => {
+    const b = { w: 1200, h: 800 }
+    // One column left free, narrower than the phone's bounding box is wide.
+    const widgets = [{ fx: 0, fy: 0, fw: 0.78, fh: 1 }]
+    const geom = adjacentSlotGeometry(widgets[0]!, widgets, b, 'phone')
+    const r = { x: geom.fx * b.w, y: geom.fy * b.h, w: geom.fw * b.w, h: geom.fh * b.h }
+    expect(rectsOverlap(r, { x: 0, y: 0, w: 0.78 * b.w, h: b.h })).toBe(false)
+    expect(ratio(geom, b)).toBeCloseTo(PHONE, 2)
+  })
+})

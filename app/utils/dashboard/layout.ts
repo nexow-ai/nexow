@@ -201,16 +201,51 @@ function splitLargest(widgets: LayoutItem[], b: Bounds): FracGeom {
   return geom
 }
 
-/** Content-shaped size intents for programmatic widget creation (Copilot). */
-export type SizePreset = 'hero' | 'wide' | 'tall' | 'card'
+/** Content-shaped size intents for programmatic widget creation (Copilot), plus
+ *  `phone` — the shape a website widget opens at, not offered to the Copilot. */
+export type SizePreset = 'hero' | 'wide' | 'tall' | 'card' | 'phone'
 
 // Target canvas fractions per preset: hero = boards/charts that carry a screen,
-// wide = tables/timelines, tall = feeds/lists, card = KPIs/notes.
+// wide = tables/timelines, tall = feeds/lists, card = KPIs/notes. For `phone`
+// these are the BOUNDING BOX — see PRESET_ASPECT.
 const PRESET_FRACS: Record<SizePreset, { w: number; h: number }> = {
   hero: { w: 0.6, h: 0.62 },
   wide: { w: 0.58, h: 0.4 },
   tall: { w: 0.3, h: 0.62 },
-  card: { w: 0.28, h: 0.32 }
+  card: { w: 0.28, h: 0.32 },
+  phone: { w: 0.3, h: 0.66 }
+}
+
+/**
+ * Presets that are a SHAPE rather than a pair of viewport fractions. A handset is
+ * 9:19.5 whatever it is sitting on, so fractions alone can't express one: the
+ * same 0.3 × 0.66 is a squat rectangle on a laptop and a sliver on a portrait
+ * monitor. The fractions bound the box, this aspect draws the phone inside it.
+ */
+const PRESET_ASPECT: Partial<Record<SizePreset, number>> = { phone: 9 / 19.5 }
+
+/**
+ * Fit the preset's aspect-locked rectangle inside `size`, height first, falling
+ * back to width when the box is too narrow to take it.
+ *
+ * Never returns anything LARGER, on either axis — that is what lets it be applied
+ * to a slot that has already been collision-checked at the unshaped size: the
+ * shape is a subset of a rectangle that was known to be free, so it stays free.
+ * Identity for every preset without an aspect.
+ */
+function shapeSize(preset: SizePreset, size: { w: number; h: number }): { w: number; h: number } {
+  const aspect = PRESET_ASPECT[preset]
+  if (!aspect) return size
+  const w = Math.round(size.h * aspect)
+  return w <= size.w ? { w, h: size.h } : { w: size.w, h: Math.round(size.w / aspect) }
+}
+
+/** {@link shapeSize} for a geometry the placement ladder already resolved: same
+ *  top-left corner, the preset's shape inside the rect it was given. Idempotent. */
+function shapeGeom(preset: SizePreset, g: FracGeom, b: Bounds): FracGeom {
+  if (!PRESET_ASPECT[preset]) return g
+  const size = shapeSize(preset, { w: g.fw * b.w, h: g.fh * b.h })
+  return { fx: g.fx, fy: g.fy, fw: size.w / b.w, fh: size.h / b.h }
 }
 
 /**
@@ -229,18 +264,19 @@ export function presetSlotGeometry(
   const ideal = { w: Math.round(b.w * target.w), h: Math.round(b.h * target.h) }
   if (!widgets.length) {
     const margin = 24
-    return { fx: margin / b.w, fy: margin / b.h, fw: ideal.w / b.w, fh: ideal.h / b.h }
+    const size = shapeSize(preset, ideal)
+    return { fx: margin / b.w, fy: margin / b.h, fw: size.w / b.w, fh: size.h / b.h }
   }
   const rects = toPxRects(widgets, b)
   for (const scale of [1, 0.85, 0.7]) {
-    const size = {
+    const size = shapeSize(preset, {
       w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
       h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
-    }
+    })
     const slot = findFreeSlot(rects, size, b)
     if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
   }
-  return nextSlotGeometry(widgets, b, opts)
+  return shapeGeom(preset, nextSlotGeometry(widgets, b, opts), b)
 }
 
 /** Gap left between a widget and the child slot placed beside it. */
@@ -276,10 +312,10 @@ export function adjacentSlotGeometry(
   if (anchor && maxW >= MIN_PX.w && maxH >= MIN_PX.h) {
     const a = { x: anchor.fx * b.w, y: anchor.fy * b.h, w: anchor.fw * b.w, h: anchor.fh * b.h }
     for (const scale of [1, 0.85, 0.7]) {
-      const size = {
+      const size = shapeSize(preset, {
         w: Math.min(maxW, Math.max(MIN_PX.w, Math.round(b.w * target.w * scale))),
         h: Math.min(maxH, Math.max(MIN_PX.h, Math.round(b.h * target.h * scale)))
-      }
+      })
       const candidates = [
         { x: a.x + a.w + ADJACENT_GAP_PX, y: a.y },
         { x: a.x, y: a.y + a.h + ADJACENT_GAP_PX },
@@ -300,20 +336,24 @@ export function adjacentSlotGeometry(
   if (widgets.length) {
     const ideal = { w: Math.round(b.w * target.w), h: Math.round(b.h * target.h) }
     for (const scale of [1, 0.85, 0.7]) {
-      const size = {
+      const size = shapeSize(preset, {
         w: Math.max(MIN_PX.w, Math.round(ideal.w * scale)),
         h: Math.max(MIN_PX.h, Math.round(ideal.h * scale))
-      }
+      })
       const slot = findFreeSlot(rects, size, b)
       if (slot) return { fx: slot.x / b.w, fy: slot.y / b.h, fw: size.w / b.w, fh: size.h / b.h }
     }
   }
 
+  // The last three rungs answer with a rect rather than a shape — any free slot,
+  // a grown canvas, half of the biggest box — so the preset's shape is drawn
+  // inside whatever they hand back, in the same corner. Shrinking is always safe;
+  // the slot was already checked at the larger size.
   const free = freeSlotGeometry(widgets, b, opts)
-  if (free) return free
-  return opts.grow?.x || opts.grow?.y
+  if (free) return shapeGeom(preset, free, b)
+  return shapeGeom(preset, opts.grow?.x || opts.grow?.y
     ? grownSlotGeometry(anchor, widgets, b, preset, opts.grow)
-    : splitLargest(widgets, b)
+    : splitLargest(widgets, b), b)
 }
 
 /** How many viewports deep the scan below looks for an existing gap before it
@@ -348,10 +388,10 @@ export function grownSlotGeometry(
   const target = PRESET_FRACS[preset]
   // Sized against the VIEWPORT, not the grown content: a website widget on a
   // canvas ten screens deep should still be the size of a website widget.
-  const size = {
+  const size = shapeSize(preset, {
     w: Math.max(MIN_PX.w, Math.min(Math.round(b.w * target.w), b.w - ADJACENT_MARGIN_PX * 2)),
     h: Math.max(MIN_PX.h, Math.min(Math.round(b.h * target.h), b.h - ADJACENT_MARGIN_PX * 2))
-  }
+  })
   const rects = toPxRects(widgets, b)
   const content = contentExtents(widgets, b, { allowX: grow.x, allowY: grow.y })
   const slot = findFreeSlot(rects, size, {

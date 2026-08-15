@@ -1495,6 +1495,19 @@ describe('addSiteWidget', () => {
     expect(child.fy).toBeCloseTo(0.1, 2)
   })
 
+  it('opens the site at a phone shape', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const src = addWidget(d.id)!
+    place(d, src, { fx: 0.05, fy: 0.1, fw: 0.3, fh: 0.5 })
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
+    const child = d.widgets.find((w) => w.id === id)!
+    // The store's choice of preset is the product decision here: a site opens as
+    // a handset, so the page renders the mobile layout that fits the box.
+    expect((child.fw * 1000) / (child.fh * 800)).toBeCloseTo(9 / 19.5, 2)
+  })
+
   it('anchors to the GROUP rect when the source is a group member', async () => {
     const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
