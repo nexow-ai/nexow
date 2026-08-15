@@ -4,7 +4,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
-import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
+import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_OFFER, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -885,6 +885,9 @@ const contextRingTone = computed(() =>
       ? 'is-warning'
       : ''
 )
+// The ring reads as a number: how full the request is, which is the one thing it exists
+// to say. Matches the Copilot's badge.
+const contextPct = computed(() => Math.round(contextRatio.value * 100))
 const contextTip = computed(() =>
   t('widget.chat.contextTip', {
     used: formatTokens(contextTokens.value),
@@ -894,7 +897,7 @@ const contextTip = computed(() =>
 )
 
 const canCompact = computed(() => messages.value.length > 5)
-const showCompact = computed(() => canCompact.value && contextRatio.value >= CONTEXT_COMPACT_WARN)
+const showCompact = computed(() => canCompact.value && contextRatio.value >= CONTEXT_COMPACT_OFFER)
 const compactTip = computed(() => `${t('widget.chat.toggles.compact')} — ${t('widget.chat.toggles.compactHint')}`)
 
 async function onCompact() {
@@ -1572,28 +1575,9 @@ async function likeBuild(m: WidgetChatMessage) {
                     </button>
                   </UTooltip>
 
-                  <!-- Surfaces once the thread is big enough that folding it is worth an
-                       AI call. Below that the conversation is cheap and the pill would
-                       only be one more thing in a narrow row. -->
-                  <UTooltip v-if="showCompact" :text="compactTip">
-                    <button
-                      type="button"
-                      class="composer-toggle"
-                      :disabled="busy"
-                      :aria-label="$t('widget.chat.toggles.compact')"
-                      @click="onCompact"
-                    >
-                      <UIcon
-                        :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
-                        class="size-3.5"
-                        :class="{ 'animate-spin': compacting }"
-                      />
-                      <span class="composer-toggle-label">{{ $t('widget.chat.toggles.compact') }}</span>
-                    </button>
-                  </UTooltip>
-
-                  <!-- How full the next request is. Sits with the toggles because it is
-                       the price tag on them: every one of those adds to the same turn. -->
+                  <!-- How full the next request is, then the thing to do about it. The
+                       two read as one control: the number says the thread is getting
+                       expensive, the fold is what shrinks it. -->
                   <UTooltip v-if="messages.length" :text="contextTip">
                     <span class="context-badge" :class="contextRingTone" :aria-label="contextTip">
                       <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
@@ -1610,7 +1594,24 @@ async function likeBuild(m: WidgetChatMessage) {
                           transform="rotate(-90 10 10)"
                         />
                       </svg>
+                      <span class="context-badge-level tabular-nums">{{ contextPct }}</span>
                     </span>
+                  </UTooltip>
+
+                  <UTooltip v-if="showCompact" :text="compactTip">
+                    <button
+                      type="button"
+                      class="context-compact"
+                      :disabled="busy"
+                      :aria-label="$t('widget.chat.toggles.compact')"
+                      @click="onCompact"
+                    >
+                      <UIcon
+                        :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                        class="size-3"
+                        :class="{ 'animate-spin': compacting }"
+                      />
+                    </button>
                   </UTooltip>
 
                   <!-- Dictation. Renders only where the browser has speech
@@ -1808,9 +1809,10 @@ async function likeBuild(m: WidgetChatMessage) {
   }
 
   /* Dropped with dictation, and for the same reason: the row has to stay on one line.
-     The meter is a hint, not a control — the Compact pill and the auto-fold at the
-     ceiling both keep working without it. */
-  .context-badge {
+     The meter is a hint and the fold is reachable from a wider box — the auto-fold at
+     the ceiling keeps working regardless. */
+  .context-badge,
+  .context-compact {
     display: none;
   }
 }
@@ -2152,9 +2154,45 @@ async function likeBuild(m: WidgetChatMessage) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.35rem;
+  height: 1.35rem;
   flex-shrink: 0;
+}
+
+.context-badge-level {
+  position: relative;
+  z-index: 1;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ui-text-highlighted);
+}
+
+/* The fold, sized to sit level with the meter beside it. */
+.context-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.context-compact:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.context-compact:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .context-badge-ring {

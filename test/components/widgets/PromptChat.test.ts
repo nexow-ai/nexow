@@ -1007,20 +1007,29 @@ describe('PromptChat context meter and compaction', () => {
     )
 
   const compactBtn = (w: Awaited<ReturnType<typeof mount>>) =>
-    w.find('.composer-toggle[aria-label="Compact"]')
+    w.find('button.context-compact[aria-label="Compact"]')
 
-  it('hides the Compact pill while there is context to spare', async () => {
+  it('hides Compact while the thread is still cheap to re-send', async () => {
     messages.value = longThread()
-    contextRatio.value = 0.5
+    contextRatio.value = 0.1
     const wrapper = await mount()
     expect(compactBtn(wrapper).exists()).toBe(false)
   })
 
-  it('offers Compact once the thread passes 75% of the budget', async () => {
+  it('offers Compact from a quarter of the budget — long before it is a problem', async () => {
     messages.value = longThread()
-    contextRatio.value = 0.8
+    contextRatio.value = 0.3
     const wrapper = await mount()
     expect(compactBtn(wrapper).exists()).toBe(true)
+    // And it sits with the meter it explains.
+    expect(wrapper.find('.context-badge').exists()).toBe(true)
+  })
+
+  it('reads the fill as a percentage in the ring', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.3
+    const wrapper = await mount()
+    expect(wrapper.find('.context-badge-level').text()).toBe('30')
   })
 
   it('folds the conversation when it is pressed', async () => {
@@ -1045,7 +1054,7 @@ describe('PromptChat context meter and compaction', () => {
   it('warns on the ring at 75% and escalates at 95%, where the next send folds it', async () => {
     messages.value = longThread()
 
-    contextRatio.value = 0.5
+    contextRatio.value = 0.5 // the fold is offered here, but nothing is wrong yet
     expect((await mount()).find('.context-badge').classes()).not.toContain('is-warning')
 
     contextRatio.value = 0.8
