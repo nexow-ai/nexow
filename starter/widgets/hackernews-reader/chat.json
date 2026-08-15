@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A Hacker News reader: the current front page with title, points, comment count, author, how long ago it was posted and the domain it links to. Keyless.",
+    "at": 1786822877334,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your Hacker News front page reader! It shows the top 30 stories with:\n\n- **Rank** number and **title** (links to the article)\n- **Domain** badge extracted from the submitted URL\n- **Points** (in orange), **author** (links to their HN profile), **time ago**, and **comment count** (links to the discussion thread)\n\nHit the ⟳ button to refresh. All data is live and keyless via the Algolia HN API.",
+    "at": 1786822913098,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me search stories by keyword and switch between the front page, the newest stories and my search, keeping the mode across reloads.",
+    "at": 1786822913098,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has three modes — **Top**, **New**, and **Search** — switchable via the tab buttons in the header. Typing in the search box auto-switches to search mode (with a short debounce), and pressing Enter searches immediately. Clearing the box returns you to Top. Your active mode and last search query are persisted across reloads via `ctx.state`.",
+    "at": 1786822972790,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a story opens its comment thread inside the widget — top-level comments with their replies collapsed and expandable — with a way back to the list.",
+    "at": 1786822972790,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Good. Now I have everything I need. I'll fetch story details and comments from the Firebase API, render top-level comments with expandable reply threads, and keep the back-to-list navigation clean.",
+    "at": 1786823071370,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Mark stories I have already opened as read, dimmed and persisted, and let me save a story to a small reading list that survives reloads.",
+    "at": 1786823071370,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now tracks read/saved stories with two new features:\n\n- **Read state** — stories you've opened are dimmed in the list, persisted via `ctx.store` so they survive reloads and won't reset.\n- **Saved reading list** — each story has a `+ save` button (becomes 🔖 when saved); the **🔖 Saved** tab shows your full list with one-click removal. Saved stories also open their comment thread when tapped.\n\nBoth are stored durably per-key in `ctx.store`, so your list and read history sync across sessions.",
+    "at": 1786823175638,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Make it feel like a reader: j/k to move, enter to open, escape to go back, and honest empty and error states when a search finds nothing or the API is down.",
+    "at": 1786823175638,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The item ID I used was a comment ID — let me find a real story ID to probe the correct endpoint.",
+    "at": 1786823290631,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

@@ -23,6 +23,19 @@
       ]
     },
     {
+      "key": "social",
+      "widgets": [
+        { "slug": "hackernews-reader", "fx": 0, "fy": 0, "fw": 0.34, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "places",
+      "widgets": [
+        { "slug": "opensky-flights", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "nager-holidays", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
       "key": "makeAndPlay",
       "widgets": [
         { "slug": "notes-board", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },

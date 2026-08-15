@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SMOKE — do the ten examples actually work?
+ * SMOKE — do the examples actually work?
  *
  *   bun run dev                                  # in another terminal
  *   bun run starter:smoke                        # exits non-zero on any issue
@@ -75,25 +75,72 @@ interface Observed {
  * The host half of the bridge, in the page.
  *
  * Only what a widget can legitimately reach without an account: public HTTP through the
- * app's proxy, the map's tile template, persisted state and durable store as in-memory
- * stubs. Everything else answers with an error, which is exactly what the widget would
- * get from an account with no connections — the condition the pack is built for.
+ * app's proxy, the map's tile template, THE KEYLESS VENUE ADAPTERS (see below),
+ * persisted state and durable store as in-memory stubs. Everything else answers with an
+ * error, which is exactly what the widget would get from an account with no connections
+ * — the condition the pack is built for.
  */
-async function runInPage(input: { sandboxUrl: string; code: string; settleMs: number }): Promise<Observed> {
+async function runInPage(input: { sandboxUrl: string; providersUrl: string; code: string; settleMs: number }): Promise<Observed> {
   // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
   // and evaluates it there, so it may only touch browser globals and `input`.
-  const { sandboxUrl, code, settleMs } = input
+  const { sandboxUrl, providersUrl, code, settleMs } = input
   // Built through `new Function` rather than written as a literal `import()`: this
   // module is transpiled by jiti, which rewrites a literal dynamic import into its own
   // helper — and that helper does not exist in the browser this function is shipped to.
   const load = new Function('u', 'return import(/* @vite-ignore */ u)') as (u: string) => Promise<any>
   const mod = await load(sandboxUrl)
+
+  // THE KEYLESS ADAPTERS, imported live from the dev server exactly like the sandbox.
+  //
+  // A brand-new account really does read Kraken, Deribit, Hacker News, Hyperliquid and
+  // the rest with nothing connected: `isVenueConnected()` is true for any venue whose
+  // provider has `requiresKey === false`, and those adapters take `conn: null` and
+  // ignore it. A harness that answered "Not connected" for them would report an error
+  // state the app never shows — and would have failed most of the pack. Running the
+  // real adapter is also the only way to keep this honest as the adapters change; the
+  // alternative (re-implementing each venue's REST call here, as the binance branch
+  // used to) drifts the moment a venue does.
+  let PROVIDERS: Record<string, any> = {}
+  let adapterError = ''
+  try {
+    PROVIDERS = (await load(providersUrl))?.PROVIDERS ?? {}
+  } catch (err) {
+    adapterError = String((err as { message?: string })?.message ?? err)
+  }
+  /** The adapter for a venue a widget may use with NOTHING connected, or null. */
+  const keyless = (id: unknown): any => {
+    const p = PROVIDERS[String(id ?? '').trim() || 'binance']
+    return p && p.requiresKey === false ? p : null
+  }
+  // The adapters reach their proxies through Nuxt's `$fetch` global. This page loaded
+  // the app, so it normally exists — but the harness must not depend on the app's boot
+  // having got that far, so back it with an ofetch-shaped shim.
+  const w = window as unknown as { $fetch?: (url: string, opts?: any) => Promise<unknown> }
+  if (typeof w.$fetch !== 'function') {
+    w.$fetch = async (url: string, opts: any = {}) => {
+      const res = await fetch(url, {
+        method: opts.method ?? 'GET',
+        headers: { ...(opts.body == null ? {} : { 'content-type': 'application/json' }), ...(opts.headers ?? {}) },
+        body: opts.body == null ? undefined : typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body)
+      })
+      const text = await res.text()
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`)
+      try {
+        return JSON.parse(text)
+      } catch {
+        return text
+      }
+    }
+  }
+
   const iframe = document.createElement('iframe')
   iframe.setAttribute('sandbox', 'allow-scripts')
   iframe.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;border:0;z-index:-1'
   iframe.srcdoc = mod.sandboxSrcdoc()
   const logs: { level: string; message: string; at: number }[] = []
   const store = new Map<string, unknown>()
+  /** Live subscriptions, so they can be torn down with the frame. */
+  const subs = new Map<number, () => void>()
   let ready = false
   let capture: any = null
 
@@ -149,43 +196,56 @@ async function runInPage(input: { sandboxUrl: string; code: string; settleMs: nu
           post({ type: 'data:response', reqId: m.reqId, result: res.ok ? await res.json() : [] })
           return
         }
-        if (m.method === 'history' && String(p.provider ?? '') === 'binance') {
-          // Binance's public candles need no key, so a brand-new account really does
-          // get them — refusing here would show the pack's one venue-backed example
-          // an error state it will never see in the app. Mirrors binanceKlineUrl()
-          // and the row → candle mapping in app/connections/providers/binance.ts.
-          const symbol = String(p.symbol ?? 'BTCUSDT').toUpperCase().replace(/[^A-Z0-9]/g, '')
-          const interval = String(p.interval ?? '1h')
-          const limit = Math.min(Math.max(Number(p.limit ?? 300), 1), 1000)
-          const res = await fetch('/api/connections/http', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              url: `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
-            })
-          })
-          const body = await res.json()
-          const rows = Array.isArray(body?.data) ? body.data : []
-          post({
-            type: 'data:response',
-            reqId: m.reqId,
-            result: rows.map((r: any[]) => ({
-              time: Math.floor(Number(r[0]) / 1000),
-              open: Number(r[1]),
-              high: Number(r[2]),
-              low: Number(r[3]),
-              close: Number(r[4]),
-              volume: Number(r[5])
-            }))
-          })
+        // A KEYLESS venue: run the app's own adapter with a null connection, which is
+        // literally what the widget bridge does for one. Candles, social feeds and the
+        // venue's own typed reads all arrive through here.
+        const venue = keyless(p.provider)
+        if (venue && m.method === 'history' && venue.fetchHistory) {
+          post({ type: 'data:response', reqId: m.reqId, result: await venue.fetchHistory(p, null) })
+          return
+        }
+        if (venue && m.method === 'feed' && venue.fetchFeed) {
+          post({ type: 'data:response', reqId: m.reqId, result: await venue.fetchFeed(p, null) })
           return
         }
         // Anything KEYED: no account, so no data. This is the real answer for a fresh
         // user, and a widget that cannot survive it is not a good example.
-        post({ type: 'data:response', reqId: m.reqId, error: 'Not connected' })
+        post({
+          type: 'data:response',
+          reqId: m.reqId,
+          error: adapterError ? `Adapters unavailable: ${adapterError}` : 'Not connected'
+        })
       } catch (err) {
         post({ type: 'data:response', reqId: m.reqId, error: String((err as Error)?.message ?? err) })
       }
+      return
+    }
+    // Live candles. A subscription has no reqId to reject, so an unresolvable one has
+    // to come back as a subId-keyed error tick or the widget waits forever — which is
+    // what this harness used to do to every streaming widget by ignoring the message.
+    if (m.type === 'data:subscribe') {
+      const p = m.params || {}
+      const venue = keyless(p.provider)
+      if (!venue?.subscribe) {
+        post({ type: 'data:tick', subId: m.subId, error: adapterError || 'Not connected' })
+        return
+      }
+      try {
+        const unsub = venue.subscribe(
+          p,
+          null,
+          (candle: unknown) => post({ type: 'data:tick', subId: m.subId, candle }),
+          (message: unknown) => post({ type: 'data:tick', subId: m.subId, error: String(message) })
+        )
+        subs.set(m.subId, typeof unsub === 'function' ? unsub : () => {})
+      } catch (err) {
+        post({ type: 'data:tick', subId: m.subId, error: String((err as { message?: string })?.message ?? err) })
+      }
+      return
+    }
+    if (m.type === 'data:unsubscribe') {
+      subs.get(m.subId)?.()
+      subs.delete(m.subId)
       return
     }
     // usage / room / wallet / embed: refuse politely rather than hang the widget.
@@ -234,6 +294,16 @@ async function runInPage(input: { sandboxUrl: string; code: string; settleMs: nu
   const until = Date.now() + 30000
   while (!capture && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
 
+  // Close every stream the widget opened before the next one mounts — a leaked
+  // WebSocket would keep ticking into a dead frame for the rest of the run.
+  for (const stop of subs.values()) {
+    try {
+      stop()
+    } catch {
+      // A provider that throws on unsubscribe must not abort the run.
+    }
+  }
+  subs.clear()
   iframe.remove()
   window.removeEventListener('message', onMessage)
   return {
@@ -288,6 +358,7 @@ async function main() {
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 })
     // Vite serves any project file under /_nuxt/@fs/<abs path>.
     const sandboxUrl = `/_nuxt/@fs${resolve(ROOT, 'app/widgets/sandbox.ts')}`
+    const providersUrl = `/_nuxt/@fs${resolve(ROOT, 'app/connections/providers/index.ts')}`
 
     const report: { slug: string; verdict: SmokeVerdict }[] = []
     let failures = 0
@@ -300,6 +371,7 @@ async function main() {
       process.stdout.write(`  ${slug} `)
       const observed = (await page.evaluate(runInPage, {
         sandboxUrl,
+        providersUrl,
         code,
         settleMs: SETTLE_MS
       })) as Observed

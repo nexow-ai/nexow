@@ -1,8 +1,13 @@
 # `starter/` — the built-in example widgets
 
-Ten finished widgets that ship **with** the app: seeded onto an "Examples" workspace the
+Finished widgets that ship **with** the app: seeded onto an "Examples" workspace the
 first time an account boots, and published to the marketplace under the official account
 so anyone can browse, install and fork them.
+
+**One per keyless venue.** Everything a brand-new account can already read with nothing
+connected — every open-data venue, every keyless market venue, the prediction markets and
+the keyless social venues — has an example here that shows what that source is *for*. A
+venue nobody has an example for may as well not be in the catalogue.
 
 Each one carries the **real conversation that built it** and its **real version history**.
 That is the whole point — a new user's first widget is not a blank box, it is a working
@@ -75,13 +80,16 @@ app/onboarding/starterPackFiles.ts`, or restart.
 - **Zero connections.** Keyless public data only (`ctx.data.http`, keyless venues,
   `ctx.map`, `ctx.store`). An example that opens on "Connect OANDA" is worse than an
   empty canvas.
+- **It earns its venue.** Not fetch-and-list: the cross-section, curve, map or comparison
+  that makes that source worth opening, plus a way to touch it — a selection that
+  persists, a brush, a pin, an event emitted for a wired neighbour.
 - **Clean smoke verdict.** No boot errors, no runaway animation loop, no blank render.
 - **It must survive its data source having a bad day** — an empty or failing response
   renders a real message, never a blank tile.
 - **Nothing personal in the conversation.** The publish sanitizer drops attachments,
   spend and reasoning, but the *words* travel verbatim. Read the thread before publishing.
 
-## Adding an eleventh
+## Adding another
 
 1. Add a brief to `briefs.ts` — the ask, plus the follow-up turns that make it better.
 2. Place it in `manifest.json` with the screen and geometry it should occupy.
