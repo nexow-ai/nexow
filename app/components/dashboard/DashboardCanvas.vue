@@ -47,7 +47,9 @@ provideWidgetVisible(screenVisible)
 // so the screen actually on display isn't queued behind every other screen's
 // iframes (see useWidgetMountWarmup). After warm-up this is exactly the pane's own
 // flag again, and a screen the user switches to mounts immediately either way.
-const warmedUp = useWidgetMountWarmup()
+// Off-workspace canvases skip the shared queue — they cannot mount anyway, and
+// taking a slice would delay the visible workspace's background screens.
+const warmedUp = useWidgetMountWarmup(workspaceActive.value)
 provideWidgetsActive(computed(() => workspaceActive.value && (props.active || warmedUp.value)))
 
 const { t } = useI18n({ useScope: 'global' })

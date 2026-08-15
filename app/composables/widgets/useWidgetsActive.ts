@@ -30,6 +30,9 @@ type IdleWindow = Window & {
 
 const _pending: (() => void)[] = []
 let _draining = false
+/** Bumped on reset so a drain scheduled before a test teardown cannot steal
+ *  the next case's queue after `__resetWidgetMountWarmup`. */
+let _epoch = 0
 
 /** Run `cb` on the next idle slice, or at the deadline — whichever comes first. */
 function whenIdle(cb: () => void): void {
@@ -47,7 +50,9 @@ function whenIdle(cb: () => void): void {
 function drain(): void {
   if (_draining) return
   _draining = true
+  const epoch = _epoch
   const step = () => {
+    if (epoch !== _epoch) return
     const next = _pending.shift()
     if (!next) {
       _draining = false
@@ -65,12 +70,26 @@ function drain(): void {
  * One ref per caller, flipped when this screen's turn in the warm-up queue comes
  * up. Callers that need to mount sooner (their screen became the visible one) just
  * ignore it — see the `props.active ||` half of the gate in DashboardCanvas.
+ *
+ * Only canvases in the VISIBLE workspace join the queue. Off-workspace panes
+ * cannot mount widgets (the pane's MOUNT gate is false) and enqueuing them
+ * only delays the off-screen screens of the workspace the user is actually on.
+ * Those callers are marked warm immediately; the workspace flag still keeps
+ * their runtimes unmounted until the pane is shown.
+ *
+ * `inVisibleWorkspace` defaults to the injected MOUNT gate. Pass it explicitly
+ * when the caller already has the pane flag (DashboardCanvas) or in tests.
  */
-export function useWidgetMountWarmup(): Ref<boolean> {
+export function useWidgetMountWarmup(inVisibleWorkspace?: boolean): Ref<boolean> {
   const warm = ref(!import.meta.client)
   if (import.meta.client) {
-    _pending.push(() => (warm.value = true))
-    drain()
+    const eligible = inVisibleWorkspace ?? useWidgetsActive().value
+    if (eligible) {
+      _pending.push(() => (warm.value = true))
+      drain()
+    } else {
+      warm.value = true
+    }
   }
   return warm
 }
@@ -79,6 +98,7 @@ export function useWidgetMountWarmup(): Ref<boolean> {
 export function __resetWidgetMountWarmup(): void {
   _pending.length = 0
   _draining = false
+  _epoch++
 }
 
 // Two liveness flags flow down the workspace → screen → widget tree, each gating a

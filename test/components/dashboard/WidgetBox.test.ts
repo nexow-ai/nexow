@@ -236,7 +236,8 @@ describe('WidgetBox', () => {
       expect(host.postRequest.value).toMatchObject({
         kind: 'website',
         title: 'example.com',
-        url: 'https://example.com/'
+        url: 'https://example.com/',
+        widgetId: 'w1'
       })
     })
   })
