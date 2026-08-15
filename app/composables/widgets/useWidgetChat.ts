@@ -26,6 +26,7 @@ import {
   AiStreamInterruptedError,
   AiUnavailableError,
   AuthRequiredError,
+  CodegenOutputTruncatedError,
   InsufficientCreditsError
 } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
@@ -751,6 +752,16 @@ export function useWidgetChat(widgetId: () => string) {
       // (retryable) rather than relaying the provider's misleading billing wording.
       if (e instanceof AiUnavailableError) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true, aiUnavailable: true })
+        persist()
+        return null
+      }
+      // The model ran past its output cap with code in flight, so the half-written
+      // module was thrown away instead of committed. This is the ONE error here that is
+      // deliberately NOT retryable: retry() re-sends the same request against the same
+      // cap and truncates at the same point, so a Retry button would only spend the turn
+      // again to reach the identical card. The copy asks for a smaller change instead.
+      if (e instanceof CodegenOutputTruncatedError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: false, truncated: true })
         persist()
         return null
       }

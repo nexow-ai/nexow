@@ -85,6 +85,13 @@ export const BUILD_LEASE_MS = WIDGET_BUILD_TIMEOUT_MS + 60_000
 export const BUILD_TIMEOUT_MESSAGE =
   'this build did not finish inside the time limit — try asking for a smaller change'
 
+/** What a build that ran out of OUTPUT budget tells the user. Separate from the
+ *  timeout message because the remedy differs: the timeout may clear on a retry of a
+ *  smaller request, whereas this one produced a module too long to finish writing —
+ *  the answer is a smaller change or a bigger balance, never the same request again. */
+export const BUILD_TRUNCATED_MESSAGE =
+  'this build ran past the model\'s output limit and the half-written code was discarded — ask for a smaller change'
+
 /**
  * The build hit WIDGET_BUILD_TIMEOUT_MS rather than failing.
  *

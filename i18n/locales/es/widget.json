@@ -332,6 +332,8 @@
       "interruptedBody": "Esta conversación se cortó antes de que el widget terminara de construirse — probablemente la página se cerró a mitad. Reintenta para continuar donde lo dejaste.",
       "emptyReplyTitle": "La respuesta no llegó",
       "emptyReplyBody": "La conexión con la IA se cortó antes de que dijera nada, así que este turno no produjo nada. No se han tocado tus créditos — reintenta para enviarlo de nuevo.",
+      "truncatedTitle": "El cambio era demasiado grande para escribirlo",
+      "truncatedBody": "El modelo superó su límite de salida a mitad del código, así que la versión a medio escribir se descartó en lugar de guardarse. Reintentar tal cual se detendría en el mismo punto — pide un cambio más pequeño.",
       "retry": "Reintentar",
       "stoppedNote": "Detenido aquí",
       "showReasoning": "Mostrar razonamiento",

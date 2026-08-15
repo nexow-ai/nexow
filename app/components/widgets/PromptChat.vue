@@ -523,12 +523,14 @@ function actionLabel(a: WidgetChatAction): string {
 // wording.
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
+  if (m.truncated) return 'i-lucide-scissors'
   if (m.emptyReply) return 'i-lucide-message-square-off'
   if (m.needCredits) return 'i-lucide-coins'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
+  if (m.truncated) return t('widget.chat.truncatedTitle')
   if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
   if (m.needCredits) return t('widget.chat.needCreditsTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
@@ -540,6 +542,7 @@ function errorCardBody(m: WidgetChatMessage): string {
   // about it (ask for less).
   if (m.reason) return m.reason
   if (m.interrupted) return t('widget.chat.interruptedBody')
+  if (m.truncated) return t('widget.chat.truncatedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.needCredits) return t('widget.chat.needCreditsBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')

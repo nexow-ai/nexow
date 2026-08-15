@@ -14,7 +14,7 @@ import {
 // turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
 // emitted synchronously during on('text'), then finalMessage() resolves with the
 // turn's content (which may include a tool_use block to drive another round).
-function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown }[]) {
+function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown; stopReason?: string }[]) {
   const streamArgs: unknown[] = []
   let i = 0
   const client = {
@@ -28,7 +28,7 @@ function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snap
             if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
             return this
           },
-          finalMessage: async () => ({ content: turn.content ?? [], usage: turn.usage })
+          finalMessage: async () => ({ content: turn.content ?? [], usage: turn.usage, stop_reason: turn.stopReason ?? 'end_turn' })
         }
       }
     }
@@ -302,6 +302,71 @@ describe('runWidgetToolLoop chat mode', () => {
 // that. cachedSystem() spends one, the caller's stable context block spends another,
 // and this module adds the tail — so the budget has to be enforced on the way in, not
 // assumed. `messages` arrives over HTTP from the browser.
+describe('runWidgetToolLoop output-cap guard', () => {
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS }
+  const history = [{ role: 'user' as const, content: 'add a sparkline' }]
+
+  it('refuses to execute a write_widget whose input was cut off by max_tokens', async () => {
+    // The SDK's partial-JSON parser yields a WELL-FORMED { code } here — the module is
+    // simply cut off mid-statement. Nothing downstream can tell, which is exactly why
+    // the loop has to stop on stop_reason rather than on the shape of the input.
+    const truncated = 'export async function render(ctx){ const rows = await ctx.data.htt'
+    const { client } = fakeClient([
+      {
+        text: [''],
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: truncated } }],
+        stopReason: 'max_tokens'
+      }
+    ])
+    const executeTool = vi.fn(async () => 'saved')
+    await expect(
+      runWidgetToolLoop({ ...chatBase, client, history, executeTool, onDelta: () => {} })
+    ).rejects.toMatchObject({ name: 'CodegenOutputTruncatedError' })
+    // The half-written module never reached the executor, so no version can be committed.
+    expect(executeTool).not.toHaveBeenCalled()
+  })
+
+  it('refuses a one-shot turn cut off by max_tokens, where the prose IS the module', async () => {
+    const { client } = fakeClient([
+      { text: ['export async function render(ctx){ const x = '], stopReason: 'max_tokens' }
+    ])
+    await expect(
+      runWidgetToolLoop({
+        model: 'm',
+        maxTokens: 100,
+        system: 'sys',
+        userContent: 'make a chart',
+        tools: WIDGET_DOC_TOOLS,
+        client,
+        executeTool: async () => 'unused',
+        onDelta: () => {}
+      })
+    ).rejects.toMatchObject({ name: 'CodegenOutputTruncatedError' })
+  })
+
+  it('lets a chat turn with truncated PROSE and no tool call through', async () => {
+    // Nothing is persisted from prose, so a short answer is a short answer — not a
+    // corrupted widget. Throwing here would lose a usable reply.
+    const { client } = fakeClient([{ text: ['Here is what I would change: first, '], stopReason: 'max_tokens' }])
+    const out = await runWidgetToolLoop({
+      ...chatBase, client, history, executeTool: async () => '', onDelta: () => {}
+    })
+    expect(out).toBe('Here is what I would change: first, ')
+  })
+
+  it('still resumes a paused server-tool turn (pause_turn is not a truncation)', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: ['searching'], content: [{ type: 'text', text: 'searching' }], stopReason: 'pause_turn' },
+      { text: [' — done.'], content: [] }
+    ])
+    const out = await runWidgetToolLoop({
+      ...chatBase, client, history, executeTool: async () => '', onDelta: () => {}
+    })
+    expect(streamArgs).toHaveLength(2)
+    expect(out).toBe(' — done.')
+  })
+})
+
 describe('withCacheBreakpoint', () => {
   const mark = { type: 'ephemeral' } as const
   const bp = (m: { content: unknown }) =>

@@ -9,6 +9,7 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { cachedSystem, normalizeEffort, normalizeThinking } from './config'
+import { CodegenOutputTruncatedError } from './credits'
 import { usageFromMessage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
@@ -447,8 +448,9 @@ function emitSearches(
 export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<string> {
   // Chat mode seeds the loop with the full conversation; one-shot mode with a single
   // built user message. Either way the loop appends assistant/tool turns from here.
-  const messages: MessageParam[] = opts.history?.length
-    ? opts.history.map((m) => ({ role: m.role, content: m.content }))
+  const isChat = Boolean(opts.history?.length)
+  const messages: MessageParam[] = isChat
+    ? opts.history!.map((m) => ({ role: m.role, content: m.content }))
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
@@ -618,6 +620,23 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     emitSearches(content, searchesEmitted, opts)
 
     const toolUses = content.filter((b) => b.type === 'tool_use')
+
+    // ── Output-cap guard ────────────────────────────────────────────────────
+    // A turn that ran out of output budget mid-answer must never be allowed to
+    // produce code. The SDK accumulates tool input with a TOLERANT partial-JSON
+    // parser, so `write_widget` still arrives as a well-formed { code: string } —
+    // with the module cut off mid-statement. Executing it commits a version that
+    // never worked, and `affordableMaxTokens` clamps max_tokens to the balance, so
+    // a low-balance account truncates at the same character on every retry.
+    //
+    // One-shot mode carries the same hazard through a different channel: there the
+    // MODULE IS THE PROSE, so truncated text is a truncated module. Chat mode with
+    // prose and no tool call is the one safe case — the answer is merely short, and
+    // nothing is persisted from it — so it is deliberately allowed through.
+    if (msg.stop_reason === 'max_tokens' && (toolUses.length > 0 || !isChat)) {
+      throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
+    }
+
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
       // content to resume (no user turn — the API detects the trailing server tool).

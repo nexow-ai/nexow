@@ -332,6 +332,8 @@
       "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
       "emptyReplyTitle": "The reply never arrived",
       "emptyReplyBody": "The connection to the AI dropped before it said anything, so this turn produced nothing. Your credits weren't touched — retry to send it again.",
+      "truncatedTitle": "The change was too big to write",
+      "truncatedBody": "The model ran past its output limit part-way through the code, so the half-written version was discarded rather than saved. Retrying as-is would stop at the same place — ask for one smaller change instead.",
       "retry": "Retry",
       "stoppedNote": "Stopped here",
       "showReasoning": "Show reasoning",

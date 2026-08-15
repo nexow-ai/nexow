@@ -25,7 +25,8 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { BuildTimeoutError, executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
+import { BuildTimeoutError, executeBuildJob, markJobError, BUILD_LEASE_MS, BUILD_TRUNCATED_MESSAGE } from '../../utils/widgetBuildJobs'
+import { CodegenOutputTruncatedError } from '../../../app/codegen/credits'
 
 // Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
@@ -200,8 +201,13 @@ export default defineTask({
             // cannot make it fit, and treating it as transient is what turned one
             // over-budget build into four full model runs across ten minutes — each
             // opening its own credit gate — before saying anything to the user.
-            if (err instanceof BuildTimeoutError) {
-              await markJobError(supabase, job.id, err.message)
+            //
+            // A turn that ran out of OUTPUT BUDGET is terminal for the identical
+            // reason: the cap is a function of the request, so the re-run truncates at
+            // the same point. Both are "this turn cannot fit", differing only in which
+            // budget ran out first.
+            if (err instanceof BuildTimeoutError || err instanceof CodegenOutputTruncatedError) {
+              await markJobError(supabase, job.id, err instanceof BuildTimeoutError ? err.message : BUILD_TRUNCATED_MESSAGE)
               summary.failed++
               continue
             }
