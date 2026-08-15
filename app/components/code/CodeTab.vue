@@ -154,7 +154,6 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
       <!-- One element owns the width so collapse/expand is a single transition rather
            than a swap between two boxes (which reads as a jump, not a slide). -->
       <div
-        v-if="!generating"
         class="code-tab-explorer shrink-0 overflow-hidden"
         :class="resizing ? '' : 'code-tab-explorer-animated'"
         :style="{ width: explorerCollapsed ? '1.75rem' : `${explorerWidth}px` }"
@@ -174,11 +173,12 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
           v-model="activePath"
           :files="files"
           :dirty-paths="dirtyPaths"
+          :streaming-path="generating ? ENTRY_PATH : null"
           @collapse="explorerCollapsed = true"
         />
       </div>
       <div
-        v-if="!generating && !explorerCollapsed"
+        v-if="!explorerCollapsed"
         class="code-tab-handle group relative w-1.5 shrink-0 cursor-col-resize"
         role="separator"
         aria-orientation="vertical"

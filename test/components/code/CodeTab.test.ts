@@ -205,14 +205,21 @@ describe('CodeTab', () => {
         .toEqual(['index.js', 'lib/format.js'])
     })
 
-    it('hides the explorer while a build streams, leaving the stream full width', async () => {
+    it('stays visible while a build streams, and marks the file being written', async () => {
+      // It used to hide during a build, which meant a stuck or long-running generation
+      // left no sidebar AND no way to open one — indistinguishable from the feature being
+      // broken. "Show it for every widget" has to include "while it is building".
       const wrapper = await mountSuspended(CodeTab, {
         props: {
           modelValue: '', activeVersion: null, isModified: false,
           generating: true, streamedCode: 'export async function render(ctx){}'
         }
       })
-      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(false)
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.exists()).toBe(true)
+      expect(tree.props('streamingPath')).toBe('index.js')
+      // The stream still owns the right-hand pane.
+      expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
     })
 
     it('shows a non-entry file read-only rather than eating edits it cannot save', async () => {
