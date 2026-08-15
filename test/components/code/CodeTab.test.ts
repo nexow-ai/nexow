@@ -159,4 +159,98 @@ describe('CodeTab', () => {
     expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('// Generating')
   })
+
+  describe('file explorer', () => {
+    it('renders for a LEGACY single-file widget, listing index.js', async () => {
+      // The whole point of showing the pane unconditionally: a pre-repo widget must look
+      // like a repo of one file, not like a broken/absent explorer.
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.exists()).toBe(true)
+      expect(tree.props('files')).toEqual([{ path: 'index.js', code: 'const a = 1' }])
+    })
+
+    it('renders for a widget with no version at all', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: '', activeVersion: null, isModified: false }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('files'))
+        .toEqual([{ path: 'index.js', code: '' }])
+    })
+
+    it('feeds the entry row the live DRAFT, not the stored version', async () => {
+      // So the row reflects unsaved edits (size + the dirty dot) rather than lying.
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 999', activeVersion, isModified: true }
+      })
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.props('files')[0].code).toBe('const a = 999')
+      expect(tree.props('dirtyPaths')).toEqual(['index.js'])
+    })
+
+    it('lists every file of a multi-file version', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [
+          { path: 'index.js', code: 'entry' },
+          { path: 'lib/format.js', code: 'fmt' }
+        ]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('files').map((f: { path: string }) => f.path))
+        .toEqual(['index.js', 'lib/format.js'])
+    })
+
+    it('hides the explorer while a build streams, leaving the stream full width', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: {
+          modelValue: '', activeVersion: null, isModified: false,
+          generating: true, streamedCode: 'export async function render(ctx){}'
+        }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(false)
+    })
+
+    it('shows a non-entry file read-only rather than eating edits it cannot save', async () => {
+      // Storage still commits ONE string per version, so a non-entry buffer would be
+      // silently discarded by save. Degrade honestly instead.
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [
+          { path: 'index.js', code: 'entry' },
+          { path: 'lib/format.js', code: 'export const fmt = 1' }
+        ]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'lib/format.js')
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="code-block"]').text()).toContain('export const fmt = 1')
+      expect(wrapper.text()).toContain('Only index.js can be edited here')
+    })
+
+    it('falls back to the entry when the selected file disappears', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'gone.js', code: 'x' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'gone.js')
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+
+      // Restoring a version that no longer has gone.js must not strand the editor.
+      await wrapper.setProps({ activeVersion })
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
+    })
+  })
 })

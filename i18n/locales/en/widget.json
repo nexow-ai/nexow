@@ -539,7 +539,13 @@
       "cancel": "Cancel",
       "updateCurrentVersion": "Update current version",
       "saveAsNewVersion": "Save as new version",
-      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version."
+      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version.",
+      "files": "Files",
+      "entryBadge": "entry",
+      "unsavedFile": "Unsaved changes",
+      "writingFile": "Writing this file…",
+      "resizeExplorer": "Resize the file list",
+      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files."
     },
     "matches": {
       "title": "Existing widgets match your idea",

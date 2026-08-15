@@ -539,7 +539,13 @@
       "cancel": "Cancelar",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión",
-      "compiledReadOnly": "Este widget se publicó compilado: puedes leerlo y ejecutarlo, pero no tiene historial de creación que modificar ni versionar."
+      "compiledReadOnly": "Este widget se publicó compilado: puedes leerlo y ejecutarlo, pero no tiene historial de creación que modificar ni versionar.",
+      "files": "Archivos",
+      "entryBadge": "entrada",
+      "unsavedFile": "Cambios sin guardar",
+      "writingFile": "Escribiendo este archivo…",
+      "resizeExplorer": "Redimensionar la lista de archivos",
+      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos."
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",
