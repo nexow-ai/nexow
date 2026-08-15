@@ -42,6 +42,14 @@ const { detailHeld } = useLivePreviewBudget()
 const screenVisible = computed(() => workspaceActive.value && props.active && !detailHeld.value)
 provideWidgetVisible(screenVisible)
 
+// Narrow the MOUNT gate one level further for the BOOT only: this workspace's
+// off-screen screens wait for the first idle slice before building their runtimes,
+// so the screen actually on display isn't queued behind every other screen's
+// iframes (see useWidgetMountWarmup). After warm-up this is exactly the pane's own
+// flag again, and a screen the user switches to mounts immediately either way.
+const warmedUp = useWidgetMountWarmup()
+provideWidgetsActive(computed(() => workspaceActive.value && (props.active || warmedUp.value)))
+
 const { t } = useI18n({ useScope: 'global' })
 
 const {

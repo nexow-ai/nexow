@@ -116,6 +116,8 @@ beforeEach(() => {
   const share = shareHostState()
   share.open.value = false
   share.request.value = null
+  share.postOpen.value = false
+  share.postRequest.value = null
   vi.clearAllMocks()
 })
 
@@ -214,6 +216,29 @@ describe('WidgetBox', () => {
       expect(host.request.value).toMatchObject({ kind: 'widget', title: 'W' })
     })
     expect(openAuth).not.toHaveBeenCalled()
+  })
+
+  it('opens a community post preview for a website widget, not the shelf', async () => {
+    const { embedWidgetCode } = await import('~/utils/dashboard/embedWidget')
+    saveWidgetToLibrary.mockResolvedValueOnce({
+      ...libraryEntry,
+      title: 'example.com',
+      versions: [{ id: 'v1', code: embedWidgetCode({ url: 'https://example.com/' }), createdAt: 1 }]
+    })
+    const wrapper = await mount({ widget: { title: 'example.com' } })
+
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
+
+    const host = shareHostState()
+    await vi.waitFor(() => {
+      expect(host.open.value).toBe(false)
+      expect(host.postOpen.value).toBe(true)
+      expect(host.postRequest.value).toMatchObject({
+        kind: 'website',
+        title: 'example.com',
+        url: 'https://example.com/'
+      })
+    })
   })
 
   it('uses the live widget title when an existing library snapshot is shared', async () => {
