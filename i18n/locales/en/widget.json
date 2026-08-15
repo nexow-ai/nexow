@@ -457,7 +457,7 @@
     },
     "tabs": {
       "widget": "Widget",
-      "prompt": "Builder",
+      "prompt": "Chat",
       "code": "Code",
       "links": "Wires",
       "logs": "Terminal"
