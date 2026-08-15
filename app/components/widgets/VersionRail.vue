@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import { formatTokens, totalTokens } from '~/codegen/usage'
-import type { PublicCommit } from '~/widgets/history'
+import { nextOrdinal, type PublicCommit } from '~/widgets/history'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
 // The version timeline: a narrow rail down the right edge of the widget chat, one
@@ -39,7 +39,7 @@ import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widge
 // and so are the fork points, which is the whole of what traceability needs.
 //
 // So the rail draws one timeline out of two sources: ancestors first, then local
-// versions, numbered continuously from inception. `v1` therefore means the same
+// versions, numbered continuously from inception. `v0` therefore means the same
 // commit on every copy of a widget, on anyone's device — which is what makes a
 // version number worth quoting at all.
 const props = withDefaults(
@@ -65,7 +65,7 @@ const jumpable = computed(() => new Set(props.jumpableIds))
 /** One entry on the timeline: an inherited commit, or a local version. */
 interface RailNode {
   key: string
-  /** Position since inception, 1-based — counts ancestors, so it is stable across
+  /** Position since inception, 0-based — counts ancestors, so it is stable across
    *  copies of the same widget. */
   n: number
   createdAt: number
@@ -122,12 +122,12 @@ const chronological = computed<RailNode[]>(() => {
   }
   // Honour an ordinal that travelled with a commit rather than counting positions. On a
   // history trimmed in the middle, counting would slide everything after the gap down
-  // and quietly disagree with the copy it was installed from about what `v201` means.
+  // and quietly disagree with the copy it was installed from about what `v200` means.
   // Commits with no ordinal (local versions, and anything published before ordinals
   // existed) continue from the last one seen, which is the old behaviour exactly.
-  let last = 0
+  let last = -1
   return nodes.map((node) => {
-    const n = node.sourceN && node.sourceN > last ? node.sourceN : last + 1
+    const n = nextOrdinal(last, node.sourceN)
     last = n
     return { ...node, n }
   })

@@ -29,7 +29,7 @@
       "codeHash": "8f5da87e597a8190",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 1
+      "n": 0
     },
     {
       "createdAt": 1786236832487,
@@ -37,7 +37,7 @@
       "codeHash": "4cfe8c5bf954b7c1",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 2
+      "n": 1
     },
     {
       "createdAt": 1786236885711,
@@ -45,7 +45,7 @@
       "codeHash": "ce19c871465dafaf",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 3
+      "n": 2
     }
   ],
   "versions": [
