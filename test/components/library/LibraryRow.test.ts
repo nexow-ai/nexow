@@ -3,11 +3,9 @@ import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryRow from '~/components/library/LibraryRow.vue'
 
-// LibraryRow is ONE shape — the dense line every tab of the widgets panel is made
-// of. Its whole point is that an item costs one line whether or not it has a
-// preview: what a capture (or a wireframe, or a site's mark) exists for lives in a
-// popover on the 28px thumbnail rather than in a banner that would be an empty
-// grey box for most items.
+// LibraryRow is two shapes of the same item: a dense line for a slim panel, a
+// card for a wide one. Both carry the same props, slots and events. A card
+// without a capture is a short glyph strip, not an 80px empty frame.
 describe('LibraryRow', () => {
   const row = (props: Record<string, unknown> = {}, slots = {}) =>
     mountSuspended(LibraryRow, { props: { title: 'Fed Rate Probability', ...props }, slots })
@@ -140,5 +138,72 @@ describe('LibraryRow', () => {
   it('marks a selected line', async () => {
     expect((await row({ selected: true })).find('.lib-line--selected').exists()).toBe(true)
     expect((await row()).find('.lib-line--selected').exists()).toBe(false)
+  })
+
+  describe('as a tile', () => {
+    const tile = (props: Record<string, unknown> = {}, slots = {}) =>
+      row({ layout: 'tile', ...props }, slots)
+
+    it('is a card, not a line', async () => {
+      const wrapper = await tile()
+
+      expect(wrapper.find('.lib-tile').exists()).toBe(true)
+      expect(wrapper.find('.lib-line').exists()).toBe(false)
+    })
+
+    // The whole reason a wide panel of uncaptured widgets is still a library:
+    // the banner collapses to a short glyph strip instead of an 80px grey box.
+    it('keeps an uncaptured banner short, and grows it for a thumbnail or #thumb', async () => {
+      expect((await tile()).find('.lib-tile__media').classes()).toContain('h-10')
+      expect((await tile({ thumbnail: 'data:image/png;base64,x' })).find('.lib-tile__media').classes()).toContain('h-20')
+      expect((await tile({}, { thumb: () => h('div', { 'data-test': 'wire' }) })).find('.lib-tile__media').classes())
+        .toContain('h-20')
+    })
+
+    it('prints the long stamp under the title, not the abbreviation', async () => {
+      const wrapper = await tile({ subtitle: '6m', subtitleHint: 'edited 6m ago' })
+
+      expect(wrapper.text()).toContain('edited 6m ago')
+      expect(wrapper.find('.lib-line__stamp').exists()).toBe(false)
+    })
+
+    it('keeps the meta line and the #meta slot under the title', async () => {
+      const wrapper = await tile(
+        { meta: '3 widgets · mosaic' },
+        { meta: () => h('span', { 'data-test': 'category' }, 'Markets') }
+      )
+
+      expect(wrapper.text()).toContain('3 widgets · mosaic')
+      expect(wrapper.find('[data-test="category"]').exists()).toBe(true)
+    })
+
+    it('opens the preview from the banner, and falls back to a glyph without one', async () => {
+      const withThumb = await tile({ thumbnail: 'data:image/png;base64,x' })
+      expect(withThumb.find('button.lib-tile__thumb').exists()).toBe(true)
+      expect(withThumb.findComponent({ name: 'UPopover' }).exists()).toBe(true)
+
+      const without = await tile({ icon: 'i-lucide-message-square-dashed' })
+      expect(without.find('button.lib-tile__thumb').exists()).toBe(false)
+      expect(without.findComponent({ name: 'UPopover' }).exists()).toBe(false)
+      expect(without.html()).toContain('i-lucide-message-square-dashed')
+    })
+
+    it('marks a selected card', async () => {
+      expect((await tile({ selected: true })).find('.lib-tile--selected').exists()).toBe(true)
+      expect((await tile()).find('.lib-tile--selected').exists()).toBe(false)
+    })
+
+    it('keeps rename and drag on the card', async () => {
+      const wrapper = await tile()
+      await wrapper.find('span.text-highlighted').trigger('dblclick')
+      await wrapper.vm.$nextTick()
+      const input = wrapper.find('input')
+      await input.setValue('Renamed on a card')
+      await input.trigger('keydown.enter')
+      expect(wrapper.emitted('rename')).toEqual([['Renamed on a card']])
+
+      await wrapper.find('div[draggable]').trigger('dragstart')
+      expect(wrapper.emitted('dragstart')).toBeTruthy()
+    })
   })
 })

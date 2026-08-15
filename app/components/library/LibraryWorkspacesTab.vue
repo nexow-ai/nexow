@@ -20,7 +20,7 @@ const { installWorkspace } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
-const { listClass } = useLibraryLayout()
+const { layout, gridClass } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
@@ -159,11 +159,12 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.workspaces.live', { count: liveWorkspaces.length }) }}
     </div>
-    <div :class="listClass">
+    <div :class="gridClass">
       <LibraryRow
         v-for="workspace in liveWorkspaces"
         :key="workspace.id"
         :draggable="false"
+        :layout="layout"
         icon="i-lucide-layers"
         :title="workspace.name"
         :meta="t('library.workspaces.screenCount', { n: workspace.screens }, workspace.screens)"
@@ -207,21 +208,23 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
       body-key="library.welcome.savedWorkspaces.body"
       hint-key="library.welcome.savedWorkspaces.hint"
     />
-    <div v-else :class="listClass">
+    <div v-else :class="gridClass">
       <LibraryRow
         v-for="entry in workspaceLibrary"
         :key="entry.id"
         :draggable="false"
+        :layout="layout"
         icon="i-lucide-layers"
         :title="entry.title"
         :meta="subtitleOf(entry)"
         @rename="renameWorkspaceEntry(entry.id, $event)"
       >
         <!-- The 28px box has room for one wireframe — the first screen, enough to
-             say "this is the one with the wide chart on top". The popover it opens
-             shows the whole set (see LibraryWorkspacePreview). -->
+             say "this is the one with the wide chart on top". A card banner uses
+             the same wireframe at full size. The popover it opens shows the whole
+             set (see LibraryWorkspacePreview). -->
         <template #thumb>
-          <MarketplaceLayoutPreview :boxes="firstScreenBoxes(entry)" dense class="rounded-none border-0 bg-transparent" />
+          <MarketplaceLayoutPreview :boxes="firstScreenBoxes(entry)" :dense="layout === 'row'" class="rounded-none border-0 bg-transparent" />
         </template>
         <template #preview>
           <LibraryWorkspacePreview :screens="entry.screens" />

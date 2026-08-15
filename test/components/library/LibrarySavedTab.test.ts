@@ -338,18 +338,20 @@ describe('LibrarySavedTab', () => {
     })
   })
 
-  // The line is the panel's one shape, at every width: a card would bet an 80px
-  // banner on a thumbnail that most saved widgets don't have, so a wide panel
-  // would fill with empty grey frames instead of showing more widgets. What
-  // responds to width is the COLUMNS.
+  // Slim panel → list of lines. Wide panel → grid of cards. A card without a
+  // capture is a short glyph strip (see LibraryRow), so a wide library of
+  // uncaptured widgets is still a library, not six empty frames.
   describe('shape', () => {
-    it('stays a dense line however wide the panel gets', async () => {
+    it('is a dense line in a slim panel and a card grid in a wide one', async () => {
       const wrapper = await mount()
       expect(wrapper.findAll('.lib-line')).toHaveLength(1)
+      expect(wrapper.find('.lib-tile').exists()).toBe(false)
 
       store.panelWidth = 960
       const wide = await mount()
-      expect(wide.findAll('.lib-line')).toHaveLength(1)
+      expect(wide.findAll('.lib-tile')).toHaveLength(1)
+      expect(wide.find('.lib-line').exists()).toBe(false)
+      expect(wide.find('.grid-cols-4').exists()).toBe(true)
     })
 
     // The filter chips are `button.capitalize` and carry the same words, so match

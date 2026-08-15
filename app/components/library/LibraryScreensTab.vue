@@ -19,7 +19,7 @@ const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
-const { listClass } = useLibraryLayout()
+const { layout, gridClass } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
@@ -148,11 +148,12 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.screens.onWorkspace', { name: activeWorkspace.name, count: liveScreens.length }) }}
     </div>
-    <div :class="listClass">
+    <div :class="gridClass">
       <LibraryRow
         v-for="screen in liveScreens"
         :key="screen.id"
         :draggable="false"
+        :layout="layout"
         icon="i-lucide-layout-dashboard"
         :title="screen.name"
         :meta="t('library.screens.widgetCount', { n: screen.total }, screen.total)"
@@ -196,21 +197,22 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
       body-key="library.welcome.savedScreens.body"
       hint-key="library.welcome.savedScreens.hint"
     />
-    <div v-else :class="listClass">
+    <div v-else :class="gridClass">
       <LibraryRow
         v-for="entry in screenLibrary"
         :key="entry.id"
         :draggable="false"
+        :layout="layout"
         :title="entry.title"
         :meta="subtitleOf(entry)"
         @rename="renameScreenEntry(entry.id, $event)"
       >
         <!-- A screen's preview IS its wireframe: the catalogue never downloads the
              code a live render would need (see MarketplaceLayoutPreview). Dense in
-             the 28px box — at that size widget titles are noise — and titled in the
-             popover the box opens. -->
+             the 28px box — at that size widget titles are noise — and full-size in
+             the card banner / the popover the box opens. -->
         <template #thumb>
-          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" dense class="rounded-none border-0 bg-transparent" />
+          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" :dense="layout === 'row'" class="rounded-none border-0 bg-transparent" />
         </template>
         <template #preview>
           <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" class="rounded-none border-0" />
