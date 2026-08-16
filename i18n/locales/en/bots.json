@@ -74,58 +74,75 @@
     "disconnect": "Disconnect",
     "noEligible": "Connect a broker (e.g. OANDA) or a database (PostgreSQL, ClickHouse) in Connections first, then enable it here for cloud use.",
     "promptPlaceholder": "tell me when BTC drops 5% in an hour",
-    "describeHint": "Describe an alert in plain English — AI wires the workflow. Bots watch markets; they never place orders.",
+    "describeHint": "Describe an alert in plain English — AI wires the workflow. Bots watch public data: markets, weather, earthquakes, what people are reading. They never place orders.",
     "promptSubmitHint": "⌘ Enter to generate",
     "promptExamples": {
       "btc": "tell me when BTC drops 5% in an hour",
-      "eth": "alert me when ETH closes above 4000",
-      "sol": "ping me when SOL pumps 8% in two hours",
-      "digest": "send me a BTC price digest every 15 minutes",
-      "trade": "alert me when a new trade opens on my OANDA account",
-      "archive": "log a BTC snapshot to my database every hour"
+      "fx": "alert me when EUR/USD moves 2% in a week",
+      "frost": "warn me if it drops below freezing in Madrid",
+      "quake": "tell me about any earthquake above magnitude 6",
+      "attention": "let me know when interest in a Wikipedia topic spikes",
+      "archive": "log hourly weather readings to my database"
     },
     "starters": {
       "title": "Start from a template",
-      "subtitle": "One tap fills a working bot — no AI needed. Tweak anything, then Create.",
-      "readyGroup": "Ready to run — no keys needed",
-      "connectedGroup": "With your connections",
+      "subtitle": "One tap fills a working bot — no AI, no keys. Tweak anything, then deploy.",
+      "domains": {
+        "markets": "Markets — crypto & currencies",
+        "weather": "Weather — anywhere on earth",
+        "planet": "The planet — live event feeds",
+        "attention": "Attention — what people are reading",
+        "connected": "With your connections"
+      },
       "lockedAccount": "Connect a broker to unlock",
       "lockedDb": "Connect a database to unlock",
       "btcDrop": {
         "title": "BTC drop alert",
         "body": "Inbox ping when BTCUSDT falls 5% over ~1 hour."
       },
-      "ethLevel": {
-        "title": "ETH level watch",
-        "body": "Fire when ETHUSDT closes above 4000."
-      },
-      "btc100k": {
-        "title": "BTC breaks 100k",
-        "body": "One celebratory ping the moment BTC closes above 100,000."
-      },
-      "solPump": {
-        "title": "SOL pump alert",
-        "body": "Catch SOLUSDT ripping 8% up within ~2 hours."
-      },
       "maCross": {
         "title": "MA crossover",
-        "body": "Alert when BTC’s fast MA crosses the slow one."
+        "body": "Alert when BTC's fast MA crosses the slow one."
       },
-      "rsiOversold": {
-        "title": "RSI oversold",
-        "body": "Fire when BTC's hourly RSI(14) sinks below 30."
+      "euroSwing": {
+        "title": "Euro swing",
+        "body": "EUR/USD moves 1.5% in a week, either way — off the ECB's official daily fixing."
       },
-      "volSpike": {
-        "title": "Volume spike",
-        "body": "Catch SOLUSDT trading 3× its average volume."
+      "yenWatch": {
+        "title": "Yen intervention watch",
+        "body": "USD/JPY closes above 160 — the level finance ministries start talking about."
       },
-      "btcDigest": {
-        "title": "BTC digest",
-        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      "sterlingTrend": {
+        "title": "Sterling trend turn",
+        "body": "GBP/USD 20-day average crosses its 50-day. A slow signal, checked for you."
       },
-      "dailyClose": {
-        "title": "Daily close report",
-        "body": "One BTC summary after each daily close — high, low, and change."
+      "frostAlert": {
+        "title": "Frost warning",
+        "body": "Temperature drops below 0°C where you are. Move the plants in."
+      },
+      "heatwave": {
+        "title": "Heatwave watch",
+        "body": "The day's real high passes 35°C — from hourly readings, not a forecast."
+      },
+      "rainToday": {
+        "title": "Heavy rain today",
+        "body": "More than 5mm of rain falls in a day. Swap the coordinates for your city."
+      },
+      "bigQuake": {
+        "title": "Major earthquake",
+        "body": "Anywhere on earth hits magnitude 6. Straight from the USGS feed."
+      },
+      "quakeSwarm": {
+        "title": "Earthquake swarm",
+        "body": "Far more tremors than usual near a fault — the classic swarm signature."
+      },
+      "trendingArticle": {
+        "title": "Attention spike",
+        "body": "A Wikipedia article's daily readers jump 60%. Point it at any topic."
+      },
+      "attentionIndex": {
+        "title": "Public attention index",
+        "body": "A steady daily reading of how many people looked something up — feeds your widgets."
       },
       "newTrade": {
         "title": "New trade alert",
@@ -133,7 +150,7 @@
       },
       "dbLogger": {
         "title": "Archive to your database",
-        "body": "Append an hourly BTC snapshot as rows in your own database."
+        "body": "Append hourly weather readings as rows in your own database."
       }
     },
     "buildManually": "Or start from scratch",

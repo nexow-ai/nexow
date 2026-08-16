@@ -18,6 +18,10 @@ import { jupiter } from '~/connections/providers/jupiter'
 import { pancakeswap } from '~/connections/providers/pancakeswap'
 import { curveFinance } from '~/connections/providers/curve-finance'
 import { polymarket } from '~/connections/providers/polymarket'
+import { frankfurter } from '~/connections/providers/frankfurter'
+import { openMeteo } from '~/connections/providers/open-meteo'
+import { usgsEarthquake } from '~/connections/providers/usgs-earthquake'
+import { wikipedia } from '~/connections/providers/wikipedia'
 import type { MarketProvider } from '~/connections/providers/lib/types'
 
 // Membership is decided by ONE test, not by reading the code: does fetchHistory
@@ -38,7 +42,23 @@ export const KEYLESS_PROVIDERS: Record<string, MarketProvider> = {
   jupiter,
   pancakeswap,
   curve_finance: curveFinance,
-  polymarket
+  polymarket,
+  // ── beyond markets ──────────────────────────────────────────────────────────
+  // These four are not exchanges, and that is the point: for a long time every bot a
+  // user could build watched a crypto pair, because those were the only venues serving
+  // `Candle[]`. But a candle is only a bucketed number over time, and a daily ECB fixing,
+  // an hourly temperature, an hour's earthquakes and a day's pageviews are all exactly
+  // that — so the SAME processors work on them unchanged (see
+  // ~/connections/providers/lib/openSeries for the two mappings and why `high` is only
+  // ever a real measurement).
+  //
+  // They meet this list's contract the same way the exchanges do: keyless, and fetching
+  // the upstream directly with an absolute URL. Confirmed against the real APIs, not by
+  // reading the code.
+  frankfurter,
+  open_meteo: openMeteo,
+  usgs_earthquake: usgsEarthquake,
+  wikipedia
 }
 
 export const KEYLESS_PROVIDER_IDS = Object.keys(KEYLESS_PROVIDERS)
