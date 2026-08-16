@@ -136,8 +136,11 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (!touched.includes(path)) touched.push(path)
   }
 
-  /** Guard shared by every write. Returns a refusal string, or null to proceed. */
-  function refuseWrite(path: string, content: string, adding: boolean): string | null {
+  /** Guard shared by every write. Returns a refusal string, or null to proceed.
+   *  `vacating` is a path that will be gone after this write (a rename's source),
+   *  so the file-count and tree-size checks see the net result rather than
+   *  treating the destination as a brand-new file sitting next to the old one. */
+  function refuseWrite(path: string, content: string, adding: boolean, vacating?: string): string | null {
     if (!isValidPath(path)) {
       return `Invalid path "${path}". Use a relative POSIX path with an extension — chart.js, `
         + 'lib/format.js, data.json. No leading slash, no ".." segments.'
@@ -145,10 +148,13 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (content.length > MAX_FILE_CHARS) {
       return `${path} would be ${content.length} characters, over the ${MAX_FILE_CHARS} limit for one file. Split it into modules.`
     }
-    if (adding && files.size >= MAX_FILES) {
+    const occupied = files.size - (vacating && files.has(vacating) && vacating !== path ? 1 : 0)
+    if (adding && occupied >= MAX_FILES) {
       return `This widget already has ${files.size} files (limit ${MAX_FILES}). Consolidate or delete one before adding another.`
     }
-    const next = treeSize([...files].filter(([p]) => p !== path).map(([p, c]) => ({ path: p, code: c }))) + content.length
+    const next = treeSize(
+      [...files].filter(([p]) => p !== path && p !== vacating).map(([p, c]) => ({ path: p, code: c }))
+    ) + content.length
     if (next > MAX_TREE_CHARS) {
       return `That would put the widget at ${fmtSize(next)}, over the ${fmtSize(MAX_TREE_CHARS)} limit. Remove or shorten something first.`
     }
@@ -306,7 +312,7 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (from === ENTRY_PATH) {
       return `${ENTRY_PATH} is the entry point the app imports and cannot be renamed.`
     }
-    const refusal = refuseWrite(to, code, true)
+    const refusal = refuseWrite(to, code, true, from)
     if (refusal) return refusal
 
     files.delete(from)

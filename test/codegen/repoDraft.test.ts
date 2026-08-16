@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { EDIT_FAIL_LIMIT, createRepoDraft, isRepoTool, repoMap } from '~/codegen/repoDraft'
-import { ENTRY_PATH, versionFiles } from '~/widgets/files'
+import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
 
 const f = (path: string, code: string) => ({ path, code })
 const legacy = (code: string) => versionFiles({ code })
@@ -179,6 +179,31 @@ describe('delete_file / move_file', () => {
     const d = createRepoDraft([f(ENTRY_PATH, 'x'), f('a.js', 'A'), f('b.js', 'B')])
     expect(d.apply('move_file', { from: 'a.js', to: 'b.js' })).toMatch(/already exists/)
     expect(d.apply('move_file', { from: ENTRY_PATH, to: 'x.js' })).toMatch(/cannot be renamed/)
+  })
+
+  it('allows a rename at the file-count cap — a move is not an add', () => {
+    const seed = [f(ENTRY_PATH, 'e')]
+    for (let i = 0; i < MAX_FILES - 1; i++) seed.push(f(`f${i}.js`, 'x'))
+    const d = createRepoDraft(seed)
+    expect(d.snapshot()).toHaveLength(MAX_FILES)
+    const out = d.apply('move_file', { from: 'f0.js', to: 'renamed.js' })
+    expect(out).toMatch(/Renamed f0\.js → renamed\.js/)
+    expect(d.snapshot()).toHaveLength(MAX_FILES)
+    expect(d.snapshot().map((x) => x.path)).toContain('renamed.js')
+    expect(d.snapshot().map((x) => x.path)).not.toContain('f0.js')
+  })
+
+  it('does not count a renamed file twice against the tree-size cap', () => {
+    // 200k + 90k = 290k. Counting the helper twice would put the "next" size
+    // at 380k and refuse a rename that does not grow the tree at all.
+    const d = createRepoDraft([
+      f(ENTRY_PATH, 'E'.repeat(200_000)),
+      f('big.js', 'B'.repeat(90_000))
+    ])
+    expect(d.apply('move_file', { from: 'big.js', to: 'lib/big.js' }))
+      .toMatch(/Renamed big\.js → lib\/big\.js/)
+    expect(d.snapshot().find((x) => x.path === 'lib/big.js')!.code).toHaveLength(90_000)
+    expect(d.snapshot().reduce((n, x) => n + x.code.length, 0)).toBeLessThan(MAX_TREE_CHARS)
   })
 })
 
