@@ -9,6 +9,8 @@
 //     the text stream behind USAGE_MARKER (encode/splitUsageTrailer) — usage is
 //     only known when the stream ends, so it can't travel in a header.
 
+import { estimateTokens } from './aiContext'
+
 export interface TokenUsage {
   inputTokens: number
   outputTokens: number
@@ -31,9 +33,38 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
   }
 }
 
-/** Every token the generation consumed, whatever the billing rate per bucket. */
+/** Every token the generation consumed, whatever the billing rate per bucket.
+ *  For CREDIT SETTLE and spend ledgers — not the per-answer chip. A typical
+ *  widget/copilot turn re-sends ~100k+ prompt tokens (capability cards, briefs,
+ *  the current module); summing them here is why a two-sentence reply used to
+ *  read as "120k tokens". */
 export function totalTokens(u: TokenUsage): number {
   return u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens
+}
+
+/** Tokens the model wrote this turn. Per-answer / per-run UI must use this —
+ *  input and cache are the prompt (the context meter), not the answer. */
+export function answerTokens(u: TokenUsage | null | undefined): number {
+  if (!u) return 0
+  const n = u.outputTokens
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** What the per-answer chip should show: model-reported output when present,
+ *  otherwise a char-estimate of the ANSWER text only — never the prompt. */
+export function displayAnswerTokens(u: TokenUsage | null | undefined, answerText = ''): number {
+  const reported = answerTokens(u)
+  if (reported > 0) return reported
+  return estimateTokens(answerText.length)
+}
+
+/** Usage to stamp on a settled turn. Prefers the model's report (all buckets,
+ *  so a context menu can still show in/out/cache). When the API sent nothing,
+ *  estimates OUTPUT from the answer text — never from the prompt. */
+export function usageForAnswerDisplay(u: TokenUsage | null | undefined, answerText = ''): TokenUsage | undefined {
+  if (u && totalTokens(u) > 0) return u
+  const est = estimateTokens(answerText.length)
+  return est > 0 ? { ...zeroUsage(), outputTokens: est } : undefined
 }
 
 const asCount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)

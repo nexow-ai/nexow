@@ -29,7 +29,7 @@ import {
   CodegenOutputTruncatedError,
   InsufficientCreditsError
 } from '~/codegen/credits'
-import { totalTokens } from '~/codegen/usage'
+import { totalTokens, usageForAnswerDisplay } from '~/codegen/usage'
 import {
   buildChatTurnParts,
   parseAssistantOptions,
@@ -860,7 +860,7 @@ export function useWidgetChat(widgetId: () => string) {
         pending: false,
         actions: actions.length ? actions : undefined,
         thinking: thinking.trim() || undefined,
-        usage: usage && totalTokens(usage) > 0 ? usage : undefined,
+        usage: usageForAnswerDisplay(usage && totalTokens(usage) > 0 ? usage : null, content || reply),
         durationMs: Date.now() - startedAt,
         promptTokens
       })

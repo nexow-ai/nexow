@@ -22,7 +22,7 @@ import { generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
-import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
+import { addUsage, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import {
   AiStreamInterruptedError,
   AiUnavailableError,
@@ -1093,7 +1093,11 @@ export function useCopilot() {
       const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
       if (turn) {
         turn.durationMs = Date.now() - startedAt
-        if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+        const stamped = usageForAnswerDisplay(
+          usage.inputTokens + usage.outputTokens > 0 ? usage : null,
+          assistantText(turn)
+        )
+        if (stamped) turn.usage = stamped
         // Last-resort settle. Every branch above already resolves the turn, but a throw
         // from anywhere unforeseen (or a future edit) must not be able to leave it
         // 'running': that is a spinner that never stops, a composer that stays locked

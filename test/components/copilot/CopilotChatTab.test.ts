@@ -225,7 +225,7 @@ describe('CopilotChatTab links', () => {
 describe('CopilotChatTab turn cost', () => {
   it('shows the wall-clock and token count under a settled turn', async () => {
     messages.value = [assistant({ durationMs: 12_400, usage: usage(3000, 200) })]
-    expect(metaLine(await mount())).toBe('12.4s · 3.2k tokens')
+    expect(metaLine(await mount())).toBe('12.4s · 200 tokens')
   })
 
   it('shows nothing while the turn is still running', async () => {
@@ -235,11 +235,19 @@ describe('CopilotChatTab turn cost', () => {
 
   it('still reports the cost of a turn that errored — the tokens were spent', async () => {
     messages.value = [assistant({ status: 'error', durationMs: 4_000, usage: usage(900, 100) })]
-    expect(metaLine(await mount())).toBe('4s · 1k tokens')
+    expect(metaLine(await mount())).toBe('4s · 100 tokens')
+  })
+
+  it('does not present a 120k prompt / cache prefix as the answer’s tokens', async () => {
+    messages.value = [assistant({
+      durationMs: 2_000,
+      usage: { inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000, cacheWriteTokens: 0 }
+    })]
+    expect(metaLine(await mount())).toBe('2s · 80 tokens')
   })
 
   it('shows the time alone on a turn that spent no tokens — no stray separator', async () => {
-    messages.value = [assistant({ durationMs: 800 })]
+    messages.value = [assistant({ durationMs: 800, events: [] })]
     expect(metaLine(await mount())).toBe('800ms')
   })
 })

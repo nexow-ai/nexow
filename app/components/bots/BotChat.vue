@@ -12,7 +12,7 @@
 // spec or an honest refusal — see useBotChat for why that is a property of the Workers
 // runtime, not a shortcut.
 import type { WidgetVersion } from '~/widgets/db'
-import { formatTokens, totalTokens } from '~/codegen/usage'
+import { displayAnswerTokens, formatTokens, type TokenUsage } from '~/codegen/usage'
 import type { BotDoc } from '~/bots/source'
 
 const props = withDefaults(
@@ -43,6 +43,10 @@ const chat = useBotChat(() => props.botId, {
 const versions = useBotVersions(() => props.botId)
 
 const { messages, draft, busy } = chat
+
+function answerTokenCount(m: { usage?: TokenUsage | null, content?: string }): number {
+  return displayAnswerTokens(m.usage, m.content ?? '')
+}
 
 /** The rail reads `WidgetVersion`; `BotVersion` is that shape on purpose (see
  *  ~/bots/versions) so one timeline component draws both features' histories. */
@@ -204,11 +208,11 @@ const placeholders = computed(() => [
               </div>
 
               <p
-                v-if="m.usage && totalTokens(m.usage) > 0"
+                v-if="answerTokenCount(m) > 0"
                 class="inline-flex items-center gap-1 pl-1 text-[10px] tabular-nums text-dimmed"
               >
                 <UIcon name="i-lucide-coins" class="size-3 shrink-0" />
-                {{ formatTokens(totalTokens(m.usage)) }}
+                {{ formatTokens(answerTokenCount(m)) }}
               </p>
             </div>
           </template>

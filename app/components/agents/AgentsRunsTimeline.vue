@@ -3,6 +3,7 @@
 // scheduled sweep runs, run-now runs and Test-tab turns — loaded from agent_runs
 // and appended live via Realtime (useAgentRuns). Each row expands into its capped
 // step timeline (tool chips + report), reusing the Test tab's visual language.
+import { displayAnswerTokens, formatTokens } from '~/codegen/usage'
 import type { Agent } from '~/agents/contract'
 import type { AgentRunEvent } from '~/agents/runContract'
 import { agentToolKind, agentToolTitle } from '~/agents/agentTools'
@@ -117,7 +118,7 @@ function steps(events: AgentRunEvent[]): AgentRunEvent[] {
           <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-dimmed">
             <span v-if="run.model" class="rounded bg-elevated px-1.5 py-0.5 font-mono">{{ run.model.replace(/^claude-/, '') }}</span>
             <span v-if="run.usage" class="rounded bg-elevated px-1.5 py-0.5 font-mono">
-              {{ t('agents.runs.tokens', { n: (run.usage.inputTokens + run.usage.outputTokens).toLocaleString() }) }}
+              {{ t('agents.runs.tokens', { n: formatTokens(displayAnswerTokens(run.usage, run.summary)) }) }}
             </span>
           </div>
 

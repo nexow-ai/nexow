@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
-import { formatTokens, totalTokens } from '~/codegen/usage'
+import { answerTokens, formatTokens } from '~/codegen/usage'
 import { nextOrdinal, type PublicCommit } from '~/widgets/history'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
@@ -249,7 +249,9 @@ function shortId(node: RailNode): string {
  *  versions that predate accounting. */
 function tokensLabel(node: RailNode): string {
   const usage = node.version?.usage
-  return usage ? t('widget.chat.tokensUsed', { count: formatTokens(totalTokens(usage)) }) : ''
+  return usage && answerTokens(usage) > 0
+    ? t('widget.chat.tokensUsed', { count: formatTokens(answerTokens(usage)) })
+    : ''
 }
 
 /** The prompt for the hover card. CSS clamps it to a few lines; this caps what

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
-import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
+import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
 import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_OFFER, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
@@ -847,18 +847,19 @@ const menuSentAt = computed(() => {
   return absoluteTime(m.at)
 })
 
-/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
- *  cost in time and tokens, so the reasoning toggles carry a visible price tag. Keyed
- *  by message id (turns that predate timing/usage accounting simply have no entry). */
+/** The "12.4s · 340 tokens" line under each settled assistant turn — wall-clock
+ *  plus the tokens the model WROTE. Input/cache are the prompt (the context ring),
+ *  not this line. Keyed by message id (turns that predate timing/usage accounting
+ *  simply have no entry). */
 const turnMetaById = computed(() => {
   const out: Record<string, string> = {}
   for (const m of messages.value) {
     if (m.role !== 'assistant' || m.pending || m.error) continue
     const usage = resolveAssistantUsage(m)
-    const total = usage ? totalTokens(usage) : 0
+    const tokens = displayAnswerTokens(usage, m.content)
     const parts: string[] = []
     if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
-    if (total > 0) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(total) }))
+    if (tokens > 0) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(tokens) }))
     if (parts.length) out[m.id] = parts.join(' · ')
   }
   return out

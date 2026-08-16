@@ -443,7 +443,23 @@ describe('WidgetsPromptChat', () => {
       }
     ]
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('3.2s · 1.5k tokens')
+    expect(wrapper.text()).toContain('3.2s · 340 tokens')
+  })
+
+  it('does not present a 120k prompt / cache prefix as the answer’s tokens', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'ok',
+        durationMs: 2000,
+        usage: { inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000, cacheWriteTokens: 0 }
+      }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('2s · 80 tokens')
+    expect(wrapper.text()).not.toContain('120k')
   })
 
   it('falls back to the built version’s usage, and shows nothing on a turn with neither', async () => {
@@ -451,7 +467,7 @@ describe('WidgetsPromptChat', () => {
       { id: 'u1', role: 'user', content: 'chart' },
       { id: 'a1', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v1' },
       { id: 'u2', role: 'user', content: 'again' },
-      { id: 'a2', role: 'assistant', content: 'no accounting on this one' }
+      { id: 'a2', role: 'assistant', content: '' }
     ]
     history.value = [
       { id: 'v1', createdAt: 1, usage: { inputTokens: 800, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 } }
@@ -461,7 +477,7 @@ describe('WidgetsPromptChat', () => {
     // a1 has no durationMs (a pre-timing turn) but its version carries usage; a2 has
     // neither, so it gets no line at all — not an empty one with a stray separator.
     expect(meta).toHaveLength(1)
-    expect(meta[0]!.text()).toBe('1k tokens')
+    expect(meta[0]!.text()).toBe('200 tokens')
   })
 
   it('shows no meta line while a reply is still streaming', async () => {

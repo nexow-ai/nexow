@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { WidgetVersion } from '~/widgets/db'
-import { formatTokens, totalTokens } from '~/codegen/usage'
+import { answerTokens, formatTokens } from '~/codegen/usage'
 
 // Version history list for the Prompt tab. Click a version to restore it
 // (version-control rollback). Markup moved verbatim from WidgetPromptPanel.vue.
@@ -56,9 +56,9 @@ function usageDetail(v: WidgetVersion): string {
             <span class="font-mono text-primary/70">{{ shortId(v.id) }}</span>
             <span>{{ shortTime(v.createdAt) }}</span>
           </span>
-          <UTooltip v-if="v.usage" :text="usageDetail(v)">
+          <UTooltip v-if="v.usage && answerTokens(v.usage) > 0" :text="usageDetail(v)">
             <span class="shrink-0">
-              {{ $t('library.versionTokens', { tokens: formatTokens(totalTokens(v.usage)) }) }}
+              {{ $t('library.versionTokens', { tokens: formatTokens(answerTokens(v.usage)) }) }}
             </span>
           </UTooltip>
         </div>

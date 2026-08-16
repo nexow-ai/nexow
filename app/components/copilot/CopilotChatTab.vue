@@ -9,7 +9,7 @@ import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTy
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit } from '~/copilot/copilotContract'
 import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
-import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
+import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
 import { notify } from '~/utils/notify'
@@ -195,17 +195,19 @@ const reasoningLevels = computed(() => [
   { value: 'deep' as CopilotReasoningLevel, label: t('copilot.controls.reasoningDeep'), hint: t('copilot.controls.reasoningDeepHint'), kbds: kbdsFor('copilot-reasoning-deep') }
 ])
 
-/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
- *  cost in time and tokens. Keyed by message id; turns still running (and turns from
- *  before this accounting existed) simply have no entry. */
+/** The "12.4s · 200 tokens" line under each settled assistant turn — wall-clock
+ *  plus the tokens the model WROTE. Input/cache are the prompt (the context ring),
+ *  not this line: summing them is how a short reply used to read as "120k tokens".
+ *  Keyed by message id; turns still running (and turns from before this accounting
+ *  existed) simply have no entry. */
 const turnMetaById = computed(() => {
   const out: Record<string, string> = {}
   for (const m of messages.value) {
     if (m.role !== 'assistant' || m.status === 'running') continue
-    const total = m.usage ? totalTokens(m.usage) : 0
+    const tokens = displayAnswerTokens(m.usage, assistantText(m))
     const parts: string[] = []
     if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
-    if (total > 0) parts.push(t('copilot.tokensUsed', { count: formatTokens(total) }))
+    if (tokens > 0) parts.push(t('copilot.tokensUsed', { count: formatTokens(tokens) }))
     if (parts.length) out[m.id] = parts.join(' · ')
   }
   return out

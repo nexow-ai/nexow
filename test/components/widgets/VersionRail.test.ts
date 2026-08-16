@@ -102,7 +102,7 @@ describe('VersionRail', () => {
     // Git-style short id: dashes stripped, first 7 chars — same spelling as the
     // chat's "Widget updated" chip, so the two surfaces name a version identically.
     expect(card.find('.version-card-id').text()).toBe('3f9a2c1')
-    expect(card.find('.version-card-meta').text()).toContain('1k tokens')
+    expect(card.find('.version-card-meta').text()).toContain('200 tokens')
     // The committer is a person chip, not a bare handle: reachable, not just named.
     expect(card.find('.author-chip-stub').attributes('data-author')).toBe('quantium')
     expect(card.find('.version-card-prompt').text()).toBe('btc candlestick chart')

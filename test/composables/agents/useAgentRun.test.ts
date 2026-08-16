@@ -545,6 +545,18 @@ describe('useAgentRun', () => {
       expect(row.usage).toBeTruthy()
     })
 
+    it('stamps model usage on the assistant message (output is what the chip will show)', async () => {
+      const spent = { inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000, cacheWriteTokens: 0 }
+      runLoop.mockImplementation(async (opts: LoopOpts) => {
+        opts.onEvent({ kind: 'text-start', blockKey: 'b1' } as LoopEvent)
+        opts.onEvent({ kind: 'text-delta', blockKey: 'b1', delta: 'ok' } as LoopEvent)
+        opts.onUsage(spent)
+      })
+      const r = await run()
+      await r.send(agent(), 'go')
+      expect(r.messagesFor('a1')[1]!.usage).toEqual(spent)
+    })
+
     it('writes an error row carrying the message', async () => {
       runLoop.mockImplementation(async () => { throw new Error('bad gateway') })
       const r = await run()
