@@ -1,514 +1,500 @@
 
+// Tile definitions — six tiles, each fully self-contained
+// OLD tiles (uselessfacts, adviceslip) are GONE.
+// Replacements: catfact, bored-api, opentdb trivia
+
+const TILES_DEF = [
+  {
+    id: 'dog',
+    title: '🐶 Random Dog',
+    endpoint: 'https://dog.ceo/api/breeds/image/random',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://dog.ceo/api/breeds/image/random', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      return { raw: d, render: { type: 'image', url: d.message, caption: d.message.split('/breeds/')[1]?.split('/')[0]?.replace(/-/g, ' ') || 'dog' } };
+    }
+  },
+  {
+    id: 'xkcd',
+    title: '🎨 Today\'s XKCD',
+    endpoint: 'https://xkcd.com/info.0.json',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://xkcd.com/info.0.json', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      return { raw: d, render: { type: 'xkcd', img: d.img, title: d.title, alt: d.alt, num: d.num } };
+    }
+  },
+  {
+    id: 'catfact',
+    title: '🐱 Cat Fact',
+    endpoint: 'https://catfact.ninja/fact',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://catfact.ninja/fact', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      return { raw: d, render: { type: 'text', text: d.fact } };
+    }
+  },
+  {
+    id: 'iss',
+    title: '🛸 ISS Right Now',
+    endpoint: 'https://api.wheretheiss.at/v1/satellites/25544',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://api.wheretheiss.at/v1/satellites/25544', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      return { raw: d, render: { type: 'iss', lat: d.latitude, lng: d.longitude, alt: d.altitude, speed: d.velocity, daylight: d.daylight } };
+    }
+  },
+  {
+    id: 'bored',
+    title: '💡 Activity Idea',
+    endpoint: 'https://bored-api.appbrewery.com/random',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://bored-api.appbrewery.com/random', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      return { raw: d, render: { type: 'activity', activity: d.activity, type_: d.type, participants: d.participants, kidFriendly: d.kidFriendly } };
+    }
+  },
+  {
+    id: 'trivia',
+    title: '🧠 Trivia',
+    endpoint: 'https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple',
+    fetch: async (http) => {
+      const r = await http({ url: 'https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple', cacheSeconds: 0 });
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const d = r.data;
+      const q = d.results[0];
+      // HTML-unescape
+      const unescape = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+      const question = unescape(q.question);
+      const correct = unescape(q.correct_answer);
+      const all = [correct, ...q.incorrect_answers.map(unescape)].sort(() => Math.random() - 0.5);
+      return { raw: d, render: { type: 'trivia', question, correct, answers: all, category: unescape(q.category) } };
+    }
+  }
+];
+
 export async function render(ctx) {
-  const C = ctx.theme.colors;
+  const { background, text, grid, accent } = ctx.theme.colors;
+  const dark = ctx.theme.dark;
 
-  /* ── persisted hidden set ── */
-  const hidden = new Set(ctx.state.hidden || []);
+  // Persisted hidden tile IDs
+  let hidden = new Set(ctx.state.hidden || []);
 
-  /* ── root layout ── */
-  ctx.mount.style.cssText = `
-    display:flex; flex-direction:column; height:100%; overflow:hidden;
-    background:${C.background}; color:${C.text}; font-family:sans-serif;
-    box-sizing:border-box;
-  `;
+  // ISS track history
+  let issTrack = [];
 
-  /* ── top bar ── */
+  // Per-tile state: { raw, render, error, loading, retryTimer, showRaw, answered }
+  const tileState = {};
+  TILES_DEF.forEach(t => {
+    tileState[t.id] = { raw: null, render: null, error: null, loading: true, showRaw: false, answered: null };
+  });
+
+  // ── Build DOM ──────────────────────────────────────────────────────────────
+  ctx.mount.innerHTML = '';
+  ctx.mount.style.cssText = `font-family:system-ui,sans-serif;background:${background};color:${text};overflow-y:auto;height:100%;box-sizing:border-box;padding:12px;`;
+
+  // Top bar
   const topBar = document.createElement('div');
-  topBar.style.cssText = `
-    display:flex; align-items:center; justify-content:space-between;
-    padding:10px 14px 8px; flex-shrink:0; gap:8px; flex-wrap:wrap;
-  `;
-  const title = document.createElement('span');
-  title.textContent = '🔌 API Playground';
-  title.style.cssText = `font-weight:700; font-size:15px;`;
+  topBar.style.cssText = `display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;`;
+
+  const heading = document.createElement('div');
+  heading.style.cssText = `font-size:15px;font-weight:700;letter-spacing:.3px;`;
+  heading.textContent = '🌐 API Playground';
+
+  const rightButtons = document.createElement('div');
+  rightButtons.style.cssText = `display:flex;gap:8px;align-items:center;`;
+
   const surpriseBtn = document.createElement('button');
-  surpriseBtn.textContent = '⚡ Surprise me';
-  surpriseBtn.style.cssText = btnStyle(C.accent, '#fff');
-  topBar.append(title, surpriseBtn);
+  surpriseBtn.textContent = '✨ Surprise Me';
+  surpriseBtn.style.cssText = btnStyle(accent);
+
+  const manageBtn = document.createElement('button');
+  manageBtn.textContent = '👁 Manage Tiles';
+  manageBtn.style.cssText = btnStyle(dark ? '#444' : '#ddd', dark ? '#fff' : '#333');
+
+  rightButtons.appendChild(surpriseBtn);
+  rightButtons.appendChild(manageBtn);
+  topBar.appendChild(heading);
+  topBar.appendChild(rightButtons);
   ctx.mount.appendChild(topBar);
 
-  /* ── scrollable body ── */
-  const body = document.createElement('div');
-  body.style.cssText = `flex:1; overflow-y:auto; padding:0 10px 10px; box-sizing:border-box;`;
-  ctx.mount.appendChild(body);
+  // Manage panel (hidden by default)
+  const managePanel = document.createElement('div');
+  managePanel.style.cssText = `display:none;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:10px;border-radius:10px;background:${dark?'#1a1a2e':'#f0f0f5'};`;
+  TILES_DEF.forEach(t => {
+    const pill = document.createElement('button');
+    pill.dataset.id = t.id;
+    pill.style.cssText = pillStyle(!hidden.has(t.id), accent, dark);
+    pill.textContent = t.title;
+    pill.onclick = () => {
+      if (hidden.has(t.id)) hidden.delete(t.id);
+      else hidden.add(t.id);
+      ctx.setState({ hidden: [...hidden] });
+      pill.style.cssText = pillStyle(!hidden.has(t.id), accent, dark);
+      updateGrid();
+    };
+    managePanel.appendChild(pill);
+  });
+  ctx.mount.appendChild(managePanel);
 
-  /* ── grid ── */
-  const grid = document.createElement('div');
-  grid.style.cssText = `
-    display:grid;
-    grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
-    gap:12px; padding:4px 0;
-  `;
-  body.appendChild(grid);
+  manageBtn.onclick = () => {
+    managePanel.style.display = managePanel.style.display === 'none' ? 'flex' : 'none';
+  };
 
-  /* ── hidden pills bar ── */
-  const hiddenBar = document.createElement('div');
-  hiddenBar.style.cssText = `
-    display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 2px;
-    min-height:28px;
-  `;
-  body.appendChild(hiddenBar);
+  // Grid
+  const grid_ = document.createElement('div');
+  grid_.style.cssText = `display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;`;
+  ctx.mount.appendChild(grid_);
 
-  /* ════════════════════════════════════════════════
-     TILE DEFINITIONS
-  ════════════════════════════════════════════════ */
-  const TILES = [
-    {
-      id: 'dog',
-      icon: '🐶',
-      label: 'Random Dog',
-      url: 'https://dog.ceo/api/breeds/image/random',
-      fetch: async (raw) => {
-        if (!raw.message) throw new Error('No image URL in response');
-        const img = document.createElement('img');
-        img.src = ctx.image(raw.message);
-        img.style.cssText = `width:100%;max-height:180px;object-fit:cover;border-radius:6px;display:block;`;
-        return img;
-      },
-    },
-    {
-      id: 'xkcd',
-      icon: '📖',
-      label: "Today's XKCD",
-      url: 'https://xkcd.vercel.app/?comic=latest',
-      fetch: async (raw) => {
-        const wrap = document.createElement('div');
-        if (raw.img) {
-          const img = document.createElement('img');
-          img.src = ctx.image(raw.img);
-          img.title = raw.alt || '';
-          img.style.cssText = `width:100%;max-height:160px;object-fit:contain;border-radius:4px;display:block;`;
-          wrap.appendChild(img);
-        }
-        const cap = document.createElement('div');
-        cap.textContent = raw.title || '';
-        cap.style.cssText = `font-size:12px;margin-top:6px;font-weight:600;text-align:center;`;
-        wrap.appendChild(cap);
-        return wrap;
-      },
-    },
-    {
-      id: 'fact',
-      icon: '🧠',
-      label: 'Random Fact',
-      url: 'https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',
-      fetch: async (raw) => {
-        const p = document.createElement('p');
-        p.textContent = raw.text || 'No fact returned.';
-        p.style.cssText = `margin:0;font-size:13px;line-height:1.55;`;
-        return p;
-      },
-    },
-    {
-      id: 'iss',
-      icon: '🛸',
-      label: 'ISS Location',
-      url: 'https://api.wheretheiss.at/v1/satellites/25544',
-      isMap: true,
-      fetch: async (raw) => buildIssContent(raw),
-    },
-    {
-      id: 'bored',
-      icon: '💡',
-      label: 'Something To Do',
-      url: 'https://api.adviceslip.com/advice',
-      fetch: async (raw) => {
-        const text = raw.slip?.advice || raw.activity || 'No suggestion returned.';
-        const p = document.createElement('p');
-        p.textContent = text;
-        p.style.cssText = `margin:0;font-size:13px;line-height:1.55;`;
-        return p;
-      },
-    },
-    {
-      id: 'quote',
-      icon: '💬',
-      label: 'Random Quote',
-      url: 'https://zenquotes.io/api/random',
-      fetch: async (raw) => {
-        const item = Array.isArray(raw) ? raw[0] : raw;
-        const wrap = document.createElement('div');
-        const q = document.createElement('blockquote');
-        q.textContent = `"${item.q || ''}"`;
-        q.style.cssText = `margin:0 0 6px;font-size:13px;font-style:italic;line-height:1.5;`;
-        const a = document.createElement('cite');
-        a.textContent = `— ${item.a || 'Unknown'}`;
-        a.style.cssText = `font-size:12px;opacity:.7;`;
-        wrap.append(q, a);
-        return wrap;
-      },
-    },
-  ];
+  // Build tile cards
+  const tileEls = {}; // id -> { card, contentArea, rawArea, endpointEl }
+  TILES_DEF.forEach(t => {
+    const card = document.createElement('div');
+    card.dataset.tileid = t.id;
+    card.style.cssText = cardStyle(dark);
 
-  /* ════════════════════════════════════════════════
-     ISS MAP STATE
-  ════════════════════════════════════════════════ */
-  const issState = { track: [], marker: null, polyline: null, map: null, interval: null };
+    // Header row
+    const header = document.createElement('div');
+    header.style.cssText = `display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;`;
 
-  function buildIssContent(raw) {
-    const wrap = document.createElement('div');
-    wrap.dataset.issWrap = '1';
-    const mapDiv = document.createElement('div');
-    mapDiv.style.cssText = `width:100%;height:180px;border-radius:6px;overflow:hidden;`;
-    wrap.appendChild(mapDiv);
-    const info = document.createElement('div');
-    info.style.cssText = `font-size:11px;opacity:.7;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 12px;`;
-    info.innerHTML = `
-      <span>Lat: ${(+raw.latitude).toFixed(3)}°</span>
-      <span>Lng: ${(+raw.longitude).toFixed(3)}°</span>
-      <span>Alt: ${(+raw.altitude).toFixed(1)} km</span>
-      <span>Vel: ${(+raw.velocity).toFixed(0)} km/h</span>
-    `;
-    wrap.appendChild(info);
-    requestAnimationFrame(() => initIssMap(mapDiv, raw));
-    return wrap;
+    const titleEl = document.createElement('div');
+    titleEl.style.cssText = `font-size:13px;font-weight:700;`;
+    titleEl.textContent = t.title;
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = `display:flex;gap:5px;`;
+
+    const refreshBtn = document.createElement('button');
+    refreshBtn.title = 'Refresh';
+    refreshBtn.textContent = '↻';
+    refreshBtn.style.cssText = iconBtnStyle(dark);
+
+    const rawBtn = document.createElement('button');
+    rawBtn.title = 'Raw JSON';
+    rawBtn.textContent = '{ }';
+    rawBtn.style.cssText = iconBtnStyle(dark);
+
+    btnRow.appendChild(refreshBtn);
+    btnRow.appendChild(rawBtn);
+    header.appendChild(titleEl);
+    header.appendChild(btnRow);
+    card.appendChild(header);
+
+    // Endpoint label
+    const endpointEl = document.createElement('div');
+    endpointEl.style.cssText = `font-size:10px;font-family:monospace;color:${dark?'#888':'#999'};margin-bottom:8px;word-break:break-all;`;
+    endpointEl.textContent = t.endpoint;
+    card.appendChild(endpointEl);
+
+    // Content area — fixed min-height so layout never jumps
+    const contentArea = document.createElement('div');
+    contentArea.style.cssText = `min-height:160px;display:flex;flex-direction:column;justify-content:center;`;
+    card.appendChild(contentArea);
+
+    // Raw JSON area
+    const rawArea = document.createElement('div');
+    rawArea.style.cssText = `display:none;margin-top:8px;background:${dark?'#0d1117':'#f6f8fa'};border-radius:7px;padding:8px;max-height:200px;overflow-y:auto;`;
+    card.appendChild(rawArea);
+
+    grid_.appendChild(card);
+    tileEls[t.id] = { card, contentArea, rawArea, endpointEl, refreshBtn, rawBtn };
+
+    refreshBtn.onclick = () => loadTile(t.id);
+    rawBtn.onclick = () => {
+      tileState[t.id].showRaw = !tileState[t.id].showRaw;
+      rawBtn.style.cssText = iconBtnStyle(dark, tileState[t.id].showRaw ? accent : null);
+      renderTileContent(t.id);
+    };
+  });
+
+  function updateGrid() {
+    TILES_DEF.forEach(t => {
+      const el = tileEls[t.id]?.card;
+      if (!el) return;
+      el.style.display = hidden.has(t.id) ? 'none' : '';
+    });
   }
 
-  async function initIssMap(mapDiv, raw) {
-    const L = (await import('https://esm.sh/leaflet@1.9.4')).default;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css';
-    document.head.appendChild(link);
+  // ── Render tile content ────────────────────────────────────────────────────
+  function renderTileContent(id) {
+    const s = tileState[id];
+    const { contentArea, rawArea, rawBtn } = tileEls[id];
 
+    // Raw panel
+    if (s.showRaw && s.raw) {
+      rawArea.style.display = 'block';
+      rawArea.innerHTML = `<pre style="margin:0;font-size:10px;font-family:monospace;white-space:pre-wrap;color:${dark?'#7ee787':'#1f6feb'}">${syntaxHL(JSON.stringify(s.raw, null, 2), dark)}</pre>`;
+    } else {
+      rawArea.style.display = 'none';
+    }
+    rawBtn.style.cssText = iconBtnStyle(dark, s.showRaw && s.raw ? accent : null);
+
+    if (s.loading) {
+      contentArea.innerHTML = `<div style="text-align:center;color:${dark?'#666':'#bbb'};font-size:22px;animation:spin 1s linear infinite">⟳</div>`;
+      injectSpin();
+      return;
+    }
+    if (s.error) {
+      contentArea.innerHTML = `
+        <div style="text-align:center;padding:12px;">
+          <div style="font-size:28px;margin-bottom:8px;">⚠️</div>
+          <div style="font-size:12px;color:${dark?'#e57373':'#c62828'};margin-bottom:10px;">${s.error}</div>
+          <button onclick="this.closest('[data-tileid]') && window.__playground_retry && window.__playground_retry('${id}')"
+            style="${btnStyle(accent)}font-size:11px;padding:4px 10px;">Retry</button>
+        </div>`;
+      return;
+    }
+    if (!s.render) return;
+
+    const r = s.render;
+    contentArea.innerHTML = '';
+
+    if (r.type === 'image') {
+      const img = document.createElement('img');
+      img.src = ctx.image(r.url);
+      img.style.cssText = `width:100%;border-radius:8px;object-fit:cover;max-height:200px;`;
+      img.alt = r.caption;
+      const cap = document.createElement('div');
+      cap.style.cssText = `font-size:11px;text-align:center;margin-top:5px;color:${dark?'#aaa':'#666'};text-transform:capitalize;`;
+      cap.textContent = r.caption;
+      contentArea.appendChild(img);
+      contentArea.appendChild(cap);
+    } else if (r.type === 'xkcd') {
+      const img = document.createElement('img');
+      img.src = ctx.image(r.img);
+      img.style.cssText = `width:100%;border-radius:6px;object-fit:contain;max-height:180px;`;
+      img.alt = r.alt;
+      const title = document.createElement('div');
+      title.style.cssText = `font-size:12px;font-weight:600;margin-top:5px;`;
+      title.textContent = `#${r.num}: ${r.title}`;
+      const alt = document.createElement('div');
+      alt.style.cssText = `font-size:10px;color:${dark?'#aaa':'#666'};margin-top:3px;font-style:italic;`;
+      alt.textContent = r.alt;
+      contentArea.appendChild(img);
+      contentArea.appendChild(title);
+      contentArea.appendChild(alt);
+    } else if (r.type === 'text') {
+      const p = document.createElement('div');
+      p.style.cssText = `font-size:14px;line-height:1.6;padding:8px 4px;`;
+      p.textContent = r.text;
+      contentArea.appendChild(p);
+    } else if (r.type === 'iss') {
+      // Map container
+      const mapDiv = document.createElement('div');
+      mapDiv.style.cssText = `width:100%;height:180px;border-radius:8px;overflow:hidden;`;
+      contentArea.appendChild(mapDiv);
+      const meta = document.createElement('div');
+      meta.style.cssText = `font-size:11px;color:${dark?'#aaa':'#555'};margin-top:5px;display:flex;gap:10px;flex-wrap:wrap;`;
+      meta.innerHTML = `<span>📍 ${r.lat.toFixed(3)}°, ${r.lng.toFixed(3)}°</span><span>🏔 ${r.alt.toFixed(1)} km</span><span>🚀 ${(r.speed/3600).toFixed(2)} km/s</span><span>${r.daylight==='1'?'☀️ Day':'🌙 Night'}</span>`;
+      contentArea.appendChild(meta);
+      // Build map async
+      buildISSMap(mapDiv, r.lat, r.lng);
+    } else if (r.type === 'activity') {
+      const act = document.createElement('div');
+      act.style.cssText = `font-size:15px;font-weight:600;line-height:1.5;padding:6px 4px 4px;`;
+      act.textContent = r.activity;
+      const tags = document.createElement('div');
+      tags.style.cssText = `display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;`;
+      [[r.type_, '🏷'], [`${r.participants} person${r.participants!==1?'s':''}`, '👥'], [r.kidFriendly ? 'Kid-friendly' : 'Adults', r.kidFriendly ? '✅' : '🔞']].forEach(([label, icon]) => {
+        const tag = document.createElement('span');
+        tag.style.cssText = `font-size:11px;padding:2px 7px;border-radius:10px;background:${dark?'#2a2a3a':'#e8e8f0'};`;
+        tag.textContent = `${icon} ${label}`;
+        tags.appendChild(tag);
+      });
+      contentArea.appendChild(act);
+      contentArea.appendChild(tags);
+    } else if (r.type === 'trivia') {
+      const cat = document.createElement('div');
+      cat.style.cssText = `font-size:10px;color:${accent};font-weight:600;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;`;
+      cat.textContent = r.category;
+      const q = document.createElement('div');
+      q.style.cssText = `font-size:13px;font-weight:600;line-height:1.5;margin-bottom:10px;`;
+      q.textContent = r.question;
+      const answerGrid = document.createElement('div');
+      answerGrid.style.cssText = `display:grid;grid-template-columns:1fr 1fr;gap:5px;`;
+
+      const answered = tileState[id].answered;
+      r.answers.forEach(a => {
+        const btn = document.createElement('button');
+        btn.textContent = a;
+        const isCorrect = a === r.correct;
+        let bg = dark ? '#1e1e2e' : '#f0f0f8';
+        let col = text;
+        if (answered !== null) {
+          if (isCorrect) { bg = dark ? '#1a3a1a' : '#d4edda'; col = dark ? '#7ee787' : '#155724'; }
+          else if (a === answered && !isCorrect) { bg = dark ? '#3a1a1a' : '#f8d7da'; col = dark ? '#f87171' : '#721c24'; }
+        }
+        btn.style.cssText = `background:${bg};color:${col};border:1px solid ${dark?'#333':'#ddd'};border-radius:6px;padding:5px 6px;font-size:11px;cursor:${answered!==null?'default':'pointer'};text-align:left;line-height:1.3;`;
+        if (answered === null) {
+          btn.onclick = () => {
+            tileState[id].answered = a;
+            renderTileContent(id);
+          };
+        }
+        answerGrid.appendChild(btn);
+      });
+
+      contentArea.appendChild(cat);
+      contentArea.appendChild(q);
+      contentArea.appendChild(answerGrid);
+
+      if (answered !== null) {
+        const verdict = document.createElement('div');
+        verdict.style.cssText = `margin-top:8px;font-size:12px;font-weight:600;color:${answered===r.correct?(dark?'#7ee787':'#155724'):(dark?'#f87171':'#721c24')};`;
+        verdict.textContent = answered === r.correct ? '✅ Correct!' : `❌ Correct: ${r.correct}`;
+        contentArea.appendChild(verdict);
+      }
+    }
+  }
+
+  // ── ISS map ────────────────────────────────────────────────────────────────
+  let leafletLoaded = null;
+  let issMap = null;
+  let issMarker = null;
+  let issPolyline = null;
+
+  async function buildISSMap(container, lat, lng) {
+    if (!leafletLoaded) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+      leafletLoaded = import('https://esm.sh/leaflet@1.9.4').then(m => m.default);
+    }
+    const L = await leafletLoaded;
     L.Icon.Default.mergeOptions({
       iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
       iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
     });
 
-    const lat = +raw.latitude, lng = +raw.longitude;
-    issState.track = [{ lat, lng }];
+    if (!issMap) {
+      issMap = L.map(container, { maxZoom: ctx.map.maxZoom, zoomControl: false, attributionControl: true });
+      L.tileLayer(ctx.map.tileUrl('satellite'), {
+        attribution: ctx.map.attributionFor('satellite'),
+        maxZoom: ctx.map.maxZoom,
+        maxNativeZoom: ctx.map.maxNativeZoomFor('satellite')
+      }).addTo(issMap);
+      L.tileLayer(ctx.map.labelsUrl(), {
+        maxZoom: ctx.map.maxZoom,
+        maxNativeZoom: ctx.map.maxNativeZoomFor('satellite')
+      }).addTo(issMap);
 
-    const map = L.map(mapDiv, { maxZoom: ctx.map.maxZoom, zoomControl: false, attributionControl: true })
-      .setView([lat, lng], 2);
-    issState.map = map;
-
-    L.tileLayer(ctx.map.tileUrl('dataviz'), {
-      attribution: ctx.map.attribution,
-      maxZoom: ctx.map.maxZoom,
-    }).addTo(map);
-
-    const issIcon = L.divIcon({ html: '🛸', className: '', iconSize: [24, 24], iconAnchor: [12, 12] });
-    issState.marker = L.marker([lat, lng], { icon: issIcon }).addTo(map);
-    issState.polyline = L.polyline([[lat, lng]], {
-      color: C.accent, weight: 2, dashArray: '4,4', opacity: 0.8,
-    }).addTo(map);
-
-    clearInterval(issState.interval);
-    issState.interval = setInterval(updateIss, 5000);
-
-    const ro = new ResizeObserver(() => map.invalidateSize());
-    ro.observe(mapDiv);
-    ctx.onCleanup(() => ro.disconnect());
-  }
-
-  async function updateIss() {
-    try {
-      const res = await ctx.data.http({ url: 'https://api.wheretheiss.at/v1/satellites/25544', cacheSeconds: 0 });
-      if (res.status !== 200 || !res.data) return;
-      const raw = res.data;
-      const lat = +raw.latitude, lng = +raw.longitude;
-      issState.track.push({ lat, lng });
-      if (issState.track.length > 30) issState.track.shift();
-      if (issState.marker) issState.marker.setLatLng([lat, lng]);
-      if (issState.polyline) issState.polyline.setLatLngs(issState.track.map(p => [p.lat, p.lng]));
-      const issTile = tileMap.get('iss');
-      if (issTile) {
-        const info = issTile.body.querySelector('[data-iss-wrap="1"] div:last-child');
-        if (info) {
-          info.innerHTML = `
-            <span>Lat: ${lat.toFixed(3)}°</span>
-            <span>Lng: ${lng.toFixed(3)}°</span>
-            <span>Alt: ${(+raw.altitude).toFixed(1)} km</span>
-            <span>Vel: ${(+raw.velocity).toFixed(0)} km/h</span>
-          `;
-        }
-      }
-    } catch (_) {}
-  }
-
-  ctx.onCleanup(() => clearInterval(issState.interval));
-
-  /* ════════════════════════════════════════════════
-     TILE BUILDER
-  ════════════════════════════════════════════════ */
-  const tileMap = new Map(); // id -> { el, body, rawBox, state }
-
-  const RETRY_DELAYS = [0, 2000, 6000]; // up to 3 attempts
-
-  function makeTile(def) {
-    /* fixed-height wrapper so the grid never reflows */
-    const el = document.createElement('div');
-    el.style.cssText = `
-      background:${C.grid}22;
-      border:1px solid ${C.grid}55;
-      border-radius:10px;
-      display:flex; flex-direction:column;
-      overflow:hidden;
-      min-height:280px;
-    `;
-
-    /* header */
-    const header = document.createElement('div');
-    header.style.cssText = `
-      display:flex; align-items:center; justify-content:space-between;
-      padding:8px 10px 4px; flex-shrink:0;
-    `;
-    const titleEl = document.createElement('span');
-    titleEl.textContent = `${def.icon} ${def.label}`;
-    titleEl.style.cssText = `font-weight:600; font-size:13px;`;
-    const hideBtn = document.createElement('button');
-    hideBtn.textContent = '✕';
-    hideBtn.title = 'Hide tile';
-    hideBtn.style.cssText = `
-      background:none; border:none; cursor:pointer;
-      color:${C.text}; opacity:.4; font-size:13px; padding:0 2px;
-    `;
-    hideBtn.onmouseenter = () => hideBtn.style.opacity = '1';
-    hideBtn.onmouseleave = () => hideBtn.style.opacity = '.4';
-    hideBtn.onclick = () => hideTile(def.id);
-    header.append(titleEl, hideBtn);
-
-    /* endpoint label */
-    const endpointEl = document.createElement('div');
-    endpointEl.textContent = def.url;
-    endpointEl.style.cssText = `
-      font-family:monospace; font-size:9.5px; opacity:.45;
-      padding:0 10px 4px; word-break:break-all; flex-shrink:0;
-    `;
-
-    /* body — fixed min-height so skeleton holds space */
-    const bodyEl = document.createElement('div');
-    bodyEl.style.cssText = `
-      flex:1; padding:8px 10px; overflow:hidden;
-      display:flex; flex-direction:column; justify-content:center;
-    `;
-
-    /* footer */
-    const footer = document.createElement('div');
-    footer.style.cssText = `
-      display:flex; align-items:center; gap:6px;
-      padding:6px 10px; flex-shrink:0;
-      border-top:1px solid ${C.grid}44;
-    `;
-    const refreshBtn = document.createElement('button');
-    refreshBtn.textContent = '↻ Refresh';
-    refreshBtn.style.cssText = btnStyle(C.accent + '22', C.accent, '11px');
-    refreshBtn.onclick = () => loadTile(def.id);
-
-    const rawToggle = document.createElement('button');
-    rawToggle.textContent = '{ } Raw';
-    rawToggle.style.cssText = btnStyle(C.grid + '44', C.text, '11px');
-
-    footer.append(refreshBtn, rawToggle);
-
-    /* raw box */
-    const rawBox = document.createElement('pre');
-    rawBox.style.cssText = `
-      display:none; margin:0; padding:8px 10px;
-      font-size:10px; font-family:monospace; overflow:auto;
-      max-height:140px; background:${C.grid}33;
-      border-top:1px solid ${C.grid}44;
-      flex-shrink:0; word-break:break-all; white-space:pre-wrap;
-    `;
-
-    rawToggle.onclick = () => {
-      const open = rawBox.style.display !== 'none';
-      rawBox.style.display = open ? 'none' : 'block';
-      rawToggle.textContent = open ? '{ } Raw' : '{ } Hide';
-    };
-
-    el.append(header, endpointEl, bodyEl, footer, rawBox);
-
-    const state = { loading: false, retryTimer: null, attempt: 0 };
-    tileMap.set(def.id, { el, body: bodyEl, rawBox, state });
-    return el;
-  }
-
-  /* ── set body content ── */
-  function setBody(id, node) {
-    const t = tileMap.get(id);
-    if (!t) return;
-    t.body.innerHTML = '';
-    t.body.appendChild(node);
-  }
-
-  function setLoading(id) {
-    const skel = document.createElement('div');
-    skel.style.cssText = `
-      display:flex; flex-direction:column; gap:8px;
-    `;
-    for (let i = 0; i < 3; i++) {
-      const bar = document.createElement('div');
-      bar.style.cssText = `
-        height:${i === 0 ? 120 : 14}px; border-radius:6px;
-        background:${C.grid}66; animation:pulse 1.4s infinite ease-in-out;
-        width:${i === 2 ? '60%' : '100%'};
-      `;
-      skel.appendChild(bar);
+      const issIcon = L.divIcon({ html: '🛸', className: '', iconSize: [24, 24], iconAnchor: [12, 12] });
+      issMarker = L.marker([lat, lng], { icon: issIcon }).addTo(issMap);
+      issPolyline = L.polyline([[lat, lng]], { color: accent, weight: 2, opacity: 0.8 }).addTo(issMap);
+      issMap.setView([lat, lng], 2);
+    } else {
+      issMarker.setLatLng([lat, lng]);
+      const pts = issPolyline.getLatLngs();
+      issTrack.push([lat, lng]);
+      if (issTrack.length > 30) issTrack.shift();
+      issPolyline.setLatLngs(issTrack);
+      issMap.panTo([lat, lng], { animate: true, duration: 1 });
     }
-    setBody(id, skel);
+    if (issTrack.length === 0) issTrack.push([lat, lng]);
   }
 
-  function setError(id, msg, attempt) {
-    const wrap = document.createElement('div');
-    wrap.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0;`;
-    const icon = document.createElement('div');
-    icon.textContent = '⚠️';
-    icon.style.fontSize = '28px';
-    const text = document.createElement('div');
-    text.textContent = msg;
-    text.style.cssText = `font-size:11px;opacity:.6;text-align:center;`;
-    const retryInfo = document.createElement('div');
-    retryInfo.style.cssText = `font-size:10px;opacity:.4;`;
-    const delay = RETRY_DELAYS[attempt];
-    retryInfo.textContent = delay > 0 ? `Auto-retrying in ${delay / 1000}s…` : '';
-    wrap.append(icon, text, retryInfo);
-    setBody(id, wrap);
-  }
+  // ── Load a tile ────────────────────────────────────────────────────────────
+  const fetchSeq = {}; // id -> seq number to discard stale
+  let retryTimers = {};
 
-  /* ── load one tile with auto-retry ── */
-  async function loadTile(id, attempt = 0) {
-    const def = TILES.find(d => d.id === id);
-    const t = tileMap.get(id);
-    if (!def || !t) return;
+  window.__playground_retry = (id) => loadTile(id);
 
-    clearTimeout(t.state.retryTimer);
-    t.state.attempt = attempt;
-    t.state.loading = true;
+  async function loadTile(id) {
+    const def = TILES_DEF.find(t => t.id === id);
+    if (!def) return;
 
-    setLoading(id);
+    // Clear any pending retry
+    if (retryTimers[id]) { clearTimeout(retryTimers[id]); delete retryTimers[id]; }
+
+    const seq = (fetchSeq[id] || 0) + 1;
+    fetchSeq[id] = seq;
+
+    tileState[id].loading = true;
+    tileState[id].error = null;
+    tileState[id].answered = null;
+    renderTileContent(id);
 
     try {
-      const res = await ctx.data.http({
-        url: def.url,
-        cacheSeconds: 0,
-        timeoutMs: 10000,
-      });
-
-      if (res.status !== 200) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      const raw = res.data;
-      if (!raw) throw new Error('Empty response');
-
-      /* store raw JSON */
-      t.rawBox.textContent = JSON.stringify(raw, null, 2);
-
-      /* build content node */
-      let node;
-      if (id === 'iss') {
-        /* tear down old ISS map/interval before rebuilding */
-        clearInterval(issState.interval);
-        issState.map = null;
-        issState.marker = null;
-        issState.polyline = null;
-        issState.track = [];
-        node = await def.fetch(raw);
-      } else {
-        node = await def.fetch(raw);
-      }
-
-      setBody(id, node);
-      t.state.loading = false;
-      t.state.attempt = 0;
-
-    } catch (err) {
-      t.state.loading = false;
-      const nextAttempt = attempt + 1;
-      const delay = RETRY_DELAYS[nextAttempt];
-
-      if (delay !== undefined) {
-        /* will auto-retry */
-        setError(id, err.message || 'Failed to load', attempt);
-        t.state.retryTimer = setTimeout(() => loadTile(id, nextAttempt), delay);
-      } else {
-        /* exhausted retries — show final error with manual retry only */
-        const wrap = document.createElement('div');
-        wrap.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0;`;
-        const icon = document.createElement('div');
-        icon.textContent = '⚠️';
-        icon.style.fontSize = '28px';
-        const text = document.createElement('div');
-        text.textContent = (err.message || 'Failed to load') + ' — use ↻ Refresh to retry';
-        text.style.cssText = `font-size:11px;opacity:.6;text-align:center;`;
-        wrap.append(icon, text);
-        setBody(id, wrap);
-      }
+      const result = await def.fetch(ctx.data.http.bind(ctx.data));
+      if (fetchSeq[id] !== seq) return; // stale
+      tileState[id].raw = result.raw;
+      tileState[id].render = result.render;
+      tileState[id].loading = false;
+      tileState[id].error = null;
+    } catch (e) {
+      if (fetchSeq[id] !== seq) return;
+      tileState[id].loading = false;
+      tileState[id].error = e.message || 'Unknown error';
+      // Auto-retry after 30s
+      retryTimers[id] = setTimeout(() => loadTile(id), 30000);
     }
+    renderTileContent(id);
   }
 
-  /* ── hide / show ── */
-  function hideTile(id) {
-    hidden.add(id);
-    ctx.setState({ hidden: [...hidden] });
-    renderGrid();
-  }
-  function showTile(id) {
-    hidden.delete(id);
-    ctx.setState({ hidden: [...hidden] });
-    renderGrid();
-  }
-
-  /* ── render grid + hidden bar ── */
-  function renderGrid() {
-    /* remove all children */
-    grid.innerHTML = '';
-    hiddenBar.innerHTML = '';
-
-    for (const def of TILES) {
-      if (hidden.has(def.id)) {
-        const pill = document.createElement('button');
-        pill.textContent = `${def.icon} ${def.label}`;
-        pill.style.cssText = `
-          background:${C.grid}44; border:1px solid ${C.grid}88;
-          border-radius:20px; padding:3px 10px;
-          font-size:11px; cursor:pointer; color:${C.text};
-          opacity:.7;
-        `;
-        pill.onmouseenter = () => pill.style.opacity = '1';
-        pill.onmouseleave = () => pill.style.opacity = '.7';
-        pill.onclick = () => { showTile(def.id); }
-        hiddenBar.appendChild(pill);
-      } else {
-        /* ensure tile el exists */
-        if (!tileMap.has(def.id)) makeTile(def);
-        const { el } = tileMap.get(def.id);
-        grid.appendChild(el);
-      }
-    }
-  }
-
-  /* ── surprise me ── */
+  // ── Surprise Me ───────────────────────────────────────────────────────────
   surpriseBtn.onclick = () => {
-    const visible = TILES.filter(d => !hidden.has(d.id));
-    visible.forEach((def, i) => {
-      setTimeout(() => loadTile(def.id), i * 120);
+    const visible = TILES_DEF.filter(t => !hidden.has(t.id));
+    visible.forEach((t, i) => {
+      setTimeout(() => loadTile(t.id), i * 120);
     });
   };
 
-  /* ── pulse animation ── */
-  const style = document.createElement('style');
-  style.textContent = `@keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:.9} }`;
-  document.head.appendChild(style);
-
-  /* ── initial build ── */
-  for (const def of TILES) makeTile(def);
-  renderGrid();
-
-  /* load all tiles in parallel, each independently */
-  TILES.forEach(def => {
-    if (!hidden.has(def.id)) loadTile(def.id);
+  // ── Initial load ──────────────────────────────────────────────────────────
+  TILES_DEF.forEach((t, i) => {
+    setTimeout(() => loadTile(t.id), i * 80);
   });
-}
 
-/* ── helpers ── */
-function btnStyle(bg, color, fontSize = '12px') {
-  return `
-    background:${bg}; color:${color}; border:none; border-radius:6px;
-    padding:4px 10px; cursor:pointer; font-size:${fontSize};
-    white-space:nowrap;
-  `;
+  // ISS auto-refresh every 10s
+  const issTimer = setInterval(() => {
+    if (!hidden.has('iss')) loadTile('iss');
+  }, 10000);
+
+  updateGrid();
+
+  ctx.onCleanup(() => {
+    clearInterval(issTimer);
+    Object.values(retryTimers).forEach(clearTimeout);
+    if (issMap) { issMap.remove(); issMap = null; issMarker = null; issPolyline = null; }
+    delete window.__playground_retry;
+  });
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function btnStyle(bg, col) {
+    return `background:${bg};color:${col||'#fff'};border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;`;
+  }
+  function iconBtnStyle(dark, active) {
+    return `background:${active||'transparent'};color:${active?'#fff':(dark?'#aaa':'#777')};border:1px solid ${dark?'#333':'#ddd'};border-radius:6px;padding:2px 7px;cursor:pointer;font-size:11px;font-family:monospace;`;
+  }
+  function cardStyle(dark) {
+    return `background:${dark?'#1a1a2e':'#fff'};border:1px solid ${dark?'#2a2a3e':'#e5e5ef'};border-radius:12px;padding:12px;display:flex;flex-direction:column;`;
+  }
+  function pillStyle(active, accent, dark) {
+    return `background:${active?accent:(dark?'#2a2a3a':'#e0e0ea')};color:${active?'#fff':(dark?'#aaa':'#555')};border:none;border-radius:20px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:${active?600:400};`;
+  }
+  function injectSpin() {
+    if (!document.getElementById('_pg_spin')) {
+      const s = document.createElement('style');
+      s.id = '_pg_spin';
+      s.textContent = '@keyframes spin{to{transform:rotate(360deg)}}';
+      document.head.appendChild(s);
+    }
+  }
+  function syntaxHL(json, dark) {
+    return json
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (m) => {
+        let cls = dark ? '#79c0ff' : '#005cc5';
+        if (/^"/.test(m)) cls = /:$/.test(m) ? (dark ? '#ff7b72' : '#d73a49') : (dark ? '#a5d6ff' : '#032f62');
+        else if (/true|false/.test(m)) cls = dark ? '#56d364' : '#22863a';
+        else if (/null/.test(m)) cls = dark ? '#ffa657' : '#e36209';
+        return `<span style="color:${cls}">${m}</span>`;
+      });
+  }
 }

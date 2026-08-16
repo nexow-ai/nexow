@@ -120,13 +120,12 @@ export async function render(ctx) {
   function buildHeader() {
     const thead = ctx.mount.querySelector('#fr-thead');
     const cols = [
-      { key:'symbol',      label:'Symbol',   cls:'sym',           sortable:true  },
-      { key:'fundingRate', label:'8h Rate',  cls:'',              sortable:true  },
-      { key:'dir',         label:'Pays',     cls:'',              sortable:false },
-      { key:'annRate',     label:'Ann.Rate', cls:'fr-col-ann',    sortable:true  },
-      { key:'markPrice',   label:'Mark',     cls:'fr-col-mark',   sortable:false },
-      { key:'lastChangePcnt', label:'24h Δ', cls:'fr-col-chg',   sortable:false },
-      { key:'volume24h',   label:'Vol 24h',  cls:'fr-col-vol',    sortable:true  },
+      { key:'symbol',         label:'Symbol',   cls:'sym',          sortable:true  },
+      { key:'fundingRate',    label:'8h Rate',  cls:'',             sortable:true  },
+      { key:'annRate',        label:'Ann.Rate', cls:'fr-col-ann',   sortable:true  },
+      { key:'markPrice',      label:'Mark',     cls:'fr-col-mark',  sortable:false },
+      { key:'lastChangePcnt', label:'24h Δ',    cls:'fr-col-chg',   sortable:false },
+      { key:'volume24h',      label:'Vol 24h',  cls:'fr-col-vol',   sortable:true  },
     ];
     thead.innerHTML = `<tr>${cols.map(c=>`
       <th class="${c.cls}${c.key===sortKey?' sorted':''}" data-sort="${c.sortable?c.key:''}">
@@ -240,21 +239,6 @@ export async function render(ctx) {
       const isSel = inst.symbol===selected;
       return `<tr class="fr-row${isSel?' selected':''}" data-sym="${inst.symbol}" style="background:${rowBg(inst.fundingRate)}">
         <td class="sym">${inst.symbol}${typeBadge(inst)}</td>
-        <td>${fmtRate(inst.fundingRate)}${dirBadge(inst.fundingRate)}</td>
-        <td>${dirBadge(inst.fundingRate)?'':''}</td>
-        <td class="fr-col-ann">${fmtAnn(inst.fundingRate)}</td>
-        <td class="fr-col-mark">${fmtPrice(inst.markPrice)}</td>
-        <td class="fr-col-chg">${fmtChg(inst.lastChangePcnt)}</td>
-        <td class="fr-col-vol">${fmtVol(inst.volume24h)}</td>
-      </tr>`;
-    }).join('');
-
-    // Note: we removed the separate "Pays" column since dirBadge is inline with the rate
-    // Rebuild without the empty 3rd column
-    tbodyEl.innerHTML = rows.map(inst=>{
-      const isSel = inst.symbol===selected;
-      return `<tr class="fr-row${isSel?' selected':''}" data-sym="${inst.symbol}" style="background:${rowBg(inst.fundingRate)}">
-        <td class="sym">${inst.symbol}${typeBadge(inst)}</td>
         <td>${fmtRate(inst.fundingRate)} ${dirBadge(inst.fundingRate)}</td>
         <td class="fr-col-ann">${fmtAnn(inst.fundingRate)}</td>
         <td class="fr-col-mark">${fmtPrice(inst.markPrice)}</td>
@@ -265,27 +249,6 @@ export async function render(ctx) {
 
     tbodyEl.querySelectorAll('.fr-row').forEach(tr=>{
       tr.addEventListener('click',()=> pickSymbol(tr.dataset.sym));
-    });
-  }
-
-  // rebuild header to match 6 cols (no separate Pays col)
-  function buildHeader6() {
-    const thead = ctx.mount.querySelector('#fr-thead');
-    const cols = [
-      { key:'symbol',         label:'Symbol',   cls:'sym',          sortable:true  },
-      { key:'fundingRate',    label:'8h Rate',  cls:'',             sortable:true  },
-      { key:'annRate',        label:'Ann.Rate', cls:'fr-col-ann',   sortable:true  },
-      { key:'markPrice',      label:'Mark',     cls:'fr-col-mark',  sortable:false },
-      { key:'lastChangePcnt', label:'24h Δ',    cls:'fr-col-chg',   sortable:false },
-      { key:'volume24h',      label:'Vol 24h',  cls:'fr-col-vol',   sortable:true  },
-    ];
-    thead.innerHTML = `<tr>${cols.map(c=>`
-      <th class="${c.cls}${c.key===sortKey?' sorted':''}" data-sort="${c.sortable?c.key:''}">
-        ${c.label}${c.sortable?`<span class="sort-arr">${c.key===sortKey?(sortDir===-1?'▼':'▲'):'⇅'}</span>`:''}
-      </th>`).join('')}</tr>`;
-    thead.querySelectorAll('th[data-sort]').forEach(th=>{
-      const k=th.dataset.sort; if(!k) return;
-      th.addEventListener('click',()=>{ toggleSort(k); });
     });
   }
 
@@ -445,7 +408,7 @@ export async function render(ctx) {
   // ── Init ───────────────────────────────────────────────────────────────────
   // Show loading state immediately
   tbodyEl.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:32px;color:${colors.text}88">Loading BitMEX perpetuals…</td></tr>`;
-  buildHeader6();
+  buildHeader();
   await fetchData();
 
   // If a symbol was previously selected, restore its detail

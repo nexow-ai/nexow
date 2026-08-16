@@ -1,483 +1,433 @@
-
 export async function render(ctx) {
-  const { colors, dark } = ctx.theme
+  const c = ctx.theme.colors;
 
-  /* ── SPARQL presets ─────────────────────────────────────────── */
-  const PRESETS = [
+  // ── SPARQL queries ──────────────────────────────────────────────────────────
+  const QUESTIONS = [
     {
       id: 'volcanoes',
-      label: '🌋 Active Volcanoes',
+      icon: '🌋',
+      label: 'Active Volcanoes',
       color: '#e74c3c',
       columns: ['Name', 'Country', 'Elevation (m)'],
-      sparql: `SELECT DISTINCT ?item ?itemLabel ?coord ?countryLabel ?elev ?img WHERE {
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?elev WHERE {
   ?item wdt:P31/wdt:P279* wd:Q8072 .
   ?item wdt:P625 ?coord .
-  ?item wdt:P31/wdt:P279* wd:Q11483816 .
   OPTIONAL { ?item wdt:P17 ?country . }
   OPTIONAL { ?item wdt:P2044 ?elev . }
-  OPTIONAL { ?item wdt:P18 ?img . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-LIMIT 500`,
-      rowFn: r => [
-        r.itemLabel?.value ?? '—',
-        r.countryLabel?.value ?? '—',
-        r.elev ? Math.round(Number(r.elev.value)).toLocaleString() : '—',
-      ],
+ORDER BY DESC(?elev)
+LIMIT 2000`,
+      row: r => [r.itemLabel?.value || '—', r.countryLabel?.value || '—', r.elev?.value ? Math.round(Number(r.elev.value)).toLocaleString() : '—'],
     },
     {
-      id: 'reactors',
-      label: '⚛️ Nuclear Reactors',
+      id: 'nuclear',
+      icon: '⚛️',
+      label: 'Nuclear Reactors',
       color: '#27ae60',
-      columns: ['Name', 'Country', 'Status'],
-      sparql: `SELECT DISTINCT ?item ?itemLabel ?coord ?countryLabel ?statusLabel ?img WHERE {
+      columns: ['Plant', 'Country', 'Status'],
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?statusLabel WHERE {
   ?item wdt:P31/wdt:P279* wd:Q134447 .
   ?item wdt:P625 ?coord .
   OPTIONAL { ?item wdt:P17 ?country . }
   OPTIONAL { ?item wdt:P5817 ?status . }
-  OPTIONAL { ?item wdt:P18 ?img . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-LIMIT 1000`,
-      rowFn: r => [
-        r.itemLabel?.value ?? '—',
-        r.countryLabel?.value ?? '—',
-        r.statusLabel?.value ?? '—',
-      ],
+LIMIT 2000`,
+      row: r => [r.itemLabel?.value || '—', r.countryLabel?.value || '—', r.statusLabel?.value || '—'],
     },
     {
       id: 'buildings',
-      label: '🏙 Tallest Buildings',
+      icon: '🏙️',
+      label: 'Tallest Buildings',
       color: '#2980b9',
-      columns: ['Name', 'City', 'Height (m)'],
-      sparql: `SELECT DISTINCT ?item ?itemLabel ?coord ?cityLabel ?height ?img WHERE {
-  ?item wdt:P31/wdt:P279* wd:Q11303 .
+      columns: ['Building', 'Country', 'Height (m)'],
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?height WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q41176 .
   ?item wdt:P625 ?coord .
   ?item wdt:P2048 ?height .
   FILTER(?height > 200)
-  OPTIONAL { ?item wdt:P131 ?city . }
-  OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL { ?item wdt:P17 ?country . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
 ORDER BY DESC(?height)
-LIMIT 500`,
-      rowFn: r => [
-        r.itemLabel?.value ?? '—',
-        r.cityLabel?.value ?? '—',
-        r.height ? Math.round(Number(r.height.value)).toLocaleString() : '—',
-      ],
+LIMIT 1000`,
+      row: r => [r.itemLabel?.value || '—', r.countryLabel?.value || '—', r.height?.value ? Math.round(Number(r.height.value)).toLocaleString() : '—'],
     },
     {
       id: 'unesco',
-      label: '🏛 UNESCO Sites',
+      icon: '🏛️',
+      label: 'UNESCO Heritage Sites',
       color: '#8e44ad',
-      columns: ['Name', 'Country', 'Year'],
-      sparql: `SELECT DISTINCT ?item ?itemLabel ?coord ?countryLabel ?year ?img WHERE {
+      columns: ['Site', 'Country', 'Inscribed'],
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?inception WHERE {
   ?item wdt:P31/wdt:P279* wd:Q9259 .
   ?item wdt:P625 ?coord .
   OPTIONAL { ?item wdt:P17 ?country . }
-  OPTIONAL { ?item wdt:P571 ?inception . BIND(YEAR(?inception) AS ?year) }
-  OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL { ?item wdt:P571 ?inception . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-LIMIT 1500`,
-      rowFn: r => [
-        r.itemLabel?.value ?? '—',
-        r.countryLabel?.value ?? '—',
-        r.year?.value ?? '—',
-      ],
+ORDER BY ?inception
+LIMIT 2000`,
+      row: r => [r.itemLabel?.value || '—', r.countryLabel?.value || '—', r.inception?.value ? r.inception.value.slice(0, 4) : '—'],
     },
-  ]
+    {
+      id: 'earthquakes',
+      icon: '🌍',
+      label: 'Major Earthquakes',
+      color: '#e67e22',
+      columns: ['Event', 'Date', 'Magnitude'],
+      sparql: `SELECT ?item ?itemLabel ?coord ?date ?mag WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q7944 .
+  ?item wdt:P625 ?coord .
+  OPTIONAL { ?item wdt:P585 ?date . }
+  OPTIONAL { ?item wdt:P2218 ?mag . }
+  FILTER(!BOUND(?mag) || ?mag >= 6.0)
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
+ORDER BY DESC(?date)
+LIMIT 2000`,
+      row: r => [r.itemLabel?.value || '—', r.date?.value ? r.date.value.slice(0, 10) : '—', r.mag?.value ? Number(r.mag.value).toFixed(1) : '—'],
+    },
+    {
+      id: 'airports',
+      icon: '✈️',
+      label: 'Major Airports',
+      color: '#16a085',
+      columns: ['Airport', 'Country', 'IATA'],
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?iata WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q1248784 .
+  ?item wdt:P625 ?coord .
+  ?item wdt:P238 ?iata .
+  OPTIONAL { ?item wdt:P17 ?country . }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
+ORDER BY ?iata
+LIMIT 2000`,
+      row: r => [r.itemLabel?.value || '—', r.countryLabel?.value || '—', r.iata?.value || '—'],
+    },
+  ];
 
-  /* ── helpers ────────────────────────────────────────────────── */
   function latLng(wkt) {
-    const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(wkt || '')
-    return m ? [Number(m[2]), Number(m[1])] : null
+    const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(wkt || '');
+    return m ? [Number(m[2]), Number(m[1])] : null;
   }
 
-  function imgSrc(row) {
-    if (!row.img?.value) return null
-    const file = row.img.value.split('/').pop()
-    return ctx.image(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=300`)
-  }
+  // ── State ───────────────────────────────────────────────────────────────────
+  let activeId = ctx.state.questionId || QUESTIONS[0].id;
+  let filterText = '';
+  let currentRows = [];
+  let markerLayer = null;
+  let leafletMap = null;
+  let editorOpen = ctx.state.editorOpen || false;
+  let customSparql = '';
 
-  /* ── state ──────────────────────────────────────────────────── */
-  let activeId   = ctx.state.activeId   || 'volcanoes'
-  let editorOpen = ctx.state.editorOpen || false
-  let customSQL  = ctx.state.customSQL  || null   // null = use preset
-  let sortCol    = 0
-  let sortAsc    = true
-  let results    = []
-  let markers    = null
-  let map        = null
-  let loading    = false
+  // ── DOM ─────────────────────────────────────────────────────────────────────
+  ctx.mount.style.cssText = 'display:flex;flex-direction:column;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:' + c.background + ';color:' + c.text;
 
-  /* ── DOM scaffold ───────────────────────────────────────────── */
-  ctx.mount.innerHTML = ''
-  ctx.mount.style.cssText = 'display:flex;flex-direction:column;height:100%;overflow:hidden;background:' + colors.background + ';color:' + colors.text + ';font-family:system-ui,sans-serif;'
+  // Toolbar
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText = `display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-bottom:1px solid ${c.grid};flex-shrink:0;align-items:center;`;
 
-  // top bar
-  const topBar = document.createElement('div')
-  topBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-bottom:1px solid ' + colors.grid + ';align-items:center;flex-shrink:0;'
-  ctx.mount.appendChild(topBar)
+  const btnGroup = document.createElement('div');
+  btnGroup.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;flex:1;';
 
-  // preset buttons
-  const presetBtns = {}
-  PRESETS.forEach(p => {
-    const btn = document.createElement('button')
-    btn.textContent = p.label
-    btn.style.cssText = `border:none;border-radius:6px;padding:5px 11px;font-size:12px;cursor:pointer;transition:all .15s;`
-    btn.addEventListener('click', () => { setPreset(p.id); run() })
-    topBar.appendChild(btn)
-    presetBtns[p.id] = btn
-  })
+  QUESTIONS.forEach(q => {
+    const btn = document.createElement('button');
+    btn.dataset.qid = q.id;
+    btn.textContent = q.icon + ' ' + q.label;
+    btn.style.cssText = `padding:4px 10px;border-radius:20px;border:1px solid ${c.grid};cursor:pointer;font-size:12px;font-weight:500;transition:all .15s;background:${c.background};color:${c.text};white-space:nowrap;`;
+    btn.addEventListener('click', () => selectQuestion(q.id));
+    btnGroup.appendChild(btn);
+  });
 
-  // spacer
-  const spacer = document.createElement('div'); spacer.style.flex='1'; topBar.appendChild(spacer)
+  toolbar.appendChild(btnGroup);
 
-  // edit SPARQL button
-  const editBtn = document.createElement('button')
-  editBtn.style.cssText = `border:1px solid ${colors.grid};border-radius:6px;padding:5px 11px;font-size:12px;cursor:pointer;background:transparent;color:${colors.text};display:flex;align-items:center;gap:5px;`
-  editBtn.innerHTML = `<span style="font-size:14px">✏️</span> Edit SPARQL`
-  editBtn.addEventListener('click', toggleEditor)
-  topBar.appendChild(editBtn)
+  // Editor toggle
+  const editorToggle = document.createElement('button');
+  editorToggle.textContent = '{ } SPARQL';
+  editorToggle.title = 'Edit SPARQL query';
+  editorToggle.style.cssText = `padding:4px 10px;border-radius:20px;border:1px solid ${c.accent};cursor:pointer;font-size:12px;font-weight:600;background:${editorOpen ? c.accent : 'transparent'};color:${editorOpen ? '#fff' : c.accent};white-space:nowrap;flex-shrink:0;transition:all .15s;`;
+  editorToggle.addEventListener('click', toggleEditor);
+  toolbar.appendChild(editorToggle);
 
-  // editor panel (hidden initially)
-  const editorPanel = document.createElement('div')
-  editorPanel.style.cssText = `flex-shrink:0;border-bottom:1px solid ${colors.grid};background:${dark ? '#0d1117' : '#f6f8fa'};display:none;`
-  ctx.mount.appendChild(editorPanel)
+  ctx.mount.appendChild(toolbar);
 
-  const editorInner = document.createElement('div')
-  editorInner.style.cssText = 'display:flex;flex-direction:column;padding:8px 10px;gap:6px;'
-  editorPanel.appendChild(editorInner)
+  // SPARQL editor panel
+  const editorPanel = document.createElement('div');
+  editorPanel.style.cssText = `display:${editorOpen ? 'flex' : 'none'};flex-direction:column;border-bottom:1px solid ${c.grid};background:${ctx.theme.dark ? '#0d1117' : '#f6f8fa'};flex-shrink:0;`;
 
-  const editorLabel = document.createElement('div')
-  editorLabel.style.cssText = `font-size:11px;color:${colors.text};opacity:.6;font-family:monospace;`
-  editorLabel.textContent = 'SPARQL — edit and press Run to re-execute'
-  editorInner.appendChild(editorLabel)
+  const editorHeader = document.createElement('div');
+  editorHeader.style.cssText = `display:flex;align-items:center;padding:6px 10px;gap:8px;font-size:12px;color:${c.text};opacity:.7;`;
+  editorHeader.innerHTML = `<span style="flex:1">Edit the SPARQL query below — the map updates when you click <strong>Run</strong></span>`;
 
-  const textarea = document.createElement('textarea')
-  textarea.style.cssText = `width:100%;box-sizing:border-box;min-height:140px;max-height:260px;font-family:'Fira Mono','Cascadia Code',monospace;font-size:12px;line-height:1.5;padding:8px;border:1px solid ${colors.grid};border-radius:6px;background:${dark ? '#161b22' : '#fff'};color:${colors.text};resize:vertical;outline:none;tab-size:2;`
-  editorInner.appendChild(textarea)
+  const runBtn = document.createElement('button');
+  runBtn.textContent = '▶ Run';
+  runBtn.style.cssText = `padding:4px 14px;border-radius:4px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:${c.accent};color:#fff;`;
+  runBtn.addEventListener('click', () => runCustomSparql());
 
-  // prevent form submission on Enter; allow tab for indentation
-  textarea.addEventListener('keydown', e => {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      const s = textarea.selectionStart, end = textarea.selectionEnd
-      textarea.value = textarea.value.substring(0, s) + '  ' + textarea.value.substring(end)
-      textarea.selectionStart = textarea.selectionEnd = s + 2
-    }
-  })
+  const resetBtn = document.createElement('button');
+  resetBtn.textContent = '↺ Reset';
+  resetBtn.style.cssText = `padding:4px 10px;border-radius:4px;border:1px solid ${c.grid};cursor:pointer;font-size:12px;background:transparent;color:${c.text};`;
+  resetBtn.addEventListener('click', () => {
+    const q = QUESTIONS.find(q => q.id === activeId);
+    editorTextarea.value = q.sparql;
+    customSparql = q.sparql;
+  });
 
-  const editorActions = document.createElement('div')
-  editorActions.style.cssText = 'display:flex;gap:8px;align-items:center;'
-  editorInner.appendChild(editorActions)
+  editorHeader.appendChild(runBtn);
+  editorHeader.appendChild(resetBtn);
+  editorPanel.appendChild(editorHeader);
 
-  const runBtn = document.createElement('button')
-  runBtn.style.cssText = `border:none;border-radius:6px;padding:5px 14px;font-size:12px;cursor:pointer;font-weight:600;background:${colors.accent};color:#fff;`
-  runBtn.textContent = '▶ Run'
-  runBtn.addEventListener('click', () => { customSQL = textarea.value; ctx.setState({ customSQL }); run() })
-  editorActions.appendChild(runBtn)
+  const editorTextarea = document.createElement('textarea');
+  editorTextarea.style.cssText = `width:100%;min-height:140px;max-height:260px;box-sizing:border-box;padding:8px 12px;border:none;border-top:1px solid ${c.grid};resize:vertical;font-family:'Fira Code','Cascadia Code','JetBrains Mono',monospace;font-size:12px;line-height:1.5;background:${ctx.theme.dark ? '#0d1117' : '#f6f8fa'};color:${ctx.theme.dark ? '#e6edf3' : '#1f2328'};outline:none;`;
+  editorTextarea.spellcheck = false;
+  editorTextarea.addEventListener('input', () => { customSparql = editorTextarea.value; });
+  editorTextarea.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { e.preventDefault(); const s = editorTextarea.selectionStart; editorTextarea.setRangeText('  ', s, s, 'end'); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runCustomSparql();
+  });
+  editorPanel.appendChild(editorTextarea);
 
-  const resetBtn = document.createElement('button')
-  resetBtn.style.cssText = `border:1px solid ${colors.grid};border-radius:6px;padding:5px 11px;font-size:12px;cursor:pointer;background:transparent;color:${colors.text};`
-  resetBtn.textContent = 'Reset to preset'
-  resetBtn.addEventListener('click', () => { customSQL = null; ctx.setState({ customSQL: null }); syncTextarea(); run() })
-  editorActions.appendChild(resetBtn)
+  const editorHint = document.createElement('div');
+  editorHint.style.cssText = `padding:3px 12px;font-size:11px;opacity:.5;`;
+  editorHint.textContent = 'Ctrl/⌘+Enter to run · Tab to indent · rows must have ?coord (WKT Point) to appear on map';
+  editorPanel.appendChild(editorHint);
 
-  const editorStatus = document.createElement('span')
-  editorStatus.style.cssText = 'font-size:11px;opacity:.6;margin-left:4px;'
-  editorActions.appendChild(editorStatus)
+  ctx.mount.appendChild(editorPanel);
 
-  // main area: map + table
-  const mainArea = document.createElement('div')
-  mainArea.style.cssText = 'display:flex;flex:1;min-height:0;overflow:hidden;'
-  ctx.mount.appendChild(mainArea)
+  // Main area: map + table
+  const mainArea = document.createElement('div');
+  mainArea.style.cssText = 'display:flex;flex:1;overflow:hidden;';
 
-  const mapDiv = document.createElement('div')
-  mapDiv.style.cssText = 'flex:1;min-width:0;'
-  mainArea.appendChild(mapDiv)
+  // Map pane
+  const mapPane = document.createElement('div');
+  mapPane.style.cssText = 'flex:1.3;min-width:0;position:relative;';
+  const mapDiv = document.createElement('div');
+  mapDiv.style.cssText = 'width:100%;height:100%;';
+  mapPane.appendChild(mapDiv);
 
-  const tableWrap = document.createElement('div')
-  tableWrap.style.cssText = `width:320px;flex-shrink:0;border-left:1px solid ${colors.grid};display:flex;flex-direction:column;overflow:hidden;`
-  mainArea.appendChild(tableWrap)
+  // Status overlay
+  const statusOverlay = document.createElement('div');
+  statusOverlay.style.cssText = `position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:${c.background}cc;padding:16px 24px;border-radius:10px;text-align:center;font-size:14px;pointer-events:none;z-index:1000;`;
+  statusOverlay.textContent = 'Loading…';
+  mapPane.appendChild(statusOverlay);
 
-  const tableHeader = document.createElement('div')
-  tableHeader.style.cssText = `padding:8px 10px;font-size:12px;font-weight:600;border-bottom:1px solid ${colors.grid};flex-shrink:0;background:${colors.background};`
-  tableWrap.appendChild(tableHeader)
+  // Right pane: filter + table
+  const rightPane = document.createElement('div');
+  rightPane.style.cssText = `width:300px;min-width:220px;display:flex;flex-direction:column;border-left:1px solid ${c.grid};flex-shrink:0;`;
 
-  const tableScroll = document.createElement('div')
-  tableScroll.style.cssText = 'flex:1;overflow-y:auto;'
-  tableWrap.appendChild(tableScroll)
+  const filterRow = document.createElement('div');
+  filterRow.style.cssText = `padding:7px 8px;border-bottom:1px solid ${c.grid};display:flex;align-items:center;gap:6px;flex-shrink:0;`;
 
-  /* ── Leaflet + cluster ──────────────────────────────────────── */
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'
-  document.head.appendChild(link)
+  const filterInput = document.createElement('input');
+  filterInput.placeholder = 'Filter…';
+  filterInput.style.cssText = `flex:1;padding:5px 8px;border-radius:6px;border:1px solid ${c.grid};background:${c.background};color:${c.text};font-size:12px;outline:none;`;
+  filterInput.addEventListener('input', () => { filterText = filterInput.value.toLowerCase(); renderTable(); });
+  filterRow.appendChild(filterInput);
 
-  const mcLink1 = document.createElement('link')
-  mcLink1.rel = 'stylesheet'
-  mcLink1.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css'
-  document.head.appendChild(mcLink1)
+  const countBadge = document.createElement('span');
+  countBadge.style.cssText = `font-size:11px;opacity:.6;white-space:nowrap;`;
+  filterRow.appendChild(countBadge);
 
-  const mcLink2 = document.createElement('link')
-  mcLink2.rel = 'stylesheet'
-  mcLink2.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css'
-  document.head.appendChild(mcLink2)
+  rightPane.appendChild(filterRow);
 
-  const L   = (await import('https://esm.sh/leaflet@1.9.4')).default
-  await import('https://esm.sh/leaflet.markercluster@1')
+  const tableWrap = document.createElement('div');
+  tableWrap.style.cssText = 'flex:1;overflow-y:auto;overflow-x:hidden;';
+  rightPane.appendChild(tableWrap);
 
+  mainArea.appendChild(mapPane);
+  mainArea.appendChild(rightPane);
+  ctx.mount.appendChild(mainArea);
+
+  // ── Leaflet ─────────────────────────────────────────────────────────────────
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css';
+  document.head.appendChild(link);
+
+  const L = (await import('https://esm.sh/leaflet@1.9.4')).default;
   L.Icon.Default.mergeOptions({
-    iconUrl:       'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
     iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-    shadowUrl:     'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  })
+    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  });
 
-  map = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([20, 0], 2)
-  const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(map)
-  ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl()))
+  leafletMap = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([20, 10], 2);
+  const tiles = L.tileLayer(ctx.map.tileUrl('dataviz'), { attribution: ctx.map.attributionFor('dataviz'), maxZoom: ctx.map.maxZoom }).addTo(leafletMap);
 
-  const ro = new ResizeObserver(() => map.invalidateSize())
-  ro.observe(ctx.mount)
-  ctx.onCleanup(() => ro.disconnect())
+  ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl('dataviz')));
 
-  /* ── preset / editor helpers ────────────────────────────────── */
-  function getPreset() { return PRESETS.find(p => p.id === activeId) }
+  const ro = new ResizeObserver(() => leafletMap.invalidateSize());
+  ro.observe(mapPane);
+  ctx.onCleanup(() => ro.disconnect());
 
-  function syncTextarea() {
-    const q = customSQL !== null ? customSQL : (getPreset()?.sparql ?? '')
-    textarea.value = q
-    editorStatus.textContent = customSQL !== null ? '(custom query)' : '(preset)'
-  }
+  const mcLink = document.createElement('link');
+  mcLink.rel = 'stylesheet';
+  mcLink.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css';
+  document.head.appendChild(mcLink);
+  const mcLink2 = document.createElement('link');
+  mcLink2.rel = 'stylesheet';
+  mcLink2.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css';
+  document.head.appendChild(mcLink2);
+  await import('https://esm.sh/leaflet.markercluster@1');
 
-  function setPreset(id) {
-    activeId = id
-    ctx.setState({ activeId })
-    // keep custom SQL if user has edited; reset to new preset otherwise
-    if (customSQL === null) syncTextarea()
-    updatePresetButtons()
-  }
-
-  function updatePresetButtons() {
-    const p = getPreset()
-    PRESETS.forEach(pr => {
-      const b = presetBtns[pr.id]
-      if (pr.id === activeId) {
-        b.style.background = p.color
-        b.style.color = '#fff'
-        b.style.fontWeight = '600'
-      } else {
-        b.style.background = dark ? '#2a2a2a' : '#f0f0f0'
-        b.style.color = colors.text
-        b.style.fontWeight = '400'
-      }
-    })
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+  function updateTabButtons() {
+    btnGroup.querySelectorAll('button').forEach(btn => {
+      const q = QUESTIONS.find(q => q.id === btn.dataset.qid);
+      const active = btn.dataset.qid === activeId;
+      btn.style.background = active ? q.color : c.background;
+      btn.style.color = active ? '#fff' : c.text;
+      btn.style.borderColor = active ? q.color : c.grid;
+    });
   }
 
   function toggleEditor() {
-    editorOpen = !editorOpen
-    ctx.setState({ editorOpen })
-    editorPanel.style.display = editorOpen ? 'block' : 'none'
-    editBtn.style.background   = editorOpen ? (dark ? '#2a2a2a' : '#e8e8e8') : 'transparent'
-    editBtn.style.fontWeight   = editorOpen ? '600' : '400'
-    if (editorOpen) syncTextarea()
-  }
-
-  /* ── data + render ──────────────────────────────────────────── */
-  async function run() {
-    const preset = getPreset()
-    const query  = customSQL !== null ? customSQL : preset.sparql
-    if (editorOpen) syncTextarea()
-
-    loading = true
-    tableHeader.textContent = 'Loading…'
-    tableScroll.innerHTML   = `<div style="padding:20px;text-align:center;opacity:.5;font-size:13px;">Querying Wikidata…</div>`
-    editorStatus.textContent = customSQL !== null ? '(custom query)' : '(preset)'
-    runBtn.disabled = true
-    runBtn.textContent = '⏳ Running…'
-
-    // clear map
-    if (markers) { map.removeLayer(markers); markers = null }
-
-    try {
-      const res = await ctx.data.http({
-        url: 'https://query.wikidata.org/sparql',
-        method: 'POST',
-        body: query,
-        headers: { 'content-type': 'application/sparql-query', accept: 'application/sparql-results+json' },
-        timeoutMs: 30000,
-        cacheSeconds: 600,
-      })
-
-      if (res.status !== 200) {
-        const msg = res.text?.match(/Message: ([^\n<]+)/)?.[1] || res.text?.slice(0, 200) || `HTTP ${res.status}`
-        throw new Error(msg)
-      }
-
-      const bindings = res.data?.results?.bindings ?? []
-
-      // detect columns from custom query (no preset column names)
-      let columns, rowFn
-      if (customSQL !== null) {
-        // derive columns from first binding's keys (except coord/img)
-        const keys = bindings.length
-          ? Object.keys(bindings[0]).filter(k => k !== 'coord' && k !== 'img' && k !== 'item')
-          : []
-        columns = keys.map(k => k.replace(/Label$/, ''))
-        rowFn = r => keys.map(k => r[k]?.value ?? '—')
-      } else {
-        columns = preset.columns
-        rowFn   = preset.rowFn
-      }
-
-      // deduplicate by item
-      const seen = new Set()
-      results = bindings.filter(r => {
-        const id = r.item?.value ?? Math.random()
-        if (seen.has(id)) return false
-        seen.add(id); return true
-      })
-
-      // pick marker color
-      const markerColor = customSQL !== null ? colors.accent : preset.color
-
-      // build markers
-      const group = L.markerClusterGroup({ maxClusterRadius: 50 })
-      const icon  = makeIcon(markerColor)
-      let   placed = 0
-
-      results.forEach((r, i) => {
-        const ll = latLng(r.coord?.value)
-        if (!ll) return
-        placed++
-        const row  = rowFn(r)
-        const name = row[0] ?? r.itemLabel?.value ?? '?'
-        const src  = imgSrc(r)
-        let popup  = `<div style="font-size:13px;max-width:240px;">`
-        if (src) popup += `<img src="${src}" style="width:100%;border-radius:4px;margin-bottom:6px;">`
-        popup += `<strong>${name}</strong>`
-        row.slice(1).forEach((val, ci) => {
-          if (val && val !== '—') {
-            const label = columns[ci + 1] || ''
-            popup += `<br><span style="opacity:.7">${label}:</span> ${val}`
-          }
-        })
-        if (r.item?.value) popup += `<br><a href="${r.item.value}" target="_blank" style="font-size:11px;opacity:.6">Wikidata ↗</a>`
-        popup += `</div>`
-        const m = L.marker(ll, { icon }).bindPopup(popup)
-        m._rowIndex = i
-        group.addLayer(m)
-      })
-
-      map.addLayer(group)
-      markers = group
-      if (placed > 0) { try { map.fitBounds(group.getBounds(), { padding: [30, 30] }) } catch(_){} }
-
-      // header
-      const label = customSQL !== null ? 'Custom query' : preset.label
-      tableHeader.innerHTML = `<span>${label}</span> <span style="opacity:.5;font-size:11px;margin-left:6px;">${placed} mapped</span>`
-
-      // table
-      renderTable(columns, results, rowFn)
-      editorStatus.textContent = customSQL !== null ? '(custom query)' : '(preset)'
-
-    } catch (err) {
-      tableHeader.textContent = 'Error'
-      tableScroll.innerHTML = `<div style="padding:16px;font-size:12px;color:#e74c3c;white-space:pre-wrap;">${err.message}</div>`
-      editorStatus.textContent = '⚠ error'
-    } finally {
-      loading = false
-      runBtn.disabled = false
-      runBtn.textContent = '▶ Run'
+    editorOpen = !editorOpen;
+    editorPanel.style.display = editorOpen ? 'flex' : 'none';
+    editorToggle.style.background = editorOpen ? c.accent : 'transparent';
+    editorToggle.style.color = editorOpen ? '#fff' : c.accent;
+    ctx.setState({ editorOpen });
+    if (editorOpen) {
+      const q = QUESTIONS.find(q => q.id === activeId);
+      if (!customSparql) { editorTextarea.value = q.sparql; customSparql = q.sparql; }
+      setTimeout(() => leafletMap.invalidateSize(), 50);
+    } else {
+      setTimeout(() => leafletMap.invalidateSize(), 50);
     }
   }
 
-  function makeIcon(color) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36"><path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 24 12 24s12-15 12-24C24 5.37 18.63 0 12 0z" fill="${color}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="4" fill="#fff" opacity=".9"/></svg>`
-    return L.icon({
-      iconUrl: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
-      iconSize: [24, 36], iconAnchor: [12, 36], popupAnchor: [0, -36],
-    })
-  }
+  function renderTable() {
+    const q = QUESTIONS.find(q => q.id === activeId);
+    const filtered = currentRows.filter(r => {
+      if (!filterText) return true;
+      return r.cells.some(c => String(c).toLowerCase().includes(filterText));
+    });
+    countBadge.textContent = filtered.length + ' / ' + currentRows.length;
 
-  function renderTable(columns, rows, rowFn) {
-    const table = document.createElement('table')
-    table.style.cssText = `width:100%;border-collapse:collapse;font-size:12px;`
+    let html = `<table style="width:100%;border-collapse:collapse;font-size:11px;">`;
+    html += `<thead><tr>`;
+    q.columns.forEach(col => {
+      html += `<th style="padding:5px 6px;text-align:left;position:sticky;top:0;background:${c.background};border-bottom:1px solid ${c.grid};opacity:.7;font-weight:600;">${col}</th>`;
+    });
+    html += `</tr></thead><tbody>`;
 
-    const thead = document.createElement('thead')
-    const hrow  = document.createElement('tr')
-    hrow.style.cssText = `position:sticky;top:0;background:${colors.background};`
-    columns.forEach((col, ci) => {
-      const th = document.createElement('th')
-      th.textContent = col + (sortCol === ci ? (sortAsc ? ' ↑' : ' ↓') : '')
-      th.style.cssText = `padding:6px 8px;text-align:left;border-bottom:1px solid ${colors.grid};cursor:pointer;white-space:nowrap;opacity:.7;font-weight:600;`
-      th.addEventListener('click', () => {
-        if (sortCol === ci) sortAsc = !sortAsc; else { sortCol = ci; sortAsc = true }
-        renderTable(columns, rows, rowFn)
-      })
-      hrow.appendChild(th)
-    })
-    thead.appendChild(hrow)
-    table.appendChild(thead)
+    filtered.forEach((r, i) => {
+      const bg = i % 2 === 0 ? 'transparent' : (ctx.theme.dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.02)');
+      html += `<tr data-idx="${r.idx}" style="cursor:${r.ll ? 'pointer' : 'default'};background:${bg};" class="trow">`;
+      r.cells.forEach(cell => {
+        html += `<td style="padding:5px 6px;border-bottom:1px solid ${c.grid}20;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;" title="${cell}">${cell}</td>`;
+      });
+      html += `</tr>`;
+    });
+    html += `</tbody></table>`;
+    tableWrap.innerHTML = html;
 
-    const tbody = document.createElement('tbody')
-    const sorted = [...rows].sort((a, b) => {
-      const va = rowFn(a)[sortCol] ?? ''
-      const vb = rowFn(b)[sortCol] ?? ''
-      const na = parseFloat(va.toString().replace(/,/g, ''))
-      const nb = parseFloat(vb.toString().replace(/,/g, ''))
-      if (!isNaN(na) && !isNaN(nb)) return sortAsc ? na - nb : nb - na
-      return sortAsc ? va.toString().localeCompare(vb.toString()) : vb.toString().localeCompare(va.toString())
-    })
-
-    sorted.forEach((r, i) => {
-      const row  = rowFn(r)
-      const tr   = document.createElement('tr')
-      const orig = r._origIndex ?? i
-      tr.style.cssText = `cursor:pointer;transition:background .1s;`
-      tr.addEventListener('mouseenter', () => { tr.style.background = dark ? '#222' : '#f5f5f5' })
-      tr.addEventListener('mouseleave', () => { tr.style.background = '' })
+    tableWrap.querySelectorAll('.trow').forEach(tr => {
+      tr.addEventListener('mouseenter', () => { tr.style.background = c.accent + '22'; });
+      tr.addEventListener('mouseleave', () => { const i = Number(tr.dataset.idx); tr.style.background = i % 2 === 0 ? 'transparent' : (ctx.theme.dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.02)'); });
       tr.addEventListener('click', () => {
-        const ll = latLng(r.coord?.value)
-        if (ll) { map.setView(ll, 8); }
-      })
-      row.forEach(val => {
-        const td = document.createElement('td')
-        td.textContent = val ?? '—'
-        td.style.cssText = `padding:5px 8px;border-bottom:1px solid ${colors.grid};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;`
-        tr.appendChild(td)
-      })
-      tbody.appendChild(tr)
-    })
-
-    table.appendChild(tbody)
-    tableScroll.innerHTML = ''
-    tableScroll.appendChild(table)
+        const r = currentRows[Number(tr.dataset.idx)];
+        if (r?.ll) leafletMap.setView(r.ll, 8);
+      });
+    });
   }
 
-  /* ── init ───────────────────────────────────────────────────── */
-  updatePresetButtons()
-  syncTextarea()
-
-  // restore editor state
-  if (editorOpen) {
-    editorPanel.style.display = 'block'
-    editBtn.style.background  = dark ? '#2a2a2a' : '#e8e8e8'
-    editBtn.style.fontWeight  = '600'
+  function setStatus(msg) {
+    statusOverlay.style.display = msg ? 'block' : 'none';
+    statusOverlay.textContent = msg || '';
   }
 
-  // restore custom SQL to textarea
-  if (customSQL !== null) {
-    textarea.value = customSQL
-    editorStatus.textContent = '(custom query)'
+  async function runQuery(sparql) {
+    setStatus('Running query…');
+    tableWrap.innerHTML = '';
+    countBadge.textContent = '';
+    if (markerLayer) { leafletMap.removeLayer(markerLayer); markerLayer = null; }
+
+    const res = await ctx.data.http({
+      url: 'https://query.wikidata.org/sparql',
+      method: 'POST',
+      body: sparql,
+      headers: { 'content-type': 'application/sparql-query', accept: 'application/sparql-results+json' },
+      timeoutMs: 30000,
+      cacheSeconds: 300,
+    });
+
+    if (res.status !== 200) {
+      setStatus('Error ' + res.status + ': ' + (res.text || 'Query failed'));
+      return;
+    }
+
+    const bindings = res.data?.results?.bindings || [];
+    if (!bindings.length) { setStatus('No results returned'); return; }
+
+    const q = QUESTIONS.find(q => q.id === activeId);
+
+    // Deduplicate by item
+    const seen = new Set();
+    const deduped = bindings.filter(r => {
+      const id = r.item?.value || JSON.stringify(r);
+      if (seen.has(id)) return false;
+      seen.add(id); return true;
+    });
+
+    // Parse rows
+    const color = q ? q.color : c.accent;
+    currentRows = deduped.map((r, idx) => {
+      const ll = r.coord ? latLng(r.coord.value) : null;
+      const cells = q ? q.row(r) : Object.values(r).map(v => v?.value || '—');
+      return { idx, ll, cells, label: cells[0] };
+    });
+
+    // Build markers
+    const group = L.markerClusterGroup({ maxClusterRadius: 40 });
+    const icon = (col) => L.divIcon({
+      html: `<div style="width:10px;height:10px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5);"></div>`,
+      className: '', iconSize: [10, 10], iconAnchor: [5, 5],
+    });
+
+    currentRows.forEach(r => {
+      if (!r.ll) return;
+      const marker = L.marker(r.ll, { icon: icon(color) });
+      marker.bindPopup(`<div style="font-size:12px;min-width:140px;"><strong>${r.cells[0]}</strong><br/>${r.cells.slice(1).map((v, i) => `<span style="opacity:.7">${q?.columns[i + 1] || ''}: </span>${v}`).join('<br/>')}</div>`);
+      group.addLayer(marker);
+    });
+
+    leafletMap.addLayer(group);
+    markerLayer = group;
+
+    try { if (group.getLayers().length) leafletMap.fitBounds(group.getBounds(), { padding: [30, 30], maxZoom: 8 }); }
+    catch (_) {}
+
+    setStatus(null);
+    renderTable();
   }
 
-  run()
+  async function runCustomSparql() {
+    const sparql = editorTextarea.value.trim();
+    if (!sparql) return;
+    customSparql = sparql;
+    // Temporarily clear q row parser when running fully custom query — use generic cells
+    const q = QUESTIONS.find(q => q.id === activeId);
+    await runQuery(sparql);
+  }
 
-  ctx.onCleanup(() => {
-    if (map) { map.remove(); map = null }
-  })
+  function selectQuestion(id) {
+    activeId = id;
+    const q = QUESTIONS.find(q => q.id === id);
+    customSparql = q.sparql;
+    if (editorOpen) editorTextarea.value = q.sparql;
+    ctx.setState({ questionId: id });
+    updateTabButtons();
+    runQuery(q.sparql);
+    ctx.emit('selection', { question: id });
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────────
+  updateTabButtons();
+  const initQ = QUESTIONS.find(q => q.id === activeId);
+  customSparql = initQ.sparql;
+  if (editorOpen) editorTextarea.value = initQ.sparql;
+  await runQuery(initQ.sparql);
 }

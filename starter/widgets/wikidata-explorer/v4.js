@@ -1,463 +1,609 @@
 
 export async function render(ctx) {
-  const { colors, dark } = ctx.theme
+  // ── theme ──────────────────────────────────────────────────────────────────
+  const t = ctx.theme.colors
 
-  /* ── PRESETS ── */
-  const PRESETS = [
+  // ── preset questions ───────────────────────────────────────────────────────
+  const QUESTIONS = [
     {
-      id: 'volcanoes', icon: '🌋', label: 'Active Volcanoes',
-      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?elev ?img WHERE {
+      id: 'volcanoes', label: '🌋 Active Volcanoes',
+      sparql: `SELECT ?item ?itemLabel ?coord ?elevation ?img ?article WHERE {
   ?item wdt:P31/wdt:P279* wd:Q8072 .
-  ?item wdt:P685 ?dummy .
+  ?item wdt:P685 ?wd_id .
   ?item wdt:P625 ?coord .
-  OPTIONAL { ?item wdt:P17 ?country . }
-  OPTIONAL { ?item wdt:P2044 ?elev . }
+  OPTIONAL { ?item wdt:P2044 ?elevation . }
   OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-LIMIT 800`
+LIMIT 600`
     },
     {
-      id: 'reactors', icon: '⚛️', label: 'Nuclear Reactors',
-      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?status ?statusLabel ?img WHERE {
+      id: 'reactors', label: '⚛️ Nuclear Reactors',
+      sparql: `SELECT ?item ?itemLabel ?coord ?countryLabel ?img ?article WHERE {
   ?item wdt:P31/wdt:P279* wd:Q134447 .
   ?item wdt:P625 ?coord .
   OPTIONAL { ?item wdt:P17 ?country . }
-  OPTIONAL { ?item wdt:P5817 ?status . }
   OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
-LIMIT 1000`
+LIMIT 600`
     },
     {
-      id: 'buildings', icon: '🏙', label: 'Tallest Buildings',
-      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?height ?img WHERE {
+      id: 'buildings', label: '🏙️ Tallest Buildings',
+      sparql: `SELECT ?item ?itemLabel ?coord ?height ?cityLabel ?img ?article WHERE {
   ?item wdt:P31/wdt:P279* wd:Q41176 .
   ?item wdt:P2048 ?height .
-  FILTER(?height > 300)
+  FILTER(?height > 200)
   ?item wdt:P625 ?coord .
-  OPTIONAL { ?item wdt:P17 ?country . }
+  OPTIONAL { ?item wdt:P131 ?city . }
   OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
 ORDER BY DESC(?height)
-LIMIT 500`
+LIMIT 400`
     },
     {
-      id: 'unesco', icon: '🏛', label: 'UNESCO Sites',
-      sparql: `SELECT ?item ?itemLabel ?coord ?country ?countryLabel ?img WHERE {
+      id: 'unesco', label: '🏛️ UNESCO Sites',
+      sparql: `SELECT ?item ?itemLabel ?coord ?year ?countryLabel ?img ?article WHERE {
   ?item wdt:P31/wdt:P279* wd:Q9259 .
   ?item wdt:P625 ?coord .
+  OPTIONAL { ?item wdt:P571 ?date . BIND(YEAR(?date) AS ?year) }
   OPTIONAL { ?item wdt:P17 ?country . }
   OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
 LIMIT 1200`
+    },
+    {
+      id: 'earthquakes', label: '🌍 Major Earthquakes',
+      sparql: `SELECT ?item ?itemLabel ?coord ?magnitude ?date ?img ?article WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q7944 .
+  ?item wdt:P625 ?coord .
+  ?item wdt:P2528 ?magnitude .
+  FILTER(?magnitude >= 7.0)
+  OPTIONAL { ?item wdt:P585 ?date . }
+  OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
+ORDER BY DESC(?magnitude)
+LIMIT 500`
+    },
+    {
+      id: 'airports', label: '✈️ Major Airports',
+      sparql: `SELECT ?item ?itemLabel ?coord ?iata ?countryLabel ?img ?article WHERE {
+  ?item wdt:P31/wdt:P279* wd:Q1248784 .
+  ?item wdt:P625 ?coord .
+  ?item wdt:P238 ?iata .
+  OPTIONAL { ?item wdt:P17 ?country . }
+  OPTIONAL { ?item wdt:P18 ?img . }
+  OPTIONAL {
+    ?article schema:about ?item ;
+             schema:inLanguage "en" ;
+             schema:isPartOf <https://en.wikipedia.org/> .
+  }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
+LIMIT 800`
     }
   ]
 
-  const PRESET_COLORS = { volcanoes: '#ef4444', reactors: '#3b82f6', buildings: '#f59e0b', unesco: '#10b981' }
-
-  /* ── STATE ── */
-  let activeId = ctx.state.activeId || 'volcanoes'
-  let customQueries = ctx.state.customQueries || {}
-  let sortCol = null, sortAsc = true
-  let currentRows = [], currentCols = [], currentMode = null, currentModeReason = ''
-  let map = null, markerLayer = null, chartInstance = null
-  let editorOpen = ctx.state.editorOpen || false
-  let hoverCard = null, hoverTimeout = null
-  let mapDiv = null
-
-  /* ── ROOT LAYOUT ── */
-  ctx.mount.innerHTML = ''
-  ctx.mount.style.cssText = `font-family:system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden;background:${colors.background};color:${colors.text};`
-
-  /* ── TOOLBAR ── */
-  const toolbar = document.createElement('div')
-  toolbar.style.cssText = `display:flex;align-items:center;gap:6px;padding:8px 10px;flex-shrink:0;flex-wrap:wrap;background:${dark?'#1e1e2e':'#f8fafc'};border-bottom:1px solid ${colors.grid};`
-  ctx.mount.appendChild(toolbar)
-
-  const presetBtns = {}
-  PRESETS.forEach(p => {
-    const b = document.createElement('button')
-    b.textContent = `${p.icon} ${p.label}`
-    b.style.cssText = `border:none;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px;font-weight:600;transition:all .15s;`
-    b.onclick = () => { activeId = p.id; ctx.setState({ activeId }); refreshPreset(); runQuery() }
-    toolbar.appendChild(b)
-    presetBtns[p.id] = b
-  })
-
-  const spacer = document.createElement('div'); spacer.style.flex = '1'
-  toolbar.appendChild(spacer)
-
-  const editBtn = document.createElement('button')
-  editBtn.textContent = '✏️ Edit SPARQL'
-  editBtn.style.cssText = `border:1px solid ${colors.grid};border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px;background:transparent;color:${colors.text};`
-  editBtn.onclick = () => { editorOpen = !editorOpen; ctx.setState({ editorOpen }); renderEditorPanel() }
-  toolbar.appendChild(editBtn)
-
-  /* ── STATUS BAR ── */
-  const statusBar = document.createElement('div')
-  statusBar.style.cssText = `flex-shrink:0;padding:5px 12px;font-size:12px;background:${dark?'#1e3a5f':'#eff6ff'};color:${dark?'#93c5fd':'#1d4ed8'};border-bottom:1px solid ${colors.grid};display:none;`
-  ctx.mount.appendChild(statusBar)
-
-  /* ── EDITOR PANEL ── */
-  const editorPanel = document.createElement('div')
-  editorPanel.style.cssText = `flex-shrink:0;display:none;border-bottom:1px solid ${colors.grid};background:${dark?'#0f1117':'#f1f5f9'};padding:8px 10px;`
-  ctx.mount.appendChild(editorPanel)
-
-  function renderEditorPanel() {
-    editorPanel.style.display = editorOpen ? 'block' : 'none'
-    editBtn.style.background = editorOpen ? colors.accent : 'transparent'
-    editBtn.style.color = editorOpen ? '#fff' : colors.text
-    if (!editorOpen) return
-    editorPanel.innerHTML = ''
-    const preset = PRESETS.find(p => p.id === activeId)
-    const curQ = customQueries[activeId] || preset.sparql
-
-    const ta = document.createElement('textarea')
-    ta.value = curQ
-    ta.style.cssText = `width:100%;height:160px;font-family:monospace;font-size:12px;border:1px solid ${colors.grid};border-radius:6px;padding:8px;background:${dark?'#1e1e2e':'#fff'};color:${colors.text};resize:vertical;box-sizing:border-box;tab-size:2;`
-    ta.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart, end = ta.selectionEnd; ta.value = ta.value.substring(0,s)+'  '+ta.value.substring(end); ta.selectionStart = ta.selectionEnd = s+2 } })
-    editorPanel.appendChild(ta)
-
-    const row = document.createElement('div')
-    row.style.cssText = `display:flex;gap:8px;margin-top:6px;align-items:center;`
-
-    const runBtn = document.createElement('button')
-    runBtn.textContent = '▶ Run'
-    runBtn.style.cssText = `border:none;border-radius:6px;padding:5px 14px;background:${colors.accent};color:#fff;cursor:pointer;font-size:12px;font-weight:700;`
-    runBtn.onclick = () => { customQueries[activeId] = ta.value; ctx.setState({ customQueries }); runQuery() }
-
-    const resetBtn = document.createElement('button')
-    resetBtn.textContent = '↺ Reset to preset'
-    resetBtn.style.cssText = `border:1px solid ${colors.grid};border-radius:6px;padding:5px 12px;background:transparent;color:${colors.text};cursor:pointer;font-size:12px;`
-    resetBtn.onclick = () => { delete customQueries[activeId]; ctx.setState({ customQueries }); ta.value = preset.sparql; runQuery() }
-
-    const hint = document.createElement('span')
-    hint.style.cssText = `font-size:11px;color:${colors.text};opacity:.6;`
-    hint.textContent = customQueries[activeId] ? '(custom query active)' : '(preset query)'
-
-    row.appendChild(runBtn); row.appendChild(resetBtn); row.appendChild(hint)
-    editorPanel.appendChild(row)
-  }
-
-  /* ── MAIN AREA ── */
-  const mainArea = document.createElement('div')
-  mainArea.style.cssText = `display:flex;flex:1;min-height:0;overflow:hidden;`
-  ctx.mount.appendChild(mainArea)
-
-  /* LEFT: map or chart */
-  const leftPane = document.createElement('div')
-  leftPane.style.cssText = `flex:1.2;min-width:0;position:relative;`
-  mainArea.appendChild(leftPane)
-
-  mapDiv = document.createElement('div')
-  mapDiv.style.cssText = `width:100%;height:100%;`
-  leftPane.appendChild(mapDiv)
-
-  const chartDiv = document.createElement('div')
-  chartDiv.style.cssText = `width:100%;height:100%;display:none;padding:16px;box-sizing:border-box;overflow:auto;`
-  leftPane.appendChild(chartDiv)
-
-  /* RIGHT: table */
-  const rightPane = document.createElement('div')
-  rightPane.style.cssText = `flex:1;min-width:0;display:flex;flex-direction:column;border-left:1px solid ${colors.grid};overflow:hidden;`
-  mainArea.appendChild(rightPane)
-
-  const tableHeader = document.createElement('div')
-  tableHeader.style.cssText = `padding:6px 10px;font-size:12px;font-weight:700;flex-shrink:0;border-bottom:1px solid ${colors.grid};background:${dark?'#1e1e2e':'#f8fafc'};`
-  rightPane.appendChild(tableHeader)
-
-  const tableWrap = document.createElement('div')
-  tableWrap.style.cssText = `overflow:auto;flex:1;`
-  rightPane.appendChild(tableWrap)
-
-  /* ── HOVER CARD ── */
-  hoverCard = document.createElement('div')
-  hoverCard.style.cssText = `position:fixed;z-index:9999;background:${dark?'#1e1e2e':'#fff'};border:1px solid ${colors.grid};border-radius:10px;padding:0;box-shadow:0 8px 30px rgba(0,0,0,.3);width:240px;pointer-events:none;display:none;overflow:hidden;`
-  document.body.appendChild(hoverCard)
-  ctx.onCleanup(() => { hoverCard.remove() })
-
-  /* ── LEAFLET ── */
-  const L = (await import('https://esm.sh/leaflet@1.9.4')).default
-  const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link)
-  await import('https://esm.sh/leaflet.markercluster@1')
-  const mcLink = document.createElement('link'); mcLink.rel = 'stylesheet'; mcLink.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css'; document.head.appendChild(mcLink)
-  const mcLink2 = document.createElement('link'); mcLink2.rel = 'stylesheet'; mcLink2.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css'; document.head.appendChild(mcLink2)
-
-  L.Icon.Default.mergeOptions({ iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png', shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png' })
-
-  map = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([20, 0], 2)
-  L.tileLayer(ctx.map.tileUrl('dataviz'), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(map)
-
-  ctx.onThemeChange(() => {
-    // tile refresh handled by re-render
-  })
-
-  const ro = new ResizeObserver(() => map && map.invalidateSize())
-  ro.observe(ctx.mount)
-  ctx.onCleanup(() => ro.disconnect())
-
-  /* ── HELPERS ── */
+  // ── parse WKT coord ────────────────────────────────────────────────────────
   function latLng(wkt) {
-    const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(wkt || '')
+    const m = /Point\(([-\d.]+)\s+([-\d.]+)\)/.exec(wkt || '')
     return m ? [Number(m[2]), Number(m[1])] : null
   }
 
-  function wikidataUrl(itemUri) {
-    if (!itemUri) return null
-    const qid = itemUri.split('/').pop()
-    return `https://www.wikidata.org/wiki/${qid}`
+  // ── detect result shape ────────────────────────────────────────────────────
+  function detectMode(rows, vars) {
+    const coordVars = vars.filter(v => ['coord','location','coordinates','geo'].includes(v.toLowerCase()))
+    const hasCoord = coordVars.length > 0 && rows.some(r => {
+      const cv = coordVars.find(v => r[v]?.value)
+      return cv && latLng(r[cv].value)
+    })
+    if (hasCoord) return { mode: 'map', coordVar: coordVars[0], reason: null }
+
+    const labelVars = vars.filter(v => v.toLowerCase().endsWith('label') || v === 'item')
+    const numVars = vars.filter(v => !v.toLowerCase().endsWith('label') && v !== 'item' && rows.some(r => r[v] && !isNaN(Number(r[v].value))))
+    if (labelVars.length && numVars.length) {
+      return { mode: 'chart', labelVar: labelVars[0], numVar: numVars[0], reason: null }
+    }
+    return { mode: 'table', reason: null }
   }
 
-  function wikipediaUrl(itemUri) {
-    if (!itemUri) return null
-    const qid = itemUri.split('/').pop()
-    return `https://en.wikipedia.org/wiki/Special:GoToLinkedPage/wikidata/${qid}`
-  }
-
-  function imgSrc(imgVal, width = 200) {
+  // ── image url helper ───────────────────────────────────────────────────────
+  function imageUrl(imgVal) {
     if (!imgVal) return null
     const file = imgVal.split('/').pop()
-    return ctx.image(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=${width}`)
+    return ctx.image(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=320`)
   }
 
-  function detectMode(rows, cols) {
-    const coordCol = cols.find(c => rows.some(r => r[c] && /^Point\(/.test(r[c])))
-    if (coordCol) {
-      const mapped = rows.filter(r => latLng(r[coordCol])).length
-      return { mode: 'map', coordCol, reason: `📍 Map mode — ${mapped} of ${rows.length} rows have coordinates (column "${coordCol}")` }
-    }
-    const labelCol = cols.find(c => c.toLowerCase().includes('label') || c === 'item')
-    const numCol = cols.find(c => c !== labelCol && rows.some(r => r[c] && !isNaN(Number(r[c]))))
-    if (labelCol && numCol) {
-      return { mode: 'chart', labelCol, numCol, reason: `📊 Chart mode — rows have labels ("${labelCol}") and numbers ("${numCol}"), no coordinates found` }
-    }
-    return { mode: 'table', reason: `📋 Table mode — no coordinate or label+number columns detected; showing raw results` }
+  // ── wikidata entity id from URL ────────────────────────────────────────────
+  function entityId(itemVal) {
+    if (!itemVal) return null
+    const m = /\/(Q\d+)$/.exec(itemVal)
+    return m ? m[1] : null
   }
 
-  function showHoverCard(e, row, cols) {
+  // ── restore state ──────────────────────────────────────────────────────────
+  let activeId = ctx.state.activeId || QUESTIONS[0].id
+  let customSparql = null
+  let editorOpen = ctx.state.editorOpen || false
+  let currentRows = []
+  let currentVars = []
+  let currentMode = null
+  let filterText = ''
+  let map = null
+  let markers = null
+  let chart = null
+  let chartCanvas = null
+
+  // ── root layout ───────────────────────────────────────────────────────────
+  const root = ctx.mount
+  root.innerHTML = ''
+  root.style.cssText = `font-family:system-ui,sans-serif;background:${t.background};color:${t.text};display:flex;flex-direction:column;height:100%;overflow:hidden;`
+
+  // ── toolbar ───────────────────────────────────────────────────────────────
+  const toolbar = document.createElement('div')
+  toolbar.style.cssText = `display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-bottom:1px solid ${t.grid};background:${t.background};flex-shrink:0;align-items:center;`
+  root.appendChild(toolbar)
+
+  const btnStyle = (active) => `padding:5px 10px;border-radius:6px;border:1px solid ${active ? t.accent : t.grid};background:${active ? t.accent : 'transparent'};color:${active ? '#fff' : t.text};cursor:pointer;font-size:12px;font-weight:${active?'600':'400'};transition:all .15s;white-space:nowrap;`
+
+  const qBtns = {}
+  QUESTIONS.forEach(q => {
+    const b = document.createElement('button')
+    b.textContent = q.label
+    b.style.cssText = btnStyle(q.id === activeId)
+    b.onclick = () => selectQuestion(q.id)
+    toolbar.appendChild(b)
+    qBtns[q.id] = b
+  })
+
+  const sep = document.createElement('div')
+  sep.style.cssText = `flex:1`
+  toolbar.appendChild(sep)
+
+  const editorBtn = document.createElement('button')
+  editorBtn.textContent = '{ } SPARQL'
+  editorBtn.style.cssText = btnStyle(editorOpen) + `margin-left:4px;`
+  editorBtn.onclick = () => { editorOpen = !editorOpen; ctx.setState({ editorOpen }); renderEditorPane() }
+  toolbar.appendChild(editorBtn)
+
+  // ── mode badge ────────────────────────────────────────────────────────────
+  const modeBadge = document.createElement('div')
+  modeBadge.style.cssText = `padding:4px 10px;font-size:11px;color:${t.text};opacity:.75;border-bottom:1px solid ${t.grid};background:${t.background};flex-shrink:0;min-height:22px;`
+  root.appendChild(modeBadge)
+
+  // ── editor pane ───────────────────────────────────────────────────────────
+  const editorWrap = document.createElement('div')
+  editorWrap.style.cssText = `display:none;flex-direction:column;border-bottom:1px solid ${t.grid};background:${t.background};flex-shrink:0;`
+  root.appendChild(editorWrap)
+
+  const editorArea = document.createElement('textarea')
+  editorArea.style.cssText = `width:100%;box-sizing:border-box;resize:vertical;min-height:130px;max-height:260px;font-family:'Courier New',monospace;font-size:12px;line-height:1.5;padding:8px 10px;background:${ctx.theme.dark ? '#1a1a2e' : '#f7f7fc'};color:${t.text};border:none;border-bottom:1px solid ${t.grid};outline:none;tab-size:2;`
+  editorArea.spellcheck = false
+  editorArea.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { e.preventDefault(); const s = editorArea.selectionStart; editorArea.value = editorArea.value.slice(0,s) + '  ' + editorArea.value.slice(editorArea.selectionEnd); editorArea.selectionStart = editorArea.selectionEnd = s+2 }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCustom() }
+  })
+  editorWrap.appendChild(editorArea)
+
+  const editorFooter = document.createElement('div')
+  editorFooter.style.cssText = `display:flex;align-items:center;gap:8px;padding:6px 10px;`
+  editorWrap.appendChild(editorFooter)
+
+  const runBtn = document.createElement('button')
+  runBtn.innerHTML = '▶ Run'
+  runBtn.style.cssText = `padding:4px 14px;border-radius:5px;border:none;background:${t.accent};color:#fff;cursor:pointer;font-size:12px;font-weight:600;`
+  runBtn.onclick = runCustom
+
+  const resetBtn = document.createElement('button')
+  resetBtn.innerHTML = '↺ Reset'
+  resetBtn.style.cssText = `padding:4px 12px;border-radius:5px;border:1px solid ${t.grid};background:transparent;color:${t.text};cursor:pointer;font-size:12px;`
+  resetBtn.onclick = () => { customSparql = null; const q = QUESTIONS.find(q=>q.id===activeId); editorArea.value = q.sparql; runQuery(q.sparql) }
+
+  const editorHint = document.createElement('span')
+  editorHint.style.cssText = `font-size:11px;color:${t.text};opacity:.55;margin-left:4px;`
+  editorHint.textContent = 'Ctrl/⌘+Enter to run · rows need ?coord to map'
+
+  editorFooter.append(runBtn, resetBtn, editorHint)
+
+  function renderEditorPane() {
+    editorWrap.style.display = editorOpen ? 'flex' : 'none'
+    editorBtn.style.cssText = btnStyle(editorOpen) + `margin-left:4px;`
+  }
+  renderEditorPane()
+
+  // ── body (map + table side by side) ──────────────────────────────────────
+  const body = document.createElement('div')
+  body.style.cssText = `display:flex;flex:1;min-height:0;overflow:hidden;`
+  root.appendChild(body)
+
+  const mapPane = document.createElement('div')
+  mapPane.style.cssText = `flex:1;min-width:0;position:relative;`
+  body.appendChild(mapPane)
+
+  const mapDiv = document.createElement('div')
+  mapDiv.style.cssText = `width:100%;height:100%;`
+  mapPane.appendChild(mapDiv)
+
+  // loading overlay on map
+  const mapLoading = document.createElement('div')
+  mapLoading.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${t.background}cc;z-index:1000;font-size:14px;color:${t.text};`
+  mapLoading.textContent = 'Loading…'
+  mapPane.appendChild(mapLoading)
+
+  const rightPane = document.createElement('div')
+  rightPane.style.cssText = `width:340px;min-width:220px;display:flex;flex-direction:column;border-left:1px solid ${t.grid};background:${t.background};overflow:hidden;`
+  body.appendChild(rightPane)
+
+  // filter box
+  const filterWrap = document.createElement('div')
+  filterWrap.style.cssText = `padding:6px 8px;border-bottom:1px solid ${t.grid};flex-shrink:0;`
+  const filterInput = document.createElement('input')
+  filterInput.placeholder = 'Filter rows…'
+  filterInput.style.cssText = `width:100%;box-sizing:border-box;padding:5px 8px;border-radius:5px;border:1px solid ${t.grid};background:${t.background};color:${t.text};font-size:12px;outline:none;`
+  filterInput.oninput = () => { filterText = filterInput.value.toLowerCase(); renderTable() }
+  filterWrap.appendChild(filterInput)
+  rightPane.appendChild(filterWrap)
+
+  const tableWrap = document.createElement('div')
+  tableWrap.style.cssText = `flex:1;overflow-y:auto;overflow-x:hidden;`
+  rightPane.appendChild(tableWrap)
+
+  // ── hover card ───────────────────────────────────────────────────────────
+  const hoverCard = document.createElement('div')
+  hoverCard.style.cssText = `position:fixed;z-index:99999;pointer-events:none;background:${t.background};border:1px solid ${t.grid};border-radius:10px;box-shadow:0 6px 24px #0005;padding:0;width:260px;display:none;overflow:hidden;`
+  document.body.appendChild(hoverCard)
+  ctx.onCleanup(() => hoverCard.remove())
+
+  let hoverTimeout = null
+  function showHoverCard(e, row, vars) {
     clearTimeout(hoverTimeout)
-    const imgCol = cols.find(c => /^img/i.test(c) || c === 'image')
-    const labelCol = cols.find(c => /label/i.test(c)) || cols[0]
-    const itemCol = cols.find(c => c === 'item')
-    const img = imgCol && row[imgCol] ? imgSrc(row[imgCol], 300) : null
-    const label = row[labelCol] || '—'
-    const wdUrl = itemCol ? wikidataUrl(row[itemCol]) : null
-    const wpUrl = itemCol ? wikipediaUrl(row[itemCol]) : null
+    hoverCard.innerHTML = ''
 
-    const extraCols = cols.filter(c => c !== imgCol && !c.endsWith('Label') && c !== 'item' && row[c] && !/^http/.test(row[c]))
+    const label = row.itemLabel?.value || row.item?.value || '—'
+    const imgVal = row.img?.value
+    const itemVal = row.item?.value
+    const articleVal = row.article?.value
+    const qid = entityId(itemVal)
 
-    let html = ''
-    if (img) html += `<img src="${img}" style="width:240px;height:130px;object-fit:cover;display:block;">`
-    html += `<div style="padding:10px 12px 8px;">`
-    html += `<div style="font-weight:700;font-size:13px;margin-bottom:6px;line-height:1.3;">${label}</div>`
-    extraCols.slice(0, 3).forEach(c => {
-      const val = row[c]; if (!val) return
-      const display = isNaN(Number(val)) ? val : Number(val).toLocaleString()
-      html += `<div style="font-size:11px;color:${colors.text};opacity:.75;margin-bottom:2px;"><span style="font-weight:600;">${c}:</span> ${display}</div>`
-    })
-    if (wdUrl || wpUrl) {
-      html += `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">`
-      if (wdUrl) html += `<a href="${wdUrl}" target="_blank" style="font-size:11px;color:${colors.accent};text-decoration:none;display:inline-flex;align-items:center;gap:3px;">🔗 Wikidata</a>`
-      if (wpUrl) html += `<a href="${wpUrl}" target="_blank" style="font-size:11px;color:${dark?'#34d399':'#059669'};text-decoration:none;display:inline-flex;align-items:center;gap:3px;">📖 Wikipedia</a>`
-      html += `</div>`
+    // image
+    if (imgVal) {
+      const img = document.createElement('img')
+      img.src = imageUrl(imgVal)
+      img.style.cssText = `width:100%;height:140px;object-fit:cover;display:block;background:${t.grid};`
+      img.onerror = () => img.remove()
+      hoverCard.appendChild(img)
     }
-    html += `</div>`
 
-    hoverCard.innerHTML = html
+    const inner = document.createElement('div')
+    inner.style.cssText = `padding:10px 12px;`
+    hoverCard.appendChild(inner)
+
+    const titleEl = document.createElement('div')
+    titleEl.style.cssText = `font-weight:700;font-size:13px;color:${t.text};margin-bottom:6px;`
+    titleEl.textContent = label
+    inner.appendChild(titleEl)
+
+    // extra fields
+    const extraVars = vars.filter(v => !['item','itemLabel','coord','location','img','article'].includes(v) && row[v]?.value)
+    extraVars.slice(0,4).forEach(v => {
+      const line = document.createElement('div')
+      line.style.cssText = `font-size:11px;color:${t.text};opacity:.75;margin-bottom:3px;`
+      const val = row[v].value
+      const display = v.toLowerCase().endsWith('label') ? val : `${v.replace(/Label$/,'')}: ${val}`
+      line.textContent = display
+      inner.appendChild(line)
+    })
+
+    // links
+    const links = document.createElement('div')
+    links.style.cssText = `display:flex;gap:8px;margin-top:8px;pointer-events:all;`
+    if (qid) {
+      const wd = document.createElement('a')
+      wd.href = `https://www.wikidata.org/wiki/${qid}`
+      wd.target = '_blank'
+      wd.textContent = '🔗 Wikidata'
+      wd.style.cssText = `font-size:11px;color:${t.accent};text-decoration:none;`
+      links.appendChild(wd)
+    }
+    if (articleVal) {
+      const wp = document.createElement('a')
+      wp.href = articleVal
+      wp.target = '_blank'
+      wp.textContent = '📖 Wikipedia'
+      wp.style.cssText = `font-size:11px;color:${t.accent};text-decoration:none;`
+      links.appendChild(wp)
+    }
+    if (links.children.length) inner.appendChild(links)
+
     hoverCard.style.display = 'block'
     positionHoverCard(e)
   }
 
   function positionHoverCard(e) {
-    const cardW = 240, cardH = 280
-    let x = e.clientX + 14, y = e.clientY - 40
-    if (x + cardW > window.innerWidth - 10) x = e.clientX - cardW - 14
-    if (y + cardH > window.innerHeight - 10) y = window.innerHeight - cardH - 10
-    if (y < 4) y = 4
+    const cw = hoverCard.offsetWidth || 260
+    const ch = hoverCard.offsetHeight || 200
+    const vw = window.innerWidth, vh = window.innerHeight
+    let x = e.clientX + 14, y = e.clientY + 14
+    if (x + cw > vw - 8) x = e.clientX - cw - 14
+    if (y + ch > vh - 8) y = e.clientY - ch - 14
     hoverCard.style.left = x + 'px'
     hoverCard.style.top = y + 'px'
   }
 
-  function hideHoverCard(delay = 120) {
-    hoverTimeout = setTimeout(() => { hoverCard.style.display = 'none' }, delay)
+  function hideHoverCard() {
+    clearTimeout(hoverTimeout)
+    hoverTimeout = setTimeout(() => { hoverCard.style.display = 'none' }, 120)
   }
 
-  /* ── RENDER MAP ── */
-  function renderMap(rows, coordCol, cols) {
-    if (markerLayer) { map.removeLayer(markerLayer); markerLayer = null }
-    markerLayer = L.markerClusterGroup({ maxClusterRadius: 40, disableClusteringAtZoom: 8 })
+  // ── Leaflet setup ─────────────────────────────────────────────────────────
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'
+  document.head.appendChild(link)
 
-    const color = PRESET_COLORS[activeId] || '#3b82f6'
-    const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);"></div>`, iconSize: [12, 12], iconAnchor: [6, 6] })
+  const mcLink1 = document.createElement('link')
+  mcLink1.rel = 'stylesheet'
+  mcLink1.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.css'
+  document.head.appendChild(mcLink1)
 
-    const itemCol = cols.find(c => c === 'item')
-    const imgCol = cols.find(c => /^img/i.test(c) || c === 'image')
-    const labelCol = cols.find(c => /label/i.test(c)) || cols[1] || cols[0]
+  const mcLink2 = document.createElement('link')
+  mcLink2.rel = 'stylesheet'
+  mcLink2.href = 'https://esm.sh/leaflet.markercluster@1/dist/MarkerCluster.Default.css'
+  document.head.appendChild(mcLink2)
 
-    rows.forEach((row, i) => {
-      const ll = latLng(row[coordCol]); if (!ll) return
-      const marker = L.marker(ll, { icon })
-      const label = row[labelCol] || '?'
-      const wdUrl = itemCol ? wikidataUrl(row[itemCol]) : null
-      const wpUrl = itemCol ? wikipediaUrl(row[itemCol]) : null
-      const imgUrl = imgCol && row[imgCol] ? imgSrc(row[imgCol], 260) : null
+  const [L, mcMod] = await Promise.all([
+    import('https://esm.sh/leaflet@1.9.4').then(m => m.default),
+    import('https://esm.sh/leaflet.markercluster@1')
+  ])
 
-      let popHtml = ''
-      if (imgUrl) popHtml += `<img src="${imgUrl}" style="width:100%;height:110px;object-fit:cover;border-radius:4px 4px 0 0;display:block;margin:-8px -8px 8px;">`
-      popHtml += `<b style="font-size:13px;">${label}</b><br>`
-      cols.filter(c => c !== coordCol && c !== itemCol && c !== imgCol && !c.endsWith('Label') && row[c] && !/^http/.test(row[c])).slice(0, 3).forEach(c => {
-        const val = row[c]
-        const display = isNaN(Number(val)) ? val : Number(val).toLocaleString()
-        popHtml += `<span style="font-size:11px;opacity:.8;"><b>${c}:</b> ${display}</span><br>`
-      })
-      if (wdUrl || wpUrl) {
-        popHtml += `<div style="margin-top:6px;display:flex;gap:10px;">`
-        if (wdUrl) popHtml += `<a href="${wdUrl}" target="_blank" style="font-size:11px;color:#3b82f6;">🔗 Wikidata</a>`
-        if (wpUrl) popHtml += `<a href="${wpUrl}" target="_blank" style="font-size:11px;color:#10b981;">📖 Wikipedia</a>`
-        popHtml += `</div>`
+  L.Icon.Default.mergeOptions({
+    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
+  })
+
+  map = L.map(mapDiv, { maxZoom: ctx.map.maxZoom }).setView([20, 0], 2)
+  const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution, maxZoom: ctx.map.maxZoom }).addTo(map)
+  ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl()))
+
+  markers = L.markerClusterGroup({ maxClusterRadius: 40 })
+  map.addLayer(markers)
+
+  const ro = new ResizeObserver(() => map && map.invalidateSize())
+  ro.observe(mapDiv)
+  ctx.onCleanup(() => ro.disconnect())
+
+  // canvas for chart mode
+  const chartWrap = document.createElement('div')
+  chartWrap.style.cssText = `position:absolute;inset:0;background:${t.background};display:none;overflow:hidden;padding:12px;box-sizing:border-box;`
+  mapPane.appendChild(chartWrap)
+
+  // ── render table ──────────────────────────────────────────────────────────
+  function renderTable() {
+    if (!currentRows.length) { tableWrap.innerHTML = `<div style="padding:16px;font-size:12px;opacity:.6;color:${t.text}">No results</div>`; return }
+
+    const displayVars = currentVars.filter(v => !['img','article','coord','location'].includes(v))
+    const filtered = filterText
+      ? currentRows.filter(r => displayVars.some(v => (r[v]?.value||'').toLowerCase().includes(filterText)))
+      : currentRows
+
+    // build table
+    const tbl = document.createElement('table')
+    tbl.style.cssText = `width:100%;border-collapse:collapse;font-size:11px;`
+
+    const thead = document.createElement('thead')
+    const hrow = document.createElement('tr')
+    displayVars.forEach(v => {
+      const th = document.createElement('th')
+      th.textContent = v.replace(/Label$/,'')
+      th.style.cssText = `padding:5px 6px;text-align:left;border-bottom:1px solid ${t.grid};color:${t.text};opacity:.65;font-weight:600;position:sticky;top:0;background:${t.background};white-space:nowrap;`
+      hrow.appendChild(th)
+    })
+    // links column header
+    const thLinks = document.createElement('th')
+    thLinks.textContent = 'Links'
+    thLinks.style.cssText = `padding:5px 6px;text-align:left;border-bottom:1px solid ${t.grid};color:${t.text};opacity:.65;font-weight:600;position:sticky;top:0;background:${t.background};`
+    hrow.appendChild(thLinks)
+    thead.appendChild(hrow)
+    tbl.appendChild(thead)
+
+    const tbody = document.createElement('tbody')
+    filtered.slice(0,500).forEach((row, i) => {
+      const tr = document.createElement('tr')
+      tr.style.cssText = `cursor:pointer;border-bottom:1px solid ${t.grid}22;`
+      tr.onmouseenter = (e) => {
+        tr.style.background = t.grid + '44'
+        showHoverCard(e, row, currentVars)
       }
-      marker.bindPopup(popHtml, { maxWidth: 260 })
-      marker.on('mouseover', e2 => { showHoverCard({ clientX: e2.originalEvent.clientX, clientY: e2.originalEvent.clientY }, row, cols) })
-      marker.on('mouseout', () => hideHoverCard())
-      marker.on('mousemove', e2 => { if (hoverCard.style.display !== 'none') positionHoverCard({ clientX: e2.originalEvent.clientX, clientY: e2.originalEvent.clientY }) })
-      markerLayer.addLayer(marker)
-    })
+      tr.onmousemove = (e) => positionHoverCard(e)
+      tr.onmouseleave = () => { tr.style.background = ''; hideHoverCard() }
+      tr.onclick = () => flyToRow(row)
 
-    map.addLayer(markerLayer)
-    try { if (markerLayer.getLayers().length) map.fitBounds(markerLayer.getBounds(), { padding: [24, 24] }) } catch(e) {}
-  }
-
-  /* ── RENDER CHART ── */
-  function renderChart(rows, labelCol, numCol) {
-    chartDiv.innerHTML = ''
-    const { createChart } = {}
-    // Use ECharts for bar chart
-    import('https://esm.sh/echarts@5').then(ec => {
-      if (chartInstance) { try { chartInstance.dispose() } catch(e){} }
-      chartDiv.style.display = 'block'
-      mapDiv.style.display = 'none'
-      chartInstance = ec.init(chartDiv, dark ? 'dark' : null)
-      const top20 = [...rows].sort((a,b) => Number(b[numCol]) - Number(a[numCol])).slice(0, 40)
-      chartInstance.setOption({
-        backgroundColor: 'transparent',
-        tooltip: { trigger: 'axis' },
-        grid: { left: '2%', right: '4%', bottom: '20%', containLabel: true },
-        xAxis: { type: 'category', data: top20.map(r => r[labelCol] || '?'), axisLabel: { rotate: 35, fontSize: 10 } },
-        yAxis: { type: 'value' },
-        series: [{ type: 'bar', data: top20.map(r => Number(r[numCol])), itemStyle: { color: PRESET_COLORS[activeId] || '#3b82f6' } }]
+      displayVars.forEach(v => {
+        const td = document.createElement('td')
+        const raw = row[v]?.value || ''
+        let display = raw
+        if (v === 'item') {
+          const qid = entityId(raw)
+          display = qid || raw
+        }
+        if (!isNaN(Number(display)) && display !== '') display = Number(display).toLocaleString(undefined,{maximumFractionDigits:1})
+        td.textContent = display.length > 40 ? display.slice(0,38)+'…' : display
+        td.style.cssText = `padding:5px 6px;color:${t.text};white-space:nowrap;overflow:hidden;max-width:160px;text-overflow:ellipsis;`
+        tr.appendChild(td)
       })
-    })
-  }
 
-  /* ── RENDER TABLE ── */
-  function renderTable(rows, cols, highlightRow) {
-    const displayCols = cols.filter(c => !c.endsWith('Label') || cols.includes(c.replace('Label', '')))
-      // prefer label cols over raw URIs
-      .map(c => {
-        if (!c.endsWith('Label') && cols.includes(c + 'Label')) return c + 'Label'
-        return c
-      })
-      .filter((c, i, a) => a.indexOf(c) === i)
-
-    const itemCol = cols.find(c => c === 'item')
-    const imgCol = cols.find(c => /^img/i.test(c) || c === 'image')
-    const showCols = displayCols.filter(c => c !== itemCol && c !== imgCol)
-    tableHeader.textContent = `${rows.length} results`
-
-    const sorted = sortCol ? [...rows].sort((a, b) => {
-      const av = a[sortCol] || '', bv = b[sortCol] || ''
-      const an = Number(av), bn = Number(bv)
-      if (!isNaN(an) && !isNaN(bn)) return sortAsc ? an - bn : bn - an
-      return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av)
-    }) : rows
-
-    let html = `<table style="width:100%;border-collapse:collapse;font-size:12px;">`
-    html += `<thead><tr style="background:${dark?'#1e1e2e':'#f8fafc'};position:sticky;top:0;z-index:1;">`
-    showCols.forEach(c => {
-      const arrow = sortCol === c ? (sortAsc ? ' ▲' : ' ▼') : ''
-      html += `<th data-col="${c}" style="padding:6px 8px;text-align:left;cursor:pointer;white-space:nowrap;border-bottom:2px solid ${colors.grid};user-select:none;">${c}${arrow}</th>`
-    })
-    html += `<th style="padding:6px 8px;text-align:left;border-bottom:2px solid ${colors.grid};white-space:nowrap;">Links</th>`
-    html += `</tr></thead><tbody>`
-
-    sorted.forEach((row, i) => {
-      const bg = i % 2 === 0 ? 'transparent' : (dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.025)')
-      const hi = highlightRow === i ? (dark ? 'rgba(99,102,241,.25)' : 'rgba(99,102,241,.12)') : bg
-      html += `<tr data-idx="${i}" style="background:${hi};cursor:pointer;transition:background .1s;">`
-      showCols.forEach(c => {
-        let val = row[c] || ''
-        if (/^http/.test(val)) val = `<a href="${val}" target="_blank" style="color:${colors.accent};text-decoration:none;font-size:11px;">[link]</a>`
-        else if (!isNaN(Number(val)) && val !== '') val = Number(val).toLocaleString()
-        html += `<td style="padding:5px 8px;border-bottom:1px solid ${colors.grid};max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${row[c] || ''}">${val}</td>`
-      })
       // links cell
-      const wdUrl = itemCol ? wikidataUrl(row[itemCol]) : null
-      const wpUrl = itemCol ? wikipediaUrl(row[itemCol]) : null
-      let linksHtml = ''
-      if (wdUrl) linksHtml += `<a href="${wdUrl}" target="_blank" title="Wikidata" style="text-decoration:none;margin-right:5px;">🔗</a>`
-      if (wpUrl) linksHtml += `<a href="${wpUrl}" target="_blank" title="Wikipedia" style="text-decoration:none;">📖</a>`
-      html += `<td style="padding:5px 8px;border-bottom:1px solid ${colors.grid};white-space:nowrap;">${linksHtml}</td>`
-      html += `</tr>`
+      const tdLinks = document.createElement('td')
+      tdLinks.style.cssText = `padding:5px 6px;white-space:nowrap;`
+      const qid = entityId(row.item?.value)
+      if (qid) {
+        const a = document.createElement('a')
+        a.href = `https://www.wikidata.org/wiki/${qid}`
+        a.target = '_blank'
+        a.title = 'Wikidata'
+        a.textContent = 'WD'
+        a.style.cssText = `font-size:10px;color:${t.accent};text-decoration:none;padding:1px 4px;border:1px solid ${t.accent}55;border-radius:3px;margin-right:3px;`
+        a.onclick = e => e.stopPropagation()
+        tdLinks.appendChild(a)
+      }
+      if (row.article?.value) {
+        const a = document.createElement('a')
+        a.href = row.article.value
+        a.target = '_blank'
+        a.title = 'Wikipedia'
+        a.textContent = 'WP'
+        a.style.cssText = `font-size:10px;color:${t.accent};text-decoration:none;padding:1px 4px;border:1px solid ${t.accent}55;border-radius:3px;`
+        a.onclick = e => e.stopPropagation()
+        tdLinks.appendChild(a)
+      }
+      tr.appendChild(tdLinks)
+
+      tbody.appendChild(tr)
+    })
+    tbl.appendChild(tbody)
+
+    tableWrap.innerHTML = ''
+    const count = document.createElement('div')
+    count.style.cssText = `padding:4px 8px;font-size:10px;color:${t.text};opacity:.55;border-bottom:1px solid ${t.grid};`
+    count.textContent = `${filtered.length.toLocaleString()} of ${currentRows.length.toLocaleString()} rows${filtered.length > 500 ? ' (showing 500)' : ''}`
+    tableWrap.appendChild(count)
+    tableWrap.appendChild(tbl)
+  }
+
+  function flyToRow(row) {
+    const cv = currentVars.find(v => ['coord','location','coordinates','geo'].includes(v.toLowerCase()))
+    if (!cv) return
+    const ll = latLng(row[cv]?.value)
+    if (!ll) return
+    map.flyTo(ll, 8, { duration: 1 })
+  }
+
+  // ── render map ────────────────────────────────────────────────────────────
+  function renderMap(rows, vars) {
+    markers.clearLayers()
+    chartWrap.style.display = 'none'
+    mapDiv.style.display = 'block'
+
+    const coordVar = vars.find(v => ['coord','location','coordinates','geo'].includes(v.toLowerCase()))
+    if (!coordVar) return
+
+    const seen = new Set()
+    rows.forEach(row => {
+      const ll = latLng(row[coordVar]?.value)
+      if (!ll) return
+      const key = ll[0].toFixed(4) + ',' + ll[1].toFixed(4)
+      if (seen.has(key)) return
+      seen.add(key)
+
+      const label = row.itemLabel?.value || entityId(row.item?.value) || '?'
+      const imgVal = row.img?.value
+      const itemVal = row.item?.value
+      const articleVal = row.article?.value
+      const qid = entityId(itemVal)
+
+      const extraVars = vars.filter(v => !['item','coord','location','img','article'].includes(v) && row[v]?.value)
+      let popupContent = `<div style="font-size:13px;min-width:180px;max-width:260px;">`
+
+      if (imgVal) {
+        popupContent += `<img src="${imageUrl(imgVal)}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;margin-bottom:6px;display:block;" onerror="this.remove()">`
+      }
+      popupContent += `<b style="font-size:13px;">${label}</b>`
+
+      extraVars.slice(0, 4).forEach(v => {
+        const val = row[v].value
+        const num = !isNaN(Number(val)) ? Number(val).toLocaleString(undefined,{maximumFractionDigits:1}) : val
+        popupContent += `<div style="font-size:11px;margin-top:3px;opacity:.8;">${v.replace(/Label$/,'')}: ${num}</div>`
+      })
+
+      const linkParts = []
+      if (qid) linkParts.push(`<a href="https://www.wikidata.org/wiki/${qid}" target="_blank" style="font-size:11px;color:#4a90d9;text-decoration:none;padding:2px 6px;border:1px solid #4a90d966;border-radius:3px;">🔗 Wikidata</a>`)
+      if (articleVal) linkParts.push(`<a href="${articleVal}" target="_blank" style="font-size:11px;color:#4a90d9;text-decoration:none;padding:2px 6px;border:1px solid #4a90d966;border-radius:3px;">📖 Wikipedia</a>`)
+      if (linkParts.length) popupContent += `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${linkParts.join('')}</div>`
+
+      popupContent += `</div>`
+
+      const m = L.marker(ll)
+      m.bindPopup(popupContent, { maxWidth: 280 })
+      markers.addLayer(m)
     })
 
-    html += `</tbody></table>`
-    tableWrap.innerHTML = html
+    if (markers.getLayers().length) {
+      try { map.fitBounds(markers.getBounds(), { padding: [30,30], maxZoom: 6 }) } catch(e) {}
+    }
+  }
 
-    // sort headers
-    tableWrap.querySelectorAll('th[data-col]').forEach(th => {
-      th.addEventListener('click', () => {
-        const c = th.dataset.col
-        if (sortCol === c) sortAsc = !sortAsc; else { sortCol = c; sortAsc = true }
-        renderTable(currentRows, currentCols)
-      })
-    })
+  // ── render chart ──────────────────────────────────────────────────────────
+  async function renderChart(rows, labelVar, numVar) {
+    mapDiv.style.display = 'none'
+    chartWrap.style.display = 'block'
+    chartWrap.innerHTML = ''
 
-    // row hover → hover card; row click → fly to map
-    tableWrap.querySelectorAll('tr[data-idx]').forEach(tr => {
-      const idx = Number(tr.dataset.idx)
-      const row = sorted[idx]
-      tr.addEventListener('mouseenter', e => {
-        tr.style.background = dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)'
-        showHoverCard(e, row, cols)
-      })
-      tr.addEventListener('mousemove', e => positionHoverCard(e))
-      tr.addEventListener('mouseleave', () => {
-        tr.style.background = idx % 2 === 0 ? 'transparent' : (dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.025)')
-        hideHoverCard()
-      })
-      if (currentMode === 'map') {
-        const coordCol = cols.find(c => rows.some(r => r[c] && /^Point\(/.test(r[c])))
-        tr.addEventListener('click', () => {
-          if (!coordCol) return
-          const ll = latLng(row[coordCol]); if (!ll) return
-          map.setView(ll, 10, { animate: true })
-        })
+    const { Chart } = await import('https://esm.sh/chart.js@4/auto')
+
+    const top = rows.slice(0, 30)
+    const labels = top.map(r => (r[labelVar]?.value || '?').replace(/\s+/g,' ').slice(0,30))
+    const data = top.map(r => Number(r[numVar]?.value) || 0)
+
+    const canvas = document.createElement('canvas')
+    canvas.style.cssText = `width:100%;height:100%;`
+    chartWrap.appendChild(canvas)
+
+    if (chart) { try { chart.destroy() } catch(e) {} chart = null }
+    chart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{ data, backgroundColor: t.accent + 'bb', borderColor: t.accent, borderWidth: 1 }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.raw.toLocaleString()}` } } },
+        scales: {
+          x: { ticks: { color: t.text, font: { size: 10 } }, grid: { color: t.grid } },
+          y: { ticks: { color: t.text, font: { size: 10 } }, grid: { display: false } }
+        }
       }
     })
   }
 
-  /* ── LOADING STATE ── */
-  function showLoading() {
-    tableWrap.innerHTML = `<div style="padding:20px;text-align:center;opacity:.5;font-size:13px;">Loading…</div>`
-    tableHeader.textContent = 'Loading…'
-    statusBar.style.display = 'none'
-    if (markerLayer) { map.removeLayer(markerLayer); markerLayer = null }
-    chartDiv.style.display = 'none'
-    mapDiv.style.display = 'block'
-  }
+  // ── run query ─────────────────────────────────────────────────────────────
+  async function runQuery(sparql) {
+    mapLoading.style.display = 'flex'
+    mapLoading.textContent = 'Querying Wikidata…'
+    modeBadge.textContent = ''
+    tableWrap.innerHTML = ''
 
-  /* ── MAIN QUERY ── */
-  async function runQuery() {
-    showLoading()
-    renderEditorPanel()
-
-    const preset = PRESETS.find(p => p.id === activeId)
-    const sparql = customQueries[activeId] || preset.sparql
-
-    let bindings
     try {
       const res = await ctx.data.http({
         url: 'https://query.wikidata.org/sparql',
@@ -465,79 +611,86 @@ LIMIT 1200`
         body: sparql,
         headers: { 'content-type': 'application/sparql-query', accept: 'application/sparql-results+json' },
         timeoutMs: 30000,
-        cacheSeconds: 600
+        cacheSeconds: 300
       })
+
       if (res.status !== 200) {
-        tableWrap.innerHTML = `<div style="padding:16px;color:#ef4444;font-size:12px;">SPARQL error ${res.status}: ${res.text?.slice(0,300)}</div>`
-        tableHeader.textContent = 'Error'
+        mapLoading.textContent = `Error ${res.status}: ${res.text?.slice(0,200)}`
         return
       }
-      bindings = res.data?.results?.bindings || []
-    } catch(err) {
-      tableWrap.innerHTML = `<div style="padding:16px;color:#ef4444;font-size:12px;">Error: ${err.message}</div>`
-      tableHeader.textContent = 'Error'
-      return
-    }
 
-    if (!bindings.length) {
-      tableWrap.innerHTML = `<div style="padding:16px;opacity:.5;font-size:13px;">No results.</div>`
-      tableHeader.textContent = '0 results'
-      return
-    }
+      const bindings = res.data?.results?.bindings || []
+      const vars = res.data?.head?.vars || []
 
-    // flatten bindings
-    const cols = Object.keys(bindings[0])
-    // dedupe by item
-    const seen = new Set()
-    const rows = []
-    bindings.forEach(b => {
-      const flat = {}; cols.forEach(c => { flat[c] = b[c]?.value }); 
-      const key = flat.item || JSON.stringify(flat)
-      if (!seen.has(key)) { seen.add(key); rows.push(flat) }
-    })
+      // deduplicate by ?item
+      const seen = new Set()
+      currentRows = bindings.filter(r => {
+        const id = r.item?.value
+        if (!id) return true
+        if (seen.has(id)) return false
+        seen.add(id); return true
+      })
+      currentVars = vars
 
-    const allCols = [...new Set(bindings.flatMap(b => Object.keys(b)))]
-    allCols.forEach(c => { if (!cols.includes(c)) cols.push(c) })
+      const { mode, coordVar, labelVar, numVar } = detectMode(currentRows, vars)
+      currentMode = mode
 
-    currentRows = rows; currentCols = allCols
+      // badge
+      if (mode === 'map') {
+        const cv = vars.find(v => ['coord','location','coordinates','geo'].includes(v.toLowerCase()))
+        const mapped = currentRows.filter(r => r[cv]?.value && latLng(r[cv].value)).length
+        modeBadge.innerHTML = `<b>🗺️ Map</b> — ${mapped.toLocaleString()} of ${currentRows.length.toLocaleString()} rows have a <code>?${cv}</code> coordinate — plotted on the map`
+      } else if (mode === 'chart') {
+        const lv = vars.find(v => v.toLowerCase().endsWith('label') || v === 'item')
+        const nv = vars.find(v => !v.toLowerCase().endsWith('label') && v !== 'item' && currentRows.some(r => r[v] && !isNaN(Number(r[v].value))))
+        modeBadge.innerHTML = `<b>📊 Chart</b> — rows have <code>?${lv}</code> labels and a numeric <code>?${nv}</code> — shown as a bar chart`
+      } else {
+        modeBadge.innerHTML = `<b>📋 Table</b> — no coordinate or label+number columns detected — showing as a plain table`
+      }
 
-    const { mode, coordCol, labelCol, numCol, reason } = detectMode(rows, allCols)
-    currentMode = mode; currentModeReason = reason
+      if (mode === 'map') {
+        renderMap(currentRows, vars)
+      } else if (mode === 'chart') {
+        const lv = vars.find(v => v.toLowerCase().endsWith('label') || v === 'item')
+        const nv = vars.find(v => !v.toLowerCase().endsWith('label') && v !== 'item' && currentRows.some(r => r[v] && !isNaN(Number(r[v].value))))
+        await renderChart(currentRows, lv, nv)
+      } else {
+        mapDiv.style.display = 'none'
+        chartWrap.style.display = 'none'
+        mapLoading.style.display = 'none'
+      }
 
-    statusBar.textContent = reason
-    statusBar.style.display = 'block'
+      renderTable()
+      mapLoading.style.display = 'none'
 
-    if (mode === 'map') {
-      mapDiv.style.display = 'block'
-      chartDiv.style.display = 'none'
-      renderMap(rows, coordCol, allCols)
-      renderTable(rows, allCols)
-    } else if (mode === 'chart') {
-      renderChart(rows, labelCol, numCol)
-      renderTable(rows, allCols)
-    } else {
-      mapDiv.style.display = 'block'
-      chartDiv.style.display = 'none'
-      renderTable(rows, allCols)
+    } catch (err) {
+      mapLoading.textContent = `Failed: ${err.message}`
     }
   }
 
-  /* ── PRESET BUTTON STYLING ── */
-  function refreshPreset() {
-    PRESETS.forEach(p => {
-      const b = presetBtns[p.id]
-      const isActive = p.id === activeId
-      b.style.background = isActive ? (PRESET_COLORS[p.id] || colors.accent) : (dark ? '#2a2a3e' : '#e2e8f0')
-      b.style.color = isActive ? '#fff' : colors.text
-    })
+  function runCustom() {
+    customSparql = editorArea.value
+    runQuery(customSparql)
   }
 
-  refreshPreset()
-  renderEditorPanel()
-  runQuery()
+  // ── select question ───────────────────────────────────────────────────────
+  function selectQuestion(id) {
+    activeId = id
+    ctx.setState({ activeId })
+    Object.entries(qBtns).forEach(([qid, btn]) => { btn.style.cssText = btnStyle(qid === id) })
+    const q = QUESTIONS.find(q => q.id === id)
+    customSparql = null
+    if (editorOpen) editorArea.value = q.sparql
+    runQuery(q.sparql)
+  }
+
+  // ── initial load ──────────────────────────────────────────────────────────
+  const initQ = QUESTIONS.find(q => q.id === activeId)
+  editorArea.value = initQ.sparql
+  await runQuery(initQ.sparql)
 
   ctx.onCleanup(() => {
     if (map) { map.remove(); map = null }
-    if (chartInstance) { try { chartInstance.dispose() } catch(e){} chartInstance = null }
+    if (chart) { try { chart.destroy() } catch(e) {} }
   })
 }

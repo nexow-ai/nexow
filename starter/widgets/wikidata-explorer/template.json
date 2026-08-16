@@ -16,135 +16,123 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "a605f47fe2955e97",
+  "activeVersionId": "v5",
+  "codeHash": "c4426f8123d95d32",
   "lineage": {
-    "id": "33bcdb48-a73a-4438-91c8-7fe8fa3cd271",
-    "createdAt": 1786831563966,
+    "id": "3dcdcb00-f53f-4242-b52e-f1813c70601c",
+    "createdAt": 1786832534716,
     "originAuthorUsername": "nexow"
   },
   "history": [
     {
-      "createdAt": 1786831563966,
+      "createdAt": 1786832534716,
       "origin": "ai",
-      "codeHash": "be15c0d3144be3a1",
+      "codeHash": "98114b1c8618cd5e",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 0
     },
     {
-      "createdAt": 1786831669466,
+      "createdAt": 1786832632416,
       "origin": "ai",
-      "codeHash": "077c46baa56413c3",
+      "codeHash": "957e8686a486c62b",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 1
     },
     {
-      "createdAt": 1786831799280,
+      "createdAt": 1786832740678,
       "origin": "ai",
-      "codeHash": "d35834ddb9225dc6",
+      "codeHash": "241ea8badc12786e",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
     },
     {
-      "createdAt": 1786831925769,
+      "createdAt": 1786832905899,
       "origin": "ai",
-      "codeHash": "d24853564a65f0ae",
+      "codeHash": "a9703474e9a9fcb4",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
     },
     {
-      "createdAt": 1786832073892,
+      "createdAt": 1786833055008,
       "origin": "ai",
-      "codeHash": "52bfe95e4d570004",
+      "codeHash": "c4426f8123d95d32",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
-    },
-    {
-      "createdAt": 1786832316170,
-      "origin": "ai",
-      "codeHash": "a605f47fe2955e97",
-      "authorUsername": "nexow",
-      "model": "claude-sonnet-4-6",
-      "n": 5
     }
   ],
   "versions": [
     {
       "id": "v1",
       "file": "v1.js",
-      "createdAt": 1786831563966,
+      "createdAt": 1786832534716,
       "prompt": "A Wikidata explorer: pick a question from a short menu — every active volcano, every nuclear reactor, the tallest buildings, every UNESCO site — run the SPARQL and put the results on a map with a table beside it. Keyless.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "be15c0d3144be3a1"
+        "codeHash": "98114b1c8618cd5e"
       }
     },
     {
       "id": "v2",
       "file": "v2.js",
-      "createdAt": 1786831669466,
+      "createdAt": 1786832632416,
       "prompt": "Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "077c46baa56413c3"
+        "codeHash": "957e8686a486c62b"
       }
     },
     {
       "id": "v3",
       "file": "v3.js",
-      "createdAt": 1786831799280,
+      "createdAt": 1786832740678,
       "prompt": "Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "d35834ddb9225dc6"
+        "codeHash": "241ea8badc12786e"
       }
     },
     {
       "id": "v4",
       "file": "v4.js",
-      "createdAt": 1786831925769,
+      "createdAt": 1786832905899,
       "prompt": "Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "d24853564a65f0ae"
+        "codeHash": "a9703474e9a9fcb4"
       }
     },
     {
       "id": "v5",
       "file": "v5.js",
-      "createdAt": 1786832073892,
+      "createdAt": 1786833055008,
       "prompt": "SPARQL times out on a careless query: surface the endpoint's actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "52bfe95e4d570004"
-      }
-    },
-    {
-      "id": "v6",
-      "file": "v6.js",
-      "createdAt": 1786832316170,
-      "prompt": "Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.",
-      "provenance": {
-        "origin": "ai",
-        "authorUsername": "nexow",
-        "model": "claude-sonnet-4-6",
-        "codeHash": "a605f47fe2955e97"
+        "codeHash": "c4426f8123d95d32"
       }
     }
-  ]
+  ],
+  "asset": {
+    "id": "45f1f0c5-bd1b-405c-bee4-5973709b7048",
+    "rootId": "45f1f0c5-bd1b-405c-bee4-5973709b7048",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:09:47.658285+00:00"
+  }
 }

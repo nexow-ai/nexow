@@ -214,7 +214,8 @@ export const BRIEFS: StarterBrief[] = [
       'Add the long/short account ratio from Bybit\'s public endpoint as a third strip, and mark on the chart where OI rose while price fell (shorts building) versus OI rising with price (longs building) — that divergence is the entire reason to look at this.',
       'Let me switch symbol and window (4h, 1d, 7d, 30d) and remember both, with a small search over the tradable USDT perps instead of a hardcoded list.',
       'Make the numbers legible: humanised open interest (1.24B, not 1240000000), a signed and coloured delta badge, and a crosshair tooltip giving me price, OI and funding at the hovered time.',
-      'Robustness pass: a symbol with no OI history should say so, polling should stop while the widget is off-screen and refetch on resume, and a rate limit from Bybit should show as a wait, not an exception.'
+      'Robustness pass: a symbol with no OI history should say so, polling should stop while the widget is off-screen and refetch on resume, and a rate limit from Bybit should show as a wait, not an exception.',
+      'Small thing that makes it look unfinished: on the 4h and 1d windows every x-axis tick reads the same date ("Aug 15" six times), because the labels are dates on an intraday series. Show the time of day when the window is intraday and the date when it spans days, and never repeat the same label twice in a row.'
     ]
   },
   {
@@ -246,7 +247,8 @@ export const BRIEFS: StarterBrief[] = [
       'Let me switch the underlying (BTC, ETH, SOL) and show the perp\'s current funding rate next to the curve, since funding is the perp\'s version of the same number.',
       'Add a history panel: pick a contract from the curve and chart its annualised basis over the last 30 days against price, so I can watch contango steepen or collapse.',
       'Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.',
-      'Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.'
+      'Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.',
+      'Two things are wrong with what I am looking at. The perp is plotted on the annualised axis at -19.26%, but a perpetual has no expiry, so annualising its premium means dividing by a made-up number of days — show the perp as its raw premium in basis points plus the funding-implied annual rate (which right now says +7.3%/yr, the opposite sign), and keep it off the dated curve or clearly separated from it. And the near labels are stacked on top of each other: THIS_WEEK, THIS_MONTH, NEXT_MONTH and the quarters overlap into an unreadable clump. Label the points with their expiry DATE rather than OKX\'s alias codes, and lay the labels out so they never overlap — drop or stagger them if the tile is too narrow.'
     ]
   },
 
@@ -312,7 +314,8 @@ export const BRIEFS: StarterBrief[] = [
       'Build one-minute candles from the stream for whichever instrument I select and chart them live. LMAX serves no candle history, so be upfront in the UI that the chart starts when the widget opens rather than pretending to have a past.',
       'Add a spread meter per instrument: the current spread against its rolling average since the widget opened, so I can see the moment the market goes thin.',
       'Let me choose which instruments are on the tape from what LMAX lists, including their crypto venue, and remember both my picks and the selected instrument.',
-      'Make it survive a bad connection: show a reconnecting state if the stream drops, resume without losing the candles built so far, and cap how much it keeps in memory so it can stay open all day.'
+      'Make it survive a bad connection: show a reconnecting state if the stream drops, resume without losing the candles built so far, and cap how much it keeps in memory so it can stay open all day.',
+      'I opened it on a Saturday and got three dashes, an empty chart and the words "Session Closed" — technically true, useless to look at. FX is shut every weekend, so that is the state a new user is most likely to meet first. Make the closed state the informative one: keep the last prices and spreads seen (durably, so they survive a reload) and show them labelled with when they were taken, count down to the next session open, and say in one line why there is no live tape rather than leaving the panel blank. When the session opens it should come alive on its own without me reloading.'
     ]
   },
 
@@ -346,7 +349,8 @@ export const BRIEFS: StarterBrief[] = [
       'Add a swap-quote simulator: for the selected token against USDC, quote $100, $1k, $10k and $100k and show the price impact of each, so I can see how deep the liquidity really is.',
       'Let me paste any token mint address to add it to the list, resolving its symbol and icon, and remember what I added.',
       'Chart the price-impact curve rather than four numbers — size on one axis, impact on the other — and mark where impact crosses 1%.',
-      'Make failures legible: an unknown mint, a token with no route, a rate-limited quote — each should say what happened in place, and the widget must keep working for the tokens that do resolve.'
+      'Make failures legible: an unknown mint, a token with no route, a rate-limited quote — each should say what happened in place, and the widget must keep working for the tokens that do resolve.',
+      'The liquidity-impact panel is wrong: it draws a flat line at about 99% for every size from $500 to $500K, which would mean the pool is empty. The effective price is being computed from the quote\'s RAW base-unit amounts without adjusting for token decimals (SOL has 9, USDC has 6), so it is off by a factor of a thousand. Simplest fix: use Jupiter\'s own `priceImpactPct` from the quote response — it is a decimal fraction, 0.0000159 for $500 and 0.0000909 for $100K right now, so multiply by 100 for a percentage — and only fall back to computing it yourself if that field is missing, with the decimals applied. While you are in there, the size labels collide at the right-hand end of the axis.'
     ]
   },
   {
@@ -577,7 +581,9 @@ export const BRIEFS: StarterBrief[] = [
       'Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.',
       'SPARQL times out on a careless query: surface the endpoint\'s actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.',
       'It opens on "Query returned 0 rows". The volcano query filters on a property that matches nothing — I checked at the endpoint: with `wdt:P685` (an NCBI taxonomy id) it returns 0, with `wdt:P1246` also 0, and with the Global Volcanism Program id `wdt:P1886` it returns 1282. You can POST a query with probe_url now (method POST, contentType application/sparql-query), so RUN EVERY PRESET before you finish, wrap each in SELECT (COUNT(*) AS ?n), and tell me the count you got for each one. Any filter that contributes zero comes out. A menu of questions that return nothing is worse than one question that works.',
-      'Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.'
+      'Volcanoes work now (1462 rows), but the Nuclear Reactors preset is still empty: `wd:Q1378350` matches nothing with coordinates. `wd:Q134447` (nuclear power plant) returns 385 — use that. This is the third time a preset has shipped matching zero items, so make the check part of finishing: POST every preset with probe_url, and if any of them comes back with no rows, fix it before you reply. Tell me the row count for each preset in your answer.',
+      'Opening it is a blank frame for six or seven seconds while the query runs, and every so often the endpoint just answers 502 and there is nothing at all — I timed the default question at 6.2s for 1500 rows, with one outright 502 in three tries. Cache the last successful result per question and paint it the moment the widget opens, labelled as cached with the time it was taken, while the fresh query runs behind it. If the refresh fails, keep the cached rows on screen and say the refresh failed rather than replacing them with an error.',
+      'Last thing, and it is about the code rather than the screen: the question list exists three times over — QUESTIONS, UNIQUE_QUESTIONS built by a dedupe loop, then QUESTIONS_FINAL — with a patch line reassigning UNIQUE_QUESTIONS[0] to work around a duplicate volcano entry. These examples get read and forked, so that is worth cleaning up: ONE list of questions, each appearing once, with the query that actually returns rows. Nothing about the behaviour should change.'
     ]
   },
   {
@@ -610,7 +616,8 @@ export const BRIEFS: StarterBrief[] = [
       'Add a "surprise me" button that refreshes everything at once with a slight stagger, and let me hide tiles I do not care about, remembering which.',
       'Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.',
       'These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.',
-      'One content problem: the advice/fact tiles are pulling from APIs that serve adult-flavoured one-liners — the first load gave me a joke about going commando to a meeting. This is the first thing a brand-new user sees in the app, so every tile has to be reliably family-safe. Replace those sources with ones whose whole corpus is safe (an activity suggestion, a cat fact, a number/date fact, a public-domain quote), verify each one actually answers, and keep the tile count and layout as they are.'
+      'One content problem: the advice/fact tiles are pulling from APIs that serve adult-flavoured one-liners — the first load gave me a joke about going commando to a meeting. This is the first thing a brand-new user sees in the app, so every tile has to be reliably family-safe. Replace those sources with ones whose whole corpus is safe (an activity suggestion, a cat fact, a number/date fact, a public-domain quote), verify each one actually answers, and keep the tile count and layout as they are.',
+      'You kept uselessfacts and adviceslip — those are exactly the two I asked you to drop, and adviceslip is where the "going commando to a meeting" line came from. Replace them for real. I checked these and they answer right now: `https://catfact.ninja/fact` -> {fact}, `https://bored-api.appbrewery.com/random` -> {activity, type, participants}, `https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple` -> a general-knowledge question with answers (note the fields are HTML-escaped), and `https://api.dictionaryapi.dev/api/v2/entries/en/<word>` -> a word with its phonetics and meanings. Use whichever three fit the tiles, keep the endpoint line and Raw toggle on each, and do not leave either of the old two in the file.'
     ]
   }
 ]

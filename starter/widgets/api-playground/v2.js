@@ -1,374 +1,274 @@
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
-  const TILES = [
-    {
-      id: 'dog',
-      emoji: '🐶',
-      title: 'Random Dog Photo',
-      url: 'https://dog.ceo/api/breeds/image/random',
-      extract: (d) => ({ type: 'image', src: d.message, caption: d.message.split('/').slice(-3, -1).join(' › ') }),
-    },
-    {
-      id: 'xkcd',
-      emoji: '📖',
-      title: "Today's XKCD",
-      url: 'https://xkcd.com/info.0.json',
-      extract: (d) => ({ type: 'xkcd', src: d.img, caption: `#${d.num}: ${d.title}`, alt: d.alt }),
-    },
-    {
-      id: 'fact',
-      emoji: '🧠',
-      title: 'Random Fact',
-      url: 'https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',
-      extract: (d) => ({ type: 'text', body: d.text }),
-    },
-    {
-      id: 'iss',
-      emoji: '🛸',
-      title: 'ISS Location Right Now',
-      url: 'https://api.wheretheiss.at/v1/satellites/25544',
-      extract: (d) => ({
-        type: 'iss',
-        lat: d.latitude.toFixed(4),
-        lng: d.longitude.toFixed(4),
-        alt: d.altitude.toFixed(1),
-        vel: d.velocity.toFixed(1),
-      }),
-    },
-    {
-      id: 'bored',
-      emoji: '💡',
-      title: 'Something To Do',
-      url: 'https://bored-api.appbrewery.com/random',
-      extract: (d) => ({ type: 'text', body: d.activity, meta: `${d.type} · ${d.participants} participant${d.participants !== 1 ? 's' : ''}` }),
-    },
-    {
-      id: 'quote',
-      emoji: '💬',
-      title: 'Random Quote',
-      url: 'https://zenquotes.io/api/random',
-      extract: (arr) => { const d = Array.isArray(arr) ? arr[0] : arr; return { type: 'quote', body: d.q, author: d.a }; },
-    },
-  ];
-
-  // ── Styles ──────────────────────────────────────────────────────────────────
   const style = document.createElement('style');
   style.textContent = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    #pg-root {
+    .playground {
       font-family: system-ui, sans-serif;
       background: ${colors.background};
       color: ${colors.text};
-      padding: 14px;
-      min-height: 100%;
+      padding: 12px;
+      height: 100%;
+      overflow-y: auto;
     }
-    .pg-grid {
+    h1 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: ${colors.accent};
+      margin-bottom: 12px;
+      opacity: .85;
+    }
+    .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 14px;
+      gap: 12px;
     }
-    .pg-tile {
-      background: ${dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)'};
-      border: 1px solid ${dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'};
-      border-radius: 12px;
+    .tile {
+      background: ${dark ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.03)'};
+      border: 1px solid ${dark ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.09)'};
+      border-radius: 10px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
-    }
-    .pg-tile-header {
-      display: flex;
-      align-items: center;
       gap: 8px;
-      padding: 10px 12px 6px;
     }
-    .pg-tile-title {
-      font-size: 13px;
-      font-weight: 600;
-      flex: 1;
-    }
-    .pg-tile-emoji { font-size: 18px; }
-    .pg-endpoint {
-      font-size: 9.5px;
-      font-family: monospace;
-      color: ${colors.accent};
-      padding: 0 12px 6px;
-      word-break: break-all;
-      opacity: 0.8;
-    }
-    .pg-body {
-      flex: 1;
-      padding: 8px 12px 10px;
-      min-height: 120px;
+    .tile-header {
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: space-between;
+      gap: 6px;
     }
-    .pg-img {
-      max-width: 100%;
-      max-height: 180px;
-      border-radius: 8px;
-      object-fit: cover;
-      display: block;
-      margin: auto;
+    .tile-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
-    .pg-caption {
+    .tile-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn {
+      background: none;
+      border: 1px solid ${dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.18)'};
+      color: ${colors.text};
+      border-radius: 5px;
+      cursor: pointer;
       font-size: 11px;
-      opacity: 0.55;
-      text-align: center;
-      margin-top: 6px;
+      padding: 3px 8px;
+      line-height: 1.4;
+      transition: background .15s;
     }
-    .pg-text-body {
-      font-size: 14px;
-      line-height: 1.55;
-      text-align: center;
+    .btn:hover { background: ${dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.06)'}; }
+    .btn.active {
+      background: ${colors.accent};
+      border-color: ${colors.accent};
+      color: #fff;
     }
-    .pg-meta {
-      font-size: 11px;
-      opacity: 0.5;
-      text-align: center;
-      margin-top: 6px;
+    .endpoint {
+      font-size: 10px;
+      font-family: monospace;
+      opacity: .5;
+      word-break: break-all;
+      line-height: 1.4;
     }
-    .pg-quote-body {
-      font-size: 14px;
+    .content {
+      min-height: 60px;
+      font-size: 13px;
       line-height: 1.6;
+    }
+    .content img {
+      max-width: 100%;
+      border-radius: 6px;
+      display: block;
+    }
+    .content .loading {
+      opacity: .45;
       font-style: italic;
-      text-align: center;
-    }
-    .pg-quote-author {
       font-size: 12px;
-      opacity: 0.55;
-      text-align: center;
-      margin-top: 6px;
     }
-    .pg-iss {
+    .content .error {
+      color: ${colors.down};
+      font-size: 12px;
+    }
+    .iss-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      width: 100%;
-    }
-    .pg-iss-stat {
-      background: ${dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)'};
-      border-radius: 8px;
-      padding: 8px 10px;
-      text-align: center;
-    }
-    .pg-iss-val {
-      font-size: 16px;
-      font-weight: 700;
-      color: ${colors.accent};
-    }
-    .pg-iss-lbl {
-      font-size: 10px;
-      opacity: 0.55;
-      margin-top: 2px;
-    }
-    .pg-footer {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px 10px;
-      border-top: 1px solid ${dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)'};
-    }
-    .pg-btn {
-      font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 6px;
-      border: 1px solid ${dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)'};
-      background: transparent;
-      color: ${colors.text};
-      cursor: pointer;
-      transition: opacity .15s;
-    }
-    .pg-btn:hover { opacity: 0.7; }
-    .pg-btn-raw {
-      font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 6px;
-      border: 1px solid ${colors.accent};
-      background: transparent;
-      color: ${colors.accent};
-      cursor: pointer;
-      transition: opacity .15s;
-      margin-left: auto;
-    }
-    .pg-btn-raw:hover { opacity: 0.7; }
-    .pg-raw-panel {
-      background: ${dark ? '#0d1117' : '#f4f4f4'};
-      border-top: 1px solid ${dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)'};
-      padding: 10px 12px;
-      overflow: auto;
-      max-height: 220px;
-    }
-    .pg-raw-panel pre {
-      font-size: 10.5px;
-      font-family: monospace;
-      line-height: 1.5;
-      color: ${dark ? '#a8d8a8' : '#1a4d1a'};
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-    .pg-loading {
-      font-size: 13px;
-      opacity: 0.5;
-    }
-    .pg-error {
+      gap: 4px 10px;
       font-size: 12px;
-      color: ${colors.down};
-      text-align: center;
     }
+    .iss-label { opacity: .55; font-size: 11px; }
+    .iss-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .iss-daylight {
+      grid-column: 1/-1;
+      margin-top: 2px;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 20px;
+      display: inline-block;
+      background: ${dark ? 'rgba(255,220,80,.15)' : 'rgba(255,180,0,.15)'};
+      color: ${dark ? '#ffd84a' : '#b07700'};
+    }
+    .raw-box {
+      display: none;
+      background: ${dark ? 'rgba(0,0,0,.45)' : 'rgba(0,0,0,.06)'};
+      border-radius: 6px;
+      padding: 8px;
+      font-family: monospace;
+      font-size: 10px;
+      line-height: 1.5;
+      overflow: auto;
+      max-height: 200px;
+      white-space: pre;
+      word-break: break-all;
+      color: ${dark ? '#a0ffb0' : '#1a5c1a'};
+      border: 1px solid ${dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)'};
+    }
+    .raw-box.open { display: block; }
+    .xkcd-img { max-height: 160px; object-fit: contain; }
+    .quote-text { font-style: italic; font-size: 13px; line-height: 1.6; }
+    .quote-author { font-size: 11px; opacity: .55; margin-top: 4px; }
   `;
   document.head.appendChild(style);
-  ctx.onCleanup(() => style.remove());
 
-  // ── Root ─────────────────────────────────────────────────────────────────────
-  ctx.mount.innerHTML = '';
   const root = document.createElement('div');
-  root.id = 'pg-root';
-  const grid = document.createElement('div');
-  grid.className = 'pg-grid';
-  root.appendChild(grid);
+  root.className = 'playground';
   ctx.mount.appendChild(root);
 
-  // ── Per-tile state ────────────────────────────────────────────────────────────
-  const state = {}; // id -> { raw, extracted, rawOpen }
+  root.innerHTML = `<h1>🔌 Public API Playground</h1><div class="grid" id="grid"></div>`;
+  const grid = root.querySelector('#grid');
 
-  function renderTileBody(tile, bodyEl) {
-    const s = state[tile.id];
-    if (!s) { bodyEl.innerHTML = '<span class="pg-loading">Loading…</span>'; return; }
-    if (s.error) { bodyEl.innerHTML = `<span class="pg-error">${s.error}</span>`; return; }
-    const ex = s.extracted;
-    if (!ex) { bodyEl.innerHTML = '<span class="pg-loading">Loading…</span>'; return; }
+  // ── tile state ──────────────────────────────────────────────────────────────
+  const tiles = [
+    { id: 'dog',   emoji: '🐶', title: 'Random Dog Photo',  url: 'https://dog.ceo/api/breeds/image/random' },
+    { id: 'xkcd',  emoji: '🎨', title: "Today's XKCD",      url: 'https://xkcd.com/info.0.json' },
+    { id: 'fact',  emoji: '🧠', title: 'Random Fact',        url: 'https://uselessfacts.jsph.pl/api/v2/facts/random?language=en' },
+    { id: 'iss',   emoji: '🛸', title: 'ISS Right Now',      url: 'https://api.wheretheiss.at/v1/satellites/25544' },
+    { id: 'advice',emoji: '💡', title: 'Advice Slip',        url: 'https://api.adviceslip.com/advice' },
+    { id: 'quote', emoji: '✨', title: 'Random Quote',       url: 'https://zenquotes.io/api/random' },
+  ];
 
-    if (ex.type === 'image' || ex.type === 'xkcd') {
-      const img = document.createElement('img');
-      img.className = 'pg-img';
-      img.src = ctx.image(ex.src);
-      img.alt = ex.alt || ex.caption || '';
-      const wrap = document.createElement('div');
-      wrap.style.width = '100%';
-      wrap.style.textAlign = 'center';
-      wrap.appendChild(img);
-      if (ex.caption) {
-        const cap = document.createElement('div');
-        cap.className = 'pg-caption';
-        cap.textContent = ex.caption;
-        wrap.appendChild(cap);
-      }
-      if (ex.alt && ex.type === 'xkcd') {
-        const alt = document.createElement('div');
-        alt.className = 'pg-caption';
-        alt.style.fontSize = '10px';
-        alt.style.marginTop = '4px';
-        alt.textContent = `"${ex.alt}"`;
-        wrap.appendChild(alt);
-      }
-      bodyEl.innerHTML = '';
-      bodyEl.appendChild(wrap);
-    } else if (ex.type === 'text') {
-      bodyEl.innerHTML = `<div><div class="pg-text-body">${ex.body}</div>${ex.meta ? `<div class="pg-meta">${ex.meta}</div>` : ''}</div>`;
-    } else if (ex.type === 'quote') {
-      bodyEl.innerHTML = `<div><div class="pg-quote-body">"${ex.body}"</div><div class="pg-quote-author">— ${ex.author}</div></div>`;
-    } else if (ex.type === 'iss') {
-      bodyEl.innerHTML = `
-        <div class="pg-iss">
-          <div class="pg-iss-stat"><div class="pg-iss-val">${ex.lat}°</div><div class="pg-iss-lbl">Latitude</div></div>
-          <div class="pg-iss-stat"><div class="pg-iss-val">${ex.lng}°</div><div class="pg-iss-lbl">Longitude</div></div>
-          <div class="pg-iss-stat"><div class="pg-iss-val">${ex.alt} km</div><div class="pg-iss-lbl">Altitude</div></div>
-          <div class="pg-iss-stat"><div class="pg-iss-val">${ex.vel} km/h</div><div class="pg-iss-lbl">Velocity</div></div>
-        </div>`;
+  const state = {};  // id -> { raw, rawOpen }
+
+  function makeTile(t) {
+    const div = document.createElement('div');
+    div.className = 'tile';
+    div.id = `tile-${t.id}`;
+    div.innerHTML = `
+      <div class="tile-header">
+        <div class="tile-title">${t.emoji} ${t.title}</div>
+        <div class="tile-actions">
+          <button class="btn raw-btn" data-id="${t.id}">{ } Raw</button>
+          <button class="btn refresh-btn" data-id="${t.id}">↻</button>
+        </div>
+      </div>
+      <div class="endpoint">${t.url}</div>
+      <div class="content" id="content-${t.id}"><span class="loading">Loading…</span></div>
+      <pre class="raw-box" id="raw-${t.id}"></pre>
+    `;
+    grid.appendChild(div);
+
+    div.querySelector('.refresh-btn').addEventListener('click', () => fetchTile(t));
+    div.querySelector('.raw-btn').addEventListener('click', () => toggleRaw(t.id));
+  }
+
+  function toggleRaw(id) {
+    const box = document.getElementById(`raw-${id}`);
+    const btn = document.querySelector(`.raw-btn[data-id="${id}"]`);
+    const isOpen = box.classList.toggle('open');
+    btn.classList.toggle('active', isOpen);
+    if (isOpen && state[id]?.raw) {
+      box.textContent = JSON.stringify(state[id].raw, null, 2);
     }
   }
 
-  function renderRawPanel(tile, rawPanel) {
-    const s = state[tile.id];
-    if (!s || !s.rawOpen) { rawPanel.style.display = 'none'; return; }
-    rawPanel.style.display = 'block';
-    rawPanel.innerHTML = `<pre>${JSON.stringify(s.raw, null, 2)}</pre>`;
+  function setContent(id, html) {
+    const el = document.getElementById(`content-${id}`);
+    if (el) el.innerHTML = html;
   }
 
-  async function fetchTile(tile) {
-    const tileEl = document.getElementById(`tile-${tile.id}`);
-    if (!tileEl) return;
-    const bodyEl = tileEl.querySelector('.pg-body');
-    const rawPanel = tileEl.querySelector('.pg-raw-panel');
-    const rawBtn = tileEl.querySelector('.pg-btn-raw');
+  function setRaw(id, data) {
+    state[id] = { raw: data };
+    const box = document.getElementById(`raw-${id}`);
+    if (box && box.classList.contains('open')) {
+      box.textContent = JSON.stringify(data, null, 2);
+    }
+  }
 
-    // Show loading
-    state[tile.id] = { ...state[tile.id], error: null, extracted: null };
-    bodyEl.innerHTML = '<span class="pg-loading">Loading…</span>';
-
-    const res = await ctx.data.http({ url: tile.url, cacheSeconds: 0 });
+  async function fetchTile(t) {
+    setContent(t.id, '<span class="loading">Loading…</span>');
+    const res = await ctx.data.http({ url: t.url, cacheSeconds: 0 });
     if (res.status !== 200) {
-      state[tile.id] = { ...state[tile.id], error: `HTTP ${res.status}`, raw: res.data || res.text };
-      bodyEl.innerHTML = `<span class="pg-error">HTTP ${res.status}</span>`;
-      if (state[tile.id].rawOpen) renderRawPanel(tile, rawPanel);
+      setContent(t.id, `<span class="error">Error ${res.status}: ${res.text?.slice(0,80)}</span>`);
       return;
     }
-    const extracted = tile.extract(res.data);
-    state[tile.id] = { ...state[tile.id], raw: res.data, extracted };
-    renderTileBody(tile, bodyEl);
-    if (state[tile.id].rawOpen) renderRawPanel(tile, rawPanel);
+    const d = res.data;
+    setRaw(t.id, d);
+
+    if (t.id === 'dog') {
+      const imgSrc = ctx.image(d.message);
+      setContent(t.id, `<img src="${imgSrc}" alt="dog">`);
+    }
+    else if (t.id === 'xkcd') {
+      const imgSrc = ctx.image(d.img);
+      setContent(t.id, `
+        <div style="font-weight:600;font-size:13px;margin-bottom:6px">${d.title}</div>
+        <img src="${imgSrc}" alt="${d.safe_title}" class="xkcd-img">
+        <div style="font-size:11px;opacity:.5;margin-top:5px">#${d.num} — ${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}</div>
+      `);
+    }
+    else if (t.id === 'fact') {
+      setContent(t.id, `<div>${d.text}</div><div style="font-size:11px;opacity:.45;margin-top:5px">Source: ${d.source_url||'uselessfacts'}</div>`);
+    }
+    else if (t.id === 'iss') {
+      const lat = Number(d.latitude).toFixed(4);
+      const lng = Number(d.longitude).toFixed(4);
+      const alt = Number(d.altitude).toFixed(1);
+      const vel = Number(d.velocity).toFixed(1);
+      const vis = d.visibility === 'daylight' ? '☀️ Daylight' : '🌑 Eclipsed';
+      setContent(t.id, `
+        <div class="iss-grid">
+          <div><div class="iss-label">Latitude</div><div class="iss-val">${lat}°</div></div>
+          <div><div class="iss-label">Longitude</div><div class="iss-val">${lng}°</div></div>
+          <div><div class="iss-label">Altitude</div><div class="iss-val">${alt} km</div></div>
+          <div><div class="iss-label">Speed</div><div class="iss-val">${vel} km/h</div></div>
+          <div class="iss-daylight">${vis}</div>
+        </div>
+      `);
+    }
+    else if (t.id === 'advice') {
+      const slip = d.slip || {};
+      setContent(t.id, `
+        <div style="font-size:13px;line-height:1.6;font-style:italic">"${slip.advice}"</div>
+        <div style="font-size:11px;opacity:.45;margin-top:4px">Slip #${slip.id}</div>
+      `);
+    }
+    else if (t.id === 'quote') {
+      const q = Array.isArray(d) ? d[0] : d;
+      setContent(t.id, `
+        <div class="quote-text">"${q.q}"</div>
+        <div class="quote-author">— ${q.a}</div>
+      `);
+    }
   }
 
-  // ── Build tiles ───────────────────────────────────────────────────────────────
-  TILES.forEach((tile) => {
-    state[tile.id] = { rawOpen: false };
+  // Build tiles and initial fetches
+  tiles.forEach(t => { makeTile(t); fetchTile(t); });
 
-    const tileEl = document.createElement('div');
-    tileEl.className = 'pg-tile';
-    tileEl.id = `tile-${tile.id}`;
+  // ISS auto-refresh every 10s
+  const issInterval = setInterval(() => {
+    fetchTile(tiles.find(t => t.id === 'iss'));
+  }, 10000);
+  ctx.onCleanup(() => clearInterval(issInterval));
 
-    // Header
-    const header = document.createElement('div');
-    header.className = 'pg-tile-header';
-    header.innerHTML = `<span class="pg-tile-emoji">${tile.emoji}</span><span class="pg-tile-title">${tile.title}</span>`;
-    tileEl.appendChild(header);
-
-    // Endpoint label
-    const ep = document.createElement('div');
-    ep.className = 'pg-endpoint';
-    ep.textContent = tile.url;
-    tileEl.appendChild(ep);
-
-    // Body
-    const body = document.createElement('div');
-    body.className = 'pg-body';
-    body.innerHTML = '<span class="pg-loading">Loading…</span>';
-    tileEl.appendChild(body);
-
-    // Footer
-    const footer = document.createElement('div');
-    footer.className = 'pg-footer';
-
-    const refreshBtn = document.createElement('button');
-    refreshBtn.className = 'pg-btn';
-    refreshBtn.textContent = '↻ Refresh';
-    refreshBtn.addEventListener('click', () => fetchTile(tile));
-
-    const rawBtn = document.createElement('button');
-    rawBtn.className = 'pg-btn-raw';
-    rawBtn.textContent = '{ } Raw';
-
-    footer.appendChild(refreshBtn);
-    footer.appendChild(rawBtn);
-    tileEl.appendChild(footer);
-
-    // Raw panel
-    const rawPanel = document.createElement('div');
-    rawPanel.className = 'pg-raw-panel';
-    rawPanel.style.display = 'none';
-    tileEl.appendChild(rawPanel);
-
-    rawBtn.addEventListener('click', () => {
-      state[tile.id].rawOpen = !state[tile.id].rawOpen;
-      rawBtn.textContent = state[tile.id].rawOpen ? '{ } Hide' : '{ } Raw';
-      renderRawPanel(tile, rawPanel);
-    });
-
-    grid.appendChild(tileEl);
+  ctx.onThemeChange(() => {
+    // re-render is simplest; theme changes are rare
+    root.remove();
+    style.remove();
   });
-
-  // ── Initial fetch (all in parallel) ──────────────────────────────────────────
-  TILES.forEach((tile) => fetchTile(tile));
 }

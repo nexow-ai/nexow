@@ -16,115 +16,143 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "e8b21a2f94699a2b",
+  "activeVersionId": "v6",
+  "codeHash": "833cbdac8dee2eb6",
   "lineage": {
-    "id": "c4eac448-1a0f-47d6-a248-1677d395c09d",
-    "createdAt": 1786829357205,
+    "id": "6374e1c4-3ad4-49a6-9025-0a20886e95e2",
+    "createdAt": 1786833661171,
     "originAuthorUsername": "nexow"
   },
   "history": [
     {
-      "createdAt": 1786829357205,
+      "createdAt": 1786833661171,
       "origin": "ai",
-      "codeHash": "7661b67f65a170ae",
+      "codeHash": "2bf2697a3084a27d",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 0
     },
     {
-      "createdAt": 1786829450280,
+      "createdAt": 1786833742772,
       "origin": "ai",
-      "codeHash": "733952aeab9a7446",
+      "codeHash": "7b000fac983f83b3",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 1
     },
     {
-      "createdAt": 1786829570136,
+      "createdAt": 1786833923868,
       "origin": "ai",
-      "codeHash": "b31b309f61ea09d2",
+      "codeHash": "e30f53b5a89ab4f9",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
     },
     {
-      "createdAt": 1786829812350,
+      "createdAt": 1786834037358,
       "origin": "ai",
-      "codeHash": "f771a78666768b2c",
+      "codeHash": "29487065d06cdb7f",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
     },
     {
-      "createdAt": 1786829951031,
+      "createdAt": 1786834197733,
       "origin": "ai",
-      "codeHash": "e8b21a2f94699a2b",
+      "codeHash": "c42547757f6986e4",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1786834324469,
+      "origin": "ai",
+      "codeHash": "833cbdac8dee2eb6",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 5
     }
   ],
   "versions": [
     {
       "id": "v1",
       "file": "v1.js",
-      "createdAt": 1786829357205,
+      "createdAt": 1786833661171,
       "prompt": "A Solana token desk on Jupiter: price, 24h change and a chart for SOL, JUP, BONK and a couple of majors, keyless and with no wallet connected. Let me switch which token is charted.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "7661b67f65a170ae"
+        "codeHash": "2bf2697a3084a27d"
       }
     },
     {
       "id": "v2",
       "file": "v2.js",
-      "createdAt": 1786829450280,
+      "createdAt": 1786833742772,
       "prompt": "Add a swap-quote simulator: for the selected token against USDC, quote $100, $1k, $10k and $100k and show the price impact of each, so I can see how deep the liquidity really is.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "733952aeab9a7446"
+        "codeHash": "7b000fac983f83b3"
       }
     },
     {
       "id": "v3",
       "file": "v3.js",
-      "createdAt": 1786829570136,
+      "createdAt": 1786833923868,
       "prompt": "Let me paste any token mint address to add it to the list, resolving its symbol and icon, and remember what I added.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "b31b309f61ea09d2"
+        "codeHash": "e30f53b5a89ab4f9"
       }
     },
     {
       "id": "v4",
       "file": "v4.js",
-      "createdAt": 1786829812350,
+      "createdAt": 1786834037358,
       "prompt": "Chart the price-impact curve rather than four numbers — size on one axis, impact on the other — and mark where impact crosses 1%.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "f771a78666768b2c"
+        "codeHash": "29487065d06cdb7f"
       }
     },
     {
       "id": "v5",
       "file": "v5.js",
-      "createdAt": 1786829951031,
+      "createdAt": 1786834197733,
       "prompt": "Make failures legible: an unknown mint, a token with no route, a rate-limited quote — each should say what happened in place, and the widget must keep working for the tokens that do resolve.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "e8b21a2f94699a2b"
+        "codeHash": "c42547757f6986e4"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1786834324469,
+      "prompt": "The liquidity-impact panel is wrong: it draws a flat line at about 99% for every size from $500 to $500K, which would mean the pool is empty. The effective price is being computed from the quote's RAW base-unit amounts without adjusting for token decimals (SOL has 9, USDC has 6), so it is off by a factor of a thousand. Simplest fix: use Jupiter's own `priceImpactPct` from the quote response — it is a decimal fraction, 0.0000159 for $500 and 0.0000909 for $100K right now, so multiply by 100 for a percentage — and only fall back to computing it yourself if that field is missing, with the decimals applied. While you are in there, the size labels collide at the right-hand end of the axis.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "833cbdac8dee2eb6"
       }
     }
-  ]
+  ],
+  "asset": {
+    "id": "28f776a0-ee11-4a7d-b741-5699e313afc2",
+    "rootId": "28f776a0-ee11-4a7d-b741-5699e313afc2",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:05:19.80482+00:00"
+  }
 }

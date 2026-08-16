@@ -1,563 +1,503 @@
 
+const MAX_CANDLES = 500;
+const RECONNECT_BASE_MS = 1500;
+const RECONNECT_MAX_MS = 30000;
+
+const LMAX_FX = ['eur-usd', 'usd-jpy', 'xau-usd', 'xti-usd', 'uk100'];
+const BASE_FX     = 'https://public-data-api.london-demo.lmax.com';
+const BASE_CRYPTO = 'https://public-data-api.lmaxdigital.com';
+
+const PIP_DIVISOR = {
+  'eur-usd': 1e4, 'gbp-usd': 1e4, 'usd-jpy': 1e2,
+  'xau-usd': 1e1, 'xti-usd': 1e2, 'uk100': 1e1,
+};
+
+function pipDiv(id) { return PIP_DIVISOR[id] ?? 1e4; }
+
+function fmtPrice(p, id) {
+  if (id === 'usd-jpy') return p.toFixed(3);
+  if (id === 'xau-usd') return p.toFixed(2);
+  if (id === 'xti-usd') return p.toFixed(3);
+  if (id === 'uk100')   return p.toFixed(2);
+  return p.toFixed(5);
+}
+
+function spreadPips(bid, ask, id) {
+  return ((ask - bid) * pipDiv(id)).toFixed(1);
+}
+
+function nowSec()  { return Math.floor(Date.now() / 1000); }
+function barTime(ts, iv) { return Math.floor(ts / iv) * iv; }
+
+function btnStyle(colors) {
+  return `background:${colors.accent}22;color:${colors.accent};border:1px solid ${colors.accent}55;
+    border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;white-space:nowrap;`;
+}
+
 export async function render(ctx) {
-  // ── Constants ────────────────────────────────────────────────────────────────
-  const BASE = 'https://public-data-api.london-demo.lmax.com';
-  const POLL_MS = 2000;
-  const MAX_CANDLES = 500;          // memory cap: ~8 hrs of 1-min bars
-  const MAX_SPREAD_SAMPLES = 1800;  // ~1 hr of samples per instrument
+  const { colors, dark } = ctx.theme;
 
-  // ── Persisted state ──────────────────────────────────────────────────────────
-  const DEFAULT_IDS = ['eur-usd', 'gbp-usd', 'usd-jpy', 'xau-usd'];
-  const savedIds   = ctx.state.selectedIds   || DEFAULT_IDS;
-  const savedChart = ctx.state.chartInstrId  || savedIds[0];
+  // ── persisted state ────────────────────────────────────────────────────────
+  const saved = ctx.state;
+  let selectedInstruments = saved.selectedInstruments || ['eur-usd', 'usd-jpy', 'xau-usd', 'xti-usd'];
+  let activeId = saved.activeId && selectedInstruments.includes(saved.activeId)
+    ? saved.activeId : selectedInstruments[0];
 
-  // ── Runtime state ────────────────────────────────────────────────────────────
-  let allInstruments   = [];
-  let selectedIds      = [...savedIds];
-  let chartInstrId     = savedChart;
+  // ── runtime state ──────────────────────────────────────────────────────────
+  const candleStore  = new Map(); // id -> Candle[]
+  const spreadStore  = new Map(); // id -> {sum,count,current}
+  const tickers      = new Map(); // id -> last ticker payload
+  const unsubs       = new Map(); // id -> unsubscribe fn
+  let   chart        = null;
+  let   candleSeries = null;
+  let   chartInst    = null;
+  let   destroyed    = false;
+  let   allInstruments = [];
 
-  const ticks      = {};
-  const spreads    = {};
-  const candles    = {};
-  const openCandle = {};
+  // reconnect tracking per id
+  const reconnDelay  = new Map(); // id -> ms
+  const reconnTimers = new Map(); // id -> timer id
+  let   anyReconning = false;
 
-  let pollTimer    = null;
-  let destroyed    = false;
-  let consecutiveErrors = 0;
-
-  // ── Lightweight-charts ───────────────────────────────────────────────────────
-  const { createChart } = await import('https://esm.sh/lightweight-charts@4');
-
-  // ── Theme helpers ────────────────────────────────────────────────────────────
-  const C = () => ctx.theme.colors;
-  const isDark = () => ctx.theme.dark;
-
-  // ── Root layout ──────────────────────────────────────────────────────────────
+  // ── DOM ────────────────────────────────────────────────────────────────────
   ctx.mount.innerHTML = '';
-  Object.assign(ctx.mount.style, { display:'flex', flexDirection:'column',
-    height:'100%', overflow:'hidden', background: C().background,
-    color: C().text, fontFamily:'system-ui,sans-serif', fontSize:'13px' });
+  ctx.mount.style.cssText = `
+    display:flex;flex-direction:column;height:100%;
+    background:${colors.background};color:${colors.text};
+    font-family:system-ui,sans-serif;overflow:hidden;position:relative;
+  `;
 
-  // ── Top bar ──────────────────────────────────────────────────────────────────
-  const topBar = document.createElement('div');
-  Object.assign(topBar.style, { display:'flex', alignItems:'center', gap:'8px',
-    padding:'6px 10px', borderBottom:`1px solid ${C().grid}`,
-    flexShrink:'0', flexWrap:'wrap' });
+  // toolbar
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText = `
+    display:flex;align-items:center;gap:8px;padding:6px 10px;
+    border-bottom:1px solid ${colors.grid};flex-shrink:0;flex-wrap:wrap;
+  `;
+  const titleEl = document.createElement('span');
+  titleEl.textContent = 'LMAX Live Tape';
+  titleEl.style.cssText = `font-weight:700;font-size:13px;color:${colors.accent};margin-right:4px;`;
 
-  const title = document.createElement('span');
-  title.textContent = 'LMAX Live Tape';
-  Object.assign(title.style, { fontWeight:'700', fontSize:'14px', marginRight:'4px' });
+  const manageBtn = document.createElement('button');
+  manageBtn.textContent = '⚙ Instruments';
+  manageBtn.style.cssText = btnStyle(colors);
 
-  const connDot = document.createElement('span');
-  Object.assign(connDot.style, { width:'8px', height:'8px', borderRadius:'50%',
-    display:'inline-block', background:'#888', flexShrink:'0' });
+  const reconnBadge = document.createElement('span');
+  reconnBadge.style.cssText = `
+    font-size:11px;padding:2px 7px;border-radius:10px;
+    background:#f59e0b22;color:#f59e0b;display:none;margin-left:auto;
+  `;
+  reconnBadge.textContent = '⟳ Reconnecting…';
 
-  const connLabel = document.createElement('span');
-  Object.assign(connLabel.style, { fontSize:'11px', color:'#888', marginRight:'8px' });
-  connLabel.textContent = 'Connecting…';
+  const sessionNote = document.createElement('span');
+  sessionNote.style.cssText = `font-size:10px;color:${colors.text};opacity:0.5;`;
+  sessionNote.textContent = 'Chart builds from widget open — no historical candles from LMAX.';
 
-  const editBtn = document.createElement('button');
-  editBtn.textContent = '⚙ Instruments';
-  Object.assign(editBtn.style, { marginLeft:'auto', padding:'3px 9px',
-    background:'transparent', border:`1px solid ${C().grid}`,
-    borderRadius:'4px', color: C().text, cursor:'pointer', fontSize:'12px' });
+  toolbar.append(titleEl, manageBtn, reconnBadge, sessionNote);
+  ctx.mount.appendChild(toolbar);
 
-  topBar.append(title, connDot, connLabel, editBtn);
-  ctx.mount.appendChild(topBar);
-
-  // ── Tape grid ────────────────────────────────────────────────────────────────
+  // tape
   const tape = document.createElement('div');
-  Object.assign(tape.style, { display:'grid',
-    gridTemplateColumns:'repeat(auto-fill,minmax(210px,1fr))',
-    gap:'6px', padding:'8px 10px', flexShrink:'0' });
+  tape.style.cssText = `
+    display:flex;flex-shrink:0;border-bottom:1px solid ${colors.grid};
+    overflow-x:auto;background:${dark ? '#111' : '#f9f9f9'};
+  `;
   ctx.mount.appendChild(tape);
 
-  // ── Chart section ────────────────────────────────────────────────────────────
+  // spread bar
+  const spreadBar = document.createElement('div');
+  spreadBar.style.cssText = `
+    display:flex;align-items:center;gap:0;padding:0;
+    border-bottom:1px solid ${colors.grid};flex-shrink:0;
+    font-size:11px;min-height:30px;overflow-x:auto;
+  `;
+  ctx.mount.appendChild(spreadBar);
+
+  // chart wrap
   const chartWrap = document.createElement('div');
-  Object.assign(chartWrap.style, { flex:'1', minHeight:'0', display:'flex',
-    flexDirection:'column', padding:'0 10px 8px' });
-
-  const chartHeader = document.createElement('div');
-  Object.assign(chartHeader.style, { display:'flex', alignItems:'center',
-    gap:'8px', padding:'4px 0 6px', flexShrink:'0', flexWrap:'wrap' });
-
-  const chartTitle = document.createElement('span');
-  Object.assign(chartTitle.style, { fontWeight:'600', fontSize:'13px' });
-
-  const chartNote = document.createElement('span');
-  chartNote.textContent = '★ Chart builds from live ticks — no historical data from LMAX';
-  Object.assign(chartNote.style, { fontSize:'11px', color:'#888', marginLeft:'auto' });
-
-  chartHeader.append(chartTitle, chartNote);
-
+  chartWrap.style.cssText = `flex:1;position:relative;min-height:0;`;
   const chartDiv = document.createElement('div');
-  Object.assign(chartDiv.style, { flex:'1', minHeight:'0' });
-
-  chartWrap.append(chartHeader, chartDiv);
+  chartDiv.style.cssText = `width:100%;height:100%;`;
+  const chartLabel = document.createElement('div');
+  chartLabel.style.cssText = `
+    position:absolute;top:8px;left:12px;font-size:12px;font-weight:600;
+    color:${colors.text};opacity:0.7;pointer-events:none;z-index:2;
+  `;
+  chartWrap.append(chartDiv, chartLabel);
   ctx.mount.appendChild(chartWrap);
 
-  // ── Build chart ──────────────────────────────────────────────────────────────
-  let chart = null, candleSeries = null;
+  // modal
+  const modal = document.createElement('div');
+  modal.style.cssText = `
+    display:none;position:absolute;inset:0;background:${colors.background}cc;
+    z-index:99;align-items:center;justify-content:center;
+  `;
+  ctx.mount.appendChild(modal);
+  const modalBox = document.createElement('div');
+  modalBox.style.cssText = `
+    background:${colors.background};border:1px solid ${colors.grid};
+    border-radius:10px;padding:18px 22px;width:320px;max-height:80vh;
+    overflow-y:auto;box-shadow:0 8px 32px #0006;
+  `;
+  modal.appendChild(modalBox);
+  modal.addEventListener('click', e => { if (e.target === modal) modal.style.display = 'none'; });
 
-  function makeChart() {
-    if (chart) { try { chart.remove(); } catch(_){} chart = null; }
-    const bg = C().background;
-    chart = createChart(chartDiv, {
-      layout: { background:{ color: bg }, textColor: C().text },
-      grid: { vertLines:{ color: C().grid }, horzLines:{ color: C().grid } },
-      crosshair: { mode: 1 },
-      timeScale: { timeVisible:true, secondsVisible:false, borderColor: C().grid },
-      rightPriceScale: { borderColor: C().grid },
-      handleScroll: true, handleScale: true,
-      width: chartDiv.clientWidth, height: chartDiv.clientHeight || 260,
-    });
-    candleSeries = chart.addCandlestickSeries({
-      upColor: C().up, downColor: C().down,
-      borderUpColor: C().up, borderDownColor: C().down,
-      wickUpColor: C().up, wickDownColor: C().down,
-    });
-    redrawChart();
-  }
+  manageBtn.onclick = async () => {
+    modal.style.display = 'flex';
+    if (!allInstruments.length) await fetchAllInstruments();
+    renderModal();
+  };
 
-  function redrawChart() {
-    if (!candleSeries) return;
-    const arr = (candles[chartInstrId] || []).slice();
-    const oc  = openCandle[chartInstrId];
-    if (oc) {
-      const last = arr[arr.length - 1];
-      if (last && last.time === oc.time) arr[arr.length - 1] = { ...oc };
-      else arr.push({ ...oc });
-    }
-    candleSeries.setData(arr);
-    if (arr.length) chart.timeScale().scrollToRealTime();
-  }
-
-  function resizeChart() {
-    if (!chart) return;
-    chart.resize(chartDiv.clientWidth, chartDiv.clientHeight || 260);
-  }
-
-  const ro = new ResizeObserver(resizeChart);
-  ro.observe(chartDiv);
-  ctx.onCleanup(() => ro.disconnect());
-
-  // ── Pip size helper ──────────────────────────────────────────────────────────
-  function pipSize(id) {
-    const inst = allInstruments.find(i => i.id === id);
-    if (!inst) return id.includes('jpy') ? 0.01 : id.includes('xau') || id.includes('xti') || id.includes('uk100') ? 0.1 : 0.0001;
-    const inc = parseFloat(inst.priceIncrement);
-    if (isNaN(inc) || inc === 0) return 0.0001;
-    return id.includes('jpy') ? 0.01 : id.includes('xau') || id.includes('xti') || id.includes('uk100') ? inc : Math.max(inc * 10, 0.0001);
-  }
-
-  function spreadPips(id, bid, ask) {
-    if (bid == null || ask == null) return null;
-    const ps = pipSize(id);
-    return (ask - bid) / ps;
-  }
-
-  // ── Spread tracking ──────────────────────────────────────────────────────────
-  function recordSpread(id, bid, ask) {
-    const sp = spreadPips(id, bid, ask);
-    if (sp == null || isNaN(sp)) return;
-    if (!spreads[id]) spreads[id] = { samples:[], sum:0 };
-    const s = spreads[id];
-    s.samples.push(sp);
-    s.sum += sp;
-    if (s.samples.length > MAX_SPREAD_SAMPLES) s.sum -= s.samples.shift();
-  }
-
-  function avgSpread(id) {
-    const s = spreads[id];
-    if (!s || !s.samples.length) return null;
-    return s.sum / s.samples.length;
-  }
-
-  // ── Candle aggregation ───────────────────────────────────────────────────────
-  function bucketTime(unixSec) {
-    return Math.floor(unixSec / 60) * 60;
-  }
-
-  function ingestTick(id, price, tsMs) {
-    const tSec  = Math.floor((tsMs || Date.now()) / 1000);
-    const bucket = bucketTime(tSec);
-
-    if (!openCandle[id] || openCandle[id].time !== bucket) {
-      if (openCandle[id]) {
-        if (!candles[id]) candles[id] = [];
-        const arr = candles[id];
-        const oc  = openCandle[id];
-        if (arr.length && arr[arr.length-1].time === oc.time) arr[arr.length-1] = { ...oc };
-        else arr.push({ ...oc });
-        if (arr.length > MAX_CANDLES) arr.splice(0, arr.length - MAX_CANDLES);
-      }
-      openCandle[id] = { time: bucket, open: price, high: price, low: price, close: price };
-    } else {
-      const oc = openCandle[id];
-      oc.close = price;
-      if (price > oc.high) oc.high = price;
-      if (price < oc.low)  oc.low  = price;
-    }
-
-    if (id === chartInstrId && candleSeries) {
-      candleSeries.update({ ...openCandle[id] });
-      if (candles[id] && candles[id].length) {
-        candleSeries.update(candles[id][candles[id].length-1]);
-        candleSeries.update({ ...openCandle[id] });
-      }
+  // ── fetch instrument list ──────────────────────────────────────────────────
+  async function fetchAllInstruments() {
+    try {
+      const [fxRes, crRes] = await Promise.all([
+        ctx.data.http({ url: `${BASE_FX}/v1/instruments`,     cacheSeconds: 3600 }),
+        ctx.data.http({ url: `${BASE_CRYPTO}/v1/instruments`, cacheSeconds: 3600 }),
+      ]);
+      const parse = (res, venue) => {
+        const arr = res.data?.instruments || res.data || [];
+        return Array.isArray(arr) ? arr.map(i => ({
+          id:    i.instrument_id || i.id,
+          label: i.symbol || i.name || i.instrument_id || i.id,
+          venue,
+        })) : [];
+      };
+      allInstruments = [...parse(fxRes, 'fx'), ...parse(crRes, 'crypto')];
+    } catch (_) {
+      allInstruments = LMAX_FX.map(id => ({ id, label: id.toUpperCase(), venue: 'fx' }));
     }
   }
 
-  // ── Tape cards ───────────────────────────────────────────────────────────────
-  const cards = {};
+  // ── modal render ───────────────────────────────────────────────────────────
+  function renderModal() {
+    modalBox.innerHTML = `
+      <div style="font-weight:700;font-size:14px;margin-bottom:8px;color:${colors.accent}">Choose Instruments</div>
+      <div style="font-size:11px;color:${colors.text};opacity:0.6;margin-bottom:10px">
+        Select up to 6. Chart builds from open only.</div>`;
 
-  function buildCards() {
-    tape.innerHTML = '';
-    Object.keys(cards).forEach(k => delete cards[k]);
-    selectedIds.forEach(id => {
-      const inst = allInstruments.find(i => i.id === id);
-      const sym  = inst ? inst.symbol : id.toUpperCase();
-
-      const card = document.createElement('div');
-      Object.assign(card.style, { background: isDark() ? '#1a1a2e' : '#f4f4f8',
-        borderRadius:'8px', padding:'9px 12px', cursor:'pointer',
-        border: id === chartInstrId ? `2px solid ${C().accent}` : `2px solid transparent`,
-        transition:'border 0.15s' });
-      card.addEventListener('click', () => selectChart(id));
-
-      const row1 = document.createElement('div');
-      Object.assign(row1.style, { display:'flex', justifyContent:'space-between',
-        alignItems:'center', marginBottom:'4px' });
-
-      const symEl = document.createElement('span');
-      symEl.textContent = sym;
-      Object.assign(symEl.style, { fontWeight:'700', fontSize:'13px' });
-
-      const dirEl = document.createElement('span');
-      dirEl.textContent = '–';
-      Object.assign(dirEl.style, { fontSize:'18px', lineHeight:'1' });
-
-      row1.append(symEl, dirEl);
-
-      const row2 = document.createElement('div');
-      Object.assign(row2.style, { display:'flex', justifyContent:'space-between',
-        alignItems:'baseline', marginBottom:'3px' });
-
-      const priceEl = document.createElement('span');
-      priceEl.textContent = '—';
-      Object.assign(priceEl.style, { fontWeight:'700', fontSize:'20px', letterSpacing:'-0.5px' });
-
-      const bidAskEl = document.createElement('span');
-      bidAskEl.textContent = '';
-      Object.assign(bidAskEl.style, { fontSize:'11px', color:'#888' });
-
-      row2.append(priceEl, bidAskEl);
-
-      const row3 = document.createElement('div');
-      Object.assign(row3.style, { display:'flex', alignItems:'center', gap:'6px', marginTop:'2px' });
-
-      const spreadLabel = document.createElement('span');
-      spreadLabel.textContent = 'Spread';
-      Object.assign(spreadLabel.style, { fontSize:'11px', color:'#888' });
-
-      const spreadVal = document.createElement('span');
-      Object.assign(spreadVal.style, { fontSize:'12px', fontWeight:'600' });
-
-      const spreadBar = document.createElement('div');
-      Object.assign(spreadBar.style, { flex:'1', height:'4px', borderRadius:'2px',
-        background: isDark() ? '#333' : '#ddd', overflow:'hidden' });
-      const spreadFill = document.createElement('div');
-      Object.assign(spreadFill.style, { height:'100%', borderRadius:'2px',
-        background: C().accent, width:'0%', transition:'width 0.3s' });
-      spreadBar.appendChild(spreadFill);
-
-      const avgLabel = document.createElement('span');
-      Object.assign(avgLabel.style, { fontSize:'11px', color:'#888' });
-
-      row3.append(spreadLabel, spreadVal, spreadBar, avgLabel);
-      card.append(row1, row2, row3);
-      tape.appendChild(card);
-
-      cards[id] = { card, dirEl, priceEl, bidAskEl, spreadVal, spreadFill, avgLabel };
-    });
-  }
-
-  function updateCard(id) {
-    const el = cards[id];
-    if (!el) return;
-    const t = ticks[id];
-    if (!t) return;
-
-    const { bid, ask, last, prevLast } = t;
-    const inst = allInstruments.find(i => i.id === id);
-    const dec  = inst ? Math.max(0, -Math.floor(Math.log10(parseFloat(inst.priceIncrement)||0.00001))) : 5;
-
-    if (last != null) {
-      el.priceEl.textContent = last.toFixed(dec);
-      const dir = prevLast == null ? '–' : last > prevLast ? '▲' : last < prevLast ? '▼' : '–';
-      el.dirEl.textContent = dir;
-      el.dirEl.style.color  = dir === '▲' ? C().up : dir === '▼' ? C().down : C().text;
-      el.priceEl.style.color = dir === '▲' ? C().up : dir === '▼' ? C().down : C().text;
+    const groups = [['fx','FX / Metals / Index'],['crypto','Crypto (24/7)']];
+    for (const [venue, label] of groups) {
+      const list = allInstruments.filter(i => i.venue === venue);
+      if (!list.length) continue;
+      const hdr = document.createElement('div');
+      hdr.style.cssText = `font-size:11px;font-weight:600;color:${colors.accent};
+        margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em;`;
+      hdr.textContent = label;
+      modalBox.appendChild(hdr);
+      list.forEach(inst => {
+        const row = document.createElement('label');
+        row.style.cssText = `display:flex;align-items:center;gap:8px;padding:4px 2px;
+          cursor:pointer;font-size:13px;user-select:none;`;
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = selectedInstruments.includes(inst.id);
+        chk.style.accentColor = colors.accent;
+        chk.onchange = () => {
+          if (chk.checked) {
+            if (selectedInstruments.length < 6) selectedInstruments.push(inst.id);
+            else chk.checked = false;
+          } else {
+            selectedInstruments = selectedInstruments.filter(x => x !== inst.id);
+          }
+        };
+        const lbl = document.createElement('span');
+        lbl.textContent = inst.label;
+        row.append(chk, lbl);
+        modalBox.appendChild(row);
+      });
     }
-
-    if (bid != null && ask != null) {
-      el.bidAskEl.textContent = `${bid.toFixed(dec)} / ${ask.toFixed(dec)}`;
-      const sp  = spreadPips(id, bid, ask);
-      const avg = avgSpread(id);
-      if (sp != null && !isNaN(sp)) {
-        el.spreadVal.textContent = sp.toFixed(1) + ' pip' + (sp !== 1 ? 's' : '');
-        const ratio = avg ? Math.min(sp / (avg * 2), 1) : 0.5;
-        el.spreadFill.style.width = (ratio * 100) + '%';
-        const thinning = avg && sp > avg * 1.5;
-        el.spreadFill.style.background = thinning ? C().down : C().accent;
-        el.spreadVal.style.color = thinning ? C().down : C().text;
-        el.avgLabel.textContent  = avg ? `avg ${avg.toFixed(1)}` : '';
-      }
-    }
-
-    el.card.style.border = id === chartInstrId
-      ? `2px solid ${C().accent}` : `2px solid transparent`;
-  }
-
-  // ── Select chart instrument ───────────────────────────────────────────────────
-  function selectChart(id) {
-    chartInstrId = id;
-    ctx.setState({ chartInstrId });
-    const inst = allInstruments.find(i => i.id === id);
-    chartTitle.textContent = (inst ? inst.symbol : id.toUpperCase()) + ' — 1-min live';
-    selectedIds.forEach(sid => {
-      if (cards[sid]) cards[sid].card.style.border =
-        sid === id ? `2px solid ${C().accent}` : `2px solid transparent`;
-    });
-    redrawChart();
-    ctx.emit('symbol', id);
-  }
-
-  // ── Connection status ─────────────────────────────────────────────────────────
-  function setConnStatus(state) {
-    const map = {
-      connecting:   { color:'#f5a623', text:'Connecting…' },
-      live:         { color:'#27ae60', text:'Live' },
-      reconnecting: { color:'#e74c3c', text:'Reconnecting…' },
-      polling:      { color:'#27ae60', text:'Polling' },
-      closed:       { color:'#888',    text:'Session Closed' },
-      error:        { color:'#e74c3c', text:'Error — retrying…' },
-    };
-    const s = map[state] || map.connecting;
-    connDot.style.background = s.color;
-    connLabel.textContent    = s.text;
-    connLabel.style.color    = s.color;
-  }
-
-  // ── Process a ticker payload ──────────────────────────────────────────────────
-  function applyTicker(id, d) {
-    const bid  = parseFloat(d.best_bid);
-    const ask  = parseFloat(d.best_ask);
-    const last = parseFloat(d.last_price) || ((bid + ask) / 2);
-    const ts   = d.timestamp ? parseInt(d.timestamp) : Date.now();
-
-    const prev = ticks[id] ? ticks[id].last : null;
-    ticks[id]  = { bid, ask, last, prevLast: prev, ts };
-
-    recordSpread(id, bid, ask);
-    ingestTick(id, last, ts);
-    updateCard(id);
-  }
-
-  // ── REST polling ──────────────────────────────────────────────────────────────
-  let sessionClosed = false;
-
-  async function pollOnce() {
-    if (destroyed) return;
-    let anyOk = false, allClosed = true;
-
-    await Promise.allSettled(selectedIds.map(async id => {
-      try {
-        const r = await ctx.data.http({ url:`${BASE}/v1/ticker/${id}`, cacheSeconds:0, timeoutMs:5000 });
-        if (r.status === 200 && r.data) {
-          applyTicker(id, r.data);
-          anyOk = true;
-          allClosed = false;
-        } else if (r.status === 204) {
-          // session closed for this instrument — leave allClosed true
-        } else {
-          allClosed = false; // some other error, not a session close
-        }
-      } catch(_) {
-        allClosed = false;
-      }
-    }));
-
-    if (destroyed) return;
-
-    if (anyOk) {
-      consecutiveErrors = 0;
-      sessionClosed = false;
-      setConnStatus('polling');
-    } else if (allClosed) {
-      sessionClosed = true;
-      setConnStatus('closed');
-    } else {
-      consecutiveErrors++;
-      if (consecutiveErrors >= 3) setConnStatus('error');
-    }
-  }
-
-  function startPolling() {
-    if (pollTimer) return;
-    setConnStatus('connecting');
-    pollOnce();
-    pollTimer = setInterval(pollOnce, POLL_MS);
-  }
-
-  function stopPolling() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  }
-
-  // ── Instrument picker modal ───────────────────────────────────────────────────
-  function openPicker() {
-    const overlay = document.createElement('div');
-    Object.assign(overlay.style, { position:'fixed', inset:'0',
-      background:'rgba(0,0,0,0.55)', zIndex:'1000',
-      display:'flex', alignItems:'center', justifyContent:'center' });
-
-    const modal = document.createElement('div');
-    Object.assign(modal.style, { background: C().background,
-      border:`1px solid ${C().grid}`, borderRadius:'10px',
-      padding:'18px 20px', width:'340px', maxHeight:'80vh',
-      overflowY:'auto', color: C().text, fontSize:'13px' });
-
-    const mTitle = document.createElement('div');
-    mTitle.textContent = 'Choose instruments';
-    Object.assign(mTitle.style, { fontWeight:'700', fontSize:'15px', marginBottom:'12px' });
-
-    const listEl = document.createElement('div');
-    Object.assign(listEl.style, { display:'flex', flexDirection:'column', gap:'6px' });
-
-    allInstruments.forEach(inst => {
-      const row = document.createElement('label');
-      Object.assign(row.style, { display:'flex', alignItems:'center', gap:'10px',
-        padding:'7px 10px', borderRadius:'6px', cursor:'pointer',
-        background: isDark() ? '#1a1a2e' : '#f4f4f8' });
-
-      const cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.value = inst.id;
-      cb.checked = selectedIds.includes(inst.id);
-      Object.assign(cb.style, { width:'15px', height:'15px', cursor:'pointer' });
-
-      const lbl = document.createElement('span');
-      lbl.textContent = inst.symbol;
-      Object.assign(lbl.style, { fontWeight:'600' });
-
-      const cls = document.createElement('span');
-      cls.textContent = inst.assetClass || '';
-      Object.assign(cls.style, { fontSize:'11px', color:'#888', marginLeft:'auto' });
-
-      row.append(cb, lbl, cls);
-      listEl.appendChild(row);
-    });
-
-    const btnRow = document.createElement('div');
-    Object.assign(btnRow.style, { display:'flex', gap:'8px', marginTop:'14px', justifyContent:'flex-end' });
-
-    const cancelBtn = document.createElement('button');
-    cancelBtn.textContent = 'Cancel';
-    styleBtn(cancelBtn, false);
-
     const applyBtn = document.createElement('button');
     applyBtn.textContent = 'Apply';
-    styleBtn(applyBtn, true);
+    applyBtn.style.cssText = `${btnStyle(colors)} margin-top:14px;width:100%;padding:8px;font-size:13px;`;
+    applyBtn.onclick = () => {
+      if (!selectedInstruments.length) return;
+      if (!selectedInstruments.includes(activeId)) activeId = selectedInstruments[0];
+      ctx.setState({ selectedInstruments, activeId });
+      modal.style.display = 'none';
+      applyInstrumentSelection();
+    };
+    modalBox.appendChild(applyBtn);
+  }
 
-    cancelBtn.addEventListener('click', () => overlay.remove());
-    applyBtn.addEventListener('click', () => {
-      const checked = [...listEl.querySelectorAll('input:checked')].map(cb => cb.value);
-      if (!checked.length) return;
-      selectedIds = checked;
-      if (!selectedIds.includes(chartInstrId)) chartInstrId = selectedIds[0];
-      ctx.setState({ selectedIds, chartInstrId });
-      overlay.remove();
-      buildCards();
-      selectChart(chartInstrId);
-      // restart polling so new instruments are included immediately
-      stopPolling();
-      consecutiveErrors = 0;
-      startPolling();
+  // ── chart ──────────────────────────────────────────────────────────────────
+  async function initChart() {
+    if (chart) { try { chart.remove(); } catch(_){} chart = null; candleSeries = null; }
+    const { createChart } = await import('https://esm.sh/lightweight-charts@4');
+    chart = createChart(chartDiv, {
+      layout: { background: { color: colors.background }, textColor: colors.text },
+      grid:   { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
+      crosshair: { mode: 1 },
+      rightPriceScale: { borderColor: colors.grid },
+      timeScale: { borderColor: colors.grid, timeVisible: true, secondsVisible: false },
+      width:  chartDiv.clientWidth,
+      height: chartDiv.clientHeight,
     });
+    candleSeries = chart.addCandlestickSeries({
+      upColor: colors.up,   downColor: colors.down,
+      borderUpColor: colors.up, borderDownColor: colors.down,
+      wickUpColor: colors.up,   wickDownColor: colors.down,
+    });
+    chartInst = activeId;
+    chartLabel.textContent = activeId.toUpperCase() + '  ·  1m';
+    const candles = candleStore.get(activeId) || [];
+    if (candles.length) candleSeries.setData([...candles]);
 
-    btnRow.append(cancelBtn, applyBtn);
-    modal.append(mTitle, listEl, btnRow);
-    overlay.appendChild(modal);
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
-    ctx.mount.appendChild(overlay);
+    const ro = new ResizeObserver(() => {
+      if (chart) chart.applyOptions({ width: chartDiv.clientWidth, height: chartDiv.clientHeight });
+    });
+    ro.observe(chartDiv);
+    ctx.onCleanup(() => ro.disconnect());
   }
 
-  function styleBtn(btn, primary) {
-    Object.assign(btn.style, { padding:'6px 14px', borderRadius:'5px', cursor:'pointer',
-      fontSize:'13px', fontWeight:'600', border:'none',
-      background: primary ? C().accent : (isDark() ? '#333' : '#ddd'),
-      color: primary ? '#fff' : C().text });
-  }
-
-  editBtn.addEventListener('click', openPicker);
-
-  // ── Load instruments ──────────────────────────────────────────────────────────
-  setConnStatus('connecting');
-
-  try {
-    const r = await ctx.data.http({ url:`${BASE}/v1/instruments`, cacheSeconds:300 });
-    if (r.status === 200 && r.data) {
-      const raw = Array.isArray(r.data) ? r.data : (r.data.instruments || []);
-      allInstruments = raw.map(i => ({
-        id:             i.instrument_id || i.id,
-        symbol:         i.symbol || (i.instrument_id||'').toUpperCase(),
-        assetClass:     i.asset_class || '',
-        priceIncrement: String(i.price_increment || i.priceIncrement || '0.00001'),
-      }));
+  // ── candle ingestion ───────────────────────────────────────────────────────
+  const IV = 60;
+  function ingestTick(id, price, ts) {
+    if (!candleStore.has(id)) candleStore.set(id, []);
+    const bars = candleStore.get(id);
+    const bt   = barTime(ts, IV);
+    if (!bars.length || bars[bars.length - 1].time < bt) {
+      bars.push({ time: bt, open: price, high: price, low: price, close: price });
+    } else {
+      const b = bars[bars.length - 1];
+      b.high  = Math.max(b.high, price);
+      b.low   = Math.min(b.low,  price);
+      b.close = price;
     }
-  } catch(_) {}
-
-  if (!allInstruments.length) {
-    allInstruments = [
-      { id:'eur-usd', symbol:'EUR/USD', assetClass:'FX',    priceIncrement:'0.00001' },
-      { id:'usd-jpy', symbol:'USD/JPY', assetClass:'FX',    priceIncrement:'0.001'   },
-      { id:'xau-usd', symbol:'XAU/USD', assetClass:'Metal', priceIncrement:'0.01'    },
-      { id:'xti-usd', symbol:'XTI/USD', assetClass:'Oil',   priceIncrement:'0.001'   },
-      { id:'uk100',   symbol:'UK100',   assetClass:'Index',  priceIncrement:'0.1'     },
-    ];
+    if (bars.length > MAX_CANDLES) bars.splice(0, bars.length - MAX_CANDLES);
+    if (id === activeId && candleSeries) candleSeries.update(bars[bars.length - 1]);
   }
 
-  // Sanitise saved ids
-  selectedIds = selectedIds.filter(id => allInstruments.some(i => i.id === id));
-  if (!selectedIds.length) selectedIds = allInstruments.slice(0,4).map(i=>i.id);
-  if (!selectedIds.includes(chartInstrId)) chartInstrId = selectedIds[0];
+  function ingestSpread(id, bid, ask) {
+    if (!spreadStore.has(id)) spreadStore.set(id, { sum: 0, count: 0, current: 0 });
+    const sp  = spreadStore.get(id);
+    const pip = parseFloat(spreadPips(bid, ask, id));
+    sp.current = pip;
+    sp.sum    += pip;
+    sp.count  += 1;
+  }
 
-  buildCards();
-  makeChart();
-  selectChart(chartInstrId);
-  startPolling();
+  // ── spread bar ─────────────────────────────────────────────────────────────
+  function updateSpreadBar() {
+    spreadBar.innerHTML = '';
+    for (const id of selectedInstruments) {
+      const sp = spreadStore.get(id);
+      if (!sp) continue;
+      const cur = sp.current;
+      const avg = sp.count ? sp.sum / sp.count : cur;
+      const ratio = avg > 0 ? cur / avg : 1;
+      const col = ratio > 1.5 ? '#ef4444' : ratio > 1.15 ? '#f59e0b' : colors.up;
+      const pill = document.createElement('div');
+      pill.style.cssText = `
+        display:flex;flex-direction:column;align-items:center;gap:1px;
+        padding:3px 10px;border-right:1px solid ${colors.grid};cursor:pointer;min-width:70px;
+      `;
+      const activeCol = id === activeId ? colors.accent : colors.text;
+      pill.innerHTML = `
+        <span style="font-size:10px;font-weight:600;color:${activeCol};opacity:0.85">${id.toUpperCase()}</span>
+        <span style="font-size:12px;font-weight:700;color:${col}">${cur.toFixed(1)}p</span>
+        <span style="font-size:9px;color:${colors.text};opacity:0.5">avg ${avg.toFixed(1)}p</span>
+      `;
+      pill.onclick = () => switchActive(id);
+      spreadBar.appendChild(pill);
+    }
+  }
 
-  // ── Theme change ──────────────────────────────────────────────────────────────
-  ctx.onThemeChange(() => {
-    ctx.mount.style.background = C().background;
-    ctx.mount.style.color      = C().text;
-    topBar.style.borderBottomColor = C().grid;
-    makeChart();
-    buildCards();
-    selectedIds.forEach(id => updateCard(id));
+  // ── tape cards ─────────────────────────────────────────────────────────────
+  const tapeCards = new Map();
+
+  function rebuildTape() {
+    tape.innerHTML = '';
+    tapeCards.clear();
+    for (const id of selectedInstruments) {
+      const card = makeTapeCard(id);
+      tape.appendChild(card.el);
+      tapeCards.set(id, card);
+    }
+  }
+
+  function makeTapeCard(id) {
+    const el = document.createElement('div');
+    el.style.cssText = `
+      display:flex;flex-direction:column;align-items:center;min-width:110px;
+      padding:6px 10px;cursor:pointer;border-right:1px solid ${colors.grid};transition:background .15s;
+    `;
+    const idEl     = document.createElement('div');
+    idEl.style.cssText = `font-size:10px;font-weight:700;letter-spacing:.04em;opacity:0.7;`;
+    idEl.textContent = id.toUpperCase();
+    const priceEl  = document.createElement('div');
+    priceEl.style.cssText = `font-size:15px;font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;`;
+    priceEl.textContent = '—';
+    const spreadEl = document.createElement('div');
+    spreadEl.style.cssText = `font-size:10px;opacity:0.6;font-variant-numeric:tabular-nums;`;
+    const dirEl    = document.createElement('div');
+    dirEl.style.cssText = `font-size:13px;`;
+    el.append(idEl, priceEl, spreadEl, dirEl);
+    el.onclick = () => switchActive(id);
+
+    function update(bid, ask, last, dir) {
+      priceEl.textContent = fmtPrice(last, id);
+      spreadEl.textContent = spreadPips(bid, ask, id) + 'p';
+      dirEl.textContent  = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '─';
+      const dc = dir === 'up' ? colors.up : dir === 'down' ? colors.down : colors.text;
+      priceEl.style.color = dc;
+      dirEl.style.color   = dc;
+      const activeBg = dark ? '#ffffff11' : '#00000011';
+      el.style.background = dir === 'up'
+        ? colors.up + '22' : dir === 'down' ? colors.down + '22' : activeBg;
+      setTimeout(() => {
+        el.style.background = id === activeId ? activeBg : 'transparent';
+      }, 300);
+    }
+    return { el, update };
+  }
+
+  function highlightActive() {
+    const activeBg = dark ? '#ffffff11' : '#00000011';
+    for (const [cid, card] of tapeCards) {
+      card.el.style.background = cid === activeId ? activeBg : 'transparent';
+    }
+  }
+
+  function switchActive(id) {
+    if (!selectedInstruments.includes(id)) return;
+    activeId = id;
+    ctx.setState({ selectedInstruments, activeId });
+    ctx.emit('symbol', id);
+    highlightActive();
+    if (chartInst !== activeId) {
+      chartInst = activeId;
+      chartLabel.textContent = activeId.toUpperCase() + '  ·  1m';
+      if (candleSeries) {
+        const candles = candleStore.get(activeId) || [];
+        candleSeries.setData([...candles]);
+      }
+    }
+    updateSpreadBar();
+  }
+
+  // ── subscribe to one instrument ────────────────────────────────────────────
+  function subscribeOne(id) {
+    if (unsubs.has(id)) return; // already live
+
+    clearTimeout(reconnTimers.get(id));
+    reconnTimers.delete(id);
+
+    // ctx.data.subscribe uses LMAX provider; pass provider to route to LMAX Digital for crypto
+    const provider = LMAX_FX.includes(id) ? 'lmax' : 'lmax-digital';
+
+    let prevMid = null;
+
+    try {
+      const unsub = ctx.data.subscribe(
+        { symbol: id, interval: '1m', provider },
+        (candle) => {
+          if (destroyed) return;
+          // candle.close is the latest price synthesised from ticks
+          const price = candle.close;
+          if (!price || isNaN(price)) return;
+
+          // mark reconnected
+          if (reconnDelay.has(id)) {
+            reconnDelay.delete(id);
+            updateReconnBadge();
+          }
+
+          ingestTick(id, price, nowSec());
+
+          // derive bid/ask from spread store or approximate as ±0.5pip
+          const sp     = spreadStore.get(id);
+          const halfPip = 0.5 / pipDiv(id);
+          const bid    = sp ? price - (sp.current / pipDiv(id)) / 2 : price - halfPip;
+          const ask    = sp ? price + (sp.current / pipDiv(id)) / 2 : price + halfPip;
+
+          ingestSpread(id, bid, ask);
+
+          const dir = prevMid == null ? 'flat'
+            : price > prevMid ? 'up'
+            : price < prevMid ? 'down' : 'flat';
+          prevMid = price;
+
+          const card = tapeCards.get(id);
+          if (card) card.update(bid, ask, price, dir);
+          updateSpreadBar();
+        }
+      );
+      unsubs.set(id, unsub);
+    } catch (e) {
+      scheduleResubscribe(id);
+    }
+  }
+
+  function unsubscribeOne(id) {
+    const u = unsubs.get(id);
+    if (u) { try { u(); } catch(_){} unsubs.delete(id); }
+    clearTimeout(reconnTimers.get(id));
+    reconnTimers.delete(id);
+  }
+
+  function scheduleResubscribe(id) {
+    if (destroyed) return;
+    const delay = Math.min(
+      (reconnDelay.get(id) ?? RECONNECT_BASE_MS) * 1.5,
+      RECONNECT_MAX_MS
+    );
+    reconnDelay.set(id, delay);
+    updateReconnBadge();
+    const t = setTimeout(() => {
+      reconnTimers.delete(id);
+      if (!destroyed && selectedInstruments.includes(id)) subscribeOne(id);
+    }, delay);
+    reconnTimers.set(id, t);
+  }
+
+  function updateReconnBadge() {
+    anyReconning = reconnDelay.size > 0;
+    reconnBadge.style.display = anyReconning ? 'inline-block' : 'none';
+  }
+
+  // ── apply instrument selection changes ─────────────────────────────────────
+  function applyInstrumentSelection() {
+    // unsub removed
+    for (const id of [...unsubs.keys()]) {
+      if (!selectedInstruments.includes(id)) unsubscribeOne(id);
+    }
+    rebuildTape();
+    highlightActive();
+    // sub new
+    for (const id of selectedInstruments) subscribeOne(id);
+    updateSpreadBar();
+  }
+
+  // ── resume after screen hidden ─────────────────────────────────────────────
+  ctx.onResume(() => {
+    if (destroyed) return;
+    // re-subscribe any that may have gone stale
+    for (const id of selectedInstruments) {
+      unsubscribeOne(id);
+      subscribeOne(id);
+    }
   });
 
-  // ── Resume after off-screen pause ─────────────────────────────────────────────
-  const offResume = ctx.onResume(() => {
-    consecutiveErrors = 0;
-    if (!pollTimer) startPolling();
-    else pollOnce(); // immediate refresh to fill the gap
-  });
-  ctx.onCleanup(offResume);
-
-  // ── Cleanup ────────────────────────────────────────────────────────────────────
+  // ── cleanup ────────────────────────────────────────────────────────────────
   ctx.onCleanup(() => {
     destroyed = true;
-    stopPolling();
-    if (chart) { try { chart.remove(); } catch(_){} chart = null; }
+    for (const id of [...unsubs.keys()]) unsubscribeOne(id);
+    if (chart) { try { chart.remove(); } catch(_){} }
   });
+
+  // ── theme ──────────────────────────────────────────────────────────────────
+  ctx.onThemeChange(() => {
+    if (!chart) return;
+    const c = ctx.theme.colors;
+    chart.applyOptions({
+      layout: { background: { color: c.background }, textColor: c.text },
+      grid:   { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+    });
+  });
+
+  // ── boot ───────────────────────────────────────────────────────────────────
+  fetchAllInstruments(); // background — for picker
+  rebuildTape();
+  await initChart();
+  for (const id of selectedInstruments) subscribeOne(id);
 }

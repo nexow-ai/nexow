@@ -17,7 +17,7 @@
     "chat": true
   },
   "activeVersionId": "v5",
-  "codeHash": "a3e2d868cfcbe113",
+  "codeHash": "70676abc5743ef00",
   "lineage": {
     "id": "0273fef8-187c-48f2-ad68-50ba56915504",
     "createdAt": 1786826558068,
@@ -59,7 +59,7 @@
     {
       "createdAt": 1786826975365,
       "origin": "ai",
-      "codeHash": "a3e2d868cfcbe113",
+      "codeHash": "70676abc5743ef00",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
@@ -123,8 +123,16 @@
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "a3e2d868cfcbe113"
+        "codeHash": "70676abc5743ef00"
       }
     }
-  ]
+  ],
+  "asset": {
+    "id": "b4334124-eac6-409c-afec-acb96402b3cc",
+    "rootId": "b4334124-eac6-409c-afec-acb96402b3cc",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:03:05.112875+00:00"
+  }
 }

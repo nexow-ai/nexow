@@ -1,688 +1,548 @@
 
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
+  const UNDERLYINGS = ['BTC', 'ETH', 'SOL'];
 
-  // ── persisted state ──────────────────────────────────────────────
-  let underlying = ctx.state.underlying || 'BTC';
-  let selectedContract = ctx.state.selectedContract || null;
-  let showHistory = ctx.state.showHistory || false;
+  // ── restore persisted state ─────────────────────────────────────────────
+  let currentUly    = ctx.state.underlying || 'BTC';
+  let selectedInst  = ctx.state.selectedInst || null;
+  let view          = ctx.state.view || 'curve'; // 'curve' | 'history'
 
-  // ── root layout ──────────────────────────────────────────────────
-  ctx.mount.style.cssText = `
-    font-family: system-ui, sans-serif;
-    background: ${colors.background};
-    color: ${colors.text};
-    height: 100%;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    font-size: 12px;
-  `;
+  // ── root layout ─────────────────────────────────────────────────────────
+  ctx.mount.style.cssText = `font-family:system-ui,sans-serif;background:${colors.background};color:${colors.text};display:flex;flex-direction:column;height:100%;overflow:hidden;box-sizing:border-box;`;
 
-  ctx.mount.innerHTML = `
-    <style>
-      .hdr { display:flex; align-items:center; gap:6px; padding:6px 8px 4px; flex-shrink:0; }
-      .coin-btn {
-        padding:2px 8px; border-radius:4px; border:1px solid ${colors.grid};
-        background:transparent; color:${colors.text}; cursor:pointer; font-size:11px;
-      }
-      .coin-btn.active { background:${colors.accent}; color:#fff; border-color:${colors.accent}; }
-      .ts { margin-left:auto; color:${colors.grid}; font-size:10px; }
-      .funding-badge {
-        padding:2px 7px; border-radius:4px; font-size:11px; font-weight:600;
-        background: ${dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)'};
-      }
-      .top-prices {
-        display:flex; gap:8px; padding:0 8px 4px; flex-shrink:0;
-      }
-      .price-card {
-        flex:1; padding:5px 8px; border-radius:6px;
-        background: ${dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)'};
-      }
-      .price-label { font-size:10px; opacity:.6; margin-bottom:2px; }
-      .price-val { font-size:16px; font-weight:700; }
-      .premium-card {
-        flex:1.2; padding:5px 8px; border-radius:6px; text-align:center;
-        background: ${dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)'};
-      }
-      .premium-label { font-size:10px; opacity:.6; margin-bottom:2px; }
-      .premium-val { font-size:20px; font-weight:800; }
-      .panels { flex:1; display:flex; min-height:0; }
-      .curve-panel { flex:1; min-width:0; position:relative; }
-      .hist-panel {
-        width:0; overflow:hidden; transition:width .2s;
-        border-left: 1px solid ${colors.grid};
-        display:flex; flex-direction:column;
-      }
-      .hist-panel.open { width:45%; }
-      .hist-title {
-        padding:4px 8px; font-size:10px; font-weight:600; opacity:.6;
-        flex-shrink:0; display:flex; align-items:center; gap:4px;
-      }
-      .close-btn {
-        margin-left:auto; cursor:pointer; font-size:13px; opacity:.5;
-        background:none; border:none; color:inherit; padding:0;
-      }
-      canvas { display:block; }
-      .no-futures {
-        padding:8px; font-size:11px; opacity:.6; text-align:center;
-      }
-    </style>
+  const header = document.createElement('div');
+  header.style.cssText = `display:flex;align-items:center;gap:8px;padding:10px 14px 6px;flex-shrink:0;flex-wrap:wrap;`;
 
-    <div class="hdr">
-      <button class="coin-btn${underlying==='BTC'?' active':''}" data-coin="BTC">BTC</button>
-      <button class="coin-btn${underlying==='ETH'?' active':''}" data-coin="ETH">ETH</button>
-      <button class="coin-btn${underlying==='SOL'?' active':''}" data-coin="SOL">SOL</button>
-      <span class="funding-badge" id="fund-badge">—</span>
-      <span class="ts" id="ts">—</span>
-    </div>
-
-    <div class="top-prices">
-      <div class="price-card">
-        <div class="price-label">Spot</div>
-        <div class="price-val" id="spot-val">—</div>
-      </div>
-      <div class="premium-card">
-        <div class="premium-label">Perp premium (ann.)</div>
-        <div class="premium-val" id="prem-val">—</div>
-      </div>
-      <div class="price-card">
-        <div class="price-label">Perp mark</div>
-        <div class="price-val" id="perp-val">—</div>
-      </div>
-    </div>
-
-    <div class="panels">
-      <div class="curve-panel">
-        <canvas id="curve-canvas"></canvas>
-      </div>
-      <div class="hist-panel${showHistory?' open':''}" id="hist-panel">
-        <div class="hist-title">
-          <span id="hist-title-text">Basis history</span>
-          <button class="close-btn" id="close-hist">✕</button>
-        </div>
-        <canvas id="hist-canvas"></canvas>
-      </div>
-    </div>
-  `;
-
-  // ── element refs ─────────────────────────────────────────────────
-  const spotEl    = ctx.mount.querySelector('#spot-val');
-  const perpEl    = ctx.mount.querySelector('#perp-val');
-  const premEl    = ctx.mount.querySelector('#prem-val');
-  const fundEl    = ctx.mount.querySelector('#fund-badge');
-  const tsEl      = ctx.mount.querySelector('#ts');
-  const curveCanvas = ctx.mount.querySelector('#curve-canvas');
-  const histCanvas  = ctx.mount.querySelector('#hist-canvas');
-  const histPanel   = ctx.mount.querySelector('#hist-panel');
-  const histTitleEl = ctx.mount.querySelector('#hist-title-text');
-  const closeBtn    = ctx.mount.querySelector('#close-hist');
-
-  // ── coin-btn clicks ───────────────────────────────────────────────
-  ctx.mount.querySelectorAll('.coin-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      underlying = btn.dataset.coin;
-      selectedContract = null;
-      showHistory = false;
-      histPanel.classList.remove('open');
-      ctx.setState({ underlying, selectedContract: null, showHistory: false });
-      ctx.mount.querySelectorAll('.coin-btn').forEach(b =>
-        b.classList.toggle('active', b.dataset.coin === underlying));
+  // underlying switcher
+  const tabGroup = document.createElement('div');
+  tabGroup.style.cssText = `display:flex;gap:4px;`;
+  UNDERLYINGS.forEach(u => {
+    const btn = document.createElement('button');
+    btn.textContent = u;
+    btn.dataset.uly = u;
+    btn.style.cssText = `padding:4px 12px;border-radius:6px;border:1px solid ${colors.grid};cursor:pointer;font-size:13px;font-weight:600;transition:background .15s;background:${u===currentUly?colors.accent:'transparent'};color:${u===currentUly?'#fff':colors.text};`;
+    btn.onclick = () => {
+      if (u === currentUly) return;
+      currentUly = u;
+      selectedInst = null;
+      view = 'curve';
+      ctx.setState({ underlying: u, selectedInst: null, view: 'curve' });
+      updateTabStyles();
       refresh();
-    });
+    };
+    tabGroup.appendChild(btn);
   });
-
-  closeBtn.addEventListener('click', () => {
-    showHistory = false;
-    histPanel.classList.remove('open');
-    ctx.setState({ showHistory: false, selectedContract: null });
-    selectedContract = null;
-  });
-
-  // ── helpers ───────────────────────────────────────────────────────
-  const fmt = (n, dp=2) => n == null ? '—' : n.toLocaleString(undefined, { minimumFractionDigits:dp, maximumFractionDigits:dp });
-  const fmtPct = (n, dp=2) => n == null ? '—' : (n>=0?'+':'')+n.toFixed(dp)+'%';
-
-  function parseDateFromCode(code) {
-    // e.g. BTC-USD-250627 → 2025-06-27
-    const m = code.match(/(\d{6})$/);
-    if (!m) return null;
-    const s = m[1];
-    const y = 2000 + parseInt(s.slice(0,2));
-    const mo = parseInt(s.slice(2,4)) - 1;
-    const d = parseInt(s.slice(4,6));
-    return new Date(Date.UTC(y, mo, d, 8, 0, 0)); // OKX expires 08:00 UTC
-  }
-
-  function annPrem(px, ref, daysLeft) {
-    if (!px || !ref || daysLeft <= 0) return null;
-    return ((px/ref - 1) / daysLeft * 365) * 100;
-  }
-
-  // ── canvas sizing ─────────────────────────────────────────────────
-  function sizeCurveCanvas() {
-    const panel = curveCanvas.parentElement;
-    curveCanvas.width  = panel.clientWidth  || 200;
-    curveCanvas.height = panel.clientHeight || 200;
-  }
-  function sizeHistCanvas() {
-    const panel = histCanvas.parentElement;
-    histCanvas.width  = Math.max(panel.clientWidth  - 2, 10);
-    histCanvas.height = Math.max(panel.clientHeight - 30, 10);
-  }
-
-  // ── CURVE DRAWING ─────────────────────────────────────────────────
-  function drawCurve(points) {
-    sizeCurveCanvas();
-    const W = curveCanvas.width, H = curveCanvas.height;
-    const cx = curveCanvas.getContext('2d');
-    cx.clearRect(0,0,W,H);
-
-    if (!points.length) {
-      cx.fillStyle = colors.text;
-      cx.globalAlpha = .4;
-      cx.font = '11px system-ui';
-      cx.textAlign = 'center';
-      cx.fillText('No data', W/2, H/2);
-      cx.globalAlpha = 1;
-      return;
-    }
-
-    const PAD = { t:14, r:10, b:36, l:46 };
-    const W2 = W - PAD.l - PAD.r;
-    const H2 = H - PAD.t - PAD.b;
-
-    // x: days to expiry  (perp = 0)
-    // y: ann premium %
-    const xs = points.map(p=>p.days);
-    const ys = points.map(p=>p.ann);
-    const minX = 0, maxX = Math.max(...xs, 1);
-    const rawMinY = Math.min(...ys), rawMaxY = Math.max(...ys);
-    const padY = Math.max((rawMaxY-rawMinY)*0.25, 0.5);
-    const minY = rawMinY - padY, maxY = rawMaxY + padY;
-
-    const px = d => PAD.l + (d - minX)/(maxX - minX || 1) * W2;
-    const py = v => PAD.t + H2 - (v - minY)/(maxY - minY) * H2;
-
-    // grid + axes
-    cx.strokeStyle = colors.grid;
-    cx.lineWidth = .5;
-    cx.globalAlpha = .4;
-    // horizontal grid lines
-    const yTicks = 4;
-    for (let i=0; i<=yTicks; i++) {
-      const v = minY + i*(maxY-minY)/yTicks;
-      const y = py(v);
-      cx.beginPath(); cx.moveTo(PAD.l, y); cx.lineTo(W-PAD.r, y); cx.stroke();
-      cx.fillStyle = colors.text;
-      cx.font = '9px system-ui';
-      cx.textAlign = 'right';
-      cx.globalAlpha = .6;
-      cx.fillText(fmtPct(v,1), PAD.l-3, y+3);
-      cx.globalAlpha = .4;
-    }
-    // zero line
-    if (minY < 0 && maxY > 0) {
-      const y0 = py(0);
-      cx.strokeStyle = colors.grid;
-      cx.lineWidth = 1;
-      cx.globalAlpha = .7;
-      cx.setLineDash([3,3]);
-      cx.beginPath(); cx.moveTo(PAD.l, y0); cx.lineTo(W-PAD.r, y0); cx.stroke();
-      cx.setLineDash([]);
-    }
-    cx.globalAlpha = 1;
-
-    // gradient fill under curve
-    const sorted = [...points].sort((a,b)=>a.days-b.days);
-    const grad = cx.createLinearGradient(0, PAD.t, 0, H-PAD.b);
-    const topCol = sorted[sorted.length-1]?.ann >= 0 ? colors.up : colors.down;
-    grad.addColorStop(0, topCol+'55');
-    grad.addColorStop(1, topCol+'00');
-    cx.beginPath();
-    cx.moveTo(px(sorted[0].days), py(sorted[0].ann));
-    for (let i=1; i<sorted.length; i++) cx.lineTo(px(sorted[i].days), py(sorted[i].ann));
-    cx.lineTo(px(sorted[sorted.length-1].days), H-PAD.b);
-    cx.lineTo(px(sorted[0].days), H-PAD.b);
-    cx.closePath();
-    cx.fillStyle = grad;
-    cx.fill();
-
-    // curve line — colour per segment (contango vs backwardation vs perp)
-    for (let i=1; i<sorted.length; i++) {
-      const a = sorted[i-1], b = sorted[i];
-      // contango: ann > 0 → up color; backwardation: ann < 0 → down color
-      const midAnn = (a.ann + b.ann)/2;
-      cx.beginPath();
-      cx.moveTo(px(a.days), py(a.ann));
-      cx.lineTo(px(b.days), py(b.ann));
-      cx.strokeStyle = midAnn >= 0 ? colors.up : colors.down;
-      cx.lineWidth = 2;
-      cx.globalAlpha = 1;
-      cx.stroke();
-    }
-
-    // ── label layout: avoid collisions ───────────────────────────────
-    // build label positions, then nudge vertically if they overlap
-    const labelPoints = sorted.map(p => ({
-      px: px(p.days),
-      py: py(p.ann),
-      label: p.label || String(p.days)+'d',
-      ann: p.ann,
-      days: p.days,
-      isPerp: p.isPerp,
-      orig: p,
-    }));
-
-    // assign each label a default position (above the dot)
-    const LABEL_H = 11, DOT_R = 4, GAP = 3;
-    let placements = labelPoints.map(lp => ({
-      ...lp,
-      ly: lp.py - DOT_R - GAP - LABEL_H,
-    }));
-
-    // nudge overlapping labels: sort by x, then push vertically
-    placements.sort((a,b)=>a.px-b.px);
-    // simple greedy collision resolution (1 pass)
-    cx.font = '9px system-ui';
-    for (let i=1; i<placements.length; i++) {
-      const prev = placements[i-1];
-      const cur  = placements[i];
-      const prevW = cx.measureText(prev.label).width;
-      const curW  = cx.measureText(cur.label).width;
-      const xOverlap = cur.px - prev.px < (prevW/2 + curW/2 + 4);
-      if (xOverlap) {
-        // alternate above/below
-        if (i%2===1) {
-          cur.ly = cur.py + DOT_R + GAP;
-        } else {
-          cur.ly = cur.py - DOT_R - GAP - LABEL_H;
-        }
-      }
-    }
-    // clamp to canvas
-    placements.forEach(lp => {
-      lp.ly = Math.max(PAD.t, Math.min(H - PAD.b - LABEL_H, lp.ly));
+  function updateTabStyles() {
+    tabGroup.querySelectorAll('button').forEach(b => {
+      const active = b.dataset.uly === currentUly;
+      b.style.background = active ? colors.accent : 'transparent';
+      b.style.color       = active ? '#fff' : colors.text;
     });
-
-    // draw dots and labels
-    placements.forEach(lp => {
-      const col = lp.ann >= 0 ? colors.up : colors.down;
-      const isSelected = !lp.isPerp && selectedContract === lp.orig.instId;
-
-      // dot
-      cx.beginPath();
-      cx.arc(lp.px, lp.py, lp.isPerp ? 5 : isSelected ? 5 : 3.5, 0, Math.PI*2);
-      cx.fillStyle = lp.isPerp ? colors.accent : col;
-      cx.globalAlpha = 1;
-      cx.fill();
-      if (isSelected) {
-        cx.strokeStyle = colors.text;
-        cx.lineWidth = 1.5;
-        cx.stroke();
-      }
-
-      // label
-      const w = cx.measureText(lp.label).width;
-      cx.fillStyle = dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.75)';
-      cx.fillRect(lp.px - w/2 - 2, lp.ly - 1, w + 4, LABEL_H + 2);
-      cx.fillStyle = lp.isPerp ? colors.accent : col;
-      cx.font = `${lp.isPerp?'bold ':''} 9px system-ui`;
-      cx.textAlign = 'center';
-      cx.fillText(lp.label, lp.px, lp.ly + LABEL_H - 2);
-    });
-
-    // x-axis label
-    cx.fillStyle = colors.text;
-    cx.globalAlpha = .5;
-    cx.font = '9px system-ui';
-    cx.textAlign = 'center';
-    cx.fillText('Days to expiry', PAD.l + W2/2, H - 4);
-    cx.globalAlpha = 1;
-
-    // hit targets for clicking
-    curveCanvas._hitTargets = sorted.map(p => ({
-      x: px(p.days), y: py(p.ann),
-      r: 8, instId: p.instId, isPerp: p.isPerp,
-    }));
   }
 
-  // ── canvas click handler ──────────────────────────────────────────
-  curveCanvas.addEventListener('click', e => {
-    const rect = curveCanvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const targets = curveCanvas._hitTargets || [];
-    for (const t of targets) {
-      const dx = mx-t.x, dy = my-t.y;
-      if (Math.sqrt(dx*dx+dy*dy) <= t.r && !t.isPerp) {
-        selectedContract = t.instId;
-        showHistory = true;
-        ctx.setState({ selectedContract, showHistory: true });
-        histPanel.classList.add('open');
-        sizeHistCanvas();
-        loadHistory();
-        return;
-      }
-    }
-  });
+  // back button (hidden when on curve view)
+  const backBtn = document.createElement('button');
+  backBtn.textContent = '← Curve';
+  backBtn.style.cssText = `padding:4px 12px;border-radius:6px;border:1px solid ${colors.grid};cursor:pointer;font-size:13px;background:transparent;color:${colors.text};display:none;`;
+  backBtn.onclick = () => {
+    view = 'curve'; selectedInst = null;
+    ctx.setState({ view: 'curve', selectedInst: null });
+    backBtn.style.display = 'none';
+    mainArea.innerHTML = '';
+    renderCurveView();
+  };
 
-  // ── HISTORY DRAWING ───────────────────────────────────────────────
-  function drawHistory(rows, futLabel) {
-    sizeHistCanvas();
-    const W = histCanvas.width, H = histCanvas.height;
-    const cx2 = histCanvas.getContext('2d');
-    cx2.clearRect(0,0,W,H);
+  // spacer + timestamp
+  const spacer = document.createElement('div'); spacer.style.flex = '1';
+  const tsEl   = document.createElement('span');
+  tsEl.style.cssText = `font-size:11px;color:${colors.grid};`;
 
-    if (!rows || !rows.length) {
-      cx2.fillStyle = colors.text;
-      cx2.globalAlpha = .4;
-      cx2.font = '11px system-ui';
-      cx2.textAlign = 'center';
-      cx2.fillText('No history data', W/2, H/2);
-      cx2.globalAlpha = 1;
-      return;
-    }
+  header.appendChild(tabGroup);
+  header.appendChild(backBtn);
+  header.appendChild(spacer);
+  header.appendChild(tsEl);
 
-    histTitleEl.textContent = futLabel ? `Basis: ${futLabel}` : 'Basis history';
+  const mainArea = document.createElement('div');
+  mainArea.style.cssText = `flex:1;min-height:0;position:relative;overflow:hidden;`;
 
-    const PAD = { t:8, r:10, b:28, l:42 };
-    const W2 = W - PAD.l - PAD.r;
-    const H2 = H - PAD.t - PAD.b;
+  ctx.mount.appendChild(header);
+  ctx.mount.appendChild(mainArea);
 
-    // rows: { ts, ann, price }
-    const annVals = rows.map(r=>r.ann);
-    const priceVals = rows.map(r=>r.price);
-    const minAnn = Math.min(...annVals), maxAnn = Math.max(...annVals);
-    const minP = Math.min(...priceVals), maxP = Math.max(...priceVals);
-    const padA = Math.max((maxAnn-minAnn)*0.15, 0.3);
-    const padP = (maxP-minP)*0.1 || 1;
-    const yA0 = minAnn-padA, yA1 = maxAnn+padA;
-    const yP0 = minP-padP, yP1 = maxP+padP;
-
-    const n = rows.length;
-    const px = i => PAD.l + (i/(n-1||1))*W2;
-    const pyA = v => PAD.t + H2 - (v-yA0)/(yA1-yA0)*H2;
-    const pyP = v => PAD.t + H2 - (v-yP0)/(yP1-yP0)*H2;
-
-    // grid
-    cx2.strokeStyle = colors.grid;
-    cx2.lineWidth = .5;
-    cx2.globalAlpha = .35;
-    for (let i=0; i<=3; i++) {
-      const y = PAD.t + i*(H2/3);
-      cx2.beginPath(); cx2.moveTo(PAD.l,y); cx2.lineTo(W-PAD.r,y); cx2.stroke();
-    }
-    cx2.globalAlpha = 1;
-
-    // price line (faint, secondary axis implied)
-    cx2.beginPath();
-    rows.forEach((r,i) => {
-      if (i===0) cx2.moveTo(px(i), pyP(r.price));
-      else cx2.lineTo(px(i), pyP(r.price));
-    });
-    cx2.strokeStyle = colors.text;
-    cx2.lineWidth = 1;
-    cx2.globalAlpha = .2;
-    cx2.stroke();
-    cx2.globalAlpha = 1;
-
-    // ann basis fill
-    const grad2 = cx2.createLinearGradient(0, PAD.t, 0, H-PAD.b);
-    const baseCol = (annVals[annVals.length-1] || 0) >= 0 ? colors.up : colors.down;
-    grad2.addColorStop(0, baseCol+'66');
-    grad2.addColorStop(1, baseCol+'00');
-    cx2.beginPath();
-    rows.forEach((r,i) => {
-      if (i===0) cx2.moveTo(px(i), pyA(r.ann));
-      else cx2.lineTo(px(i), pyA(r.ann));
-    });
-    cx2.lineTo(px(n-1), H-PAD.b);
-    cx2.lineTo(px(0), H-PAD.b);
-    cx2.closePath();
-    cx2.fillStyle = grad2;
-    cx2.fill();
-
-    // ann basis line — colour per segment
-    for (let i=1; i<rows.length; i++) {
-      const a = rows[i-1], b = rows[i];
-      const midAnn = (a.ann + b.ann)/2;
-      cx2.beginPath();
-      cx2.moveTo(px(i-1), pyA(a.ann));
-      cx2.lineTo(px(i), pyA(b.ann));
-      cx2.strokeStyle = midAnn >= 0 ? colors.up : colors.down;
-      cx2.lineWidth = 1.5;
-      cx2.stroke();
-    }
-
-    // y-axis labels (ann)
-    cx2.fillStyle = colors.text;
-    cx2.font = '9px system-ui';
-    cx2.textAlign = 'right';
-    cx2.globalAlpha = .6;
-    for (let i=0; i<=3; i++) {
-      const v = yA0 + i*(yA1-yA0)/3;
-      cx2.fillText(fmtPct(v,1), PAD.l-3, pyA(v)+3);
-    }
-
-    // x-axis: first/last date
-    cx2.textAlign = 'left';
-    cx2.fillText(rows[0].dateStr || '', PAD.l, H-4);
-    cx2.textAlign = 'right';
-    cx2.fillText(rows[n-1].dateStr || '', W-PAD.r, H-4);
-    cx2.globalAlpha = 1;
+  // ── loading placeholder ─────────────────────────────────────────────────
+  function showLoading(msg = 'Loading…') {
+    mainArea.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:${colors.grid};font-size:14px;">${msg}</div>`;
+  }
+  function showError(msg) {
+    mainArea.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:${colors.down};font-size:13px;padding:20px;text-align:center;">${msg}</div>`;
   }
 
-  // ── data fetching ─────────────────────────────────────────────────
-  let curvePoints = [];
-  let spotPrice = null;
-  let historyLoaded = false;
+  // ── helpers ─────────────────────────────────────────────────────────────
+  function daysToExpiry(expStr) {
+    // expStr = "YYYYMMDD"
+    const y = +expStr.slice(0,4), m = +expStr.slice(4,6)-1, d = +expStr.slice(6,8);
+    return (Date.UTC(y,m,d) - Date.now()) / 86400000;
+  }
+  function annualisedBasis(futPx, spotPx, days) {
+    if (!spotPx || !futPx || days <= 0) return null;
+    return ((futPx / spotPx) - 1) * (365 / days) * 100;
+  }
+  function fmtPx(n)   { return n == null ? '—' : n >= 1000 ? n.toLocaleString('en',{maximumFractionDigits:1}) : n.toPrecision(5); }
+  function fmtPct(n)  { return n == null ? '—' : (n >= 0 ? '+' : '') + n.toFixed(2) + '%'; }
+  function fmtTime(d) { return d.toLocaleTimeString('en',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
 
-  async function loadHistory() {
-    if (!selectedContract) return;
-    histTitleEl.textContent = 'Loading…';
-    drawHistory([], null);
+  // ── data fetch ──────────────────────────────────────────────────────────
+  async function fetchAll() {
+    const uly    = currentUly;
+    const settle = (uly === 'BTC' || uly === 'ETH') ? 'USD' : 'USDT';
+    const qUly   = `${uly}-${settle}`;
+    const spotId = `${uly}-USDT`;
+    const perpId = `${uly}-${settle}-SWAP`;
 
-    const now = Date.now();
-    const ago30 = now - 30*24*3600*1000;
-    const spotInst = underlying + '-USDT';
-    const futLabel = selectedContract;
-
-    // fetch spot candles and futures candles in parallel
-    const [spotRes, futRes] = await Promise.all([
-      ctx.data.http({ url: `https://www.okx.com/api/v5/market/index-candles?instId=${underlying}-USDT&bar=1D&limit=30` }),
-      ctx.data.http({ url: `https://www.okx.com/api/v5/market/candles?instId=${selectedContract}&bar=1D&limit=30` }),
+    // spot
+    const [spotR, perpMarkR, perpFundR, instR] = await Promise.all([
+      ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${spotId}`, cacheSeconds: 0 }),
+      ctx.data.http({ url: `https://www.okx.com/api/v5/public/mark-price?instType=SWAP&instId=${perpId}`, cacheSeconds: 0 }),
+      ctx.data.http({ url: `https://www.okx.com/api/v5/public/funding-rate?instId=${perpId}`, cacheSeconds: 0 }),
+      ctx.data.http({ url: `https://www.okx.com/api/v5/public/instruments?instType=FUTURES&uly=${qUly}`, cacheSeconds: 0 }),
     ]);
 
-    if (spotRes.status !== 200 || futRes.status !== 200) {
-      histTitleEl.textContent = 'History error';
-      return;
+    if (spotR.status !== 200) throw new Error(`Spot fetch failed (${spotR.status})`);
+
+    const spotPx  = parseFloat(spotR.data?.data?.[0]?.last);
+    const markPx  = parseFloat(perpMarkR.data?.data?.[0]?.markPx);
+    const fundRaw = parseFloat(perpFundR.data?.data?.[0]?.fundingRate);
+    const fundAnn = isNaN(fundRaw) ? null : fundRaw * 3 * 365 * 100; // 8h × 3 × 365
+
+    // filter & sort dated futures
+    const instruments = (instR.data?.data || []).filter(i => i.state === 'live');
+    const noFutures   = instruments.length === 0;
+
+    // fetch last prices for each future in parallel (batch)
+    let futurePoints = [];
+    if (!noFutures) {
+      const priceResults = await Promise.all(
+        instruments.map(i =>
+          ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${i.instId}`, cacheSeconds: 0 })
+        )
+      );
+      futurePoints = instruments.map((inst, idx) => {
+        const px   = parseFloat(priceResults[idx].data?.data?.[0]?.last);
+        const days = daysToExpiry(inst.expTime?.slice(0,8) || inst.instId.slice(-6));
+        const basis= annualisedBasis(px, spotPx, days);
+        return { instId: inst.instId, expTime: inst.expTime, days, px, basis };
+      }).filter(p => p.days > 0 && p.basis != null)
+        .sort((a, b) => a.days - b.days);
     }
 
-    const spotCandles = spotRes.data?.data || [];
-    const futCandles  = futRes.data?.data  || [];
+    // perp point (day=0 placeholder for axis; we plot at a tiny offset)
+    const perpBasis = annualisedBasis(markPx, spotPx, 365/365); // same day = annualised directly
+    const perpPoint = { instId: perpId, days: 0, px: markPx, basis: (markPx/spotPx - 1)*100*365 };
 
-    // build a map ts→spotClose
-    const spotMap = {};
-    spotCandles.forEach(c => {
-      const day = new Date(parseInt(c[0])).toISOString().slice(0,10);
-      spotMap[day] = parseFloat(c[4]);
-    });
-
-    const rows = [];
-    futCandles.forEach(c => {
-      const ts = parseInt(c[0]);
-      const day = new Date(ts).toISOString().slice(0,10);
-      const futClose = parseFloat(c[4]);
-      const sp = spotMap[day];
-      if (!sp || !futClose) return;
-      const expiry = parseDateFromCode(selectedContract);
-      const daysLeft = expiry ? Math.max((expiry - new Date(ts))/(1000*3600*24), 0.5) : null;
-      const ann = daysLeft ? annPrem(futClose, sp, daysLeft) : null;
-      if (ann === null) return;
-      const dateStr = day.slice(5); // MM-DD
-      rows.push({ ts, ann, price: sp, dateStr });
-    });
-    rows.sort((a,b)=>a.ts-b.ts);
-
-    historyLoaded = true;
-    drawHistory(rows, futLabel.split('-').slice(-1)[0]);
+    return { spotPx, markPx, fundRaw, fundAnn, futurePoints, perpPoint, noFutures, uly };
   }
 
-  async function refresh() {
-    const spotInst = underlying + '-USDT';
-    const perpInst  = underlying + '-USDT-SWAP';
+  // ── CURVE VIEW ──────────────────────────────────────────────────────────
+  async function renderCurveView() {
+    backBtn.style.display = 'none';
+    showLoading('Fetching curve data…');
+    let d;
+    try { d = await fetchAll(); } catch(e) { showError(e.message); return; }
 
-    try {
-      const [spotRes, perpMarkRes, perpTickRes, instrRes] = await Promise.all([
-        ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${spotInst}` }),
-        ctx.data.http({ url: `https://www.okx.com/api/v5/public/mark-price?instType=SWAP&instId=${perpInst}` }),
-        ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${perpInst}` }),
-        ctx.data.http({ url: `https://www.okx.com/api/v5/public/instruments?instType=FUTURES&uly=${underlying}-USD` }),
-      ]);
+    tsEl.textContent = 'Updated ' + fmtTime(new Date());
 
-      // spot
-      spotPrice = parseFloat(spotRes.data?.data?.[0]?.last) || null;
-      if (spotPrice) spotEl.textContent = '$' + fmt(spotPrice, spotPrice > 100 ? 0 : 2);
-      else spotEl.textContent = '—';
+    mainArea.innerHTML = '';
 
-      // perp mark
-      const perpMark = parseFloat(perpMarkRes.data?.data?.[0]?.markPx) || null;
-      if (perpMark) perpEl.textContent = '$' + fmt(perpMark, perpMark > 100 ? 0 : 2);
-      else perpEl.textContent = '—';
+    // top stats bar
+    const stats = document.createElement('div');
+    stats.style.cssText = `display:flex;gap:16px;padding:6px 14px 4px;flex-wrap:wrap;flex-shrink:0;`;
 
-      // perp premium
-      const perpAnn = annPrem(perpMark, spotPrice, 1/24); // ~1hr
-      // perp premium over spot annualised — use simple ratio
-      const perpAnnSimple = spotPrice && perpMark ? ((perpMark/spotPrice - 1) * 365 * 100) : null;
-      if (perpAnnSimple !== null) {
-        premEl.textContent = fmtPct(perpAnnSimple, 2);
-        premEl.style.color = perpAnnSimple >= 0 ? colors.up : colors.down;
-      }
+    const perpBasisAnn = d.perpPoint.basis;
+    const basisColor   = perpBasisAnn >= 0 ? colors.up : colors.down;
 
-      // funding rate
-      const fundingRes = await ctx.data.http({ url: `https://www.okx.com/api/v5/public/funding-rate?instId=${perpInst}` });
-      const fr8h = parseFloat(fundingRes.data?.data?.[0]?.fundingRate);
-      if (!isNaN(fr8h)) {
-        const frAnn = fr8h * 3 * 365 * 100;
-        fundEl.textContent = `Funding ${fmtPct(fr8h*100,4)}/8h (${fmtPct(frAnn,1)}/yr)`;
-        fundEl.style.color = fr8h >= 0 ? colors.up : colors.down;
-      }
+    function statBlock(label, val, valColor) {
+      const el = document.createElement('div');
+      el.style.cssText = `display:flex;flex-direction:column;align-items:flex-start;`;
+      el.innerHTML = `<span style="font-size:10px;color:${colors.grid};text-transform:uppercase;letter-spacing:.05em;">${label}</span><span style="font-size:17px;font-weight:700;color:${valColor||colors.text};">${val}</span>`;
+      return el;
+    }
 
-      // timestamp
-      tsEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
+    stats.appendChild(statBlock(`${d.uly} Spot`, fmtPx(d.spotPx)));
+    stats.appendChild(statBlock('Perp Mark', fmtPx(d.markPx)));
+    stats.appendChild(statBlock('Perp Basis Ann.', fmtPct(perpBasisAnn), basisColor));
+    stats.appendChild(statBlock('Funding Ann.', d.fundAnn == null ? '—' : fmtPct(d.fundAnn), d.fundAnn >= 0 ? colors.up : colors.down));
 
-      // futures instruments
-      const instrs = instrRes.data?.data || [];
-      const now = Date.now();
+    if (d.noFutures) {
+      mainArea.appendChild(stats);
+      mainArea.appendChild((() => {
+        const el = document.createElement('div');
+        el.style.cssText = `padding:20px 14px;font-size:13px;color:${colors.grid};`;
+        el.textContent = `No dated ${d.uly}-USD futures currently listed on OKX. Showing perp data only.`;
+        return el;
+      })());
+    } else {
+      mainArea.appendChild(stats);
+      drawCurveCanvas(d);
+    }
+  }
 
-      const futPoints = instrs
-        .filter(i => i.state === 'live')
-        .map(i => {
-          const expiry = parseInt(i.expTime);
-          const daysLeft = (expiry - now) / (1000*3600*24);
-          if (daysLeft < 0) return null;
-          return {
-            instId: i.instId,
-            expiry,
-            daysLeft,
-            label: i.alias?.toUpperCase() || i.instId.split('-').slice(-1)[0],
-          };
-        })
-        .filter(Boolean);
+  function drawCurveCanvas(d) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = `flex:1;position:relative;width:100%;height:calc(100% - 56px);`;
+    mainArea.appendChild(wrap);
 
-      // fetch mark prices for all futures
-      let futPrices = {};
-      if (futPoints.length) {
-        const markReqs = futPoints.map(fp =>
-          ctx.data.http({ url: `https://www.okx.com/api/v5/public/mark-price?instType=FUTURES&instId=${fp.instId}` })
-        );
-        const markResps = await Promise.all(markReqs);
-        markResps.forEach((r, idx) => {
-          const mp = parseFloat(r.data?.data?.[0]?.markPx);
-          if (!isNaN(mp)) futPrices[futPoints[idx].instId] = mp;
-        });
-      }
+    const canvas = document.createElement('canvas');
+    wrap.appendChild(canvas);
 
-      // build curve points
-      curvePoints = [];
+    const tooltip = document.createElement('div');
+    tooltip.style.cssText = `position:absolute;pointer-events:none;display:none;background:${dark?'#1e2130':'#fff'};border:1px solid ${colors.grid};border-radius:6px;padding:6px 10px;font-size:12px;color:${colors.text};white-space:nowrap;z-index:10;`;
+    wrap.appendChild(tooltip);
 
-      // perp at day 0
-      if (perpMark && spotPrice) {
-        curvePoints.push({
-          days: 0,
-          ann: perpAnnSimple,
-          label: 'PERP',
-          instId: perpInst,
-          isPerp: true,
-        });
-      }
+    const allPts = [d.perpPoint, ...d.futurePoints];
+    const ro = new ResizeObserver(() => drawChart(canvas, wrap, allPts, d, tooltip));
+    ro.observe(wrap);
+    ctx.onCleanup(() => ro.disconnect());
+    drawChart(canvas, wrap, allPts, d, tooltip);
+  }
 
-      futPoints.forEach(fp => {
-        const mp = futPrices[fp.instId];
-        if (!mp || !spotPrice) return;
-        const ann = annPrem(mp, spotPrice, fp.daysLeft);
-        if (ann === null) return;
-        curvePoints.push({
-          days: Math.round(fp.daysLeft),
-          ann,
-          label: fp.label,
-          instId: fp.instId,
-          isPerp: false,
-        });
+  function drawChart(canvas, wrap, allPts, d, tooltip) {
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    canvas.width = W; canvas.height = H;
+    const ctx2 = canvas.getContext('2d');
+    const PAD = { t: 20, r: 30, b: 40, l: 56 };
+    const cw = W - PAD.l - PAD.r, ch = H - PAD.t - PAD.b;
+
+    // scales
+    const maxDays  = Math.max(...allPts.map(p => p.days), 1);
+    const basisVals= allPts.map(p => p.basis).filter(b => b != null);
+    let   minB     = Math.min(...basisVals), maxB = Math.max(...basisVals);
+    const pad      = (maxB - minB) * 0.2 || 1;
+    minB -= pad; maxB += pad;
+
+    function xOf(days) { return PAD.l + (days / maxDays) * cw; }
+    function yOf(b)    { return PAD.t + (1 - (b - minB)/(maxB - minB)) * ch; }
+
+    // zero line
+    ctx2.strokeStyle = colors.grid + '88';
+    ctx2.lineWidth   = 1;
+    ctx2.setLineDash([4, 4]);
+    const y0 = yOf(0);
+    if (y0 >= PAD.t && y0 <= PAD.t + ch) {
+      ctx2.beginPath(); ctx2.moveTo(PAD.l, y0); ctx2.lineTo(PAD.l + cw, y0); ctx2.stroke();
+    }
+    ctx2.setLineDash([]);
+
+    // curve fill
+    ctx2.beginPath();
+    allPts.forEach((p, i) => {
+      const x = xOf(p.days), y = yOf(p.basis);
+      i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+    });
+    ctx2.lineTo(xOf(allPts[allPts.length-1].days), PAD.t + ch);
+    ctx2.lineTo(xOf(allPts[0].days), PAD.t + ch);
+    ctx2.closePath();
+    const grad = ctx2.createLinearGradient(0, PAD.t, 0, PAD.t + ch);
+    grad.addColorStop(0, colors.up + '44');
+    grad.addColorStop(1, colors.up + '00');
+    ctx2.fillStyle = grad;
+    ctx2.fill();
+
+    // curve line
+    ctx2.beginPath();
+    allPts.forEach((p, i) => {
+      const x = xOf(p.days), y = yOf(p.basis);
+      i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+    });
+    ctx2.strokeStyle = colors.accent;
+    ctx2.lineWidth   = 2;
+    ctx2.stroke();
+
+    // axes
+    ctx2.strokeStyle = colors.grid;
+    ctx2.lineWidth   = 1;
+    ctx2.beginPath(); ctx2.moveTo(PAD.l, PAD.t); ctx2.lineTo(PAD.l, PAD.t+ch); ctx2.lineTo(PAD.l+cw, PAD.t+ch); ctx2.stroke();
+
+    // y ticks
+    ctx2.fillStyle  = colors.grid;
+    ctx2.font       = '10px system-ui,sans-serif';
+    ctx2.textAlign  = 'right';
+    const nTicks = 5;
+    for (let i = 0; i <= nTicks; i++) {
+      const b = minB + (maxB - minB) * i / nTicks;
+      const y = yOf(b);
+      ctx2.fillText((b >= 0 ? '+' : '') + b.toFixed(1) + '%', PAD.l - 4, y + 3);
+      ctx2.strokeStyle = colors.grid + '33'; ctx2.beginPath(); ctx2.moveTo(PAD.l, y); ctx2.lineTo(PAD.l+cw, y); ctx2.stroke();
+    }
+
+    // x ticks
+    ctx2.textAlign  = 'center';
+    ctx2.fillStyle  = colors.grid;
+    const xTickPts  = allPts;
+    xTickPts.forEach(p => {
+      const x = xOf(p.days);
+      const label = p.days === 0 ? 'Perp' : Math.round(p.days) + 'd';
+      ctx2.fillText(label, x, PAD.t + ch + 16);
+    });
+
+    // dots
+    allPts.forEach(p => {
+      const x = xOf(p.days), y = yOf(p.basis);
+      const col = p.basis >= 0 ? colors.up : colors.down;
+      ctx2.beginPath(); ctx2.arc(x, y, p.instId === selectedInst ? 7 : 5, 0, Math.PI*2);
+      ctx2.fillStyle = col; ctx2.fill();
+      ctx2.strokeStyle = colors.background; ctx2.lineWidth = 1.5; ctx2.stroke();
+    });
+
+    // y-axis label
+    ctx2.save(); ctx2.translate(13, PAD.t + ch/2); ctx2.rotate(-Math.PI/2);
+    ctx2.fillStyle = colors.grid; ctx2.font = '10px system-ui,sans-serif'; ctx2.textAlign = 'center';
+    ctx2.fillText('Ann. basis %', 0, 0);
+    ctx2.restore();
+
+    // ── interactivity ──────────────────────────────────────────────────────
+    canvas.style.cursor = 'crosshair';
+    const hitRadius = 12;
+
+    function findNearest(mx, my) {
+      let best = null, bestD = Infinity;
+      allPts.forEach(p => {
+        const dx = mx - xOf(p.days), dy = my - yOf(p.basis);
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < bestD) { bestD = dist; best = p; }
       });
+      return bestD < hitRadius ? best : null;
+    }
 
-      if (!futPoints.length && instrs.length === 0) {
-        // no dated futures at all — show a note
-        const noteEl = ctx.mount.querySelector('#no-futures-note') || (() => {
-          const el = document.createElement('div');
-          el.id = 'no-futures-note';
-          el.className = 'no-futures';
-          el.textContent = `No dated ${underlying} futures listed on OKX — showing perp only.`;
-          ctx.mount.querySelector('.panels').before(el);
-          return el;
-        })();
-        noteEl.style.display = '';
+    canvas.onmousemove = e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const hit = findNearest(mx, my);
+      if (hit) {
+        canvas.style.cursor = 'pointer';
+        tooltip.style.display = 'block';
+        tooltip.style.left = (xOf(hit.days) + 12) + 'px';
+        tooltip.style.top  = (yOf(hit.basis) - 24) + 'px';
+        tooltip.innerHTML = `<b>${hit.instId}</b><br>Days: ${hit.days === 0 ? 'Perp' : Math.round(hit.days)}<br>Last: ${fmtPx(hit.px)}<br>Basis: ${fmtPct(hit.basis)}`;
       } else {
-        const noteEl = ctx.mount.querySelector('#no-futures-note');
-        if (noteEl) noteEl.style.display = 'none';
+        canvas.style.cursor = 'crosshair';
+        tooltip.style.display = 'none';
       }
+    };
+    canvas.onmouseleave = () => { tooltip.style.display = 'none'; canvas.style.cursor = 'crosshair'; };
+    canvas.onclick = e => {
+      const rect = canvas.getBoundingClientRect();
+      const hit = findNearest(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit && hit.instId !== d.perpPoint.instId) {
+        selectedInst = hit.instId;
+        ctx.setState({ selectedInst: hit.instId, view: 'history' });
+        view = 'history';
+        backBtn.style.display = '';
+        mainArea.innerHTML = '';
+        renderHistoryView(hit.instId, d.spotPx);
+      }
+    };
+  }
 
-      drawCurve(curvePoints);
+  // ── HISTORY VIEW ────────────────────────────────────────────────────────
+  async function renderHistoryView(instId, spotPx) {
+    backBtn.style.display = '';
+    showLoading(`Loading history for ${instId}…`);
 
-      // if history panel is open, refresh it
-      if (showHistory && selectedContract) loadHistory();
+    // fetch 30d of daily candles
+    const end   = Date.now();
+    const start = end - 30 * 86400000;
+    const bar   = '1D';
 
-    } catch(e) {
-      tsEl.textContent = 'Error: ' + e.message;
+    const [futR, spotR] = await Promise.all([
+      ctx.data.http({ url: `https://www.okx.com/api/v5/market/candles?instId=${instId}&bar=${bar}&limit=30`, cacheSeconds: 0 }),
+      ctx.data.http({ url: `https://www.okx.com/api/v5/market/candles?instId=${instId.replace(/\d{6}$/,'')}-USDT&bar=${bar}&limit=30`, cacheSeconds: 0 }),
+    ]).catch(e => { showError(e.message); return [null, null]; });
+
+    if (!futR) return;
+    if (futR.status !== 200) { showError(`History fetch failed (${futR.status})`); return; }
+
+    const futCandles  = (futR.data?.data || []).reverse();  // oldest first
+    const spotCandles = (spotR.data?.data || []).reverse();
+
+    // build spot map ts->close
+    const spotMap = {};
+    spotCandles.forEach(c => { spotMap[c[0]] = parseFloat(c[4]); });
+
+    // extract expiry from instId (last 6 chars YYMMDD -> YYYYMMDD)
+    const expSuffix = instId.match(/(\d{6})$/)?.[1];
+    const expFull   = expSuffix ? '20' + expSuffix : null;
+    function daysLeft(ts) {
+      if (!expFull) return null;
+      const y = +expFull.slice(0,4), mo = +expFull.slice(4,6)-1, dd = +expFull.slice(6,8);
+      return (Date.UTC(y, mo, dd) - +ts) / 86400000;
+    }
+
+    const pts = futCandles.map(c => {
+      const ts    = +c[0];
+      const futPx = parseFloat(c[4]);
+      const sptPx = spotMap[c[0]] || spotPx;
+      const days  = daysLeft(ts);
+      const basis = (days && days > 0) ? annualisedBasis(futPx, sptPx, days) : null;
+      return { ts, futPx, sptPx, basis, date: new Date(ts) };
+    }).filter(p => p.basis != null);
+
+    if (!pts.length) { showError('Not enough history data for this contract.'); return; }
+
+    tsEl.textContent = 'Updated ' + fmtTime(new Date());
+    mainArea.innerHTML = '';
+
+    const title = document.createElement('div');
+    title.style.cssText = `padding:6px 14px 2px;font-size:13px;font-weight:600;color:${colors.text};flex-shrink:0;`;
+    title.textContent = `${instId} — 30-day annualised basis & price`;
+    mainArea.appendChild(title);
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = `flex:1;position:relative;width:100%;height:calc(100% - 36px);`;
+    mainArea.appendChild(wrap);
+
+    const canvas = document.createElement('canvas');
+    wrap.appendChild(canvas);
+
+    const tooltip = document.createElement('div');
+    tooltip.style.cssText = `position:absolute;pointer-events:none;display:none;background:${dark?'#1e2130':'#fff'};border:1px solid ${colors.grid};border-radius:6px;padding:6px 10px;font-size:12px;color:${colors.text};white-space:nowrap;z-index:10;`;
+    wrap.appendChild(tooltip);
+
+    const ro = new ResizeObserver(() => drawHistoryChart(canvas, wrap, pts, tooltip));
+    ro.observe(wrap);
+    ctx.onCleanup(() => ro.disconnect());
+    drawHistoryChart(canvas, wrap, pts, tooltip);
+  }
+
+  function drawHistoryChart(canvas, wrap, pts, tooltip) {
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    canvas.width = W; canvas.height = H;
+    const ctx2 = canvas.getContext('2d');
+    const PAD  = { t: 20, r: 64, b: 40, l: 56 };
+    const cw   = W - PAD.l - PAD.r, ch = H - PAD.t - PAD.b;
+
+    const minTs = pts[0].ts, maxTs = pts[pts.length-1].ts;
+    const bVals = pts.map(p => p.basis);
+    const pVals = pts.map(p => p.futPx);
+    let minB = Math.min(...bVals), maxB = Math.max(...bVals);
+    let minP = Math.min(...pVals), maxP = Math.max(...pVals);
+    const padB = (maxB - minB) * 0.2 || 1;
+    const padP = (maxP - minP) * 0.1 || maxP * 0.05;
+    minB -= padB; maxB += padB;
+    minP -= padP; maxP += padP;
+
+    function xOf(ts) { return PAD.l + ((ts - minTs) / (maxTs - minTs || 1)) * cw; }
+    function yB(b)   { return PAD.t + (1 - (b - minB) / (maxB - minB)) * ch; }
+    function yP(p)   { return PAD.t + (1 - (p - minP) / (maxP - minP)) * ch; }
+
+    // zero line
+    ctx2.strokeStyle = colors.grid + '66'; ctx2.lineWidth = 1; ctx2.setLineDash([4,4]);
+    const yz = yB(0);
+    if (yz >= PAD.t && yz <= PAD.t + ch) { ctx2.beginPath(); ctx2.moveTo(PAD.l, yz); ctx2.lineTo(PAD.l+cw, yz); ctx2.stroke(); }
+    ctx2.setLineDash([]);
+
+    // price line
+    ctx2.beginPath();
+    pts.forEach((p, i) => { const x = xOf(p.ts), y = yP(p.futPx); i===0 ? ctx2.moveTo(x,y) : ctx2.lineTo(x,y); });
+    ctx2.strokeStyle = colors.accent + 'aa'; ctx2.lineWidth = 1.5; ctx2.stroke();
+
+    // axes
+    ctx2.strokeStyle = colors.grid; ctx2.lineWidth = 1;
+    ctx2.beginPath(); ctx2.moveTo(PAD.l, PAD.t); ctx2.lineTo(PAD.l, PAD.t+ch); ctx2.lineTo(PAD.l+cw, PAD.t+ch); ctx2.stroke();
+    // right axis
+    ctx2.beginPath(); ctx2.moveTo(PAD.l+cw, PAD.t); ctx2.lineTo(PAD.l+cw, PAD.t+ch); ctx2.stroke();
+
+    // y ticks – basis (left)
+    ctx2.fillStyle = colors.grid; ctx2.font = '10px system-ui,sans-serif'; ctx2.textAlign = 'right';
+    for (let i = 0; i <= 5; i++) {
+      const b = minB + (maxB - minB) * i / 5;
+      const y = yB(b);
+      ctx2.fillText((b>=0?'+':'')+b.toFixed(1)+'%', PAD.l-4, y+3);
+      ctx2.strokeStyle = colors.grid + '22'; ctx2.beginPath(); ctx2.moveTo(PAD.l, y); ctx2.lineTo(PAD.l+cw, y); ctx2.stroke();
+    }
+
+    // y ticks – price (right)
+    ctx2.textAlign = 'left'; ctx2.fillStyle = colors.accent + 'cc';
+    for (let i = 0; i <= 4; i++) {
+      const p = minP + (maxP - minP) * i / 4;
+      const y = yP(p);
+      ctx2.fillText(fmtPx(p), PAD.l+cw+4, y+3);
+    }
+
+    // x ticks
+    ctx2.fillStyle = colors.grid; ctx2.textAlign = 'center';
+    const step = Math.max(1, Math.floor(pts.length / 5));
+    for (let i = 0; i < pts.length; i += step) {
+      const p = pts[i];
+      const x = xOf(p.ts);
+      const label = p.date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+      ctx2.fillText(label, x, PAD.t + ch + 16);
+    }
+
+    // basis dots
+    pts.forEach(p => {
+      const x = xOf(p.ts), y = yB(p.basis);
+      ctx2.beginPath(); ctx2.arc(x, y, 4, 0, Math.PI*2);
+      ctx2.fillStyle = p.basis >= 0 ? colors.up : colors.down;
+      ctx2.fill();
+    });
+
+    // axis labels
+    ctx2.save(); ctx2.translate(13, PAD.t + ch/2); ctx2.rotate(-Math.PI/2);
+    ctx2.fillStyle = colors.grid; ctx2.font = '10px system-ui,sans-serif'; ctx2.textAlign = 'center';
+    ctx2.fillText('Ann. basis %', 0, 0); ctx2.restore();
+    ctx2.save(); ctx2.translate(W-10, PAD.t + ch/2); ctx2.rotate(Math.PI/2);
+    ctx2.fillStyle = colors.accent + 'cc'; ctx2.font = '10px system-ui,sans-serif'; ctx2.textAlign = 'center';
+    ctx2.fillText('Price', 0, 0); ctx2.restore();
+
+    // hover
+    canvas.onmousemove = e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      let best = null, bestDx = Infinity;
+      pts.forEach(p => { const dx = Math.abs(mx - xOf(p.ts)); if (dx < bestDx) { bestDx = dx; best = p; } });
+      if (best && bestDx < 20) {
+        tooltip.style.display = 'block';
+        tooltip.style.left = (xOf(best.ts) + 10) + 'px';
+        tooltip.style.top  = (yB(best.basis) - 30) + 'px';
+        tooltip.innerHTML = `<b>${best.date.toLocaleDateString('en',{month:'short',day:'numeric'})}</b><br>Basis: ${fmtPct(best.basis)}<br>Price: ${fmtPx(best.futPx)}`;
+      } else { tooltip.style.display = 'none'; }
+    };
+    canvas.onmouseleave = () => { tooltip.style.display = 'none'; };
+  }
+
+  // ── main refresh loop ───────────────────────────────────────────────────
+  async function refresh() {
+    if (view === 'curve') {
+      await renderCurveView();
+    } else if (view === 'history' && selectedInst) {
+      backBtn.style.display = '';
+      // fetch fresh spot then render history
+      const uly    = currentUly;
+      const settle = (uly === 'BTC' || uly === 'ETH') ? 'USD' : 'USDT';
+      const spotId = `${uly}-USDT`;
+      const r = await ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${spotId}`, cacheSeconds: 0 }).catch(() => null);
+      const spotPx = parseFloat(r?.data?.data?.[0]?.last) || null;
+      await renderHistoryView(selectedInst, spotPx);
     }
   }
 
-  // ── resize observer ───────────────────────────────────────────────
-  const ro = new ResizeObserver(() => {
-    drawCurve(curvePoints);
-    if (showHistory) {
-      sizeHistCanvas();
-      // don't re-fetch, just resize canvas (data stays)
-    }
-  });
-  ro.observe(ctx.mount);
-  ctx.onCleanup(() => ro.disconnect());
-
-  // ── initial draw + polling ────────────────────────────────────────
-  spotEl.textContent = '…';
-  perpEl.textContent = '…';
-  premEl.textContent = '…';
-
-  await refresh();
-
-  if (showHistory && selectedContract) {
-    histPanel.classList.add('open');
-    sizeHistCanvas();
-    await loadHistory();
+  // initial render
+  if (view === 'history' && selectedInst) {
+    showLoading();
+    backBtn.style.display = '';
+    const uly    = currentUly;
+    const spotId = `${uly}-USDT`;
+    const r = await ctx.data.http({ url: `https://www.okx.com/api/v5/market/ticker?instId=${spotId}`, cacheSeconds: 0 }).catch(() => null);
+    const spotPx = parseFloat(r?.data?.data?.[0]?.last) || null;
+    await renderHistoryView(selectedInst, spotPx);
+  } else {
+    view = 'curve';
+    await renderCurveView();
   }
 
-  const timer = setInterval(refresh, 60_000);
+  // auto-refresh every 60 s
+  const timer = setInterval(refresh, 60000);
   ctx.onCleanup(() => clearInterval(timer));
 }

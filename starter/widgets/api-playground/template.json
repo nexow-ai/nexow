@@ -17,49 +17,49 @@
     "chat": true
   },
   "activeVersionId": "v5",
-  "codeHash": "11b788de93a42b6d",
+  "codeHash": "af535275a651ec4a",
   "lineage": {
-    "id": "03a61037-7ad0-4442-a453-aaa25efe5bdb",
-    "createdAt": 1786830182560,
+    "id": "80a75840-ac20-472a-8b11-3d622f322af3",
+    "createdAt": 1786834372777,
     "originAuthorUsername": "nexow"
   },
   "history": [
     {
-      "createdAt": 1786830182560,
+      "createdAt": 1786834372777,
       "origin": "ai",
-      "codeHash": "de5077675e554160",
+      "codeHash": "1944e58c40e7d1a8",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 0
     },
     {
-      "createdAt": 1786830240303,
+      "createdAt": 1786834423807,
       "origin": "ai",
-      "codeHash": "a6a0aee8cdf48e68",
+      "codeHash": "db8688426cc853d7",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 1
     },
     {
-      "createdAt": 1786830318155,
+      "createdAt": 1786834529013,
       "origin": "ai",
-      "codeHash": "eaa5a60bc8b02d06",
+      "codeHash": "73a480d59aaae5bc",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
     },
     {
-      "createdAt": 1786830401738,
+      "createdAt": 1786834619328,
       "origin": "ai",
-      "codeHash": "ca012860e778487f",
+      "codeHash": "71a1e4d33dbab77a",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
     },
     {
-      "createdAt": 1786830491171,
+      "createdAt": 1786834770953,
       "origin": "ai",
-      "codeHash": "11b788de93a42b6d",
+      "codeHash": "af535275a651ec4a",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
@@ -69,62 +69,70 @@
     {
       "id": "v1",
       "file": "v1.js",
-      "createdAt": 1786830182560,
+      "createdAt": 1786834372777,
       "prompt": "A playground of keyless public APIs, one tile each: a random dog photo, today's XKCD, a random fact, where the ISS is right now, something to do when bored, and a random quote. Each tile refreshes on its own button. Pick APIs you can verify actually answer right now.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "de5077675e554160"
+        "codeHash": "1944e58c40e7d1a8"
       }
     },
     {
       "id": "v2",
       "file": "v2.js",
-      "createdAt": 1786830240303,
+      "createdAt": 1786834423807,
       "prompt": "Show the endpoint behind each tile in small type, with a \"raw response\" toggle that reveals the JSON that produced what I am looking at — half the point is teaching what these APIs are.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "a6a0aee8cdf48e68"
+        "codeHash": "db8688426cc853d7"
       }
     },
     {
       "id": "v3",
       "file": "v3.js",
-      "createdAt": 1786830318155,
-      "prompt": "Add a \"surprise me\" button that refreshes everything at once with a slight stagger, and let me hide tiles I do not care about, remembering which.",
-      "provenance": {
-        "origin": "ai",
-        "authorUsername": "nexow",
-        "model": "claude-sonnet-4-6",
-        "codeHash": "eaa5a60bc8b02d06"
-      }
-    },
-    {
-      "id": "v4",
-      "file": "v4.js",
-      "createdAt": 1786830401738,
+      "createdAt": 1786834529013,
       "prompt": "Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "ca012860e778487f"
+        "codeHash": "73a480d59aaae5bc"
       }
     },
     {
-      "id": "v5",
-      "file": "v5.js",
-      "createdAt": 1786830491171,
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786834619328,
       "prompt": "These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.",
       "provenance": {
         "origin": "ai",
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
-        "codeHash": "11b788de93a42b6d"
+        "codeHash": "71a1e4d33dbab77a"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786834770953,
+      "prompt": "You kept uselessfacts and adviceslip — those are exactly the two I asked you to drop, and adviceslip is where the \"going commando to a meeting\" line came from. Replace them for real. I checked these and they answer right now: `https://catfact.ninja/fact` -> {fact}, `https://bored-api.appbrewery.com/random` -> {activity, type, participants}, `https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple` -> a general-knowledge question with answers (note the fields are HTML-escaped), and `https://api.dictionaryapi.dev/api/v2/entries/en/<word>` -> a word with its phonetics and meanings. Use whichever three fit the tiles, keep the endpoint line and Raw toggle on each, and do not leave either of the old two in the file.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "af535275a651ec4a"
       }
     }
-  ]
+  ],
+  "asset": {
+    "id": "ce6f94ba-9b35-4f5f-8082-ea88f14e3335",
+    "rootId": "ce6f94ba-9b35-4f5f-8082-ea88f14e3335",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:03:04.661397+00:00"
+  }
 }

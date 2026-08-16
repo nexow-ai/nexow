@@ -1,265 +1,257 @@
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
+  // LMAX only has 5 instruments — GBP/USD does not exist; use XTI/USD instead
   const INSTRUMENTS = [
-    { id: 'eur-usd', label: 'EUR/USD', pipFactor: 10000, decimals: 5 },
-    { id: 'gbp-usd', label: 'GBP/USD', pipFactor: 10000, decimals: 5 },
-    { id: 'usd-jpy', label: 'USD/JPY', pipFactor:   100, decimals: 3 },
-    { id: 'xau-usd', label: 'XAU/USD', pipFactor:    10, decimals: 2 },
+    { id: 'eur-usd', label: 'EUR/USD', pipSize: 0.0001, decimals: 5 },
+    { id: 'xau-usd', label: 'XAU/USD', pipSize: 0.1,    decimals: 2 },
+    { id: 'usd-jpy', label: 'USD/JPY', pipSize: 0.01,   decimals: 3 },
+    { id: 'xti-usd', label: 'XTI/USD', pipSize: 0.01,   decimals: 2 },
   ];
 
-  const BASE = 'https://public-data-api.london-demo.lmax.com';
+  // ── state ─────────────────────────────────────────────────────────────
+  const state = {};   // id -> { bid, ask, last, prev, ts, open, high, low }
+  INSTRUMENTS.forEach(i => { state[i.id] = { bid: null, ask: null, last: null, prev: null }; });
 
-  // ── State ──────────────────────────────────────────────────────────────────
-  const state = {};   // id -> { bid, ask, last, prevLast, ts, closed }
-  INSTRUMENTS.forEach(i => { state[i.id] = { bid: null, ask: null, last: null, prevLast: null, ts: null, closed: false }; });
-
-  // ── DOM ────────────────────────────────────────────────────────────────────
+  // ── DOM ───────────────────────────────────────────────────────────────
   const root = ctx.mount;
-  root.innerHTML = '';
-  Object.assign(root.style, { fontFamily: 'system-ui,sans-serif', background: colors.background, color: colors.text, display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', overflow: 'hidden' });
+  root.style.cssText = `font-family:system-ui,sans-serif;background:${colors.background};color:${colors.text};height:100%;display:flex;flex-direction:column;overflow:hidden;`;
 
-  // Header
+  // header
   const header = document.createElement('div');
-  Object.assign(header.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px 6px', borderBottom: `1px solid ${colors.grid}` });
-  header.innerHTML = `<span style="font-size:13px;font-weight:700;letter-spacing:.06em;opacity:.9">LMAX FX TAPE</span><span id="lmax-status" style="font-size:11px;opacity:.5;letter-spacing:.04em">CONNECTING…</span>`;
+  header.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:10px 14px 6px;border-bottom:1px solid ${colors.grid};flex-shrink:0;`;
+  header.innerHTML = `
+    <span style="font-size:13px;font-weight:700;letter-spacing:.5px;opacity:.9">LMAX FX TAPE</span>
+    <span id="lmax-status" style="font-size:11px;opacity:.5;display:flex;align-items:center;gap:5px">
+      <span id="lmax-dot" style="width:7px;height:7px;border-radius:50%;background:#888;display:inline-block"></span>
+      Connecting…
+    </span>`;
   root.appendChild(header);
-  const statusEl = root.querySelector('#lmax-status');
+  const statusEl = header.querySelector('#lmax-status');
+  const dotEl    = header.querySelector('#lmax-dot');
 
-  // Cards container
+  // tape grid
   const grid = document.createElement('div');
-  Object.assign(grid.style, { flex: '1', display: 'flex', flexDirection: 'column', justifyContent: 'space-around', padding: '6px 10px', gap: '4px', overflow: 'hidden' });
+  grid.style.cssText = `flex:1;display:grid;grid-template-rows:repeat(${INSTRUMENTS.length},1fr);gap:0;overflow:hidden;`;
   root.appendChild(grid);
 
-  // Build one card per instrument
-  const cards = {};
-  INSTRUMENTS.forEach(ins => {
-    const card = document.createElement('div');
-    Object.assign(card.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 12px', borderRadius: '8px', gap: '6px',
-      background: dark ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.04)',
-      transition: 'background .15s',
-    });
-
-    const lhs = document.createElement('div');
-    Object.assign(lhs.style, { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '72px' });
-    lhs.innerHTML = `<span style="font-size:12px;font-weight:700;letter-spacing:.05em">${ins.label}</span><span class="spread" style="font-size:10px;opacity:.5">— pips</span>`;
-
-    const mid = document.createElement('div');
-    Object.assign(mid.style, { display: 'flex', flexDirection: 'column', alignItems: 'center', flex: '1', gap: '2px' });
-    mid.innerHTML = `
-      <div style="display:flex;gap:10px;align-items:baseline">
-        <span class="bid-label" style="font-size:9px;opacity:.45;letter-spacing:.06em">BID</span>
-        <span class="bid" style="font-size:11px;opacity:.7">—</span>
-        <span class="ask-label" style="font-size:9px;opacity:.45;letter-spacing:.06em">ASK</span>
-        <span class="ask" style="font-size:11px;opacity:.7">—</span>
-      </div>`;
-
-    const rhs = document.createElement('div');
-    Object.assign(rhs.style, { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', minWidth: '90px' });
-    rhs.innerHTML = `
-      <div style="display:flex;align-items:center;gap:5px">
-        <span class="arrow" style="font-size:14px;line-height:1">—</span>
-        <span class="price" style="font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em">—</span>
+  // build rows
+  const rows = {};
+  INSTRUMENTS.forEach((ins, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = `
+      display:grid;grid-template-columns:90px 1fr 90px 80px;align-items:center;
+      padding:0 14px;gap:8px;
+      border-bottom:${i < INSTRUMENTS.length - 1 ? `1px solid ${colors.grid}` : 'none'};
+      transition:background .15s;`;
+    row.innerHTML = `
+      <div>
+        <div style="font-size:13px;font-weight:700">${ins.label}</div>
+        <div style="font-size:10px;opacity:.45;margin-top:1px">${ins.id.toUpperCase()}</div>
       </div>
-      <span class="time" style="font-size:9px;opacity:.35">—</span>`;
-
-    card.appendChild(lhs);
-    card.appendChild(mid);
-    card.appendChild(rhs);
-    grid.appendChild(card);
-    cards[ins.id] = { card, lhs, mid, rhs };
+      <div style="text-align:center">
+        <div id="${ins.id}-price" style="font-size:22px;font-weight:600;letter-spacing:-0.5px;font-variant-numeric:tabular-nums">—</div>
+        <div style="display:flex;justify-content:center;gap:12px;margin-top:2px">
+          <span style="font-size:10px;opacity:.5">BID <span id="${ins.id}-bid" style="opacity:1">—</span></span>
+          <span style="font-size:10px;opacity:.5">ASK <span id="${ins.id}-ask" style="opacity:1">—</span></span>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div id="${ins.id}-spread" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">—</div>
+        <div style="font-size:10px;opacity:.45;margin-top:1px">spread</div>
+      </div>
+      <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+        <div id="${ins.id}-arrow" style="font-size:20px;line-height:1">–</div>
+        <div id="${ins.id}-chg" style="font-size:10px;font-variant-numeric:tabular-nums;opacity:.6">—</div>
+      </div>`;
+    grid.appendChild(row);
+    rows[ins.id] = row;
   });
 
-  // Footnote
-  const foot = document.createElement('div');
-  Object.assign(foot.style, { padding: '4px 14px 8px', fontSize: '10px', opacity: '.35', letterSpacing: '.04em' });
-  foot.textContent = 'LMAX EXCHANGE · LONDON-DEMO · PUBLIC DATA';
-  root.appendChild(foot);
+  // closed-session notice
+  const notice = document.createElement('div');
+  notice.id = 'lmax-notice';
+  notice.style.cssText = `display:none;text-align:center;padding:8px 14px;font-size:11px;opacity:.5;border-top:1px solid ${colors.grid};flex-shrink:0;`;
+  notice.textContent = '⚠ Market session closed — prices will appear when the session reopens';
+  root.appendChild(notice);
 
-  // ── Render a single card ───────────────────────────────────────────────────
-  function renderCard(ins) {
-    const s = state[ins.id];
-    const { card, lhs, rhs, mid } = cards[ins.id];
-    const spreadEl = lhs.querySelector('.spread');
-    const bidEl    = mid.querySelector('.bid');
-    const askEl    = mid.querySelector('.ask');
-    const arrowEl  = rhs.querySelector('.arrow');
-    const priceEl  = rhs.querySelector('.price');
-    const timeEl   = rhs.querySelector('.time');
+  // helper: get element by id within root
+  const el = id => root.querySelector(`#${id}`);
 
-    if (s.closed || s.bid === null) {
-      spreadEl.textContent = 'session closed';
-      bidEl.textContent = '—';
-      askEl.textContent = '—';
-      arrowEl.textContent = '—';
-      arrowEl.style.color = colors.text;
-      priceEl.textContent = '—';
-      priceEl.style.color = colors.text;
-      timeEl.textContent = s.closed ? 'CLOSED' : '…';
-      return;
-    }
-
-    const bid = parseFloat(s.bid);
-    const ask = parseFloat(s.ask);
-    const last = parseFloat(s.last);
-    const spread = ((ask - bid) * ins.pipFactor).toFixed(1);
-    spreadEl.textContent = `${spread} pips`;
-
-    bidEl.textContent = bid.toFixed(ins.decimals);
-    askEl.textContent = ask.toFixed(ins.decimals);
-    priceEl.textContent = last.toFixed(ins.decimals);
-
-    // Direction
-    let dir = 0;
-    if (s.prevLast !== null) {
-      const prev = parseFloat(s.prevLast);
-      if (last > prev) dir = 1;
-      else if (last < prev) dir = -1;
-    }
-    arrowEl.textContent = dir === 1 ? '▲' : dir === -1 ? '▼' : '◆';
-    const col = dir === 1 ? colors.up : dir === -1 ? colors.down : colors.text;
-    arrowEl.style.color = col;
-    priceEl.style.color = col;
-
-    // Timestamp
-    if (s.ts) {
-      const d = new Date(s.ts);
-      timeEl.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    }
-
-    // Flash
-    card.style.background = dir === 1
-      ? (dark ? 'rgba(0,200,80,.12)' : 'rgba(0,160,60,.08)')
-      : dir === -1
-      ? (dark ? 'rgba(220,50,50,.12)' : 'rgba(200,0,0,.08)')
-      : (dark ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.04)');
-    setTimeout(() => {
-      card.style.background = dark ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.04)';
-    }, 400);
+  function formatPrice(val, decimals) {
+    return parseFloat(val).toFixed(decimals);
   }
 
-  // ── WebSocket ──────────────────────────────────────────────────────────────
+  function updateRow(ins, tick) {
+    const s = state[ins.id];
+    const prevLast = s.last;
+
+    s.bid  = parseFloat(tick.best_bid)  || s.bid;
+    s.ask  = parseFloat(tick.best_ask)  || s.ask;
+    s.last = parseFloat(tick.last_price) || (s.bid && s.ask ? (s.bid + s.ask) / 2 : s.last);
+    if (tick.session_open) s.open = parseFloat(tick.session_open);
+    if (tick.session_high) s.high = parseFloat(tick.session_high);
+    if (tick.session_low)  s.low  = parseFloat(tick.session_low);
+
+    if (s.last === null) return;
+
+    const dir = prevLast === null ? 0 : s.last > prevLast ? 1 : s.last < prevLast ? -1 : 0;
+    s.prev = prevLast;
+
+    // mid price display
+    const priceEl  = el(`${ins.id}-price`);
+    const bidEl    = el(`${ins.id}-bid`);
+    const askEl    = el(`${ins.id}-ask`);
+    const spreadEl = el(`${ins.id}-spread`);
+    const arrowEl  = el(`${ins.id}-arrow`);
+    const chgEl    = el(`${ins.id}-chg`);
+    const row      = rows[ins.id];
+
+    if (priceEl)  priceEl.textContent  = formatPrice(s.last, ins.decimals);
+    if (bidEl && s.bid)   bidEl.textContent  = formatPrice(s.bid,  ins.decimals);
+    if (askEl && s.ask)   askEl.textContent  = formatPrice(s.ask,  ins.decimals);
+
+    // spread in pips
+    if (s.bid && s.ask && spreadEl) {
+      const spreadPips = (s.ask - s.bid) / ins.pipSize;
+      spreadEl.textContent = spreadPips.toFixed(1) + ' pips';
+    }
+
+    // direction arrow & flash
+    const upColor   = '#22c55e';
+    const downColor = '#ef4444';
+    const flatColor = dark ? 'rgba(255,255,255,.3)' : 'rgba(0,0,0,.25)';
+
+    if (arrowEl) {
+      if (dir > 0) {
+        arrowEl.textContent = '▲';
+        arrowEl.style.color = upColor;
+      } else if (dir < 0) {
+        arrowEl.textContent = '▼';
+        arrowEl.style.color = downColor;
+      } else {
+        arrowEl.textContent = '–';
+        arrowEl.style.color = flatColor;
+      }
+    }
+
+    // session change %
+    if (chgEl && s.open && s.last) {
+      const chgPct = ((s.last - s.open) / s.open) * 100;
+      const sign = chgPct >= 0 ? '+' : '';
+      chgEl.textContent = `${sign}${chgPct.toFixed(2)}%`;
+      chgEl.style.color = chgPct > 0 ? upColor : chgPct < 0 ? downColor : '';
+    }
+
+    // row flash
+    if (dir !== 0) {
+      const flashColor = dir > 0
+        ? (dark ? 'rgba(34,197,94,.12)' : 'rgba(34,197,94,.10)')
+        : (dark ? 'rgba(239,68,68,.12)' : 'rgba(239,68,68,.10)');
+      row.style.background = flashColor;
+      setTimeout(() => { row.style.background = ''; }, 350);
+    }
+
+    // price colour
+    if (priceEl) {
+      priceEl.style.color = dir > 0 ? upColor : dir < 0 ? downColor : colors.text;
+      if (dir !== 0) setTimeout(() => { if (priceEl) priceEl.style.color = colors.text; }, 600);
+    }
+  }
+
+  // ── WebSocket ─────────────────────────────────────────────────────────
+  const WS_URL = 'wss://public-data-api.london-demo.lmax.com/v1/web-socket';
   let ws = null;
-  let wsAlive = false;
   let reconnectTimer = null;
-  let heartbeatTimer = null;
+  let sessionClosed = false;
+  let activeCount = 0;
+
+  function setStatus(connected) {
+    dotEl.style.background = connected ? '#22c55e' : '#f59e0b';
+    statusEl.lastChild.textContent = connected ? ' Live' : ' Reconnecting…';
+  }
 
   function connect() {
-    if (ws) { try { ws.close(); } catch (_) {} }
+    ws = new WebSocket(WS_URL);
 
-    statusEl.textContent = 'CONNECTING…';
-    ws = new WebSocket(`wss://public-data-api.london-demo.lmax.com/v1/web-socket`);
-
-    ws.addEventListener('open', () => {
-      wsAlive = true;
-      statusEl.textContent = 'LIVE';
-      const sub = JSON.stringify({
+    ws.onopen = () => {
+      setStatus(true);
+      // subscribe all instruments
+      ws.send(JSON.stringify({
         type: 'SUBSCRIBE',
-        channels: [{ name: 'TICKER', instruments: INSTRUMENTS.map(i => i.id) }]
-      });
-      ws.send(sub);
+        channels: [{
+          name: 'TICKER',
+          instruments: INSTRUMENTS.map(i => i.id)
+        }]
+      }));
+    };
 
-      // heartbeat watchdog — server pings every ~3s; if silent for 10s, reconnect
-      clearTimeout(heartbeatTimer);
-      heartbeatTimer = setTimeout(() => { if (wsAlive) reconnect(); }, 10000);
-    });
-
-    ws.addEventListener('message', (ev) => {
-      clearTimeout(heartbeatTimer);
-      heartbeatTimer = setTimeout(() => reconnect(), 10000);
-
+    ws.onmessage = (evt) => {
       let msg;
-      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      try { msg = JSON.parse(evt.data); } catch { return; }
 
-      if (msg.type === 'TICKER' && msg.instrument_id) {
-        const id = msg.instrument_id;
-        const s = state[id];
-        if (!s) return;
-        const prevLast = s.last;
-        s.bid = msg.best_bid ?? s.bid;
-        s.ask = msg.best_ask ?? s.ask;
-        s.last = msg.last_price ?? msg.best_bid ?? s.last;
-        s.prevLast = prevLast;
-        s.ts = msg.timestamp ?? Date.now();
-        s.closed = false;
-        const ins = INSTRUMENTS.find(i => i.id === id);
-        if (ins) renderCard(ins);
+      // ignore pings / subscription confirmations
+      if (!msg || msg.type !== 'TICKER') return;
+
+      const ins = INSTRUMENTS.find(i => i.id === msg.instrument_id);
+      if (!ins) return;
+
+      // check if session is open (at least one non-null price)
+      if (msg.best_bid || msg.best_ask || msg.last_price) {
+        activeCount++;
+        notice.style.display = 'none';
+        sessionClosed = false;
       }
-    });
 
-    ws.addEventListener('error', () => {
-      statusEl.textContent = 'ERROR';
-    });
+      updateRow(ins, msg);
+    };
 
-    ws.addEventListener('close', (ev) => {
-      wsAlive = false;
-      clearTimeout(heartbeatTimer);
-      if (ev.code !== 1000) {
-        statusEl.textContent = 'RECONNECTING…';
-        reconnect();
-      }
-    });
+    ws.onerror = () => { setStatus(false); };
+    ws.onclose = () => {
+      setStatus(false);
+      // reconnect after 4s
+      reconnectTimer = setTimeout(connect, 4000);
+    };
   }
 
-  function reconnect() {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(connect, 3000);
-  }
-
-  // ── Fallback: poll REST if WS gives nothing after 5s ──────────────────────
-  // Also seeds the initial display quickly
-  async function pollOnce() {
-    let anyOpen = false;
-    await Promise.all(INSTRUMENTS.map(async (ins) => {
-      const r = await ctx.data.http({ url: `${BASE}/v1/ticker/${ins.id}`, cacheSeconds: 2 });
-      if (r.status === 204) {
-        state[ins.id].closed = true;
-        renderCard(ins);
-      } else if (r.status === 200 && r.data) {
-        const d = r.data;
-        const s = state[ins.id];
-        const prevLast = s.last;
-        s.bid = d.best_bid ?? s.bid;
-        s.ask = d.best_ask ?? s.ask;
-        s.last = d.last_price ?? d.best_bid ?? s.last;
-        s.prevLast = prevLast !== s.last ? prevLast : null;
-        s.ts = d.timestamp ?? Date.now();
-        s.closed = false;
-        anyOpen = true;
-        renderCard(ins);
-      }
+  // ── seed from REST ticker (best-effort, 204 when closed) ──────────────
+  async function seedFromRest() {
+    let closedCount = 0;
+    await Promise.allSettled(INSTRUMENTS.map(async ins => {
+      try {
+        const r = await ctx.data.http({
+          url: `https://public-data-api.london-demo.lmax.com/v1/ticker/${ins.id}`,
+          cacheSeconds: 5
+        });
+        if (r.status === 200 && r.data) {
+          updateRow(ins, r.data);
+        } else if (r.status === 204) {
+          closedCount++;
+        }
+      } catch { /* ignore */ }
     }));
-    return anyOpen;
+    if (closedCount === INSTRUMENTS.length) {
+      notice.style.display = 'block';
+      dotEl.style.background = '#888';
+      const txt = statusEl.lastChild;
+      if (txt) txt.textContent = ' Session closed';
+    }
   }
 
-  // Seed immediately from REST
-  pollOnce().then(anyOpen => {
-    if (!anyOpen) statusEl.textContent = 'SESSION CLOSED';
-  });
-
-  // Then connect WebSocket for live updates
+  await seedFromRest();
   connect();
 
-  // Fallback REST poll every 2s (in case WS is silent / session closed)
-  let pollInterval = setInterval(async () => {
-    if (!wsAlive) {
-      const anyOpen = await pollOnce();
-      statusEl.textContent = anyOpen ? 'POLLING' : 'SESSION CLOSED';
-    }
-  }, 2000);
-
-  ctx.onThemeChange(t => {
-    root.style.background = t.colors.background;
-    root.style.color = t.colors.text;
-    header.style.borderBottom = `1px solid ${t.colors.grid}`;
+  // ── cleanup ───────────────────────────────────────────────────────────
+  ctx.onCleanup(() => {
+    clearTimeout(reconnectTimer);
+    if (ws) { ws.onclose = null; ws.close(); ws = null; }
   });
 
-  ctx.onCleanup(() => {
-    clearInterval(pollInterval);
-    clearTimeout(reconnectTimer);
-    clearTimeout(heartbeatTimer);
-    if (ws) { try { ws.close(1000); } catch (_) {} }
+  // ── theme reactive ─────────────────────────────────────────────────────
+  ctx.onThemeChange(theme => {
+    root.style.background = theme.colors.background;
+    root.style.color = theme.colors.text;
+    header.style.borderBottomColor = theme.colors.grid;
+    notice.style.borderTopColor = theme.colors.grid;
   });
 }

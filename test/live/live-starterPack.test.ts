@@ -99,6 +99,12 @@ const POST_QUERY_PROBES: Record<string, { body: string; contentType: string }> =
   'query.wikidata.org': {
     body: 'SELECT ?label WHERE { wd:Q42 rdfs:label ?label FILTER(lang(?label) = "en") } LIMIT 1',
     contentType: 'application/sparql-query'
+  },
+  // Hyperliquid has no GET surface at all: /info IS the API, and it answers 405 to a
+  // GET. `{"type":"meta"}` is its cheapest read (the perp universe).
+  'api.hyperliquid.xyz': {
+    body: '{"type":"meta"}',
+    contentType: 'application/json'
   }
 }
 

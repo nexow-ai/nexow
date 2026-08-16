@@ -4,339 +4,311 @@ export async function render(ctx) {
   // ── Layout ────────────────────────────────────────────────────────────────
   ctx.mount.style.cssText = `
     background:${colors.background};color:${colors.text};
-    font-family:system-ui,sans-serif;
-    display:flex;flex-direction:column;
-    padding:16px;box-sizing:border-box;height:100%;
+    font-family:system-ui,sans-serif;display:flex;flex-direction:column;
+    height:100%;box-sizing:border-box;padding:12px 16px;overflow:hidden;
   `;
 
   const header = document.createElement('div');
-  header.style.cssText = 'display:flex;align-items:baseline;gap:16px;flex-shrink:0;margin-bottom:8px;';
-
-  const title = document.createElement('div');
-  title.textContent = 'BTC Futures Basis Curve — OKX';
-  title.style.cssText = `font-weight:700;font-size:15px;`;
-
-  const meta = document.createElement('div');
-  meta.style.cssText = `font-size:11px;color:${colors.grid};`;
-
-  header.appendChild(title);
-  header.appendChild(meta);
-
-  const statsRow = document.createElement('div');
-  statsRow.style.cssText = 'display:flex;gap:32px;flex-shrink:0;margin-bottom:12px;';
+  header.style.cssText = 'display:flex;align-items:baseline;gap:16px;margin-bottom:8px;flex-shrink:0';
+  header.innerHTML = `
+    <span style="font-size:14px;font-weight:700;letter-spacing:.05em">BTC Futures Curve</span>
+    <span id="hdr-spot" style="font-size:12px;color:${colors.text}88"></span>
+    <span style="margin-left:auto;font-size:11px;color:${colors.text}55" id="hdr-ts"></span>
+  `;
+  ctx.mount.appendChild(header);
 
   const chartWrap = document.createElement('div');
-  chartWrap.style.cssText = 'flex:1;min-height:0;position:relative;';
-
-  const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'width:100%;height:100%;';
-  chartWrap.appendChild(canvas);
-
-  ctx.mount.appendChild(header);
-  ctx.mount.appendChild(statsRow);
+  chartWrap.style.cssText = 'flex:1;min-height:0;position:relative';
   ctx.mount.appendChild(chartWrap);
 
-  // stat card helper
-  function statCard(label, valueEl) {
-    const wrap = document.createElement('div');
-    wrap.style.cssText = `display:flex;flex-direction:column;gap:2px;`;
-    const lbl = document.createElement('div');
-    lbl.style.cssText = `font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:${colors.grid};`;
-    lbl.textContent = label;
-    wrap.appendChild(lbl);
-    wrap.appendChild(valueEl);
-    statsRow.appendChild(wrap);
-    return valueEl;
-  }
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'width:100%;height:100%';
+  chartWrap.appendChild(canvas);
 
-  function makeVal(size = '20px', bold = true) {
-    const el = document.createElement('div');
-    el.style.cssText = `font-size:${size};font-weight:${bold ? 700 : 400};font-variant-numeric:tabular-nums;`;
-    el.textContent = '…';
-    return el;
-  }
-
-  const spotEl   = makeVal('18px');
-  const perpEl   = makeVal('18px');
-  const premEl   = makeVal('26px');
-  const updEl    = makeVal('11px', false);
-  updEl.style.color = colors.grid;
-
-  statCard('BTC Spot (USDT)', spotEl);
-  statCard('Perp Mark', perpEl);
-  statCard('Perp Ann. Premium', premEl);
-  statCard('Updated', updEl);
-
-  // tooltip overlay
   const tooltip = document.createElement('div');
   tooltip.style.cssText = `
-    position:absolute;display:none;pointer-events:none;
-    background:${dark ? 'rgba(30,32,38,.92)' : 'rgba(255,255,255,.94)'};
-    border:1px solid ${colors.grid};border-radius:6px;
-    padding:8px 12px;font-size:12px;line-height:1.6;
-    box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:nowrap;
+    position:absolute;pointer-events:none;display:none;
+    background:${dark ? '#1e2130' : '#fff'};border:1px solid ${colors.grid};
+    border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.6;
+    box-shadow:0 2px 8px #0004;z-index:10;
   `;
   chartWrap.appendChild(tooltip);
 
-  // ── Data fetch ───────────────────────────────────────────────────────────
+  // ── State ─────────────────────────────────────────────────────────────────
+  let points = [];   // { days, ann, label, isPerp }
+  let spotPx = 0;
+
+  // ── Fetch ─────────────────────────────────────────────────────────────────
   async function fetchAll() {
-    const [spotRes, perpRes, instrRes, markRes] = await Promise.all([
-      ctx.data.http({ url: 'https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT', cacheSeconds: 5 }),
-      ctx.data.http({ url: 'https://www.okx.com/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP', cacheSeconds: 5 }),
-      ctx.data.http({ url: 'https://www.okx.com/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD', cacheSeconds: 60 }),
-      ctx.data.http({ url: 'https://www.okx.com/api/v5/public/mark-price?instType=FUTURES&uly=BTC-USD', cacheSeconds: 5 }),
+    const BASE = 'https://www.okx.com';
+    const get = url => ctx.data.http({ url, cacheSeconds: 8 });
+
+    const [instRes, spotRes, perpRes] = await Promise.all([
+      get(`${BASE}/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD`),
+      get(`${BASE}/api/v5/market/ticker?instId=BTC-USDT`),
+      get(`${BASE}/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP`),
     ]);
 
-    if (spotRes.status !== 200 || perpRes.status !== 200 || instrRes.status !== 200 || markRes.status !== 200) {
-      throw new Error(`HTTP error: spot=${spotRes.status} perp=${perpRes.status} instr=${instrRes.status} mark=${markRes.status}`);
+    if (instRes.status !== 200 || spotRes.status !== 200 || perpRes.status !== 200) {
+      throw new Error(`HTTP error: inst=${instRes.status} spot=${spotRes.status} perp=${perpRes.status}`);
     }
 
-    const spot   = parseFloat(spotRes.data.data[0].last);
-    const perpMk = parseFloat(perpRes.data.data[0].markPx);
-
-    // build expiry map from instruments (instId -> expTime ms)
-    const expMap = {};
-    for (const ins of instrRes.data.data) {
-      if (ins.state === 'live') expMap[ins.instId] = parseInt(ins.expTime, 10);
-    }
-
-    // build mark-price map
-    const markMap = {};
-    for (const m of markRes.data.data) {
-      markMap[m.instId] = parseFloat(m.markPx);
-    }
-
+    const instruments = instRes.data.data;   // array of futures instruments
+    spotPx = parseFloat(spotRes.data.data[0].last);
+    const perpMark = parseFloat(perpRes.data.data[0].markPx);
     const now = Date.now();
-    const points = [];
 
-    for (const [instId, expMs] of Object.entries(expMap)) {
-      const mark = markMap[instId];
-      if (!mark) continue;
-      const daysToExp = (expMs - now) / 86400000;
-      if (daysToExp < 0) continue;
-      const annPrem = ((mark / spot - 1) * (365 / daysToExp)) * 100;
-      points.push({ instId, daysToExp, mark, annPrem });
-    }
+    // Fetch all future tickers in parallel
+    const tickerRes = await Promise.all(
+      instruments.map(ins => get(`${BASE}/api/v5/market/ticker?instId=${ins.instId}`))
+    );
 
-    // sort by days
-    points.sort((a, b) => a.daysToExp - b.daysToExp);
+    const newPoints = [];
 
-    // perp point at x=0
-    const perpAnnPrem = ((perpMk / spot - 1) * 365) * 100; // rough; real perp uses funding
-    const perpPoint   = { instId: 'BTC-USDT-SWAP', daysToExp: 0, mark: perpMk, annPrem: perpAnnPrem, isPerp: true };
+    // Perp at day=0
+    const perpAnn = (perpMark / spotPx - 1) * 365;
+    newPoints.push({ days: 0, ann: perpAnn * 100, label: 'PERP', price: perpMark, isPerp: true });
 
-    return { spot, perpMk, perpAnnPrem, points, perpPoint };
+    // Dated futures
+    instruments.forEach((ins, i) => {
+      const tr = tickerRes[i];
+      if (tr.status !== 200) return;
+      const last = parseFloat(tr.data.data[0]?.last);
+      if (!last) return;
+      const expMs = parseInt(ins.expTime, 10);
+      const days = (expMs - now) / 86400000;
+      if (days < 0) return;
+      const ann = ((last / spotPx - 1) / (days / 365)) * 100;
+      const expLabel = ins.instId.split('-').slice(-1)[0]; // e.g. "260821"
+      // Format as YYMMDD -> DD-Mon-YY
+      const y = '20' + expLabel.slice(0, 2);
+      const m = expLabel.slice(2, 4);
+      const d = expLabel.slice(4, 6);
+      const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m,10)-1];
+      newPoints.push({ days, ann: ann, label: `${d} ${mon} ${y}`, price: last, isPerp: false });
+    });
+
+    newPoints.sort((a, b) => a.days - b.days);
+    points = newPoints;
+
+    // Update header
+    document.getElementById('hdr-spot').textContent =
+      `Spot $${spotPx.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    document.getElementById('hdr-ts').textContent =
+      'Updated ' + new Date().toLocaleTimeString();
+
+    draw();
   }
 
   // ── Drawing ───────────────────────────────────────────────────────────────
-  let lastData = null;
-  let hoverIdx = null;
+  const PAD = { top: 20, right: 24, bottom: 48, left: 56 };
 
-  function draw(data) {
-    const dpr  = window.devicePixelRatio || 1;
-    const W    = chartWrap.clientWidth;
-    const H    = chartWrap.clientHeight;
-    canvas.width  = W * dpr;
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = chartWrap.clientWidth;
+    const H = chartWrap.clientHeight;
+    canvas.width = W * dpr;
     canvas.height = H * dpr;
-    canvas.style.width  = W + 'px';
-    canvas.style.height = H + 'px';
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
 
-    const pad = { top: 20, right: 24, bottom: 44, left: 56 };
-    const cw  = W - pad.left - pad.right;
-    const ch  = H - pad.top  - pad.bottom;
-    if (cw <= 0 || ch <= 0) return;
-
-    const allPoints = [data.perpPoint, ...data.points];
-
-    const maxDays = Math.max(...allPoints.map(p => p.daysToExp), 30);
-    const prems   = allPoints.map(p => p.annPrem);
-    let yMin = Math.min(...prems);
-    let yMax = Math.max(...prems);
-    const yPad = Math.max(Math.abs(yMax - yMin) * 0.2, 0.5);
-    yMin -= yPad; yMax += yPad;
-
-    const xS = d => pad.left + (d / maxDays) * cw;
-    const yS = v => pad.top  + (1 - (v - yMin) / (yMax - yMin)) * ch;
-
-    // grid
-    g.strokeStyle = colors.grid + '44';
-    g.lineWidth   = 1;
-
-    // horizontal grid lines & y-axis labels
-    const yTicks = 5;
-    g.textAlign    = 'right';
-    g.textBaseline = 'middle';
-    g.font         = `11px system-ui`;
-    g.fillStyle    = colors.grid;
-    for (let i = 0; i <= yTicks; i++) {
-      const v   = yMin + (yMax - yMin) * (i / yTicks);
-      const y   = yS(v);
-      g.beginPath(); g.moveTo(pad.left, y); g.lineTo(pad.left + cw, y); g.stroke();
-      g.fillText(v.toFixed(1) + '%', pad.left - 6, y);
+    if (!points.length) {
+      g.fillStyle = colors.text + '55';
+      g.font = '13px system-ui';
+      g.textAlign = 'center';
+      g.fillText('Loading…', W / 2, H / 2);
+      return;
     }
 
-    // zero line
+    const plotW = W - PAD.left - PAD.right;
+    const plotH = H - PAD.top - PAD.bottom;
+
+    const maxDays = Math.max(...points.map(p => p.days), 10);
+    const annVals = points.map(p => p.ann);
+    const annMin = Math.min(...annVals);
+    const annMax = Math.max(...annVals);
+    const annPad = Math.max((annMax - annMin) * 0.2, 1);
+    const yMin = annMin - annPad;
+    const yMax = annMax + annPad;
+
+    const xScale = v => PAD.left + (v / maxDays) * plotW;
+    const yScale = v => PAD.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+
+    // Grid lines + Y axis labels
+    g.strokeStyle = colors.grid + '55';
+    g.lineWidth = 1;
+    const yTicks = niceTicksFor(yMin, yMax, 5);
+    yTicks.forEach(t => {
+      const y = yScale(t);
+      g.beginPath(); g.moveTo(PAD.left, y); g.lineTo(W - PAD.right, y); g.stroke();
+      g.fillStyle = colors.text + '88';
+      g.font = `11px system-ui`;
+      g.textAlign = 'right';
+      g.fillText(t.toFixed(1) + '%', PAD.left - 6, y + 4);
+    });
+
+    // Zero line
     if (yMin < 0 && yMax > 0) {
-      const y0 = yS(0);
-      g.strokeStyle = colors.grid + '88';
-      g.lineWidth   = 1.5;
+      const y0 = yScale(0);
+      g.strokeStyle = colors.text + '33';
+      g.lineWidth = 1;
       g.setLineDash([4, 4]);
-      g.beginPath(); g.moveTo(pad.left, y0); g.lineTo(pad.left + cw, y0); g.stroke();
+      g.beginPath(); g.moveTo(PAD.left, y0); g.lineTo(W - PAD.right, y0); g.stroke();
       g.setLineDash([]);
     }
 
-    // x-axis labels
-    g.textAlign    = 'center';
-    g.textBaseline = 'top';
-    g.fillStyle    = colors.grid;
-    const xLabels = [0, 30, 60, 90, 180, 270, 365].filter(d => d <= maxDays + 10);
-    for (const d of xLabels) {
-      const x = xS(d);
-      g.beginPath(); g.moveTo(x, pad.top + ch); g.lineTo(x, pad.top + ch + 4); g.strokeStyle = colors.grid + '66'; g.lineWidth = 1; g.stroke();
-      g.fillText(d === 0 ? 'Perp' : d + 'd', x, pad.top + ch + 8);
+    // Axes
+    g.strokeStyle = colors.grid;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(PAD.left, PAD.top);
+    g.lineTo(PAD.left, PAD.top + plotH);
+    g.lineTo(PAD.left + plotW, PAD.top + plotH);
+    g.stroke();
+
+    // Curve (connect non-perp points sorted by days)
+    const curvePoints = points.filter(p => !p.isPerp);
+    const allCurveWithPerp = [...points].sort((a, b) => a.days - b.days);
+
+    // Draw line through all points including perp
+    g.beginPath();
+    g.strokeStyle = colors.accent + 'cc';
+    g.lineWidth = 2;
+    allCurveWithPerp.forEach((p, i) => {
+      const x = xScale(p.days);
+      const y = yScale(p.ann);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.stroke();
+
+    // Shaded area under curve
+    if (allCurveWithPerp.length > 1) {
+      g.beginPath();
+      allCurveWithPerp.forEach((p, i) => {
+        const x = xScale(p.days);
+        const y = yScale(p.ann);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      });
+      const lastX = xScale(allCurveWithPerp[allCurveWithPerp.length - 1].days);
+      const firstX = xScale(allCurveWithPerp[0].days);
+      const base = yScale(Math.max(yMin, 0));
+      g.lineTo(lastX, base);
+      g.lineTo(firstX, base);
+      g.closePath();
+      g.fillStyle = colors.accent + '18';
+      g.fill();
     }
 
-    // x-axis label
-    g.fillStyle = colors.grid;
-    g.font      = '11px system-ui';
-    g.textAlign = 'center';
-    g.fillText('Days to Expiry', pad.left + cw / 2, H - 6);
-
-    // curve line through dated futures (not perp)
-    if (data.points.length > 0) {
-      const linePoints = data.points.filter(p => !p.isPerp);
-      if (linePoints.length >= 2) {
-        g.beginPath();
-        g.strokeStyle = colors.accent + 'aa';
-        g.lineWidth   = 1.5;
-        g.setLineDash([5, 3]);
-        linePoints.forEach((p, i) => {
-          const x = xS(p.daysToExp), y = yS(p.annPrem);
-          i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-        });
-        g.stroke();
-        g.setLineDash([]);
-      }
-    }
-
-    // draw points
-    const hitZones = [];
-    for (let i = 0; i < allPoints.length; i++) {
-      const p    = allPoints[i];
-      const x    = xS(p.daysToExp);
-      const y    = yS(p.annPrem);
-      const isHov = hoverIdx === i;
-
-      const col = p.isPerp
-        ? (p.annPrem >= 0 ? colors.up : colors.down)
-        : colors.accent;
-
-      // glow on hover
-      if (isHov) {
-        g.beginPath();
-        g.arc(x, y, 10, 0, Math.PI * 2);
-        g.fillStyle = col + '33';
-        g.fill();
-      }
+    // Draw dots
+    points.forEach(p => {
+      const x = xScale(p.days);
+      const y = yScale(p.ann);
+      const positive = p.ann >= 0;
+      const col = positive ? colors.up : colors.down;
 
       g.beginPath();
-      g.arc(x, y, p.isPerp ? 7 : 5.5, 0, Math.PI * 2);
-      g.fillStyle   = col;
-      g.strokeStyle = dark ? '#000' : '#fff';
-      g.lineWidth   = 1.5;
+      g.arc(x, y, p.isPerp ? 6 : 5, 0, Math.PI * 2);
+      g.fillStyle = col;
       g.fill();
+      g.strokeStyle = colors.background;
+      g.lineWidth = 1.5;
       g.stroke();
 
-      // label below perp
-      if (p.isPerp) {
-        g.fillStyle    = col;
-        g.font         = 'bold 10px system-ui';
-        g.textAlign    = 'center';
-        g.textBaseline = 'top';
-        g.fillText('PERP', x, y + 10);
-      }
+      // X-axis label
+      g.save();
+      g.translate(x, PAD.top + plotH + 12);
+      g.rotate(-Math.PI / 4);
+      g.fillStyle = colors.text + (p.isPerp ? 'cc' : '88');
+      g.font = `${p.isPerp ? '11px' : '10px'} system-ui`;
+      g.textAlign = 'right';
+      g.fillText(p.isPerp ? 'PERP' : p.label, 0, 0);
+      g.restore();
+    });
 
-      hitZones.push({ x, y, p, i });
-    }
+    // X axis title
+    g.fillStyle = colors.text + '55';
+    g.font = '11px system-ui';
+    g.textAlign = 'center';
+    g.fillText('Days to Expiry', PAD.left + plotW / 2, H - 4);
 
-    return hitZones;
+    // Y axis title
+    g.save();
+    g.translate(12, PAD.top + plotH / 2);
+    g.rotate(-Math.PI / 2);
+    g.fillStyle = colors.text + '55';
+    g.font = '11px system-ui';
+    g.textAlign = 'center';
+    g.fillText('Ann. Premium %', 0, 0);
+    g.restore();
+
+    // Store hit areas for tooltip
+    canvas._hitPoints = points.map(p => ({ x: xScale(p.days), y: yScale(p.ann), ...p }));
   }
 
-  // ── Interaction ──────────────────────────────────────────────────────────
-  let hitZones = [];
-
+  // ── Tooltip ───────────────────────────────────────────────────────────────
   canvas.addEventListener('mousemove', e => {
-    if (!lastData) return;
+    const hits = canvas._hitPoints;
+    if (!hits) return;
     const rect = canvas.getBoundingClientRect();
-    const mx   = e.clientX - rect.left;
-    const my   = e.clientY - rect.top;
-    let closest = null, minDist = Infinity;
-    for (const hz of hitZones) {
-      const d = Math.hypot(hz.x - mx, hz.y - my);
-      if (d < minDist) { minDist = d; closest = hz; }
-    }
-    if (closest && minDist < 28) {
-      hoverIdx = closest.i;
-      const p = closest.p;
-      const col = p.annPrem >= 0 ? colors.up : colors.down;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    let closest = null, minD = Infinity;
+    hits.forEach(h => {
+      const d = Math.hypot(mx - h.x, my - h.y);
+      if (d < minD) { minD = d; closest = h; }
+    });
+    if (closest && minD < 40) {
+      const annColor = closest.ann >= 0 ? colors.up : colors.down;
       tooltip.innerHTML = `
-        <div style="font-weight:700;margin-bottom:4px">${p.isPerp ? 'PERP (BTC-USDT-SWAP)' : p.instId}</div>
-        <div>Days to expiry: <b>${p.isPerp ? '∞' : p.daysToExp.toFixed(1)}</b></div>
-        <div>Mark price: <b>$${p.mark.toLocaleString(undefined, { maximumFractionDigits: 1 })}</b></div>
-        <div>Ann. premium: <b style="color:${col}">${p.annPrem >= 0 ? '+' : ''}${p.annPrem.toFixed(2)}%</b></div>
+        <div style="font-weight:700;margin-bottom:2px">${closest.isPerp ? 'Perpetual Swap' : closest.label}</div>
+        <div>Days to expiry: <b>${closest.isPerp ? '∞' : closest.days.toFixed(1)}</b></div>
+        <div>Price: <b>$${closest.price.toLocaleString(undefined,{maximumFractionDigits:1})}</b></div>
+        <div>Ann. premium: <b style="color:${annColor}">${closest.ann >= 0 ? '+' : ''}${closest.ann.toFixed(2)}%</b></div>
       `;
-      let tx = closest.x + 14, ty = closest.y - 10;
-      if (tx + 220 > chartWrap.clientWidth) tx = closest.x - 230;
-      if (ty < 0) ty = 4;
-      tooltip.style.left    = tx + 'px';
-      tooltip.style.top     = ty + 'px';
+      const W = chartWrap.clientWidth;
+      let left = closest.x + 12;
+      if (left + 210 > W) left = closest.x - 220;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = Math.max(4, closest.y - 40) + 'px';
       tooltip.style.display = 'block';
     } else {
-      hoverIdx  = null;
       tooltip.style.display = 'none';
     }
-    hitZones = draw(lastData) || hitZones;
   });
+  canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
 
-  canvas.addEventListener('mouseleave', () => {
-    hoverIdx = null;
-    tooltip.style.display = 'none';
-    if (lastData) hitZones = draw(lastData) || hitZones;
-  });
-
-  // ── Refresh loop ─────────────────────────────────────────────────────────
-  function fmtUSD(v) { return '$' + v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
-
-  async function refresh() {
-    try {
-      const data = await fetchAll();
-      lastData = data;
-
-      spotEl.textContent = fmtUSD(data.spot);
-      perpEl.textContent = fmtUSD(data.perpMk);
-      const pct = data.perpAnnPrem;
-      premEl.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
-      premEl.style.color = pct >= 0 ? colors.up : colors.down;
-      updEl.textContent  = new Date().toLocaleTimeString();
-
-      meta.textContent = `${data.points.length} dated contracts · ann. vs BTC-USDT spot`;
-      hitZones = draw(data) || [];
-    } catch (err) {
-      meta.textContent = 'Error: ' + err.message;
-    }
+  // ── Nice ticks ────────────────────────────────────────────────────────────
+  function niceTicksFor(min, max, count) {
+    const range = max - min;
+    const step = Math.pow(10, Math.floor(Math.log10(range / count)));
+    const nice = [1, 2, 2.5, 5, 10].find(n => (range / (n * step)) <= count) * step;
+    const start = Math.ceil(min / nice) * nice;
+    const ticks = [];
+    for (let v = start; v <= max + nice * 0.01; v += nice) ticks.push(parseFloat(v.toFixed(10)));
+    return ticks;
   }
 
-  // resize
-  const ro = new ResizeObserver(() => { if (lastData) hitZones = draw(lastData) || []; });
+  // ── Resize ────────────────────────────────────────────────────────────────
+  const ro = new ResizeObserver(() => draw());
   ro.observe(chartWrap);
   ctx.onCleanup(() => ro.disconnect());
 
-  // theme change
-  ctx.onThemeChange(() => { if (lastData) hitZones = draw(lastData) || []; });
+  // ── Theme change ──────────────────────────────────────────────────────────
+  ctx.onThemeChange(() => draw());
 
-  await refresh();
-  const timer = setInterval(refresh, 5000);
-  ctx.onCleanup(() => clearInterval(timer));
+  // ── Initial load + poll ───────────────────────────────────────────────────
+  // Show loading state
+  draw();
+
+  try {
+    await fetchAll();
+  } catch (err) {
+    ctx.mount.innerHTML = `<div style="padding:20px;color:${colors.down};font-size:13px">Error: ${err.message}</div>`;
+    return;
+  }
+
+  const interval = setInterval(async () => {
+    try { await fetchAll(); } catch (_) {}
+  }, 15_000);
+  ctx.onCleanup(() => clearInterval(interval));
 }
