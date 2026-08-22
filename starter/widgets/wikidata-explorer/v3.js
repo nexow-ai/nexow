@@ -1,6 +1,3 @@
-
-import { get_venue_doc } from './venue_doc.js'; // not real, just a reminder — using wikidata SPARQL directly
-
 export async function render(ctx) {
   const { colors, dark } = ctx.theme;
 
