@@ -10,7 +10,12 @@ import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
 
 const { notify, publishDirect, fetchMock } = vi.hoisted(() => ({
   notify: vi.fn(),
-  publishDirect: vi.fn(async () => ({}) as { error?: string }),
+  publishDirect: vi.fn(async (_input: {
+    body: string
+    files?: File[]
+    artifact?: unknown
+    link?: unknown
+  }) => ({}) as { error?: string; postId?: string }),
   fetchMock: vi.fn(async () => ({
     provider: 'web',
     title: 'Example Domain',
@@ -107,7 +112,7 @@ describe('CommunitySharePostModal', () => {
   })
 
   it('keeps Post disabled until the website preview settles', async () => {
-    let resolvePreview: (value: { provider: string; title: string }) => void = () => {}
+    let resolvePreview: (value: { provider: string; title: string; description: string }) => void = () => {}
     fetchMock.mockReturnValue(new Promise((resolve) => {
       resolvePreview = resolve
     }))
@@ -122,7 +127,7 @@ describe('CommunitySharePostModal', () => {
     await postBtn.trigger('click')
     expect(publishDirect).not.toHaveBeenCalled()
 
-    resolvePreview({ provider: 'web', title: 'Example Domain' })
+    resolvePreview({ provider: 'web', title: 'Example Domain', description: 'An example' })
     await vi.waitFor(() => expect(postBtn.attributes('disabled')).toBeUndefined())
   })
 
@@ -169,6 +174,7 @@ describe('CommunitySharePostModal', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
     await vi.waitFor(() => expect(publishDirect).toHaveBeenCalled())
 
+    expect(publishDirect.mock.calls.length).toBeGreaterThan(0)
     const input = publishDirect.mock.calls[0]![0] as { files: File[]; link: unknown; body: string }
     expect(input.files).toHaveLength(1)
     expect(input.files[0]!.name).toMatch(/mood-board/)

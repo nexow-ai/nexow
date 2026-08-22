@@ -6,7 +6,12 @@ import WidgetsRepublishOverlay from '~/components/widgets/RepublishOverlay.vue'
 
 const EN = JSON.parse(
   readFileSync(join(process.cwd(), 'i18n/locales/en/widget.json'), 'utf8')
-).widget.republish as Record<string, string>
+).widget.republish as {
+  title: string
+  marketplace: string
+  community: string
+  dismiss: string
+}
 
 describe('WidgetsRepublishOverlay', () => {
   it('offers marketplace and community actions when both apply', async () => {
