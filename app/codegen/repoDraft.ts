@@ -1,0 +1,380 @@
+// The widget tree a build turn is editing, plus the exact words the model reads back.
+//
+// ───────────────────────────── why this exists ─────────────────────────────
+// `write_widget` took the COMPLETE module, so every edit of a large widget paid for the
+// whole program four times in one turn (output tokens → assistant tool_use block →
+// tool_result echo → next turn's prompt), and again in the verifier's repair round. Past
+// ~20-40KB that no longer fits in a build's wall clock, deterministically. These tools let
+// an edit cost the size of the EDIT.
+//
+// Everything here is pure: one draft, one `apply`, one string back. All three executors —
+// the generate route, the widgets:build sweep, and the BYOK client loop — share it, for
+// the same reason probe.ts is shared: three implementations of "what does the model see"
+// would drift, and the sweep replays turns the route recorded.
+//
+// ─────────────────────── the tool results are the product ──────────────────
+// A tool result is the model's entire feedback channel, so these strings are written to be
+// ACTED ON, not merely accurate: they end in the next move, they name the file and the
+// line, and a failure says what to do differently. Vagueness here costs a whole round.
+
+import {
+  ENTRY_PATH,
+  MAX_FILES,
+  MAX_FILE_CHARS,
+  MAX_TREE_CHARS,
+  isValidPath,
+  normalizeFiles,
+  treeSize,
+  type WidgetFile
+} from '~/widgets/files'
+import { importsOf, resolvePath } from '~/widgets/moduleGraph'
+
+/** Bytes of file content this turn may read back. Reading fills the context window just as
+ *  surely as writing does; past this the model must work with what it has. */
+export const READ_BUDGET_CHARS = 120_000
+/** Lines returned by an unbounded read_file before it truncates with a resume hint. */
+export const READ_DEFAULT_LINES = 600
+/** Consecutive failed edits of ONE path before the result orders a re-read. */
+export const EDIT_FAIL_LIMIT = 2
+
+export interface RepoDraft {
+  /** Apply a file tool and return the string the model reads. Never throws. */
+  apply(name: string, input: Record<string, unknown>): string
+  /** The tree as it now stands. */
+  snapshot(): WidgetFile[]
+  /** Bumped on every mutation — the verifier arms once per round off this, rather than
+   *  once per tool call (a round with four edits used to arm it four times). */
+  readonly revision: number
+  /** Whether this turn changed anything at all. */
+  readonly dirty: boolean
+  /** Paths written or edited this turn, in order — drives the UI's file chips. */
+  readonly touched: string[]
+}
+
+const FILE_TOOLS = new Set(['list_files', 'read_file', 'write_file', 'edit_file', 'delete_file', 'move_file'])
+
+/** Is this a tool this module owns? Lets an executor dispatch without a name list. */
+export function isRepoTool(name: string): boolean {
+  return FILE_TOOLS.has(name)
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+function lineOf(text: string, index: number): number {
+  let line = 1
+  for (let i = 0; i < index && i < text.length; i++) if (text[i] === '\n') line++
+  return line
+}
+
+function fmtSize(chars: number): string {
+  return chars < 1024 ? `${chars} B` : `${(chars / 1024).toFixed(1)} KB`
+}
+
+function countLines(code: string): number {
+  return code ? code.split('\n').length : 0
+}
+
+/** Named exports a file declares — the map's most useful column, and cheap. */
+function exportsOf(code: string): string[] {
+  const out = new Set<string>()
+  for (const m of code.matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)) out.add(m[1]!)
+  for (const m of code.matchAll(/export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) out.add(m[1]!)
+  for (const m of code.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of (m[1] ?? '').split(',')) {
+      const name = part.split(/\s+as\s+/).pop()?.trim()
+      if (name) out.add(name)
+    }
+  }
+  return [...out]
+}
+
+/**
+ * A file index for the prompt: path, size, exports, imports, entry marker.
+ *
+ * What replaces inlining the whole program once a widget is large. Exported here rather
+ * than in widgetPrompt so the tools and the prompt describe the repo identically.
+ */
+export function repoMap(files: readonly WidgetFile[]): string {
+  const rows = files.map((f) => {
+    const rel = importsOf(f.code).map((r) => r.specifier).filter((s) => s.startsWith('.'))
+    const ex = exportsOf(f.code)
+    return [
+      `${f.path}${f.path === ENTRY_PATH ? '  (entry)' : ''}`,
+      `${countLines(f.code)} lines`,
+      ex.length ? `exports: ${ex.slice(0, 6).join(', ')}` : '',
+      rel.length ? `imports: ${rel.join(', ')}` : ''
+    ].filter(Boolean).join('   ')
+  })
+  return `${files.length} files · ${fmtSize(treeSize(files))}\n${rows.join('\n')}`
+}
+
+/**
+ * Create the draft for one turn.
+ *
+ * `seed` is the version being edited — a legacy single-file widget arrives as one
+ * index.js, so there is no second shape to handle here either.
+ */
+export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
+  const files = new Map<string, string>(normalizeFiles(seed).map((f) => [f.path, f.code]))
+  const readThisTurn = new Map<string, string>()
+  const editFailures = new Map<string, number>()
+  const touched: string[] = []
+  let readChars = 0
+  let revision = 0
+  let dirty = false
+
+  const known = () => [...files.keys()].sort()
+  const listing = () => known().slice(0, 12).join(', ') + (files.size > 12 ? ` … (${files.size} total)` : '')
+
+  function mark(path: string): void {
+    revision++
+    dirty = true
+    readThisTurn.set(path, files.get(path) ?? '')
+    editFailures.delete(path)
+    if (!touched.includes(path)) touched.push(path)
+  }
+
+  /** Guard shared by every write. Returns a refusal string, or null to proceed.
+   *  `vacating` is a path that will be gone after this write (a rename's source),
+   *  so the file-count and tree-size checks see the net result rather than
+   *  treating the destination as a brand-new file sitting next to the old one. */
+  function refuseWrite(path: string, content: string, adding: boolean, vacating?: string): string | null {
+    if (!isValidPath(path)) {
+      return `Invalid path "${path}". Use a relative POSIX path with an extension — chart.js, `
+        + 'lib/format.js, data.json. No leading slash, no ".." segments.'
+    }
+    if (content.length > MAX_FILE_CHARS) {
+      return `${path} would be ${content.length} characters, over the ${MAX_FILE_CHARS} limit for one file. Split it into modules.`
+    }
+    const occupied = files.size - (vacating && files.has(vacating) && vacating !== path ? 1 : 0)
+    if (adding && occupied >= MAX_FILES) {
+      return `This widget already has ${files.size} files (limit ${MAX_FILES}). Consolidate or delete one before adding another.`
+    }
+    const next = treeSize(
+      [...files].filter(([p]) => p !== path && p !== vacating).map(([p, c]) => ({ path: p, code: c }))
+    ) + content.length
+    if (next > MAX_TREE_CHARS) {
+      return `That would put the widget at ${fmtSize(next)}, over the ${fmtSize(MAX_TREE_CHARS)} limit. Remove or shorten something first.`
+    }
+    return null
+  }
+
+  /** Importers of `path` that would dangle if it went away. */
+  function importersOf(path: string): string[] {
+    const out: string[] = []
+    for (const [p, code] of files) {
+      if (p === path) continue
+      for (const ref of importsOf(code)) {
+        if (ref.specifier.startsWith('.') && resolvePath(p, ref.specifier) === path) { out.push(p); break }
+      }
+    }
+    return out
+  }
+
+  function doList(input: Record<string, unknown>): string {
+    const under = str(input.path).replace(/\/+$/, '')
+    const sel = known().filter((p) => !under || p === under || p.startsWith(`${under}/`))
+    if (!sel.length) return `No files under "${under}". The repo has: ${listing()}`
+    return repoMap(sel.map((p) => ({ path: p, code: files.get(p)! })))
+  }
+
+  function doRead(input: Record<string, unknown>): string {
+    const path = str(input.path)
+    const code = files.get(path)
+    if (code === undefined) {
+      return `No file at "${path}". The repo has: ${listing()}`
+        + (files.size > 12 ? ' Call list_files for all of them.' : '')
+    }
+    // Re-read de-duplication. The largest saving available and trivially correct: a file
+    // unchanged since this turn already read it teaches the model nothing new, and the
+    // body would cost its full size in context again.
+    if (readThisTurn.get(path) === code) {
+      return `${path} is unchanged since you read it earlier this turn (${countLines(code)} lines). `
+        + 'Use what you already have rather than re-reading it.'
+    }
+    if (readChars >= READ_BUDGET_CHARS) {
+      return `Read budget for this turn is used up (${fmtSize(READ_BUDGET_CHARS)}). Work with the files you have `
+        + 'already read, or edit with a short, uniquely-anchored old_string.'
+    }
+    const lines = code.split('\n')
+    const offset = Math.max(0, Number(input.offset) || 0)
+    const limit = Math.max(1, Number(input.limit) || READ_DEFAULT_LINES)
+    const slice = lines.slice(offset, offset + limit)
+    readThisTurn.set(path, code)
+    readChars += slice.join('\n').length
+    const numbered = slice.map((l, i) => `${String(offset + i + 1).padStart(5)}→${l}`).join('\n')
+    const more = offset + limit < lines.length
+      ? `\n…(truncated at line ${offset + limit} of ${lines.length} — read_file with offset: ${offset + limit} for the rest)`
+      : ''
+    return `${path} (${lines.length} lines)\n${numbered}${more}`
+  }
+
+  function doWrite(input: Record<string, unknown>): string {
+    const path = str(input.path)
+    const content = str(input.content)
+    const adding = !files.has(path)
+    const refusal = refuseWrite(path, content, adding)
+    if (refusal) return refusal
+    files.set(path, content)
+    mark(path)
+    const dangling = adding ? [] : []
+    const note = adding && path !== ENTRY_PATH && !importersOf(path).length
+      ? ` Nothing imports ${path} yet — add the import in the file that needs it.`
+      : ''
+    return `${adding ? 'Created' : 'Wrote'} ${path} (${countLines(content)} lines, ${fmtSize(content.length)}). `
+      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}`
+  }
+
+  function doEdit(input: Record<string, unknown>): string {
+    const path = str(input.path)
+    const oldStr = str(input.old_string)
+    const newStr = str(input.new_string)
+    const all = input.replace_all === true
+    const code = files.get(path)
+    if (code === undefined) return `No file at "${path}". The repo has: ${listing()}`
+
+    const fail = (msg: string): string => {
+      const n = (editFailures.get(path) ?? 0) + 1
+      editFailures.set(path, n)
+      // A deterministic anti-loop guard, not prompt-hope: a model that keeps guessing at an
+      // anchor will keep failing the same way until something tells it to go look.
+      const nudge = n > EDIT_FAIL_LIMIT
+        ? ` You have now failed to edit ${path} ${n} times — call read_file("${path}") and copy the text exactly, or replace the file with write_file.`
+        : ''
+      return msg + nudge
+    }
+
+    if (!oldStr) return fail(`edit_file needs a non-empty old_string. To create or replace a whole file, use write_file.`)
+    if (oldStr === newStr) return fail('edit_file failed: old_string and new_string are identical, so there is nothing to change.')
+
+    const hits: number[] = []
+    for (let i = code.indexOf(oldStr); i !== -1; i = code.indexOf(oldStr, i + 1)) hits.push(i)
+
+    if (!hits.length) {
+      // Whitespace/indent drift is the single most common edit failure, and it is the one
+      // the model cannot see. Point at the near-miss so the fix takes one round, not three.
+      const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
+      const target = squash(oldStr)
+      const lines = code.split('\n')
+      let near = -1
+      for (let i = 0; i < lines.length; i++) {
+        const window = squash(lines.slice(i, i + oldStr.split('\n').length).join('\n'))
+        if (window === target) { near = i + 1; break }
+      }
+      return fail(
+        `edit_file failed: old_string does not appear in ${path}. Nothing was changed.`
+        + (near > 0
+          ? ` The closest match differs only in whitespace, at line ${near} — read the file back and copy the indentation exactly.`
+          : '')
+      )
+    }
+    if (hits.length > 1 && !all) {
+      const where = hits.slice(0, 5).map((i) => lineOf(code, i)).join(', ')
+      return fail(
+        `edit_file failed: old_string appears ${hits.length} times in ${path} (lines ${where}). Nothing was changed. `
+        + 'Add surrounding lines to make it unique, or pass replace_all: true to change every occurrence.'
+      )
+    }
+
+    const next = all ? code.split(oldStr).join(newStr) : code.slice(0, hits[0]!) + newStr + code.slice(hits[0]! + oldStr.length)
+    const refusal = refuseWrite(path, next, false)
+    if (refusal) return refusal
+    files.set(path, next)
+    mark(path)
+    return all
+      ? `Edited ${path}: ${hits.length} replacements. The file is now ${countLines(next)} lines.`
+      : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`
+  }
+
+  function doDelete(input: Record<string, unknown>): string {
+    const path = str(input.path)
+    if (!files.has(path)) return `No file at "${path}". The repo has: ${listing()}`
+    if (path === ENTRY_PATH) {
+      return `${ENTRY_PATH} is the entry point the app imports and cannot be deleted. Rewrite it with write_file instead.`
+    }
+    const importers = importersOf(path)
+    files.delete(path)
+    revision++
+    dirty = true
+    readThisTurn.delete(path)
+    return `Deleted ${path}. ${files.size} files left.`
+      + (importers.length ? ` WARNING: still imported by ${importers.join(', ')} — fix those imports or the widget will not load.` : '')
+  }
+
+  function doMove(input: Record<string, unknown>): string {
+    const from = str(input.from)
+    const to = str(input.to)
+    const code = files.get(from)
+    if (code === undefined) return `No file at "${from}". The repo has: ${listing()}`
+    if (files.has(to)) return `${to} already exists. Delete it first, or pick another name.`
+    if (from === ENTRY_PATH) {
+      return `${ENTRY_PATH} is the entry point the app imports and cannot be renamed.`
+    }
+    const refusal = refuseWrite(to, code, true, from)
+    if (refusal) return refusal
+
+    files.delete(from)
+    files.set(to, code)
+
+    // Rewrite the specifiers that pointed at the old path, and the moved file's own
+    // relative imports (its directory may have changed). A rename that silently breaks
+    // every importer is worse than refusing to rename.
+    const fixed: string[] = []
+    for (const [p, c] of [...files]) {
+      const refs = importsOf(c).filter((r) => r.specifier.startsWith('.'))
+      let out = c
+      let changed = false
+      for (let i = refs.length - 1; i >= 0; i--) {
+        const ref = refs[i]!
+        const target = resolvePath(p === to ? from : p, ref.specifier)
+        if (!target) continue
+        const nextTarget = target === from ? to : target
+        const spec = relativeSpecifier(p, nextTarget)
+        if (spec && spec !== ref.specifier) {
+          out = out.slice(0, ref.start) + spec + out.slice(ref.end)
+          changed = true
+        }
+      }
+      if (changed) { files.set(p, out); fixed.push(p) }
+    }
+    revision++
+    dirty = true
+    if (!touched.includes(to)) touched.push(to)
+    return `Renamed ${from} → ${to}.`
+      + (fixed.length ? ` Rewrote imports in ${fixed.join(', ')}.` : '')
+  }
+
+  return {
+    apply(name, input) {
+      switch (name) {
+        case 'list_files': return doList(input)
+        case 'read_file': return doRead(input)
+        case 'write_file': return doWrite(input)
+        case 'edit_file': return doEdit(input)
+        case 'delete_file': return doDelete(input)
+        case 'move_file': return doMove(input)
+        default: return `Unknown tool: ${name}`
+      }
+    },
+    snapshot: () => normalizeFiles([...files].map(([path, code]) => ({ path, code }))),
+    get revision() { return revision },
+    get dirty() { return dirty },
+    get touched() { return touched }
+  }
+}
+
+/** A `./`-prefixed specifier from `fromPath` to `target`. */
+function relativeSpecifier(fromPath: string, target: string): string | null {
+  const from = fromPath.split('/').slice(0, -1)
+  const to = target.split('/')
+  const name = to.pop()!
+  let i = 0
+  while (i < from.length && i < to.length && from[i] === to[i]) i++
+  const up = from.length - i
+  const down = to.slice(i)
+  const parts = [...Array.from({ length: up }, () => '..'), ...down, name]
+  const spec = parts.join('/')
+  return up === 0 ? `./${spec}` : spec
+}

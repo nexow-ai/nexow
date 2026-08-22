@@ -13,6 +13,11 @@
 // Status is 'unknown' only between the synchronous localStorage hint and the
 // first keyring read; the hint lets the glass cover a locked boot's very first
 // paint instead of flashing the workspace.
+//
+// The status also drives the BOOT GATE (utils/security/appLockGate): while it
+// reads 'locked' the app behind the glass does not hydrate or mount, so the
+// keypad has the main thread to itself. Every transition therefore goes through
+// setStatus() rather than assigning the ref.
 
 import { computed, ref, watch } from 'vue'
 import {
@@ -34,6 +39,7 @@ import {
   wipeAppLock,
   type UnlockAttempt
 } from '~/utils/security/appLock'
+import { __resetAppLockGateForTests, setAppLockedForBoot } from '~/utils/security/appLockGate'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
 import { hubLock, hubUnlock } from '~/connections/dataHub'
 import { abortAllRuns } from '~/copilot/copilotSessions'
@@ -111,6 +117,22 @@ type LockMessage =
   | { t: 'unlocked'; id: string; key: CryptoKey }
 
 const _status = ref<AppLockStatus>('unknown')
+
+/**
+ * The one place the status changes — because two things hang off every transition,
+ * not one: the glass, and the BOOT GATE. While the status is 'locked' the app
+ * behind the glass does not hydrate or mount at all (see appLockGate), so a
+ * transition that updated the ref alone would either leave the workspace booting
+ * under the keypad or strand it after the PIN landed.
+ *
+ * 'unknown' is deliberately not routed through here: it is the pre-keyring boot
+ * window, where the gate's own localStorage hint is the better answer.
+ */
+function setStatus(next: Exclude<AppLockStatus, 'unknown'>): void {
+  _status.value = next
+  setAppLockedForBoot(next === 'locked')
+}
+
 const _failCount = ref(0)
 const _cooldownUntil = ref(0)
 const _autoLockMs = ref(0)
@@ -241,14 +263,17 @@ async function refresh(): Promise<void> {
     _failCount.value = st.failCount
     _cooldownUntil.value = st.retryAt
     _autoLockMs.value = st.autoLockMs
-    _status.value = !st.enabled ? 'disabled' : st.locked ? 'locked' : 'unlocked'
+    setStatus(!st.enabled ? 'disabled' : st.locked ? 'locked' : 'unlocked')
     setAppLockHint(st.enabled)
     syncIdleWatch()
   } catch (err) {
     // An unreadable keyring must fail OPEN for the UI (there is nothing a PIN
     // could decrypt anyway) — the sealed stores still won't open without keys.
+    // Failing open matters more since the boot waits on this status: a keyring
+    // this tab cannot read would otherwise hold the app at a splash forever,
+    // behind glass whose PIN could not unlock anything either.
     console.warn('[nexow] could not read the app-lock state', err)
-    if (_status.value === 'unknown' || _status.value === 'locked') _status.value = 'disabled'
+    if (_status.value === 'unknown' || _status.value === 'locked') setStatus('disabled')
   }
 }
 
@@ -256,7 +281,7 @@ function initAppLock(): void {
   if (!import.meta.client || _wired) return
   _wired = true
   // Synchronous hint first: a locked boot's first paint is already glass.
-  if (readAppLockHint()) _status.value = 'locked'
+  if (readAppLockHint()) setStatus('locked')
   try {
     _bc = new BroadcastChannel('nexow-applock')
     _bc.onmessage = (e: MessageEvent<LockMessage>) => void onMessage(e.data)
@@ -266,7 +291,14 @@ function initAppLock(): void {
   // One place decides whether the idle watch should be running.
   watch([_status, _autoLockMs], syncIdleWatch)
   void (async () => {
-    const locked = await armVaultGateIfLocked()
+    // refresh() must run even if the keyring read throws: it is what corrects a
+    // stale "locked" hint, and the boot is parked behind that status.
+    let locked = false
+    try {
+      locked = await armVaultGateIfLocked()
+    } catch (err) {
+      console.warn('[nexow] could not arm the vault gate', err)
+    }
     await refresh()
     // Maybe a sibling tab is already unlocked — ask before demanding the PIN.
     if (locked) post({ t: 'hello' })
@@ -281,8 +313,10 @@ async function unlock(pin: string): Promise<UnlockAttempt> {
     _cooldownUntil.value = res.retryAt
     if (res.ok) {
       // Optimistic so the glass drops immediately; refresh() then reconciles
-      // with the keyring (and picks up the auto-lock setting).
-      _status.value = 'unlocked'
+      // with the keyring (and picks up the auto-lock setting). This is also what
+      // starts the boot the glass was holding — before the awaits below, so the
+      // hydration request is on the wire while the pane is still fading out.
+      setStatus('unlocked')
       const active = await grabUnlockedActiveKey()
       if (active) post({ t: 'unlocked', ...active })
       void rehydrateAfterUnlock()
@@ -362,7 +396,7 @@ async function lockNow(): Promise<void> {
   // (deviceVault.isVaultLockedSync) — is what keeps them unreachable. The live
   // SESSION is still out of App Lock's scope; see docs/app-lock.md.
   resetVaultSecretsCache()
-  _status.value = 'locked'
+  setStatus('locked')
   post({ t: 'locked' })
   // Fire-and-forget: the glass must go up on this tick, not after a vault re-read.
   dropPlaintextConsumers()
@@ -382,7 +416,7 @@ async function wipeAndDisable(): Promise<void> {
   try {
     await wipeAppLock()
     resetVaultSecretsCache()
-    _status.value = 'disabled'
+    setStatus('disabled')
     post({ t: 'config' })
   } finally {
     _busy.value = false
@@ -420,6 +454,7 @@ export function __noteAppLockActivityForTests(): void {
 /** Test hook: unwire the singleton (channel included) between suites. */
 export function __resetAppLockForTests(): void {
   stopIdleWatch()
+  __resetAppLockGateForTests()
   _wired = false
   _status.value = 'unknown'
   _autoLockMs.value = 0

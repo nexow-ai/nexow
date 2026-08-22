@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   originFromInstall,
+  originFromOwnPost,
   parseAssetPreview,
   parseBotArtifact,
   parseInstallResult,
@@ -347,6 +348,47 @@ describe('parseInstallResult + originFromInstall', () => {
       originAuthorUsername: 'alice',
       publishedAt: '2026-07-20T10:00:00Z',
       installedAt: 1_700_000_000_000
+    })
+  })
+})
+
+describe('originFromOwnPost', () => {
+  it('stamps the community post without inventing a marketplace listing', () => {
+    const origin = originFromOwnPost('post-1', { id: 'u1', username: 'ada' })
+    expect(origin).toMatchObject({
+      kind: 'widget',
+      postId: 'post-1',
+      authorId: 'u1',
+      authorUsername: 'ada',
+      originAuthorUsername: 'ada'
+    })
+    expect(origin.assetId).toBeUndefined()
+    expect(origin.installedAt).toBeGreaterThan(0)
+  })
+
+  it('keeps an existing marketplace lineage when resharing to the feed', () => {
+    const origin = originFromOwnPost(
+      'post-2',
+      { id: 'u1', username: 'ada' },
+      {
+        kind: 'widget',
+        assetId: 'a1',
+        rootId: 'r1',
+        version: 3,
+        authorUsername: 'ada',
+        originAuthorUsername: 'ada',
+        sourcePostId: 'imported',
+        publishedAt: '2026-08-01T00:00:00Z',
+        installedAt: 1
+      }
+    )
+    expect(origin).toMatchObject({
+      assetId: 'a1',
+      rootId: 'r1',
+      version: 3,
+      postId: 'post-2',
+      sourcePostId: 'imported',
+      publishedAt: '2026-08-01T00:00:00Z'
     })
   })
 })

@@ -9,6 +9,7 @@
 
 import { AGENT_MODELS, HARNESSES, type Agent, type AgentModel, type HarnessConfig } from './contract'
 import type { AgentToolsConfig } from './deployContract'
+import type { TokenUsage } from '~/codegen/usage'
 
 /** Reply token cap for a single agent turn. Generous for a chat answer, far below
  *  the 64k codegen cap since agents converse rather than emit whole widgets. */
@@ -49,6 +50,8 @@ export interface AgentChatMessage {
   error?: boolean
   /** Ordered step timeline of a loop-driven assistant turn (tools, searches, text). */
   events?: AgentRunEvent[]
+  /** Model-reported usage for this turn. The chat chip shows output only. */
+  usage?: TokenUsage
 }
 
 /** Read a string field off a harness config, trimmed; '' when absent/blank. */

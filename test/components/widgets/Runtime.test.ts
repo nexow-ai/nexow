@@ -69,8 +69,9 @@ describe('WidgetRuntime', () => {
     // The component constructs the bridge with the accessor/callback options.
     expect(vi.mocked(useWidgetBridge)).toHaveBeenCalled()
     const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-    expect(typeof opts.code).toBe('function')
-    expect(opts.code()).toBe('export function render(){}')
+    // A legacy single-string widget reaches the bridge as a one-file repo.
+    expect(typeof opts.files).toBe('function')
+    expect(opts.files()).toEqual([{ path: 'index.js', code: 'export function render(){}' }])
     expect(typeof opts.onContextMenu).toBe('function')
     expect(typeof opts.onLog).toBe('function')
     expect(typeof opts.onEmbed).toBe('function')

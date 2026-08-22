@@ -1,6 +1,11 @@
 // Output sanitation for generated widget modules — shared between the client
 // (useWidgetAI) and the server (the widgets:build sweep persisting a detached
 // build), so both sides strip model artifacts identically.
+//
+// As of sandbox-v28 this is also the ONLY owner of the rule. The sandbox used to carry a
+// near-duplicate (`cleanModuleCode`, written as doubly-escaped regex inside a template
+// literal) because raw model text was posted into the frame; the frame now receives
+// module URLs, so stripping happens here, once, per file, before linking.
 
 /** Strip an accidental wrapping markdown fence the model might add despite
  *  instructions. Tolerates an optional language tag, trailing spaces after it,
@@ -12,7 +17,18 @@
  *  sandbox, the browser imports the prose as JavaScript and throws errors like
  *  "Unexpected identifier 'don'". Prefer an explicit fenced code block when one
  *  exists, then fall back to trimming obvious prose before the module start. */
-export function sanitizeCode(raw: string): string {
+/** Which export marks the runnable module for this kind of artifact. A Wire ("link")
+ *  exports connect(); a widget exports render(). Used only to pick the RIGHT fenced block
+ *  when a model emits several — the wrong choice here means importing prose. */
+const RUNNABLE_EXPORT = {
+  widget: /export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/,
+  link: /export\s+(?:async\s+)?function\s+connect\b|export\s+(?:const|let|var)\s+connect\b|export\s*\{[^}]*\bconnect\b[^}]*\}/
+} as const
+
+export type SanitizeMode = keyof typeof RUNNABLE_EXPORT
+
+export function sanitizeCode(raw: string, mode: SanitizeMode = 'widget'): string {
+  const runnable = RUNNABLE_EXPORT[mode]
   let code = raw.trim()
   const fullFence = /^```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/
   const fullMatch = code.match(fullFence)
@@ -22,9 +38,8 @@ export function sanitizeCode(raw: string): string {
     .map((m) => ({ lang: (m[1] || '').toLowerCase(), body: (m[2] || '').trim() }))
     .filter((m) => m.body)
   if (fences.length) {
-    const renderExport = /export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/
     const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript'])
-    const selected = fences.find((m) => renderExport.test(m.body))
+    const selected = fences.find((m) => runnable.test(m.body))
       ?? fences.find((m) => jsLangs.has(m.lang))
       ?? fences[0]!
     code = selected.body
@@ -35,7 +50,7 @@ export function sanitizeCode(raw: string): string {
     )
     if (firstModuleLine > 0) {
       const candidate = lines.slice(firstModuleLine).join('\n').trim()
-      if (/export\s+(?:async\s+)?function\s+render\b|export\s+(?:const|let|var)\s+render\b|export\s*\{[^}]*\brender\b[^}]*\}/.test(candidate)) {
+      if (runnable.test(candidate)) {
         code = candidate
       }
     }

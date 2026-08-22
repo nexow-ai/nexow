@@ -1,0 +1,139 @@
+{
+  "slug": "lmax-fx",
+  "title": "FX tick tape",
+  "description": "Live FX and metals from LMAX public market data — spreads, a tape, and candles built from ticks.",
+  "category": "markets",
+  "tags": [
+    "fx",
+    "lmax",
+    "spread",
+    "ticks"
+  ],
+  "connectors": [
+    "lmax",
+    "lmax_digital"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "81ed0642481c2532",
+  "lineage": {
+    "id": "0247f03c-8c65-48e3-a36f-bcbf9a3249af",
+    "createdAt": 1786833567840,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786833567840,
+      "origin": "ai",
+      "codeHash": "02787f8701891a10",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786833713225,
+      "origin": "ai",
+      "codeHash": "dabc72a35d134607",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786833811911,
+      "origin": "ai",
+      "codeHash": "4bb3af0d0a632c66",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786834019819,
+      "origin": "ai",
+      "codeHash": "2410ba611c9389bc",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786834156707,
+      "origin": "ai",
+      "codeHash": "81ed0642481c2532",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786833567840,
+      "prompt": "A live FX tape from LMAX's public market data — EUR/USD, GBP/USD, USD/JPY and gold — with the current price, the spread in pips, and the direction of the last tick. LMAX's public data API is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "02787f8701891a10"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786833713225,
+      "prompt": "Build one-minute candles from the stream for whichever instrument I select and chart them live. LMAX serves no candle history, so be upfront in the UI that the chart starts when the widget opens rather than pretending to have a past.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dabc72a35d134607"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786833811911,
+      "prompt": "Add a spread meter per instrument: the current spread against its rolling average since the widget opened, so I can see the moment the market goes thin.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4bb3af0d0a632c66"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786834019819,
+      "prompt": "Make it survive a bad connection: show a reconnecting state if the stream drops, resume without losing the candles built so far, and cap how much it keeps in memory so it can stay open all day.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2410ba611c9389bc"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786834156707,
+      "prompt": "I opened it on a Saturday and got three dashes, an empty chart and the words \"Session Closed\" — technically true, useless to look at. FX is shut every weekend, so that is the state a new user is most likely to meet first. Make the closed state the informative one: keep the last prices and spreads seen (durably, so they survive a reload) and show them labelled with when they were taken, count down to the next session open, and say in one line why there is no live tape rather than leaving the panel blank. When the session opens it should come alive on its own without me reloading.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "81ed0642481c2532"
+      }
+    }
+  ],
+  "asset": {
+    "id": "fed0339c-bdbf-4f0d-918f-418fa76b6be8",
+    "rootId": "fed0339c-bdbf-4f0d-918f-418fa76b6be8",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:07:33.009477+00:00"
+  }
+}

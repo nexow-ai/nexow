@@ -192,7 +192,14 @@ export function useAssetPublish() {
       authorUsername: username,
       originAuthorUsername: previous?.originAuthorUsername || username,
       publishedAt: result.publishedAt,
-      installedAt: Date.now()
+      installedAt: Date.now(),
+      ...(result.postId
+        ? { postId: result.postId }
+        : previous?.postId
+          ? { postId: previous.postId }
+          : {}),
+      ...(previous?.sourcePostId ? { sourcePostId: previous.sourcePostId } : {}),
+      ...(previous?.compiled ? { compiled: true } : {})
     }
   }
 

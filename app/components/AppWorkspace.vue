@@ -62,8 +62,14 @@ watch(
       <div class="relative flex min-h-0 flex-1">
         <WorkspaceRail v-if="!isPhone" />
 
-        <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts). -->
-        <main data-tour="canvas" class="relative min-w-0 flex-1 overflow-hidden">
+        <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts).
+             `overflow-clip`, deliberately, not `overflow-hidden`: the track inside is
+             several viewports tall, and a hidden box that overflows is still a SCROLL
+             container — any scrollIntoView() or focus() on something past the fold
+             (a widget on a scrolled canvas, an input inside an embedded site) would
+             scroll it, shunting the whole app up with no scrollbar to put it back.
+             Clip makes that impossible; this element's position is transform-only. -->
+        <main data-tour="canvas" class="relative min-w-0 flex-1 overflow-clip">
           <!-- Vertical track of workspaces; slides between them. Each workspace
                pane is itself a horizontal track of its screens. Keyed by session
                revision so account switches remount widget runtimes without reload. -->

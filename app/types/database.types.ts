@@ -1338,6 +1338,87 @@ export interface Database {
         }
         Relationships: []
       }
+      // A bot's commit history (migration 0145). Append-only by policy: there is no
+      // UPDATE grant on this table, so `Update` is declared for shape completeness only
+      // — PostgREST rejects a PATCH against it. Amending a version means committing a
+      // superseding one (origin 'amend'), the same rule the widget path follows.
+      bot_versions: {
+        Row: {
+          id: string
+          bot_id: string
+          user_id: string
+          prompt: string
+          /** Serialized bot.json. TEXT, not jsonb — the version's identity is the hash
+           *  of this exact string and jsonb would reorder its keys. */
+          code: string
+          parent_id: string | null
+          usage: Json | null
+          provenance: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          bot_id: string
+          user_id: string
+          prompt?: string
+          code: string
+          parent_id?: string | null
+          usage?: Json | null
+          provenance?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          bot_id?: string
+          user_id?: string
+          prompt?: string
+          code?: string
+          parent_id?: string | null
+          usage?: Json | null
+          provenance?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      // A bot's build conversation (migration 0145). `version_id` names the commit a turn
+      // produced; nullable and not a FK so pruning a version never deletes the message
+      // that explains it.
+      bot_messages: {
+        Row: {
+          id: string
+          bot_id: string
+          user_id: string
+          role: string
+          content: string
+          version_id: string | null
+          usage: Json | null
+          meta: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          bot_id: string
+          user_id: string
+          role: string
+          content?: string
+          version_id?: string | null
+          usage?: Json | null
+          meta?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          bot_id?: string
+          user_id?: string
+          role?: string
+          content?: string
+          version_id?: string | null
+          usage?: Json | null
+          meta?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
       bot_runs: {
         Row: {
           id: string

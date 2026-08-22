@@ -1,0 +1,138 @@
+{
+  "slug": "hyperliquid-perps",
+  "title": "Perp DEX desk",
+  "description": "Every Hyperliquid perpetual with funding, open interest and oracle premium, and a chart per coin.",
+  "category": "markets",
+  "tags": [
+    "hyperliquid",
+    "perpetuals",
+    "on-chain",
+    "funding"
+  ],
+  "connectors": [
+    "hyperliquid"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "7932b266db6ddadb",
+  "lineage": {
+    "id": "1574316d-8f09-44ae-8a7a-f68ebf0e675b",
+    "createdAt": 1786829603621,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786829603621,
+      "origin": "ai",
+      "codeHash": "3a9c6c4db2e17b60",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786829696485,
+      "origin": "ai",
+      "codeHash": "cfc26ac9cf60254e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786829898896,
+      "origin": "ai",
+      "codeHash": "93f643acd6db0e7d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786829998915,
+      "origin": "ai",
+      "codeHash": "438339548588e0a5",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786830135525,
+      "origin": "ai",
+      "codeHash": "7932b266db6ddadb",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786829603621,
+      "prompt": "A desk view of Hyperliquid's perpetual markets: every coin with mark price, 24h change, funding rate, open interest and the premium to the oracle price, sorted by open interest. Hyperliquid's info API is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3a9c6c4db2e17b60"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786829696485,
+      "prompt": "Clicking a coin charts it — candles with the funding rate as a strip underneath — and let me switch the interval.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "cfc26ac9cf60254e"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786829898896,
+      "prompt": "Add a \"what changed\" strip: biggest movers by funding, by open-interest change and by price over the last day, as three short lists.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "93f643acd6db0e7d"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786829998915,
+      "prompt": "Let me search and pin coins, remember the pins and the selected coin, and refresh on an interval with a last-updated stamp.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "438339548588e0a5"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786830135525,
+      "prompt": "Robustness and polish: survive the info endpoint returning a shape we did not expect, keep the layout stable while loading with skeleton rows rather than a jumping table, and show funding annualised as well as raw so it is comparable to a centralised venue.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7932b266db6ddadb"
+      }
+    }
+  ],
+  "asset": {
+    "id": "5b15e2cc-615c-4f8c-9ceb-c1b288cb4f86",
+    "rootId": "5b15e2cc-615c-4f8c-9ceb-c1b288cb4f86",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:05:19.551284+00:00"
+  }
+}

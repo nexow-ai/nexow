@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "Open interest against price for Bybit's USDT perpetuals: pick a symbol, start with BTCUSDT, chart the last few days of price with open interest underneath, and show current funding, 24h volume and how much OI changed over the window. Bybit's v5 public endpoints are keyless.",
+    "at": 1786827849087,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The kline endpoint works exactly as expected — `r[4]` is the close price, newest-first, and the reversal logic is correct. The widget is good to ship.\n\nHere's what I built:\n\n- **Price chart (top)** — 4h close candles from Bybit linear/USDT perpetuals for the last ~10 days, with an area fill\n- **Open Interest chart (bottom)** — 4h OI snapshots from `/v5/market/open-interest`, aligned to the same timeframe in purple\n- **Header stats** — current funding rate (colour-coded, annualised on hover), 24h volume in USD, and OI % change over the displayed window\n- **Symbol picker** — switch between 6 USDT perps (BTCUSDT default, persisted across reloads), wired to emit/receive `symbol` events from other widgets\n- **Crosshair tooltips** on both charts showing exact value and timestamp",
+    "at": 1786827924344,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add the long/short account ratio from Bybit's public endpoint as a third strip, and mark on the chart where OI rose while price fell (shorts building) versus OI rising with price (longs building) — that divergence is the entire reason to look at this.",
+    "at": 1786827924344,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what I added:\n\n- **Long/Short ratio strip (bottom)** — stacked bars show short (red) and long (green) proportions per 4h candle, with the buy-ratio line overlaid and live L/S percentages in the corner\n- **Divergence markers** — every bar where OI rose is checked against the price move: **amber** = OI↑ price↓ (shorts building), **cyan** = OI↑ price↑ (longs building). The markers appear both as coloured triangles on the price chart and as highlighted/bordered bars on the OI chart, so you can instantly cross-reference the three strips\n- Quiet bars (tiny OI change < 0.1%) are ignored to avoid noise\n- A legend under the header explains the two signals",
+    "at": 1786828032677,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me switch symbol and window (4h, 1d, 7d, 30d) and remember both, with a small search over the tradable USDT perps instead of a hardcoded list.",
+    "at": 1786828032677,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The search box now fetches the full live list of tradable USDT perpetuals from Bybit's instruments endpoint (~500+ symbols), filters to `LinearPerpetual` + `quoteCoin=USDT`, and lets you type to filter — the dropdown shows up to 80 matches and selecting one immediately reloads all three charts.\n\nThe four window buttons (4h · 1d · 7d · 30d) switch both the candle interval and the OI/L-S period accordingly, and both your chosen symbol and window are persisted across reloads via `ctx.state`.",
+    "at": 1786828154475,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Make the numbers legible: humanised open interest (1.24B, not 1240000000), a signed and coloured delta badge, and a crosshair tooltip giving me price, OI and funding at the hovered time.",
+    "at": 1786828154475,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Done. Here's what changed:\n\n- **Humanised OI** — all OI and volume figures now render as `1.24B`, `342.7M`, `8.5K` everywhere (stats bar, Y-axis, tooltip)\n- **Signed & coloured delta badge** — the OI Δ stat shows `▲ +2.41%` in green or `▼ -1.08%` in red (neutral badge for tiny moves)\n- **Funding in the tooltip** — the crosshair now shows a 4-field card: **Price · OI · Long% / Short% · Funding rate** (colour-coded green/red), matched to the nearest funding timestamp within 8 hours. The tooltip follows the cursor and flips sides at the edge so it never clips.",
+    "at": 1786828286319,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Robustness pass: a symbol with no OI history should say so, polling should stop while the widget is off-screen and refetch on resume, and a rate limit from Bybit should show as a wait, not an exception.",
+    "at": 1786828286319,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Three robustness changes landed:\n\n- **No OI history** — if Bybit returns an empty OI list for a symbol/window, the price chart still renders normally, a yellow amber banner appears over the OI panel explaining the gap, and the OI/L-S panels show a clear \"No data\" label instead of going blank\n- **Pause/resume** — `paused` is set when the screen goes off-screen; all in-flight `bybitGet` calls abort early and the poll timer skips ticks while paused; `ctx.onResume` clears the flag and immediately refetches to fill any gap that opened\n- **Rate limiting** — a 429 or `retCode 10006` response is caught inside `bybitGet` with exponential back-off (2 → 4 → 8 → 16 s); a purple \"⏳ Rate limited — retrying in Xs…\" banner appears in the header during the wait and disappears once the retry succeeds, so you always know why the data is momentarily stale rather than seeing an exception",
+    "at": 1786828439917,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

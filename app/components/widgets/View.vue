@@ -60,6 +60,18 @@ const { saveWidgetToLibrary, libraryOpen } = useWidgetLibrary()
 const thumbnails = useWidgetThumbnails()
 // The ghost fly (widget → Library toggle) after the first version renders.
 const widgetFly = useWidgetFly()
+const {
+  open: republishOpen,
+  hasMarketplace: republishHasMarketplace,
+  hasCommunity: republishHasCommunity,
+  offer: offerRepublish,
+  dismiss: dismissRepublish,
+  republishMarketplace,
+  reshareCommunity
+} = useWidgetRepublishPrompt({
+  widgetId: () => props.widget.id,
+  title: () => props.widget.title
+})
 
 // The active generated code lives in IndexedDB (keyed by widget id).
 const code = useWidgetCode()
@@ -205,7 +217,10 @@ async function maybeFlyToLibrary(thumb: string | null): Promise<boolean> {
 async function onGenerated(opts?: { savedVersion?: boolean }) {
   await loadCode()
   view.set(props.widget.id, 'ui')
-  if (opts?.savedVersion) void refreshLibraryAndPreview()
+  if (opts?.savedVersion) {
+    void refreshLibraryAndPreview()
+    void offerRepublish()
+  }
 }
 
 // After loading the code, restore a codeless widget's in-progress conversation
@@ -370,6 +385,7 @@ watch(
     view.set(props.widget.id, 'ui')
     // A finished codegen: refresh the library snapshot + rendered preview.
     void refreshLibraryAndPreview()
+    void offerRepublish()
   }
 )
 
@@ -520,6 +536,15 @@ watch(
          ResizeObserver and window listeners, and there is one of these per
          widget on the canvas. -->
     <CaptureCameraBubble v-if="recordingHere" />
+
+    <WidgetsRepublishOverlay
+      v-if="republishOpen && viewMode === 'ui'"
+      :has-marketplace="republishHasMarketplace"
+      :has-community="republishHasCommunity"
+      @marketplace="republishMarketplace"
+      @community="reshareCommunity"
+      @dismiss="dismissRepublish"
+    />
   </div>
 </template>
 

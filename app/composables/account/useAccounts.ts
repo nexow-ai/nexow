@@ -34,6 +34,7 @@ import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
 import { flushLayoutPush, startLayoutSync } from '~/sync/layoutSync'
 import {
   adoptWorkspacesBlob,
+  hydrateDeferredCollections,
   hydrateFromCloud,
   startDocFeed,
   stopDocFeed,
@@ -621,7 +622,12 @@ async function switchTo(userId: string): Promise<void> {
         }
         await setActiveUserId(userId)
         await refresh()
-        if (hydrated) setBootState('ready')
+        if (hydrated) {
+          setBootState('ready')
+          // The deferred half of the hydration (previews, usage, notices, assistant
+          // transcripts) streams in behind the swapped-in workspace.
+          void hydrateDeferredCollections()
+        }
       } else {
         // Privacy-mode target: the banked snapshot IS the account's workspace.
         //
@@ -758,6 +764,7 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
       }
       startDocFeed(id)
       setBootState('ready')
+      void hydrateDeferredCollections()
       return
     } catch (e) {
       console.warn('[nexow] in-place add-account boot failed — reloading fresh', e)
@@ -947,6 +954,7 @@ async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
     await rehydrateWorkspace()
     startDocFeed(live)
     setBootState('ready')
+    void hydrateDeferredCollections()
   } catch (e) {
     console.warn('[nexow] sibling swap adoption failed — reloading', e)
     reloadNow()

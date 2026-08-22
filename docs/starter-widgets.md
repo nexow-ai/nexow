@@ -1,19 +1,35 @@
 # Built-in starter widgets
 
-Ten finished widgets ship with the app. A new account is given them as an **Examples**
-workspace on first boot, and they are published to the marketplace under the official
-account so anyone can browse, install and fork them.
+A pack of finished widgets ships with the app. A new account is given them as an
+**Examples** workspace on first boot, and they are published to the marketplace under the
+official account so anyone can browse, install and fork them.
 
 Each one carries the **real conversation that built it** and its **real version
 history** — which is the point. A new user's first widget is not a blank box; it is a
 working thing they can open, read the argument behind, edit and take apart.
+
+## What the pack has to cover
+
+**One example per keyless venue.** Every venue a brand-new account can already read with
+nothing connected — the open-data ones (Open-Meteo, USGS, Frankfurter, World Bank,
+Wikipedia, Wikidata, Overpass, Nominatim, OpenSky, Nager.Date, GDELT, the public-APIs
+directory), the keyless market ones (Binance, Kraken, KuCoin, OKX, Bybit, BitMEX,
+Deribit, Hyperliquid, CCXT, LMAX, Jupiter, Curve, PancakeSwap), the prediction markets
+(Polymarket, Kalshi, PredictIt) and the keyless social ones (Hacker News, Bluesky,
+Mastodon, Lemmy, DEV) — gets a widget that shows what that venue is *for*.
+
+A venue with no example may as well not be in the catalogue: nothing else on a first boot
+tells a user that this app reads flight positions, SPARQL, an options chain and a
+fediverse timeline. The list of keyless venues is `PROVIDERS[id].requiresKey === false`,
+which is the same rule `isVenueConnected()` uses to let a widget read one with no
+connection at all.
 
 ## Where everything lives
 
 | | |
 |---|---|
 | `starter/` | the pack itself + its automation (see `starter/README.md`) |
-| `starter/briefs.ts` | what each of the ten is asked for — the prompts that get sent |
+| `starter/briefs.ts` | what each example is asked for — the prompts that get sent |
 | `app/onboarding/starterPack.ts` | the on-disk format, parsing, and folder → `WidgetArtifact` |
 | `app/onboarding/starterPackFiles.ts` | the eager `?raw` glob — one lazily-imported chunk |
 | `app/composables/account/useStarterPack.ts` | seeding the Examples workspace |
@@ -111,7 +127,7 @@ edited. There is no push-update path and there should not be one.
 | `test/onboarding/starterPack.test.ts` | the format, and the integrity of the committed pack (placements don't overlap, every version has a body, every widget ships its conversation). |
 | `test/account/useStarterPack.test.ts` | where the pack lands, what it stamps, and the gates. |
 
-## Adding an eleventh
+## Adding another
 
 See `starter/README.md` — build, verify, publish, `starter:pull --slug <slug>`, place it
 in `starter/manifest.json`, and add EN/ES copy if it needs a new screen name.
@@ -120,6 +136,9 @@ Rules an example has to meet:
 
 - **Zero connections.** Keyless public data only. An example that opens on
   "Connect OANDA" is worse than an empty canvas.
+- **It earns its venue.** Not a fetch-and-list demo: the thing that makes that source
+  worth reading (a curve, a divergence, a map, a comparison) plus a way to touch it —
+  selections that persist, brushing, pinning, an event on the widget bus.
 - **A clean smoke verdict.**
 - **It survives its data source having a bad day** — an empty or failing response renders
   a real message, never a blank tile.

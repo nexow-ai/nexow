@@ -6,7 +6,7 @@
 // still resolve (see vitest.config.ts).
 
 import { describe, it, expect } from 'vitest'
-import { binanceBaseUrl, signParams } from '~~/server/utils/binance'
+import { binanceBaseUrl, isBinanceWafBlock, signParams } from '~~/server/utils/binance'
 import type { ProviderConnection } from '~/connections/providers/lib/types'
 import {
   baseAssetOf,
@@ -22,9 +22,25 @@ import {
 describe('binance helpers', () => {
   it('routes base URLs by market × environment', () => {
     expect(binanceBaseUrl('spot', 'practice')).toBe('https://testnet.binance.vision')
-    expect(binanceBaseUrl('spot', 'live')).toBe('https://api.binance.com')
+    // Live Spot goes through api-gcp — api.binance.com is CloudFront-blocked from
+    // Cloudflare Workers egress (see server/utils/binance.ts).
+    expect(binanceBaseUrl('spot', 'live')).toBe('https://api-gcp.binance.com')
     expect(binanceBaseUrl('futures', 'practice')).toBe('https://demo-fapi.binance.com')
     expect(binanceBaseUrl('futures', 'live')).toBe('https://fapi.binance.com')
+  })
+
+  it('detects CloudFront HTML WAF blocks (not JSON auth errors)', () => {
+    expect(
+      isBinanceWafBlock({
+        statusCode: 403,
+        data: '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">'
+      })
+    ).toBe(true)
+    expect(isBinanceWafBlock({ statusCode: 403, data: '<html><title>403</title>' })).toBe(true)
+    expect(
+      isBinanceWafBlock({ statusCode: 401, data: { code: -2015, msg: 'Invalid API-key, IP, or permissions for action.' } })
+    ).toBe(false)
+    expect(isBinanceWafBlock({ statusCode: 403, data: { code: -2015, msg: 'Invalid API-key' } })).toBe(false)
   })
 
   it('HMAC-SHA256 signs the canonical query string', () => {

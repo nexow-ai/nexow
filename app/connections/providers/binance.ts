@@ -422,7 +422,12 @@ export const binance: MarketProvider = {
       }
     }
     if (!accounts.length) {
-      throw new Error(lastErr instanceof Error ? lastErr.message : 'Invalid Binance API credentials')
+      // Prefer the proxy's statusMessage (readable WAF / auth text) over ofetch's
+      // `[POST] "/api/…": 503 …` envelope when both are present.
+      const e = lastErr as { data?: { statusMessage?: string; message?: string }; statusMessage?: string; message?: string } | null
+      const msg =
+        e?.data?.statusMessage || e?.statusMessage || e?.data?.message || e?.message || (lastErr instanceof Error ? lastErr.message : '')
+      throw new Error(msg || 'Invalid Binance API credentials')
     }
     return { environment, accounts }
   },

@@ -1,5 +1,106 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 
+// ---- boot warm-up ------------------------------------------------------------
+//
+// The MOUNT gate below bounds live iframes to the VISIBLE WORKSPACE — but that
+// workspace keeps every one of its screens mounted, so a cold boot builds a
+// sandboxed runtime for every widget on every screen in the same tick as the one
+// screen the user is actually looking at. Each runtime is a document, a JS VM and
+// whatever the generated code imports, all on the shared main thread: with a few
+// screens' worth of widgets, the screen you booted onto is the LAST thing to become
+// interactive, gated on N others nobody can see.
+//
+// So the first pass mounts the visible screen only, and the rest follow on the
+// browser's first idle slice. This is purely a boot ordering change — once warmed
+// up, every screen of the visible workspace is mounted exactly as before, so
+// horizontal screen switches stay instant and stateful. Switching to a cold screen
+// during the warm-up window mounts it immediately anyway (the screen-active half of
+// the gate doesn't wait on this).
+//
+// Screens are released ONE PER IDLE SLICE rather than all at once, so the burst the
+// boot used to take up front doesn't simply land a second later as one long task.
+// Each release has a hard deadline as well as an idle trigger: a hidden tab may
+// never go idle in the way requestIdleCallback wants, and a screen that never mounts
+// is worse than one that mounts during a busy frame.
+const WARMUP_DEADLINE_MS = 2_000
+
+type IdleWindow = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+}
+
+const _pending: (() => void)[] = []
+let _draining = false
+/** Bumped on reset so a drain scheduled before a test teardown cannot steal
+ *  the next case's queue after `__resetWidgetMountWarmup`. */
+let _epoch = 0
+
+/** Run `cb` on the next idle slice, or at the deadline — whichever comes first. */
+function whenIdle(cb: () => void): void {
+  let fired = false
+  const once = () => {
+    if (fired) return
+    fired = true
+    cb()
+  }
+  const w = window as IdleWindow
+  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(once, { timeout: WARMUP_DEADLINE_MS })
+  setTimeout(once, WARMUP_DEADLINE_MS)
+}
+
+function drain(): void {
+  if (_draining) return
+  _draining = true
+  const epoch = _epoch
+  const step = () => {
+    if (epoch !== _epoch) return
+    const next = _pending.shift()
+    if (!next) {
+      _draining = false
+      return
+    }
+    next()
+    whenIdle(step)
+  }
+  whenIdle(step)
+}
+
+/**
+ * May the screen you are NOT looking at mount its runtimes yet?
+ *
+ * One ref per caller, flipped when this screen's turn in the warm-up queue comes
+ * up. Callers that need to mount sooner (their screen became the visible one) just
+ * ignore it — see the `props.active ||` half of the gate in DashboardCanvas.
+ *
+ * Only canvases in the VISIBLE workspace join the queue. Off-workspace panes
+ * cannot mount widgets (the pane's MOUNT gate is false) and enqueuing them
+ * only delays the off-screen screens of the workspace the user is actually on.
+ * Those callers are marked warm immediately; the workspace flag still keeps
+ * their runtimes unmounted until the pane is shown.
+ *
+ * `inVisibleWorkspace` defaults to the injected MOUNT gate. Pass it explicitly
+ * when the caller already has the pane flag (DashboardCanvas) or in tests.
+ */
+export function useWidgetMountWarmup(inVisibleWorkspace?: boolean): Ref<boolean> {
+  const warm = ref(!import.meta.client)
+  if (import.meta.client) {
+    const eligible = inVisibleWorkspace ?? useWidgetsActive().value
+    if (eligible) {
+      _pending.push(() => (warm.value = true))
+      drain()
+    } else {
+      warm.value = true
+    }
+  }
+  return warm
+}
+
+/** Test hook: empty the warm-up queue between cases. */
+export function __resetWidgetMountWarmup(): void {
+  _pending.length = 0
+  _draining = false
+  _epoch++
+}
+
 // Two liveness flags flow down the workspace → screen → widget tree, each gating a
 // different cost (SCALABILITY_FINDINGS #13):
 //

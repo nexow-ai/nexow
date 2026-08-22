@@ -27,7 +27,7 @@ const { thumbnailFor, isFresh } = useWidgetThumbnails()
 // over it by the host — so its capture is a white rectangle. These rows show the
 // site itself instead (see LibrarySitePreview).
 const { embedUrlFor } = useWidgetEmbeds()
-const { listClass } = useLibraryLayout()
+const { layout, nestedGridClass } = useLibraryLayout()
 
 interface WidgetRow {
   widgetId: string
@@ -264,11 +264,12 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="listClass">
+          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="nestedGridClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"
               :title="w.title"
+              :layout="layout"
               :thumbnail="embedUrlFor(w.widgetId) ? undefined : thumbnailFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
               :class="w.hidden ? 'opacity-50' : ''"

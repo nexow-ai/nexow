@@ -30,8 +30,13 @@
       "reasoningDeep": "Profundo",
       "reasoningDeepHint": "Razona más a fondo en preguntas complejas",
       "label": "Controles",
-      "contextTip": "{level} · {used} / {limit} de contexto ({pct}%)"
+      "contextTip": "{level} · {used} / {limit} de contexto ({pct}%)",
+      "compact": "Compactar",
+      "compactHint": "Resume los turnos antiguos para liberar contexto"
     },
+    "compacted": "Se compactó {count} mensaje anterior | Se compactaron {count} mensajes anteriores",
+    "compactedShow": "Ver resumen",
+    "compactFailed": "No se pudo compactar esta conversación",
     "boot": "> nexow copilot // sesión local · listo",
     "working": "Trabajando",
     "tokensUsed": "{count} tokens",

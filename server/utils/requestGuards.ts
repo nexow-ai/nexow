@@ -440,6 +440,18 @@ export function validateTitleBody(body: unknown): Violation | null {
   return capString('prompt', asRecord(body).prompt, FIELD_CAPS.prompt)
 }
 
+/** The widget chat's compaction turn. `transcript` is the older half of a build
+ *  conversation rendered as one block, so it is bounded by the same ceiling as a
+ *  module rather than by `prompt` — a thread that has grown enough to need folding is
+ *  far longer than any single request the user typed. */
+export function validateWidgetSummarizeBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  return (
+    capString('transcript', b.transcript, FIELD_CAPS.code)
+    ?? capString('model', b.model, 128)
+  )
+}
+
 /** Valid names for rows in the cloud-mode secrets vault (user_secrets):
  *  `connection:<connectionId>` for a connection's credentials, or `anthropic`
  *  for the BYOK key. Anything else is rejected so the vault can't be used as

@@ -2,7 +2,7 @@
 //
 // LIVE check that the built-in examples still have data to show.
 //
-// The ten starter widgets are the first thing a new account sees, and every one of them
+// The starter widgets are the first thing a new account sees, and every one of them
 // reads a public keyless API. When one of those APIs moves, renames a field or simply
 // dies, nothing in this repo changes — the widget just renders an error on somebody's
 // first day, and we find out from them. This is the alarm for that.
@@ -25,7 +25,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { LIVE, NET, liveGet } from './liveHelpers'
+import { LIVE, NET, liveGet, livePost } from './liveHelpers'
 import { extractHttpCallUrls } from '~/codegen/probe'
 import { parseTemplate } from '~/onboarding/starterPack'
 
@@ -82,6 +82,40 @@ function endpointsIn(code: string): { url: string; exact: boolean }[] {
   return out
 }
 
+/**
+ * Endpoints that only answer a POST carrying a query, keyed by host.
+ *
+ * A GET is simply the wrong probe for these and says nothing about whether the service
+ * is alive: Overpass answers 400 ("no query"), and WDQS holds the connection open until
+ * the test times out. Both were reported as broken widgets when they were nothing of
+ * the sort — the widgets POST, as their reference docs instruct. Each is checked with
+ * the smallest query that still proves the service is answering.
+ */
+const POST_QUERY_PROBES: Record<string, { body: string; contentType: string }> = {
+  'overpass-api.de': {
+    body: '[out:json][timeout:10];node(1);out ids 1;',
+    contentType: 'text/plain'
+  },
+  'query.wikidata.org': {
+    body: 'SELECT ?label WHERE { wd:Q42 rdfs:label ?label FILTER(lang(?label) = "en") } LIMIT 1',
+    contentType: 'application/sparql-query'
+  },
+  // Hyperliquid has no GET surface at all: /info IS the API, and it answers 405 to a
+  // GET. `{"type":"meta"}` is its cheapest read (the perp universe).
+  'api.hyperliquid.xyz': {
+    body: '{"type":"meta"}',
+    contentType: 'application/json'
+  }
+}
+
+function postProbeFor(url: string): { body: string; contentType: string } | null {
+  try {
+    return POST_QUERY_PROBES[new URL(url).host] ?? null
+  } catch {
+    return null
+  }
+}
+
 const targets = activeCode().flatMap(({ slug, code }) =>
   endpointsIn(code).map((e) => ({ slug, ...e }))
 )
@@ -95,7 +129,10 @@ describe.runIf(LIVE)('live: the data behind the built-in examples', () => {
   })
 
   it.each(targets)('$slug → $url', NET, async ({ url, exact }) => {
-    const { status } = await liveGet(url)
+    const probe = postProbeFor(url)
+    const { status } = probe
+      ? await livePost(url, probe.body, { headers: { 'content-type': probe.contentType } })
+      : await liveGet(url)
     // True for both: the host resolves, TLS works, and the service is not down.
     expect(status, `upstream returned ${status}`).toBeLessThan(500)
     // A keyless endpoint that starts demanding credentials breaks the pack's one

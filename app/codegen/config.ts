@@ -118,3 +118,20 @@ export const DEFAULT_CODEGEN_MODEL = 'claude-sonnet-4-6'
 export function isCodegenModel(id: string): boolean {
   return CODEGEN_MODELS.some((m) => m.id === id)
 }
+
+/**
+ * Working input budget for a widget builder conversation, in tokens.
+ *
+ * A SOFT budget, deliberately well under what these models actually accept: the point
+ * is the cost and latency of a request the builder re-sends in full every turn, not the
+ * hard ceiling. A turn already carries ~32k of capability cards and briefs plus the
+ * entire current module before any history, so this is the level at which the thread
+ * itself starts to dominate what the user pays per question.
+ */
+export const WIDGET_CONTEXT_LIMIT = 200_000
+
+export function widgetContextLimit(_model: string): number {
+  // Per-model today only in shape — every model we offer gets the same working budget,
+  // and the signature is here so raising it for one of them stays a one-line change.
+  return WIDGET_CONTEXT_LIMIT
+}

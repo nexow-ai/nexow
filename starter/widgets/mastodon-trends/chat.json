@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "What is trending on Mastodon: the trending posts from mastodon.social with author, content, boosts and favourites. Use the trends endpoint — the public timeline needs authentication, trends does not.",
+    "at": 1786825906207,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your Mastodon trending widget! It pulls up to 40 trending posts from mastodon.social via the public `/api/v1/trends/statuses` endpoint and displays each as a card with:\n\n- **Author name & handle**\n- **Post content** (clamped to 5 lines)\n- **Media preview** (if attached)\n- **Boost, favourite, and reply counts**\n- **Relative timestamp**\n\nClick any card to open the original post on Mastodon.",
+    "at": 1786825937637,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add trending hashtags and trending links as two more views I can switch between, with each tag's recent usage as a small bar.",
+    "at": 1786825937637,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has three switchable views — **Posts**, **Tags**, and **Links** — with tab buttons in the header that persist your last selection across reloads.\n\n- **# Tags**: shows each trending hashtag with its rank, today's use/account count, and a 7-day mini bar chart (oldest→newest, bars scaled relative to the global peak across all tags).\n- **🔗 Links**: shows each trending article with a thumbnail, title, description, publisher name, share count, author, and publication time.",
+    "at": 1786826011680,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me change the instance — mastodon.online, fosstodon.org, whatever I type — remember it, and always show which instance the data came from.",
+    "at": 1786826011680,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "You can now click the **@instance badge** (top-right of the header) to type any Mastodon instance — `mastodon.online`, `fosstodon.org`, `hachyderm.io`, whatever you like — press Go (or Enter) and all three views reload from that instance. The chosen instance is remembered across reloads, and always shown in the badge so you know exactly where the data is coming from. Errors (e.g. an instance that gates trends) show a friendly message prompting you to try another.",
+    "at": 1786826088651,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a hashtag shows the trending posts carrying it, with a way back to the trends list.",
+    "at": 1786826088651,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Clicking any hashtag row in the Tags view now drills into **posts carrying that tag**, fetched live from the instance's `/timelines/tag/<name>` endpoint. A **‹ Back to Tags** button at the top returns you to the trends list — the tag name and source instance are shown in the drill header so you always know where you are.",
+    "at": 1786826168581,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Strip the HTML content into readable text safely, collapse long posts behind a \"more\", and show a real message when an instance refuses unauthenticated reads rather than an empty list.",
+    "at": 1786826168581,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Three improvements are live:\n\n- **HTML → plain text**: post content is now safely stripped of all HTML tags and decoded entities (including `&amp;`, `&#39;`, `<br>` → newlines, etc.) — no raw markup ever shows in the UI.\n- **\"Show more / Show less\"**: posts over 280 characters show a truncated preview with a button to expand (and collapse) in-place, without navigating away.\n- **Auth-refused error**: when an instance responds with a 401/403/422, a clear 🔒 message explains that *this instance requires authentication for unauthenticated reads* and suggests switching to `mastodon.social`, rather than showing an empty list with no explanation.",
+    "at": 1786826279766,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

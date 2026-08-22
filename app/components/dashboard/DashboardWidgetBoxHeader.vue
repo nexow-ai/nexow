@@ -102,6 +102,7 @@ onBeforeUnmount(() => {
            for its account / status detail (standard connections + custom fetch). -->
       <WidgetsConnectionsIcons :widgets="[{ id: widgetId, title }]" />
       <WidgetsPublicBadge :widgets="[{ id: widgetId, title }]" />
+      <WidgetsPublishLinks :widgets="[{ id: widgetId, title }]" />
       <WidgetsUsageBadge :widgets="[{ id: widgetId, title }]" />
       <UiEditableLabel
         :model-value="title"

@@ -46,10 +46,11 @@ import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } fr
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
-import { hashWidgetCode } from '~/widgets/db/codeHash'
+import { hashWidgetCode, hashWidgetFiles } from '~/widgets/db/codeHash'
+import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
-import type { AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
+import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
@@ -104,18 +105,15 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
 
 export async function addVersion(
   widgetId: string,
-  input: {
-    prompt: string
-    code: string
-    parentId?: string
-    usage?: TokenUsage
-    provenance?: AddVersionProvenance
-  }
+  input: AddVersionInput
 ): Promise<WidgetVersion> {
+  // Same helper as the IndexedDB writer: the three drivers must produce byte-identical
+  // versions, or a widget's content hash would depend on which backend committed it.
+  const stored = commitFields(input)
   const version: WidgetVersion = {
     id: newId(),
     prompt: input.prompt,
-    code: input.code,
+    ...stored,
     createdAt: Date.now(),
     parentId: input.parentId,
     usage: input.usage,
@@ -123,7 +121,7 @@ export async function addVersion(
     provenance: {
       origin: 'ai',
       ...input.provenance,
-      codeHash: hashWidgetCode(input.code)
+      codeHash: hashWidgetFiles(versionFiles(stored))
     }
   }
   decomposeLegacy(widgetId)
@@ -217,6 +215,16 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   enqueueDoc('widget', widgetId, {
     ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
     meta: clone(meta)
+  } satisfies WidgetRecord)
+}
+
+export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  enqueueDoc('widget', widgetId, {
+    ...headOnly({ ...head, widgetId }),
+    origin: clone(origin)
   } satisfies WidgetRecord)
 }
 

@@ -269,6 +269,26 @@ describe('originFromPublish', () => {
   it('falls back to the publisher when there is no ancestry', () => {
     expect(useAssetPublish().originFromPublish('screen', result, 'bob').originAuthorUsername).toBe('bob')
   })
+
+  it('copies the feed post id when the publish created one', () => {
+    const origin = useAssetPublish().originFromPublish('widget', { ...result, postId: 'post-9' }, 'bob')
+    expect(origin.postId).toBe('post-9')
+  })
+
+  it('keeps the previous community post when this publish did not create one', () => {
+    const previous: AssetOrigin = {
+      kind: 'widget',
+      assetId: 'asset-1',
+      rootId: 'root-1',
+      version: 1,
+      authorUsername: 'bob',
+      originAuthorUsername: 'bob',
+      postId: 'post-old',
+      installedAt: 1
+    }
+    const origin = useAssetPublish().originFromPublish('widget', result, 'bob', previous)
+    expect(origin.postId).toBe('post-old')
+  })
 })
 
 // The catalogue's connector facets are built from a STATIC scan, because library

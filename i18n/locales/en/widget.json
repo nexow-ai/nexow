@@ -45,6 +45,17 @@
     "shareToCommunityStaged": "{name} is ready to publish",
     "shareToCommunityNoCode": "Generate this widget before publishing it",
     "shareToCommunityError": "Couldn’t prepare this widget for publishing",
+    "publishLinks": {
+      "marketplace": "Open marketplace listing",
+      "community": "Open community post"
+    },
+    "republish": {
+      "title": "New version ready",
+      "body": "Update what you already published?",
+      "marketplace": "Republish to marketplace",
+      "community": "Reshare to community",
+      "dismiss": "Not now"
+    },
     "showWidget": "Show widget",
     "showWidgets": "Show widgets",
     "showAllWidgets": "Show all widgets",
@@ -137,7 +148,7 @@
       "opened": "Opened {host}",
       "alreadyOpen": "{host} is already open",
       "tooMany": "That's a lot of websites on one screen. Close a few before opening more.",
-      "noRoom": "No room left on this screen for another website.",
+      "screenLocked": "That screen is locked — unlock it to open websites on it.",
       "flyLabel": "Opening {host}"
     },
     "video": {
@@ -322,6 +333,7 @@
       },
       "resizeComposer": "Resize prompt input",
       "resizeStage": "Resize build view",
+      "jumpToLatest": "Latest",
       "errorTitle": "Couldn't reach the AI",
       "errorBody": "Check your connection and try again.",
       "aiUnavailableTitle": "AI service unavailable",
@@ -332,6 +344,8 @@
       "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
       "emptyReplyTitle": "The reply never arrived",
       "emptyReplyBody": "The connection to the AI dropped before it said anything, so this turn produced nothing. Your credits weren't touched — retry to send it again.",
+      "truncatedTitle": "The change was too big to write",
+      "truncatedBody": "The model ran past its output limit part-way through the code, so the half-written version was discarded rather than saved. Retrying as-is would stop at the same place — ask for one smaller change instead.",
       "retry": "Retry",
       "stoppedNote": "Stopped here",
       "showReasoning": "Show reasoning",
@@ -400,8 +414,14 @@
         "web": "Web",
         "webHint": "Search the web for current API details",
         "reasoning": "Reasoning",
-        "reasoningHint": "Show the model's thinking while it builds, and save it to the chat history"
+        "reasoningHint": "Show the model's thinking while it builds, and save it to the chat history",
+        "compact": "Compact",
+        "compactHint": "Summarize older turns to free up context"
       },
+      "contextTip": "{used} / {limit} context ({pct}%)",
+      "compacted": "Compacted {count} earlier message | Compacted {count} earlier messages",
+      "compactedShow": "Show summary",
+      "compactFailed": "Couldn’t compact this conversation",
       "action": {
         "connector": "Read {venue} reference",
         "connectorGeneric": "Read connector reference",
@@ -438,7 +458,7 @@
     },
     "tabs": {
       "widget": "Widget",
-      "prompt": "Builder",
+      "prompt": "Chat",
       "code": "Code",
       "links": "Wires",
       "logs": "Terminal"
@@ -526,7 +546,15 @@
       "cancel": "Cancel",
       "updateCurrentVersion": "Update current version",
       "saveAsNewVersion": "Save as new version",
-      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version."
+      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version.",
+      "files": "Files",
+      "entryBadge": "entry",
+      "unsavedFile": "Unsaved changes",
+      "writingFile": "Writing this file…",
+      "hideFiles": "Hide files",
+      "showFiles": "Show files",
+      "resizeExplorer": "Resize the file list",
+      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files."
     },
     "matches": {
       "title": "Existing widgets match your idea",

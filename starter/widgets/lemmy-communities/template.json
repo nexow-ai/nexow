@@ -1,0 +1,138 @@
+{
+  "slug": "lemmy-communities",
+  "title": "Lemmy digest",
+  "description": "Posts across Lemmy communities and instances, sortable, with thumbnails and inline bodies.",
+  "category": "social",
+  "tags": [
+    "lemmy",
+    "fediverse",
+    "communities",
+    "reader"
+  ],
+  "connectors": [
+    "lemmy"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "2f2956558d51bfc9",
+  "lineage": {
+    "id": "afd625e8-9259-4b3d-8efc-07bd8fa96ed5",
+    "createdAt": 1786825944632,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786825944632,
+      "origin": "ai",
+      "codeHash": "1c12081565d5a393",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786826020663,
+      "origin": "ai",
+      "codeHash": "72423786eee46974",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786826106797,
+      "origin": "ai",
+      "codeHash": "e3bc33f790d15243",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786826175731,
+      "origin": "ai",
+      "codeHash": "b1ef2d74fd04b3c4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786826279249,
+      "origin": "ai",
+      "codeHash": "2f2956558d51bfc9",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786825944632,
+      "prompt": "A Lemmy digest from lemmy.world: posts with title, community, author, score and comment count, sorted by hot. Keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1c12081565d5a393"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786826020663,
+      "prompt": "Let me switch the sort (hot, active, new, top of the day, top of the week) and the community, remembering both, with a community search.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "72423786eee46974"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786826106797,
+      "prompt": "Show the thumbnail and link domain where a post has one, and let me expand a post's body text in place rather than leaving the widget.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e3bc33f790d15243"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786826175731,
+      "prompt": "Add an instance switcher (lemmy.ml, programming.dev, sh.itjust.works) and show which instance answered — in the fediverse the same community name exists in several places and that matters.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b1ef2d74fd04b3c4"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786826279249,
+      "prompt": "Make it robust: an instance that is down, a community with no posts and a post with no body should all render something sensible, and the list should keep its scroll position when it refreshes.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2f2956558d51bfc9"
+      }
+    }
+  ],
+  "asset": {
+    "id": "d0d0d3d5-7171-400e-b62e-f713dc4dc7de",
+    "rootId": "d0d0d3d5-7171-400e-b62e-f713dc4dc7de",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:06:27.103132+00:00"
+  }
+}

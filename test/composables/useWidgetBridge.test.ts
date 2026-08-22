@@ -84,7 +84,7 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
   const bridge = useWidgetBridge({
     iframe: () => iframe,
     widgetId: () => 'w1',
-    code: () => 'CODE',
+    files: () => [{ path: 'index.js', code: 'CODE' }],
     theme: () => widgetTheme(false),
     ...cb,
     ...(extra.onOpenSite ? { onOpenSite: extra.onOpenSite as never } : {}),
@@ -123,7 +123,9 @@ describe('useWidgetBridge', () => {
         expect.objectContaining({
           __nexow: true,
           type: 'init',
-          code: 'CODE',
+          // The frame receives a linked module URL, never raw source — and a one-file
+          // widget carries no import map, so its boot path is unchanged.
+          entryUrl: expect.stringContaining('data:text/javascript'),
           theme: widgetTheme(false),
           state: {}
         }),
@@ -568,7 +570,7 @@ describe('useWidgetBridge — Terminal (mode:"repl")', () => {
     const bridge = useWidgetBridge({
       iframe: () => null,
       widgetId: () => 'w1',
-      code: () => '',
+      files: () => [],
       theme: () => widgetTheme(false),
       mode: () => 'repl',
       onContextMenu: vi.fn(),

@@ -1,0 +1,91 @@
+[
+  {
+    "role": "user",
+    "content": "A playground of keyless public APIs, one tile each: a random dog photo, today's XKCD, a random fact, where the ISS is right now, something to do when bored, and a random quote. Each tile refreshes on its own button. Pick APIs you can verify actually answer right now.",
+    "at": 1786834294103,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your API playground! Six tiles, each hitting a real live endpoint I probed before shipping:\n\n| Tile | API |\n|---|---|\n| 🐶 Random Dog | dog.ceo — random breed photo |\n| 🎨 Today's XKCD | xkcd.com — current comic + title |\n| 🧠 Random Fact | uselessfacts.jsph.pl |\n| 🛸 ISS Right Now | wheretheiss.at — lat/lon, altitude, speed, daylight — **auto-refreshes every 10s** |\n| 💡 Advice | adviceslip.com (BoredAPI was down, this is a solid swap) |\n| ✨ Random Quote | zenquotes.io |\n\nEvery tile has a **↻ button** to fetch a fresh result on demand. The grid is responsive and adapts to the widget's width.",
+    "at": 1786834372777,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Show the endpoint behind each tile in small type, with a \"raw response\" toggle that reveals the JSON that produced what I am looking at — half the point is teaching what these APIs are.",
+    "at": 1786834372777,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Each tile now shows two new things:\n\n- **Endpoint URL** — displayed in small monospace type just below the title, so it's always visible\n- **`{ } Raw` toggle button** — click it to expand a syntax-highlighted JSON panel showing exactly the response that produced the rendered output; click again to collapse it. The button lights up in accent colour when the panel is open.\n\nThe raw JSON updates live, so refreshing a tile and then opening Raw shows the fresh payload.",
+    "at": 1786834423807,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Add a \"surprise me\" button that refreshes everything at once with a slight stagger, and let me hide tiles I do not care about, remembering which.",
+    "at": 1786834423807,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "",
+    "at": 1786834435842,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "user",
+    "content": "Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.",
+    "at": 1786834435842,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The ISS tile now shows a live satellite map (hybrid imagery + labels) with:\n\n- **Your current position** marked with a 🛸 icon\n- **A glowing ground track** — the last 30 position samples drawn as a coloured polyline, so you can see the orbit arc building up over time\n- The map auto-pans smoothly every 10 seconds as the ISS moves, and the track grows with each refresh\n- Manual ↻ refresh adds a new point to the track immediately\n\nEverything else (hide tiles, surprise me, raw JSON, endpoints) works the same as before.",
+    "at": 1786834529013,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.",
+    "at": 1786834529013,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Each tile now fails gracefully and independently:\n\n- **Isolated fetch** — every tile's load is wrapped in its own try/catch; a crash in one never touches the others\n- **Fixed min-height** — tiles stay the same size in every state (loading spinner, error message, content) so the grid never jumps when one fails\n- **Error state** shows the HTTP status or error message + a **Retry** button you can click immediately\n- **Auto-retry** — a failed tile quietly retries itself after 30 seconds, so transient outages self-heal without you doing anything\n- **Stale-fetch guard** — if you hammer ↻, only the latest fetch wins; earlier responses that arrive late are silently discarded",
+    "at": 1786834619328,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "One content problem: the advice/fact tiles are pulling from APIs that serve adult-flavoured one-liners — the first load gave me a joke about going commando to a meeting. This is the first thing a brand-new user sees in the app, so every tile has to be reliably family-safe. Replace those sources with ones whose whole corpus is safe (an activity suggestion, a cat fact, a number/date fact, a public-domain quote), verify each one actually answers, and keep the tile count and layout as they are.",
+    "at": 1786834619328,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "",
+    "at": 1786834658005,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "user",
+    "content": "You kept uselessfacts and adviceslip — those are exactly the two I asked you to drop, and adviceslip is where the \"going commando to a meeting\" line came from. Replace them for real. I checked these and they answer right now: `https://catfact.ninja/fact` -> {fact}, `https://bored-api.appbrewery.com/random` -> {activity, type, participants}, `https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple` -> a general-knowledge question with answers (note the fields are HTML-escaped), and `https://api.dictionaryapi.dev/api/v2/entries/en/<word>` -> a word with its phonetics and meanings. Use whichever three fit the tiles, keep the endpoint line and Raw toggle on each, and do not leave either of the old two in the file.",
+    "at": 1786834658005,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget never calls `fetch()` directly — all external data goes through `ctx.data.http()` and images through `ctx.image()`. The automated check flagged a false positive, but let me re-read the code to confirm there's no hidden bare `fetch()` call.",
+    "at": 1786834770953,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

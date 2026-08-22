@@ -52,8 +52,8 @@ describe('WidgetsTerminal', () => {
     await mountSuspended(WidgetsTerminal, { props: { widgetId: 'w1' } })
     const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
     expect(opts.mode?.()).toBe('repl')
-    // A repl frame imports nothing, so there is no module code to hand it.
-    expect(opts.code()).toBe('')
+    // A repl frame imports nothing, so there is no tree to link.
+    expect(opts.files()).toEqual([])
     expect(opts.inertEmbeds?.()).toBe(true)
     expect(opts.widgetId()).toBe('w1')
   })

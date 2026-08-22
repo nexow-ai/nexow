@@ -225,6 +225,33 @@ export class AiStreamInterruptedError extends Error {
 }
 
 /**
+ * Thrown when the model hit its OUTPUT CAP mid-answer and what it had produced was
+ * code we would otherwise have persisted.
+ *
+ * This is a silent-corruption guard, not a nicety. The SDK accumulates a tool's
+ * input with a TOLERANT partial-JSON parser, so a turn that stops on `max_tokens`
+ * part-way through `write_widget` still hands the loop a perfectly well-formed
+ * `{ code: string }` — just with the module cut off mid-statement. Nothing
+ * downstream can tell: it lints (a truncated module usually still parses as far as
+ * the linter looks), it commits, and the user gets a version that never worked.
+ *
+ * It reproduces exactly, which is what makes it so confusing in the wild:
+ * `affordableMaxTokens` clamps max_tokens to what the balance affords, so a
+ * low-balance account truncates at the same character on every retry.
+ *
+ * `partial` is true when some output did arrive — the turn is billable and the
+ * remedy is a smaller request, not a retry of the same one.
+ */
+export class CodegenOutputTruncatedError extends Error {
+  partial: boolean
+  constructor(partial = true) {
+    super('codegen_output_truncated')
+    this.name = 'CodegenOutputTruncatedError'
+    this.partial = partial
+  }
+}
+
+/**
  * Re-type a terminal error frame that arrived INSIDE a stream body (the only channel
  * left once the route has answered 200) into the same typed errors a pre-stream HTTP
  * failure would have produced — so both UIs keep exactly one set of error branches.
@@ -239,6 +266,7 @@ export function aiErrorFromFrame(
   if (status === 401) return new AuthRequiredError()
   if (status === 503 || code === 'ai_provider_unavailable') return new AiUnavailableError()
   if (status === 429 || code === 'ai_provider_rate_limited') return new AiUnavailableError(true)
+  if (code === 'codegen_output_truncated') return new CodegenOutputTruncatedError()
   return new Error(frame.message || code || fallback)
 }
 

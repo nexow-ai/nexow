@@ -26,8 +26,21 @@ export interface CopilotSession {
   /** The canonical transcript — the run mutates this in place as it streams. */
   messages: Ref<CopilotMessage[]>
   status: Ref<CopilotStatus>
-  /** Cumulative tokens across every turn in this conversation. */
+  /** Cumulative tokens across every turn in this conversation. This is SPEND, not
+   *  context — each round re-counts the prefix it re-sent. See contextTokens. */
   usage: Ref<TokenUsage>
+  /**
+   * Measured size of the last request's prompt (system + history), in tokens — taken
+   * from the FIRST round of the last turn, which is the only round whose input is
+   * exactly the conversation as it then stood.
+   *
+   * Zero means "never measured" (a thread restored from storage, or one just
+   * compacted); the composer badge falls back to estimating the whole transcript.
+   */
+  contextTokens: Ref<number>
+  /** How many leading messages `contextTokens` accounts for. Everything from this
+   *  index on is estimated and added, so the badge keeps moving between sends. */
+  contextAt: Ref<number>
   /** Reasoning dial captured when the last turn was sent (restored on reopen). */
   reasoningLevel?: CopilotReasoningLevel
   /** AI-generated title for this conversation (from its opening message), once it
@@ -84,13 +97,21 @@ export function ensureSession(
       messages: ref(seed?.messages ?? []),
       status: ref<CopilotStatus>('ready'),
       usage: ref(seed?.usage ?? zeroUsage()),
+      contextTokens: ref(0),
+      contextAt: ref(0),
       reasoningLevel: seed?.reasoningLevel,
       controller: null
     }
     registry.set(id, s)
     rev.value++
   } else if (seed && !s.controller) {
-    if (seed.messages) s.messages.value = seed.messages
+    if (seed.messages) {
+      s.messages.value = seed.messages
+      // A transcript swapped in wholesale (storage hydrate, remote adopt) invalidates
+      // the measurement — it was taken against a different array.
+      s.contextTokens.value = 0
+      s.contextAt.value = 0
+    }
     if (seed.usage) s.usage.value = seed.usage
     if (seed.reasoningLevel) s.reasoningLevel = seed.reasoningLevel
   }

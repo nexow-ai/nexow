@@ -20,6 +20,7 @@ import {
   formatProbeFailure,
   formatProbeResult,
   probeHostLabel,
+  probeRequestFrom,
   unprobedHttpUrls,
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
@@ -44,6 +45,8 @@ import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
 import { noteCollabSpend, resolveCollabPayer } from '../../utils/collabBilling'
 import { creditsFor } from '~/codegen/credits'
+import { createRepoDraft, isRepoTool } from '../../../app/codegen/repoDraft'
+import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../../app/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { authUserId } from '../../utils/authUserId'
@@ -218,7 +221,7 @@ export default defineEventHandler(async (event) => {
 
   // The chat's write_widget tool streams its module source back to the browser as a
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
-  let emitWidgetCode: (code: string) => void = () => {}
+  let emitWidgetCode: (code: string, files?: WidgetFile[] | null) => void = () => {}
 
   // DETACH-ON-DISCONNECT bookkeeping (see cancel() below). Mirrors the sweep's own
   // action-tracking (server/utils/widgetBuildJobs.ts's runBuildJob) so a detached
@@ -226,6 +229,7 @@ export default defineEventHandler(async (event) => {
   // the ordinary attached path (the client tracks its own actions from the streamed
   // activity records), but there is nothing else to hand finishGenerationResult here.
   let capturedCode: string | null = null
+  let capturedFiles: WidgetFile[] | null = null
   let capturedThinking = ''
   const capturedActions: WidgetChatAction[] = []
   const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
@@ -241,10 +245,33 @@ export default defineEventHandler(async (event) => {
   // out any ctx.data.http() URL the code ships UNVERIFIED (once per turn).
   const probedUrls: string[] = []
   let probeWarned = false
+  // The tree this turn edits, seeded from the version the client sent. A legacy widget
+  // seeds as one index.js, so there is no second shape here either.
+  const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '' }))
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (isRepoTool(name)) {
+      const before = draft.revision
+      const result = draft.apply(name, input)
+      if (draft.revision !== before) {
+        // The entry module is what the stream and the committed version carry; a change
+        // to any file re-derives it, so the UI never shows a stale head.
+        capturedFiles = draft.snapshot()
+        capturedCode = entryCode({ files: capturedFiles })
+        emitWidgetCode(capturedCode, capturedFiles)
+      }
+      // Same unprobed-endpoint nudge the whole-module tool gave, now across the tree.
+      const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
+      if (!unprobed.length) return result
+      const warn = writeWidgetToolResult(unprobed, probeWarned)
+      probeWarned = true
+      return `${result}\n\n${warn}`
+    }
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
       if (code.trim()) {
+        // Deprecated alias: writing the whole module means writing the entry file.
+        draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        capturedFiles = draft.snapshot()
         capturedCode = code
         emitWidgetCode(code)
       }
@@ -256,10 +283,10 @@ export default defineEventHandler(async (event) => {
     if (name === 'probe_url') {
       // Endpoint verification: same fetch path (and same SSRF rules) as the runtime
       // ctx.data.http() proxy, so what the model verified is what the widget gets.
-      const url = String((input as { url?: unknown })?.url ?? '')
-      probedUrls.push(url)
+      const req = probeRequestFrom(input as Record<string, unknown>)
+      probedUrls.push(req.url)
       try {
-        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        const res = await openHttpFetch(req)
         return formatProbeResult(res)
       } catch (err) {
         return formatProbeFailure(err)
@@ -327,8 +354,14 @@ export default defineEventHandler(async (event) => {
       // client turns it into a new version. Available only now that the stream is open.
       // Guarded: once cancelled the controller may be torn down, but the tool loop —
       // now possibly running detached — must keep calling this harmlessly.
-      emitWidgetCode = (code) => {
-        if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'widget', code })))
+      emitWidgetCode = (code, files) => {
+        if (cancelled) return
+        // Only carry `files` once the widget actually has a tree: a single-file widget
+        // puts nothing new on the wire and takes the pre-repo path on the client.
+        const record = files && files.length > 1
+          ? { t: 'widget' as const, code, files }
+          : { t: 'widget' as const, code }
+        controller.enqueue(encoder.encode(encodeActivity(record)))
       }
       try {
         // Flush headers NOW — before any ledger/DB await — so the client's open

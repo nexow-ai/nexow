@@ -239,6 +239,34 @@ Cloud-mode data is unaffected: it lives server-side behind the account password.
 cover a locked device's first render without waiting on IndexedDB. The keyring
 reconciles it immediately after; a stale hint costs at most one frame.
 
+## The boot gate
+
+**A locked app does not boot.** `app/utils/security/appLockGate.ts` holds
+`plugins/supabase-auth.client.ts` at the top of its cloud boot until the glass comes
+down, so while the keypad is up nothing hydrates the account, mounts the workspace,
+or starts a widget runtime.
+
+Two reasons, and they are independent:
+
+* **Responsiveness.** The boot is a long stretch of main-thread work — a paged pull
+  of the account's docs, then a sandboxed iframe per widget. Running it under a
+  keypad the user is typing into made the pad stutter and, on a big account, freeze
+  outright. Nothing behind the glass is reachable until the PIN lands, so none of it
+  is worth a frame of the keypad.
+* **Correctness.** The boot chain reads sealed stores (`migrateLegacyIfNeeded` →
+  connection credentials), and `openSecret()` *waits* on the vault gate rather than
+  failing — so a locked boot could park mid-hydration indefinitely.
+
+The gate answers from the same synchronous hint the glass uses, because the auth
+plugin runs before `app.vue` (and therefore before `initAppLock`). From then on
+`useAppLock` owns the answer: every status transition goes through its `setStatus()`,
+which pushes to the gate. A stale hint over an unlocked or unreadable keyring
+releases the gate on the first `refresh()` — the boot fails open for the same reason
+the glass does.
+
+`plugins/splash.client.ts` restarts its 30s hang fallback from the moment the hold
+ends, so taking your time at the keypad never unlocks into the offline-error screen.
+
 ## Limits
 
 A 4-digit PIN is ~10,000 possibilities. Someone who copies the browser profile can

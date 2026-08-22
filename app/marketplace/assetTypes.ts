@@ -421,6 +421,10 @@ export interface AssetOrigin {
    *  rather than the marketplace. Passed on publish so the server can verify and
    *  credit the post's author. */
   sourcePostId?: string
+  /** The author's latest community announcement for this copy — the post a header
+   *  link should open. Distinct from `sourcePostId` (someone else's post this was
+   *  imported from). Set when publishing to the feed or posting from SharePostModal. */
+  postId?: string
   /** ISO publication time of the installed version. */
   publishedAt?: string
   /** When this device installed it. */
@@ -454,6 +458,31 @@ export function originFromFeedPost(
     originAuthorUsername: name,
     sourcePostId: post.id,
     installedAt
+  }
+}
+
+/** Stamp after the author posts this copy to the community (no new marketplace
+ *  asset). Keeps any existing listing fields so a later marketplace publish still
+ *  chains, and records `postId` for the header link + reshare prompt. */
+export function originFromOwnPost(
+  postId: string,
+  author: { id: string | null; username: string },
+  previous?: AssetOrigin
+): AssetOrigin {
+  const name = author.username || previous?.authorUsername || ''
+  return {
+    kind: previous?.kind ?? 'widget',
+    ...(previous?.assetId ? { assetId: previous.assetId } : {}),
+    ...(previous?.rootId ? { rootId: previous.rootId } : {}),
+    ...(previous?.version != null ? { version: previous.version } : {}),
+    authorId: author.id,
+    authorUsername: name,
+    originAuthorUsername: previous?.originAuthorUsername || name,
+    postId,
+    ...(previous?.sourcePostId ? { sourcePostId: previous.sourcePostId } : {}),
+    ...(previous?.publishedAt ? { publishedAt: previous.publishedAt } : {}),
+    installedAt: Date.now(),
+    ...(previous?.compiled ? { compiled: true } : {})
   }
 }
 

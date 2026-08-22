@@ -5,6 +5,7 @@ import {
   ancestryAfterPrune,
   ancestryForInstall,
   MAX_PUBLIC_HISTORY,
+  nextOrdinal,
   parsePublicHistory,
   publishableHistory,
   toPublicCommit,
@@ -85,6 +86,13 @@ describe('public commit history', () => {
     expect(published.at(-1)!.codeHash).toBe(`h${MAX_PUBLIC_HISTORY + 49}`)
   })
 
+  it('counts from 0, and honours a travelled ordinal that is strictly ahead', () => {
+    expect(nextOrdinal(-1)).toBe(0)
+    expect(nextOrdinal(0)).toBe(1)
+    expect(nextOrdinal(0, 0)).toBe(1)
+    expect(nextOrdinal(5, 244)).toBe(244)
+  })
+
   it('numbers commits since inception, and the numbers survive the cap', () => {
     const ancestry: PublicCommit[] = Array.from({ length: MAX_PUBLIC_HISTORY + 45 }, (_, i) => ({
       createdAt: i + 1,
@@ -92,10 +100,10 @@ describe('public commit history', () => {
       codeHash: `h${i}`
     }))
     const published = publishableHistory(ancestry, [])
-    expect(published[0]!.n).toBe(1)
-    // The last commit knows it is the 245th even though only 200 travelled — this is
-    // the whole point: position in the surviving list is no longer the ordinal.
-    expect(published.at(-1)!.n).toBe(MAX_PUBLIC_HISTORY + 45)
+    expect(published[0]!.n).toBe(0)
+    // The last commit knows it is the 245th (n = 244) even though only 200 travelled —
+    // this is the whole point: position in the surviving list is no longer the ordinal.
+    expect(published.at(-1)!.n).toBe(MAX_PUBLIC_HISTORY + 44)
     expect(published.at(-1)!.n).not.toBe(published.length)
   })
 
@@ -119,7 +127,7 @@ describe('public commit history', () => {
       { createdAt: 3, origin: 'ai', n: 2.5 },
       { createdAt: 4, origin: 'ai', n: 7 }
     ])
-    expect(parsed.map((c) => c.n)).toEqual([undefined, undefined, undefined, 7])
+    expect(parsed.map((c) => c.n)).toEqual([0, undefined, undefined, 7])
   })
 
   describe('ancestryForInstall', () => {

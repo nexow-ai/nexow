@@ -1,0 +1,158 @@
+{
+  "slug": "kucoin-screener",
+  "title": "Market screener",
+  "description": "Every KuCoin spot market screened by move, volume and quote, with sparklines and pinning. Keyless.",
+  "category": "markets",
+  "tags": [
+    "screener",
+    "kucoin",
+    "movers",
+    "breadth"
+  ],
+  "connectors": [
+    "kucoin"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v6",
+  "codeHash": "b6e5532adeed95ae",
+  "lineage": {
+    "id": "55d8d19b-3c6a-42e8-93ca-fb33b10f9bc7",
+    "createdAt": 1786829172754,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786829172754,
+      "origin": "ai",
+      "codeHash": "2f25204449037a6f",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786829227322,
+      "origin": "ai",
+      "codeHash": "9185fbe0c7bc7dda",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786829294302,
+      "origin": "ai",
+      "codeHash": "2086cdfdf7b8c2d8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786829383142,
+      "origin": "ai",
+      "codeHash": "627f3c1011cb4b40",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786829465384,
+      "origin": "ai",
+      "codeHash": "44e7af649bdee700",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    },
+    {
+      "createdAt": 1786829557269,
+      "origin": "ai",
+      "codeHash": "b6e5532adeed95ae",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 5
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786829172754,
+      "prompt": "A screener over every KuCoin spot market: symbol, last price, 24h change and 24h volume in the quote currency, sorted so the movers are at the top. KuCoin's public ticker endpoint returns them all in one call and needs no key.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2f25204449037a6f"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786829227322,
+      "prompt": "Let me filter by quote currency (USDT, USDC, BTC), by a minimum volume so I am not reading dead pairs, and search by symbol — and remember the filters.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "9185fbe0c7bc7dda"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786829294302,
+      "prompt": "Add a sparkline per row from the last 24 hourly candles, fetched only for the rows actually on screen so we do not fire a hundred requests at once.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2086cdfdf7b8c2d8"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786829383142,
+      "prompt": "Give me a gainers/losers split as a second view, and a summary line at the top: how many pairs are up, how many down, and the median move — a one-glance read of the market's mood.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "627f3c1011cb4b40"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786829465384,
+      "prompt": "Clicking a row pins it: pinned pairs stay at the top across reloads, and the click also emits the symbol on the widget bus so a chart wired to this can follow. An empty result should name the filter that is hiding everything.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "44e7af649bdee700"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1786829557269,
+      "prompt": "It never finishes painting. KuCoin lists about 1,400 pairs and the table builds every one of them in a single pass, so the widget cannot even produce a thumbnail — the capture times out after 30 seconds. Render only what is actually on screen: cap the table to the top rows for the current sort, page or virtualise the rest, keep the true total in the summary line, and keep the sparklines lazy so they only draw for visible rows.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b6e5532adeed95ae"
+      }
+    }
+  ],
+  "asset": {
+    "id": "cca69bfe-fb07-4480-b311-6a69dd098fda",
+    "rootId": "cca69bfe-fb07-4480-b311-6a69dd098fda",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:06:26.801459+00:00"
+  }
+}

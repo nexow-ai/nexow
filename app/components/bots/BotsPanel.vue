@@ -43,7 +43,9 @@ import BotHub from './BotHub.vue'
 import BotGuidedForm from './BotGuidedForm.vue'
 import BotSpecPreview from './BotSpecPreview.vue'
 import BotHealthLine from './BotHealthLine.vue'
+import BotWorkbench from './BotWorkbench.vue'
 import { summarizeBuilder } from '~/bots/summary'
+import { builderToDoc, serializeBotDoc } from '~/bots/source'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -118,6 +120,22 @@ const saving = ref(false)
 // editing an existing one.
 const builder = reactive<BotBuilder>(emptyBuilder())
 const editing = computed(() => builder.id !== null)
+
+// The draft's commit history. Every save from this panel goes through it, so a bot's
+// configuration is never overwritten without a record of what it was — see
+// ~/composables/bots/useBotVersions.
+const versions = useBotVersions(() => builder.id)
+// The draft as a source document, so a first chat turn on a never-saved bot starts from
+// what the user has already filled in rather than from nothing.
+const draftDoc = computed(() => builderToDoc(builder))
+
+// A second binding, aimed at a bot that is NOT the one being edited — used once, to start
+// the history of a bot the instant it is created. It exists because `useBotVersions` is
+// bound to a getter at setup time and a composable cannot be instantiated after an await
+// (there is no Nuxt instance to read from by then). Its `load()` mints the first commit
+// from the row when the bot has none, which is exactly the seeding a fresh bot needs.
+const seedingBotId = ref<string | null>(null)
+const historySeeder = useBotVersions(() => seedingBotId.value)
 // The bot that was just created: highlights its card for a beat and scrolls it into
 // view. The saved list sits at the BOTTOM of a long panel, so without this a
 // successful create happens entirely off-screen.
@@ -180,6 +198,27 @@ watch([activeBotId, bots], ([wanted, list]) => {
   const found = list.find((b) => b.id === wanted)
   if (found) editBot(found)
 }, { immediate: true })
+/** A chat turn CREATED the bot (the first message on a blank draft). Bind the panel to
+ *  the new row so every other tab — the form, the code editor, the rail — is looking at
+ *  the same bot the conversation just made. */
+async function onWorkbenchCreated(id: string) {
+  await store.load()
+  const row = bots.value.find((b) => b.id === id)
+  if (!row) return
+  loadBuilder(rowToBuilder(row))
+  activeBotId.value = id
+  manualBuild.value = true
+}
+
+/** The running configuration changed underneath the form — a commit from the code editor
+ *  or the chat, or a restore from the rail. Re-read the row so the form is not still
+ *  showing the fields of a version that is no longer running. */
+function onWorkbenchChanged() {
+  if (!builder.id) return
+  const row = bots.value.find((b) => b.id === builder.id)
+  if (row) loadBuilder(rowToBuilder(row))
+}
+
 // From the fleet monitor's empty state / welcome CTA: jump into Build (recipes, not an empty modal).
 function startFirstBot() {
   dismissWelcome()
@@ -341,9 +380,28 @@ async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
   // the save itself failing.
   let saved: BotRow | null = null
   try {
-    saved = wasEditing
-      ? await store.update(builder.id!, payload)
-      : await store.create({ ...payload, enabled: opts?.enable ?? false })
+    if (wasEditing) {
+      // Editing goes through the history, not straight at the row: a bot's configuration
+      // is the thing it acts on unattended, so replacing it has to leave a record of what
+      // it replaced. `commit` writes the version AND applies it to the row, so this is
+      // still one user-visible save.
+      const res = await versions.commit({
+        prompt: t('bots.formEdit'),
+        code: serializeBotDoc(builderToDoc(builder)),
+        origin: 'manual'
+      })
+      // `applied`, not `version`: the save succeeded the moment the bot's configuration
+      // changed. A history write that failed is worth surfacing, but it is not a reason
+      // to tell the user their edit was lost when the bot is already running it.
+      if (!res.applied) throw new Error(versions.error.value ?? t('bots.saveFailed'))
+      saved = store.bots.value.find((b) => b.id === builder.id) ?? null
+    } else {
+      saved = await store.create({ ...payload, enabled: opts?.enable ?? false })
+      // Start its history at what it was deployed as, so the record reaches back to the
+      // bot's first breath rather than beginning at whatever is edited next.
+      seedingBotId.value = saved.id
+      await historySeeder.load()
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Could not save'
     saveError.value = msg
@@ -704,8 +762,14 @@ function fmtPayload(payload: Record<string, unknown>): string {
             </template>
           </UiPanelTabs>
 
-          <div class="min-h-0 flex-1 overflow-y-auto p-2">
-            <div class="flex flex-col gap-3">
+          <!-- Inbox and the fleet are plain lists, so the panel body scrolls them. Build is
+               the WORKBENCH, whose tabs (chat, code) size themselves to the panel and scroll
+               inside — so for that view the body stops scrolling and hands over its height. -->
+          <div
+            class="min-h-0 flex-1 p-2"
+            :class="view === 'build' ? 'overflow-hidden' : 'overflow-y-auto'"
+          >
+            <div class="flex min-h-0 flex-col gap-3" :class="view === 'build' ? 'h-full' : ''">
               <!-- ============ INBOX ============ -->
               <template v-if="view === 'inbox'">
                 <!-- Welcome hero when there's nothing in the inbox yet (mirrors the
@@ -744,6 +808,20 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
               <!-- ============ CREATE ============ -->
               <template v-else-if="view === 'build'">
+                <!-- Bot | Chat | Code | Runs — the same authoring surface a widget has.
+                     Everything that was here before is the "Bot" tab: the on-ramps, the
+                     guided form and the cloud connections still own that screen. What is
+                     new sits beside it — the conversation that built the bot, its source,
+                     and what it actually did. -->
+                <BotWorkbench
+                  :bot-id="builder.id"
+                  :draft-doc="draftDoc"
+                  class="min-h-0 flex-1"
+                  @created="onWorkbenchCreated"
+                  @changed="onWorkbenchChanged"
+                >
+                  <template #bot>
+                    <div class="flex flex-col gap-3">
                 <!-- Empty Build: AI + templates own the viewport. The form stays
                      behind a template pick / generate / "start from scratch" so
                      first users see the easy on-ramps, not a wall of fields. -->
@@ -875,6 +953,9 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     </p>
                   </div>
                 </template>
+                    </div>
+                  </template>
+                </BotWorkbench>
               </template>
 
               <!-- ============ MY BOTS ============ -->

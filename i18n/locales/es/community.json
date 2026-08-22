@@ -310,6 +310,14 @@
       "metaCategory": "Categoría",
       "metaTags": "etiquetas, separadas, por comas"
     },
+    "sharePost": {
+      "title": "Compartir en la comunidad",
+      "captionPlaceholder": "Di algo sobre esto…",
+      "preview": "Vista previa de la publicación",
+      "post": "Publicar",
+      "posted": "Publicado en la comunidad",
+      "loadingPreview": "Cargando la vista previa…"
+    },
     "mediaViewer": {
       "label": "Visor de medios",
       "open": "Ver a tamaño completo",

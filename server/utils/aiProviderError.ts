@@ -13,6 +13,7 @@
 // that predates it — and the detail is exactly what makes them fixable.
 
 import { createError } from 'h3'
+import { CodegenOutputTruncatedError } from '../../app/codegen/credits'
 
 /** The provider says the ACCOUNT BEHIND THE KEY is out of money — not the user. */
 const OUT_OF_FUNDS = /credit balance is too low|billing|insufficient.*quota|exceeded your current quota/i
@@ -76,6 +77,17 @@ export function aiErrorFrame(err: unknown, route: string): AiErrorFrame {
   }
   if (fromH3 && status === 401) {
     return { status: 401, code: 'auth_required' }
+  }
+
+  // The model hit its output cap mid-answer with code in flight. Ours, not the
+  // provider's: the call succeeded, we simply cannot trust what it produced. It
+  // needs its own code because it is the one failure here that a plain retry
+  // CANNOT fix — the same request re-runs into the same cap — so the UI has to
+  // say "ask for a smaller change" rather than offer Retry (see the client's
+  // aiErrorFromFrame). Logged at warn: it is a user-reachable limit, not a bug.
+  if (err instanceof CodegenOutputTruncatedError) {
+    console.warn(`[ai] ${route}: output cap reached mid-answer — discarded a truncated module.`)
+    return { status: 422, code: 'codegen_output_truncated' }
   }
 
   // Out of funds, or a key the provider won't accept: the operator must act. Never

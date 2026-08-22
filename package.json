@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.8.8-dev.3",
+  "version": "0.8.8",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -45,10 +45,10 @@
     "test:coverage": "vitest run --coverage",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "list:secrets": "node scripts/list-deploy-secrets.mjs",
-    "starter:build": "jiti starter/scripts/build.ts",
-    "starter:pull": "jiti starter/scripts/pull.ts",
-    "starter:seed": "jiti starter/scripts/seed.ts",
-    "starter:smoke": "jiti starter/scripts/smoke.ts",
+    "starter:build": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/build.ts",
+    "starter:pull": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/pull.ts",
+    "starter:seed": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/seed.ts",
+    "starter:smoke": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/smoke.ts",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",

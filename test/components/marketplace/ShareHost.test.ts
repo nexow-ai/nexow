@@ -29,17 +29,28 @@ interface ShareRequest {
   origin?: Record<string, unknown> | null
   versionCount?: number
   chatCount?: number
+  isWebsite?: boolean
   createdNote?: string
   build: (scope: unknown) => { payload: unknown, connectors: string[] }
   stamp?: (origin: unknown, meta: unknown) => Promise<void>
 }
 
+interface SharePostRequest {
+  kind: string
+  title: string
+  url?: string
+  imageUrl?: string
+}
+
 interface HostState {
   request: Ref<ShareRequest | null>
   open: Ref<boolean>
+  postRequest: Ref<SharePostRequest | null>
+  postOpen: Ref<boolean>
   publishResult: unknown
   publishError: string | null
   close: ReturnType<typeof vi.fn>
+  closePost: ReturnType<typeof vi.fn>
   originIsMine: ReturnType<typeof vi.fn>
   publish: ReturnType<typeof vi.fn>
   originFromPublish: ReturnType<typeof vi.fn>
@@ -54,6 +65,7 @@ const { state, notify } = vi.hoisted(() => ({
     publishResult: { assetId: 'a1', version: 3 },
     publishError: null,
     close: vi.fn(),
+    closePost: vi.fn(),
     originIsMine: vi.fn(() => false),
     openAuth: vi.fn(),
     originFromPublish: vi.fn(() => ({ kind: 'widget', assetId: 'a1', version: 3 })),
@@ -63,6 +75,8 @@ const { state, notify } = vi.hoisted(() => ({
 }))
 state.request = ref<ShareRequest | null>(null)
 state.open = ref(true)
+state.postRequest = ref<SharePostRequest | null>(null)
+state.postOpen = ref(false)
 state.publish = vi.fn(async (_input: Record<string, unknown>) =>
   ({ result: state.publishResult, error: state.publishError }))
 
@@ -75,6 +89,9 @@ mockNuxtImport('useShareHost', () => () => ({
   request: state.request,
   open: state.open,
   close: state.close,
+  postRequest: state.postRequest,
+  postOpen: state.postOpen,
+  closePost: state.closePost,
   originIsMine: state.originIsMine
 }))
 mockNuxtImport('useAssetPublish', () => () => ({
@@ -116,6 +133,8 @@ const request = (over: Partial<ShareRequest> = {}): ShareRequest => ({
 beforeEach(() => {
   state.request.value = request()
   state.open.value = true
+  state.postRequest.value = null
+  state.postOpen.value = false
   state.publishResult = { assetId: 'a1', version: 3 }
   state.publishError = null
   vi.clearAllMocks()
@@ -124,9 +143,13 @@ beforeEach(() => {
   state.originIsMine.mockReturnValue(false)
 })
 
-const mount = () => mountSuspended(ShareHost)
+const mount = () => mountSuspended(ShareHost, {
+  global: { stubs: { CommunitySharePostModal: true } }
+})
 const modal = (w: Awaited<ReturnType<typeof mount>>) =>
   w.findComponent({ name: 'MarketplaceShareAssetModal' })
+const postModal = (w: Awaited<ReturnType<typeof mount>>) =>
+  w.findComponent({ name: 'CommunitySharePostModal' })
 
 async function publish(wrapper: Awaited<ReturnType<typeof mount>>, meta = META) {
   modal(wrapper).vm.$emit('publish', meta)
@@ -175,6 +198,38 @@ describe('MarketplaceShareHost', () => {
 
     expect(modal(wrapper).props('versionCount')).toBe(0)
     expect(modal(wrapper).props('chatCount')).toBe(0)
+  })
+
+  it('forwards a website widget so the dialog can hide the shelf', async () => {
+    state.request.value = request({ isWebsite: true })
+    const wrapper = await mount()
+
+    expect(modal(wrapper).props('isWebsite')).toBe(true)
+  })
+
+  it('opens the community post preview instead of the shelf for a starter', async () => {
+    state.request.value = null
+    state.open.value = false
+    state.postRequest.value = { kind: 'website', title: 'example.com', url: 'https://example.com/' }
+    state.postOpen.value = true
+    const wrapper = await mount()
+
+    expect(modal(wrapper).exists()).toBe(false)
+    expect(postModal(wrapper).exists()).toBe(true)
+    expect(postModal(wrapper).props('open')).toBe(true)
+    expect(postModal(wrapper).props('request')).toMatchObject({ kind: 'website', url: 'https://example.com/' })
+  })
+
+  it('closes the post preview through the host when the dialog is dismissed', async () => {
+    state.request.value = null
+    state.open.value = false
+    state.postRequest.value = { kind: 'image', title: 'Mood', imageUrl: 'https://cdn.example/mood.png' }
+    state.postOpen.value = true
+    const wrapper = await mount()
+
+    postModal(wrapper).vm.$emit('update:open', false)
+    expect(state.closePost).toHaveBeenCalled()
+    expect(state.close).not.toHaveBeenCalled()
   })
 
   it('closes through the host when the dialog is dismissed', async () => {

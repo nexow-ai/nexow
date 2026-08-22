@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A funding radar for BitMEX perpetual swaps — XBTUSD, ETHUSD and the rest — as a sortable board: current funding rate, the annualised equivalent, mark price, and 24h change. BitMEX public market data needs no key, so this has to work with nothing connected.",
+    "at": 1786826465439,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your **BitMEX Funding Radar** — a live, sortable board of all active perpetual swaps, fully keyless. It shows:\n\n- **Funding (8h)** — the current rate as a percentage, color-coded green/red\n- **Ann. Funding** — annualised equivalent (rate × payments/day × 365), with a small inline bar showing relative magnitude\n- **Mark Price** & **24h Change**\n- **Vol 24h** & **Next Funding** countdown\n\nYou can **sort any column** by clicking its header, **filter** by quote currency (USD / USDT) or **🔥 Extreme** (>50% annualised), and **search by symbol**. Data refreshes every 30 seconds with a manual ↻ button. Inverse contracts are tagged **INV**, linear **LIN**, and quanto **QTO**.",
+    "at": 1786826558068,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Colour each row by who is paying whom — longs paying shorts one way, shorts paying longs the other — and put a countdown to the next funding stamp at the top. Let me sort by rate, by annualised rate or by 24h volume, and remember the sort.",
+    "at": 1786826558068,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what changed:\n\n- **Row colouring** — positive rates (longs pay shorts) glow warm red, negative rates (shorts pay longs) glow teal/green, with intensity scaling to the rate size. A **L→S / S→L** badge in each row makes the direction explicit at a glance.\n- **Global countdown** at the top shows hours:minutes:seconds to the next funding stamp, ticking live every second.\n- **Sort pills** for Funding Rate, Ann. Rate and 24h Volume are now the primary sort controls (with ▲/▼ arrows showing direction), and the chosen sort + direction is **persisted** across reloads via `ctx.state`.",
+    "at": 1786826629693,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a contract opens a detail strip under the board: its last couple of hundred funding stamps as a bar chart with the mean marked, and the same contract's price above it, so I can see whether funding leads price or follows it.",
+    "at": 1786826629693,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Good — I have the shape. Now I'll build the full widget with the detail strip, funding history bar chart, and price chart using ECharts.",
+    "at": 1786826739947,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add a filter box, keep the selection and the filter across reloads, refresh a couple of times a minute with a discreet \"updated 34s ago\", and if BitMEX answers with nothing or an error, say what happened in the widget instead of leaving a blank board.",
+    "at": 1786826739947,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Shape confirmed — `close` field is exactly what I'm using. The widget is good as-is.\n\nHere's what's new in this build:\n\n- **Filter box** — type to narrow by symbol name; persisted across reloads via `ctx.state` alongside the sort key, sort direction, and selected contract\n- **\"Updated Xs ago\"** label in the top-right, ticking every 5s and resetting to \"just now\" after each refresh (auto every 30s, or manual via ↻)\n- **Error states** are explicit — if BitMEX returns a non-200, an empty list, or the network fails, the board shows the actual error message with a note to try refreshing, never a blank screen",
+    "at": 1786826855546,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "When I pick a contract, broadcast the symbol on the widget bus so a chart wired to this one follows along. And make it readable at half width — drop to the columns that matter when it gets narrow rather than scrolling sideways.",
+    "at": 1786826855546,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "All fields confirmed. Now I'll build the full widget.",
+    "at": 1786826975365,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

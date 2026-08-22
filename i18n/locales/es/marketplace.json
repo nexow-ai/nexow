@@ -89,6 +89,7 @@
       "whereTitle": "Dónde se publica",
       "priceTitle": "Cuánto cuesta",
       "detailsTitle": "Cómo lo encuentran",
+      "detailsHint": "Descripción, categoría y etiquetas",
       "toMarketplace": "Publicar en el Marketplace",
       "toMarketplaceHint": "Cualquiera puede encontrarlo, ver quién lo hizo e instalarlo.",
       "feedUnsupported": "El feed de la comunidad aún no tiene tarjeta para esto — se queda en el Marketplace.",

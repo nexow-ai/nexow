@@ -48,6 +48,8 @@ import type { WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult
 import type { Json } from '~/types/database.types'
 import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
+import { canonicalTree, type WidgetFile } from '~/widgets/files'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -115,7 +117,9 @@ const EVAL_KINDS = new Set<WidgetEvalResult['kind']>([
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
-  code: () => string
+  /** The widget's SOURCE TREE. A legacy single-string widget arrives here as one
+   *  index.js via versionFiles(), so there is no second shape to handle. */
+  files: () => WidgetFile[]
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
   /** A link was clicked inside the widget; `rect` is already in VIEWPORT coords.
@@ -978,18 +982,31 @@ export function useWidgetBridge(opts: {
       Promise.resolve()
         .then(() => getWidgetState(opts.widgetId()))
         .catch(() => ({}))
-        .then((state) => post({
-          type: 'init',
-          mode: opts.mode?.() ?? 'widget',
-          code: opts.code(),
-          theme: opts.theme(),
-          state,
-          user: currentWidgetUser(),
-          // Absolute origin the iframe (opaque origin, no allow-same-origin) needs
-          // to build a same-origin proxy URL for ctx.image()/ctx.video() — a
-          // relative path cannot resolve inside the sandboxed srcdoc document.
-          appOrigin: import.meta.client ? window.location.origin : ''
-        }))
+        .then((state) => {
+          // Link HERE, on the host: the frame receives module URLs and (for a
+          // multi-file widget) an import map, never raw source. A link failure is
+          // posted as `linkError` so boot() throws it into the SAME showError() path a
+          // runtime error takes — which gets the red panel, the Logs tab entry, and
+          // correct 'boot-error' classification in the pre-publish smoke test for free.
+          // This bridge only ever hosts 'widget' or 'repl' frames — a Wire has its own
+          // host (LinksRuntime) and links there — so the link mode never applies here.
+          const mode = opts.mode?.() ?? 'widget'
+          const linked = linkWidgetFiles(opts.files(), 'widget')
+          return post({
+            type: 'init',
+            mode,
+            ...(linked.ok
+              ? { entryUrl: linked.linked.entryUrl, ...(linked.linked.imports ? { imports: linked.linked.imports } : {}) }
+              : { linkError: linked.error }),
+            theme: opts.theme(),
+            state,
+            user: currentWidgetUser(),
+            // Absolute origin the iframe (opaque origin, no allow-same-origin) needs
+            // to build a same-origin proxy URL for ctx.image()/ctx.video() — a
+            // relative path cannot resolve inside the sandboxed srcdoc document.
+            appOrigin: import.meta.client ? window.location.origin : ''
+          })
+        })
     },
     'bus:emit'(m) {
       // The widget broadcast a semantic event — route it through any Links.
@@ -1275,7 +1292,7 @@ export function useWidgetBridge(opts: {
             // is public market OHLCV for a symbol — the one data shape a publish may
             // carry (see the privacy boundary in ~/widgets/demoData). Account,
             // positions, query, search, feed etc. must never gain this line.
-            recordDemoHistory(opts.code(), params, result)
+            recordDemoHistory(canonicalTree(opts.files()), params, result)
             post({ type: 'data:response', reqId: m.reqId, result })
           })
           .catch((err) => {

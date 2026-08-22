@@ -14,6 +14,10 @@ import { nextTick, watch } from 'vue'
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 import { ACCOUNT_SWITCH_NOTICE_KEY } from '~/composables/account/useAccounts'
 import { isSettledBoot, useAppBoot } from '~/composables/account/useAppBoot'
+import { appLockBootResumedAt, isAppLockHoldingBoot } from '~/utils/security/appLockGate'
+
+/** How long a boot may sit unsettled before the splash gives up on it. */
+const HANG_FALLBACK_MS = 30000
 
 export default defineNuxtPlugin((nuxtApp) => {
   // Account switch reload — no boot splash; workspace restores under a toast.
@@ -164,11 +168,24 @@ export default defineNuxtPlugin((nuxtApp) => {
   // through the auth plugin long before this. 'wall' is a settled surface, not a
   // hang — a signed-out user reading the sign-in form must not be flipped onto the
   // offline-error screen just for taking longer than the timer.
-  setTimeout(() => {
-    const state = bootState.value
-    if (!done && !isSettledBoot(state)) {
-      bootState.value = 'error'
-      scheduleSurfacePaint()
-    }
-  }, 30000)
+  //
+  // A PIN-locked device is not a hang either: the boot is deliberately parked until
+  // the glass comes down (see utils/security/appLockGate), and someone taking their
+  // time at the keypad must not unlock into an offline-error screen. The clock
+  // therefore restarts from the moment the hold ended, so hydration always gets the
+  // full window.
+  const armHangFallback = (delay: number) => {
+    setTimeout(() => {
+      if (isAppLockHoldingBoot()) return armHangFallback(HANG_FALLBACK_MS)
+      const resumed = appLockBootResumedAt()
+      const sinceResume = resumed ? Date.now() - resumed : HANG_FALLBACK_MS
+      if (sinceResume < HANG_FALLBACK_MS) return armHangFallback(HANG_FALLBACK_MS - sinceResume)
+      const state = bootState.value
+      if (!done && !isSettledBoot(state)) {
+        bootState.value = 'error'
+        scheduleSurfacePaint()
+      }
+    }, delay)
+  }
+  armHangFallback(HANG_FALLBACK_MS)
 })

@@ -65,7 +65,7 @@ function makeBridge() {
   const bridge = useWidgetBridge({
     iframe: () => iframe,
     widgetId: () => 'w1',
-    code: () => 'CODE',
+    files: () => [{ path: 'index.js', code: 'CODE' }],
     theme: () => widgetTheme(false),
     onContextMenu: vi.fn(),
     onFocus: vi.fn(),

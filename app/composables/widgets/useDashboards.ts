@@ -28,6 +28,7 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { CANVAS_ZOOM_DEFAULT, clampCanvasZoom, steppedCanvasZoom } from '~/utils/dashboard/zoom'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
@@ -48,6 +49,7 @@ import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoHistory'
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
@@ -149,6 +151,11 @@ export interface Dashboard {
   // widgets can be placed beyond the initial screen bounds. Stored per screen.
   allowXScroll?: boolean
   allowYScroll?: boolean
+  // How big this screen's canvas is DRAWN (1 = 100%); see utils/dashboard/zoom.
+  // A view transform, not geometry: every fraction below is still relative to
+  // the unzoomed viewport, so a zoomed screen and an unzoomed one are the same
+  // layout. Absent = 100%.
+  zoom?: number
   // Stack order for the small-screen flow layout: canvas-level box ids (free
   // widgets + groups) top to bottom. Written ONLY by the phone arrange gesture,
   // read ONLY by the flow layout — the desktop canvas has no notion of order, so
@@ -485,9 +492,10 @@ function contentBlob(state: PersistedState): { schemaVersion?: number; workspace
 }
 
 /** The node a live session's row carries: the screen minus the local-only tags
- *  that say which session it belongs to. */
+ *  that say which session it belongs to, and minus the zoom — a live session
+ *  shares the LAYOUT, not how close each person is sitting to it. */
 function collabNodeOf(d: Dashboard) {
-  const { collabId: _id, collabOwned: _owned, ...node } = d
+  const { collabId: _id, collabOwned: _owned, zoom: _zoom, ...node } = d
   return node
 }
 
@@ -978,7 +986,10 @@ export function useDashboards() {
         // own tree.
         id: target.id,
         collabId: sessionId,
-        ...(target.collabOwned ? { collabOwned: true } : {})
+        ...(target.collabOwned ? { collabOwned: true } : {}),
+        // Ours too, and for the same reason: the projection carries no zoom, so
+        // adopting one would reset a guest's view on every peer edit.
+        ...(target.zoom === undefined ? {} : { zoom: target.zoom })
       } as Dashboard
       if (JSON.stringify(collabNodeOf(target)) === JSON.stringify(node)) return
       if (isGesturing()) {
@@ -1543,9 +1554,12 @@ export function useDashboards() {
    * widget is semantically that widget's child. Deliberately does NOT markArriving
    * — the launcher hides the box and reveals it when the flyer lands.
    *
-   * Returns the new widget's id, or null when the dashboard is locked or missing,
-   * or when the canvas is too full to take it without resizing something the user
-   * placed by hand.
+   * A full canvas is never a refusal: a screen with a scroll axis enabled grows
+   * its content layer to take the new box, and one with both axes off makes room
+   * the way every other placement does — by halving its largest widget. Landing
+   * the site is what the click asked for, and undo is one press away either way.
+   *
+   * Returns the new widget's id, or null when the dashboard is locked or missing.
    */
   async function addSiteWidget(
     input: { url: string; title?: string; near?: string },
@@ -1554,15 +1568,21 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked || !input.url.trim()) return null
 
-    const anchor = input.near ? canvasAnchorFor(d, input.near) : null
-    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'tall', {
-      avoidTiny: avoidTinySlot(),
-      // A link click must never silently halve a widget the user built by hand.
-      noSplit: true
-    })
-    if (!geom) return null
-
+    // Snapshot BEFORE placement: adjacentSlotGeometry may halve the largest
+    // widget in place when the canvas is full and cannot scroll. Capturing
+    // after that would make one undo drop the new site and leave the neighbor
+    // permanently half-sized.
     snapshot()
+    const anchor = input.near ? canvasAnchorFor(d, input.near) : null
+    // 'phone', not 'tall': a website is a page, and the web that a page is
+    // designed for is a handset — the mobile layout is the one that fits a box
+    // this size, and the shape says "this is a site" at a glance on the canvas.
+    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'phone', {
+      avoidTiny: avoidTinySlot(),
+      // Where the room comes from on a full canvas: a scrollable screen just gets
+      // taller (or wider) and nothing already placed is touched.
+      grow: { x: !!d.allowXScroll, y: !!d.allowYScroll }
+    })
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
     const widgetId = uid()
     const version: WidgetVersion = {
@@ -2017,6 +2037,32 @@ export function useDashboards() {
     if (!d) return
     snapshot()
     d.allowYScroll = !d.allowYScroll
+  }
+
+  /**
+   * Set how big this screen's canvas is DRAWN. Purely a view transform — no
+   * widget geometry moves — so unlike every other screen setting it takes no
+   * undo snapshot: pressing ⌘Z after zooming out should undo the last thing you
+   * BUILT, not put the magnification back. A locked screen still zooms, for the
+   * same reason: looking closer is not editing.
+   */
+  function setCanvasZoom(zoom: number, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = clampCanvasZoom(zoom)
+  }
+
+  /** Zoom one 10% step in or out. */
+  function zoomCanvas(direction: 1 | -1, dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = steppedCanvasZoom(d.zoom, direction)
+  }
+
+  function resetCanvasZoom(dashboardId?: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    d.zoom = CANVAS_ZOOM_DEFAULT
   }
 
   /**
@@ -2490,6 +2536,9 @@ export function useDashboards() {
     toggleLock,
     toggleAllowXScroll,
     toggleAllowYScroll,
+    setCanvasZoom,
+    zoomCanvas,
+    resetCanvasZoom,
     toggleWidgetLock,
     toggleWidgetHeader,
     toggleWidgetHidden,

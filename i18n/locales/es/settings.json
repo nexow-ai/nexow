@@ -162,7 +162,10 @@
         "copilot-toggle-crt": "Alternar modo CRT",
         "copilot-reasoning-fast": "Razonamiento: rápido",
         "copilot-reasoning-balanced": "Razonamiento: equilibrado",
-        "copilot-reasoning-deep": "Razonamiento: profundo"
+        "copilot-reasoning-deep": "Razonamiento: profundo",
+        "canvas-zoom-in": "Acercar el lienzo",
+        "canvas-zoom-out": "Alejar el lienzo",
+        "canvas-zoom-reset": "Restablecer el zoom del lienzo"
       },
       "fixed": {
         "toggle-fullscreen": "Pantalla completa",

@@ -3,6 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
+import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
@@ -42,6 +43,16 @@ const { detailHeld } = useLivePreviewBudget()
 const screenVisible = computed(() => workspaceActive.value && props.active && !detailHeld.value)
 provideWidgetVisible(screenVisible)
 
+// Narrow the MOUNT gate one level further for the BOOT only: this workspace's
+// off-screen screens wait for the first idle slice before building their runtimes,
+// so the screen actually on display isn't queued behind every other screen's
+// iframes (see useWidgetMountWarmup). After warm-up this is exactly the pane's own
+// flag again, and a screen the user switches to mounts immediately either way.
+// Off-workspace canvases skip the shared queue — they cannot mount anyway, and
+// taking a slice would delay the visible workspace's background screens.
+const warmedUp = useWidgetMountWarmup(workspaceActive.value)
+provideWidgetsActive(computed(() => workspaceActive.value && (props.active || warmedUp.value)))
+
 const { t } = useI18n({ useScope: 'global' })
 
 const {
@@ -64,6 +75,8 @@ const {
   toggleLock,
   toggleAllowXScroll,
   toggleAllowYScroll,
+  zoomCanvas,
+  resetCanvasZoom,
   toggleWidgetLock,
   toggleWidgetHeader,
   toggleWidgetHidden,
@@ -185,9 +198,15 @@ function canvasPoint(clientX: number, clientY: number): { x: number; y: number }
   const el = canvasEl.value
   if (!el) return null
   const rect = el.getBoundingClientRect()
+  // Scroll offsets are in SCREEN pixels, like the rect — the zoom lives on the
+  // content layer inside the scroller — so divide once, at the end, to land in
+  // the canvas's own coordinate space. This is the single conversion the whole
+  // subtree uses (drag, resize, hit-testing, collab cursors), which is why zoom
+  // needs no special case anywhere else.
+  const z = zoom.value
   return {
-    x: clientX - rect.left + el.scrollLeft,
-    y: clientY - rect.top + el.scrollTop
+    x: (clientX - rect.left + el.scrollLeft) / z,
+    y: (clientY - rect.top + el.scrollTop) / z
   }
 }
 
@@ -424,6 +443,11 @@ const reflowRects = computed(() => flow.value.rects)
 const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
 const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
 
+// Canvas zoom. Forced back to 100% while reflowing: the phone stack is a
+// single column sized to the viewport, so scaling it is either a horizontal
+// scrollbar or a wasted margin — never what "zoom" is being asked for there.
+const zoom = computed(() => (reflow.value ? 1 : clampCanvasZoom(props.dashboard.zoom)))
+
 const contentSize = computed(() =>
   contentExtents(topLevelItems.value, size.value, {
     allowX: allowXScroll.value,
@@ -448,11 +472,20 @@ const canvasOverflowClass = computed(() => {
 const scrollContentStyle = computed(() => {
   if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
+  const z = zoom.value
   return {
     width: allowXScroll.value ? `${cs.w}px` : undefined,
     height: allowYScroll.value ? `${cs.h}px` : undefined,
-    minWidth: '100%',
-    minHeight: '100%'
+    // Divided by the zoom so the layer still COVERS the viewport once scaled —
+    // otherwise zooming out would shrink the backdrop away from the edges of
+    // the screen and leave the canvas floating in a corner.
+    minWidth: `${100 / z}%`,
+    minHeight: `${100 / z}%`,
+    // Left off entirely at 100% rather than written as scale(1): a transform
+    // makes this element the containing block for any fixed-position descendant,
+    // and the default path should keep behaving exactly as it always has.
+    transform: z === 1 ? undefined : `scale(${z})`,
+    transformOrigin: '0 0'
   }
 })
 
@@ -492,16 +525,31 @@ function onCollabPointerMove(e: PointerEvent) {
   if (p) collabRoom.sendCursor(p.fx, p.fy)
 }
 
-// Nudge the reflow scroller while a swap drag rides its top/bottom edge, so a
-// box can travel across a stack taller than the viewport.
+// Pan the canvas while a drag rides its edge, so a box can travel to a part of
+// the screen that isn't visible yet — a stack taller than the viewport while
+// reflowing, and on the free canvas any screen with a scroll axis enabled. The
+// pointer can only ever reach the edge of the window, so without this the
+// reachable area IS the viewport and a scrollable canvas is only scrollable to
+// look at, not to build on.
 const EDGE_SCROLL_ZONE = 48
 const EDGE_SCROLL_STEP = 14
-function edgeAutoScroll(clientY: number) {
+
+/** Scroll one step toward whichever edge `client` is riding. Returns true when
+ *  the canvas actually moved — the drag loop keeps panning on that answer, and
+ *  a canvas already at its end reports false rather than spinning. */
+function edgeAutoScroll(clientX: number, clientY: number): boolean {
   const el = canvasEl.value
-  if (!el) return
+  if (!el) return false
   const rect = el.getBoundingClientRect()
-  if (clientY < rect.top + EDGE_SCROLL_ZONE) el.scrollBy({ top: -EDGE_SCROLL_STEP })
-  else if (clientY > rect.bottom - EDGE_SCROLL_ZONE) el.scrollBy({ top: EDGE_SCROLL_STEP })
+  const step = (near: boolean, far: boolean) =>
+    near ? -EDGE_SCROLL_STEP : far ? EDGE_SCROLL_STEP : 0
+  const dx = step(clientX < rect.left + EDGE_SCROLL_ZONE, clientX > rect.right - EDGE_SCROLL_ZONE)
+  const dy = step(clientY < rect.top + EDGE_SCROLL_ZONE, clientY > rect.bottom - EDGE_SCROLL_ZONE)
+  if (!dx && !dy) return false
+  const beforeX = el.scrollLeft
+  const beforeY = el.scrollTop
+  el.scrollBy({ left: dx, top: dy })
+  return el.scrollLeft !== beforeX || el.scrollTop !== beforeY
 }
 
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
@@ -514,6 +562,7 @@ provideCanvasContext({
   topLevelItems,
   reflow,
   reflowRects,
+  zoom,
   toContentPoint: canvasPoint,
   edgeAutoScroll
 })
@@ -902,6 +951,33 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
       kbds: kbdsFor('toggle-lock'),
       onSelect: () => toggleLock(props.dashboard.id)
+    }
+  ],
+  [
+    // Zoom is a VIEW control, so it stays usable on a locked screen and while
+    // reflowing it is simply absent — the phone stack has no zoom (see `zoom`).
+    {
+      label: t('widget.zoomIn'),
+      icon: 'i-lucide-zoom-in',
+      kbds: kbdsFor('canvas-zoom-in'),
+      disabled: reflow.value || zoom.value >= CANVAS_ZOOM_MAX,
+      onSelect: () => zoomCanvas(1, props.dashboard.id)
+    },
+    {
+      label: t('widget.zoomOut'),
+      icon: 'i-lucide-zoom-out',
+      kbds: kbdsFor('canvas-zoom-out'),
+      disabled: reflow.value || zoom.value <= CANVAS_ZOOM_MIN,
+      onSelect: () => zoomCanvas(-1, props.dashboard.id)
+    },
+    {
+      // Same three labels the WIDGET menu uses for its own zoom — one vocabulary
+      // for "make this bigger", whichever "this" the menu was opened on.
+      label: t('widget.resetZoom', { pct: Math.round(zoom.value * 100) }),
+      icon: 'i-lucide-scan',
+      kbds: kbdsFor('canvas-zoom-reset'),
+      disabled: reflow.value || zoom.value === CANVAS_ZOOM_DEFAULT,
+      onSelect: () => resetCanvasZoom(props.dashboard.id)
     }
   ],
   [

@@ -1,0 +1,139 @@
+{
+  "slug": "overpass-nearby",
+  "title": "What's around here",
+  "description": "Every café, pharmacy, ATM or hospital within a radius, from OpenStreetMap, mapped and listed.",
+  "category": "utilities",
+  "tags": [
+    "openstreetmap",
+    "overpass",
+    "places",
+    "map"
+  ],
+  "connectors": [
+    "overpass",
+    "nominatim"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "c53bfa5dc79fa28d",
+  "lineage": {
+    "id": "cb4d7f04-1872-4c93-9049-e1eeeac7779d",
+    "createdAt": 1786826527033,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786826527033,
+      "origin": "ai",
+      "codeHash": "b928e694c90e94be",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786826609096,
+      "origin": "ai",
+      "codeHash": "97f6653ed0c80205",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786826694370,
+      "origin": "ai",
+      "codeHash": "a86df4eebf3e80f8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786826776139,
+      "origin": "ai",
+      "codeHash": "6352e6dd0fa36b68",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786826874189,
+      "origin": "ai",
+      "codeHash": "c53bfa5dc79fa28d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786826527033,
+      "prompt": "Show me what is around a place: I type a place name, and every café, pharmacy, ATM and hospital within a radius appears on a map, straight from OpenStreetMap through Overpass. Both keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b928e694c90e94be"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786826609096,
+      "prompt": "Let me toggle which categories are shown, set the radius, and see the count per category update as I change them.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "97f6653ed0c80205"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786826694370,
+      "prompt": "Add a list beside the map sorted by distance from the centre with the distance in metres — clicking a row highlights its marker, clicking a marker highlights the row.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a86df4eebf3e80f8"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786826776139,
+      "prompt": "Remember my place, radius and categories, and open on a busy city centre by default so the widget is never empty on first load.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "6352e6dd0fa36b68"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786826874189,
+      "prompt": "Overpass can be slow or refuse an oversized query: show a real progress state, say plainly when the area is too big and the radius should come down, and never leave a spinner running forever.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "c53bfa5dc79fa28d"
+      }
+    }
+  ],
+  "asset": {
+    "id": "504db46b-4083-4b7c-984e-b65bda5a2415",
+    "rootId": "504db46b-4083-4b7c-984e-b65bda5a2415",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:08:40.864073+00:00"
+  }
+}

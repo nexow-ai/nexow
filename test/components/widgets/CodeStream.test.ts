@@ -117,6 +117,49 @@ describe('WidgetsCodeStream', () => {
     expect(wrapper.attributes('aria-readonly')).toBe('true')
   })
 
+  it('follows the tail while code streams unless the reader scrolls up', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    } as MediaQueryList)
+
+    const gen = useWidgetGeneration(WIDGET_ID)
+    const wrapper = await mountStage()
+    const viewport = wrapper.find('.code-stream-viewport').element as HTMLElement
+
+    Object.defineProperty(viewport, 'clientHeight', { value: 200, configurable: true })
+    Object.defineProperty(viewport, 'scrollHeight', { value: 400, configurable: true })
+    let scrollTop = 0
+    Object.defineProperty(viewport, 'scrollTop', {
+      get: () => scrollTop,
+      set: (v: number) => { scrollTop = v },
+      configurable: true
+    })
+
+    gen.streamedCode.value = 'line one\nline two'
+    await settle()
+    expect(scrollTop).toBe(200)
+
+    Object.defineProperty(viewport, 'scrollHeight', { value: 800, configurable: true })
+    scrollTop = 100
+    viewport.dispatchEvent(new Event('scroll'))
+
+    gen.streamedCode.value = 'line one\nline two\nline three\nline four'
+    await settle()
+    expect(scrollTop).toBe(100)
+    expect(wrapper.find('.code-stream-resume').exists()).toBe(true)
+
+    await wrapper.find('.code-stream-resume').trigger('click')
+    expect(scrollTop).toBe(600)
+    expect(wrapper.find('.code-stream-resume').exists()).toBe(false)
+  })
+
   // The stage shows EVERY worker of the build: the verifier's lane chip, and its
   // probes attributed so they read as the second participant's, not the model's.
   it('shows the verifier lane and attributes its probes', async () => {

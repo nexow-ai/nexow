@@ -46,13 +46,15 @@ const maskDark: Record<string, string> = {
 </script>
 
 <template>
-  <span class="inline-flex shrink-0 items-center">
+  <span class="inline-flex shrink-0 items-center justify-center leading-none">
     <span
       class="inline-block bg-black dark:hidden"
       :class="sizeClass"
       :style="maskLight"
       aria-hidden="true"
     />
+    <!-- No text node between the pair: in an inline-flex it becomes a gap and
+         shoves the dark-mode mark (the second span) to the right. -->
     <span
       class="hidden bg-white dark:inline-block"
       :class="sizeClass"
