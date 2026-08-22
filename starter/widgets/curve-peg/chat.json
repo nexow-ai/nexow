@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A peg watch for stablecoins on Curve's keyless price data: USDT, USDC, DAI, crvUSD and a couple of others against $1, with today's deviation in basis points and a 30-day line each.",
+    "at": 1786828439276,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Built a **Stablecoin Peg Watch** with 6 coins (USDT, USDC, DAI, crvUSD, FRAX, TUSD) sourced live from Curve Finance's keyless price API. Each card shows:\n\n- **Current price** and **today's deviation in basis points** (colour-coded: green <5 bp, yellow <20 bp, red ≥20 bp)\n- A **30-day sparkline** of daily deviation from $1, with a dashed peg line and a dot marking the latest position\n- **30d high / low / average** deviation stats in basis points",
+    "at": 1786828500796,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Rank them by their worst deviation over the window rather than by where they are right now, and mark the biggest depeg moment on each line with its date and size.",
+    "at": 1786828500796,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Cards are now **ranked by worst 30-day absolute deviation** (biggest depegs at the top). Each sparkline gets a **red vertical guide + hollow dot + pill label** marking the single worst moment in the window, showing the date and exact basis-point size. The current dot stays colour-coded by today's deviation, so you can see at a glance whether a coin's worst moment was historical or is happening now.",
+    "at": 1786828558415,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Add a pair view: pick two of them and chart the actual exchange rate between them inside a Curve pool, which is where a depeg shows up first.",
+    "at": 1786828558415,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a **Pair View** tab alongside the Peg Watch. Switch to it to:\n\n- **Pick any pair** from a dropdown (USDT/USDC, USDC/DAI, crvUSD/USDT, crvUSD/USDC, FRAX/USDC, and more) — each wired to its actual Curve pool\n- **Switch intervals** between 1h, 4h, and 1d\n- See the **live close line + high/low band**, a **dashed $1 peg reference**, and the same **red pill marking the worst depeg moment** (date + bp) as on the sparklines\n- An **info strip** below the chart shows the current rate, today's deviation, full range, and worst moment summary",
+    "at": 1786828682326,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Let me change the window (7d, 30d, 90d, 1y) and remember it, and give me a deviation threshold I can set — anything outside it gets flagged in the list.",
+    "at": 1786828682327,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has:\n\n- **Window selector** (7d · 30d · 90d · 1y) in the toolbar — persisted across reloads, and the sparklines/pair chart all respect it\n- **Threshold input** (editable number field in bp) — any coin/pair whose *current* deviation exceeds it gets a **⚑ FLAGGED** badge and a highlighted border; the threshold bands also appear as red shading on every sparkline and the pair chart\n- Both settings are saved to `ctx.state` so they survive page refreshes",
+    "at": 1786828821334,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Presentation and failure pass: the sparklines have to stay legible when the tile is small, a coin Curve does not track should be dropped with a note rather than plotted as zero, and the widget should always say when it last refreshed.",
+    "at": 1786828821334,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what changed in this pass:\n\n- **Dropped coins** (ones Curve returns no data for) are now listed in a dashed note at the bottom — \"Not tracked by Curve: …\" — rather than appearing as flat zero lines\n- **Sparklines** are DPR-aware and scale their canvas to the actual tile width, so labels and lines stay crisp at any size; font size also scales with width so labels never overflow on small tiles\n- **Last refreshed** timestamp appears in a footer bar and updates after every load (initial + auto-refresh every 5 min)\n- Worst-depeg labels pick the side of the line with more space, so they don't clip on narrow tiles",
+    "at": 1786828946052,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

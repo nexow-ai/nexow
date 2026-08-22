@@ -30,7 +30,8 @@ import { flushCollabOutbox } from '~/sync/collabOutbox'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
-import { hashWidgetCode } from './codeHash'
+import { hashWidgetCode, hashWidgetFiles } from './codeHash'
+import { commitFields, versionFiles, type WidgetFile } from '~/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
@@ -44,7 +45,36 @@ export type { LibraryHistoryPatch } from './libraryMerge'
 export interface WidgetVersion {
   id: string
   prompt: string
+  /**
+   * The ENTRY module's source — and, for the one-file widgets that are still the
+   * overwhelming majority, the whole widget.
+   *
+   * Kept REQUIRED and always written, even once `files` is the real source of truth. It is
+   * what every already-published marketplace artifact carries, what the Postgres publish
+   * sanitizers rebuild field-by-field, and what a client running an older deploy will read.
+   * A stale reader handed a multi-file widget therefore runs index.js and fails on its first
+   * unresolved import — a real, legible error in the Logs tab — rather than rendering a
+   * blank tile with nothing to explain it.
+   *
+   * Do not read this directly to INSPECT a widget: `versionFiles()` / `scannableCode()` in
+   * ~/widgets/files are the accessors, and using `code` where a scanner belongs silently
+   * stops seeing everything outside the entry file.
+   */
   code: string
+  /**
+   * The widget's source tree, when it has more than the entry file. Absent on every version
+   * written before repos existed and on any widget that is still a single module — see
+   * `versionFiles()`, which is the total read adapter over both shapes.
+   *
+   * An ARRAY, not a record: Postgres jsonb does not preserve object key order, so a record
+   * would come back from user_docs ordered differently than it went in and the tree's content
+   * hash would disagree between privacy mode and cloud mode. See ~/widgets/files.
+   *
+   * NOTE ON SIZE: this does not make history sparse. A version has always stored its complete
+   * source and still does; the cap simply rises from one module to MAX_TREE_CHARS. Files exist
+   * to make an EDIT cost the size of the edit, not to shrink storage.
+   */
+  files?: WidgetFile[]
   createdAt: number
   parentId?: string
   /** Tokens spent generating this version — absent on manual saves and on
@@ -255,6 +285,11 @@ export interface WidgetChatMessage {
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
    *  was charged — shown as a "try again shortly" card, never as a credits problem. */
   aiUnavailable?: boolean
+  /** The model hit its output cap mid-answer with code in flight, so the half-written
+   *  module was DISCARDED rather than committed. The only error here that is not
+   *  retryable: the cap is a function of the request, so the same request truncates at
+   *  the same point — the card asks for a smaller change instead of offering Retry. */
+  truncated?: boolean
   /** The USER is out of Nexow credits (a 402 from the credit gate). The exact opposite of
    *  aiUnavailable, and the reason the two are separate flags: this one is the user's to
    *  fix (top up, or switch to their own Anthropic key) and the card has to say so.
@@ -296,6 +331,40 @@ export interface WidgetChatMessage {
   /** Wall-clock the turn took, from send to settled (ms). Absent on turns that
    *  predate timing. Shown next to the token count so a slow build is legible. */
   durationMs?: number
+  /**
+   * How big the PROMPT was that produced this turn — the whole request as sent
+   * (leading context block, the thread so far, this turn), in tokens.
+   *
+   * Durable on purpose, and distinct from `usage`: `usage` is what the turn SPENT
+   * (every round, output included), which is a different quantity from what the next
+   * request will have to carry. This is the only record of the latter, and keeping it
+   * on the message is what lets the context meter survive a reload — the leading
+   * context block is ~85% of a fresh turn and is far too expensive to rebuild just to
+   * redraw a badge.
+   */
+  promptTokens?: number
+  /** Set on the synthetic turn that replaced compacted history (see WidgetChatSummary). */
+  summary?: WidgetChatSummary
+}
+
+/**
+ * The replacement for a run of older turns that were folded into one summary.
+ *
+ * Rides on a `role: 'user'` message whose `content` IS the summary text, so every
+ * generic reader of a thread (the publish sanitizer, a remixed copy, the library
+ * preview) still sees something meaningful rather than a blank turn. The extra fields
+ * are what the transcript card needs to explain itself; `useWidgetChat` re-tags the
+ * content on the wire so the model reads it as a record rather than as a request.
+ */
+export interface WidgetChatSummary {
+  /** How many messages it stands in for. */
+  droppedMessages: number
+  /** Estimated prompt size before and after the fold, for the card's "42k → 3k". */
+  tokensBefore: number
+  tokensAfter: number
+  at: number
+  /** True when the ceiling triggered it rather than the user. */
+  auto?: boolean
 }
 
 export interface WidgetRecord {
@@ -720,27 +789,42 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
  *  derived here, never taken from the caller. */
 export type AddVersionProvenance = Omit<WidgetVersionProvenance, 'codeHash'>
 
+/** What a commit carries. `code` alone is the single-file form every existing caller uses;
+ *  `files` supersedes it for a widget with a tree. Shared by all three storage drivers. */
+export interface AddVersionInput {
+  prompt: string
+  code?: string
+  files?: WidgetFile[]
+  parentId?: string
+  usage?: TokenUsage
+  provenance?: AddVersionProvenance
+}
+
 /** Append a new version and make it active. Returns the created version. */
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage; provenance?: AddVersionProvenance }
+  input: AddVersionInput
 ): Promise<WidgetVersion> {
   if (_collab(widgetId)) return collab.addVersion(_collab(widgetId)!, widgetId, input)
   if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
+  // `files` is stored only when the widget actually has a tree, so a single-file widget's
+  // record is unchanged from before repos — same keys, same bytes, same hash.
+  const stored = commitFields(input)
   const version: WidgetVersion = {
     id: uid(),
     prompt: input.prompt,
-    code: input.code,
+    ...stored,
     createdAt: Date.now(),
     parentId: input.parentId,
     usage: input.usage,
     // Stamped at commit time and never rewritten. The hash is computed HERE rather than
-    // trusted from the caller, so it always describes the code actually stored.
+    // trusted from the caller, so it always describes the code actually stored — and it
+    // covers the WHOLE tree, while reproducing the old value exactly for one file.
     provenance: {
       origin: 'ai',
       ...input.provenance,
-      codeHash: hashWidgetCode(input.code)
+      codeHash: hashWidgetFiles(versionFiles(stored))
     }
   }
   // Single transaction: read the current record and write the appended one
@@ -830,6 +914,23 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
     ? { ...existing, meta }
     : { widgetId, versions: [], activeVersionId: null, meta }
   await tx.store.put(record)
+  await tx.done
+}
+
+/** Record the published listing / community post this live widget now corresponds
+ *  to, so the header can link there and a later version can offer republish. */
+export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
+  if (_collab(widgetId)) return collab.stampWidgetRecordOrigin(_collab(widgetId)!, widgetId, origin)
+  if (isCloudMode()) return cloud.stampWidgetRecordOrigin(widgetId, origin)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (!existing) {
+    await tx.done
+    return
+  }
+  existing.origin = origin
+  await tx.store.put(existing)
   await tx.done
 }
 

@@ -23,6 +23,13 @@ const stop = vi.fn()
 const retry = vi.fn(async () => ({ builtVersion: false }))
 const editLastPrompt = vi.fn(() => 'edited prompt')
 const hydrate = vi.fn(async () => {})
+// How full the next request is — drives the ring's colour and whether the composer
+// offers Compact. Refs so a case can set the fill it wants to test.
+const contextTokens = ref(0)
+const contextRatio = ref(0)
+const contextLimit = ref(200_000)
+const compacting = ref(false)
+const compactContext = vi.fn(async () => true)
 
 // Composer context: the connections pinned to this conversation and the files
 // staged on the next turn. Both are per-widget stores of their own, mocked here so
@@ -96,7 +103,12 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     isFirstPrompt,
     refresh,
     restore,
-    generateTitle
+    generateTitle,
+    contextTokens,
+    contextLimit,
+    contextRatio,
+    compacting,
+    compactContext
   }))
 }))
 
@@ -150,6 +162,10 @@ beforeEach(() => {
   history.value = []
   record.value = null
   isFirstPrompt.value = false
+  contextTokens.value = 0
+  contextRatio.value = 0
+  compacting.value = false
+  compactContext.mockClear()
   prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
   stagedAttachments.value = []
   userId.value = 'me'
@@ -427,7 +443,23 @@ describe('WidgetsPromptChat', () => {
       }
     ]
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('3.2s · 1.5k tokens')
+    expect(wrapper.text()).toContain('3.2s · 340 tokens')
+  })
+
+  it('does not present a 120k prompt / cache prefix as the answer’s tokens', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'ok',
+        durationMs: 2000,
+        usage: { inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000, cacheWriteTokens: 0 }
+      }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).toContain('2s · 80 tokens')
+    expect(wrapper.text()).not.toContain('120k')
   })
 
   it('falls back to the built version’s usage, and shows nothing on a turn with neither', async () => {
@@ -435,7 +467,7 @@ describe('WidgetsPromptChat', () => {
       { id: 'u1', role: 'user', content: 'chart' },
       { id: 'a1', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v1' },
       { id: 'u2', role: 'user', content: 'again' },
-      { id: 'a2', role: 'assistant', content: 'no accounting on this one' }
+      { id: 'a2', role: 'assistant', content: '' }
     ]
     history.value = [
       { id: 'v1', createdAt: 1, usage: { inputTokens: 800, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 } }
@@ -445,7 +477,7 @@ describe('WidgetsPromptChat', () => {
     // a1 has no durationMs (a pre-timing turn) but its version carries usage; a2 has
     // neither, so it gets no line at all — not an empty one with a stray separator.
     expect(meta).toHaveLength(1)
-    expect(meta[0]!.text()).toBe('1k tokens')
+    expect(meta[0]!.text()).toBe('200 tokens')
   })
 
   it('shows no meta line while a reply is still streaming', async () => {
@@ -976,5 +1008,157 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
 
     expect(restore).toHaveBeenCalledWith('v2')
+  })
+})
+
+// Every builder turn re-sends the whole thread on top of the capability cards and the
+// current module, so a long conversation quietly raises the price of each new question.
+// The ring says how full the next request is; the pill folds the older turns away.
+describe('PromptChat context meter and compaction', () => {
+  const longThread = () =>
+    Array.from({ length: 8 }, (_, i) =>
+      i % 2 === 0
+        ? { id: `u${i}`, role: 'user', content: `q${i}` }
+        : { id: `a${i}`, role: 'assistant', content: `a${i}` }
+    )
+
+  const compactBtn = (w: Awaited<ReturnType<typeof mount>>) =>
+    w.find('button.context-compact[aria-label="Compact"]')
+
+  it('hides Compact while the thread is still cheap to re-send', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.1
+    const wrapper = await mount()
+    expect(compactBtn(wrapper).exists()).toBe(false)
+  })
+
+  it('offers Compact from a quarter of the budget — long before it is a problem', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.3
+    const wrapper = await mount()
+    expect(compactBtn(wrapper).exists()).toBe(true)
+    // And it sits with the meter it explains.
+    expect(wrapper.find('.context-badge').exists()).toBe(true)
+  })
+
+  it('reads the fill as a percentage in the ring', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.3
+    const wrapper = await mount()
+    expect(wrapper.find('.context-badge-level').text()).toBe('30')
+  })
+
+  it('folds the conversation when it is pressed', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.8
+    const wrapper = await mount()
+    await compactBtn(wrapper).trigger('click')
+    expect(compactContext).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no fold at all mid-build — the thread is being written', async () => {
+    messages.value = longThread()
+    contextRatio.value = 0.8
+    sending.value = true
+    const wrapper = await mount()
+    // The toolbar row itself is hidden while a turn runs, so there is nothing to press
+    // — a stronger guarantee than a disabled button, and the Stop control takes its place.
+    expect(compactBtn(wrapper).exists()).toBe(false)
+    expect(compactContext).not.toHaveBeenCalled()
+  })
+
+  it('warns on the ring at 75% and escalates at 95%, where the next send folds it', async () => {
+    messages.value = longThread()
+
+    contextRatio.value = 0.5 // the fold is offered here, but nothing is wrong yet
+    expect((await mount()).find('.context-badge').classes()).not.toContain('is-warning')
+
+    contextRatio.value = 0.8
+    expect((await mount()).find('.context-badge').classes()).toContain('is-warning')
+
+    contextRatio.value = 0.98
+    const critical = await mount()
+    expect(critical.find('.context-badge').classes()).toContain('is-critical')
+    expect(critical.find('.context-badge').classes()).not.toContain('is-warning')
+  })
+
+  it('shows no meter on a conversation that has not started', async () => {
+    messages.value = []
+    const wrapper = await mount()
+    expect(wrapper.find('.context-badge').exists()).toBe(false)
+  })
+
+  it('renders compacted history as a card, with its summary collapsed', async () => {
+    messages.value = [
+      {
+        id: 's1',
+        role: 'user',
+        content: 'The user wants BTC candles from binance, dark theme, no volume bars.',
+        summary: { droppedMessages: 12, tokensBefore: 180_000, tokensAfter: 4_000, at: 1 }
+      },
+      { id: 'u9', role: 'user', content: 'carry on' }
+    ]
+    const wrapper = await mount()
+    const card = wrapper.find('.chat-compacted')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('Compacted 12 earlier messages')
+    expect(card.text()).toContain('180k')
+    expect(card.text()).toContain('4k')
+    // Collapsed by default — the point of folding is not to read it back.
+    expect(card.text()).not.toContain('dark theme')
+
+    await card.find('button').trigger('click')
+    expect(wrapper.find('.chat-compacted').text()).toContain('dark theme')
+  })
+
+  it('never renders a folded turn as something the user typed', async () => {
+    messages.value = [
+      {
+        id: 's1',
+        role: 'user',
+        content: 'earlier work',
+        summary: { droppedMessages: 4, tokensBefore: 10, tokensAfter: 2, at: 1 }
+      }
+    ]
+    const wrapper = await mount()
+    // The user-bubble branch is `v-else-if`, so a summary can never take it.
+    expect(wrapper.find('.chat-bubble--user').exists()).toBe(false)
+  })
+
+  // ---- Jump to latest ------------------------------------------------------
+  // The thread used to paint from the top on every remount (hydrate filled a
+  // scroller that nobody had scrolled), and there was no way back once you
+  // read up the history. The pill is the way back; hydrate lands on the tail.
+  it('hides the jump-to-latest pill while the reader is on the latest turn', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'done' }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.find('[aria-label="Latest"]').exists()).toBe(false)
+  })
+
+  it('shows the jump-to-latest pill after the reader scrolls up, and clicking it returns to the tail', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: 'done' }
+    ]
+    const wrapper = await mount()
+    const thread = wrapper.find('.chat-thread')
+    const el = thread.element as HTMLElement
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 })
+    el.scrollTop = 0
+    await thread.trigger('scroll')
+    await nextTick()
+
+    const jump = wrapper.find('[aria-label="Latest"]')
+    expect(jump.exists()).toBe(true)
+
+    const scrollTo = vi.fn()
+    el.scrollTo = scrollTo
+    await jump.trigger('click')
+    await nextTick()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
   })
 })

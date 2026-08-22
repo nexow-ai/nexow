@@ -28,6 +28,12 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
   { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
+  // Bare keys, matching what the browser binds behind Ctrl — and deliberately
+  // NOT those chords: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom), and
+  // the two have to stay tellable apart.
+  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: '=' },
+  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: '-' },
+  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: '0' },
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 

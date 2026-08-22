@@ -1,0 +1,138 @@
+{
+  "slug": "bitmex-funding",
+  "title": "Funding radar",
+  "description": "Funding rates across every BitMEX perpetual, annualised, with the history behind each one. Keyless.",
+  "category": "markets",
+  "tags": [
+    "funding",
+    "perpetuals",
+    "bitmex",
+    "derivatives"
+  ],
+  "connectors": [
+    "bitmex"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "70676abc5743ef00",
+  "lineage": {
+    "id": "0273fef8-187c-48f2-ad68-50ba56915504",
+    "createdAt": 1786826558068,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786826558068,
+      "origin": "ai",
+      "codeHash": "7b4323dc00720a20",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786826629693,
+      "origin": "ai",
+      "codeHash": "a9b28fd657bcc095",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786826739947,
+      "origin": "ai",
+      "codeHash": "2ac8d9397ce8c9d5",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786826855546,
+      "origin": "ai",
+      "codeHash": "2e04b40cdf040e8b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786826975365,
+      "origin": "ai",
+      "codeHash": "70676abc5743ef00",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786826558068,
+      "prompt": "A funding radar for BitMEX perpetual swaps — XBTUSD, ETHUSD and the rest — as a sortable board: current funding rate, the annualised equivalent, mark price, and 24h change. BitMEX public market data needs no key, so this has to work with nothing connected.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7b4323dc00720a20"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786826629693,
+      "prompt": "Colour each row by who is paying whom — longs paying shorts one way, shorts paying longs the other — and put a countdown to the next funding stamp at the top. Let me sort by rate, by annualised rate or by 24h volume, and remember the sort.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a9b28fd657bcc095"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786826739947,
+      "prompt": "Clicking a contract opens a detail strip under the board: its last couple of hundred funding stamps as a bar chart with the mean marked, and the same contract's price above it, so I can see whether funding leads price or follows it.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2ac8d9397ce8c9d5"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786826855546,
+      "prompt": "Add a filter box, keep the selection and the filter across reloads, refresh a couple of times a minute with a discreet \"updated 34s ago\", and if BitMEX answers with nothing or an error, say what happened in the widget instead of leaving a blank board.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2e04b40cdf040e8b"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786826975365,
+      "prompt": "When I pick a contract, broadcast the symbol on the widget bus so a chart wired to this one follows along. And make it readable at half width — drop to the columns that matter when it gets narrow rather than scrolling sideways.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "70676abc5743ef00"
+      }
+    }
+  ],
+  "asset": {
+    "id": "b4334124-eac6-409c-afec-acb96402b3cc",
+    "rootId": "b4334124-eac6-409c-afec-acb96402b3cc",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:03:05.112875+00:00"
+  }
+}

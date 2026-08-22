@@ -1,0 +1,138 @@
+{
+  "slug": "nager-holidays",
+  "title": "Holiday planner",
+  "description": "Public holidays for any two countries side by side, with long weekends and best-bridge suggestions.",
+  "category": "productivity",
+  "tags": [
+    "holidays",
+    "calendar",
+    "planning",
+    "countries"
+  ],
+  "connectors": [
+    "nager_date"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "73da86bf400a612b",
+  "lineage": {
+    "id": "43835f3e-9976-40af-b100-50a908d510eb",
+    "createdAt": 1786822949380,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786822949380,
+      "origin": "ai",
+      "codeHash": "9183958919c8829a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786823013970,
+      "origin": "ai",
+      "codeHash": "7182db87eecb8f7f",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786823080004,
+      "origin": "ai",
+      "codeHash": "d499eb9cd0c301d3",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786823152266,
+      "origin": "ai",
+      "codeHash": "742f350fe0f89089",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786823303096,
+      "origin": "ai",
+      "codeHash": "73da86bf400a612b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786822949380,
+      "prompt": "Public holidays for a country I choose, for this year: a year view with the holidays marked and a list with dates, names and whether each is nationwide. Nager.Date is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "9183958919c8829a"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786823013970,
+      "prompt": "Put the next holiday as a countdown at the top, and highlight long weekends — where a holiday falls next to a weekend.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7182db87eecb8f7f"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786823080004,
+      "prompt": "Let me compare two countries side by side, because half the point is knowing when the other office is shut.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "d499eb9cd0c301d3"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786823152266,
+      "prompt": "Let me change the year, remember both countries and the year, and say so plainly when a country code has no data rather than showing an empty year.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "742f350fe0f89089"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786823303096,
+      "prompt": "Add a bridge planner: for a number of vacation days I pick, suggest the days off that produce the longest continuous breaks, and keep the year view readable when the tile is small.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "73da86bf400a612b"
+      }
+    }
+  ],
+  "asset": {
+    "id": "449e5e93-1349-4cee-bde3-247be1132a83",
+    "rootId": "449e5e93-1349-4cee-bde3-247be1132a83",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:07:34.09696+00:00"
+  }
+}

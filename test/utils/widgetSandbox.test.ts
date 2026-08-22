@@ -12,23 +12,46 @@ describe('hash', () => {
   })
 })
 
+/** The inline bridge body — a CLASSIC script since sandbox-v28. */
+function srcdocBody(): string {
+  const m = SANDBOX_SRCDOC.match(/<script>([\s\S]*?)<\/script>/)
+  if (!m?.[1]) throw new Error('sandbox srcdoc has no classic script')
+  return m[1]
+}
+
 describe('frameKey', () => {
+  const one = (code: string) => [{ path: 'index.js', code }]
+
   it('encodes the theme so light and dark differ for identical code', () => {
-    expect(frameKey('CODE', true)).not.toBe(frameKey('CODE', false))
-    expect(frameKey('CODE', true).startsWith(`${SANDBOX_VERSION}:d:`)).toBe(true)
-    expect(frameKey('CODE', false).startsWith(`${SANDBOX_VERSION}:l:`)).toBe(true)
+    expect(frameKey(one('CODE'), true)).not.toBe(frameKey(one('CODE'), false))
+    expect(frameKey(one('CODE'), true).startsWith(`${SANDBOX_VERSION}:d:`)).toBe(true)
+    expect(frameKey(one('CODE'), false).startsWith(`${SANDBOX_VERSION}:l:`)).toBe(true)
   })
 
   it('changes when the code changes', () => {
-    expect(frameKey('one', true)).not.toBe(frameKey('two', true))
+    expect(frameKey(one('one'), true)).not.toBe(frameKey(one('two'), true))
   })
 
   it('is stable across theme color changes — a recolor is pushed live, not rebuilt', () => {
     // Colors are intentionally NOT folded into the key: a recolor is delivered to
     // the live iframe via 'theme:update' (ctx.onThemeChange) instead of swapping
     // the element. The key carries only code length + hash + the light/dark flag.
-    expect(frameKey('CODE', true)).toBe(frameKey('CODE', true))
-    expect(frameKey('CODE', true)).toBe(`${SANDBOX_VERSION}:d:${'CODE'.length}.${hash('CODE')}`)
+    expect(frameKey(one('CODE'), true)).toBe(frameKey(one('CODE'), true))
+    expect(frameKey(one('CODE'), true)).toBe(`${SANDBOX_VERSION}:d:${'CODE'.length}.${hash('CODE')}`)
+  })
+
+  it('changes when a NON-ENTRY file changes — otherwise the frame runs stale code', () => {
+    // The whole reason the key takes a tree: editing lib/utils.js used to leave the
+    // running iframe on the previous build with nothing on screen to say so.
+    const a = [{ path: 'index.js', code: 'E' }, { path: 'lib/u.js', code: 'A' }]
+    const b = [{ path: 'index.js', code: 'E' }, { path: 'lib/u.js', code: 'B' }]
+    expect(frameKey(a, true)).not.toBe(frameKey(b, true))
+  })
+
+  it('keeps a one-file widget on its pre-repo identity, modulo the version prefix', () => {
+    // canonicalTree of a lone index.js IS the bare source, so an existing widget's
+    // frame identity does not churn just because repos landed.
+    expect(frameKey(one('CODE'), true).endsWith(`${'CODE'.length}.${hash('CODE')}`)).toBe(true)
   })
 })
 
@@ -257,43 +280,52 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('Blocked by the sandbox security policy')
   })
 
-  it('cleans accidental prose or fenced output before importing widget code', () => {
-    expect(SANDBOX_SRCDOC).toContain('function cleanModuleCode')
-    expect(SANDBOX_SRCDOC).toContain('hasWidgetExport')
-    expect(SANDBOX_SRCDOC).toContain('const moduleCode = cleanModuleCode(code, mode)')
-    expect(SANDBOX_SRCDOC).toContain('encodeURIComponent(moduleCode)')
+  it('receives module URLs, never raw source — the cleaner lives host-side now', () => {
+    // cleanModuleCode/hasWidgetExport were ~25 lines of doubly-escaped regex inside this
+    // template literal. Stripping prose is a HOST concern (app/codegen/sanitize.ts) and
+    // happens per file before linking, so the document no longer parses model text.
+    expect(SANDBOX_SRCDOC).not.toContain('function cleanModuleCode')
+    expect(SANDBOX_SRCDOC).not.toContain('function hasWidgetExport')
+    expect(SANDBOX_SRCDOC).toContain('await import(m.entryUrl)')
   })
 
-  it('extracts a render module from the sandbox cleaner when prose starts with reference', () => {
-    const start = SANDBOX_SRCDOC.indexOf('function hasWidgetExport')
-    const end = SANDBOX_SRCDOC.indexOf('async function boot')
-    const cleanerSource = SANDBOX_SRCDOC.slice(start, end)
-    const raw = [
-      "The reference confirms there's no generic instrument-list surface exposed through ctx.data.",
-      '',
-      '```javascript',
-      'export async function render(ctx) {',
-      "  ctx.mount.textContent = 'ok'",
-      '}',
-      '```'
-    ].join('\n')
-    const fn = new Function('raw', `${cleanerSource}; return cleanModuleCode(raw, 'widget')`)
+  it('is a CLASSIC script wrapped in an IIFE, not a module', () => {
+    // Load-bearing: an import map may only be registered before the first module load,
+    // and a module script has already triggered one by the time init arrives. Firefox
+    // rejects a late map outright; Chrome hides the bug. See ~/widgets/moduleGraph.
+    expect(SANDBOX_SRCDOC).not.toContain('<script type="module">')
+    expect(SANDBOX_SRCDOC).toContain('<script>')
+    expect(SANDBOX_SRCDOC).toContain("'use strict'")
+  })
 
-    expect(fn(raw)).toBe([
-      'export async function render(ctx) {',
-      "  ctx.mount.textContent = 'ok'",
-      '}'
-    ].join('\n'))
+  it('keeps the bridge internals out of global scope', () => {
+    // The IIFE is what stops widget code and the Terminal REPL reaching `pending`,
+    // `subs` or buildWidgetCtx. A bare classic script would publish all of them.
+    const body = srcdocBody()
+    const iifeOpen = body.indexOf('(function(){')
+    expect(iifeOpen).toBeGreaterThanOrEqual(0)
+    expect(body.trimEnd().endsWith('})();')).toBe(true)
+    // Nothing of substance may sit before the wrapper opens.
+    expect(body.slice(0, iifeOpen).replace(/\/\*[\s\S]*?\*\/|\s+/g, '')).toBe('')
+  })
+
+  it('installs the import map before the first import, and only once', () => {
+    expect(SANDBOX_SRCDOC).toContain('installImportMap')
+    expect(SANDBOX_SRCDOC).toContain('importMapInstalled')
+    const install = SANDBOX_SRCDOC.indexOf('if (m.imports) installImportMap(m.imports)')
+    const imp = SANDBOX_SRCDOC.indexOf('await import(m.entryUrl)')
+    expect(install).toBeGreaterThan(0)
+    expect(install).toBeLessThan(imp)
+  })
+
+  it('refuses a capture before boot, so nothing loads a module ahead of the map', () => {
+    expect(SANDBOX_SRCDOC).toContain('capture requested before the widget booted')
   })
 })
 
 describe('sandbox document — Terminal (mode:"repl")', () => {
   /** The inline module body, which is what actually has to parse in the browser. */
-  const body = (() => {
-    const m = SANDBOX_SRCDOC.match(/<script type="module">([\s\S]*)<\/script>/)
-    if (!m?.[1]) throw new Error('sandbox srcdoc has no module script')
-    return m[1]
-  })()
+  const body = srcdocBody()
 
   it('is syntactically valid after interpolating the REPL runtime', () => {
     // Compiled as an async function: the body uses top-level await and dynamic
@@ -307,7 +339,7 @@ describe('sandbox document — Terminal (mode:"repl")', () => {
     // widget. Slice from boot() to the module import and prove the repl branch
     // returns first.
     const start = body.indexOf('async function boot(')
-    const end = body.indexOf('const moduleCode', start)
+    const end = body.indexOf('if (m.linkError)', start)
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     // Comments stripped: the prose above the import legitimately says "import()".

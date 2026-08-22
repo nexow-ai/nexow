@@ -194,6 +194,9 @@ describe('bounds', () => {
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }))
   })
 
+  // The store only refuses a locked (or vanished) screen now — a full canvas
+  // grows or makes room instead of sending back null, so this path no longer
+  // means "no space" and must not say so.
   it('reports when the store refuses rather than failing silently', async () => {
     h.addSiteWidget.mockResolvedValue(null)
     await click()
@@ -310,5 +313,49 @@ describe('links in the app\'s own DOM', () => {
     useSiteLaunch().onLinkClick(e)
     expect(e.defaultPrevented).toBe(false)
     expect(h.addSiteWidget).not.toHaveBeenCalled()
+  })
+})
+
+describe('bringing the new box into view', () => {
+  // A box on a scrollable screen lands PAST THE FOLD by design, so this path is
+  // now routine rather than phone-only — and `el.scrollIntoView` is the wrong
+  // tool for it: it centres the box in every scrollable ancestor, and the
+  // workspace track is one of them (several viewports tall, overflow clipped,
+  // moved by transform). Scrolling THAT shunts the whole app up and leaves dead
+  // space under the canvas with no scrollbar to put it back.
+  // A box 900px down is past both the fold and the window, so the launcher has to
+  // reach it; 100..530 across a 1440-wide port means it is already in view
+  // horizontally.
+  function canvasBelowTheFold() {
+    document.body.innerHTML = ''
+    const scroller = document.createElement('div')
+    scroller.setAttribute('data-nexow-dashboard-canvas', '')
+    const box = document.createElement('div')
+    box.setAttribute('data-widget-id', 'new-widget')
+    scroller.append(box)
+    document.body.append(scroller)
+
+    const scrollTo = vi.fn()
+    const scrollIntoView = vi.fn()
+    scroller.getBoundingClientRect = () => ({ top: 0, left: 0, width: 1440, height: 800 }) as DOMRect
+    box.getBoundingClientRect = () => ({ top: 900, left: 100, width: 430, height: 500 }) as DOMRect
+    scroller.scrollTo = scrollTo as unknown as HTMLElement['scrollTo']
+    box.scrollIntoView = scrollIntoView as unknown as HTMLElement['scrollIntoView']
+    return { scrollTo, scrollIntoView }
+  }
+
+  it('scrolls the canvas itself, never the box into view', async () => {
+    const { scrollTo, scrollIntoView } = canvasBelowTheFold()
+    await click()
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    // Centred in the canvas: 0 + 900 - (800 - 500) / 2.
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 750, behavior: 'auto' }))
+  })
+
+  it('leaves an axis the box already fits on where it was', async () => {
+    // Off-screen vertically must not drag a horizontally-scrolling screen sideways.
+    const { scrollTo } = canvasBelowTheFold()
+    await click()
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 0 }))
   })
 })

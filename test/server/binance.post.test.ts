@@ -62,7 +62,21 @@ describe('POST /api/connections/binance', () => {
     expect((opts.headers as Record<string, string>)['X-MBX-APIKEY']).toBe('key-1')
   })
 
-  it('routes a futures order to the live fapi host with POST + the query params', async () => {
+  it('routes a live spot read to the GCP host (CloudFront-safe) and futures to fapi', async () => {
+    bodyToReturn = {
+      apiKey: 'k',
+      secret: 's',
+      market: 'spot',
+      environment: 'live',
+      path: '/api/v3/account'
+    }
+    fetchMock.mockResolvedValue({ balances: [] })
+    await handler(fakeEvent())
+    expect((fetchMock.mock.calls[0] as [string])[0]).toMatch(
+      /^https:\/\/api-gcp\.binance\.com\/api\/v3\/account\?/
+    )
+
+    fetchMock.mockReset()
     bodyToReturn = {
       apiKey: 'k',
       secret: 's',
@@ -80,6 +94,24 @@ describe('POST /api/connections/binance', () => {
     expect(url).toContain('symbol=BTCUSDT')
     expect(url).toContain('quantity=0.01')
     expect(opts.method).toBe('POST')
+  })
+
+  it('maps a CloudFront HTML 403 on futures to a readable 503 (not a DOCTYPE blob)', async () => {
+    bodyToReturn = {
+      apiKey: 'k',
+      secret: 's',
+      market: 'futures',
+      environment: 'live',
+      path: '/fapi/v2/account'
+    }
+    fetchMock.mockRejectedValue({
+      statusCode: 403,
+      data: '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"><HTML><H1>403 ERROR</H1>'
+    })
+    await expect(handler(fakeEvent())).rejects.toMatchObject({
+      statusCode: 503,
+      statusMessage: expect.stringMatching(/Futures is unreachable/i)
+    })
   })
 
   it('rejects missing credentials and a path that does not match the market', async () => {

@@ -49,7 +49,7 @@ describe('VersionRail', () => {
 
     const nodes = wrapper.findAll('.version-node')
     expect(nodes).toHaveLength(3)
-    expect(nodes.map((n) => n.find('.version-node-dot').text())).toEqual(['3', '2', '1'])
+    expect(nodes.map((n) => n.find('.version-node-dot').text())).toEqual(['2', '1', '0'])
   })
 
   it('marks the loaded version and caps the line at the first and last nodes', async () => {
@@ -98,11 +98,11 @@ describe('VersionRail', () => {
     })
 
     const card = wrapper.find('.version-rail-track .version-card')
-    expect(card.find('.version-card-n').text()).toBe('v1')
+    expect(card.find('.version-card-n').text()).toBe('v0')
     // Git-style short id: dashes stripped, first 7 chars — same spelling as the
     // chat's "Widget updated" chip, so the two surfaces name a version identically.
     expect(card.find('.version-card-id').text()).toBe('3f9a2c1')
-    expect(card.find('.version-card-meta').text()).toContain('1k tokens')
+    expect(card.find('.version-card-meta').text()).toContain('200 tokens')
     // The committer is a person chip, not a bare handle: reachable, not just named.
     expect(card.find('.author-chip-stub').attributes('data-author')).toBe('quantium')
     expect(card.find('.version-card-prompt').text()).toBe('btc candlestick chart')
@@ -242,9 +242,9 @@ describe('VersionRail', () => {
 
     const nodes = wrapper.findAll('.version-node')
     expect(nodes).toHaveLength(3)
-    // Newest first, and the numbering counts the inherited commits — so `v3` names
+    // Newest first, and the numbering counts the inherited commits — so `v2` names
     // the same commit here as on the machine it was published from.
-    expect(nodes.map((n) => n.find('.version-node-dot').text())).toEqual(['3', '2', '1'])
+    expect(nodes.map((n) => n.find('.version-node-dot').text())).toEqual(['2', '1', '0'])
     expect(nodes[0]!.classes()).not.toContain('version-node--ancestor')
     expect(nodes[1]!.classes()).toContain('version-node--ancestor')
     expect(nodes[2]!.classes()).toContain('version-node--ancestor')

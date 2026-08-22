@@ -67,6 +67,10 @@ function userDocsTable() {
   let gtFilter: [string, string] | null = null
   let gteFilter: [string, string] | null = null
   let limitTo: number | null = null
+  // The split boot hydration scopes its two halves by collection (see
+  // DEFERRED_HYDRATION_COLLECTIONS).
+  let inFilter: [string, string[]] | null = null
+  let notInFilter: [string, string[]] | null = null
 
   function exec() {
     let rows = [...userDocs.values()].filter((r) =>
@@ -74,6 +78,9 @@ function userDocsTable() {
     )
     if (gtFilter) rows = rows.filter((r) => r.updated_at > gtFilter![1])
     if (gteFilter) rows = rows.filter((r) => r.updated_at >= gteFilter![1])
+    const col = (r: UserDocRow, c: string) => String((r as unknown as Record<string, unknown>)[c])
+    if (inFilter) rows = rows.filter((r) => inFilter![1].includes(col(r, inFilter![0])))
+    if (notInFilter) rows = rows.filter((r) => !notInFilter![1].includes(col(r, notInFilter![0])))
     rows.sort((a, b) =>
       a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.doc_id < b.doc_id ? -1 : 1
     )
@@ -95,6 +102,14 @@ function userDocsTable() {
     },
     gte(col: string, val: string) {
       gteFilter = [col, val]
+      return q
+    },
+    in(col: string, vals: string[]) {
+      inFilter = [col, vals]
+      return q
+    },
+    not(col: string, _op: string, list: string) {
+      notInFilter = [col, list.replace(/[()]/g, '').split(',')]
       return q
     },
     order() {

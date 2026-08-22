@@ -31,13 +31,13 @@ export interface PublicCommit extends LineageActor {
   createdAt: number
   origin: WidgetVersionOrigin
   /**
-   * Position since inception, 1-based — assigned while the whole history was still
+   * Position since inception, 0-based — assigned while the whole history was still
    * present, and carried from then on.
    *
    * It has to travel, because a number derived from position in the surviving list
    * stops being true the moment the list is capped: a widget whose middle commits were
-   * dropped would renumber what remains and report `v201` for the 245th commit, and two
-   * copies that trimmed differently would disagree about which commit `v201` even is.
+   * dropped would renumber what remains and report `v200` for the 245th commit, and two
+   * copies that trimmed differently would disagree about which commit `v200` even is.
    * Absent on records published before this was recorded — those fall back to counting.
    */
   n?: number
@@ -53,6 +53,17 @@ export interface PublicCommit extends LineageActor {
 export const MAX_PUBLIC_HISTORY = 200
 
 /**
+ * Next ordinal after `last`. A travelled `source` wins when it is strictly ahead,
+ * so a capped history keeps the gap it was published with. Otherwise count on:
+ * the first commit is 0.
+ */
+export function nextOrdinal(last: number, source?: number): number {
+  return typeof source === 'number' && Number.isFinite(source) && source > last
+    ? Math.floor(source)
+    : last + 1
+}
+
+/**
  * Number a chronological run of commits, preserving any ordinal that already travelled.
  *
  * An ordinal assigned upstream is the authoritative one: it was set while the commits
@@ -61,9 +72,9 @@ export const MAX_PUBLIC_HISTORY = 200
  * device) simply continue from the last one seen.
  */
 function numberCommits(chronological: readonly PublicCommit[]): PublicCommit[] {
-  let last = 0
+  let last = -1
   return chronological.map((c) => {
-    const n = typeof c.n === 'number' && Number.isFinite(c.n) && c.n > last ? Math.floor(c.n) : last + 1
+    const n = nextOrdinal(last, c.n)
     last = n
     return { ...c, n }
   })
@@ -190,9 +201,9 @@ export function parsePublicHistory(value: unknown): PublicCommit[] {
     out.push({
       createdAt: c.createdAt,
       origin: origin === 'manual' || origin === 'import' || origin === 'amend' ? origin : 'ai',
-      // A whole positive ordinal or nothing — a bad one would renumber the rail, so an
-      // absent ordinal (fall back to counting) is safer than a believed-bad one.
-      ...(typeof c.n === 'number' && Number.isInteger(c.n) && c.n > 0 ? { n: c.n } : {}),
+      // A whole non-negative ordinal or nothing — a bad one would renumber the rail, so
+      // an absent ordinal (fall back to counting) is safer than a believed-bad one.
+      ...(typeof c.n === 'number' && Number.isInteger(c.n) && c.n >= 0 ? { n: c.n } : {}),
       ...(typeof c.codeHash === 'string' ? { codeHash: c.codeHash } : {}),
       ...(typeof c.authorId === 'string' ? { authorId: c.authorId } : {}),
       ...(typeof c.authorUsername === 'string' ? { authorUsername: c.authorUsername } : {}),

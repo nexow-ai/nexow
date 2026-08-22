@@ -91,7 +91,9 @@ export function useAppShortcuts() {
     activeId,
     goTo,
     undo,
-    redo
+    redo,
+    zoomCanvas,
+    resetCanvasZoom
   } = useDashboards()
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
@@ -147,6 +149,11 @@ export function useAppShortcuts() {
       const idx = activeIndex.value
       if (idx < dashboards.value.length - 1) goTo(idx + 1)
     },
+    // The ACTIVE screen's canvas, not the app: page zoom is Ctrl +/−/0, owned by
+    // useUiZoom. No dashboard id — the store defaults to the screen in view.
+    'canvas-zoom-in': () => zoomCanvas(1),
+    'canvas-zoom-out': () => zoomCanvas(-1),
+    'canvas-zoom-reset': () => resetCanvasZoom(),
     'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
     'toggle-bots': () => { botsOpen.value = !botsOpen.value },

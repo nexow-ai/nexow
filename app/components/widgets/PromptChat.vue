@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatAction, WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
-import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
+import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
+import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_OFFER, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -17,6 +18,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { getVenue } from '~/connections/connectionCatalog'
 import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
+import { useChatScroll } from '~/composables/community/useChatScroll'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
 // ONE widget. The agent asks a short clarifying question when genuinely ambiguous
@@ -43,7 +45,7 @@ import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 const { t, locale } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('widget.chat.now'), { locale })
 const chat = useWidgetChat(() => props.widgetId)
-const { messages, sending, backgroundBuilding, error, history } = chat
+const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting } = chat
 const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 /** Files staged for the next turn (top-level so the template unwraps it). */
@@ -72,7 +74,27 @@ const naming = ref(false)
 // no Stop to press (the Stop button used to render on `sending` alone). Two independent
 // fixes: the request is deadlined now (see generateTitle), and a name being decided is no
 // longer a reason the user cannot type.
-const busy = computed(() => sending.value || backgroundBuilding.value)
+// A fold is a turn too — it spends tokens and rewrites the thread — so it gates the
+// composer exactly like a build, and Stop reaches it.
+const busy = computed(() => sending.value || backgroundBuilding.value || compacting.value)
+
+// Stick to the latest turn the same way the other threads do: follow only while
+// the reader is already at the bottom; when they have scrolled up, a jump pill
+// appears instead of yanking them down. Opening the panel and starting a turn
+// always land on the tail — that is the message they came to see.
+const { el: threadEl, atBottom, onScroll, scrollToBottom, follow } = useChatScroll()
+const threadInner = ref<HTMLElement | null>(null)
+
+function stickToLatest() {
+  follow()
+}
+
+watch(
+  () => messages.value.map((m) => `${m.id}:${m.content.length}:${m.pending ? 1 : 0}`).join('|'),
+  stickToLatest
+)
+watch(busy, (on) => { if (on) scrollToBottom() })
+
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
@@ -272,7 +294,11 @@ const hasContext = computed(() => pinnedVenues.value.length > 0 || staged.value.
 // through. The version rail simply never appeared when you opened the builder on a
 // widget you had already built.
 onMounted(() => {
-  void chat.hydrate()
+  // Shared per-widget state may already hold the thread (this panel remounts
+  // whenever the box leaves Chat). Land on the latest turn immediately, then
+  // again after hydrate in case a newer copy arrives.
+  if (messages.value.length) scrollToBottom()
+  void chat.hydrate().then(() => scrollToBottom())
   void chat.refresh()
 })
 
@@ -283,10 +309,10 @@ onMounted(() => {
 watch(
   () => buildState.value[props.widgetId]?.status,
   (now, prev) => {
-    if (now) void chat.hydrate()
+    if (now) void chat.hydrate().then(() => stickToLatest())
     else if (prev) {
       setTimeout(() => {
-        void chat.hydrate()
+        void chat.hydrate().then(() => stickToLatest())
         void chat.refresh()
       }, 1200)
     }
@@ -302,7 +328,7 @@ let unbindWidgetPing: (() => void) | null = null
 onMounted(() => {
   unbindWidgetPing = onStoreChange('widgets', (id) => {
     if (id === props.widgetId) {
-      void chat.hydrate()
+      void chat.hydrate().then(() => stickToLatest())
       void chat.refresh()
     }
   })
@@ -313,18 +339,6 @@ onBeforeUnmount(() => {
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = null
 })
-
-// Auto-scroll the thread as messages arrive / stream.
-const threadEl = ref<HTMLElement | null>(null)
-async function scrollToEnd() {
-  await nextTick()
-  const el = threadEl.value
-  if (el) el.scrollTop = el.scrollHeight
-}
-watch(
-  () => messages.value.map((m) => `${m.id}:${m.content.length}:${m.pending ? 1 : 0}`).join('|'),
-  scrollToEnd
-)
 
 async function onSend(text?: string) {
   const msg = (text ?? draft.value).trim()
@@ -364,7 +378,7 @@ async function onSend(text?: string) {
   // thread longer than it was, or retract the turn deliberately, which is itself a reason
   // to hand the text back.
   if (!result && messages.value.length <= threadLength) setDraft(msg)
-  await scrollToEnd()
+  scrollToBottom()
 }
 
 /**
@@ -382,7 +396,7 @@ function onStop() {
 
 async function onRetry() {
   await chat.retry()
-  await scrollToEnd()
+  scrollToBottom()
 }
 
 // Render a version: restore it as the active version (if it isn't already), then
@@ -523,12 +537,14 @@ function actionLabel(a: WidgetChatAction): string {
 // wording.
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
+  if (m.truncated) return 'i-lucide-scissors'
   if (m.emptyReply) return 'i-lucide-message-square-off'
   if (m.needCredits) return 'i-lucide-coins'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
+  if (m.truncated) return t('widget.chat.truncatedTitle')
   if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
   if (m.needCredits) return t('widget.chat.needCreditsTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
@@ -540,6 +556,7 @@ function errorCardBody(m: WidgetChatMessage): string {
   // about it (ask for less).
   if (m.reason) return m.reason
   if (m.interrupted) return t('widget.chat.interruptedBody')
+  if (m.truncated) return t('widget.chat.truncatedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.needCredits) return t('widget.chat.needCreditsBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
@@ -724,6 +741,7 @@ onBeforeUnmount(stopComposerResize)
 
 let toolbarObserver: ResizeObserver | null = null
 let rootObserver: ResizeObserver | null = null
+let threadObserver: ResizeObserver | null = null
 onMounted(() => {
   measureToolbar()
   measureRoot()
@@ -736,10 +754,18 @@ onMounted(() => {
     rootObserver = new ResizeObserver(measureRoot)
     rootObserver.observe(rootEl.value)
   }
+  // Content (markdown, chips, a hydrated thread) growing inside the scroller
+  // does not resize the scroller itself — watch the inner so a load that
+  // finishes a frame late still lands on the latest message.
+  if (threadInner.value) {
+    threadObserver = new ResizeObserver(() => stickToLatest())
+    threadObserver.observe(threadInner.value)
+  }
 })
 onBeforeUnmount(() => {
   toolbarObserver?.disconnect()
   rootObserver?.disconnect()
+  threadObserver?.disconnect()
 })
 
 // Re-measure across the fold: the toolbar swaps its controls for the bare Stop
@@ -821,22 +847,73 @@ const menuSentAt = computed(() => {
   return absoluteTime(m.at)
 })
 
-/** The "12.4s · 3.2k tokens" line under each settled assistant turn — what the reply
- *  cost in time and tokens, so the reasoning toggles carry a visible price tag. Keyed
- *  by message id (turns that predate timing/usage accounting simply have no entry). */
+/** The "12.4s · 340 tokens" line under each settled assistant turn — wall-clock
+ *  plus the tokens the model WROTE. Input/cache are the prompt (the context ring),
+ *  not this line. Keyed by message id (turns that predate timing/usage accounting
+ *  simply have no entry). */
 const turnMetaById = computed(() => {
   const out: Record<string, string> = {}
   for (const m of messages.value) {
     if (m.role !== 'assistant' || m.pending || m.error) continue
     const usage = resolveAssistantUsage(m)
-    const total = usage ? totalTokens(usage) : 0
+    const tokens = displayAnswerTokens(usage, m.content)
     const parts: string[] = []
     if (m.durationMs != null) parts.push(formatDuration(m.durationMs))
-    if (total > 0) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(total) }))
+    if (tokens > 0) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(tokens) }))
     if (parts.length) out[m.id] = parts.join(' · ')
   }
   return out
 })
+
+// ── Context meter + compaction ──
+//
+// Every turn re-sends the whole thread on top of the capability cards and the current
+// module, so a long conversation quietly raises the price of each new question. The ring
+// says how full the next request is; the pill folds the older turns into a summary.
+
+const CONTEXT_RING_R = 8
+const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
+const contextRingDash = computed(() => {
+  const filled = CONTEXT_RING_C * contextRatio.value
+  return `${filled} ${CONTEXT_RING_C - filled}`
+})
+// Amber once Compact appears, red once the next send folds the thread by itself — the
+// ring is the only warning either is coming.
+const contextRingTone = computed(() =>
+  contextRatio.value >= CONTEXT_COMPACT_AUTO
+    ? 'is-critical'
+    : contextRatio.value >= CONTEXT_COMPACT_WARN
+      ? 'is-warning'
+      : ''
+)
+// The ring reads as a number: how full the request is, which is the one thing it exists
+// to say. Matches the Copilot's badge.
+const contextPct = computed(() => Math.round(contextRatio.value * 100))
+const contextTip = computed(() =>
+  t('widget.chat.contextTip', {
+    used: formatTokens(contextTokens.value),
+    limit: formatTokens(contextLimit.value),
+    pct: Math.round(contextRatio.value * 100)
+  })
+)
+
+const canCompact = computed(() => messages.value.length > 5)
+const showCompact = computed(() => canCompact.value && contextRatio.value >= CONTEXT_COMPACT_OFFER)
+const compactTip = computed(() => `${t('widget.chat.toggles.compact')} — ${t('widget.chat.toggles.compactHint')}`)
+
+async function onCompact() {
+  if (busy.value) return
+  await chat.compactContext()
+}
+
+// Summary cards start collapsed — the point of folding is not to read it back.
+const openSummaries = ref<Set<string>>(new Set())
+function toggleSummary(id: string) {
+  const next = new Set(openSummaries.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  openSummaries.value = next
+}
 
 function onMessageContextMenu(e: MouseEvent, messageId: string) {
   e.preventDefault()
@@ -970,7 +1047,13 @@ async function likeBuild(m: WidgetChatMessage) {
       <!-- Conversation + composer -->
       <div class="chat-col flex min-w-0 flex-1 flex-col gap-2">
         <!-- Thread -->
-        <div ref="threadEl" class="chat-thread min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <div class="relative min-h-0 flex-1">
+        <div
+          ref="threadEl"
+          class="chat-thread absolute inset-0 overflow-y-auto pr-1"
+          @scroll.passive="onScroll"
+        >
+          <div ref="threadInner" class="chat-thread-inner min-h-full space-y-3">
           <!-- Empty state. No min-height: in a box dragged down to a few rows it was
                taller than the thread it sits in, so the pitch scrolled and the icon
                was the only part on screen. -->
@@ -984,9 +1067,42 @@ async function likeBuild(m: WidgetChatMessage) {
           </div>
 
           <template v-for="m in messages" :key="m.id">
+            <!-- Compacted history: what stands in for the turns above it. Deliberately
+                 visible — that detail is genuinely gone from the builder's view, and a
+                 conversation that silently forgot would read as a broken one. -->
+            <div
+              v-if="m.summary"
+              :data-message-id="m.id"
+              class="chat-compacted rounded-xl border border-default bg-default/40 px-3 py-2 text-[11px] leading-relaxed text-muted"
+            >
+              <div class="flex items-start gap-1.5">
+                <UIcon name="i-lucide-fold-vertical" class="mt-0.5 size-3.5 shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <p>
+                    {{ t('widget.chat.compacted', { count: m.summary.droppedMessages }) }}
+                    <span class="text-[10px] tabular-nums text-dimmed">
+                      {{ formatTokens(m.summary.tokensBefore) }} → {{ formatTokens(m.summary.tokensAfter) }}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    class="user-msg-action mt-1"
+                    @click="toggleSummary(m.id)"
+                  >
+                    <UIcon :name="openSummaries.has(m.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3" />
+                    {{ t('widget.chat.compactedShow') }}
+                  </button>
+                  <p
+                    v-if="openSummaries.has(m.id)"
+                    class="mt-1 whitespace-pre-wrap break-words text-dimmed"
+                  >{{ m.content }}</p>
+                </div>
+              </div>
+            </div>
+
             <!-- User bubble -->
             <div
-              v-if="m.role === 'user'"
+              v-else-if="m.role === 'user'"
               :data-message-id="m.id"
               class="flex flex-col items-end gap-1"
               :class="{ 'message-flash': flashMessageId === m.id }"
@@ -1258,6 +1374,20 @@ async function likeBuild(m: WidgetChatMessage) {
               />
             </div>
           </template>
+          </div>
+        </div>
+        <UTooltip v-if="!atBottom && messages.length" :text="t('widget.chat.jumpToLatest')">
+          <UButton
+            icon="i-lucide-arrow-down"
+            color="neutral"
+            variant="solid"
+            size="xs"
+            square
+            class="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md"
+            :aria-label="t('widget.chat.jumpToLatest')"
+            @click="scrollToBottom('smooth')"
+          />
+        </UTooltip>
         </div>
 
         <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
@@ -1443,6 +1573,45 @@ async function likeBuild(m: WidgetChatMessage) {
                     >
                       <UIcon :name="b.icon" class="size-3.5" />
                       <span class="composer-toggle-label">{{ b.label }}</span>
+                    </button>
+                  </UTooltip>
+
+                  <!-- How full the next request is, then the thing to do about it. The
+                       two read as one control: the number says the thread is getting
+                       expensive, the fold is what shrinks it. -->
+                  <UTooltip v-if="messages.length" :text="contextTip">
+                    <span class="context-badge" :class="contextRingTone" :aria-label="contextTip">
+                      <svg class="context-badge-ring" viewBox="0 0 20 20" aria-hidden="true">
+                        <circle class="context-badge-track" cx="10" cy="10" :r="CONTEXT_RING_R" fill="none" stroke-width="2" />
+                        <circle
+                          class="context-badge-fill"
+                          cx="10"
+                          cy="10"
+                          :r="CONTEXT_RING_R"
+                          fill="none"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          :stroke-dasharray="contextRingDash"
+                          transform="rotate(-90 10 10)"
+                        />
+                      </svg>
+                      <span class="context-badge-level tabular-nums">{{ contextPct }}</span>
+                    </span>
+                  </UTooltip>
+
+                  <UTooltip v-if="showCompact" :text="compactTip">
+                    <button
+                      type="button"
+                      class="context-compact"
+                      :disabled="busy"
+                      :aria-label="$t('widget.chat.toggles.compact')"
+                      @click="onCompact"
+                    >
+                      <UIcon
+                        :name="compacting ? 'i-lucide-loader-2' : 'i-lucide-fold-vertical'"
+                        class="size-3"
+                        :class="{ 'animate-spin': compacting }"
+                      />
                     </button>
                   </UTooltip>
 
@@ -1637,6 +1806,14 @@ async function likeBuild(m: WidgetChatMessage) {
   }
 
   .composer-voice {
+    display: none;
+  }
+
+  /* Dropped with dictation, and for the same reason: the row has to stay on one line.
+     The meter is a hint and the fold is reachable from a wider box — the auto-fold at
+     the ceiling keeps working regardless. */
+  .context-badge,
+  .context-compact {
     display: none;
   }
 }
@@ -1964,6 +2141,85 @@ async function likeBuild(m: WidgetChatMessage) {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
   background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
   color: var(--ui-primary);
+}
+
+.composer-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* How full the next request is — a ring rather than a number, because the exact figure
+   matters far less than which third of the budget the conversation is in. */
+.context-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex-shrink: 0;
+}
+
+.context-badge-level {
+  position: relative;
+  z-index: 1;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ui-text-highlighted);
+}
+
+/* The fold, sized to sit level with the meter beside it. */
+.context-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.context-compact:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.context-compact:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.context-badge-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.context-badge-track {
+  stroke: color-mix(in oklch, var(--ui-text-dimmed) 35%, transparent);
+}
+
+.context-badge-fill {
+  stroke: var(--ui-primary);
+  transition: stroke-dasharray 240ms ease, stroke 240ms ease;
+}
+
+/* The ring is the only notice that Compact has appeared, or that the next send will
+   fold the thread by itself. */
+.context-badge.is-warning .context-badge-fill {
+  stroke: var(--ui-warning);
+}
+
+.context-badge.is-critical .context-badge-fill {
+  stroke: var(--ui-error);
 }
 
 /* The "+" that opens the attach / connections menu — square sibling of the pills. */

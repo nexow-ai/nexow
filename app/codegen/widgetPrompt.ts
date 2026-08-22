@@ -6,7 +6,9 @@
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
 import {
+  detectBlockedStylesheetHost,
   detectDirectNetworkCalls,
+  detectHtmlImportedFromPreact,
   detectHardcodedMapAssetUrl,
   detectLeafletWithoutStylesheet,
   detectRawExternalImageSrc,
@@ -14,6 +16,9 @@ import {
   detectTileTemplateThroughImageProxy,
   detectVectorMapLibraryUsage
 } from '../connections/scanWidgetCode'
+import { ENTRY_PATH, type WidgetFile } from '~/widgets/files'
+import { repoMap } from '~/codegen/repoDraft'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -368,9 +373,12 @@ You are now in a back-and-forth conversation with the user about building and re
 - The user's connected data connections are listed in the conversation. Prefer them. When several fit the request, ask which to use rather than guessing.
 - Ask a SHORT clarifying question ONLY when the request is genuinely ambiguous or a choice materially changes the result (e.g. which connected data source, chart vs table, which symbol/timeframe). Otherwise pick sensible defaults and just build — do not interrogate the user.
 - When you offer a small set of choices, end your message with ONE final line formatted EXACTLY as: Options: A · B · C  (2 to 4 short options separated by " · "). The UI turns these into quick-reply buttons. Put nothing after that line.
-- When you are ready to create or change the widget, call the write_widget tool with the COMPLETE module source (the full \`export async function render(ctx) { … }\` module — never a diff, never a fragment). Do NOT put widget code in your chat text; only via write_widget.
+- THE WIDGET IS A FOLDER OF FILES, and you change it with the file tools: list_files, read_file, write_file, edit_file, delete_file, move_file. \`index.js\` is the entry point and must \`export async function render(ctx) { … }\`. Do NOT put widget code in your chat text; it only ever goes through these tools.
+- PREFER edit_file. To change part of a file, replace an exact snippet — do not rewrite the whole file to alter twenty lines. Read a file before editing it, and copy \`old_string\` verbatim including indentation; it must match exactly once. Rewriting a large module you only needed to patch is the single most expensive thing you can do here, and past a certain size it stops fitting in the turn at all.
+- SPLIT A WIDGET THAT IS GETTING LARGE. Once \`index.js\` passes roughly 400 lines, or a block of it is clearly self-contained (data fetching and parsing, formatting helpers, one visual component, constants), move it into its own module with write_file and import it — \`lib/data.js\`, \`lib/format.js\`, \`ui/chart.js\`. Smaller files mean later edits touch one of them instead of the whole program. When you split, move code as-is first and change behaviour separately, so a refactor and a feature are never tangled in one turn.
+- Cross-file imports are RELATIVE and must include the extension: \`import { fmt } from './lib/format.js'\`. There is no resolver and no bare-specifier support for your own files. A module nothing imports never runs, so wire a new file up in the same turn you create it.
 - Do NOT narrate your plan before acting. "I'll fetch the hourly forecast and add a card for each day…" is thinking out loud: the user sees the build happen live and then reads the same thing again as prose. Build first, then report.
-- After write_widget runs, tell the user in one or two sentences what you built or changed. Do not paste the code.
+- After the files are written, tell the user in one or two sentences what you built or changed. Do not paste the code.
 - If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, and \`wikidata\` covers almost anything else that has structured facts, so check before reaching for demo data or asking the user to connect anything.
 - ANSWER "CAN YOU GET THIS DATA?" BY CHECKING, NOT BY CAVEATING. When a request needs a dataset you are unsure about, run the tools — search_public_apis, get_venue_doc, probe_url, web search — and then build. Do not open with a paragraph about what is and isn't available, do not offer the user a menu of "two honest paths" before you have looked, and do not ask permission to try. The user asked for a thing; find the best real source and build it. Report what you actually used in one or two sentences afterwards.
 - A wrong claim about what this platform can do is worse than a wrong build. A build the user can see and correct costs one turn; "there's no way to do that here" ends the conversation and they never find out you were mistaken. Before writing any sentence of the form "there is no X here" / "X isn't possible" / "X needs a key you don't have", re-read the ctx capability list — maps, satellite and street-level imagery, geocoding, 3D globes, images, video, large datasets, SQL, vector search and web embeds are all available, and claiming otherwise is a factual error about your own tools.
@@ -380,6 +388,43 @@ You are now in a back-and-forth conversation with the user about building and re
  *  the conversation-mode override. Built once and kept byte-stable so the cached
  *  system prefix is reused across chat turns (mirrors WIDGET_CONTRACT_PROMPT). */
 export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DIRECTIVE}`
+
+// ───────────────────────────── chat compaction ────────────────────────────
+
+/** Output cap for the summariser turn. It writes prose, builds nothing, and its result
+ *  is re-sent on every later turn — so a short ceiling is the point. */
+export const WIDGET_SUMMARY_MAX_TOKENS = 1500
+
+/**
+ * System prompt for folding a builder conversation's older turns into one summary.
+ *
+ * Deliberately NOT WIDGET_CHAT_SYSTEM: that prompt's whole job is to make the model
+ * write a widget, and pointing it at a transcript would produce another build. This one
+ * never sees the tool surface.
+ *
+ * What it keeps is chosen for what a BUILDER conversation needs afterwards. The current
+ * module is always re-sent in full, so the code itself never needs preserving — what
+ * cannot be recovered from the code is everything the user asked for and the model
+ * agreed to along the way: the rejected approaches, the stated preferences, the venue
+ * decisions, the bugs already fixed once.
+ */
+export const WIDGET_SUMMARY_SYSTEM = `You compress the earlier part of a conversation between a user and an AI that builds a dashboard widget for them. Your summary REPLACES those turns: from then on it is the only record of them the builder has, so anything you leave out is gone.
+
+The widget's current source code is always supplied separately and in full, so never restate or quote the code. Summarize the CONVERSATION around it.
+
+Write a compact briefing in plain prose with short headed sections. Preserve, in this order of priority:
+1. What the widget is for, and every preference or constraint the user stated — data sources and symbols, timeframes, styling, layout, wording, units, "always/never do X".
+2. Decisions and their reasons: approaches tried and rejected, why the current shape was chosen, anything the user corrected the builder on.
+3. Bugs already diagnosed and fixed, so the same mistake is not reintroduced.
+4. Anything explicitly deferred, unfinished, or asked for but not yet done.
+
+Drop entirely: pleasantries, restated requests, narration of what the builder was about to do, and code.
+
+Write only the summary. No preamble, no sign-off, no offer to continue.`
+
+/** The turn that asks for the summary, appended after the transcript being folded. */
+export const WIDGET_SUMMARY_REQUEST =
+  'Summarize the conversation above, following your instructions. This summary replaces those turns.'
 
 /** What the codegen builder is told about one venue — a compact "capability card"
  *  derived from the provider registry, plus the venue's authoritative API `brief`
@@ -764,9 +809,44 @@ export interface ChatTurnParts {
   volatile: string
 }
 
+/** Above this, the prompt carries a file MAP and the model reads what it needs; below it,
+ *  every file is inlined. Most widgets sit well under it, and for those nothing about the
+ *  turn changes — no extra round-trips, no behaviour to regress. */
+export const AUTO_INLINE_CHARS = 12_000
+
+/**
+ * How the widget's source reaches the model.
+ *
+ * Replaces "here is the entire module", which is what made an edit cost the size of the
+ * program. Small widgets are still inlined whole (cheaper than making the model fetch what
+ * would have fit anyway); past the threshold the model gets an index and pulls files on
+ * demand with read_file.
+ *
+ * Lives in the VOLATILE half, exactly where previousCode sat — after the cache breakpoint,
+ * so the ~112KB stable prefix is untouched by any of this.
+ */
+function repoSection(files: readonly WidgetFile[]): string {
+  const total = files.reduce((n, f) => n + f.code.length, 0)
+  if (files.length === 1 && total <= AUTO_INLINE_CHARS) {
+    return 'Here is the current widget code. Modify it to satisfy the new request; keep what still works:\n\n'
+      + files[0]!.code
+  }
+  if (total <= AUTO_INLINE_CHARS) {
+    const bodies = files.map((f) => `── ${f.path} ──\n${f.code}`).join('\n\n')
+    return `This widget has ${files.length} files (entry ${ENTRY_PATH}). Modify what the request needs and `
+      + `keep what still works. Use edit_file for small changes and write_file for a new module.\n\n${bodies}`
+  }
+  return `This widget is a repo of ${files.length} files. Read what you need with read_file, then change it with `
+    + 'edit_file — never rewrite a file you have not read, and never re-send a whole module you only need to '
+    + `patch. Create new modules with write_file when that keeps ${ENTRY_PATH} readable.\n\n${repoMap(files)}`
+}
+
 export function buildChatTurnParts(opts: {
   text: string
   previousCode?: string
+  /** The widget's file tree, when it has one. Supersedes `previousCode`, which stays for
+   *  the single-file widgets that are still the norm. */
+  previousFiles?: WidgetFile[]
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
   pinned?: { id: string; name: string }[]
@@ -782,12 +862,10 @@ export function buildChatTurnParts(opts: {
   // would break the prefix every time a lint finding or runtime error changed.
   const volatile: string[] = []
   if (opts.knownIssues?.length) volatile.push(knownIssuesSummary(opts.knownIssues))
-  if (opts.previousCode) {
-    volatile.push(
-      'Here is the current widget code. Modify it to satisfy the new request; keep what still works:\n\n' +
-        opts.previousCode
-    )
-  }
+  const files = opts.previousFiles?.length
+    ? opts.previousFiles
+    : (opts.previousCode ? [{ path: ENTRY_PATH, code: opts.previousCode }] : [])
+  if (files.length) volatile.push(repoSection(files))
   volatile.push(`New request:\n${opts.text}`)
 
   return { stable: stable.join(PROMPT_SEP), volatile: volatile.join(PROMPT_SEP) }
@@ -912,8 +990,17 @@ function moduleSyntaxError(code: string): string | null {
   }
 }
 
-export function lintWidgetCode(code: string, providers?: GenProvider[]): string[] {
+export function lintWidgetCode(code: string, providers?: GenProvider[], files?: readonly WidgetFile[]): string[] {
   const issues: string[] = []
+  // Cross-file imports, when this widget is a tree. The sandbox has NO resolver — every
+  // file becomes its own data: URL and relative specifiers are rewritten against an
+  // import map — so an unresolvable import is a hard boot failure, not a warning. Caught
+  // here it costs the verifier's one repair round; missed, it costs the user a widget
+  // that renders a red error panel.
+  if (files && files.length > 1) {
+    const linked = linkWidgetFiles(files)
+    if (!linked.ok) issues.push(linked.error)
+  }
   // The most common hard-fail the provider-only lint missed: code with no render
   // entry point. The sandbox throws "no render() export" at runtime; catch it here
   // so the single repair turn can fix it before the widget ever mounts (#38).
@@ -1001,6 +1088,33 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
       + 'ctx.image() percent-encodes its argument immediately, so the literal `{z}`/`{x}`/`{y}` tokens are baked into the proxy '
       + 'URL before Leaflet can substitute them, and every tile request fails. Map tiles have their own capability — pass '
       + '`ctx.map.tileUrl()` straight to L.tileLayer() and do not wrap it in anything.'
+    )
+  }
+  // `html` imported from preact/react instead of htm. The module never loads at all —
+  // "does not provide an export named 'html'" — so the widget is a blank tile, and the
+  // mistake is easy to make because htm's whole purpose is to be used WITH preact.
+  if (detectHtmlImportedFromPreact(code)) {
+    issues.push(
+      'The code imports `html` from preact/react, which does not export it — the module fails to load with '
+      + '"does not provide an export named \'html\'" and the widget renders nothing. `html` is htm\'s tagged template: '
+      + "import it from htm bound to preact instead — `import { html } from 'https://esm.sh/htm/preact'` alongside "
+      + "`import { render } from 'https://esm.sh/preact'` — or drop the JSX-alike entirely and build the DOM directly."
+    )
+  }
+
+  // A web font pulled from fonts.googleapis.com — the reflex of every front-end
+  // developer, and the one thing about typography the sandbox cannot allow: style-src
+  // permits the module CDNs and fonts.gstatic.com (the font FILES), never the
+  // stylesheet host. The widget renders fine but logs a CSP violation as an ERROR,
+  // which is a failing verdict at publish/smoke time for a purely cosmetic line.
+  if (detectBlockedStylesheetHost(code)) {
+    issues.push(
+      'The code loads a stylesheet from a host the sandbox blocks (e.g. `fonts.googleapis.com`, or any `<link rel="stylesheet">` '
+      + "outside the module CDNs): style-src allows only esm.sh / cdn.jsdelivr.net / unpkg.com / cdn.skypack.dev / ga.jspm.io / "
+      + 'esm.run / fonts.gstatic.com, so the request is refused and reported as a widget error. For type, use the system font '
+      + "stack in your own CSS (`font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`) — it needs no network "
+      + "and matches the app. A library's own stylesheet is fine as long as it comes from the CDN you imported the library from "
+      + "(e.g. `https://esm.sh/leaflet@1.9.4/dist/leaflet.css`)."
     )
   }
   // Leaflet without its stylesheet: mounts, pans and zooms perfectly while rendering

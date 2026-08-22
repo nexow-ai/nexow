@@ -938,10 +938,17 @@
       "screens": {
         "liveWorld": "Mundo en vivo",
         "markets": "Mercados",
+        "derivatives": "Derivados",
+        "exchanges": "Exchanges",
+        "onchain": "On-chain",
+        "odds": "Probabilidades",
+        "social": "Social",
+        "places": "Lugares",
+        "explore": "Explorar",
         "makeAndPlay": "Crea y juega"
       },
       "settingsTitle": "Widgets de ejemplo",
-      "settingsHint": "Diez widgets terminados, con las conversaciones que los construyeron, añadidos como un nuevo espacio Ejemplos.",
+      "settingsHint": "Un widget terminado por cada fuente de datos pública que la app puede leer, cada uno con la conversación que lo construyó, añadidos como un nuevo espacio Ejemplos.",
       "settingsAction": "Añadir ejemplos",
       "added": "Espacio Ejemplos añadido",
       "addFailed": "No se pudieron añadir los ejemplos"

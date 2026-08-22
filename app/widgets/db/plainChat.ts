@@ -15,7 +15,7 @@
 // two drivers agree, which is the whole point of the dual-backend seam.
 //
 // Type-only imports from ./index.ts are erased at build time, so there is no cycle.
-import type { WidgetChatAction, WidgetChatAttachment, WidgetChatAuthor, WidgetChatMessage } from './index'
+import type { WidgetChatAction, WidgetChatAttachment, WidgetChatAuthor, WidgetChatMessage, WidgetChatSummary } from './index'
 import type { TokenUsage } from '~/codegen/usage'
 
 function finiteNumber(value: unknown): number | undefined {
@@ -99,6 +99,21 @@ function plainChatAuthor(value: unknown): WidgetChatAuthor | undefined {
   return author.id || author.username ? author : undefined
 }
 
+function plainChatSummary(value: unknown): WidgetChatSummary | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as Partial<WidgetChatSummary>
+  const droppedMessages = finiteNumber(raw.droppedMessages)
+  if (droppedMessages === undefined || droppedMessages <= 0) return undefined
+  const summary: WidgetChatSummary = {
+    droppedMessages,
+    tokensBefore: finiteNumber(raw.tokensBefore) ?? 0,
+    tokensAfter: finiteNumber(raw.tokensAfter) ?? 0,
+    at: finiteNumber(raw.at) ?? 0
+  }
+  if (raw.auto === true) summary.auto = true
+  return summary
+}
+
 function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatMessage>
@@ -172,6 +187,17 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)
   if (durationMs !== undefined) message.durationMs = durationMs
+  // Durable: the size of the request this turn was sent as. It is what the context
+  // meter reads after a reload — the leading context block is most of a turn and far
+  // too expensive to rebuild just to redraw a badge, so if this does not survive the
+  // meter has nothing to anchor on until the next send.
+  const promptTokens = finiteNumber(raw.promptTokens)
+  if (promptTokens !== undefined && promptTokens > 0) message.promptTokens = promptTokens
+  // Durable, and load-bearing: without it a compacted thread reloads as a plain user
+  // turn containing a summary — the card that explains where the earlier turns went
+  // disappears, and the transcript silently reads as if the user wrote it.
+  const summary = plainChatSummary(raw.summary)
+  if (summary) message.summary = summary
 
   return message
 }

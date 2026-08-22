@@ -9,6 +9,7 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { cachedSystem, normalizeEffort, normalizeThinking } from './config'
+import { CodegenOutputTruncatedError } from './credits'
 import { usageFromMessage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
@@ -53,8 +54,14 @@ export const WIDGET_DOC_TOOLS: ToolDef[] = [
 export const PROBE_URL_TOOL: ToolDef = {
   name: 'probe_url',
   description:
-    'Fetch (GET) a public keyless https endpoint RIGHT NOW, through the same server proxy ' +
+    'Fetch a public keyless https endpoint RIGHT NOW, through the same server proxy ' +
     'ctx.data.http() uses at runtime, and see the real HTTP status plus response body (truncated). ' +
+    'GET by default; pass method:"POST" with `body` (and `contentType`) for the query APIs whose ' +
+    'query cannot fit in a URL — SPARQL (application/sparql-query), Overpass QL (text/plain), ' +
+    'GraphQL (application/json). PROBE THOSE TOO: a query that names a wrong property or tag is ' +
+    'syntactically perfect and silently returns zero rows, and a GET of those endpoints proves ' +
+    'nothing (Overpass answers 400 without a query, SPARQL endpoints simply hang). Check the row ' +
+    'count you actually got back before shipping the query. ' +
     'Use it while building to verify any endpoint you have not already confirmed in this ' +
     'conversation and to read the REAL response shape before writing parsing code — never ship ' +
     'a URL written from memory unprobed. Same rules as ctx.data.http(): https only, credentials ' +
@@ -69,6 +76,21 @@ export const PROBE_URL_TOOL: ToolDef = {
         type: 'string',
         enum: ['json', 'text'],
         description: "How to read the body (default 'json'; JSON parse failures fall back to raw text)."
+      },
+      method: {
+        type: 'string',
+        enum: ['GET', 'POST'],
+        description: "Default 'GET'. Use 'POST' only for query APIs that require it (SPARQL, Overpass QL, GraphQL)."
+      },
+      body: {
+        type: 'string',
+        description: 'The request body for a POST — the query itself, sent verbatim.'
+      },
+      contentType: {
+        type: 'string',
+        description:
+          "The POST body's content type: 'application/sparql-query', 'text/plain' for Overpass QL, "
+          + "'application/json' for GraphQL (the default)."
       }
     },
     required: ['url']
@@ -134,12 +156,122 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
   }
 }
 
-/** Chat-mode toolset: read references and probe endpoints on demand AND write the
- *  widget via a tool so prose and code stay on separate channels. */
+// ───────────────────────────── file tools ─────────────────────────────
+// The widget is a REPO, so the model edits it a file at a time. This replaces
+// write_widget's "pass the COMPLETE module", which made every edit of a large widget cost
+// the whole program in output tokens, in the assistant block, in the tool_result echo and
+// in the next turn's prompt — deterministically past ~20-40KB of source.
+//
+// `path` is FIRST in every schema on purpose: models emit keys in schema order, and the
+// streaming layer needs the path before the content to open the right file.
+//
+// Results and validation live in ~/codegen/repoDraft, shared by all three executors.
+
+export const LIST_FILES_TOOL: ToolDef = {
+  name: 'list_files',
+  description:
+    "The widget's files, with sizes, exports and cross-file imports. Start here when you do "
+    + 'not already know the layout.',
+  input_schema: {
+    type: 'object',
+    properties: { path: { type: 'string', description: 'Optional subtree, e.g. "lib".' } }
+  }
+}
+
+export const READ_FILE_TOOL: ToolDef = {
+  name: 'read_file',
+  description:
+    'Read one file. Always read a file before editing it — an edit is anchored on exact text, '
+    + 'including indentation.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'File to read, e.g. "lib/format.js".' },
+      offset: { type: 'number', description: 'First line to return (0-based). Use the offset a truncated read reports.' },
+      limit: { type: 'number', description: 'How many lines to return.' }
+    },
+    required: ['path']
+  }
+}
+
+export const WRITE_FILE_TOOL: ToolDef = {
+  name: 'write_file',
+  description:
+    'Create a new file, or replace one wholesale. Use this for a NEW module and when a file '
+    + 'changes so much that editing it piecemeal makes no sense; use edit_file for anything '
+    + 'smaller. index.js is the entry point and must export render(ctx). Remember to import a '
+    + 'new file from wherever it is used — a module nothing imports never runs.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'Relative path, e.g. "lib/format.js".' },
+      content: { type: 'string', description: "The file's complete new contents." }
+    },
+    required: ['path', 'content']
+  }
+}
+
+export const EDIT_FILE_TOOL: ToolDef = {
+  name: 'edit_file',
+  description:
+    'Change part of a file by replacing an exact string. `old_string` must appear EXACTLY '
+    + 'once — copy it verbatim from a read, whitespace and all — or the call fails and nothing '
+    + 'changes. Include a line or two of surrounding context to make it unique. This is the '
+    + 'cheapest way to change a widget: prefer it over rewriting a file.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: 'File to edit.' },
+      old_string: { type: 'string', description: 'Exact text to replace, unique within the file.' },
+      new_string: { type: 'string', description: 'Replacement text.' },
+      replace_all: { type: 'boolean', description: 'Replace every occurrence instead of requiring uniqueness (e.g. renaming a symbol).' }
+    },
+    required: ['path', 'old_string', 'new_string']
+  }
+}
+
+export const DELETE_FILE_TOOL: ToolDef = {
+  name: 'delete_file',
+  description: 'Remove a file. Fix anything that imported it in the same turn. index.js cannot be deleted.',
+  input_schema: {
+    type: 'object',
+    properties: { path: { type: 'string', description: 'File to delete.' } },
+    required: ['path']
+  }
+}
+
+export const MOVE_FILE_TOOL: ToolDef = {
+  name: 'move_file',
+  description: 'Rename or move a file. Imports pointing at it are rewritten for you. index.js cannot be moved.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      from: { type: 'string', description: 'Current path.' },
+      to: { type: 'string', description: 'New path.' }
+    },
+    required: ['from', 'to']
+  }
+}
+
+export const REPO_TOOLS: ToolDef[] = [
+  LIST_FILES_TOOL,
+  READ_FILE_TOOL,
+  WRITE_FILE_TOOL,
+  EDIT_FILE_TOOL,
+  DELETE_FILE_TOOL,
+  MOVE_FILE_TOOL
+]
+
+/** Chat-mode toolset: read references and probe endpoints on demand, AND edit the widget's
+ *  files through tools, so prose and code stay on separate channels. */
 export const WIDGET_CHAT_TOOLS: ToolDef[] = [
   ...WIDGET_DOC_TOOLS,
   PROBE_URL_TOOL,
   SEARCH_PUBLIC_APIS_TOOL,
+  ...REPO_TOOLS,
+  // Kept, and kept LAST, as a deprecated alias that writes the entry file. The
+  // widgets:build sweep replays payloads recorded before the file tools existed, and a
+  // model with a strong prior may still reach for it; both must keep working.
   WRITE_WIDGET_TOOL
 ]
 
@@ -447,8 +579,9 @@ function emitSearches(
 export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<string> {
   // Chat mode seeds the loop with the full conversation; one-shot mode with a single
   // built user message. Either way the loop appends assistant/tool turns from here.
-  const messages: MessageParam[] = opts.history?.length
-    ? opts.history.map((m) => ({ role: m.role, content: m.content }))
+  const isChat = Boolean(opts.history?.length)
+  const messages: MessageParam[] = isChat
+    ? opts.history!.map((m) => ({ role: m.role, content: m.content }))
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
@@ -618,6 +751,23 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     emitSearches(content, searchesEmitted, opts)
 
     const toolUses = content.filter((b) => b.type === 'tool_use')
+
+    // ── Output-cap guard ────────────────────────────────────────────────────
+    // A turn that ran out of output budget mid-answer must never be allowed to
+    // produce code. The SDK accumulates tool input with a TOLERANT partial-JSON
+    // parser, so `write_widget` still arrives as a well-formed { code: string } —
+    // with the module cut off mid-statement. Executing it commits a version that
+    // never worked, and `affordableMaxTokens` clamps max_tokens to the balance, so
+    // a low-balance account truncates at the same character on every retry.
+    //
+    // One-shot mode carries the same hazard through a different channel: there the
+    // MODULE IS THE PROSE, so truncated text is a truncated module. Chat mode with
+    // prose and no tool call is the one safe case — the answer is merely short, and
+    // nothing is persisted from it — so it is deliberately allowed through.
+    if (msg.stop_reason === 'max_tokens' && (toolUses.length > 0 || !isChat)) {
+      throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
+    }
+
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
       // content to resume (no user turn — the API detects the trailing server tool).

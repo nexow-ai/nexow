@@ -23,6 +23,67 @@
       ]
     },
     {
+      "key": "derivatives",
+      "widgets": [
+        { "slug": "bitmex-funding", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "bybit-open-interest", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "deribit-options", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "okx-basis", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "exchanges",
+      "widgets": [
+        { "slug": "kraken-orderbook", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "kucoin-screener", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "ccxt-spread", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "lmax-fx", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "onchain",
+      "widgets": [
+        { "slug": "hyperliquid-perps", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "jupiter-solana", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "curve-peg", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "pancakeswap-tokens", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "odds",
+      "widgets": [
+        { "slug": "kalshi-events", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },
+        { "slug": "predictit-politics", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 1 }
+      ]
+    },
+    {
+      "key": "social",
+      "widgets": [
+        { "slug": "hackernews-reader", "fx": 0, "fy": 0, "fw": 0.34, "fh": 0.5 },
+        { "slug": "bluesky-feed", "fx": 0.34, "fy": 0, "fw": 0.33, "fh": 0.5 },
+        { "slug": "mastodon-trends", "fx": 0.67, "fy": 0, "fw": 0.33, "fh": 0.5 },
+        { "slug": "lemmy-communities", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "devto-digest", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "places",
+      "widgets": [
+        { "slug": "opensky-flights", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "overpass-nearby", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "nominatim-places", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "nager-holidays", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "explore",
+      "widgets": [
+        { "slug": "wikidata-explorer", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },
+        { "slug": "gdelt-news-map", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "api-playground", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
       "key": "makeAndPlay",
       "widgets": [
         { "slug": "notes-board", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },

@@ -745,6 +745,37 @@ describe('useDashboards', () => {
     expect(d.allowYScroll).toBe(false)
   })
 
+  it('zooms the canvas in steps, within range, without an undo step', async () => {
+    const { addDashboard, addWidget, setCanvasSize, zoomCanvas, resetCanvasZoom, undo } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const widget = addWidget(d.id)!
+
+    expect(d.zoom).toBeUndefined()
+    zoomCanvas(-1, d.id)
+    expect(d.zoom).toBe(0.9)
+    for (let i = 0; i < 20; i++) zoomCanvas(-1, d.id)
+    expect(d.zoom).toBe(0.3)
+    for (let i = 0; i < 40; i++) zoomCanvas(1, d.id)
+    expect(d.zoom).toBe(2)
+
+    resetCanvasZoom(d.id)
+    expect(d.zoom).toBe(1)
+
+    // Zooming is looking, not editing: ⌘Z after it undoes the last thing BUILT.
+    await undo()
+    const after = useDashboards().dashboards.value.find((x) => x.id === d.id)!
+    expect(after.widgets.find((w) => w.id === widget)).toBeUndefined()
+  })
+
+  it('zooms a locked screen — looking closer is not an edit', () => {
+    const { addDashboard, toggleLock, zoomCanvas } = useDashboards()
+    const d = addDashboard()
+    toggleLock(d.id)
+    zoomCanvas(1, d.id)
+    expect(d.zoom).toBe(1.1)
+  })
+
   it('clearWidgets empties an unlocked screen', () => {
     const { addDashboard, addWidget, setCanvasSize, clearWidgets } = useDashboards()
     setCanvasSize(1000, 800)
@@ -1495,6 +1526,19 @@ describe('addSiteWidget', () => {
     expect(child.fy).toBeCloseTo(0.1, 2)
   })
 
+  it('opens the site at a phone shape', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const src = addWidget(d.id)!
+    place(d, src, { fx: 0.05, fy: 0.1, fw: 0.3, fh: 0.5 })
+    const id = await addSiteWidget({ url: 'https://example.com/', near: src }, d.id)
+    const child = d.widgets.find((w) => w.id === id)!
+    // The store's choice of preset is the product decision here: a site opens as
+    // a handset, so the page renders the mobile layout that fits the box.
+    expect((child.fw * 1000) / (child.fh * 800)).toBeCloseTo(9 / 19.5, 2)
+  })
+
   it('anchors to the GROUP rect when the source is a group member', async () => {
     const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
@@ -1531,15 +1575,42 @@ describe('addSiteWidget', () => {
     expect(createWidgetRecord).not.toHaveBeenCalled()
   })
 
-  it('refuses rather than halving a hand-built widget when the canvas is full', async () => {
-    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+  // A full canvas used to be a refusal (and a "no room" toast). It isn't: the
+  // click is the user's, so the site lands and the layout absorbs it — how depends
+  // entirely on whether the screen has anywhere to grow.
+  it('halves the largest widget when the canvas is full and cannot scroll', async () => {
+    const { dashboards, addDashboard, addWidget, addSiteWidget, setCanvasSize, undo } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
-    expect(await addSiteWidget({ url: 'https://example.com/' }, d.id)).toBeNull()
-    expect(d.widgets).toHaveLength(1)
-    expect(d.widgets[0]!.fw).toBe(1)
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
+    expect(id).toBeTruthy()
+    expect(d.widgets).toHaveLength(2)
+    expect(d.widgets.find((w) => w.id === big)!.fw).toBeLessThan(1)
+
+    // Snapshot is taken BEFORE the split, so one undo restores the neighbor
+    // as well as removing the site — not a permanently half-sized leftover.
+    await undo()
+    const restored = dashboards.value.find((x) => x.id === d.id)!
+    expect(restored.widgets).toHaveLength(1)
+    expect(restored.widgets.find((w) => w.id === big)!.fw).toBe(1)
+    expect(restored.widgets.find((w) => w.id === big)!.fh).toBe(1)
+  })
+
+  it('grows the scroll axis instead, leaving the hand-placed widget whole', async () => {
+    const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    d.allowYScroll = true
+    const big = addWidget(d.id)!
+    place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
+    const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
+    const child = d.widgets.find((w) => w.id === id)!
+    expect(d.widgets.find((w) => w.id === big)!.fw).toBe(1)
+    // Past the fold: the content layer is sized from these extents, so the canvas
+    // is now taller than the viewport and the launcher scrolls the box into view.
+    expect(child.fy).toBeGreaterThanOrEqual(1)
   })
 
   it('slots into mobileOrder right after its source instead of the bottom', async () => {

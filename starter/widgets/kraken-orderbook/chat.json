@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A live order book for Kraken spot: XBT/USD, bids and asks as a depth chart around the mid, the spread in both absolute terms and basis points, and a ladder of the nearest levels with cumulative size. Kraken's public data is keyless.",
+    "at": 1786824929421,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your live XBT/USD order book, polling Kraken's public REST API every 1.5 seconds. It shows:\n\n- **Depth chart** (left): cumulative bid/ask curves as a stepped area chart around the mid price, with a dashed mid-price line and axis labels\n- **Spread bar** (top): absolute spread in dollars and in basis points, plus the mid price\n- **Ladder** (right): the 12 nearest bid and ask levels with per-level size and running cumulative size, with proportional background bars visualising book depth — bids in green, asks in red, mid highlighted in the centre",
+    "at": 1786824994525,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add a book-imbalance meter — how much size is bid versus offered inside a band I can set — and a recent-trades tape beside the ladder, colouring buys and sells.",
+    "at": 1786824994525,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's new on top of the original order book:\n\n- **Book-imbalance meter** — a green/red bar below the depth chart showing bid vs ask size within a configurable dollar band around the mid. You can type any band width in the input (default ±$100). It also labels the raw BTC sizes on each side and flags \"BID heavy / ASK heavy / balanced\".\n- **Trades tape** — a live column beside the ladder streaming the 50 most recent Kraken trades, coloured green for buys and red for sells, with price, size and timestamp. It polls every 1.5 s and prepends new prints at the top, keeping up to 200 in memory.",
+    "at": 1786825093813,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me change the pair and the depth band, remembering both, and poll fast enough to feel alive without hammering Kraken; a second or two is plenty.",
+    "at": 1786825093813,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what changed:\n\n- **Pair selector** — dropdown with 10 Kraken spot pairs (XBT, ETH, SOL, XRP, LTC…); switching it resets the book and trades, emits a `symbol` wire event, and saves the choice.\n- **Band width input** — type any dollar amount (default ±$100) and press Enter or Tab; the imbalance meter and depth chart half-span both update immediately.\n- **Both settings persist** across reloads via `ctx.state`, so the widget remembers exactly where you left it.\n- **Polling** stays at 1.5 s — fast enough to feel live without hammering Kraken's public API.",
+    "at": 1786825198918,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Overlay a small price line built from the trade tape so I can see where price went while the book moved, and mark the largest resting order on each side.",
+    "at": 1786825198918,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's new:\n\n- **Price line** — a 60px chart above the depth canvas drawn entirely from the live trade tape (up to 120 data points), with a gradient fill, a labelled last-price dot, and min/max annotations. It grows as trades arrive and resets when you switch pairs.\n- **Largest resting order markers** — a solid **◆ diamond** on each side of the depth chart at exactly the level with the biggest single resting size, labelled with the BTC amount. The same level is **bolded** in the ladder with a ◆ prefix, so you can see the wall at a glance in both views simultaneously.",
+    "at": 1786825325783,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Make it safe in the corner of a dashboard: pause polling when the screen is hidden and resume cleanly, keep the last book on screen with a stale badge when a poll fails, and stop the ladder reflowing so much that it flickers.",
+    "at": 1786825325783,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's hardened:\n\n- **Pause on hide** — `visibilitychange` and `ctx.onResume` both gate the poll loop; when the tab/screen goes offscreen polling stops completely, and the first call fires immediately on return to fill the gap.\n- **Stale badge** — if any poll throws (network blip, rate-limit), the book stays on screen exactly as it was and a red **⚠ STALE** tag appears top-right; it clears the moment the next successful poll lands.\n- **No-reflow ladder & tape** — both columns are now pre-built as fixed DOM pools (25 ladder rows, 30 tape rows) that are mutated in-place each cycle rather than rebuilt. The grid never reflows, columns never jump, and there's no flash of unstyled content between polls.",
+    "at": 1786825457894,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

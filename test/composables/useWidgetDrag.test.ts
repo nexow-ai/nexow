@@ -91,6 +91,104 @@ describe('useWidgetDrag', () => {
     fireUp()
   })
 
+  describe('reaching the part of the canvas that is off screen', () => {
+    // The pointer can only travel as far as the window, so on a scrollable
+    // screen the reachable area WAS the viewport: everything past the fold could
+    // be scrolled to and looked at, but nothing could be dragged there. The
+    // canvas has to move under the gesture instead.
+    //
+    // This harness is a scroller: `edgeAutoScroll` scrolls while the pointer is
+    // in the bottom 48px, and `toContentPoint` reports the point in content
+    // coords, which is what shifts as it scrolls.
+    function scrollingCanvas() {
+      const state = { scrollY: 0, calls: 0 }
+      return {
+        state,
+        opts: {
+          allowYScroll: () => true,
+          toContentPoint: (x: number, y: number) => ({ x, y: y + state.scrollY }),
+          edgeAutoScroll: (_x: number, y: number) => {
+            state.calls++
+            if (y < 752) return false
+            state.scrollY += 14
+            return true
+          }
+        }
+      }
+    }
+
+    it('keeps panning while the pointer rests on the edge, carrying the box with it', async () => {
+      const { state, opts } = scrollingCanvas()
+      const { api, spies } = await mountDrag(opts)
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+      // ONE move into the edge zone, then nothing: a held pointer fires no
+      // further events, so every frame after this one is the pan loop's doing.
+      fireMove(0, 790)
+      await flushFrame()
+      const afterFirst = state.scrollY
+      await flushFrame()
+      await flushFrame()
+
+      expect(afterFirst).toBe(14)
+      expect(state.scrollY).toBeGreaterThan(afterFirst)
+      // And the box travelled with the canvas rather than sitting at the fold:
+      // 790 + however far it has scrolled, past the 800px viewport either way.
+      const fy = spies.onUpdate.mock.calls.at(-1)?.[0]?.fy
+      expect(fy).toBeGreaterThan(1)
+    })
+
+    it('stops panning the moment the pointer leaves the edge', async () => {
+      const { state, opts } = scrollingCanvas()
+      const { api } = await mountDrag(opts)
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+      fireMove(0, 400)
+      await flushFrame()
+      await flushFrame()
+
+      expect(state.scrollY).toBe(0)
+    })
+
+    it('stops panning on release, so the canvas does not run on after the drop', async () => {
+      const { state, opts } = scrollingCanvas()
+      const { api } = await mountDrag(opts)
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+      fireMove(0, 790)
+      await flushFrame()
+      fireUp()
+      const atRelease = state.scrollY
+      await flushFrame()
+      await flushFrame()
+
+      expect(state.scrollY).toBe(atRelease)
+    })
+  })
+
+  it('moves the box by what the user SEES, not by raw mouse travel, when zoomed', async () => {
+    // At 50% a 100px mouse move crosses 200px of canvas. Reading the client
+    // delta straight would make a zoomed-out drag feel half-speed and a
+    // zoomed-in one twice too fast.
+    const { api, spies } = await mountDrag({ zoom: () => 0.5 })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+    fireMove(100, 50)
+    await flushFrame()
+
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 200 / 1000, fy: 100 / 800 })
+  })
+
+  it('resizes by canvas pixels too', async () => {
+    const { api, spies } = await mountDrag({ zoom: () => 2, px: () => ({ x: 0, y: 0, w: 200, h: 200 }) })
+
+    api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'right')
+    fireMove(80, 0)
+    await flushFrame()
+
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fw: 240 / 1000 })
+  })
+
   it('start(resize) fires onResizeStart and reports bottom-right geometry on move', async () => {
     const { api, spies } = await mountDrag()
     const e = pointerDown({ clientX: 0, clientY: 0 })

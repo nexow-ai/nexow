@@ -11,6 +11,31 @@ export function cameraWidgetTitle(): string {
   return 'Camera'
 }
 
+/** The `const camera = {…};` line cameraWidgetCode writes, on its own line. */
+const CAMERA_PAYLOAD_RE = /^ {2}const camera = (\{.*\});$/m
+
+/** The photo-tile's sister: a widget that is EXACTLY the camera starter. */
+export function readCameraWidget(code: string | null | undefined): CameraWidgetInput | null {
+  if (!code) return null
+  const payload = CAMERA_PAYLOAD_RE.exec(code)?.[1]
+  if (!payload) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(payload)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object') return null
+  const { title, facingMode } = parsed as { title?: unknown; facingMode?: unknown }
+  if (typeof title !== 'string') return null
+  if (facingMode != null && facingMode !== 'user' && facingMode !== 'environment') return null
+  const input: CameraWidgetInput = {
+    title,
+    ...(facingMode ? { facingMode } : {})
+  }
+  return cameraWidgetCode(input) === code ? input : null
+}
+
 export function cameraWidgetCode(input: CameraWidgetInput = {}): string {
   const camera = {
     title: (input.title ?? '').trim() || cameraWidgetTitle(),

@@ -65,6 +65,23 @@ function onWindowKeydown(e: KeyboardEvent): void {
   if (consumed || e.key === 'Tab' || e.key === 'Escape') e.preventDefault()
 }
 
+/**
+ * Park the boot splash's animations while the glass is up.
+ *
+ * The pane below is a full-viewport backdrop-blur, and the splash sits directly
+ * behind it running a particle canvas and a progress readout on requestAnimationFrame
+ * — so every one of its frames forces the browser to re-blur the whole viewport for
+ * an animation nobody can see. That cost lands on the main thread the keypad needs.
+ * (The app itself doesn't boot at all while locked — see utils/security/appLockGate.)
+ */
+function setSplashAnimating(on: boolean): void {
+  const win = window as Window & { nexowSplashPause?: () => void; nexowSplashResume?: () => void }
+  // Absent once the splash has been removed from the DOM — a lock that engages
+  // mid-session has nothing to park.
+  if (on) win.nexowSplashResume?.()
+  else win.nexowSplashPause?.()
+}
+
 watch(
   visible,
   (v) => {
@@ -74,11 +91,13 @@ watch(
     if (v) {
       window.addEventListener('keydown', onWindowKeydown, true)
       startTicker()
+      setSplashAnimating(false)
       wrongOnce.value = false
       forgotOpen.value = false
     } else {
       window.removeEventListener('keydown', onWindowKeydown, true)
       stopTicker()
+      setSplashAnimating(true)
     }
   },
   { immediate: true }
@@ -87,6 +106,9 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown, true)
   stopTicker()
+  // Never leave the splash parked behind us — it may still be the only thing on
+  // screen (the boot resumes the moment the glass drops).
+  if (import.meta.client) setSplashAnimating(true)
 })
 
 // ---- unlock ------------------------------------------------------------------

@@ -80,7 +80,11 @@ export async function livePost(
     ...(opts.headers ?? {})
   }
   if (opts.origin !== false) headers.origin = ORIGIN
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'follow' })
+  // A STRING body is sent verbatim, exactly as ctx.data.http() documents — the query
+  // APIs whose query is not JSON (Overpass QL, SPARQL) are unreachable otherwise, and
+  // JSON-encoding their query would quote it into something the endpoint rejects.
+  const payload = typeof body === 'string' ? body : JSON.stringify(body)
+  const res = await fetch(url, { method: 'POST', headers, body: payload, redirect: 'follow' })
   const acao = res.headers.get('access-control-allow-origin')
   const text = await res.text()
   let json: unknown = text

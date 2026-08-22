@@ -1,0 +1,138 @@
+{
+  "slug": "hackernews-reader",
+  "title": "Hacker News reader",
+  "description": "The HN front page with in-widget comment threads, a read marker and a saved reading list.",
+  "category": "social",
+  "tags": [
+    "hacker news",
+    "reader",
+    "comments",
+    "tech"
+  ],
+  "connectors": [
+    "hackernews"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "99fd003ce77fee8f",
+  "lineage": {
+    "id": "131b5941-a3ac-419b-952c-4f43d38e16cd",
+    "createdAt": 1786825451565,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786825451565,
+      "origin": "ai",
+      "codeHash": "cec8dc3469341163",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786825562328,
+      "origin": "ai",
+      "codeHash": "2f7e17f9a2b0fc4f",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786825650135,
+      "origin": "ai",
+      "codeHash": "10c69af10f4cc616",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786825741995,
+      "origin": "ai",
+      "codeHash": "dea7ccfad1945ae2",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786825873568,
+      "origin": "ai",
+      "codeHash": "99fd003ce77fee8f",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786825451565,
+      "prompt": "A Hacker News reader: the current front page with title, points, comment count, author, how long ago it was posted and the domain it links to. Keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "cec8dc3469341163"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786825562328,
+      "prompt": "Let me search stories by keyword and switch between the front page, the newest stories and my search, keeping the mode across reloads.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2f7e17f9a2b0fc4f"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786825650135,
+      "prompt": "Clicking a story opens its comment thread inside the widget — top-level comments with their replies collapsed and expandable — with a way back to the list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "10c69af10f4cc616"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786825741995,
+      "prompt": "Mark stories I have already opened as read, dimmed and persisted, and let me save a story to a small reading list that survives reloads.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dea7ccfad1945ae2"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786825873568,
+      "prompt": "Make it feel like a reader: j/k to move, enter to open, escape to go back, and honest empty and error states when a search finds nothing or the API is down.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "99fd003ce77fee8f"
+      }
+    }
+  ],
+  "asset": {
+    "id": "39c8c83a-ed47-41a4-99a7-44c071ec3621",
+    "rootId": "39c8c83a-ed47-41a4-99a7-44c071ec3621",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:05:19.117407+00:00"
+  }
+}

@@ -159,4 +159,150 @@ describe('CodeTab', () => {
     expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('// Generating')
   })
+
+  describe('file explorer', () => {
+    it('renders for a LEGACY single-file widget, listing index.js', async () => {
+      // The whole point of showing the pane unconditionally: a pre-repo widget must look
+      // like a repo of one file, not like a broken/absent explorer.
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.exists()).toBe(true)
+      expect(tree.props('files')).toEqual([{ path: 'index.js', code: 'const a = 1' }])
+    })
+
+    it('renders for a widget with no version at all', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: '', activeVersion: null, isModified: false }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('files'))
+        .toEqual([{ path: 'index.js', code: '' }])
+    })
+
+    it('feeds the entry row the live DRAFT, not the stored version', async () => {
+      // So the row reflects unsaved edits (size + the dirty dot) rather than lying.
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 999', activeVersion, isModified: true }
+      })
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.props('files')[0].code).toBe('const a = 999')
+      expect(tree.props('dirtyPaths')).toEqual(['index.js'])
+    })
+
+    it('lists every file of a multi-file version', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [
+          { path: 'index.js', code: 'entry' },
+          { path: 'lib/format.js', code: 'fmt' }
+        ]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('files').map((f: { path: string }) => f.path))
+        .toEqual(['index.js', 'lib/format.js'])
+    })
+
+    it('stays visible while a build streams, and marks the file being written', async () => {
+      // It used to hide during a build, which meant a stuck or long-running generation
+      // left no sidebar AND no way to open one — indistinguishable from the feature being
+      // broken. "Show it for every widget" has to include "while it is building".
+      const wrapper = await mountSuspended(CodeTab, {
+        props: {
+          modelValue: '', activeVersion: null, isModified: false,
+          generating: true, streamedCode: 'export async function render(ctx){}'
+        }
+      })
+      const tree = wrapper.findComponent({ name: 'CodeFileTree' })
+      expect(tree.exists()).toBe(true)
+      expect(tree.props('streamingPath')).toBe('index.js')
+      // The stream still owns the right-hand pane.
+      expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
+    })
+
+    it('shows a non-entry file read-only rather than eating edits it cannot save', async () => {
+      // Storage still commits ONE string per version, so a non-entry buffer would be
+      // silently discarded by save. Degrade honestly instead.
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [
+          { path: 'index.js', code: 'entry' },
+          { path: 'lib/format.js', code: 'export const fmt = 1' }
+        ]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'lib/format.js')
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="code-block"]').text()).toContain('export const fmt = 1')
+      expect(wrapper.text()).toContain('Only index.js can be edited here')
+    })
+
+    it('stays visible on a NARROW panel — collapsing is a choice, not a width rule', async () => {
+      // Regression: a container query used to hide the pane below 30rem, so an ordinary
+      // dashboard tile (~425px of panel) showed no explorer at all — the opposite of
+      // "show it for every widget".
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false },
+        attrs: { style: 'width: 380px' }
+      })
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+      expect(wrapper.find('.code-tab-explorer').exists()).toBe(true)
+    })
+
+    it('collapses from the header and re-opens from the small icon', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      // Expanded by default.
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('collapse')
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(false)
+      // The pane itself survives as a thin rail carrying the re-open control — a
+      // collapse with no way back is a dead end.
+      const rail = wrapper.find('.code-tab-explorer')
+      expect(rail.exists()).toBe(true)
+      const reopen = rail.find('button')
+      expect(reopen.exists()).toBe(true)
+
+      await reopen.trigger('click')
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).exists()).toBe(true)
+    })
+
+    it('hides the resize handle while collapsed', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      expect(wrapper.find('.code-tab-handle').exists()).toBe(true)
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('collapse')
+      await nextTick()
+      expect(wrapper.find('.code-tab-handle').exists()).toBe(false)
+      // Restore, so the shared collapse state cannot leak into another test.
+      await wrapper.find('.code-tab-explorer button').trigger('click')
+    })
+
+    it('falls back to the entry when the selected file disappears', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'gone.js', code: 'x' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'gone.js')
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+
+      // Restoring a version that no longer has gone.js must not strand the editor.
+      await wrapper.setProps({ activeVersion })
+      await nextTick()
+      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
+    })
+  })
 })

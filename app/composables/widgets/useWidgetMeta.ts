@@ -9,14 +9,19 @@
 // a quiet heuristic fallback (title + detected connectors as tags) keeps the
 // flow moving — publication review lets the author fix it up.
 
-import { getWidgetRecord, setWidgetMeta, type WidgetMeta } from '~/widgets/db'
+import { getWidgetRecord, setWidgetMeta, type WidgetMeta, type WidgetVersion } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 import { scanWidgetCode } from '~/connections/scanWidgetCode'
 
 const CODE_SLICE = 16000
 const PROMPT_SLICE = 4000
 
-function activeCode(rec: { versions: { id: string; code: string }[]; activeVersionId: string | null }): string {
-  return (rec.versions.find((v) => v.id === rec.activeVersionId) ?? rec.versions[rec.versions.length - 1])?.code ?? ''
+/** EVERY file of the active version, not just the entry: the venue tags below come from a
+ *  static scan, and a widget whose `provider:` literals live in lib/data.js would otherwise
+ *  be tagged with nothing at all. */
+function activeCode(rec: { versions: WidgetVersion[]; activeVersionId: string | null }): string {
+  const v = rec.versions.find((x) => x.id === rec.activeVersionId) ?? rec.versions[rec.versions.length - 1]
+  return scannableCode(v)
 }
 
 function heuristicMeta(title: string, code: string): WidgetMeta {

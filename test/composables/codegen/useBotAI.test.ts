@@ -245,13 +245,16 @@ describe('generateBot accounting', () => {
     expect(recorded.calls[0]!.usage).toEqual(usage)
   })
 
-  it('records nothing, and reports null usage, when no tokens were reported', async () => {
+  it('records nothing when the API reported no usage, and estimates output from the answer', async () => {
     serve(THRESHOLD_JSON)
 
     const res = await generateBot('alert me when BTC goes above 70k')
 
-    expect(res.usage).toBeNull()
     expect(recorded.calls).toHaveLength(0)
+    expect(res.usage?.inputTokens).toBe(0)
+    expect(res.usage?.cacheReadTokens).toBe(0)
+    expect(res.usage?.outputTokens).toBeGreaterThan(0)
+    expect(res.usage!.outputTokens).toBeLessThan(200)
   })
 
   it('still reports the spend of a run whose spec did not validate', async () => {

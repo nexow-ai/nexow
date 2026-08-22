@@ -58,7 +58,7 @@ describe('NexowMarkIcon', () => {
   it('never shrinks or mis-aligns inside a flex row', async () => {
     const wrapper = await mountSuspended(NexowMarkIcon)
     expect(wrapper.classes()).toEqual(
-      expect.arrayContaining(['inline-flex', 'shrink-0', 'items-center'])
+      expect.arrayContaining(['inline-flex', 'shrink-0', 'items-center', 'justify-center', 'leading-none'])
     )
   })
 })

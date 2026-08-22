@@ -37,11 +37,30 @@ persist in cookies as before — the wall means "no anonymous use", not "re-type
 password every visit".
 
 Boot sequence (cloud mode): splash → session restore (supabase pre-plugin) →
-`supabase-auth.client.ts` resolves the profile + storage mode → legacy migration if
-needed → `hydrateFromCloud()` (all rows → memory + mirrors) → realtime feed up →
-workspace mounts → splash fades. The splash deliberately outlasts hydration — fading
-into an empty stage reads as a broken app. `'wall'`, `'ready'` and `'error'` are the
-three states with a real surface to fade into.
+`supabase-auth.client.ts` resolves the profile + storage mode → **App Lock gate** →
+legacy migration if needed → `hydrateFromCloud()` (rows → memory + mirrors) →
+realtime feed up → workspace mounts → splash fades → the deferred collections stream
+in behind it. The splash deliberately outlasts hydration — fading into an empty stage
+reads as a broken app. `'wall'`, `'ready'` and `'error'` are the three states with a
+real surface to fade into.
+
+Two things keep that chain short:
+
+* **Nothing boots behind the PIN glass.** On a device with App Lock on, the whole
+  sequence waits at `whenAppUnlocked()` — see [app-lock.md](./app-lock.md).
+* **The boot pull is not the whole account.** `DEFERRED_HYDRATION_COLLECTIONS`
+  (`thumbnail`, `usage`, `notice`, `copilot`) are excluded from
+  `hydrateFromCloud()` and fetched by `hydrateDeferredCollections()` once the app is
+  up. They are the append-only, grow-forever collections that no first frame reads —
+  previews load when a panel opens, and the other three refresh through their
+  registered collection appliers exactly as a remote change would. `widget-version`
+  and `widget-chat` are deliberately NOT deferred: a widget's identity is derived
+  from its child docs (`docStore.allWidgetIds`), so deleting one while its children
+  were missing from the cache would leave orphan rows that resurrect it.
+
+`app/sync/bootTrace.ts` prints the resulting split once per boot at info level
+(`[nexow] boot 3.4s (6.1 MB downloaded) — migrate … · hydrate … (N docs) · layout …
+· mount …`), so "why is it slow" is a glance at the console rather than a bisect.
 
 ## The data model
 

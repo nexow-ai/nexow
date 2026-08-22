@@ -74,58 +74,75 @@
     "disconnect": "Desconectar",
     "noEligible": "Conecta un bróker (p. ej. OANDA) o una base de datos (PostgreSQL, ClickHouse) en Conexiones y luego actívalo aquí para la nube.",
     "promptPlaceholder": "avísame cuando BTC caiga un 5% en una hora",
-    "describeHint": "Describe una alerta en lenguaje natural — la IA monta el flujo. Los bots vigilan mercados; nunca envían órdenes.",
+    "describeHint": "Describe una alerta en lenguaje natural — la IA monta el flujo. Los bots vigilan datos públicos: mercados, meteorología, terremotos, qué lee la gente. Nunca envían órdenes.",
     "promptSubmitHint": "⌘ Enter para generar",
     "promptExamples": {
       "btc": "avísame cuando BTC caiga un 5% en una hora",
-      "eth": "avísame cuando ETH cierre por encima de 4000",
-      "sol": "avísame cuando SOL suba un 8% en dos horas",
-      "digest": "envíame un resumen del precio de BTC cada 15 minutos",
-      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA",
-      "archive": "guarda una instantánea de BTC en mi base de datos cada hora"
+      "fx": "avísame cuando EUR/USD se mueva un 2% en una semana",
+      "frost": "avísame si baja de cero grados en Madrid",
+      "quake": "avísame de cualquier terremoto por encima de magnitud 6",
+      "attention": "avísame cuando suba el interés por un tema en Wikipedia",
+      "archive": "guarda lecturas meteorológicas horarias en mi base de datos"
     },
     "starters": {
       "title": "Empieza con una plantilla",
-      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajusta lo que quieras y pulsa Crear.",
-      "readyGroup": "Listas para usar — sin claves",
-      "connectedGroup": "Con tus conexiones",
+      "subtitle": "Un toque rellena un bot que funciona — sin IA, sin claves. Ajusta lo que quieras y despliega.",
+      "domains": {
+        "markets": "Mercados — cripto y divisas",
+        "weather": "Meteorología — en cualquier lugar",
+        "planet": "El planeta — eventos en vivo",
+        "attention": "Atención — qué está leyendo la gente",
+        "connected": "Con tus conexiones"
+      },
       "lockedAccount": "Conecta un bróker para desbloquear",
       "lockedDb": "Conecta una base de datos para desbloquear",
       "btcDrop": {
         "title": "Alerta de caída BTC",
         "body": "Aviso en bandeja si BTCUSDT cae un 5% en ~1 hora."
       },
-      "ethLevel": {
-        "title": "Nivel de ETH",
-        "body": "Dispara cuando ETHUSDT cierre por encima de 4000."
-      },
-      "btc100k": {
-        "title": "BTC rompe los 100k",
-        "body": "Un aviso de celebración cuando BTC cierre por encima de 100.000."
-      },
-      "solPump": {
-        "title": "Subidón de SOL",
-        "body": "Detecta a SOLUSDT subiendo un 8% en ~2 horas."
-      },
       "maCross": {
         "title": "Cruce de medias",
         "body": "Alerta cuando la media rápida de BTC cruza la lenta."
       },
-      "rsiOversold": {
-        "title": "BTC RSI sobrevendido",
-        "body": "Alerta cuando el RSI de Bitcoin cae por debajo de 30 en el gráfico de 1h."
+      "euroSwing": {
+        "title": "Vaivén del euro",
+        "body": "EUR/USD se mueve un 1,5% en una semana, en cualquier dirección — según la fijación diaria oficial del BCE."
       },
-      "volSpike": {
-        "title": "Pico de volumen SOL",
-        "body": "Alerta cuando el volumen de la última vela de Solana es 3× el promedio reciente."
+      "yenWatch": {
+        "title": "Vigilancia del yen",
+        "body": "USD/JPY cierra por encima de 160 — el nivel del que empiezan a hablar los ministerios."
       },
-      "btcDigest": {
-        "title": "Resumen BTC",
-        "body": "Instantánea cada 15 min para widgets + bandeja."
+      "sterlingTrend": {
+        "title": "Giro de la libra",
+        "body": "La media de 20 días de GBP/USD cruza la de 50. Una señal lenta, vigilada por ti."
       },
-      "dailyClose": {
-        "title": "Informe de cierre diario",
-        "body": "Un resumen de BTC tras cada cierre diario — máximo, mínimo y variación."
+      "frostAlert": {
+        "title": "Aviso de helada",
+        "body": "La temperatura baja de 0°C donde estás. Mete las plantas."
+      },
+      "heatwave": {
+        "title": "Vigilancia de ola de calor",
+        "body": "El máximo real del día supera los 35°C — de lecturas horarias, no de una previsión."
+      },
+      "rainToday": {
+        "title": "Lluvia fuerte hoy",
+        "body": "Caen más de 5mm en un día. Cambia las coordenadas por las de tu ciudad."
+      },
+      "bigQuake": {
+        "title": "Terremoto importante",
+        "body": "En cualquier punto del planeta se alcanza magnitud 6. Directo del feed del USGS."
+      },
+      "quakeSwarm": {
+        "title": "Enjambre sísmico",
+        "body": "Muchos más temblores de lo normal cerca de una falla — la firma clásica de un enjambre."
+      },
+      "trendingArticle": {
+        "title": "Pico de atención",
+        "body": "Los lectores diarios de un artículo de Wikipedia suben un 60%. Apúntalo a cualquier tema."
+      },
+      "attentionIndex": {
+        "title": "Índice de atención pública",
+        "body": "Una lectura diaria de cuánta gente consultó algo — alimenta tus widgets."
       },
       "newTrade": {
         "title": "Alerta de operación nueva",
@@ -133,7 +150,7 @@
       },
       "dbLogger": {
         "title": "Archivo en tu base de datos",
-        "body": "Añade una instantánea horaria de BTC como filas en tu propia base de datos."
+        "body": "Añade lecturas meteorológicas horarias como filas en tu propia base de datos."
       }
     },
     "buildManually": "O empieza desde cero",
@@ -193,6 +210,36 @@
     "describeTitle": "Descríbelo con IA",
     "formTitle": "Tu bot",
     "editingTitle": "Editando · {title}",
+    "formEdit": "Editado en el formulario",
+    "workbench": {
+      "bot": "Bot",
+      "chat": "Chat",
+      "code": "Código",
+      "runs": "Ejecuciones",
+      "noRuns": "Aún no hay ejecuciones. Activa el bot o ejecútalo desde Mis bots."
+    },
+    "code": {
+      "commit": "Guardar como nueva versión",
+      "format": "Formatear",
+      "handEdit": "Editado en el editor de código",
+      "upToDate": "Esta es la configuración que el bot está ejecutando."
+    },
+    "chat": {
+      "emptyTitle": "Describe el bot que quieres",
+      "emptyBody": "Pide un cambio y se guardará como una nueva versión — la línea de tiempo de la derecha las conserva todas.",
+      "thinking": "Trabajando en ello…",
+      "built": "Bot actualizado — ahora ejecuta el procesador {processor}.",
+      "committed": "Confirmado",
+      "viewVersion": "Cargar esta versión",
+      "retry": "Reintentar",
+      "stop": "Detener",
+      "send": "Enviar",
+      "failed": "No ha funcionado. Prueba a reformularlo.",
+      "hint": "Cada respuesta se guarda como una versión a la que puedes volver.",
+      "ph1": "Avísame cuando BTC caiga un 5% en una hora",
+      "ph2": "Compruébalo cada 5 minutos",
+      "ph3": "Vigila un pico de volumen en ETH"
+    },
     "form": {
       "optionalHint": "Todo lo de abajo ya viene con un valor que funciona: ajusta lo que quieras y despliega.",
       "auto": "Automático",
@@ -400,6 +447,9 @@
         "schedule": "Latido",
         "outputs": "Salidas",
         "recentRuns": "Ejecuciones recientes",
+        "history": "Historial de versiones",
+        "noHistory": "Aún no hay versiones — abre el bot para iniciar su historial.",
+        "activeCommit": "activa",
         "lastRun": "Última ejecución",
         "neverRun": "Sin ejecutar",
         "running": "Ejecutando…",

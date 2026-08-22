@@ -164,10 +164,15 @@ export function useBots() {
       delivery: Delivery[]
       dbSink: BotDbSink | null
       webhookSink: BotWebhookSink | null
+      /** The commit this row's configuration came from (`bot_versions.id`) — see
+       *  useBotVersions. Written in the SAME statement as the configuration it points at,
+       *  so the row and its history can never name different documents. */
+      activeVersion: string | null
     }>
   ): Promise<BotRow> {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
     if (patch.title !== undefined) row.title = patch.title
+    if (patch.activeVersion !== undefined) row.active_version = patch.activeVersion
     if (patch.schedule !== undefined) row.schedule = patch.schedule
     // Flipping the switch is also a health event, and the row has to say so — the
     // executor reads pause_reason to tell "the owner paused this" apart from "I

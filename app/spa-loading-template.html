@@ -603,6 +603,8 @@
     let target = 0
     let lastTick = performance.now()
     let ticking = false
+    // Set while the App Lock glass covers the splash — see nexowSplashPause below.
+    let paused = false
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
     // ── Living dot field ──────────────────────────────────────────────────────
@@ -840,13 +842,14 @@
         return
       }
 
-      if (phase === 'loading' || phase === 'finishing') {
+      if (!paused && (phase === 'loading' || phase === 'finishing')) {
         ticking = true
         requestAnimationFrame(tick)
       }
     }
 
     const ensureTick = () => {
+      if (paused) return
       if (!ticking && (phase === 'loading' || phase === 'finishing')) {
         lastTick = performance.now()
         ticking = true
@@ -880,6 +883,30 @@
       splash.classList.remove('nexow-splash--hide', 'nexow-splash--reveal', 'nexow-splash--finishing')
       splash.setAttribute('aria-busy', 'true')
       render(0)
+      startField()
+      ensureTick()
+    }
+
+    // ── Paused while the App Lock glass is up ─────────────────────────────────
+    // The lock overlay (components/account/AppLockOverlay.vue) is a FULL-VIEWPORT
+    // backdrop-blur. Everything this splash animates sits directly behind it, so
+    // every frame the particle canvas repaints — and every frame the progress
+    // readout rewrites its text — forces the browser to re-blur the entire
+    // viewport, for an animation nobody can see. That work lands on the same main
+    // thread the PIN keypad needs, and it is a large part of why the pad used to
+    // stutter and drop taps on a locked boot. Nothing is communicated by a
+    // progress bar under an opaque pane, so both loops simply stop.
+    window.nexowSplashPause = () => {
+      paused = true
+      stopField?.()
+    }
+    window.nexowSplashResume = () => {
+      if (paused === false) return
+      paused = false
+      if (phase === 'done' || phase === 'dismissed') return
+      // Re-seed the clock: the easing works off elapsed time and would otherwise
+      // extrapolate across the whole pause on its first frame back.
+      lastTick = performance.now()
       startField()
       ensureTick()
     }

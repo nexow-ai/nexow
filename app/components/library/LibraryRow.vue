@@ -1,28 +1,28 @@
 <script setup lang="ts">
-// LibraryRow — one item in the widgets panel. ONE shape, used by every tab:
+// LibraryRow — one item in the widgets panel, in either of the two shapes every
+// tab switches between (see useLibraryLayout):
 //
-//   [lead] [28px thumb] [title ........] [meta] [vN | badge] [age] [actions]
+//   layout="row"   a dense line:
+//                  [lead] [28px thumb] [title ........] [meta] [vN | badge] [age] [actions]
+//                  What a slim panel shows. An item costs 36px whether or not it
+//                  was captured — the preview lives behind the thumbnail (click,
+//                  not hover, so touch can reach it).
+//   layout="tile"  a card cell: a media banner (thumbnail, #thumb slot, or a
+//                  short glyph strip) over the title, meta and the same #actions
+//                  on their own footer row. What a wide panel shows.
 //
-// Why a single dense line everywhere. The panel used to switch each item between
-// a list strip and a card cell on the panel's width (the old useLibraryLayout
-// row ⇄ tile rule). A card bets the item's recall on its media banner, and that
-// bet only pays when there IS a capture: a saved widget with no thumbnail
-// rendered an 80px grey box with a glyph in it, so a wide panel became six empty
-// frames where a list would have shown twenty items. It also meant the six tabs
-// of one panel never looked like one panel — the Library tab had already been
-// pinned to the line, so scanning from Library to Screens changed the rules.
-//
-// The line spends no vertical space on a preview that may not exist and puts the
-// one that does behind its thumbnail (click, not hover, so touch can reach it),
-// so an item costs 36px whether or not it was captured, and every tab reads the
-// same way.
+// A tile without a capture is a SHORT glyph strip, not an 80px empty frame — that
+// is what keeps a wide panel of uncaptured widgets a library rather than six grey
+// boxes. Both shapes carry the same props, slots and events, so a tab only swaps
+// the container class and passes `layout` down.
 const props = withDefaults(
   defineProps<{
     title: string
     /** The right-hand stamp column — sized for a measurement ("6m", "12"). */
     subtitle?: string
     /** Long form of `subtitle`, shown on hover. The column abbreviates hard to stay
-     *  narrow ("6m"), so the full phrase has to live somewhere. */
+     *  narrow ("6m"), so the full phrase has to live somewhere. A tile has the
+     *  room to print this instead of the abbreviation. */
     subtitleHint?: string
     /** The middle column: what this item IS ("3 widgets · mosaic", "Feed → Chart").
      *  Shrinks and truncates before the title does — the title is what the list is
@@ -42,6 +42,8 @@ const props = withDefaults(
     badge?: string
     /** Colour class for `badge` (defaults to the same primary as the vN chip). */
     badgeClass?: string
+    /** Card cell for a multi-column grid, or list strip. See useLibraryLayout. */
+    layout?: 'row' | 'tile'
     /** Suspend inline renaming (e.g. while the Library tab is in selection mode). */
     editable?: boolean
     /** Ticked in a bulk-selection mode — it outranks the hover tint. */
@@ -51,17 +53,19 @@ const props = withDefaults(
     draggable: true,
     icon: 'i-lucide-layout-dashboard',
     badgeClass: 'text-primary',
+    layout: 'row',
     editable: true
   }
 )
 
 const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent]; dragend: [] }>()
 
-// Slots: `lead` (before the thumbnail — the Library's disclosure chevron),
-// `thumb` (what goes in the 28px box: a screen's wireframe, a site's favicon),
-// `preview` (what the popover enlarges, when it isn't a `thumbnail`), `meta` (a
-// column between the title and the chips, for anything richer than the `meta`
-// prop's phrase) and `actions` (trailing).
+// Slots: `lead` (before the thumbnail on a line, over the banner on a card —
+// the Library's disclosure chevron), `thumb` (the 28px box / the card banner:
+// a screen's wireframe, a site's favicon), `preview` (what the popover
+// enlarges, when it isn't a `thumbnail`), `meta` (a column between the title
+// and the chips on a line, a line under the title on a card) and `actions`
+// (trailing on a line, a footer strip on a card).
 //
 // The template reads `$slots.preview` inline rather than through a computed: a
 // tab can grow that slot AFTER the first render (an embed's site is only known
@@ -78,9 +82,96 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
 </script>
 
 <template>
-  <!-- Borderless: 20 hairline boxes stacked read as a grid of cells to escape
-       from, where a hover tint reads as a list to scan. -->
+  <!-- Tile: a card cell for the panel's multi-column grids. -->
   <div
+    v-if="layout === 'tile'"
+    :draggable="canDrag"
+    class="lib-tile group flex select-none flex-col overflow-hidden rounded-lg border border-default"
+    :class="[draggable ? 'cursor-grab active:cursor-grabbing' : '', selected ? 'lib-tile--selected' : '']"
+    @dragstart="emit('dragstart', $event)"
+    @dragend="emit('dragend')"
+  >
+    <!-- Media banner. A capture or a #thumb (wireframe, site mark) gets a real
+         banner; a bare glyph gets a short strip so an uncaptured widget is not
+         an 80px empty frame. overflow + the radius live on the card so a cover
+         image can never poke past its top corners. -->
+    <div
+      class="lib-tile__media relative shrink-0 overflow-hidden border-b border-default bg-elevated"
+      :class="[thumbnail || $slots.thumb ? 'h-20' : 'h-10', fresh ? 'lib-thumb-fresh' : '']"
+    >
+      <!-- Family disclosure sits on the banner, not in the title row — a card
+           has no leading column to park it in. `.stop` so opening the family
+           does not also open the preview. -->
+      <div v-if="$slots.lead" class="absolute left-0.5 top-0.5 z-10" @click.stop>
+        <slot name="lead" />
+      </div>
+
+      <UPopover
+        v-if="thumbnail || $slots.preview"
+        :content="previewContent"
+        :ui="{ content: 'overflow-hidden p-0' }"
+      >
+        <button
+          type="button"
+          class="lib-tile__thumb size-full cursor-zoom-in"
+          :aria-label="$t('library.showPreview', { title })"
+          @click.stop
+        >
+          <slot name="thumb">
+            <img v-if="thumbnail" :src="thumbnail" :alt="title" class="size-full object-cover" draggable="false">
+            <UIcon v-else :name="icon" class="size-5 text-dimmed" />
+          </slot>
+        </button>
+        <template #content>
+          <div class="w-72">
+            <slot name="preview">
+              <img :src="thumbnail" :alt="title" class="block max-h-72 w-full object-cover" draggable="false">
+            </slot>
+            <p class="truncate border-t border-default px-2 py-1 text-[11px] text-muted">{{ title }}</p>
+          </div>
+        </template>
+      </UPopover>
+      <div v-else class="flex size-full items-center justify-center">
+        <slot name="thumb">
+          <UIcon :name="icon" class="size-5 text-dimmed" />
+        </slot>
+      </div>
+
+      <span v-if="badge" class="lib-tile__chip" :class="badgeClass">{{ badge }}</span>
+      <span v-else-if="version && version > 1" class="lib-tile__chip lib-tile__chip--version">v{{ version }}</span>
+    </div>
+
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-1.5">
+      <UiEditableLabel
+        ref="label"
+        :model-value="title"
+        :editable="editable"
+        class="min-w-0"
+        label-class="block truncate text-xs font-medium text-highlighted"
+        input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
+        @update:model-value="emit('rename', $event)"
+      />
+      <span
+        v-if="subtitle"
+        class="block truncate text-[10px] text-dimmed"
+        :title="subtitleHint || subtitle"
+      >{{ subtitleHint || subtitle }}</span>
+      <span
+        v-if="meta"
+        class="block truncate text-[10px] text-dimmed"
+        :title="metaHint || meta"
+      >{{ meta }}</span>
+      <slot name="meta" />
+      <div v-if="$slots.actions" class="mt-auto flex flex-wrap items-center justify-end gap-0.5 pt-1">
+        <slot name="actions" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Row: the list strip. Borderless: 20 hairline boxes stacked read as a grid
+       of cells to escape from, where a hover tint reads as a list to scan. -->
+  <div
+    v-else
     :draggable="canDrag"
     class="lib-line group flex select-none items-center gap-1.5 rounded-md py-1 pl-0.5 pr-1"
     :class="[draggable ? 'cursor-grab active:cursor-grabbing' : '', selected ? 'lib-line--selected' : '']"
@@ -156,6 +247,53 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
 </template>
 
 <style scoped>
+/* ── Tile ────────────────────────────────────────────────────────────────── */
+.lib-tile {
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.lib-tile:hover {
+  border-color: color-mix(in oklch, var(--ui-border) 40%, var(--ui-primary));
+}
+
+.lib-tile--selected,
+.lib-tile--selected:hover {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+}
+
+/* Filled chip on the banner: it is what tells two cards of the same widget
+   apart, so it has to survive being glanced at over a busy thumbnail. */
+.lib-tile__chip {
+  position: absolute;
+  right: 0.25rem;
+  top: 0.25rem;
+  pointer-events: none;
+  border-radius: 0.3rem;
+  background: var(--ui-bg-elevated);
+  padding: 0.05rem 0.3rem;
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.lib-tile__chip--version {
+  background: var(--ui-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  text-transform: none;
+  color: var(--ui-bg);
+  box-shadow: 0 1px 3px color-mix(in oklch, black 25%, transparent);
+}
+
+button.lib-tile__thumb:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+/* ── Row ─────────────────────────────────────────────────────────────────── */
 /* A scannable line, not a card. The only rest-state chrome is the hover tint:
    with 20 of these stacked, per-item borders turn the list into a wall of boxes
    and the eye stops travelling down it. */

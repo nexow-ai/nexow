@@ -12,6 +12,7 @@
 // and WidgetConnectionsList renders the hover detail.
 import { computed, ref, watch } from 'vue'
 import { getActiveVersion } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 import { useWidgetConnectionRows, type VenueRow, type WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 
 const props = withDefaults(defineProps<{
@@ -48,7 +49,9 @@ const ready = ref(false)
 
 async function loadCodes() {
   const entries = await Promise.all(
-    props.widgets.map(async (w) => [w.id, (await getActiveVersion(w.id))?.code ?? ''] as const)
+    // scannableCode, not `.code`: the popover's static half must see a `provider:` literal
+    // or a raw fetch wherever it lives in the tree, not only in the entry module.
+    props.widgets.map(async (w) => [w.id, scannableCode(await getActiveVersion(w.id))] as const)
   )
   codes.value = Object.fromEntries(entries)
   // Seed the venue list from the record too. Runtime usage only exists once a widget has

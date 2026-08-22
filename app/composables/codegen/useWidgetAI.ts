@@ -18,9 +18,10 @@ import {
   formatProbeFailure,
   formatProbeResult,
   probeHostLabel,
+  probeRequestFrom,
+  type ProbeHttpResponse,
   unprobedHttpUrls,
-  writeWidgetToolResult,
-  type ProbeHttpResponse
+  writeWidgetToolResult
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
@@ -93,11 +94,10 @@ async function executeApiSearch(input: Record<string, unknown>): Promise<string>
  *  safe to run for model-chosen URLs; our own refusals (blocked host, timeout)
  *  arrive as thrown $fetch errors and are reported back as a probe verdict. */
 async function executeProbe(input: Record<string, unknown>): Promise<string> {
-  const url = String(input?.url ?? '')
   try {
     const res = await $fetch<ProbeHttpResponse>('/api/connections/http', {
       method: 'POST',
-      body: { url, as: input?.as === 'text' ? 'text' : 'json' }
+      body: probeRequestFrom(input)
     })
     return formatProbeResult(res)
   } catch (err) {
@@ -108,6 +108,8 @@ async function executeProbe(input: Record<string, unknown>): Promise<string> {
 // sanitizeCode moved to ~/codegen/sanitize (Nuxt-free) so the widgets:build sweep
 // can strip model artifacts identically; re-exported here for existing importers.
 export { sanitizeCode } from '~/codegen/sanitize'
+import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
+import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
 import { sanitizeCode } from '~/codegen/sanitize'
 import { widgetCollabId } from '~/sync/collabRouting'
 
@@ -322,11 +324,15 @@ export function useWidgetAI(widgetId: string) {
      *  has already persisted instead of appending a duplicate version and charging twice. */
     turnId?: string
     onText?: (full: string) => void
+    /** The widget's current file tree. BYOK seeds its file-tool draft from this — the
+     *  platform path seeds the same draft server-side from `previousCode` on the body.
+     *  Both must start from the same tree or the two modes would edit different widgets. */
+    previousFiles?: WidgetFile[]
     /** Composer toggles (see useWidgetChatPrefs). */
     fast?: boolean
     deepThink?: boolean
     webSearch?: boolean
-  }): Promise<{ text: string; code: string | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
+  }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
@@ -354,16 +360,39 @@ export function useWidgetAI(widgetId: string) {
     }
 
     let capturedCode: string | null = null
+    let capturedFiles: WidgetFile[] | null = null
     const docExec = makeDocExecutor(input.docIndex)
     // Probe bookkeeping (mirrors the server executors): write_widget flags any
     // ctx.data.http() endpoint the code ships unverified, once per turn.
     const probedUrls: string[] = []
     let probeWarned = false
-    // Private-mode executor: reads docs in-browser and captures write_widget's code.
+    // The tree this BYOK turn edits — same draft, same result strings as both server
+    // executors, so what the model sees never depends on who holds the key.
+    const draft = createRepoDraft(input.previousFiles?.length ? input.previousFiles : versionFiles(null))
+    // Private-mode executor: reads docs in-browser and applies the file tools locally.
     const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
+      if (isRepoTool(name)) {
+        const before = draft.revision
+        const result = draft.apply(name, toolInput)
+        if (draft.revision !== before) {
+          capturedFiles = draft.snapshot()
+          capturedCode = entryCode({ files: capturedFiles })
+          streamedCode.value = capturedCode
+          recordWrite()
+          phase.value = 'writing'
+        }
+        const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
+        if (!unprobed.length) return result
+        const warn = writeWidgetToolResult(unprobed, probeWarned)
+        probeWarned = true
+        return `${result}\n\n${warn}`
+      }
       if (name === 'write_widget') {
         const code = String((toolInput as { code?: unknown })?.code ?? '')
         if (code.trim()) {
+          // Deprecated alias: the whole module IS the entry file.
+          draft.apply('write_file', { path: ENTRY_PATH, content: code })
+          capturedFiles = draft.snapshot()
           capturedCode = code
           streamedCode.value = code
           recordWrite()
@@ -493,9 +522,12 @@ export function useWidgetAI(widgetId: string) {
           finishAction('web-search', { results: searchError ? [] : results })
         },
         // Platform mode: the server ran write_widget and streamed the code back.
-        onWidgetCode: (code) => {
+        onWidgetCode: (code, files) => {
           if (code.trim()) {
             capturedCode = code
+            // Only set when the widget actually has a tree; a single-file build leaves
+            // this null and commits exactly as it did before repos.
+            capturedFiles = files?.length ? files : null
             streamedCode.value = code
             recordWrite()
             phase.value = 'writing'
@@ -510,7 +542,7 @@ export function useWidgetAI(widgetId: string) {
         onUsage: trackUsage
       })
       phase.value = 'done'
-      return { text, code: capturedCode, usage, thinking: thinking.value, actions }
+      return { text, code: capturedCode, files: capturedFiles, usage, thinking: thinking.value, actions }
     } catch (e) {
       if (controller.signal.aborted) throw e
       error.value = e instanceof Error ? e.message : String(e)

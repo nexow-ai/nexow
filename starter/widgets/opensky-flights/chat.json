@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "Live aircraft over an area: a map with every plane currently in the air inside the visible box, each drawn as an arrow rotated to its heading, from OpenSky's keyless state vectors.",
+    "at": 1786822877311,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your live flight tracker! The map shows every aircraft currently airborne inside the visible bounding box, each drawn as a plane-shaped arrow rotated to its true heading. Key details:\n\n- **Live data** from OpenSky's keyless ADS-B feed, refreshed every 30 seconds (the API's anonymous rate limit)\n- **Auto-refetch** whenever you pan or zoom to a new area\n- Click any aircraft for a popup with callsign, country, speed (knots/km/h), altitude (m/ft), and climb/descent rate\n- Grounded aircraft appear in grey; airborne ones in the accent colour\n- The HUD shows the aircraft count and last update time, and warns you if the shared rate limit is hit",
+    "at": 1786822921846,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me search a place to move the map — geocode the name — and refetch as I pan and zoom, with a debounce and a bounding box so the requests stay sane.",
+    "at": 1786822921846,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's what's new:\n\n- **Search bar** at the top — type any city, airport, or place name and press Enter or 🔍 to geocode it via Nominatim. The map flies to fit the result's bounding box (so a country fits the country, a city fits the city), which then triggers a fresh aircraft fetch automatically.\n- **Debounced pan/zoom refetch** — every map move schedules a 500 ms debounce; if fewer than 30 seconds have elapsed since the last OpenSky call it waits out the remainder (showing a countdown), then fetches — so you never burn the rate limit by dragging around quickly.\n- **Bounding-box guard** — if the visible area exceeds ~30°×40° the HUD asks you to zoom in instead of firing a massive request.\n- **Map position persisted** to `ctx.state` so it restores your last view on reload.",
+    "at": 1786822981786,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Clicking a plane shows its callsign, origin country, altitude, ground speed, vertical rate and how stale the position is — and lets me follow it, with the map keeping it centred as it updates.",
+    "at": 1786822981786,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Both endpoints were pinned in the reference docs I just read, so the shapes are already confirmed. Here's what's new:\n\n- **Popup details** — callsign, ICAO, origin country, altitude (m & ft), speed (kt & km/h), heading, vertical rate (ft/min with ▲/▼/● indicator), ground/airborne status, and how stale the last position fix is\n- **Follow mode** — click any plane and press **📍 Follow**; the map pans to keep it centred on every 30-second refresh, and a gold follow bar appears at the top naming the callsign. Press **✕ Stop** (in the bar or the popup) to release\n- **Live popup refresh** — if the popup is open when new data arrives, its fields update in place without closing\n- **Icons turn gold** for the followed aircraft so it's always visually distinct",
+    "at": 1786823060648,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add a list of the aircraft in view beside the map, sorted by altitude, and a small histogram of altitudes so the traffic layers are visible at a glance.",
+    "at": 1786823060648,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The Nominatim endpoint was verified in an earlier turn, so no re-probe needed. Here's what's new:\n\n- **Sidebar panel** alongside the map — lists every visible aircraft sorted by altitude (highest first), with callsign, country, altitude in feet, speed in knots, and a ▲/▼ climb indicator. Click any row to pan the map and open its popup.\n- **Altitude histogram** at the top of the sidebar — 8 altitude bins from ground to cruise, so you can instantly see how traffic is layered (busy FL350 band, approach traffic near 3,000 ft, etc.)\n- **Live count** updates in both the sidebar header and the HUD on every fetch.\n- **Follow mode** highlights the followed aircraft in the sidebar list (gold background) just like on the map.",
+    "at": 1786823159207,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "OpenSky rate-limits anonymous callers hard: poll gently, back off visibly on a 429 rather than hammering, and keep the last positions on the map with a stale badge instead of clearing it.",
+    "at": 1786823159207,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The Nominatim search endpoint was verified in an earlier turn and the response shape hasn't changed. Here's what's new for rate-limit resilience:\n\n- **Exponential back-off on 429** — first hit backs off 120 s, then 240 s, 480 s, up to 10 minutes. No hammering; the widget simply waits.\n- **Live countdown** — the HUD ticks down second-by-second showing \"⏳ Rate-limited, retry in Xs\", then auto-retries when the window clears.\n- **Stale data preserved** — on a 429 (or any error), existing aircraft stay on the map and sidebar at 55% opacity with an amber ● badge on each icon and a \"📡 Showing stale data\" HUD line, so you never see a blank map just because the API was grumpy.\n- **30 s minimum between polls** — the map-move debounce already enforced this, and the polling interval respects the back-off window too, so both paths gate through the same guard.\n- **Gentle re-arm** — once a countdown expires the fetch fires once, and only resets the back-off state if that call succeeds.",
+    "at": 1786823274853,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

@@ -71,6 +71,30 @@ describe('plainWidgetChat — what a stored turn is allowed to keep', () => {
     ])
   })
 
+  it('keeps a compaction summary and the prompt size, or the meter and the card are lost', () => {
+    const [stored] = plainWidgetChat([
+      msg('m1', {
+        promptTokens: 84_000,
+        summary: { droppedMessages: 12, tokensBefore: 180_000, tokensAfter: 4_000, at: 1730000000000, auto: true }
+      })
+    ])
+    // Without `summary` a folded turn reloads as a plain user message containing a
+    // summary — the card explaining where the earlier turns went simply disappears.
+    expect(stored!.summary).toEqual({
+      droppedMessages: 12, tokensBefore: 180_000, tokensAfter: 4_000, at: 1730000000000, auto: true
+    })
+    // Without `promptTokens` the context meter has nothing to anchor on after a reload:
+    // the leading context block is most of a turn and cannot be rebuilt to redraw a badge.
+    expect(stored!.promptTokens).toBe(84_000)
+  })
+
+  it('drops a malformed summary rather than rendering an empty fold card', () => {
+    const [noCount] = plainWidgetChat([msg('m1', { summary: { tokensBefore: 10 } as never })])
+    expect(noCount!.summary).toBeUndefined()
+    const [zero] = plainWidgetChat([msg('m2', { promptTokens: 0 })])
+    expect(zero!.promptTokens).toBeUndefined()
+  })
+
   it('keeps the app-sent (auto-repair) flag, so the transcript stays honest after reload', () => {
     const [auto, typed] = plainWidgetChat([msg('m1', { auto: true }), msg('m2')])
     expect(auto!.auto).toBe(true)

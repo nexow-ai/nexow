@@ -6,6 +6,7 @@
 // streamed answer. The transcript is per-agent and in-memory (session-scoped);
 // switching agents shows that agent's own chat. In private mode with no API key we
 // nudge the user to Settings → General rather than silently failing.
+import { displayAnswerTokens, formatTokens } from '~/codegen/usage'
 import type { Agent } from '~/agents/contract'
 import { resolveRunModel, type AgentChatMessage, type AgentRunEvent } from '~/agents/runContract'
 import { agentToolKind, agentToolTitle } from '~/agents/agentTools'
@@ -85,6 +86,10 @@ function toolIcon(name: string): string {
  *  content fallback would be a duplicate). */
 function hasTextEvents(m: AgentChatMessage): boolean {
   return !!m.events?.some((e) => e.type === 'text' && e.text)
+}
+
+function answerTokenCount(m: AgentChatMessage): number {
+  return displayAnswerTokens(m.usage, m.content)
 }
 
 /** A short one-liner for a step chip (query for searches, title for tools). */
@@ -213,6 +218,12 @@ function stepLabel(e: AgentRunEvent): string {
                   <span class="typing-dot" style="animation-delay: 0.15s">●</span>
                   <span class="typing-dot" style="animation-delay: 0.3s">●</span>
                 </span>
+                <p
+                  v-if="answerTokenCount(m) > 0"
+                  class="mt-1 text-[10px] tabular-nums text-dimmed"
+                >
+                  {{ $t('agents.runs.tokens', { n: formatTokens(answerTokenCount(m)) }) }}
+                </p>
               </div>
             </div>
           </template>

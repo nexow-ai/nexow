@@ -1,0 +1,138 @@
+{
+  "slug": "wikidata-explorer",
+  "title": "Ask Wikidata",
+  "description": "Run real SPARQL against Wikidata and get a map, a chart or a table depending on what comes back.",
+  "category": "data",
+  "tags": [
+    "wikidata",
+    "sparql",
+    "map",
+    "query"
+  ],
+  "connectors": [
+    "wikidata"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "c4426f8123d95d32",
+  "lineage": {
+    "id": "3dcdcb00-f53f-4242-b52e-f1813c70601c",
+    "createdAt": 1786832534716,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786832534716,
+      "origin": "ai",
+      "codeHash": "98114b1c8618cd5e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786832632416,
+      "origin": "ai",
+      "codeHash": "957e8686a486c62b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786832740678,
+      "origin": "ai",
+      "codeHash": "dfb1cc7ef1214e9e",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786832905899,
+      "origin": "ai",
+      "codeHash": "a9703474e9a9fcb4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786833055008,
+      "origin": "ai",
+      "codeHash": "c4426f8123d95d32",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786832534716,
+      "prompt": "A Wikidata explorer: pick a question from a short menu — every active volcano, every nuclear reactor, the tallest buildings, every UNESCO site — run the SPARQL and put the results on a map with a table beside it. Keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "98114b1c8618cd5e"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786832632416,
+      "prompt": "Let me see and edit the SPARQL behind the selected question and re-run it, so the widget doubles as a way to learn the query language.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "957e8686a486c62b"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786832740678,
+      "prompt": "Handle the result shape properly: rows with coordinates get mapped, rows with a label and a number get charted, anything else becomes a table — and say which mode it chose and why.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dfb1cc7ef1214e9e"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786832905899,
+      "prompt": "Show the entity image where there is one, in a hover card, and link each row through to its Wikidata item and its Wikipedia article.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a9703474e9a9fcb4"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786833055008,
+      "prompt": "SPARQL times out on a careless query: surface the endpoint's actual error text, keep the previous result on screen, and remember my last question along with any edits I made to it.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "c4426f8123d95d32"
+      }
+    }
+  ],
+  "asset": {
+    "id": "45f1f0c5-bd1b-405c-bee4-5973709b7048",
+    "rootId": "45f1f0c5-bd1b-405c-bee4-5973709b7048",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:09:47.658285+00:00"
+  }
+}

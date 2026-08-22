@@ -8,6 +8,7 @@
 
 import type { WidgetDataApi } from '~/connections/contract'
 import { REPL_RUNTIME_SRC } from '~/widgets/replRuntime'
+import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The person currently viewing/running a widget — sourced from the host's own
@@ -497,7 +498,12 @@ export function hash(s: string): string {
 // blocked by the browser with only a console line to show for it: the user typed an
 // entry, pressed Enter, and nothing happened. Widgets keep their own submit handlers
 // (preventDefault, not stopPropagation); only the dead-end navigation is dropped.
-export const SANDBOX_VERSION = 'sandbox-v27'
+// v28: the bridge became a CLASSIC script wrapped in an IIFE, and `init` now carries a
+// linked module graph (entryUrl + optional import map) instead of a code string. Both
+// changes exist for the same reason: an import map may only be registered before the
+// first module load is triggered, and a MODULE bridge has already triggered one by then
+// — Chrome tolerates a late map, Firefox does not. See ~/widgets/moduleGraph.
+export const SANDBOX_VERSION = 'sandbox-v28'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -508,11 +514,17 @@ export const SANDBOX_VERSION = 'sandbox-v27'
  *  subscribe to theme changes. The sandbox version is structural too: changing the
  *  srcdoc glue must recreate already-mounted iframes even when widget code is the
  *  same. */
-export function frameKey(code: string, dark: boolean): string {
-  // Include code.length alongside the 32-bit hash: two distinct bodies that
-  // collide on hash() alone would otherwise share a key and skip a needed iframe
-  // rebuild. Length + hash makes an accidental collision vanishingly unlikely.
-  return `${SANDBOX_VERSION}:${dark ? 'd' : 'l'}:${code.length}.${hash(code)}`
+export function frameKey(files: readonly WidgetFile[], dark: boolean): string {
+  // The WHOLE TREE, not the entry file. Keying on the entry alone would leave a running
+  // frame on the old build after an edit to lib/utils.js — stale code with no symptom,
+  // which is the worst kind. canonicalTree() is entry-first and path-sorted, and for a
+  // single-file widget it IS the bare source, so existing frame identity is unchanged
+  // apart from the version prefix.
+  const canon = canonicalTree(files)
+  // Include length alongside the 32-bit hash: two distinct bodies that collide on
+  // hash() alone would otherwise share a key and skip a needed iframe rebuild.
+  // Length + hash makes an accidental collision vanishingly unlikely.
+  return `${SANDBOX_VERSION}:${dark ? 'd' : 'l'}:${canon.length}.${hash(canon)}`
 }
 
 /** Structural key for a Terminal (mode:'repl') frame. Nothing about the widget's
@@ -650,7 +662,25 @@ export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8">
   ::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.55)}
   ::-webkit-scrollbar-corner{background:transparent}
 </style></head><body><div id="root"></div>
-<script type="module">
+<script>
+/* A CLASSIC script, deliberately — not type="module".
+ *
+ * An import map may only be registered BEFORE the first module load is triggered, and a
+ * module script triggers one at parse time. As a classic script this document has loaded
+ * no module by the time 'init' arrives, so the map can be appended then. Verified: with a
+ * module bridge Firefox rejects the late map outright ("bare specifier … was not remapped
+ * to anything") while Chrome accepts it, so this is the difference between multi-file
+ * widgets working everywhere and working only in Chrome.
+ *
+ * The IIFE is load-bearing, not cosmetic. A bare classic script would hang 'pending',
+ * 'subs', 'cleanups', 'buildWidgetCtx' and the rest off the global object, where widget
+ * code and the Terminal REPL could read and overwrite them — undoing exactly what the
+ * indirect-eval-in-global-scope note below protects. 'use strict' restores what a module
+ * gave for free. Nothing here uses top-level await or static import, which is what makes
+ * the conversion possible at all.
+ */
+(function(){
+'use strict';
 const pending = new Map(); let reqSeq = 0;
 const subs = new Map(); let subSeq = 0;
 let cleanups = [];
@@ -1004,6 +1034,11 @@ function captureNodeAllowed(node){
 async function capture(reqId, opts){
   const root = document.getElementById('root');
   try {
+    // ORDERING INVARIANT: nothing may trigger a module load before boot() has had its
+    // chance to install the import map — a module loaded first would lock the map out.
+    // In practice a capture:request can only follow 'ready' → 'init', but the guard
+    // makes that a property of this file rather than of the host's message order.
+    if (!booted) throw new Error('capture requested before the widget booted');
     const mod = await import('https://esm.sh/html-to-image@1');
     const toPng = mod.toPng || (mod.default && mod.default.toPng);
     if (typeof toPng !== 'function') throw new Error('html-to-image unavailable');
@@ -1153,33 +1188,11 @@ var map = {
   geocode: (q) => request('mapGeocode', { q: q }),
   reverseGeocode: (lat, lng) => request('mapGeocode', { lat: lat, lng: lng })
 };
-function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
-function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
-function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
-function cleanModuleCode(raw, mode){
-  let code = String(raw || '').trim();
-  const full = code.match(/^\`\`\`[a-zA-Z0-9_-]*[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?\`\`\`$/);
-  if (full && full[1] !== undefined) return full[1].trim();
-  const fences = [];
-  const fenceRe = /(?:^|\\r?\\n)\`\`\`([a-zA-Z0-9_-]*)[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?\`\`\`/g;
-  let match;
-  while ((match = fenceRe.exec(code))) {
-    const body = String(match[2] || '').trim();
-    if (body) fences.push({ lang: String(match[1] || '').toLowerCase(), body });
-  }
-  if (fences.length) {
-    const jsLangs = new Set(['', 'js', 'jsx', 'javascript', 'mjs', 'ts', 'tsx', 'typescript']);
-    const selected = fences.find((f) => hasRunnableExport(f.body, mode)) || fences.find((f) => jsLangs.has(f.lang)) || fences[0];
-    return selected.body.trim();
-  }
-  const lines = code.split(/\\r?\\n/);
-  const firstModuleLine = lines.findIndex((line) => /^\\s*(?:import\\s|export\\s|const\\s|let\\s|var\\s|async\\s+function\\s|function\\s|class\\s)/.test(line));
-  if (firstModuleLine > 0) {
-    const candidate = lines.slice(firstModuleLine).join('\\n').trim();
-    if (hasRunnableExport(candidate, mode)) return candidate;
-  }
-  return code;
-}
+// NOTE: cleanModuleCode / hasWidgetExport / hasLinkExport used to live here — ~25 lines
+// of doubly-escaped regex inside a template literal, which made them the least testable
+// code in the repo and a near-duplicate of app/codegen/sanitize.ts. Stripping prose and
+// markdown fences off model output is a HOST concern and now happens there, per file,
+// before linking. This document receives module URLs, never raw text.
 // The ONE ctx literal. Extracted so mode:'repl' (below) hands the Terminal the
 // exact object a widget gets — if the two were built separately they would drift,
 // and contractDrift.test.ts only checks that this document MENTIONS each method,
@@ -1190,7 +1203,23 @@ function buildWidgetCtx(user){
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
 }
-async function boot(code, theme, mode, state, user){
+// ONE import map per document. The host guarantees this by keying the iframe on the
+// whole file tree (see frameKey), so any change to any file produces a NEW document
+// rather than a second map in this one. If this ever throws, the host reused a frame it
+// should have rebuilt — which would silently run stale code, so it is worth the noise.
+// Set the moment an 'init' arrives — see the ordering invariant in capture().
+var booted = false;
+var importMapInstalled = false;
+function installImportMap(imports){
+  if (importMapInstalled) throw new Error('Widget files changed without a fresh sandbox — rerender the widget.');
+  importMapInstalled = true;
+  var s = document.createElement('script');
+  s.type = 'importmap';
+  s.textContent = JSON.stringify({ imports: imports });
+  document.head.appendChild(s);
+}
+async function boot(m){
+  const mode = m.mode, theme = m.theme, state = m.state, user = m.user;
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
   // Room handler registries reset with the module; the host resets its own
@@ -1211,11 +1240,16 @@ async function boot(code, theme, mode, state, user){
   // snippet doing ctx.mount.appendChild / getBoundingClientRect() still works.
   if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }
   try {
-    // data: URL module import — works inside an opaque-origin sandboxed iframe
-    // (blob: URLs are unreliable there). The module may still import() CDN libs.
-    const moduleCode = cleanModuleCode(code, mode);
-    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(moduleCode);
-    const mod = await import(url);
+    // Linking happened on the HOST (see ~/widgets/moduleGraph): this frame receives a
+    // data: URL for the entry module and, for a multi-file widget, an import map keyed
+    // by bare '@w/<path>' specifiers. A single-file widget carries no map at all, so its
+    // path through here is what it always was.
+    //
+    // The map MUST be installed before the first import() — that ordering is the whole
+    // reason this script is classic rather than a module.
+    if (m.linkError) throw new Error(m.linkError);
+    if (m.imports) installImportMap(m.imports);
+    const mod = await import(m.entryUrl);
     if (mode === 'link') {
       if (typeof mod.connect !== 'function') throw new Error('Link module has no connect() export');
       const ctx = {
@@ -1244,7 +1278,7 @@ window.addEventListener('message', (e) => {
   // It also rejects a MessageEvent synthesized inside this document (source null).
   if (e.source !== parent) return;
   const m = e.data; if(!m || m.__nexow !== true) return;
-  if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; boot(m.code, m.theme, m.mode, m.state, m.user); }
+  if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; booted = true; boot(m); }
   else if (m.type === 'eval:request'){ runEval(m.reqId, m.source); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
@@ -1344,6 +1378,7 @@ window.addEventListener('auxclick', nexowReportSiteOpen);
 // widget's own 'submit' handler still runs and can do the real work.
 document.addEventListener('submit', (e) => { e.preventDefault(); }, true);
 parent.postMessage({ __nexow:true, type:'ready' }, '*');
+})();
 <\/script></body></html>`
 
 // Cached: the srcdoc string keys iframe identity in the runtimes, so it must be

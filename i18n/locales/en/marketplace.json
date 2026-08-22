@@ -89,6 +89,7 @@
       "whereTitle": "Where it goes",
       "priceTitle": "What it costs",
       "detailsTitle": "How people find it",
+      "detailsHint": "Description, category and tags",
       "toMarketplace": "List in the Marketplace",
       "toMarketplaceHint": "Anyone can find it, see who made it, and install it.",
       "feedUnsupported": "The community feed has no card for this yet — it stays on the Marketplace shelf.",

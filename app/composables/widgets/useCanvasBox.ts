@@ -59,8 +59,10 @@ export function useCanvasBox(opts: {
   reflowRects?: () => Map<string, PxRect>
   /** Client coords → canvas content coords (from the canvas context). */
   toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
-  /** Nudge the reflow scroller while the pointer rides its top/bottom edge. */
-  edgeAutoScroll?: (clientY: number) => void
+  /** Pan the canvas while a drag rides one of its edges; true when it scrolled. */
+  edgeAutoScroll?: (clientX: number, clientY: number) => boolean
+  /** Canvas zoom (1 = 100%), for converting client-pixel gesture deltas. */
+  zoom?: () => number
   /** Commit a swap drop (trade places with `targetId`). */
   onSwap?: (targetId: string) => void
   /** Settle the free canvas after a drop that wasn't a swap (make room), biased
@@ -259,6 +261,7 @@ export function useCanvasBox(opts: {
     reflowRects: () => opts.reflowRects?.() ?? new Map(),
     toContentPoint: opts.toContentPoint,
     edgeAutoScroll: opts.edgeAutoScroll,
+    zoom: opts.zoom,
     onSwap: opts.onSwap,
     onArrange: opts.onArrange,
     teleport: opts.teleport,
