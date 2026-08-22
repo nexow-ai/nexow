@@ -46,6 +46,7 @@ const vueTestUtils = join(vtuDir, 'dist/vue-test-utils.esm-bundler.mjs')
 const supabaseServer = fileURLToPath(
   new URL('./node_modules/@nuxtjs/supabase/dist/runtime/server/services/index.js', import.meta.url)
 )
+const vitestQuietBoot = fileURLToPath(new URL('./test/nuxtVitestQuietBoot.module.ts', import.meta.url))
 
 export default defineVitestConfig({
   resolve: {
@@ -63,7 +64,10 @@ export default defineVitestConfig({
     environment: 'nuxt',
     environmentOptions: {
       nuxt: {
-        domEnvironment: 'happy-dom'
+        domEnvironment: 'happy-dom',
+        overrides: {
+          modules: [vitestQuietBoot]
+        }
       }
     },
     // Also expose the seeded Supabase vars to the worker runtime (see the
@@ -99,6 +103,9 @@ export default defineVitestConfig({
     // deterministically. Same starvation class, bigger graph.
     testTimeout: 30_000,
     hookTimeout: 240_000,
+    onConsoleLog(log) {
+      if (log.includes('<Suspense> is an experimental feature')) return false
+    },
     coverage: {
       provider: 'v8',
       include: ['app/**', 'server/**'],
