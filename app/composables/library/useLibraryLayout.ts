@@ -1,29 +1,63 @@
 // The one responsive rule every tab of the widgets panel obeys.
 //
-// The panel is drag-resizable between 240px and 960px (see usePanelBehavior). It
-// used to switch each item between a list strip and a card cell on that width;
-// it no longer does. Every tab renders the SAME dense line (see LibraryRow) at
-// every width, so switching tabs never changes how the list is read.
+// The panel is drag-resizable between 240px and 960px (see usePanelBehavior), and a
+// 320px column and a 900px column want different item shapes: a narrow column reads
+// best as a list of strips, a wide one wastes most of its area on whitespace unless
+// the items become cards. So each tab renders the SAME LibraryRow either as a `row`
+// or as a `tile`, switched purely on the panel's width — no manual toggle to keep in
+// sync with the resize handle.
 //
-// What responds is the COLUMNS: the line's middle metadata column (a widget's
-// category, a screen's provenance, a link's endpoints) only appears once the
-// panel is wide enough to carry it without squeezing the title — and the title
-// is what the list is actually scanned by.
+// Mirrors ConnectionsCatalog's venueGridCols so the two panels feel like one product.
+// Thresholds are picked to keep a tile at roughly 180–220px wide at every column
+// count (the panel's own p-2 padding and the grid gaps are already accounted for).
+//
+// A tile without a capture is a short glyph strip, not an 80px empty frame (see
+// LibraryRow) — that is what makes a wide panel of uncaptured widgets still a
+// library, rather than six grey boxes.
 
-/** Under this the line keeps title + chips + stamp only. */
-const META_COLUMN_MIN_WIDTH = 420
+/** Column count → its Tailwind class. Static strings: the JIT can't see computed ones. */
+const COLS_CLASS: Record<number, string> = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4'
+}
+
+/** First width that fits two cards, and the line's middle metadata column. */
+const TILE_MIN_WIDTH = 420
 
 export function useLibraryLayout() {
   const { widthFor } = usePanelBehavior()
 
   const panelWidth = computed(() => widthFor('library'))
 
-  /** Is there room for the line's middle metadata column? */
-  const showMeta = computed(() => panelWidth.value >= META_COLUMN_MIN_WIDTH)
+  const cols = computed(() => {
+    const w = panelWidth.value
+    if (w >= 880) return 4
+    if (w >= 640) return 3
+    if (w >= TILE_MIN_WIDTH) return 2
+    return 1
+  })
 
-  /** Container for a stack of lines. Gapless: each line's own hover tint is what
-   *  separates it from its neighbours (see LibraryRow). */
-  const listClass = 'flex flex-col'
+  /** What each item renders as: a list strip, or a card cell in the grid. */
+  const layout = computed<'row' | 'tile'>(() => (cols.value > 1 ? 'tile' : 'row'))
 
-  return { panelWidth, showMeta, listClass }
+  /** Container for a list of items — a stack when narrow, a grid when wide. */
+  const gridClass = computed<string>(() =>
+    cols.value > 1
+      ? `grid items-stretch gap-2 ${COLS_CLASS[cols.value]}`
+      : 'flex flex-col'
+  )
+
+  /** Same, one column narrower: for lists sitting inside the On canvas tree indent. */
+  const nestedGridClass = computed<string>(() =>
+    cols.value > 1
+      ? `grid items-stretch gap-2 ${COLS_CLASS[Math.max(2, cols.value - 1)]}`
+      : 'flex flex-col'
+  )
+
+  /** Room for the line's middle metadata column — same threshold as the card grid,
+   *  so a wide panel's cards carry the category / provenance a slim list drops. */
+  const showMeta = computed(() => panelWidth.value >= TILE_MIN_WIDTH)
+
+  return { panelWidth, cols, layout, gridClass, nestedGridClass, showMeta }
 }

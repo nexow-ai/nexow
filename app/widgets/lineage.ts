@@ -259,7 +259,8 @@ export function resolveCommitLineage(
 
   if (version.provenance) version.provenance.fork = true
   return forkedLineage(current, mintId(), version.createdAt, actor, {
-    atVersion: existing.versions.length,
+    // 0-based, same scale as the rail: the last parent commit the fork still shares.
+    atVersion: Math.max(0, existing.versions.length - 1),
     atCodeHash: existing.versions[existing.versions.length - 1]?.provenance?.codeHash
   })
 }

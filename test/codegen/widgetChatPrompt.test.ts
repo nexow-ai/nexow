@@ -253,6 +253,11 @@ describe('WIDGET_CHAT_SYSTEM', () => {
   it('extends the widget contract with the conversation-mode override', () => {
     expect(WIDGET_CHAT_SYSTEM.startsWith(WIDGET_CONTRACT_PROMPT)).toBe(true)
     expect(WIDGET_CHAT_SYSTEM).toContain('CONVERSATION MODE')
-    expect(WIDGET_CHAT_SYSTEM).toContain('write_widget')
+    // The directive now names the FILE tools: the widget is a folder, and telling the
+    // model to "call write_widget with the COMPLETE module" is what made every edit cost
+    // the whole program.
+    expect(WIDGET_CHAT_SYSTEM).toContain('edit_file')
+    expect(WIDGET_CHAT_SYSTEM).toContain('write_file')
+    expect(WIDGET_CHAT_SYSTEM).toContain('index.js')
   })
 })

@@ -26,6 +26,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
+import type { WidgetFile } from '~/widgets/files'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 
@@ -56,7 +57,7 @@ export interface UseWidgetVersions {
   /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
    *  version, then commit (bumps revision → the running widget reloads + snapshots).
    *  The AI turn already streamed/accounted itself; this only writes the result. */
-  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }): Promise<{ savedVersion: boolean } | null>
+  commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
@@ -228,7 +229,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // commit, and record the spend against the version it created — the same tail as
   // generate(), minus the prompt→model round-trip which the chat turn owns.
   async function commitGeneratedCode(
-    args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }
+    args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean }
   ): Promise<{ savedVersion: boolean } | null> {
     const code = args.code.trim()
     if (!code) return null
@@ -239,6 +240,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     const version = await addVersion(widgetId(), {
       prompt,
       code,
+      // Only present when the build produced a tree; addVersion drops it back to the
+      // single-file shape when there is one file, so nothing changes for most widgets.
+      ...(args.files?.length ? { files: args.files } : {}),
       parentId: record.value?.activeVersionId ?? undefined,
       usage: args.usage ?? undefined,
       provenance: aiStamp()

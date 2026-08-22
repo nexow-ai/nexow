@@ -1,7 +1,7 @@
 import { useAuth } from '~/composables/account/useAuth'
 import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
-export const COMMUNITY_ICON = 'i-lucide-share-2'
+export const COMMUNITY_ICON = 'i-lucide-users'
 // Real tabs are 'discover' | 'chat' | 'dao'. The rest are accepted for
 // backward compat (old deep links / callers) and routed by CommunityPanel /
 // openCommunityTab: 'you' → Account → Profile, 'following' → Discover in

@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "A DEV Community digest: the latest articles with title, author, tags, reading time and reactions. Keyless through the public Forem API.",
+    "at": 1786825906227,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your DEV Community Digest! It shows the latest 30 articles with title, author, time posted, estimated reading time, tags, ❤️ reactions and 💬 comment counts — with cover images where available. You can filter by topic using the tag bar at the top (Latest, #webdev, #javascript, #python, #ai, #devops, #rust, #career), and hit ↺ to refresh. Your last selected tag is remembered across reloads.",
+    "at": 1786825958480,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me filter by tag — javascript, python, rust, ai, whatever I type — and switch between latest and top of the week, remembering both.",
+    "at": 1786825958480,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The digest now has a free-text tag input (type any tag and press Enter to filter, click × to clear) plus a **Latest / Top of Week** toggle — both are remembered across reloads. Clicking any tag chip on an article card also sets the filter instantly. Results come directly from the DEV.to API so the `top=7` endpoint works correctly for weekly rankings.",
+    "at": 1786826030902,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Add a reading list I can add articles to, stored durably so it survives everything, with a read/unread toggle.",
+    "at": 1786826030902,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has a **🔖 Reading List** tab alongside the feed. Hit **+ Save** on any article card to add it durably (survives reloads, refreshes, everything — stored via `ctx.store`). In the reading list you can:\n\n- **✓ Mark read / unread** with the toggle on each card\n- **× Remove** an article from the list\n- See a **live badge** on the tab showing how many items you've saved\n- Click any tag chip in the feed to jump straight to that tag filter",
+    "at": 1786826114556,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Show the cover image where an article has one, in a card layout that stays tidy when images are missing, and give me a compact/comfortable density toggle.",
+    "at": 1786826114556,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The `top=7` and `tag=` parameters can't be combined on the DEV API — fixed by dropping `top=7` when a tag filter is active (tag filter always uses the latest endpoint, top-of-week only applies to the unfiltered feed).",
+    "at": 1786826316645,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Add a small chart of the tags present in the current feed so I can see what the community is writing about right now, and make every failure state say something specific.",
+    "at": 1786826316645,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The endpoint is confirmed — response shape matches exactly what the code parses (`cover_image`, `positive_reactions_count`, `reading_time_minutes`, `tag_list`, `user.name` etc.). The widget is good as shipped. Here's what's new:\n\n- **Tag frequency chart** — a horizontal bar chart at the top of the feed showing the top 12 topics in the current results; click any bar to filter by that tag instantly\n- **Specific failure messages** everywhere — DEV API errors show the HTTP status + raw message, load failures show the JS error, empty states explain exactly why (no results for that tag, reading list is empty, etc.)\n- The Top of Week feed now uses `ctx.data.http` directly with `top=7` (verified working), while Latest and tag-filtered feeds use `ctx.data.feed` as before",
+    "at": 1786826440888,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

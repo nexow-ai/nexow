@@ -133,6 +133,9 @@ describe('MarketplaceShareAssetModal', () => {
       tags: ['btc', 'desk']
     })
 
+    click('How people find it')
+    await wrapper.vm.$nextTick()
+
     type(inputs().find((i) => i.value.includes('btc'))!, ' #BTC, desk ; Desk, eth ')
     await wrapper.vm.$nextTick()
 
@@ -350,5 +353,100 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
   it('never offers it for a kind that has no versions or thread', async () => {
     await mount()
     expect(bodyText()).not.toContain('How much of it travels')
+  })
+})
+
+describe('MarketplaceShareAssetModal · website widgets and the shelf', () => {
+  const priceSlot = () => document.body.querySelector('[data-slot="pricing"]')
+  const marketplaceSwitch = () =>
+    document.body.querySelector<HTMLButtonElement>('[aria-label="List in the Marketplace"]')
+
+  // A website widget is someone else's page in a frame. The shelf and the price
+  // that lives under it are not offered — there is nothing original to sell.
+  it('hides the marketplace listing and the price for a website widget', async () => {
+    await mount({ kind: 'widget', isWebsite: true, title: 'example.com', widgetCount: 1 })
+
+    expect(marketplaceSwitch()).toBeNull()
+    expect(bodyText()).toContain('Share to community')
+    expect(priceSlot()?.classList.contains('publish-slot--open')).toBe(false)
+  })
+
+  it('publishes a website widget to the feed only, free', async () => {
+    const wrapper = await mount({ kind: 'widget', isWebsite: true, title: 'example.com', widgetCount: 1 })
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      listInMarketplace: false,
+      shareToFeed: true,
+      priceUsdc: 0,
+      royaltyBps: 0
+    })
+  })
+
+  it('folds the price away when the shelf is switched off, and brings it back', async () => {
+    const wrapper = await mount()
+
+    expect(priceSlot()?.classList.contains('publish-slot--open')).toBe(true)
+    expect(marketplaceSwitch()).not.toBeNull()
+
+    marketplaceSwitch()!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(priceSlot()?.classList.contains('publish-slot--open')).toBe(false)
+
+    marketplaceSwitch()!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(priceSlot()?.classList.contains('publish-slot--open')).toBe(true)
+  })
+
+  it('emits a feed-only share after the shelf is switched off', async () => {
+    const wrapper = await mount()
+
+    marketplaceSwitch()!.click()
+    await wrapper.vm.$nextTick()
+
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      listInMarketplace: false,
+      shareToFeed: true,
+      priceUsdc: 0,
+      royaltyBps: 0
+    })
+  })
+})
+
+describe('MarketplaceShareAssetModal · how people find it', () => {
+  const detailsSlot = () => document.body.querySelector('[data-slot="details"]')
+  const detailsToggle = () =>
+    buttons().find((b) => (b.textContent ?? '').includes('How people find it'))
+
+  it('starts folded, with a chip that reads back what is already filled', async () => {
+    await mount({ tags: ['btc'] })
+
+    expect(detailsToggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(detailsSlot()?.classList.contains('publish-slot--open')).toBe(false)
+    expect(detailsSlot()?.hasAttribute('inert')).toBe(true)
+    expect(detailsToggle()?.textContent).toContain('#btc')
+  })
+
+  it('hints at description, category and tags when nothing is filled', async () => {
+    await mount()
+
+    expect(detailsToggle()?.textContent).toContain('Description, category and tags')
+  })
+
+  it('opens the fields when the header is clicked', async () => {
+    const wrapper = await mount()
+
+    detailsToggle()!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(detailsToggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(detailsSlot()?.classList.contains('publish-slot--open')).toBe(true)
+    expect(detailsSlot()?.hasAttribute('inert')).toBe(false)
   })
 })

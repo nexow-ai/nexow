@@ -33,7 +33,7 @@ import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useAgentMemory } from '~/composables/agents/useAgentMemory'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { cachedSystem } from '~/codegen/config'
-import { addUsage, totalTokens, zeroUsage } from '~/codegen/usage'
+import { addUsage, totalTokens, usageForAnswerDisplay, zeroUsage } from '~/codegen/usage'
 import {
   AiStreamInterruptedError,
   AiUnavailableError,
@@ -390,6 +390,9 @@ export function useAgentRun() {
         void recordUsage({ kind: 'agent', mode: mode.value, model, label: body, usage })
       }
     } finally {
+      const msg = live()
+      const stamped = usageForAnswerDisplay(totalTokens(usage) > 0 ? usage : null, textBuffer)
+      if (msg && stamped) msg.usage = stamped
       clearAgentRunController(agent.id)
     }
   }

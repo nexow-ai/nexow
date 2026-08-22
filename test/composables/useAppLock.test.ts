@@ -65,11 +65,14 @@ vi.mock('~/composables/account/useAccounts', () => ({
 
 type LockModule = typeof import('~/composables/account/useAppLock')
 type VaultModule = typeof import('~/utils/security/deviceVault')
+type GateModule = typeof import('~/utils/security/appLockGate')
 
 /** One browser tab: its own module instances, the process-wide IndexedDB. */
 interface Tab {
   lock: ReturnType<LockModule['useAppLock']>
   vault: VaultModule
+  /** The boot gate this tab's app plugins would wait on. */
+  gate: GateModule
   /** Node has no window, so gestures arrive through the module's test hook. */
   act: LockModule['__noteAppLockActivityForTests']
 }
@@ -78,9 +81,12 @@ async function openTab(): Promise<Tab> {
   vi.resetModules()
   const vault = await import('~/utils/security/deviceVault')
   vault.__resetDeviceVaultForTests(1000)
+  // Before useAppLock, mirroring the real boot: the auth plugin reaches for the gate
+  // while app.vue (and therefore initAppLock) has not run yet.
+  const gate = await import('~/utils/security/appLockGate')
   const mod = await import('~/composables/account/useAppLock')
   mod.__resetAppLockForTests()
-  return { lock: mod.useAppLock(), vault, act: mod.__noteAppLockActivityForTests }
+  return { lock: mod.useAppLock(), vault, gate, act: mod.__noteAppLockActivityForTests }
 }
 
 /** Let the composable's async init/refresh chains settle. They interleave
@@ -123,6 +129,68 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+// The app behind the glass must not boot: hydrating the account and mounting the
+// workspace under the keypad is what made the pad stutter and freeze. The boot waits
+// on whenAppUnlocked(), which has to answer from the synchronous hint (the plugin
+// runs before initAppLock) and release on the PIN — or on discovering the hint lied.
+describe('the boot gate', () => {
+  it('holds the boot behind the glass and releases it on the right PIN', async () => {
+    const a = await openTab()
+    a.lock.initAppLock()
+    await settle()
+    await a.lock.enable('1234')
+    await settle()
+    await a.lock.lockNow() // and the key leaves memory everywhere
+    await settle()
+
+    // A fresh tab = a fresh boot, same disk. Its plugins ask before anything else.
+    const b = await openTab()
+    let booted = false
+    const boot = b.gate.whenAppUnlocked().then(() => (booted = true))
+    expect(b.gate.isAppLockHoldingBoot()).toBe(true)
+
+    b.lock.initAppLock()
+    await settle()
+    expect(b.lock.status.value).toBe('locked')
+    expect(booted).toBe(false)
+
+    expect((await b.lock.unlock('9999')).ok).toBe(false)
+    await settle()
+    expect(booted).toBe(false)
+
+    expect((await b.lock.unlock('1234')).ok).toBe(true)
+    await boot
+    expect(booted).toBe(true)
+  })
+
+  it('never holds a device that has no App Lock', async () => {
+    const a = await openTab()
+    a.lock.initAppLock()
+    await settle()
+    expect(a.gate.isAppLockHoldingBoot()).toBe(false)
+    await expect(a.gate.whenAppUnlocked()).resolves.toBeUndefined()
+  })
+
+  it('releases when the first-paint hint turns out to be stale', async () => {
+    // The hint is a localStorage flag; a wiped keyring (or a keyring this tab cannot
+    // read) leaves it saying "locked" over a vault no PIN could open. The glass fails
+    // open — and so must the boot, or the app would sit at a splash forever.
+    localStorage.setItem('nexow-applock', '1')
+    const a = await openTab()
+    let booted = false
+    const boot = a.gate.whenAppUnlocked().then(() => (booted = true))
+    expect(a.gate.isAppLockHoldingBoot()).toBe(true)
+
+    a.lock.initAppLock()
+    expect(a.lock.status.value).toBe('locked') // glass up on the first paint
+    await settle()
+
+    expect(a.lock.status.value).toBe('disabled')
+    await boot
+    expect(booted).toBe(true)
+  })
 })
 
 describe('App Lock across tabs', () => {

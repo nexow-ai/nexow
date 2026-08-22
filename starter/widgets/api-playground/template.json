@@ -1,0 +1,138 @@
+{
+  "slug": "api-playground",
+  "title": "API playground",
+  "description": "Six keyless public APIs in one board, each showing its endpoint and the raw JSON behind it.",
+  "category": "fun",
+  "tags": [
+    "public apis",
+    "playground",
+    "json",
+    "learning"
+  ],
+  "connectors": [
+    "public_apis"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "af535275a651ec4a",
+  "lineage": {
+    "id": "80a75840-ac20-472a-8b11-3d622f322af3",
+    "createdAt": 1786834372777,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786834372777,
+      "origin": "ai",
+      "codeHash": "1944e58c40e7d1a8",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786834423807,
+      "origin": "ai",
+      "codeHash": "db8688426cc853d7",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786834529013,
+      "origin": "ai",
+      "codeHash": "73a480d59aaae5bc",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786834619328,
+      "origin": "ai",
+      "codeHash": "71a1e4d33dbab77a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786834770953,
+      "origin": "ai",
+      "codeHash": "af535275a651ec4a",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786834372777,
+      "prompt": "A playground of keyless public APIs, one tile each: a random dog photo, today's XKCD, a random fact, where the ISS is right now, something to do when bored, and a random quote. Each tile refreshes on its own button. Pick APIs you can verify actually answer right now.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1944e58c40e7d1a8"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786834423807,
+      "prompt": "Show the endpoint behind each tile in small type, with a \"raw response\" toggle that reveals the JSON that produced what I am looking at — half the point is teaching what these APIs are.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "db8688426cc853d7"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786834529013,
+      "prompt": "Put the ISS on a small map with its ground track over the last few minutes, because a latitude and longitude on their own are just numbers.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "73a480d59aaae5bc"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786834619328,
+      "prompt": "These are community APIs and some are down on any given day: each tile has to fail on its own with its own retry, never taking the others with it, and the layout must not jump when one is missing.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "71a1e4d33dbab77a"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786834770953,
+      "prompt": "You kept uselessfacts and adviceslip — those are exactly the two I asked you to drop, and adviceslip is where the \"going commando to a meeting\" line came from. Replace them for real. I checked these and they answer right now: `https://catfact.ninja/fact` -> {fact}, `https://bored-api.appbrewery.com/random` -> {activity, type, participants}, `https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple` -> a general-knowledge question with answers (note the fields are HTML-escaped), and `https://api.dictionaryapi.dev/api/v2/entries/en/<word>` -> a word with its phonetics and meanings. Use whichever three fit the tiles, keep the endpoint line and Raw toggle on each, and do not leave either of the old two in the file.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "af535275a651ec4a"
+      }
+    }
+  ],
+  "asset": {
+    "id": "ce6f94ba-9b35-4f5f-8082-ea88f14e3335",
+    "rootId": "ce6f94ba-9b35-4f5f-8082-ea88f14e3335",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:03:04.661397+00:00"
+  }
+}

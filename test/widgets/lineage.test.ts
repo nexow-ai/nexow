@@ -152,7 +152,7 @@ describe('widget lineage', () => {
       // when this copy is itself published.
       expect(v.provenance?.fork).toBe(true)
       expect(lineage.id).toBe('minted-1')
-      expect(lineage.forkedFrom).toMatchObject({ lineageId: 'lin-1', atVersion: 1, atCodeHash: 'hash-1' })
+      expect(lineage.forkedFrom).toMatchObject({ lineageId: 'lin-1', atVersion: 0, atCodeHash: 'hash-1' })
     })
 
     // Every widget chatted with before its first build already HAS a record (the

@@ -1,0 +1,67 @@
+[
+  {
+    "role": "user",
+    "content": "PredictIt's political markets as a board: each market with its contracts, the last trade price as a probability, and the change since yesterday's close. The public marketdata API is keyless and read-only.",
+    "at": 1786829123115,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Here's your PredictIt board! It pulls all open markets from the public `/api/marketdata/all/` endpoint and displays each one as a collapsible card showing every contract's last trade price in cents (as implied probability), a mini progress bar, and the change since yesterday's close (in ¢ and %). Markets with many contracts start collapsed — click the header to expand. There's a live filter bar at the top, and the board auto-refreshes every 60 seconds to respect PredictIt's ToS polling floor.",
+    "at": 1786829173895,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "For a multi-contract market — a nomination race, say — show the whole field as stacked bars summing toward 100%, so the shape of the race is visible, and flag when the book sums well above 100.",
+    "at": 1786829173895,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Markets with 3+ contracts now show a **stacked horizontal bar** — each candidate/outcome gets a distinct color segment, sized proportionally to their implied probability, so you can read the shape of a race at a glance. Below it, a color-matched legend lists each contract with its price and overnight change. A **Σ badge** in every card header shows the book total, and when it exceeds 105¢ the badge turns red and an inline ⚠ warning flags exactly how many cents over par the market is. Single- and two-contract markets keep the original mini-bar row style.",
+    "at": 1786829235840,
+    "authorUsername": "nexow",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Let me search markets and pin the ones I care about to the top, remembering the pins.",
+    "at": 1786829235840,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget now has:\n\n- **📌 Pin button** on every card header — click it to pin a market to the top; pins persist across reloads via `ctx.store`.\n- **Pinned / All Markets sections** — pinned cards get a highlighted accent border and always appear first (and still match the search filter).\n- **Search bar** filters both pinned and unpinned markets simultaneously; pinned markets stay in their own section even when searching.",
+    "at": 1786829306860,
+    "authorUsername": "nexow",
+    "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add a movers list: the biggest probability changes since yesterday across every market, up and down.",
+    "at": 1786829306860,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a **📈 Movers** tab alongside the Markets view. It scans every contract across all open markets, computes `lastTradePrice − lastClosePrice`, and surfaces the **top 10 gainers and top 10 losers** ranked by absolute overnight move — showing the contract name, its parent market, current price in cents, and the change. Also fixed the close-price field name (`lastClosePrice`, confirmed from the live API) so deltas are accurate throughout the board.",
+    "at": 1786829465092,
+    "authorUsername": "nexow",
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "PredictIt has no history endpoint, so be honest about it — label everything as a snapshot with the time it was taken, poll gently, and if the API is unreachable keep the last snapshot with a stale badge instead of blanking.",
+    "at": 1786829465092,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The endpoint is confirmed and the response shape matches exactly what the code parses. The widget is live and now:\n\n- **Labels every snapshot** with the exact time it was taken, plus a clear note that there's no history endpoint — this is point-in-time only.\n- **Keeps the last good snapshot** if the API becomes unreachable, replacing the timestamp with \"Last snapshot: HH:MM:SS (unreachable — showing cached data)\" and showing a red **STALE** badge.\n- **Counts down visibly** to the next 60-second refresh, and resets cleanly after each successful or failed fetch.\n- The data itself (stacked bars, movers, pins, search) is all unchanged.",
+    "at": 1786829553893,
+    "authorUsername": "nexow",
+    "versionId": "v5"
+  }
+]

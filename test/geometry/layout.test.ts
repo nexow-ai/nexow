@@ -13,6 +13,7 @@ import {
   nextSlotGeometry,
   adjacentSlotGeometry,
   freeSlotGeometry,
+  grownSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
   shouldReflow,
@@ -835,19 +836,108 @@ describe('adjacentSlotGeometry', () => {
     expect(geom.fy + geom.fh).toBeLessThanOrEqual(1)
   })
 
-  it('refuses rather than halving a hand-built widget when noSplit is set', () => {
-    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
-    expect(adjacentSlotGeometry(full[0]!, full, b, 'tall', { noSplit: true })).toBeNull()
-    expect(full[0]).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
-  })
-
-  it('still makes room without noSplit, matching nextSlotGeometry', () => {
+  it('makes room on a full canvas that cannot scroll, matching nextSlotGeometry', () => {
     const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
     expect(adjacentSlotGeometry(full[0]!, full, b, 'tall')).not.toBeNull()
     expect(full[0]!.fw).toBeLessThan(1)
   })
 
+  // The whole point of a scroll axis: there is more canvas to be had, so the box
+  // that was placed by hand keeps every pixel of the size it was given.
+  it('grows the canvas instead of halving anything when an axis scrolls', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const geom = adjacentSlotGeometry(full[0]!, full, b, 'tall', { grow: { y: true } })
+    expect(full[0]).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+    expect(geom.fy).toBeGreaterThanOrEqual(1)
+  })
+
   it('works with no anchor at all', () => {
     expect(adjacentSlotGeometry(null, [anchor], b, 'tall')).not.toBeNull()
+  })
+})
+
+describe('grownSlotGeometry', () => {
+  const b = { w: 1200, h: 800 }
+  const px = (g: { fx: number; fy: number; fw: number; fh: number }) =>
+    ({ x: g.fx * b.w, y: g.fy * b.h, w: g.fw * b.w, h: g.fh * b.h })
+
+  it('appends below everything when the canvas scrolls vertically', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const geom = grownSlotGeometry(full[0]!, full, b, 'tall', { y: true })
+    expect(px(geom).y).toBeGreaterThanOrEqual(b.h)
+    expect(full[0]).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+
+  it('appends to the right when only the horizontal axis scrolls', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const geom = grownSlotGeometry(full[0]!, full, b, 'tall', { x: true })
+    expect(px(geom).x).toBeGreaterThanOrEqual(b.w)
+    // Nothing was pushed off the visible band on the axis that cannot grow.
+    expect(px(geom).y + px(geom).h).toBeLessThanOrEqual(b.h + 0.01)
+  })
+
+  it('prefers vertical when both axes scroll — a canvas grows downward', () => {
+    const full = [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    const geom = grownSlotGeometry(full[0]!, full, b, 'tall', { x: true, y: true })
+    expect(px(geom).y).toBeGreaterThanOrEqual(b.h)
+    expect(px(geom).x + px(geom).w).toBeLessThanOrEqual(b.w + 0.01)
+  })
+
+  it('reuses a gap that already exists past the fold before growing further', () => {
+    // Full viewport, then a second screenful holding one narrow column: the room
+    // beside it is already scrollable, so making the canvas taller would be lazy.
+    const widgets = [
+      { fx: 0, fy: 0, fw: 1, fh: 1 },
+      { fx: 0, fy: 1.05, fw: 0.2, fh: 0.9 }
+    ]
+    const geom = grownSlotGeometry(null, widgets, b, 'tall', { y: true })
+    const r = px(geom)
+    expect(r.y + r.h).toBeLessThanOrEqual(widgets[1]!.fy * b.h + widgets[1]!.fh * b.h + 0.01)
+    for (const w of widgets) expect(rectsOverlap(r, px(w))).toBe(false)
+  })
+
+  it('lands in its anchor’s column so a child stays under its parent', () => {
+    const anchor = { fx: 0.6, fy: 0, fw: 0.4, fh: 1 }
+    const widgets = [{ fx: 0, fy: 0, fw: 0.6, fh: 1 }, anchor]
+    const geom = grownSlotGeometry(anchor, widgets, b, 'tall', { y: true })
+    expect(px(geom).x).toBeCloseTo(anchor.fx * b.w, 5)
+  })
+})
+
+describe('the phone preset', () => {
+  // A handset is a SHAPE. Every other preset is a pair of viewport fractions, and
+  // those give a different rectangle on every screen — which is exactly what a
+  // website widget must not do.
+  const PHONE = 9 / 19.5
+  const ratio = (g: { fw: number; fh: number }, b: { w: number; h: number }) =>
+    (g.fw * b.w) / (g.fh * b.h)
+
+  it('holds its aspect on a wide canvas and on a tall one', () => {
+    for (const b of [{ w: 1600, h: 900 }, { w: 900, h: 1600 }, { w: 1200, h: 800 }]) {
+      const one = { fx: 0, fy: 0, fw: 0.5, fh: 0.5 }
+      expect(ratio(adjacentSlotGeometry(one, [one], b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+    }
+  })
+
+  it('keeps the shape on every rung of the ladder, not just the first', () => {
+    const b = { w: 1200, h: 800 }
+    // Empty canvas (hero), full + scrollable (grown), full + fixed (split): none
+    // of the three sizes its own answer from the preset, so all three have to be
+    // shaped on the way out.
+    const full = () => [{ fx: 0, fy: 0, fw: 1, fh: 1 }]
+    expect(ratio(adjacentSlotGeometry(null, [], b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+    expect(ratio(adjacentSlotGeometry(null, full(), b, 'phone', { grow: { y: true } }), b))
+      .toBeCloseTo(PHONE, 2)
+    expect(ratio(adjacentSlotGeometry(null, full(), b, 'phone'), b)).toBeCloseTo(PHONE, 2)
+  })
+
+  it('never outgrows the slot it was given — a shaped box cannot start overlapping', () => {
+    const b = { w: 1200, h: 800 }
+    // One column left free, narrower than the phone's bounding box is wide.
+    const widgets = [{ fx: 0, fy: 0, fw: 0.78, fh: 1 }]
+    const geom = adjacentSlotGeometry(widgets[0]!, widgets, b, 'phone')
+    const r = { x: geom.fx * b.w, y: geom.fy * b.h, w: geom.fw * b.w, h: geom.fh * b.h }
+    expect(rectsOverlap(r, { x: 0, y: 0, w: 0.78 * b.w, h: b.h })).toBe(false)
+    expect(ratio(geom, b)).toBeCloseTo(PHONE, 2)
   })
 })

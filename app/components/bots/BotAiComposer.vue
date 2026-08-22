@@ -17,23 +17,27 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const composer = ref<{ vanishAndSubmit: () => void; focus: () => void } | null>(null)
 
-const placeholders = computed(() => [
-  t('bots.promptExamples.btc'),
-  t('bots.promptExamples.eth'),
-  t('bots.promptExamples.sol'),
-  t('bots.promptExamples.digest'),
-  t('bots.promptExamples.trade'),
-  t('bots.promptExamples.archive')
-])
+// Deliberately only ONE crypto example. These rotate in the placeholder and are the
+// first thing a new user reads, so a list of six coin alerts teaches that a bot is a
+// coin alert — which is exactly the belief the template catalog was rewritten to undo.
+// Every one of these is answerable by the codegen prompt's venue catalog (see
+// ~/codegen/botPrompt), so none of them is a suggestion the model has to refuse.
+const EXAMPLE_KEYS = ['btc', 'fx', 'frost', 'quake', 'attention', 'archive'] as const
 
-const examples = computed(() => [
-  { icon: 'i-lucide-trending-down', text: t('bots.promptExamples.btc') },
-  { icon: 'i-lucide-gauge', text: t('bots.promptExamples.eth') },
-  { icon: 'i-lucide-rocket', text: t('bots.promptExamples.sol') },
-  { icon: 'i-lucide-newspaper', text: t('bots.promptExamples.digest') },
-  { icon: 'i-lucide-briefcase', text: t('bots.promptExamples.trade') },
-  { icon: 'i-lucide-database-backup', text: t('bots.promptExamples.archive') }
-])
+const placeholders = computed(() => EXAMPLE_KEYS.map((k) => t(`bots.promptExamples.${k}`)))
+
+const EXAMPLE_ICONS: Record<(typeof EXAMPLE_KEYS)[number], string> = {
+  btc: 'i-lucide-trending-down',
+  fx: 'i-lucide-euro',
+  frost: 'i-lucide-snowflake',
+  quake: 'i-lucide-waves',
+  attention: 'i-lucide-flame',
+  archive: 'i-lucide-database-backup'
+}
+
+const examples = computed(() =>
+  EXAMPLE_KEYS.map((k) => ({ icon: EXAMPLE_ICONS[k], text: t(`bots.promptExamples.${k}`) }))
+)
 
 function onVanish(text: string) {
   emit('submit', text)

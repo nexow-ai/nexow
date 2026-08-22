@@ -1,0 +1,178 @@
+{
+  "slug": "okx-basis",
+  "title": "Basis curve",
+  "description": "Annualised futures basis across the whole OKX curve — spot, perp and every dated future. Keyless.",
+  "category": "markets",
+  "tags": [
+    "basis",
+    "futures",
+    "okx",
+    "contango"
+  ],
+  "connectors": [
+    "okx"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v7",
+  "codeHash": "d87c74aa358053cd",
+  "lineage": {
+    "id": "033e4ec3-d915-495a-b196-08f3ec55bac4",
+    "createdAt": 1786833536089,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786833536089,
+      "origin": "ai",
+      "codeHash": "705634459c12b7fc",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786833605010,
+      "origin": "ai",
+      "codeHash": "d3e478e8da60e292",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786833695364,
+      "origin": "ai",
+      "codeHash": "66adb8e8f199a91d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786833829301,
+      "origin": "ai",
+      "codeHash": "3d820f14863e2f1b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786833952038,
+      "origin": "ai",
+      "codeHash": "ee571493152e3d43",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    },
+    {
+      "createdAt": 1786834095877,
+      "origin": "ai",
+      "codeHash": "ebac43d3a2c3ff88",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 5
+    },
+    {
+      "createdAt": 1786834235928,
+      "origin": "ai",
+      "codeHash": "d87c74aa358053cd",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 6
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786833536089,
+      "prompt": "Start simple: BTC on OKX, spot price next to the perpetual's mark price, and the annualised premium of the perp over spot as one big number. OKX's public v5 endpoints are keyless — `/api/v5/market/ticker?instId=BTC-USDT` for spot and `/api/v5/public/mark-price?instType=SWAP&instId=BTC-USDT-SWAP` for the perp.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "705634459c12b7fc"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786833605010,
+      "prompt": "Now the whole curve: pull every dated BTC future OKX lists (`/api/v5/public/instruments?instType=FUTURES&uly=BTC-USD`) and plot each contract's annualised premium over spot against its days to expiry, with the perp on the same axes as the zero-expiry point.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "d3e478e8da60e292"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786833695364,
+      "prompt": "Let me switch the underlying (BTC, ETH, SOL) and show the perp's current funding rate next to the curve, since funding is the perp's version of the same number.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "66adb8e8f199a91d"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786833829301,
+      "prompt": "Add a history panel: pick a contract from the curve and chart its annualised basis over the last 30 days against price, so I can watch contango steepen or collapse.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3d820f14863e2f1b"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786833952038,
+      "prompt": "Persist the underlying and the selected contract. Refresh every minute with a visible timestamp, and if a coin has no dated futures listed, draw what exists and say the rest plainly.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ee571493152e3d43"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1786834095877,
+      "prompt": "Presentation pass: label the curve points with their contract codes without the labels colliding, colour contango and backwardation differently, and keep it readable in a small tile.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "ebac43d3a2c3ff88"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1786834235928,
+      "prompt": "Two things are wrong with what I am looking at. The perp is plotted on the annualised axis at -19.26%, but a perpetual has no expiry, so annualising its premium means dividing by a made-up number of days — show the perp as its raw premium in basis points plus the funding-implied annual rate (which right now says +7.3%/yr, the opposite sign), and keep it off the dated curve or clearly separated from it. And the near labels are stacked on top of each other: THIS_WEEK, THIS_MONTH, NEXT_MONTH and the quarters overlap into an unreadable clump. Label the points with their expiry DATE rather than OKX's alias codes, and lay the labels out so they never overlap — drop or stagger them if the tile is too narrow.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "d87c74aa358053cd"
+      }
+    }
+  ],
+  "asset": {
+    "id": "60bd12fd-cbc4-4d6c-8361-073fa7f23140",
+    "rootId": "60bd12fd-cbc4-4d6c-8361-073fa7f23140",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:08:40.199468+00:00"
+  }
+}

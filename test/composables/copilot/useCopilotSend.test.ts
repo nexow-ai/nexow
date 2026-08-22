@@ -23,6 +23,7 @@
 // user would actually read are asserted against the shipped locale.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { readFileSync } from 'node:fs'
 
 // Read through fs, NOT `import … from '…/copilot.json'`: the i18n plugin pre-compiles
@@ -53,7 +54,18 @@ const h = vi.hoisted(() => ({
   emit: 'answer' as 'answer' | 'nothing',
   /** Platform (credit-gated) or private (BYOK) mode. */
   mode: 'private' as 'platform' | 'private',
-  notices: [] as Array<Record<string, unknown>>
+  notices: [] as Array<Record<string, unknown>>,
+  // ── compaction ──
+  /** What the summariser turn "writes". Empty = a turn that answered nothing. */
+  summaryText: 'Earlier: the user built a BTC board (w-17, w-18).',
+  /** Every compaction call the loop received (maxRounds 1 is the summariser). */
+  compactions: 0,
+  /** Round-1 usage the transport reports for a normal turn — the context measurement. */
+  turnUsage: null as null | Record<string, number>,
+  /** Ran at the top of the summariser turn; the abort case calls stop() from here. */
+  onCompactStart: null as null | (() => void),
+  /** Last request the loop was handed, for asserting what compaction actually sends. */
+  lastMessages: [] as Array<{ role: string, content: unknown }>
 }))
 
 vi.mock('~/composables/codegen/useApiKey', async () => {
@@ -85,8 +97,27 @@ vi.mock('~/copilot/copilotPlatformClient', () => ({ createPlatformAnthropic: () 
 vi.mock('~/copilot/copilotAgentLoop', () => ({
   // Real LoopEvent kinds — the event sink switches on `kind`, and "the turn produced
   // nothing" is measured by how many events landed on the message.
-  runCopilotAgentLoop: async (opts: { onEvent: (e: Record<string, unknown>) => void }) => {
+  runCopilotAgentLoop: async (opts: {
+    onEvent: (e: Record<string, unknown>) => void
+    onUsage?: (u: Record<string, number>) => void
+    messages: Array<{ role: string, content: unknown }>
+    maxRounds?: number
+    signal?: AbortSignal
+  }) => {
+    h.lastMessages = opts.messages
+    // maxRounds 1 with no tools IS the summariser turn — see compactSession.
+    if (opts.maxRounds === 1) {
+      h.compactions++
+      h.onCompactStart?.()
+      if (opts.signal?.aborted) throw new Error('Copilot run aborted')
+      if (!h.summaryText) return
+      opts.onEvent({ kind: 'text-start', blockKey: 's0' })
+      opts.onEvent({ kind: 'text-delta', blockKey: 's0', delta: h.summaryText })
+      opts.onEvent({ kind: 'text-stop', blockKey: 's0' })
+      return
+    }
     if (h.breakRun) throw new Error('transport died')
+    if (h.turnUsage) opts.onUsage?.(h.turnUsage)
     if (h.emit === 'nothing') return
     opts.onEvent({ kind: 'text-start', blockKey: 'b0' })
     opts.onEvent({ kind: 'text-delta', blockKey: 'b0', delta: 'here you go' })
@@ -178,6 +209,11 @@ beforeEach(() => {
   h.emit = 'answer'
   h.mode = 'private'
   h.notices = []
+  h.summaryText = 'Earlier: the user built a BTC board (w-17, w-18).'
+  h.compactions = 0
+  h.turnUsage = null
+  h.onCompactStart = null
+  h.lastMessages = []
   // A fresh thread per case: activeId is persisted, so without this each test would
   // append to the previous one's transcript.
   useCopilot().newChat()
@@ -399,5 +435,165 @@ describe('useCopilot.send — a thread that is already answering', () => {
     expect(runningIds.size).toBe(0)
     // Released, not reported as a failure: the user asked a question, not for a bug report.
     expect(h.notices).toEqual([])
+  })
+})
+
+// ── Compaction ─────────────────────────────────────────────────────────────────
+//
+// Every send re-transmits the whole transcript, so a long thread pays for its own
+// history on each question and eventually stops fitting at all. Compaction folds the
+// older turns into one model-written summary. What matters here is that it replaces the
+// right span, that the summary reaches the model as history rather than as something
+// the user said, and that the 95% trigger fires by itself without eating the send.
+
+/** ~90k chars per turn: eight of these estimate past the 200k-token budget. */
+function bigThread(session: { messages: { value: CopilotMessage[] } }, turns = 8, chars = 90_000) {
+  const msgs: CopilotMessage[] = []
+  for (let i = 0; i < turns; i++) {
+    msgs.push({ id: `u${i}`, role: 'user', parts: [{ type: 'text', text: `q${i} ${'x'.repeat(chars)}` }] })
+    msgs.push({
+      id: `a${i}`, role: 'assistant', status: 'done',
+      events: [{ id: `e${i}`, type: 'text', text: `a${i} ${'x'.repeat(chars)}`, done: true }]
+    })
+  }
+  session.messages.value = msgs
+  return msgs
+}
+
+/** The active session, seeded with a thread long enough to be worth folding. The tick
+ *  lets the badge's watcher catch up — the compaction decision itself does not wait on
+ *  it (see sessionContextRatio), but the assertions here read the displayed figure. */
+async function seedLongThread(turns = 8, chars = 90_000) {
+  const c = useCopilot()
+  const session = ensureSession(c.activeId.value!)
+  bigThread(session, turns, chars)
+  await nextTick()
+  return { c, session }
+}
+
+describe('useCopilot — compacting a long conversation', () => {
+  it('replaces the older turns with one summary and keeps the recent ones verbatim', async () => {
+    const { c } = await seedLongThread()
+    const before = c.contextTokens.value
+
+    expect(await c.compactContext()).toBe(true)
+
+    const msgs = transcript()
+    expect(h.compactions).toBe(1)
+    expect(msgs[0]!.summary?.text).toBe(h.summaryText)
+    expect(msgs[0]!.role).toBe('user')
+    // The tail the user can still see, unchanged and in order.
+    expect(msgs.slice(1).map((m) => m.id)).toEqual(['u6', 'a6', 'u7', 'a7'])
+    expect(msgs[0]!.summary?.droppedMessages).toBe(12)
+    expect(msgs[0]!.summary?.tokensBefore).toBe(before)
+    expect(msgs[0]!.summary?.tokensAfter).toBeLessThan(before)
+    // The badge has to move, or nothing told the user it worked.
+    expect(c.contextTokens.value).toBeLessThan(before)
+  })
+
+  it('sends the summary to the model as history, not as a user message', async () => {
+    const { c } = await seedLongThread()
+    await c.compactContext()
+    await c.send('and now?')
+
+    const [first] = h.lastMessages
+    expect(first!.role).toBe('user')
+    expect(JSON.stringify(first!.content)).toContain('<conversation_summary>')
+    expect(JSON.stringify(first!.content)).toContain(h.summaryText)
+    // Only the fold plus the four kept turns plus this question — not the original 16.
+    expect(h.lastMessages.length).toBeLessThan(8)
+  })
+
+  it('leaves the transcript alone when the summariser answers nothing', async () => {
+    const { c } = await seedLongThread()
+    h.summaryText = ''
+    const before = transcript().map((m) => m.id)
+
+    expect(await quietly(() => c.compactContext())).toBe(false)
+
+    expect(transcript().map((m) => m.id)).toEqual(before)
+    expect(h.notices.some((n) => n.level === 'error')).toBe(true)
+  })
+
+  it('refuses to fold a thread that has nothing to gain from it', async () => {
+    const c = useCopilot()
+    await c.send('just the one question')
+    expect(await c.compactContext()).toBe(false)
+    expect(h.compactions).toBe(0)
+  })
+
+  it('releases the run lock either way, so the composer never stays stuck', async () => {
+    const { c } = await seedLongThread()
+    await c.compactContext()
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+
+    h.summaryText = ''
+    await quietly(() => c.compactContext())
+    expect(frozen().composer).toBe(false)
+  })
+})
+
+describe('useCopilot — compacting on its own at the ceiling', () => {
+  it('folds the thread before the next turn goes out, and still answers it', async () => {
+    const { c } = await seedLongThread()
+    expect(c.contextRatio.value).toBeGreaterThanOrEqual(0.95)
+
+    expect(await c.send('what did we conclude?')).toBe(true)
+
+    expect(h.compactions).toBe(1)
+    const msgs = transcript()
+    // The summary sits ABOVE the question that triggered it, not between the user and
+    // the answer.
+    expect(msgs[0]!.summary).toBeTruthy()
+    expect(msgs[msgs.length - 1]!.role).toBe('assistant')
+    expect(msgs[msgs.length - 1]!.status).toBe('done')
+    expect(msgs[msgs.length - 1]!.summary).toBeUndefined()
+  })
+
+  it('leaves a thread with room to spare alone', async () => {
+    const { c } = await seedLongThread(2, 1000)
+    expect(c.contextRatio.value).toBeLessThan(0.95)
+    await c.send('carry on')
+    expect(h.compactions).toBe(0)
+  })
+
+  it('sends anyway when the fold fails — a failed compaction is not a lost turn', async () => {
+    const { c } = await seedLongThread()
+    h.summaryText = ''
+    expect(await quietly(() => c.send('still need an answer'))).toBe(true)
+    expect(assistant()?.status).toBe('done')
+  })
+
+  it('treats Stop during the fold as cancelling the send, and hands the text back', async () => {
+    const { c } = await seedLongThread()
+    // Stop pressed while the summariser is running: there is no bubble yet, so carrying
+    // on would run the very turn the user just cancelled.
+    h.onCompactStart = () => c.stop()
+
+    expect(await c.send('never mind')).toBe(false)
+
+    expect(transcript().some((m) => m.parts?.some((p) => p.type === 'text' && p.text === 'never mind'))).toBe(false)
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+  })
+})
+
+describe('useCopilot — what the context badge is measuring', () => {
+  it('takes the real prompt size from the turn\'s first round, not the running spend', async () => {
+    const c = useCopilot()
+    h.turnUsage = { inputTokens: 40_000, outputTokens: 500, cacheReadTokens: 8_000, cacheWriteTokens: 2_000 }
+
+    await c.send('measure me')
+
+    // 40k + 8k + 2k of PROMPT — the 500 output tokens are spend, not context.
+    expect(c.contextTokens.value).toBeGreaterThanOrEqual(50_000)
+    expect(c.contextTokens.value).toBeLessThan(51_000)
+  })
+
+  it('grows as the conversation does', async () => {
+    const c = useCopilot()
+    await c.send('one')
+    const after1 = c.contextTokens.value
+    await c.send('two')
+    expect(c.contextTokens.value).toBeGreaterThan(after1)
   })
 })

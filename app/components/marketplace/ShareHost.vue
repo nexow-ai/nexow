@@ -11,7 +11,7 @@ import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 
 const { t } = useI18n({ useScope: 'global' })
 const host = useShareHost()
-const { request, open } = host
+const { request, open, postRequest, postOpen } = host
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, username } = useShareDialog()
 const { openAuth } = useAuthModal()
@@ -97,7 +97,14 @@ async function onPublish(meta: ShareMeta) {
     :version-count="request.versionCount ?? 0"
     :chat-count="request.chatCount ?? 0"
     :data-feed-endpoints="request.dataFeedEndpoints ?? []"
+    :is-website="request.isWebsite === true"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
+  />
+  <CommunitySharePostModal
+    v-if="postRequest"
+    :open="postOpen"
+    :request="postRequest"
+    @update:open="(v: boolean) => { if (!v) host.closePost() }"
   />
 </template>

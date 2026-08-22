@@ -22,7 +22,7 @@ import { generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
-import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
+import { addUsage, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import {
   AiStreamInterruptedError,
   AiUnavailableError,
@@ -34,14 +34,25 @@ import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
 import {
+  buildCopilotSummaryPrompt,
   buildCopilotSystemPrompt,
   COPILOT_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
+  COPILOT_SUMMARY_MAX_TOKENS,
+  COPILOT_SUMMARY_REQUEST,
+  copilotContextLimit,
   copilotTuningFor,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   type CopilotModelId
 } from '~/copilot/copilotContract'
+import {
+  contextFillRatio,
+  COPILOT_COMPACT_AUTO,
+  estimateContextTokens,
+  estimateTokens,
+  planCompaction
+} from '~/copilot/copilotContext'
 import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
 import {
   COPILOT_SERVER_TOOLS,
@@ -59,6 +70,7 @@ import {
   type CopilotMessage,
   type CopilotPart,
   type CopilotStatus,
+  type CopilotSummary,
   type CopilotToolProgress
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
@@ -100,6 +112,17 @@ function slug(title: string | undefined, fallback: string): string {
 
 // Cap an inlined data attachment so a huge JSON/CSV never blows the request.
 const MAX_DATA_INLINE = 20000
+
+// The system prompt is the same on every turn and is most of a fresh conversation's
+// prompt, so the context estimate has to include it — but building it is a few KB of
+// string concatenation, and the estimate re-runs whenever the transcript changes.
+// Measured once, off the static body: the dynamic tail (connections + widgets) is small
+// next to it, and this number is only ever used where no measured value exists.
+let systemTokensApprox = 0
+function baseSystemTokens(): number {
+  if (!systemTokensApprox) systemTokensApprox = estimateTokens(buildCopilotSystemPrompt().length)
+  return systemTokensApprox
+}
 
 // How long send() will wait on its AI-mode pre-flight before going without it. See the
 // call site: the pre-flight is tolerated, not required, and it can HANG rather than
@@ -192,6 +215,54 @@ export function useCopilot() {
     (activeId.value ? getSession(activeId.value)?.usage.value : undefined) ?? zeroUsage()
   )
 
+  // ── How full the next request is ─────────────────────────────────────────
+  //
+  // Deliberately a ref driven by a watcher, NOT a computed. The value depends on the
+  // serialised transcript, and a computed reading that would re-run on every streamed
+  // token — re-stringifying the whole conversation, base64 images and all, hundreds of
+  // times a turn. What actually moves the number is a message being added, a turn
+  // settling, or an attachment being staged, so those are what it recomputes on.
+  const contextTokens = ref(0)
+  const contextRatio = computed(() => contextFillRatio(contextTokens.value, copilotContextLimit(model.value)))
+
+  /** What one session's next request will occupy. A measurement covers messages
+   *  [0, contextAt) exactly — system prompt included, since it was part of that same
+   *  request — and everything after it is estimated on top. With no measurement (a
+   *  thread restored from storage, or one just compacted) the whole thing is estimated. */
+  function sessionContextTokens(s: CopilotSession): number {
+    const msgs = s.messages.value
+    const at = s.contextAt.value
+    const measured = s.contextTokens.value
+    return measured > 0 && at > 0 && at <= msgs.length
+      ? measured + estimateContextTokens(buildHistory(msgs.slice(at)))
+      : baseSystemTokens() + estimateContextTokens(buildHistory(msgs))
+  }
+
+  /** How full one session is, 0..1. Computed on the spot rather than read off
+   *  `contextRatio`: that ref is driven by a watcher for the badge's sake, so it can
+   *  still be a tick behind, and a threshold decision must not turn on flush timing. */
+  function sessionContextRatio(s: CopilotSession): number {
+    return contextFillRatio(sessionContextTokens(s), copilotContextLimit(model.value))
+  }
+
+  function recomputeContext(): void {
+    const s = activeId.value ? getSession(activeId.value) : undefined
+    contextTokens.value = s ? sessionContextTokens(s) : 0
+  }
+
+  if (import.meta.client) {
+    watch(
+      () => [activeId.value, messages.value.length, isStreamingId(activeId.value), pending.value.length] as const,
+      () => recomputeContext(),
+      { immediate: true }
+    )
+  }
+
+  /** Read-only helper for the watcher above — `isStreaming` is declared below it. */
+  function isStreamingId(id: string | null): boolean {
+    return !!id && runningIds.has(id)
+  }
+
   const isEmpty = computed(() => messages.value.length === 0)
   // The VIEW is streaming when the conversation on screen is running; ANY background
   // run keeps the header "AI active" pulse alive via anyStreaming.
@@ -205,7 +276,9 @@ export function useCopilot() {
   function tabTitle(id: string): string {
     const saved = conversations.value.find((c) => c.id === id)
     if (saved?.title.trim()) return saved.title
-    const firstUser = getSession(id)?.messages.value.find((m) => m.role === 'user')
+    // Skip a compaction summary: it is a user message structurally, but it is not
+    // anything the user said, and naming a thread after it reads as gibberish.
+    const firstUser = getSession(id)?.messages.value.find((m) => m.role === 'user' && !m.summary)
     const typed = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text?.trim()
     return typed ? typed.slice(0, 60) : t('copilot.newChat')
   }
@@ -297,7 +370,7 @@ export function useCopilot() {
 
   async function persistSession(session: CopilotSession) {
     if (!import.meta.client || session.discarded || session.messages.value.length === 0) return
-    const firstUser = session.messages.value.find((m) => m.role === 'user')
+    const firstUser = session.messages.value.find((m) => m.role === 'user' && !m.summary)
     const titleSrc = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text
     // The AI-named title (see requestConversationTitle) wins once it lands; until then
     // — or if naming failed — the raw first-line truncation keeps the row readable.
@@ -404,7 +477,15 @@ export function useCopilot() {
   function buildHistory(upto: CopilotMessage[]): Array<{ role: 'user' | 'assistant', content: unknown }> {
     const out: Array<{ role: 'user' | 'assistant', content: unknown }> = []
     for (const m of upto) {
-      if (m.role === 'user') {
+      // A compaction summary IS the history it replaced — sent as the user turn it
+      // structurally is, tagged so the model reads it as a record rather than as
+      // something the user just said.
+      if (m.summary) {
+        out.push({
+          role: 'user',
+          content: [{ type: 'text', text: `<conversation_summary>\n${m.summary.text}\n</conversation_summary>` }]
+        })
+      } else if (m.role === 'user') {
         const blocks: unknown[] = []
         for (const part of m.parts ?? []) {
           if (part.type === 'text') {
@@ -571,6 +652,136 @@ export function useCopilot() {
     }
   }
 
+  /** Platform mode needs a session; private/BYOK mode needs the user's key. */
+  function needsAuthGate(): boolean {
+    return (mode.value === 'platform' && !auth.isAuthenticated.value)
+      || (mode.value === 'private' && !hasKey.value)
+  }
+
+  // ── Compaction ───────────────────────────────────────────────────────────
+
+  /** What a compaction attempt did. 'aborted' is distinct from 'failed' because the
+   *  caller has to honour Stop — see the auto-compact call site in runSend. */
+  type CompactOutcome = 'compacted' | 'skipped' | 'failed' | 'aborted'
+
+  /**
+   * Fold this conversation's older turns into one model-written summary.
+   *
+   * The transcript is the request: every send re-transmits all of it, so a thread that
+   * ran long is paying for its whole history on every question. This trades the prose
+   * of those turns for a briefing that keeps what later turns actually need (see
+   * buildCopilotSummaryPrompt) and drops the rest.
+   *
+   * Costs one AI call, through the SAME transport as a normal turn — browser-direct on
+   * a BYOK key, credit-gated proxy on the platform — so it is billed and metered like
+   * any other Copilot spend. Takes the session's run lock while it works, which gates
+   * the composer and makes Stop cancel it.
+   *
+   * Never destructive on failure: the transcript is only replaced once a non-empty
+   * summary is in hand.
+   */
+  async function compactSession(session: CopilotSession, opts: { auto?: boolean } = {}): Promise<CompactOutcome> {
+    if (!import.meta.client) return 'skipped'
+    if (isSessionRunning(session.id) && !releaseStaleLock(session.id)) return 'skipped'
+    if (needsAuthGate()) return 'skipped'
+
+    const plan = planCompaction(session.messages.value)
+    if (!plan.drop.length) return 'skipped'
+    const dropHistory = buildHistory(plan.drop)
+    if (!dropHistory.length) return 'skipped'
+
+    // Read off the SESSION, not the on-screen figure: this runs for the session that
+    // asked for it, which need not be the one in view.
+    const tokensBefore = sessionContextTokens(session)
+    const controller = new AbortController()
+    session.controller = controller
+    markRunning(session.id)
+    session.status.value = 'streaming'
+    let usage = zeroUsage()
+    let text = ''
+
+    try {
+      const client = mode.value === 'platform'
+        ? createPlatformAnthropic()
+        : await createBrowserAnthropic(apiKey.value)
+      // Always the fast dial: this turn writes prose from material already in front of
+      // it. Thinking about it would cost more than the compaction saves.
+      const tuning = copilotTuningFor(model.value, 'fast')
+      await runCopilotAgentLoop({
+        client: client as unknown as AnthropicLike,
+        model: model.value,
+        maxTokens: COPILOT_SUMMARY_MAX_TOKENS,
+        thinking: tuning.thinking,
+        outputConfig: tuning.outputConfig,
+        system: cachedSystem(buildCopilotSummaryPrompt()),
+        messages: [...dropHistory, { role: 'user', content: [{ type: 'text', text: COPILOT_SUMMARY_REQUEST }] }],
+        serverTools: [],
+        clientTools: [],
+        // Unreachable — no tools are offered. Present because the loop requires one.
+        executeTool: async () => ({ content: '', isError: true }),
+        onEvent: (ev) => {
+          if (ev.kind === 'text-delta') text += ev.delta
+        },
+        onUsage: (u) => { usage = addUsage(usage, u) },
+        maxRounds: 1,
+        signal: controller.signal
+      })
+
+      const summaryText = text.trim()
+      // A turn that answered with nothing is a failure, not a no-op: the user pressed
+      // Compact and would otherwise watch the thread stay exactly as it was.
+      if (!summaryText) throw new Error('The summary came back empty')
+      // Re-plan against the transcript as it stands NOW: the summariser call is awaited,
+      // and nothing stops a widget build or a remote adopt landing a message underneath
+      // it. Replacing a stale `plan.keep` would delete whatever arrived in between.
+      const fresh = planCompaction(session.messages.value)
+      if (!fresh.drop.length) return 'skipped'
+
+      const summary: CopilotSummary = {
+        text: summaryText,
+        droppedMessages: fresh.drop.length,
+        tokensBefore,
+        tokensAfter: 0,
+        at: Date.now(),
+        auto: opts.auto
+      }
+      const summaryMsg: CopilotMessage = { id: copilotUid(), role: 'user', createdAt: Date.now(), summary }
+      const next = [summaryMsg, ...fresh.keep]
+      summary.tokensAfter = baseSystemTokens() + estimateContextTokens(buildHistory(next))
+      session.messages.value = next
+      // The measurement belonged to the transcript that just went away.
+      session.contextTokens.value = 0
+      session.contextAt.value = 0
+      recomputeContext()
+      return 'compacted'
+    } catch (err) {
+      if (controller.signal.aborted) return 'aborted'
+      console.warn('[nexow] copilot could not compact the conversation', err)
+      if (!opts.auto) notify({ level: 'error', title: t('copilot.compactFailed') })
+      return 'failed'
+    } finally {
+      session.controller = null
+      markStopped(session.id)
+      session.status.value = 'ready'
+      if (mode.value === 'platform') credits.refresh()
+      if (usage.inputTokens + usage.outputTokens > 0) {
+        session.usage.value = addUsage(session.usage.value, usage)
+        void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: t('copilot.controls.compact'), usage })
+      }
+      schedulePersist(session)
+    }
+  }
+
+  /** Compact the conversation on screen (the composer's Compact button). True when the
+   *  transcript was actually folded. */
+  async function compactContext(): Promise<boolean> {
+    if (!import.meta.client) return false
+    const id = activeId.value
+    const session = id ? getSession(id) : undefined
+    if (!session) return false
+    return (await compactSession(session)) === 'compacted'
+  }
+
   /**
    * Submit the composer: text + any staged attachments, then run the agent loop.
    *
@@ -691,6 +902,19 @@ export function useCopilot() {
       console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
     }
 
+    // Nearly full: fold the old turns away BEFORE this question is appended, so the
+    // summary card lands above it in the timeline rather than between the user and the
+    // answer. Single-shot and tolerated — a compaction that fails or is declined just
+    // means this turn goes out on the full history, which still works.
+    if (sessionContextRatio(session) >= COPILOT_COMPACT_AUTO) {
+      const outcome = await compactSession(session, { auto: true }).catch((): CompactOutcome => 'failed')
+      // Stop pressed during the fold cancels the SEND too, not just the fold — the
+      // compaction is the first thing the turn did, and there is no bubble yet, so
+      // carrying on would run the turn the user just cancelled. Refusing here hands
+      // their text back to the composer (see send()).
+      if (outcome === 'aborted') return false
+    }
+
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
@@ -718,11 +942,7 @@ export function useCopilot() {
       }
     }
 
-    // Platform mode needs a session; private/BYOK mode needs the user's key.
-    const needsAuthGate =
-      (mode.value === 'platform' && !auth.isAuthenticated.value)
-      || (mode.value === 'private' && !hasKey.value)
-    if (needsAuthGate) {
+    if (needsAuthGate()) {
       session.messages.value = [...session.messages.value, userMsg, authGateMessage()]
       session.status.value = 'error'
       clearPending()
@@ -751,6 +971,8 @@ export function useCopilot() {
     session.controller = controller
     markRunning(session.id)
     let usage = zeroUsage()
+    // Flipped by the first onUsage callback — see the measurement note there.
+    let firstRound = true
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
     const startedAt = Date.now()
@@ -804,7 +1026,21 @@ export function useCopilot() {
         clientTools: clientTools,
         executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
         onEvent,
-        onUsage: (u) => { usage = addUsage(usage, u) },
+        onUsage: (u) => {
+          // ROUND ONE ONLY is the context measurement: its input is exactly system +
+          // history, the conversation as it stood when the user hit send. Later rounds
+          // carry the turn's own tool traffic, which is discarded when the turn ends
+          // (buildHistory keeps only the answer text), so counting them would report a
+          // prompt size that never existed.
+          if (firstRound) {
+            firstRound = false
+            const idx = session.messages.value.findIndex((m) => m.id === assistantMsg.id)
+            session.contextTokens.value = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens
+            session.contextAt.value = idx >= 0 ? idx : session.messages.value.length
+            recomputeContext()
+          }
+          usage = addUsage(usage, u)
+        },
         maxRounds: COPILOT_MAX_ROUNDS,
         signal: controller.signal
       })
@@ -857,7 +1093,11 @@ export function useCopilot() {
       const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
       if (turn) {
         turn.durationMs = Date.now() - startedAt
-        if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+        const stamped = usageForAnswerDisplay(
+          usage.inputTokens + usage.outputTokens > 0 ? usage : null,
+          assistantText(turn)
+        )
+        if (stamped) turn.usage = stamped
         // Last-resort settle. Every branch above already resolves the turn, but a throw
         // from anywhere unforeseen (or a future edit) must not be able to leave it
         // 'running': that is a spinner that never stops, a composer that stays locked
@@ -1042,6 +1282,9 @@ export function useCopilot() {
     activeId,
     tabs,
     sessionUsage,
+    contextTokens,
+    contextRatio,
+    compactContext,
     open,
     addAttachment,
     removeAttachment,

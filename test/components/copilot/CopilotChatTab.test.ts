@@ -16,8 +16,13 @@ const activeId = ref<string | null>('conv-1')
 const api = vi.hoisted(() => ({
   send: vi.fn(),
   regenerate: vi.fn(),
-  stop: vi.fn()
+  stop: vi.fn(),
+  compactContext: vi.fn(async () => true)
 }))
+
+// How full the next request is — drives the ring's colour and whether the composer
+// offers Compact. A ref so a case can set the fill it wants to test.
+const contextTokens = ref(0)
 
 const { notifyMock, likeFetch, onLinkClick } = vi.hoisted(() => ({
   notifyMock: vi.fn(),
@@ -46,6 +51,9 @@ vi.mock('~/composables/copilot/useCopilot', () => ({
     isStreaming: computed(() => status.value === 'streaming'),
     model: ref('claude-opus-4-8'),
     sessionUsage: ref(zeroUsage()),
+    contextTokens,
+    contextRatio: computed(() => Math.min(1, contextTokens.value / 200_000)),
+    compactContext: api.compactContext,
     copilotPrefs: ref({
       connectorsEnabled: true,
       widgetsEnabled: true,
@@ -133,9 +141,11 @@ beforeEach(() => {
   pending.value = []
   status.value = 'ready'
   activeId.value = 'conv-1'
+  contextTokens.value = 0
   onLinkClick.mockClear()
   api.send.mockClear()
   api.regenerate.mockClear()
+  api.compactContext.mockClear()
   notifyMock.mockClear()
   likeFetch.mockReset()
   likeFetch.mockResolvedValue({ ok: true })
@@ -215,7 +225,7 @@ describe('CopilotChatTab links', () => {
 describe('CopilotChatTab turn cost', () => {
   it('shows the wall-clock and token count under a settled turn', async () => {
     messages.value = [assistant({ durationMs: 12_400, usage: usage(3000, 200) })]
-    expect(metaLine(await mount())).toBe('12.4s · 3.2k tokens')
+    expect(metaLine(await mount())).toBe('12.4s · 200 tokens')
   })
 
   it('shows nothing while the turn is still running', async () => {
@@ -225,11 +235,19 @@ describe('CopilotChatTab turn cost', () => {
 
   it('still reports the cost of a turn that errored — the tokens were spent', async () => {
     messages.value = [assistant({ status: 'error', durationMs: 4_000, usage: usage(900, 100) })]
-    expect(metaLine(await mount())).toBe('4s · 1k tokens')
+    expect(metaLine(await mount())).toBe('4s · 100 tokens')
+  })
+
+  it('does not present a 120k prompt / cache prefix as the answer’s tokens', async () => {
+    messages.value = [assistant({
+      durationMs: 2_000,
+      usage: { inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000, cacheWriteTokens: 0 }
+    })]
+    expect(metaLine(await mount())).toBe('2s · 80 tokens')
   })
 
   it('shows the time alone on a turn that spent no tokens — no stray separator', async () => {
-    messages.value = [assistant({ durationMs: 800 })]
+    messages.value = [assistant({ durationMs: 800, events: [] })]
     expect(metaLine(await mount())).toBe('800ms')
   })
 })
@@ -315,5 +333,123 @@ describe('CopilotChatTab like / report buttons', () => {
       thinking: 'checking headlines',
       events: '[search done] markets today'
     })
+  })
+})
+
+// Every send re-transmits the whole transcript, so a long thread pays for its own
+// history on every question. Compaction trades the oldest turns for a summary — and the
+// composer has to say when that's worth doing, since nothing else in the panel does.
+describe('CopilotChatTab context compaction', () => {
+  // The shared `stubs` flatten UTooltip to a slot-less auto-stub, which would swallow
+  // the buttons under test. This mirrors the real wrapper: transparent, renders its
+  // trigger.
+  const tipStubs = {
+    ...stubs,
+    UTooltip: { props: ['text', 'kbds'], template: '<div class="tip" :title="text"><slot /></div>' },
+    UButton: {
+      props: ['icon', 'disabled', 'ui', 'color', 'variant', 'size', 'square'],
+      template: '<button class="ubtn" :disabled="disabled" v-bind="$attrs" />'
+    }
+  }
+  const mountTips = () => mountSuspended(CopilotChatTab, { global: { stubs: tipStubs } })
+
+  const longThread = () => Array.from({ length: 8 }, (_, i) =>
+    i % 2 === 0
+      ? { id: `u${i}`, role: 'user', parts: [{ type: 'text', text: `q${i}` }] }
+      : assistant({ id: `a${i}` })
+  )
+
+  const compactBtn = (wrapper: Awaited<ReturnType<typeof mountTips>>) =>
+    wrapper.find('button.context-compact[aria-label="Compact"]')
+
+  it('hides Compact while the thread is still cheap to re-send', async () => {
+    messages.value = longThread()
+    contextTokens.value = 20_000 // 10%
+    const wrapper = await mountTips()
+    expect(compactBtn(wrapper).exists()).toBe(false)
+  })
+
+  it('offers Compact from a quarter of the budget — long before it is a problem', async () => {
+    messages.value = longThread()
+    contextTokens.value = 60_000 // 30%
+    const wrapper = await mountTips()
+    expect(compactBtn(wrapper).exists()).toBe(true)
+    // And it sits with the meter it explains, not across the composer from it.
+    expect(wrapper.find('.controls-bar-end .context-compact').exists()).toBe(true)
+    expect(wrapper.find('.controls-bar-end .context-badge').exists()).toBe(true)
+  })
+
+  it('compacts the conversation when it is pressed', async () => {
+    messages.value = longThread()
+    contextTokens.value = 160_000
+    const wrapper = await mountTips()
+    await compactBtn(wrapper).trigger('click')
+    expect(api.compactContext).toHaveBeenCalledTimes(1)
+  })
+
+  it('never compacts mid-turn — the transcript is being written', async () => {
+    messages.value = longThread()
+    contextTokens.value = 160_000
+    status.value = 'streaming'
+    const wrapper = await mountTips()
+    await compactBtn(wrapper).trigger('click')
+    expect(api.compactContext).not.toHaveBeenCalled()
+  })
+
+  it('reads the fill as a percentage in the ring', async () => {
+    messages.value = longThread()
+    contextTokens.value = 60_000 // 30%
+    const wrapper = await mountTips()
+    expect(wrapper.find('.context-badge-level').text()).toBe('30')
+  })
+
+  it('warns on the ring at 75% and escalates at 95%, where the next send folds it', async () => {
+    contextTokens.value = 100_000 // 50% — the fold is offered here, but nothing is wrong
+    expect((await mountTips()).find('.context-badge').classes()).not.toContain('is-warning')
+
+    contextTokens.value = 160_000
+    expect((await mountTips()).find('.context-badge').classes()).toContain('is-warning')
+
+    contextTokens.value = 196_000
+    const critical = await mountTips()
+    expect(critical.find('.context-badge').classes()).toContain('is-critical')
+    expect(critical.find('.context-badge').classes()).not.toContain('is-warning')
+  })
+
+  it('renders compacted history as a card, with its summary collapsed', async () => {
+    messages.value = [
+      {
+        id: 's1',
+        role: 'user',
+        summary: {
+          text: 'The user is building a BTC dashboard.',
+          droppedMessages: 12,
+          tokensBefore: 180_000,
+          tokensAfter: 4_000,
+          at: 1
+        }
+      },
+      { id: 'u9', role: 'user', parts: [{ type: 'text', text: 'carry on' }] }
+    ]
+    const wrapper = await mount()
+    const card = wrapper.find('.copilot-compacted')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('Compacted 12 earlier messages')
+    expect(card.text()).toContain('180k')
+    expect(card.text()).toContain('4k')
+    // Collapsed by default — the point of compacting is not to re-read it.
+    expect(card.text()).not.toContain('building a BTC dashboard')
+
+    await card.find('button').trigger('click')
+    expect(wrapper.find('.copilot-compacted').text()).toContain('building a BTC dashboard')
+  })
+
+  it('never renders a summary turn as something the user said', async () => {
+    messages.value = [
+      { id: 's1', role: 'user', summary: { text: 'earlier work', droppedMessages: 4, tokensBefore: 10, tokensAfter: 2, at: 1 } }
+    ]
+    const wrapper = await mount()
+    // The user-bubble branch is `v-else-if`, so a summary can never take it.
+    expect(wrapper.find('.bg-primary\\/10.px-3').exists()).toBe(false)
   })
 })

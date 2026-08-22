@@ -1,0 +1,139 @@
+{
+  "slug": "opensky-flights",
+  "title": "Flights overhead",
+  "description": "Every aircraft in the air over an area, live on a map, followable, with an altitude profile.",
+  "category": "monitoring",
+  "tags": [
+    "flights",
+    "opensky",
+    "map",
+    "aviation"
+  ],
+  "connectors": [
+    "opensky",
+    "nominatim"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "3b1175d461f741c3",
+  "lineage": {
+    "id": "3f6add21-0f99-4e14-96cc-d7881372c74f",
+    "createdAt": 1786822921846,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786822921846,
+      "origin": "ai",
+      "codeHash": "4c7c7c3042b773b1",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786822981786,
+      "origin": "ai",
+      "codeHash": "a350096403f551ac",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786823060648,
+      "origin": "ai",
+      "codeHash": "2a6f00d74e0a19a4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786823159207,
+      "origin": "ai",
+      "codeHash": "b40eb6ca233969b0",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786823274853,
+      "origin": "ai",
+      "codeHash": "3b1175d461f741c3",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786822921846,
+      "prompt": "Live aircraft over an area: a map with every plane currently in the air inside the visible box, each drawn as an arrow rotated to its heading, from OpenSky's keyless state vectors.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "4c7c7c3042b773b1"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786822981786,
+      "prompt": "Let me search a place to move the map — geocode the name — and refetch as I pan and zoom, with a debounce and a bounding box so the requests stay sane.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "a350096403f551ac"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786823060648,
+      "prompt": "Clicking a plane shows its callsign, origin country, altitude, ground speed, vertical rate and how stale the position is — and lets me follow it, with the map keeping it centred as it updates.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "2a6f00d74e0a19a4"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786823159207,
+      "prompt": "Add a list of the aircraft in view beside the map, sorted by altitude, and a small histogram of altitudes so the traffic layers are visible at a glance.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b40eb6ca233969b0"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786823274853,
+      "prompt": "OpenSky rate-limits anonymous callers hard: poll gently, back off visibly on a 429 rather than hammering, and keep the last positions on the map with a stale badge instead of clearing it.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "3b1175d461f741c3"
+      }
+    }
+  ],
+  "asset": {
+    "id": "6b6ca12d-6252-4f6b-b54e-d88bb5236527",
+    "rootId": "6b6ca12d-6252-4f6b-b54e-d88bb5236527",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:08:40.612665+00:00"
+  }
+}

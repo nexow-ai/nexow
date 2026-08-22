@@ -16,6 +16,7 @@ import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
 import { getWidgetState } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
@@ -150,7 +151,7 @@ export function useCommunityCompose() {
   function detectConnectors(entry: LibraryEntry, sourceWidgetId?: string): string[] {
     const ids = new Set<string>()
     if (sourceWidgetId) for (const u of usageFor(sourceWidgetId)) ids.add(u.venueId)
-    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
     for (const id of detectWidgetConnectors(code)) ids.add(id)
     return [...ids]
   }
@@ -299,42 +300,33 @@ export function useCommunityCompose() {
     }
   }
 
-  /** Publish. Returns an i18n-key error code, or {} on success. */
-  async function submit(): Promise<{ error?: string }> {
+  /**
+   * Insert a post from an explicit draft. Does not read or reset the composer
+   * state — the share-from-widget preview modal posts this way so an in-progress
+   * community draft is left alone.
+   */
+  async function publishDirect(input: {
+    body: string
+    files?: File[]
+    artifact?: PostArtifact | null
+    link?: PostLinkArtifact | null
+  }): Promise<{ error?: string; postId?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
-    const text = body.value.trim()
-    const media = files.value.slice(0, MAX_FILES)
-    const attached = artifact.value
-    if (!text && !media.length && !attached) return { error: 'empty' }
+    const text = input.body.trim()
+    const media = (input.files ?? []).slice(0, MAX_FILES)
+    const attached = input.artifact ?? null
+    const link = input.link ?? null
+    if (!text && !media.length && !attached && !link) return { error: 'empty' }
 
     const kinds = media.map(mediaKind)
     if (kinds.some((k) => !k)) return { error: 'unsupported' }
 
-    posting.value = true
+    const held = posting.value
+    if (!held) posting.value = true
     try {
-      // A widget attachment is a COMMUNITY post, not a marketplace listing: the
-      // artifact (active version's code + reviewed metadata, history stripped)
-      // rides the profile_posts row directly. Publishing to the marketplace is
-      // the library's separate "Publish to marketplace" action.
       const artifactRow = attached ? feedWidgetArtifact(attached) : null
       if (attached && !artifactRow) return { error: 'failed' }
-      // Paste-and-post race: posting right after typing a URL must not beat the
-      // debounced unfurl to the insert — wait for it (or start it) here, like
-      // WhatsApp does. Keyed on the CAPTURED text, never on `body`: the vanish
-      // animation clears the input while we're in flight. A dismissed card stays
-      // dismissed; a dead unfurl resolves to no card and the post ships as text.
-      const postUrl = extractFirstLink(text)
-      if (!artifactRow && postUrl && postUrl !== dismissedLinkUrl.value && linkPreview.value?.url !== postUrl) {
-        if (linkFetch) await linkFetch.promise.catch(() => {})
-        if (linkPreview.value?.url !== postUrl) await fetchLinkPreview(postUrl, () => true)
-      }
-      // The link card ships only when its URL is still in the final text (the
-      // author may have edited it away after the unfurl) and nothing bigger is
-      // attached — a widget outranks it; the URL stays clickable in the body.
-      const link = !artifactRow && linkPreview.value && postUrl === linkPreview.value.url
-        ? linkPreview.value
-        : null
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
         .insert({
@@ -375,9 +367,51 @@ export function useCommunityCompose() {
         const { error: mediaErr } = await supabase.from('profile_post_media').insert(rows)
         if (mediaErr) return { error: 'failed' }
       }
+      return { postId: post.id }
+    } finally {
+      if (!held) posting.value = false
+    }
+  }
 
-      reset()
-      return {}
+  /** Publish. Returns an i18n-key error code, or {} on success. */
+  async function submit(): Promise<{ error?: string }> {
+    const text = body.value.trim()
+    const media = files.value.slice(0, MAX_FILES)
+    const attached = artifact.value
+    if (!text && !media.length && !attached) return { error: 'empty' }
+
+    posting.value = true
+    try {
+      // A widget attachment is a COMMUNITY post, not a marketplace listing: the
+      // artifact (active version's code + reviewed metadata, history stripped)
+      // rides the profile_posts row directly. Publishing to the marketplace is
+      // the library's separate "Publish to marketplace" action.
+      const artifactRow = attached ? feedWidgetArtifact(attached) : null
+      if (attached && !artifactRow) return { error: 'failed' }
+      // Paste-and-post race: posting right after typing a URL must not beat the
+      // debounced unfurl to the insert — wait for it (or start it) here, like
+      // WhatsApp does. Keyed on the CAPTURED text, never on `body`: the vanish
+      // animation clears the input while we're in flight. A dismissed card stays
+      // dismissed; a dead unfurl resolves to no card and the post ships as text.
+      const postUrl = extractFirstLink(text)
+      if (!artifactRow && postUrl && postUrl !== dismissedLinkUrl.value && linkPreview.value?.url !== postUrl) {
+        if (linkFetch) await linkFetch.promise.catch(() => {})
+        if (linkPreview.value?.url !== postUrl) await fetchLinkPreview(postUrl, () => true)
+      }
+      // The link card ships only when its URL is still in the final text (the
+      // author may have edited it away after the unfurl) and nothing bigger is
+      // attached — a widget outranks it; the URL stays clickable in the body.
+      const link = !artifactRow && linkPreview.value && postUrl === linkPreview.value.url
+        ? linkPreview.value
+        : null
+      const result = await publishDirect({
+        body: text,
+        files: media,
+        artifact: attached,
+        link
+      })
+      if (!result.error) reset()
+      return result
     } finally {
       posting.value = false
     }
@@ -403,6 +437,7 @@ export function useCommunityCompose() {
     dismissLinkPreview,
     reset,
     submit,
+    publishDirect,
     open,
     stageImage,
     shareRoomAnnouncement,

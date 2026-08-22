@@ -67,7 +67,11 @@ export type ActivityEvent =
   // The chat's write_widget tool produced a complete module. The full source rides
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.
-  | { t: 'widget'; code: string }
+  // `files` rides alongside for a widget with a tree; `code` stays the ENTRY module so a
+  // client on an older deploy still gets something runnable rather than nothing. This
+  // record is the authoritative end-of-turn resync — O(repo) exactly once — which is what
+  // makes a dropped delta, a reconnect and the detached sweep path all converge.
+  | { t: 'widget'; code: string; files?: { path: string; code: string }[] }
   // The stream reached its natural end. Emitted LAST on every successful platform
   // response so the browser can tell "the model finished" from "the connection died
   // before it said anything" — see the `error` record below for why that mattered.

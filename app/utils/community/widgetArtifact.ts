@@ -17,6 +17,7 @@ import {
 } from '~/widgets/history'
 import { parseLineage, type WidgetLineage } from '~/widgets/lineage'
 import { demoDataForCode, type WidgetDemoData } from '~/widgets/demoData'
+import { canonicalTree, versionFiles } from '~/widgets/files'
 
 /** The default answer, and the one every payload published before the question
  *  existed is read as: the runnable head, and nothing the author typed. */
@@ -169,7 +170,7 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
     // shape allowed to travel, recorded at a single call site (see the privacy
     // boundary in ~/widgets/demoData). It is what lets a reader without the
     // author's connectors see the widget alive instead of "Connect OANDA".
-    ...(demoForVersions(active.code) ?? {}),
+    ...(demoForVersions(active) ?? {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
@@ -180,9 +181,15 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
 
 /** The `demo` key to spread into a published artifact, or nothing when this code
  *  never ran (or never fetched market history) in this session. Spread-shaped so
- *  a widget with no recording carries no `demo` key at all. */
-function demoForVersions(code: string | undefined): { demo: WidgetDemoData } | null {
-  const demo = demoDataForCode(code)
+ *  a widget with no recording carries no `demo` key at all.
+ *
+ *  MUST STAY PAIRED WITH THE RECORDER. Recordings are stored under `hash(key)` where
+ *  useWidgetBridge writes the key as `canonicalTree(files)`; reading with anything else
+ *  — the entry file's source, say — misses every entry and publishes no demo data, with
+ *  no error anywhere. Change one side and you must change the other. */
+function demoForVersions(version: WidgetVersion | undefined): { demo: WidgetDemoData } | null {
+  if (!version) return null
+  const demo = demoDataForCode(canonicalTree(versionFiles(version)))
   return demo ? { demo } : null
 }
 
@@ -311,7 +318,7 @@ export function publishWidgetArtifact(
     // in ~/widgets/demoData). Attached even for a COMPILED publish: withholding
     // the source is not the same as withholding a working preview, and OHLCV for
     // a public symbol discloses nothing about the author.
-    ...(demoForVersions(active.code) ?? {}),
+    ...(demoForVersions(active) ?? {}),
     ...(chat.length ? { chat } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),

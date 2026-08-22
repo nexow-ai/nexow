@@ -21,6 +21,7 @@ import {
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity } from '~/codegen/activity'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
+import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetPrompt'
 import {
   USAGE_MARKER,
   coerceUsage,
@@ -86,7 +87,7 @@ export interface StreamOptions {
   /** The chat's write_widget tool produced a complete module (chat mode). Fired in
    *  platform mode from the stream's `widget` activity record; in private mode the
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
-  onWidgetCode?: (code: string) => void
+  onWidgetCode?: (code: string, files?: { path: string; code: string }[]) => void
   /** Incremental write_widget tool input as the model streams the module source
    *  (chat mode). Fires with the module SO FAR — both transports send patches on
    *  the wire (see WidgetCodePatch) and reassemble them here, so callers keep
@@ -282,7 +283,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       widgetCode += ev.d
       opts.onWidgetCodeDelta?.(widgetCode)
     }
-    else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code) }
+    else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code, ev.files) }
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
@@ -394,6 +395,78 @@ export async function generateTitle(prompt: string): Promise<string> {
     // Includes the deadline firing: a name derived from the prompt is a perfectly good
     // answer, and the point is that this function ALWAYS answers.
     return titleFromPrompt(text)
+  } finally {
+    deadline.settle()
+  }
+}
+
+/**
+ * Fold the older half of a widget-builder conversation into one summary.
+ *
+ * The builder re-sends its whole transcript on every turn, so a long thread pays for
+ * its own history on each request. This trades those turns for a briefing that keeps
+ * what later turns actually need (see WIDGET_SUMMARY_SYSTEM) and drops the rest.
+ *
+ * Shaped exactly like generateTitle above — the two are the only small, single-turn AI
+ * calls the builder makes — including the dual transport (browser-direct on a BYOK key,
+ * credit-gated proxy otherwise) and its own usage record. It deliberately does NOT go
+ * through /api/widgets/generate: that route builds widgets, and a summariser pointed at
+ * the chat system prompt would write another one.
+ *
+ * Returns '' when there is nothing usable, and the caller must then keep the transcript
+ * it has — replacing a conversation with an empty summary destroys it.
+ */
+export const SUMMARIZE_TIMEOUT_MS = 60_000
+
+export async function summarizeWidgetChat(opts: {
+  transcript: string
+  model: string
+  signal?: AbortSignal
+}): Promise<{ summary: string, usage: TokenUsage | null }> {
+  const transcript = opts.transcript.trim()
+  if (!transcript) return { summary: '', usage: null }
+  const { mode, apiKey } = useApiKey()
+  const deadline = deadlineSignal(opts.signal, SUMMARIZE_TIMEOUT_MS)
+  try {
+    if (mode.value === 'private') {
+      if (!apiKey.value) return { summary: '', usage: null }
+      const client = await createBrowserAnthropic(apiKey.value)
+      const message = await client.messages.create(
+        {
+          model: opts.model,
+          max_tokens: WIDGET_SUMMARY_MAX_TOKENS,
+          system: WIDGET_SUMMARY_SYSTEM,
+          messages: [{ role: 'user', content: transcript }]
+        },
+        { signal: deadline.signal }
+      )
+      const text = message.content
+        .map((b) => (b.type === 'text' ? b.text : ''))
+        .join('')
+        .trim()
+      return { summary: text, usage: usageFromMessage(message) }
+    }
+    const res = await fetch('/api/widgets/summarize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ transcript, model: opts.model }),
+      signal: deadline.signal
+    })
+    if (!res.ok) {
+      // Same typed surface as a build turn: the caller shows a top-up prompt for 402
+      // and a sign-in gate for 401 rather than "compaction failed".
+      if (res.status === 402) {
+        const payload = await res.json().catch(() => ({}) as Record<string, unknown>)
+        const data = payload as { data?: { balance?: number }, balance?: number }
+        const balance = Number(data?.data?.balance ?? data?.balance ?? 0)
+        useCredits().refresh()
+        throw new InsufficientCreditsError(balance)
+      }
+      if (res.status === 401) throw new AuthRequiredError()
+      throw await aiTransportError(res, 'Could not compact the conversation')
+    }
+    const data = (await res.json()) as { summary?: string, usage?: unknown }
+    return { summary: (data.summary ?? '').trim(), usage: coerceUsage(data.usage) }
   } finally {
     deadline.settle()
   }

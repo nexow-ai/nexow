@@ -8,6 +8,7 @@ import {
   formatProbeResult,
   probeHostLabel,
   probeIssue,
+  probeRequestFrom,
   unprobedHttpUrls,
   writeWidgetToolResult
 } from '~/codegen/probe'
@@ -16,6 +17,44 @@ import {
 // route, widgets:build sweep, BYOK browser loop) all format through these
 // helpers, so their behaviour IS the tool's contract: real shape shown, real
 // status shown, refusals worded as a verdict on the URL.
+
+describe('probeRequestFrom', () => {
+  it('defaults to a plain GET reading JSON', () => {
+    expect(probeRequestFrom({ url: 'https://api.example.com/x' }))
+      .toEqual({ url: 'https://api.example.com/x', as: 'json' })
+    expect(probeRequestFrom({ url: 'https://api.example.com/x', as: 'text' }).as).toBe('text')
+    // Anything that is not POST is a GET — no method field reaches the proxy.
+    expect(probeRequestFrom({ url: 'https://a.co/x', method: 'DELETE' }).method).toBeUndefined()
+  })
+
+  it('carries a POST query body verbatim with its content type', () => {
+    // The whole point: a SPARQL/Overpass query cannot be GET-probed, and re-encoding
+    // it as JSON would make the endpoint reject it.
+    const sparql = 'SELECT ?x WHERE { wd:Q42 rdfs:label ?x } LIMIT 1'
+    expect(probeRequestFrom({
+      url: 'https://query.wikidata.org/sparql',
+      method: 'post',
+      body: sparql,
+      contentType: 'application/sparql-query'
+    })).toEqual({
+      url: 'https://query.wikidata.org/sparql',
+      as: 'json',
+      method: 'POST',
+      body: sparql,
+      headers: { 'content-type': 'application/sparql-query' }
+    })
+  })
+
+  it('falls back to JSON for a POST that states no content type', () => {
+    const req = probeRequestFrom({ url: 'https://api.example.com/graphql', method: 'POST', body: '{"query":"{ a }"}' })
+    expect(req.headers).toEqual({ 'content-type': 'application/json' })
+  })
+
+  it('JSON-encodes a non-string body rather than sending [object Object]', () => {
+    const req = probeRequestFrom({ url: 'https://api.example.com/graphql', method: 'POST', body: { query: '{ a }' } })
+    expect(req.body).toBe('{"query":"{ a }"}')
+  })
+})
 
 describe('formatProbeResult', () => {
   it('renders parsed JSON with the status, pretty-printed for shape reading', () => {

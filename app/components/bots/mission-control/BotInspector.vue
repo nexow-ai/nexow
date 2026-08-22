@@ -21,6 +21,7 @@ import {
   deliveryConfigError,
   type BotBuilder
 } from '~/bots/builder'
+import { builderToDoc, serializeBotDoc } from '~/bots/source'
 import BotRunSparkline from './BotRunSparkline.vue'
 import BotLogsViewer from './BotLogsViewer.vue'
 import BotGuidedForm from '../BotGuidedForm.vue'
@@ -173,19 +174,59 @@ async function saveEdit() {
   saving.value = true
   saveError.value = ''
   try {
-    await store.update(props.bot.id, {
-      title: builder.title || 'Untitled bot',
-      spec: check.spec,
-      schedule: builder.schedule,
-      delivery: builder.delivery,
-      dbSink: builder.dbSink ? { ...builder.dbSink } : null,
-      webhookSink: builder.webhookSink ? { ...builder.webhookSink } : null
+    // Through the history, exactly as the Bots panel's form save is. This is the OTHER
+    // place a bot can be edited, and a surface that wrote the row directly would punch a
+    // hole in the record: the commit list below would be missing every change made from
+    // Mission Control, which is precisely where an operator edits a bot that is misbehaving.
+    const res = await versions.commit({
+      prompt: t('bots.formEdit'),
+      code: serializeBotDoc(builderToDoc(builder)),
+      origin: 'manual'
     })
+    // `applied` is the save; a history write that failed is worth reporting but is not a
+    // reason to claim the edit was lost when the bot is already running it.
+    if (!res.applied) { saveError.value = versions.error.value ?? t('bots.saveFailed'); return }
     editOpen.value = false
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : 'Could not save'
   } finally {
     saving.value = false
+  }
+}
+
+// ── version history ───────────────────────────────────────────────────────────
+// The same record the workbench's rail draws, in the form factor this column has room
+// for: a list rather than the narrow vertical rail, which is shaped to sit BESIDE a
+// conversation and would be a stripe of nothing here.
+const versions = useBotVersions(() => props.bot?.id ?? null)
+const restoringId = ref<string | null>(null)
+
+watch(() => props.bot?.id, (id) => { if (id) void versions.load() }, { immediate: true })
+
+/** Newest first, capped — an operator wants the recent past, and the full record is in
+ *  the workbench. */
+const commits = computed(() => versions.history.value.slice(0, 12))
+
+const ORIGIN_ICON: Record<string, string> = {
+  ai: 'i-lucide-sparkles',
+  manual: 'i-lucide-pencil',
+  amend: 'i-lucide-git-commit-horizontal'
+}
+
+/** Position since inception, so `v0` means the same commit wherever it is quoted. */
+function ordinalOf(index: number): number {
+  return versions.history.value.length - 1 - index
+}
+
+const commitTime = (ms: number) => new Date(ms).toLocaleString()
+
+async function restoreCommit(id: string) {
+  if (restoringId.value) return
+  restoringId.value = id
+  try {
+    await versions.restore(id)
+  } finally {
+    restoringId.value = null
   }
 }
 </script>
@@ -277,6 +318,46 @@ async function saveEdit() {
           @select="emit('update:selectedRunId', $event)"
         />
         <p v-else class="text-[11px] text-dimmed">{{ t('bots.mc.logs.noRun') }}</p>
+      </div>
+
+      <!-- Version history: what this bot has BEEN. The run history above says what it did;
+           this says what it was when it did it, which is the question an operator looking
+           at a bad run actually has. -->
+      <div class="border-t border-default px-3 py-3">
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('bots.mc.inspector.history') }}</span>
+          <span class="text-[10px] text-dimmed">{{ versions.history.value.length }}</span>
+        </div>
+        <p v-if="!commits.length" class="text-[11px] text-dimmed">{{ t('bots.mc.inspector.noHistory') }}</p>
+        <ul v-else class="flex flex-col gap-0.5" data-bot-history>
+          <li v-for="(c, i) in commits" :key="c.id">
+            <button
+              type="button"
+              class="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left transition-colors hover:bg-elevated/60 disabled:opacity-60"
+              :class="c.id === versions.activeVersionId.value ? 'bg-primary/10 ring-1 ring-primary/30' : ''"
+              :disabled="restoringId === c.id || c.id === versions.activeVersionId.value"
+              :title="commitTime(c.createdAt)"
+              @click="restoreCommit(c.id)"
+            >
+              <UIcon
+                :name="ORIGIN_ICON[c.provenance?.origin ?? 'ai'] ?? 'i-lucide-git-commit-horizontal'"
+                class="size-3 shrink-0 text-primary/70"
+              />
+              <span class="shrink-0 font-mono text-[10px] tabular-nums text-dimmed">v{{ ordinalOf(i) }}</span>
+              <span class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ c.prompt }}</span>
+              <span
+                v-if="c.id === versions.activeVersionId.value"
+                class="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-primary"
+              >{{ t('bots.mc.inspector.activeCommit') }}</span>
+              <UIcon
+                v-else-if="restoringId === c.id"
+                name="i-lucide-loader-circle"
+                class="size-3 shrink-0 animate-spin text-dimmed"
+              />
+            </button>
+          </li>
+        </ul>
+        <p v-if="versions.error.value" class="mt-1 truncate text-[10px] text-error">{{ versions.error.value }}</p>
       </div>
 
       <!-- Logs -->

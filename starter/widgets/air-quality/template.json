@@ -30,7 +30,7 @@
       "codeHash": "7ab61de177262ac5",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 1
+      "n": 0
     },
     {
       "createdAt": 1786240084658,
@@ -38,7 +38,7 @@
       "codeHash": "8f6d246fdb1aea50",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 2
+      "n": 1
     },
     {
       "createdAt": 1786240186778,
@@ -46,7 +46,7 @@
       "codeHash": "dfe52d3a83e8f4e6",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 3
+      "n": 2
     },
     {
       "createdAt": 1786240282899,
@@ -54,7 +54,7 @@
       "codeHash": "99e172f9fc84bc4c",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 4
+      "n": 3
     },
     {
       "createdAt": 1786240378285,
@@ -62,7 +62,7 @@
       "codeHash": "16eeaeb8c9ec737a",
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
-      "n": 5
+      "n": 4
     }
   ],
   "versions": [

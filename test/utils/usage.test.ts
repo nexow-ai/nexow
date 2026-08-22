@@ -3,12 +3,15 @@ import { describe, it, expect } from 'vitest'
 import {
   USAGE_MARKER,
   addUsage,
+  answerTokens,
   coerceUsage,
+  displayAnswerTokens,
   encodeUsageTrailer,
   formatDuration,
   formatTokens,
   splitUsageTrailer,
   totalTokens,
+  usageForAnswerDisplay,
   usageFromMessage,
   zeroUsage,
   type TokenUsage
@@ -26,6 +29,50 @@ describe('usage arithmetic', () => {
   it('totalTokens counts every bucket', () => {
     expect(totalTokens(usage({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 }))).toBe(10)
     expect(totalTokens(zeroUsage())).toBe(0)
+  })
+})
+
+describe('answerTokens — the per-answer chip, not the prompt', () => {
+  it('is the model-reported output, ignoring a ~120k prompt / cache prefix', () => {
+    const hugePrompt = usage({
+      inputTokens: 2_000,
+      outputTokens: 80,
+      cacheReadTokens: 118_000,
+      cacheWriteTokens: 0
+    })
+    expect(totalTokens(hugePrompt)).toBe(120_080)
+    expect(formatTokens(totalTokens(hugePrompt))).toBe('120.1k')
+    expect(answerTokens(hugePrompt)).toBe(80)
+    expect(displayAnswerTokens(hugePrompt, 'ok')).toBe(80)
+    expect(formatTokens(answerTokens(hugePrompt))).toBe('80')
+  })
+
+  it('does not treat input or cache as the answer when output is missing', () => {
+    expect(answerTokens(usage({ inputTokens: 120_000, cacheReadTokens: 80_000 }))).toBe(0)
+    expect(answerTokens(null)).toBe(0)
+    expect(answerTokens(undefined)).toBe(0)
+  })
+
+  it('falls back to a char-estimate of the ANSWER text, never the prompt', () => {
+    const short = 'Hello — markets are quiet.'
+    const promptSized = 'x'.repeat(120_000)
+    expect(displayAnswerTokens(null, short)).toBeGreaterThan(0)
+    expect(displayAnswerTokens(null, short)).toBeLessThan(50)
+    expect(displayAnswerTokens(zeroUsage(), short)).toBeLessThan(50)
+    // A 120k-char prompt must not become the fallback just because it is nearby.
+    expect(displayAnswerTokens(null, short)).not.toBe(displayAnswerTokens(null, promptSized))
+    expect(displayAnswerTokens(null, promptSized)).toBeGreaterThan(30_000)
+  })
+
+  it('stamps real usage when present, else an output-only estimate of the answer', () => {
+    const real = usage({ inputTokens: 2_000, outputTokens: 80, cacheReadTokens: 118_000 })
+    expect(usageForAnswerDisplay(real, 'ok')).toEqual(real)
+    const estimated = usageForAnswerDisplay(null, 'Hello — markets are quiet.')
+    expect(estimated?.inputTokens).toBe(0)
+    expect(estimated?.cacheReadTokens).toBe(0)
+    expect(estimated?.outputTokens).toBeGreaterThan(0)
+    expect(estimated!.outputTokens).toBeLessThan(50)
+    expect(usageForAnswerDisplay(null, '')).toBeUndefined()
   })
 })
 

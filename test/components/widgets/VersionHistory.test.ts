@@ -57,8 +57,9 @@ describe('VersionHistory', () => {
       // real tooltip would reveal on hover (the global stub drops it).
       global: { stubs: { UTooltip: { props: ['text'], template: '<div><slot /><i class="tip">{{ text }}</i></div>' } } }
     })
-    // 11.8k in + 600 out + 40 cache = 12.4k total, formatted compactly.
-    expect(wrapper.text()).toContain('12.4k tokens')
+    // Headline is output only — 11.8k input + 40 cache is the prompt, not the answer.
+    expect(wrapper.text()).toContain('600 tokens')
+    expect(wrapper.text()).not.toContain('12.4k tokens')
     // The breakdown rides in the tooltip, not a title attribute.
     expect(wrapper.find('i.tip').text()).toBe('in 11.8k · out 600 · cache 40')
     // The second (manual-save) version has no usage → no tooltip breakdown.

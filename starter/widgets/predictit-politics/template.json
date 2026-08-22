@@ -1,0 +1,138 @@
+{
+  "slug": "predictit-politics",
+  "title": "Political odds",
+  "description": "PredictIt markets as a live probability board, with the field of each race stacked. Keyless.",
+  "category": "news",
+  "tags": [
+    "predictit",
+    "politics",
+    "odds",
+    "prediction markets"
+  ],
+  "connectors": [
+    "predictit"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v5",
+  "codeHash": "f0b8538b6f3586a4",
+  "lineage": {
+    "id": "b9445dd4-42e5-4c77-8181-f50b29346128",
+    "createdAt": 1786829173895,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786829173895,
+      "origin": "ai",
+      "codeHash": "e93a57bda9467925",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786829235840,
+      "origin": "ai",
+      "codeHash": "b3e7f8bf393c8c15",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786829306860,
+      "origin": "ai",
+      "codeHash": "42d591e16fbda3b4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786829465092,
+      "origin": "ai",
+      "codeHash": "1cc67461bde3fa91",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786829553893,
+      "origin": "ai",
+      "codeHash": "f0b8538b6f3586a4",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786829173895,
+      "prompt": "PredictIt's political markets as a board: each market with its contracts, the last trade price as a probability, and the change since yesterday's close. The public marketdata API is keyless and read-only.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "e93a57bda9467925"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786829235840,
+      "prompt": "For a multi-contract market — a nomination race, say — show the whole field as stacked bars summing toward 100%, so the shape of the race is visible, and flag when the book sums well above 100.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "b3e7f8bf393c8c15"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786829306860,
+      "prompt": "Let me search markets and pin the ones I care about to the top, remembering the pins.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "42d591e16fbda3b4"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786829465092,
+      "prompt": "Add a movers list: the biggest probability changes since yesterday across every market, up and down.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "1cc67461bde3fa91"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786829553893,
+      "prompt": "PredictIt has no history endpoint, so be honest about it — label everything as a snapshot with the time it was taken, poll gently, and if the API is unreachable keep the last snapshot with a stale badge instead of blanking.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f0b8538b6f3586a4"
+      }
+    }
+  ],
+  "asset": {
+    "id": "6877d565-26e7-4bc2-ac87-85897b01c860",
+    "rootId": "6877d565-26e7-4bc2-ac87-85897b01c860",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:09:46.894484+00:00"
+  }
+}

@@ -15,9 +15,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   applyRemoteRows,
   feedStatus,
+  hydrateDeferredCollections,
   hydrateFromCloud,
+  registerCollectionApplier,
   startDocFeed,
   stopDocFeed,
+  DEFERRED_HYDRATION_COLLECTIONS,
   __resetReplicator
 } from '~/sync/replicator'
 import { cacheGetAll, cacheHas, watermark, __resetDocCache } from '~/sync/cache'
@@ -61,12 +64,18 @@ function makeQuery() {
   let gtVal: string | null = null
   let gteVal: string | null = null
   let lim: number | null = null
+  let onlyCollections: string[] | null = null
+  let exceptCollections: string[] | null = null
   const q = {
     select: () => q,
     eq: () => q,
     order: () => q,
     gt: (_col: string, v: string) => ((gtVal = v), q),
     gte: (_col: string, v: string) => ((gteVal = v), q),
+    // The split boot hydration scopes its two halves by collection: the first pull
+    // skips the deferred ones, the second asks for exactly those.
+    in: (_col: string, v: string[]) => ((onlyCollections = v), q),
+    not: (_col: string, _op: string, v: string) => ((exceptCollections = v.replace(/[()]/g, '').split(',')), q),
     limit: (n: number) => ((lim = n), q),
     then(resolve: (v: { data: Rec[] | null; error: { message: string } | null }) => void, reject: (e: unknown) => void) {
       selectCount++
@@ -81,6 +90,8 @@ function makeQuery() {
         let rows = snapshot
         if (gtVal != null) rows = rows.filter((r) => r.updated_at > gtVal!)
         if (gteVal != null) rows = rows.filter((r) => r.updated_at >= gteVal!)
+        if (onlyCollections) rows = rows.filter((r) => onlyCollections!.includes(r.collection))
+        if (exceptCollections) rows = rows.filter((r) => !exceptCollections!.includes(r.collection))
         rows.sort((a, b) =>
           a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1
             : a.collection < b.collection ? -1 : a.collection > b.collection ? 1
@@ -195,6 +206,67 @@ describe('keyset pagination (tie-safe fetch)', () => {
     expect(cacheGetAll('widget')).toHaveLength(600) // nothing skipped at the boundary
     expect(watermark()).toBe(t(599))
     expect(selectCount).toBeGreaterThanOrEqual(2) // it actually paged
+  })
+})
+
+// The boot pull used to download EVERY doc before the canvas could paint, including
+// the four collections nothing on that first frame reads — and which grow forever.
+describe('split boot hydration', () => {
+  it('boots without the deferred collections, then folds them in behind the app', async () => {
+    serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+    serverRows.push(rec('thumbnail', 'w1', { id: 'w1', dataUrl: 'data:image/jpeg;base64,x' }, t(2)))
+    serverRows.push(rec('usage', 'u1', { id: 'u1', time: 1 }, t(3)))
+    serverRows.push(rec('notice', 'n1', { id: 'n1', at: 1 }, t(4)))
+    serverRows.push(rec('copilot', 'c1', { id: 'c1' }, t(5)))
+
+    const { rows } = await hydrateFromCloud()
+
+    expect(rows).toBe(1)
+    expect(cacheHas('widget', 'w1')).toBe(true)
+    for (const c of DEFERRED_HYDRATION_COLLECTIONS) expect(cacheGetAll(c)).toHaveLength(0)
+
+    // Landing late is only safe because these arrive through the SAME applier
+    // fan-out a remote change uses — that is what refreshes the Usage / Notices /
+    // Copilot surfaces. (Previews have no applier and need none: loadThumbnails()
+    // re-reads every time a panel opens.)
+    const applied: string[] = []
+    for (const c of DEFERRED_HYDRATION_COLLECTIONS) registerCollectionApplier(c, (ids) => applied.push(`${c}:${ids.join()}`))
+
+    await hydrateDeferredCollections()
+
+    expect(cacheHas('thumbnail', 'w1')).toBe(true)
+    expect(cacheHas('usage', 'u1')).toBe(true)
+    expect(cacheHas('notice', 'n1')).toBe(true)
+    expect(cacheHas('copilot', 'c1')).toBe(true)
+    expect(applied.sort()).toEqual(['copilot:c1', 'notice:n1', 'thumbnail:w1', 'usage:u1'])
+    // The watermark ends where a single full pull would have left it, so the delta
+    // feed picks up from the right place.
+    expect(watermark()).toBe(t(5))
+  })
+
+  it('only runs once per account', async () => {
+    serverRows.push(rec('usage', 'u1', { id: 'u1' }, t(1)))
+    await hydrateFromCloud()
+    const before = selectCount
+    await hydrateDeferredCollections()
+    const afterFirst = selectCount
+    await hydrateDeferredCollections()
+    expect(selectCount).toBe(afterFirst)
+    expect(afterFirst).toBeGreaterThan(before)
+  })
+
+  it('retries a failed deferred pull instead of leaving the surfaces empty', async () => {
+    serverRows.push(rec('usage', 'u1', { id: 'u1' }, t(1)))
+    await hydrateFromCloud()
+    startDocFeed(USER) // the uid guard reads the feed's account
+    failSelects = 1
+    vi.useFakeTimers()
+
+    const done = hydrateDeferredCollections()
+    await vi.advanceTimersByTimeAsync(3_000)
+    await done
+
+    expect(cacheHas('usage', 'u1')).toBe(true)
   })
 })
 

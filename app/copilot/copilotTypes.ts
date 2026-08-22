@@ -120,11 +120,35 @@ export type CopilotEvent =
    *  had started building finish server-side and appear on the canvas. */
   | { id: string, type: 'interrupted' }
 
+/**
+ * The replacement for a run of older turns that were folded into one summary.
+ *
+ * Rides on a `role: 'user'` message with no `parts` — user so it is always a legal
+ * `messages[0]`, and partless so nothing that reads the first user turn's text (the
+ * conversation title, the tab label) ever picks the summary up as the user's opening
+ * message. buildHistory sends `text` in place of everything it replaced; the timeline
+ * renders it as a card rather than a bubble.
+ */
+export interface CopilotSummary {
+  /** The model-written summary — this IS the compacted history from here on. */
+  text: string
+  /** How many messages it stands in for. */
+  droppedMessages: number
+  /** Estimated prompt size before and after the fold, for the card's "42k → 3k". */
+  tokensBefore: number
+  tokensAfter: number
+  at: number
+  /** True when the 95% threshold triggered it rather than the user. */
+  auto?: boolean
+}
+
 export interface CopilotMessage {
   id: string
   role: 'user' | 'assistant'
   /** User turns: typed text + attachments. */
   parts?: CopilotPart[]
+  /** Set on the synthetic turn that replaced compacted history (see CopilotSummary). */
+  summary?: CopilotSummary
   /** Assistant turns: the ordered timeline of steps. */
   events?: CopilotEvent[]
   status?: CopilotStepStatus

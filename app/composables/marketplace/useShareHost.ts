@@ -21,11 +21,16 @@ import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope } from '~/types/profileFeed'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { readImageWidget } from '~/utils/dashboard/imageWidget'
+import { widgetPublishKind, type WidgetPublishKind } from '~/utils/dashboard/widgetPublishKind'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { buildFeedEndpoints, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 import type { WidgetDataCall } from '~/widgets/dataSignature'
 import { PROVIDERS } from '~/connections'
 import { notify } from '~/utils/notify'
+import type { LibraryEntry } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 
 /** Everything the host needs to render the dialog and publish what it collects. */
 export interface ShareRequest {
@@ -49,6 +54,9 @@ export interface ShareRequest {
   /** Lineage the feed is keyed on — the only widget identity that survives install
    *  and fork, so every installed copy resolves the same feed. */
   dataFeedLineageId?: string
+  /** True when this is the "Insert website" / link-launch starter — a wrapper
+   *  around someone else's URL, which has no business on the marketplace shelf. */
+  isWebsite?: boolean
   /** The payload + connector facets, built at publish time — after the author has
    *  said how much of it should travel. */
   build: (scope: WidgetPublishScope) => { payload: AssetPayload; connectors: string[] }
@@ -57,6 +65,17 @@ export interface ShareRequest {
   stamp?: (origin: AssetOrigin, meta: ShareMeta) => Promise<void>
   /** Shown once the share succeeds, when the share also created something local. */
   createdNote?: string
+}
+
+/** A community post preview — websites, photos, videos and other non-code starters. */
+export interface SharePostRequest {
+  kind: Exclude<WidgetPublishKind, 'code'>
+  title: string
+  url?: string
+  imageUrl?: string
+  entry?: LibraryEntry
+  /** Live canvas widget to stamp after the post lands, so the header can link it. */
+  widgetId?: string
 }
 
 /**
@@ -86,12 +105,14 @@ function feedEndpointsFor(calls: WidgetDataCall[]): FeedEndpointDraft[] {
 export function shareHostState() {
   return {
     request: useState<ShareRequest | null>('nexow-share-request', () => null),
-    open: useState<boolean>('nexow-share-open', () => false)
+    open: useState<boolean>('nexow-share-open', () => false),
+    postRequest: useState<SharePostRequest | null>('nexow-share-post-request', () => null),
+    postOpen: useState<boolean>('nexow-share-post-open', () => false)
   }
 }
 
 export function useShareHost() {
-  const { request, open } = shareHostState()
+  const { request, open, postRequest, postOpen } = shareHostState()
 
   const { requireAccount, originIsMine } = useShareDialog()
   const { t } = useI18n({ useScope: 'global' })
@@ -112,6 +133,47 @@ export function useShareHost() {
    *  The next `share()` overwrites it. */
   function close() {
     open.value = false
+  }
+
+  function closePost() {
+    postOpen.value = false
+  }
+
+  /** Open the community post preview for a starter (website / photo / media / other). */
+  function sharePost(next: SharePostRequest) {
+    if (!requireAccount()) return
+    postRequest.value = next
+    postOpen.value = true
+  }
+
+  function sharePostFromCode(
+    title: string,
+    code: string,
+    entry?: LibraryEntry,
+    widgetId?: string
+  ): boolean {
+    const kind = widgetPublishKind(code)
+    if (kind === 'code') return false
+    const embed = readEmbedWidget(code)
+    const image = readImageWidget(code)
+    sharePost({
+      kind,
+      title,
+      ...(embed ? { url: embed.url } : {}),
+      ...(image ? { imageUrl: image.url } : {}),
+      ...(entry ? { entry } : {}),
+      ...(widgetId ? { widgetId } : {})
+    })
+    return true
+  }
+
+  /** Library publish button: starters go to the post preview, not the shelf. */
+  function shareLibraryWidget(entry: LibraryEntry) {
+    if (!requireAccount()) return false
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code
+      ?? entry.versions.at(-1)?.code
+      ?? ''
+    return sharePostFromCode(entry.title, code, entry)
   }
 
   /**
@@ -135,6 +197,8 @@ export function useShareHost() {
       return
     }
     const title = widget.title.trim() || entry.title
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    if (sharePostFromCode(title, code, entry, widget.id)) return
     // Best-effort mosaic/catalogue picture, captured from the still-live canvas
     // widget while it's right here — a failed/slow capture just leaves the
     // listing on its placeholder card, never blocks the share.
@@ -148,6 +212,7 @@ export function useShareHost() {
     share({
       kind: 'widget',
       title,
+      isWebsite: !!readEmbedWidget(code),
       summary: t('marketplace.publish.summaryWidget'),
       widgetCount: 1,
       description: entry.meta?.description,
@@ -159,7 +224,9 @@ export function useShareHost() {
       dataFeedEndpoints: feedEndpointsFor(dataCalls),
       dataFeedLineageId: entry.lineage?.id,
       build: (scope: WidgetPublishScope) => {
-        const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+        // The whole tree: a listing's connector facets must declare a venue named in
+        // lib/data.js exactly as one named in index.js.
+        const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
         const connectors = detectWidgetConnectors(code)
         // Projected here rather than uploaded whole: what the author didn't tick
         // never leaves the device, and the server sanitizer is the second lock on
@@ -184,8 +251,13 @@ export function useShareHost() {
         return { connectors, payload: (payload ?? { kind: 'widget', title }) as unknown as AssetPayload }
       },
       stamp: async (origin) => {
-        const { stampLibraryEntryOrigin } = await import('~/widgets/db')
-        await stampLibraryEntryOrigin(entry.id, origin).catch(() => {})
+        const { stampLibraryEntryOrigin, stampWidgetRecordOrigin } = await import('~/widgets/db')
+        const { bumpWidgetOriginTick } = await import('~/composables/widgets/useWidgetOriginTick')
+        await Promise.all([
+          stampLibraryEntryOrigin(entry.id, origin).catch(() => {}),
+          stampWidgetRecordOrigin(widget.id, origin).catch(() => {})
+        ])
+        bumpWidgetOriginTick()
       }
     })
   }
@@ -260,13 +332,41 @@ export function useShareHost() {
     })
   }
 
+  /**
+   * Reshare a live widget to the community feed only — a new post, not a new
+   * marketplace version. Starters keep their preview modal; code widgets attach
+   * the library entry as a widget artifact.
+   */
+  async function shareCanvasCommunity(widget: { id: string; title: string }) {
+    if (!requireAccount()) return
+    const entry = await saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
+    if (!entry) {
+      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
+      return
+    }
+    if (isCompiledWidget(entry)) {
+      notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
+      return
+    }
+    const title = widget.title.trim() || entry.title
+    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+    if (sharePostFromCode(title, code, entry, widget.id)) return
+    sharePost({ kind: 'other', title, entry, widgetId: widget.id })
+  }
+
   return {
     request,
     open,
     share,
     close,
+    postRequest,
+    postOpen,
+    sharePost,
+    closePost,
+    shareLibraryWidget,
     originIsMine,
     shareCanvasWidget,
+    shareCanvasCommunity,
     shareLiveScreen,
     shareLiveWorkspace
   }

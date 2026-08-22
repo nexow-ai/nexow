@@ -1,0 +1,118 @@
+{
+  "slug": "bluesky-feed",
+  "title": "Bluesky pulse",
+  "description": "Any Bluesky handle or search as a feed, with the engagement of each post charted over time.",
+  "category": "social",
+  "tags": [
+    "bluesky",
+    "feed",
+    "engagement",
+    "atproto"
+  ],
+  "connectors": [
+    "bluesky"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v4",
+  "codeHash": "dea9295a84131386",
+  "lineage": {
+    "id": "de578bdb-0a41-4a73-816e-7566936dc1de",
+    "createdAt": 1786824966934,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786824966934,
+      "origin": "ai",
+      "codeHash": "7b40985b1486422d",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786825052422,
+      "origin": "ai",
+      "codeHash": "10e55cde9853c0a1",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786825131468,
+      "origin": "ai",
+      "codeHash": "54f0890f5997f82b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786825221210,
+      "origin": "ai",
+      "codeHash": "dea9295a84131386",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786824966934,
+      "prompt": "A Bluesky reader: posts from a handle I choose, with author, text, time and the like/repost/reply counts, plus images where a post has them. The public AppView is keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "7b40985b1486422d"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786825052422,
+      "prompt": "Add an engagement view: the handle's recent posts plotted by likes over time, so I can see which ones landed — clicking a point jumps to that post in the list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "10e55cde9853c0a1"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786825131468,
+      "prompt": "Render images properly through the host image helper, keep the layout stable while they load, and let me open any post on bsky.app in a new tab.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "54f0890f5997f82b"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786825221210,
+      "prompt": "Handle a handle that does not exist, an empty feed and a rate limit each with their own message, and cap the feed length so scrolling stays fast.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "dea9295a84131386"
+      }
+    }
+  ],
+  "asset": {
+    "id": "1576840b-d050-44fd-9378-5ce6d28a4fc7",
+    "rootId": "1576840b-d050-44fd-9378-5ce6d28a4fc7",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:03:05.421649+00:00"
+  }
+}

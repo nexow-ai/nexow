@@ -118,13 +118,46 @@ export function useSiteLaunch() {
       : null
   }
 
+  /** Scroll offset that centres `[boxStart, boxStart + boxSize]` inside a scroll
+   *  port, or leaves the offset alone when it is already fully visible. */
+  function axisScroll(
+    current: number,
+    boxStart: number,
+    boxSize: number,
+    portStart: number,
+    portSize: number
+  ): number {
+    const offset = boxStart - portStart
+    if (offset >= 0 && offset + boxSize <= portSize) return current
+    return current + offset - (portSize - boxSize) / 2
+  }
+
   /** Bring a box into view. No widget-box scroll helper existed before this — on a
-   *  phone the canvas reflows to a tall stack and a new box can land far below. */
+   *  phone the canvas reflows to a tall stack and a new box can land far below,
+   *  and on a scrollable screen a new box lands past the fold on purpose.
+   *
+   *  Scrolls the CANVAS by hand rather than calling `el.scrollIntoView`, which
+   *  walks EVERY scrollable ancestor and centres the box in each one. `<main>` in
+   *  AppWorkspace is such an ancestor — `overflow-hidden` around a track that is
+   *  `wsCount * 100%` tall — so centring there shunts the whole app up by a few
+   *  hundred pixels, leaving dead space under the canvas that nothing scrolls
+   *  back: the workspace slide is transform-driven and never touches scrollTop.
+   *  PromptChat sidesteps the same trap for chat bubbles. */
   async function scrollBoxIntoView(widgetId: string, behavior: ScrollBehavior): Promise<void> {
     const el = boxEl(widgetId)
     if (!el) return
     if (rectInViewport(toFlyRect(el.getBoundingClientRect()), 24)) return
-    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior })
+    const scroller = el.closest<HTMLElement>('[data-nexow-dashboard-canvas]')
+    if (!scroller) return
+    const box = el.getBoundingClientRect()
+    const port = scroller.getBoundingClientRect()
+    // Out-of-range values are clamped by the browser, so a screen with only one
+    // scroll axis enabled simply stays put on the other.
+    scroller.scrollTo({
+      top: axisScroll(scroller.scrollTop, box.top, box.height, port.top, port.height),
+      left: axisScroll(scroller.scrollLeft, box.left, box.width, port.left, port.width),
+      behavior
+    })
   }
 
   function boxRadius(el: HTMLElement): number {
@@ -242,8 +275,12 @@ export function useSiteLaunch() {
       //    blocked panel (MediaEmbed) offers them, plus "Open original", so the
       //    card's only working action survives too. See docs/web-embeds.md.
       //
-      //    Null means locked, gone, or too full to fit without resizing something
-      //    the user placed by hand.
+      //    Null means the screen won't take a widget at all — locked, or gone.
+      //    A full canvas is NOT one of the reasons: the store grows a scrollable
+      //    screen to fit the box, and splits the largest widget on one that can't
+      //    scroll. Refusing a click the user made because the geometry was tight
+      //    was the wrong trade — the link is what they asked for, and the layout
+      //    is theirs to rearrange (or undo) afterwards.
       const id = await dashboards.addSiteWidget({
         url: intent.url,
         title: embedWidgetTitle(intent.url),
@@ -251,7 +288,7 @@ export function useSiteLaunch() {
       }, active.id)
       if (!id) {
         handle?.abort()
-        notify({ level: 'warn', title: t('widget.site.noRoom'), force: true })
+        notify({ level: 'warn', title: t('widget.site.screenLocked'), force: true })
         return
       }
       createdId = id

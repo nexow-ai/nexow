@@ -1,0 +1,178 @@
+{
+  "slug": "gdelt-news-map",
+  "title": "World news map",
+  "description": "Any topic's global coverage mapped and timelined from GDELT, coloured by tone. Keyless.",
+  "category": "news",
+  "tags": [
+    "gdelt",
+    "news",
+    "map",
+    "timeline"
+  ],
+  "connectors": [
+    "gdelt"
+  ],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v7",
+  "codeHash": "c5e0520dac5881b1",
+  "lineage": {
+    "id": "1d860ff1-521a-4634-9da7-f94bd0ab0dc4",
+    "createdAt": 1786830288205,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1786830288205,
+      "origin": "ai",
+      "codeHash": "917aca0fe1be658b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 0
+    },
+    {
+      "createdAt": 1786830400996,
+      "origin": "ai",
+      "codeHash": "465c96a2bd19b71b",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 1
+    },
+    {
+      "createdAt": 1786830523762,
+      "origin": "ai",
+      "codeHash": "89ce1ce6a2c66eb7",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 2
+    },
+    {
+      "createdAt": 1786830639712,
+      "origin": "ai",
+      "codeHash": "f7dceae3a58ee578",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 3
+    },
+    {
+      "createdAt": 1786830761039,
+      "origin": "ai",
+      "codeHash": "341099e5b72e0104",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 4
+    },
+    {
+      "createdAt": 1786830874136,
+      "origin": "ai",
+      "codeHash": "f6e5a985c972c880",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 5
+    },
+    {
+      "createdAt": 1786831005380,
+      "origin": "ai",
+      "codeHash": "c5e0520dac5881b1",
+      "authorUsername": "nexow",
+      "model": "claude-sonnet-4-6",
+      "n": 6
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1786830288205,
+      "prompt": "A world news map from GDELT: I search a topic, and the matching articles of the last few days appear on a map by where they were reported, with a list beside it showing source, headline and time. Keyless.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "917aca0fe1be658b"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1786830400996,
+      "prompt": "Add a volume timeline under the map — articles per day mentioning the topic over the window — and let me brush a range on it to filter both the map and the list.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "465c96a2bd19b71b"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1786830523762,
+      "prompt": "Colour the points by tone, which GDELT scores, with a legend, so I can see where the coverage is negative and where it is positive.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "89ce1ce6a2c66eb7"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1786830639712,
+      "prompt": "Let me change the window (24h, 3d, 7d, 30d) and the language, remembering the topic, window and language.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f7dceae3a58ee578"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1786830761039,
+      "prompt": "GDELT returns nothing for plenty of queries and sometimes answers with an HTML error page instead of JSON — handle both explicitly, and cluster the points when there are hundreds so the map stays readable.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "341099e5b72e0104"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1786830874136,
+      "prompt": "It opens on an empty map saying \"Enter a topic above and press Search\", which is the worst thing a widget can do on someone's first day — the whole point is that there is something alive on screen before they touch anything. Open on a sensible default topic straight away (something always in the news, and say which topic it picked), and remember the last topic I searched so it comes back to mine after that.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "f6e5a985c972c880"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1786831005380,
+      "prompt": "Now it opens on the default topic but shows \"0 articles\", which is not what happened — GDELT rate-limits hard (I hit 429 after a handful of requests in a row) and the widget reports the empty result as if the topic had no coverage. A 429, and the HTML error page GDELT sometimes serves instead of JSON, each need their own state: say it is rate-limited, retry after a wait, and keep whatever was already on screen. Space the article-list and timeline-volume calls rather than firing them together, since that doubles the rate immediately. The query syntax itself is right — `climate change sourcelang:English` returns articles.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexow",
+        "model": "claude-sonnet-4-6",
+        "codeHash": "c5e0520dac5881b1"
+      }
+    }
+  ],
+  "asset": {
+    "id": "651861a6-a746-429c-bc2a-ef702a9dbfbc",
+    "rootId": "651861a6-a746-429c-bc2a-ef702a9dbfbc",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-08-15T23:05:18.379186+00:00"
+  }
+}

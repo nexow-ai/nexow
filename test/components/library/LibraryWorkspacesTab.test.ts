@@ -63,10 +63,6 @@ mockNuxtImport('useShareDialog', () => () => ({
   username: ref('ada')
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
-mockNuxtImport('useLibraryLayout', () => () => ({
-  showMeta: ref(true),
-  listClass: 'flex flex-col'
-}))
 
 const widget = (id: string) => ({ id, title: id, fx: 0, fy: 0, fw: 1, fh: 1 })
 

@@ -167,6 +167,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, toggleTil
   reflowRects: () => canvas.reflowRects.value,
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
+  zoom: () => canvas.zoom.value,
   onSwap: (targetId) => emit('swap', targetId),
   onArrange: (prefer) => emit('arrange', prefer),
   teleport: teleportHooks,

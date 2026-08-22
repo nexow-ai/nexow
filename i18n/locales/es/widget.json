@@ -45,6 +45,17 @@
     "shareToCommunityStaged": "{name} está listo para publicarse",
     "shareToCommunityNoCode": "Genera este widget antes de publicarlo",
     "shareToCommunityError": "No se pudo preparar este widget para publicarlo",
+    "publishLinks": {
+      "marketplace": "Abrir listado del marketplace",
+      "community": "Abrir publicación de la comunidad"
+    },
+    "republish": {
+      "title": "Nueva versión lista",
+      "body": "¿Actualizar lo que ya publicaste?",
+      "marketplace": "Republicar en el marketplace",
+      "community": "Volver a compartir en la comunidad",
+      "dismiss": "Ahora no"
+    },
     "showWidget": "Mostrar widget",
     "showWidgets": "Mostrar widgets",
     "showAllWidgets": "Mostrar todos los widgets",
@@ -137,7 +148,7 @@
       "opened": "{host} abierto",
       "alreadyOpen": "{host} ya está abierto",
       "tooMany": "Hay demasiados sitios web en esta pantalla. Cierra algunos antes de abrir más.",
-      "noRoom": "No queda espacio en esta pantalla para otro sitio web.",
+      "screenLocked": "Esa pantalla está bloqueada: desbloquéala para abrir sitios web en ella.",
       "flyLabel": "Abriendo {host}"
     },
     "video": {
@@ -322,6 +333,7 @@
       },
       "resizeComposer": "Redimensionar el campo de prompt",
       "resizeStage": "Redimensionar la vista de creación",
+      "jumpToLatest": "Recientes",
       "errorTitle": "No se pudo contactar con la IA",
       "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
       "aiUnavailableTitle": "Servicio de IA no disponible",
@@ -332,6 +344,8 @@
       "interruptedBody": "Esta conversación se cortó antes de que el widget terminara de construirse — probablemente la página se cerró a mitad. Reintenta para continuar donde lo dejaste.",
       "emptyReplyTitle": "La respuesta no llegó",
       "emptyReplyBody": "La conexión con la IA se cortó antes de que dijera nada, así que este turno no produjo nada. No se han tocado tus créditos — reintenta para enviarlo de nuevo.",
+      "truncatedTitle": "El cambio era demasiado grande para escribirlo",
+      "truncatedBody": "El modelo superó su límite de salida a mitad del código, así que la versión a medio escribir se descartó en lugar de guardarse. Reintentar tal cual se detendría en el mismo punto — pide un cambio más pequeño.",
       "retry": "Reintentar",
       "stoppedNote": "Detenido aquí",
       "showReasoning": "Mostrar razonamiento",
@@ -400,8 +414,14 @@
         "web": "Web",
         "webHint": "Busca en la web detalles actuales de APIs",
         "reasoning": "Razonamiento",
-        "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat"
+        "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat",
+        "compact": "Compactar",
+        "compactHint": "Resume los turnos antiguos para liberar contexto"
       },
+      "contextTip": "{used} / {limit} de contexto ({pct}%)",
+      "compacted": "Se compactó {count} mensaje anterior | Se compactaron {count} mensajes anteriores",
+      "compactedShow": "Ver resumen",
+      "compactFailed": "No se pudo compactar esta conversación",
       "action": {
         "connector": "Leer referencia de {venue}",
         "connectorGeneric": "Leer referencia del conector",
@@ -438,7 +458,7 @@
     },
     "tabs": {
       "widget": "Widget",
-      "prompt": "Constructor",
+      "prompt": "Chat",
       "code": "Código",
       "links": "Cables",
       "logs": "Terminal"
@@ -526,7 +546,15 @@
       "cancel": "Cancelar",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión",
-      "compiledReadOnly": "Este widget se publicó compilado: puedes leerlo y ejecutarlo, pero no tiene historial de creación que modificar ni versionar."
+      "compiledReadOnly": "Este widget se publicó compilado: puedes leerlo y ejecutarlo, pero no tiene historial de creación que modificar ni versionar.",
+      "files": "Archivos",
+      "entryBadge": "entrada",
+      "unsavedFile": "Cambios sin guardar",
+      "writingFile": "Escribiendo este archivo…",
+      "hideFiles": "Ocultar archivos",
+      "showFiles": "Mostrar archivos",
+      "resizeExplorer": "Redimensionar la lista de archivos",
+      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos."
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",

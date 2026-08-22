@@ -70,6 +70,10 @@ function redactUrls(msg: string): string {
  *  caller's key can't be reflected at all. */
 function boundMessage(msg: string): string {
   const firstLine = (redactUrls(msg).split('\n')[0] ?? '').trim()
+  // CloudFront / nginx HTML block pages start with <!DOCTYPE or <html — never
+  // useful as a statusMessage (and used to surface as garbage in the connect UI).
+  const head = firstLine.slice(0, 32).toLowerCase()
+  if (head.startsWith('<!doctype') || head.startsWith('<html')) return ''
   return firstLine.length > MAX_MESSAGE_LEN ? firstLine.slice(0, MAX_MESSAGE_LEN) : firstLine
 }
 

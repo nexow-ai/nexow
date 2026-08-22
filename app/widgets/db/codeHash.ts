@@ -15,6 +15,8 @@
 // accident and drift, not a determined forger. The non-forgeable record of a published
 // version is the server-stamped marketplace_assets row.
 
+import { canonicalTree, type WidgetFile } from '~/widgets/files'
+
 /**
  * FNV-1a, 64-bit, hex. Chosen over SubtleCrypto deliberately: this must be SYNCHRONOUS.
  * Every commit path (addVersion in two drivers, the server's persistBuildResult) is already
@@ -47,4 +49,35 @@ export function hashWidgetCode(code: string): string {
 export function codeMatchesHash(code: string, codeHash?: string): boolean {
   if (!codeHash) return true
   return hashWidgetCode(code) === codeHash
+}
+
+/**
+ * The content hash of a widget's whole SOURCE TREE.
+ *
+ * ─────────────────── THE ONE-FILE IDENTITY RULE ───────────────────
+ * A tree that is just `index.js` hashes EXACTLY as the bare string did. This is not a
+ * convenience — it is a compatibility constraint, because hashes produced by hashWidgetCode
+ * are already written down in places no migration can rewrite:
+ *
+ *   - `history[].codeHash` inside published `marketplace_assets` payloads,
+ *   - every `starter/widgets/*​/template.json`,
+ *   - `widget_templates.code_hash`.
+ *
+ * Break the identity and three things go wrong at once, none of them loudly: history.ts stops
+ * deduping published commits against local versions, so every installed widget's version rail
+ * DOUBLES; the starter seed sees all ten examples as changed and republishes them; and every
+ * version written before repos reads as tampered. Pin it with a test over the real starter
+ * templates, not just a synthetic fixture.
+ *
+ * Multi-file trees serialise through canonicalTree(), which is entry-first, path-sorted and
+ * NUL-separated — deterministic across devices and injective across trees.
+ */
+export function hashWidgetFiles(files: readonly WidgetFile[]): string {
+  return hashWidgetCode(canonicalTree(files))
+}
+
+/** Tree counterpart of codeMatchesHash. Same "no hash is not tampered" rule. */
+export function filesMatchHash(files: readonly WidgetFile[], codeHash?: string): boolean {
+  if (!codeHash) return true
+  return hashWidgetFiles(files) === codeHash
 }

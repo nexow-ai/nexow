@@ -938,10 +938,17 @@
       "screens": {
         "liveWorld": "Live world",
         "markets": "Markets",
+        "derivatives": "Derivatives",
+        "exchanges": "Exchanges",
+        "onchain": "On-chain",
+        "odds": "Odds",
+        "social": "Social",
+        "places": "Places",
+        "explore": "Explore",
         "makeAndPlay": "Make & play"
       },
       "settingsTitle": "Example widgets",
-      "settingsHint": "Ten finished widgets, with the conversations that built them, added as a new Examples workspace.",
+      "settingsHint": "One finished widget for every public data source the app can read, each with the conversation that built it, added as a new Examples workspace.",
       "settingsAction": "Add examples",
       "added": "Examples workspace added",
       "addFailed": "Could not add the examples"

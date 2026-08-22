@@ -162,7 +162,10 @@
         "copilot-toggle-crt": "Toggle CRT mode",
         "copilot-reasoning-fast": "Reasoning: fast",
         "copilot-reasoning-balanced": "Reasoning: balanced",
-        "copilot-reasoning-deep": "Reasoning: deep"
+        "copilot-reasoning-deep": "Reasoning: deep",
+        "canvas-zoom-in": "Zoom canvas in",
+        "canvas-zoom-out": "Zoom canvas out",
+        "canvas-zoom-reset": "Reset canvas zoom"
       },
       "fixed": {
         "toggle-fullscreen": "Full screen",

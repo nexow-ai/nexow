@@ -37,6 +37,7 @@ import { WIDGET_CHAT_TOOLS, runWidgetToolLoop, type ChatTurn } from '../../app/c
 import {
   formatProbeFailure,
   formatProbeResult,
+  probeRequestFrom,
   unprobedHttpUrls,
   writeWidgetToolResult
 } from '../../app/codegen/probe'
@@ -113,15 +114,18 @@ function makeExecutor(allowed: Set<string>, onCode: (code: string) => void) {
       return result
     }
     if (name === 'probe_url') {
-      const url = String((input as { url?: unknown })?.url ?? '')
-      probed.push(url)
+      const req = probeRequestFrom(input)
+      probed.push(req.url)
       try {
         // The runtime proxy's shape, minus its SSRF guards: this runs on a
         // developer's machine against URLs a human chose, not on a server against
-        // URLs a stranger did.
-        const res = await fetch(url, {
-          headers: { 'user-agent': 'nexow-starter-build/1.0 (+https://nexow.ai)' },
-          signal: AbortSignal.timeout(15000)
+        // URLs a stranger did. POST included, so a SPARQL/Overpass query is
+        // verifiable here exactly as it is in the app.
+        const res = await fetch(req.url, {
+          method: req.method ?? 'GET',
+          headers: { 'user-agent': 'nexow-starter-build/1.0 (+https://nexow.ai)', ...(req.headers ?? {}) },
+          ...(req.body == null ? {} : { body: req.body }),
+          signal: AbortSignal.timeout(30000)
         })
         const text = await res.text()
         let data: unknown = null
@@ -223,6 +227,14 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
   const active = versions[versions.length - 1]!
   const lint = lintWidgetCode(previousCode)
   if (lint.length) console.warn(`    ! lint: ${lint.join(' · ')}`)
+  // A module that does not PARSE is not a widget — it cannot render, cannot be opened
+  // in the app, and `starter:seed` would happily publish it. This used to be printed as
+  // a warning and then written out with a ✓ (a stray apostrophe inside a single-quoted
+  // string shipped exactly that way), so the build now refuses the slug instead. Every
+  // other lint issue stays a warning: those are judgement calls, this one is not.
+  if (lint.some((issue) => issue.startsWith('The widget code is not valid JavaScript'))) {
+    throw new Error(`${brief.slug}: the final version does not parse — ${lint[0]}`)
+  }
 
   const entries: VersionEntry[] = versions.map((v, i) => ({
     id: v.id,

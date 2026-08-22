@@ -4,19 +4,18 @@
 // ships the anti-clutter kit: title search, sort (recently edited by default),
 // and a selection mode for bulk deletion.
 //
-// This is the tab the panel's dense line was designed for, and every other tab
-// now follows it: a card sells recall through a thumbnail, and a saved widget
-// only has one if it was captured after a build — so most entries rendered as an
-// 80px grey box with a glyph in it, and a wide panel became six empty frames
-// where a list would have shown twenty widgets. The shape is the line at every
-// width and it is the COLUMNS that respond: the category appears once there is
-// room for it. The preview lives behind the line's thumbnail, so it costs nothing
-// when it is missing (see LibraryRow).
+// Shape follows the panel's width (see useLibraryLayout): a slim column is a
+// dense list, a wide one is a grid of cards. A card without a capture is a short
+// glyph strip, not an 80px empty frame — that is what keeps a wide library of
+// uncaptured widgets a library. The category rides with the cards (same
+// threshold) and drops off the slim line, where the title is what is scanned.
 //
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
@@ -31,7 +30,7 @@ const { thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
-const { showMeta: showCategory, listClass } = useLibraryLayout()
+const { showMeta: showCategory, layout, gridClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
@@ -242,6 +241,7 @@ async function confirmDelete() {
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
+const shareHost = useShareHost()
 
 const publishTarget = ref<LibraryEntry | null>(null)
 const publishOpen = ref(false)
@@ -252,12 +252,21 @@ const thumbnailStage = ref<{
 
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
+  if (shareHost.shareLibraryWidget(entry)) return
   publishTarget.value = entry
   publishOpen.value = true
 }
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
 const originIsMine = computed(() => isMine(publishTarget.value?.origin))
+
+/** The "Insert website" starter is a wrapper around a URL, not something to sell. */
+const publishIsWebsite = computed(() => {
+  const entry = publishTarget.value
+  if (!entry) return false
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions.at(-1)
+  return !!readEmbedWidget(active?.code)
+})
 
 /** Say what the pre-publish run found. A warning, never a refusal: the author may
  *  be publishing a widget that needs a venue this check has no connection to, and
@@ -279,7 +288,7 @@ function warnSmokeIssues(verdict: SmokeVerdict) {
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
-  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+  const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
   const connectors = detectWidgetConnectors(code)
   // The catalogue picture: reuse the library row's own thumbnail when it has one
   // (most do — see LibraryRow), otherwise stage the widget off-screen just long
@@ -368,7 +377,8 @@ function createWidget() {
     @action="createWidget"
   />
   <div v-else class="flex h-full min-h-0 flex-col">
-    <!-- Toolbar: search, sort, view toggle, selection mode. -->
+    <!-- Toolbar: search, sort, selection mode. The list/grid switch is the
+         panel's width, not a button (see useLibraryLayout). -->
     <div class="flex shrink-0 items-center gap-1 pb-2 pt-1">
       <UInput
         v-model="query"
@@ -455,15 +465,17 @@ function createWidget() {
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- A flat list at every width — see the note at the top of this file. Each
-           family owns a wrapper so its expanded snapshots can be a SIBLING of the
-           line rather than crammed inside it. -->
-      <div :class="listClass" class="pb-2">
+      <!-- One shape per item, chosen by the panel's width: strips in a narrow
+           column, cards once there is room for two. Each family owns a wrapper
+           so its expanded snapshots stay in THIS cell of the grid rather than
+           landing in the next one. -->
+      <div :class="gridClass" class="pb-2">
         <div v-for="{ key, head: entry, rest } in families" :key="key">
           <LibraryRow
             :title="entry.title"
             :subtitle="editedStamp(entry)"
             :subtitle-hint="editedAgo(entry)"
+            :layout="layout"
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
@@ -497,8 +509,10 @@ function createWidget() {
                   class="size-3.5"
                 />
               </button>
-              <!-- Keeps the thumbnails of chevron-less lines on the same axis. -->
-              <span v-else class="size-4 shrink-0" />
+              <!-- Keeps the thumbnails of chevron-less lines on the same axis.
+                   A tile has no leading column, so an empty spacer there would
+                   just sit on the banner. -->
+              <span v-else-if="layout === 'row'" class="size-4 shrink-0" />
             </template>
 
             <!-- An embed widget wears the site's own mark and opens the site
@@ -567,7 +581,9 @@ function createWidget() {
                family reads as a branch of the list it belongs to. -->
           <ul
             v-if="rest.length && !selecting && expandedFamilies.has(key)"
-            class="mb-1 ml-[1.4rem] flex flex-col border-l border-default pl-2"
+            :class="layout === 'tile'
+              ? 'mt-1 flex flex-col rounded-md border border-default px-2 py-1'
+              : 'mb-1 ml-[1.4rem] flex flex-col border-l border-default pl-2'"
           >
             <li
               v-for="member in [entry, ...rest]"
@@ -640,6 +656,7 @@ function createWidget() {
     :publishing="publishing"
     :version-count="publishTarget?.versions.length ?? 0"
     :chat-count="publishTarget?.chat?.length ?? 0"
+    :is-website="publishIsWebsite"
     @publish="onPublish"
   />
 </template>
@@ -656,6 +673,9 @@ function createWidget() {
   align-items: center;
   justify-content: center;
   border-radius: 0.25rem;
+  /* A wash so the chevron survives sitting on a captured banner, and still
+     reads as a quiet control on the line. */
+  background: color-mix(in oklch, var(--ui-bg) 70%, transparent);
   color: var(--ui-text-dimmed);
   cursor: pointer;
   transition: color 0.12s, background 0.12s;

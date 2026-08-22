@@ -45,7 +45,7 @@
     "rebuildInstructionPlaceholder": "¿Qué debería hacer el widget con esto?",
     "rebuildExplains": "Reescribe el código de este widget para usarlo | Reescribe el código de este widget para usar estos {count}",
     "rebuilding": "Reconstruyendo este widget…",
-    "rebuildFailed": "La reconstrucción no terminó. Abre la pestaña Constructor para ver qué pasó e inténtalo de nuevo.",
+    "rebuildFailed": "La reconstrucción no terminó. Abre la pestaña Chat para ver qué pasó e inténtalo de nuevo.",
     "filterByKind": "Filtrar por tipo",
     "loadingSources": "Buscando…",
     "kindConnection": "Conexión",

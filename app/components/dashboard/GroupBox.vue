@@ -77,6 +77,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   reflowRects: () => canvas.reflowRects.value,
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
+  zoom: () => canvas.zoom.value,
   // Reflowing, an arrange drop only trades slots in the phone stack; the desktop
   // rects are left alone (see DashboardCanvas.onSwapBoxes).
   onSwap: (targetId) =>

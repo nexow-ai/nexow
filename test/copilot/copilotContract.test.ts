@@ -6,7 +6,6 @@ import {
   COPILOT_MAX_TOKENS,
   COPILOT_MODELS,
   copilotContextLimit,
-  copilotReasoningLevelLetter,
   copilotTuningFor,
   isAdaptiveCopilotModel,
   type CopilotReasoningLevel
@@ -75,11 +74,5 @@ describe('copilot context helpers', () => {
 
   it('falls back for unknown models', () => {
     expect(copilotContextLimit('claude-unknown')).toBe(200_000)
-  })
-
-  it('maps reasoning levels to one-letter badges', () => {
-    expect(copilotReasoningLevelLetter('fast')).toBe('F')
-    expect(copilotReasoningLevelLetter('balanced')).toBe('B')
-    expect(copilotReasoningLevelLetter('deep')).toBe('D')
   })
 })

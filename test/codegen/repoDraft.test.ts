@@ -1,0 +1,247 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { EDIT_FAIL_LIMIT, createRepoDraft, isRepoTool, repoMap } from '~/codegen/repoDraft'
+import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
+
+const f = (path: string, code: string) => ({ path, code })
+const legacy = (code: string) => versionFiles({ code })
+
+describe('isRepoTool', () => {
+  it('claims exactly the six file tools', () => {
+    for (const n of ['list_files', 'read_file', 'write_file', 'edit_file', 'delete_file', 'move_file']) {
+      expect(isRepoTool(n), n).toBe(true)
+    }
+    expect(isRepoTool('probe_url')).toBe(false)
+    expect(isRepoTool('write_widget')).toBe(false)
+  })
+})
+
+describe('write_file', () => {
+  it('creates a NEW file on a legacy single-file widget — the thing the old tool could not do', () => {
+    const d = createRepoDraft(legacy('export function render(){}'))
+    const out = d.apply('write_file', { path: 'lib/format.js', content: 'export const fmt = 1' })
+    expect(out).toContain('Created lib/format.js')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'lib/format.js'])
+    expect(d.dirty).toBe(true)
+  })
+
+  it('nudges when a new file is not imported by anything', () => {
+    // Writing a module and forgetting to wire it is a top failure mode of file agents.
+    const d = createRepoDraft(legacy('export function render(){}'))
+    expect(d.apply('write_file', { path: 'lib/a.js', content: 'export const a = 1' }))
+      .toMatch(/Nothing imports lib\/a\.js yet/)
+  })
+
+  it('replaces an existing file without the "created" wording', () => {
+    const d = createRepoDraft(legacy('old'))
+    expect(d.apply('write_file', { path: ENTRY_PATH, content: 'new' })).toContain('Wrote index.js')
+    expect(d.snapshot()[0]!.code).toBe('new')
+  })
+
+  it('refuses an invalid path with the actual rule', () => {
+    const d = createRepoDraft(legacy('x'))
+    expect(d.apply('write_file', { path: '../evil.js', content: 'x' })).toMatch(/Invalid path/)
+    expect(d.dirty).toBe(false)
+  })
+
+  it('refuses past the per-file and file-count caps', () => {
+    const d = createRepoDraft(legacy('x'))
+    expect(d.apply('write_file', { path: 'big.js', content: 'x'.repeat(200_000) })).toMatch(/over the .* limit for one file/)
+  })
+})
+
+describe('edit_file', () => {
+  const src = 'const a = 1\nconst b = 2\nconst a2 = 1\n'
+
+  it('replaces a unique anchor and reports the line', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, src)])
+    const out = d.apply('edit_file', { path: ENTRY_PATH, old_string: 'const b = 2', new_string: 'const b = 3' })
+    expect(out).toMatch(/1 replacement at line 2/)
+    expect(d.snapshot()[0]!.code).toContain('const b = 3')
+  })
+
+  it('refuses a non-unique anchor and names the lines', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'x\nx\nx\n')])
+    const out = d.apply('edit_file', { path: ENTRY_PATH, old_string: 'x', new_string: 'y' })
+    expect(out).toMatch(/appears 3 times/)
+    expect(out).toMatch(/lines 1, 2, 3/)
+    expect(out).toMatch(/replace_all/)
+    expect(d.snapshot()[0]!.code).toBe('x\nx\nx\n') // unchanged
+  })
+
+  it('replace_all changes every occurrence and says how many', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'x\nx\n')])
+    expect(d.apply('edit_file', { path: ENTRY_PATH, old_string: 'x', new_string: 'y', replace_all: true }))
+      .toMatch(/2 replacements/)
+    expect(d.snapshot()[0]!.code).toBe('y\ny\n')
+  })
+
+  it('points at a whitespace-only near miss, which is THE common failure', () => {
+    // A MULTI-LINE anchor whose indentation is wrong: a single-line '  return 1' would
+    // still substring-match inside '    return 1', which is correct behaviour, not a miss.
+    const d = createRepoDraft([f(ENTRY_PATH, 'function a() {\n    return 1\n}\n')])
+    const out = d.apply('edit_file', {
+      path: ENTRY_PATH,
+      old_string: 'function a() {\n  return 1',
+      new_string: 'function a() {\n  return 2'
+    })
+    expect(out).toMatch(/does not appear/)
+    expect(out).toMatch(/differs only in whitespace, at line 1/)
+  })
+
+  it('refuses a no-op edit rather than reporting success', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'a')])
+    expect(d.apply('edit_file', { path: ENTRY_PATH, old_string: 'a', new_string: 'a' })).toMatch(/identical/)
+  })
+
+  it('orders a re-read after repeated failures instead of letting the model loop', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'a')])
+    let out = ''
+    for (let i = 0; i <= EDIT_FAIL_LIMIT; i++) {
+      out = d.apply('edit_file', { path: ENTRY_PATH, old_string: 'nope', new_string: 'x' })
+    }
+    expect(out).toMatch(/call read_file/)
+  })
+
+  it('resets the failure counter once an edit lands', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'a\nb')])
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: 'nope', new_string: 'x' })
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: 'a', new_string: 'A' })
+    const out = d.apply('edit_file', { path: ENTRY_PATH, old_string: 'nope', new_string: 'x' })
+    expect(out).not.toMatch(/call read_file/)
+  })
+})
+
+describe('read_file', () => {
+  it('returns cat -n style lines', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'one\ntwo')])
+    const out = d.apply('read_file', { path: ENTRY_PATH })
+    expect(out).toContain('    1→one')
+    expect(out).toContain('    2→two')
+  })
+
+  it('de-duplicates a re-read of an unchanged file — the largest context saving', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'body')])
+    d.apply('read_file', { path: ENTRY_PATH })
+    const again = d.apply('read_file', { path: ENTRY_PATH })
+    expect(again).toMatch(/unchanged since you read it earlier/)
+    expect(again).not.toContain('body')
+  })
+
+  it('re-reads once the file has actually changed', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'body')])
+    d.apply('read_file', { path: ENTRY_PATH })
+    d.apply('write_file', { path: ENTRY_PATH, content: 'changed' })
+    // A write marks the path as read (the model authored it), so the dedup still applies.
+    expect(d.apply('read_file', { path: ENTRY_PATH })).toMatch(/unchanged since you read it/)
+  })
+
+  it('truncates with a resume offset rather than dumping a huge file', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, Array.from({ length: 900 }, (_, i) => `l${i}`).join('\n'))])
+    const out = d.apply('read_file', { path: ENTRY_PATH })
+    expect(out).toMatch(/truncated at line 600 of 900/)
+    expect(out).toMatch(/offset: 600/)
+  })
+
+  it('lists what exists when the path is wrong', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'x'), f('chart.js', 'y')])
+    expect(d.apply('read_file', { path: 'charrt.js' })).toMatch(/No file at "charrt\.js".*chart\.js/s)
+  })
+})
+
+describe('delete_file / move_file', () => {
+  it('refuses to delete the entry point', () => {
+    const d = createRepoDraft(legacy('x'))
+    expect(d.apply('delete_file', { path: ENTRY_PATH })).toMatch(/cannot be deleted/)
+    expect(d.snapshot()).toHaveLength(1)
+  })
+
+  it('warns about importers left dangling', () => {
+    const d = createRepoDraft([
+      f(ENTRY_PATH, "import './lib/a.js'"),
+      f('lib/a.js', 'export const a = 1')
+    ])
+    expect(d.apply('delete_file', { path: 'lib/a.js' })).toMatch(/still imported by index\.js/)
+  })
+
+  it('rewrites importers on a rename, so a move cannot silently break the graph', () => {
+    const d = createRepoDraft([
+      f(ENTRY_PATH, "import { a } from './a.js'\nexport function render(){ return a }"),
+      f('a.js', 'export const a = 1')
+    ])
+    const out = d.apply('move_file', { from: 'a.js', to: 'lib/a.js' })
+    expect(out).toMatch(/Renamed a\.js → lib\/a\.js/)
+    expect(out).toMatch(/Rewrote imports in index\.js/)
+    expect(d.snapshot().find((x) => x.path === ENTRY_PATH)!.code).toContain("'./lib/a.js'")
+  })
+
+  it('refuses to overwrite an existing path or rename the entry', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'x'), f('a.js', 'A'), f('b.js', 'B')])
+    expect(d.apply('move_file', { from: 'a.js', to: 'b.js' })).toMatch(/already exists/)
+    expect(d.apply('move_file', { from: ENTRY_PATH, to: 'x.js' })).toMatch(/cannot be renamed/)
+  })
+
+  it('allows a rename at the file-count cap — a move is not an add', () => {
+    const seed = [f(ENTRY_PATH, 'e')]
+    for (let i = 0; i < MAX_FILES - 1; i++) seed.push(f(`f${i}.js`, 'x'))
+    const d = createRepoDraft(seed)
+    expect(d.snapshot()).toHaveLength(MAX_FILES)
+    const out = d.apply('move_file', { from: 'f0.js', to: 'renamed.js' })
+    expect(out).toMatch(/Renamed f0\.js → renamed\.js/)
+    expect(d.snapshot()).toHaveLength(MAX_FILES)
+    expect(d.snapshot().map((x) => x.path)).toContain('renamed.js')
+    expect(d.snapshot().map((x) => x.path)).not.toContain('f0.js')
+  })
+
+  it('does not count a renamed file twice against the tree-size cap', () => {
+    // 200k + 90k = 290k. Counting the helper twice would put the "next" size
+    // at 380k and refuse a rename that does not grow the tree at all.
+    const d = createRepoDraft([
+      f(ENTRY_PATH, 'E'.repeat(200_000)),
+      f('big.js', 'B'.repeat(90_000))
+    ])
+    expect(d.apply('move_file', { from: 'big.js', to: 'lib/big.js' }))
+      .toMatch(/Renamed big\.js → lib\/big\.js/)
+    expect(d.snapshot().find((x) => x.path === 'lib/big.js')!.code).toHaveLength(90_000)
+    expect(d.snapshot().reduce((n, x) => n + x.code.length, 0)).toBeLessThan(MAX_TREE_CHARS)
+  })
+})
+
+describe('bookkeeping', () => {
+  it('bumps revision per mutation and records touched paths in order', () => {
+    const d = createRepoDraft(legacy('a'))
+    expect(d.revision).toBe(0)
+    d.apply('write_file', { path: 'x.js', content: '1' })
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: 'a', new_string: 'b' })
+    expect(d.revision).toBe(2)
+    expect(d.touched).toEqual(['x.js', ENTRY_PATH])
+  })
+
+  it('does not mutate on a failed call', () => {
+    const d = createRepoDraft(legacy('a'))
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: 'zzz', new_string: 'b' })
+    expect(d.revision).toBe(0)
+    expect(d.dirty).toBe(false)
+  })
+
+  it('returns a canonical snapshot regardless of write order', () => {
+    const d = createRepoDraft(legacy('E'))
+    d.apply('write_file', { path: 'z.js', content: 'Z' })
+    d.apply('write_file', { path: 'a.js', content: 'A' })
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'a.js', 'z.js'])
+  })
+})
+
+describe('repoMap', () => {
+  it('names the entry, sizes, exports and cross-file imports', () => {
+    const map = repoMap([
+      f(ENTRY_PATH, "import { fmt } from './lib/fmt.js'\nexport async function render(ctx){}"),
+      f('lib/fmt.js', 'export function fmt(){}\nexport const PAD = 2')
+    ])
+    expect(map).toContain('index.js  (entry)')
+    expect(map).toContain('exports: render')
+    expect(map).toContain('imports: ./lib/fmt.js')
+    expect(map).toContain('exports: fmt, PAD')
+    expect(map).toContain('2 files')
+  })
+})

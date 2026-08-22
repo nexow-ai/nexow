@@ -37,7 +37,13 @@ const emptyQuery = {
 mockNuxtImport('useSupabaseClient', () => () => ({
   rpc,
   from: () => emptyQuery,
-  channel: () => ({ on: () => ({ subscribe: () => ({}) }), subscribe: () => ({}) }),
+  channel: () => {
+    const ch = {
+      on: () => ch,
+      subscribe: () => ch
+    }
+    return ch
+  },
   removeChannel: () => {}
 }))
 mockNuxtImport('useAuth', () => () => authState)

@@ -6,7 +6,7 @@
 // server-side. Routes by market (spot | futures) × environment (practice/testnet
 // | live); see server/utils/binance.ts for the base-URL matrix and signer.
 
-import { binanceBaseUrl, signParams } from '../../utils/binance'
+import { binanceBaseUrl, isBinanceWafBlock, signParams } from '../../utils/binance'
 import { cachedProxyFetch, PUBLIC_READ_TTL_MS } from '../../utils/proxyCache'
 import { proxyErrorResponse } from '../../utils/proxyError'
 
@@ -75,6 +75,17 @@ export default defineEventHandler(async (event) => {
     }
     return await upstream()
   } catch (err: unknown) {
+    // CloudFront HTML 403 — not a bad key. Spot Live uses api-gcp (reachable);
+    // Futures is still blocked from Workers egress, so say so plainly.
+    if (isBinanceWafBlock(err)) {
+      throw createError({
+        statusCode: 503,
+        statusMessage:
+          market === 'futures'
+            ? 'Binance Futures is unreachable from Nexow’s cloud (Cloudflare IPs are blocked by Binance). Spot Live and Spot Testnet still work.'
+            : 'Binance blocked this request from Nexow’s cloud. Retry, or connect Spot Testnet.'
+      })
+    }
     throw createError(proxyErrorResponse(err, 'Binance'))
   }
 })

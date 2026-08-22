@@ -46,7 +46,7 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'panelButtons', icon: 'i-lucide-layout-panel-left', category: 'panels' },
   { id: 'screenshot', icon: 'i-lucide-camera', category: 'chrome' },
   { id: 'screenRecording', icon: 'i-lucide-circle-dot', category: 'chrome' },
-  { id: 'community', icon: 'i-lucide-share-2', category: 'community' },
+  { id: 'community', icon: 'i-lucide-users', category: 'community' },
   { id: 'agents', icon: 'i-lucide-brain', category: 'agents' },
   { id: 'multiSelect', icon: 'i-lucide-square-mouse-pointer', category: 'widgets' },
   { id: 'saveScreen', icon: 'i-lucide-save', category: 'library' },

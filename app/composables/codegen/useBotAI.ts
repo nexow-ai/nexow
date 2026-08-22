@@ -7,7 +7,7 @@
 import { streamCompletion } from '~/composables/codegen/useAnthropicStream'
 import { BOT_SYSTEM_PROMPT, buildBotPrompt, BOT_MAX_TOKENS } from '~/codegen/botPrompt'
 import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
-import { zeroUsage, addUsage, totalTokens, type TokenUsage } from '~/codegen/usage'
+import { zeroUsage, addUsage, totalTokens, usageForAnswerDisplay, type TokenUsage } from '~/codegen/usage'
 import { validateSpec, PROCESSORS, type BotSpec, type ProcessorKind } from '~/bots/contract'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { recordUsage } from '~/composables/account/useUsage'
@@ -76,18 +76,19 @@ export async function generateBot(
   if (spentUsage) {
     void recordUsage({ kind: 'bot', mode: mode.value, model, label: prompt, usage: spentUsage })
   }
+  const displayUsage = usageForAnswerDisplay(spentUsage, raw)
 
   let parsed: unknown
   try {
     parsed = JSON.parse(extractJson(raw))
   } catch {
-    return { spec: null, raw, usage: spentUsage, error: 'The model did not return a valid bot spec.' }
+    return { spec: null, raw, usage: displayUsage ?? null, error: 'The model did not return a valid bot spec.' }
   }
   // The model declined an out-of-scope request (trading, unknown venue) — surface
   // its reason rather than a bogus spec.
   if (parsed && typeof parsed === 'object' && 'unsupported' in parsed) {
     const reason = String((parsed as { unsupported: unknown }).unsupported || '').trim()
-    return { spec: null, raw, usage: spentUsage, unsupported: true, error: reason || 'That isn’t supported yet.' }
+    return { spec: null, raw, usage: displayUsage ?? null, unsupported: true, error: reason || 'That isn’t supported yet.' }
   }
 
   // Account (Tier-2) processors: the model omits the connectionId (it can't know
@@ -99,7 +100,7 @@ export async function generateBot(
       const provider = String(p.source.provider ?? '')
       const conn = (opts?.connections ?? []).find((c) => c.provider === provider)
       if (!conn) {
-        return { spec: null, raw, usage: spentUsage, unsupported: true, error: `Connect your ${provider || 'broker'} account for cloud use first — see Cloud brokers below.` }
+        return { spec: null, raw, usage: displayUsage ?? null, unsupported: true, error: `Connect your ${provider || 'broker'} account for cloud use first — see Cloud brokers below.` }
       }
       p.source.connectionId = conn.id
       if (conn.accountId && p.source.account === undefined) p.source.account = conn.accountId
@@ -107,6 +108,6 @@ export async function generateBot(
   }
 
   const result = validateSpec(parsed)
-  if (!result.ok) return { spec: null, raw, usage: spentUsage, error: result.error }
-  return { spec: result.spec, raw, usage: spentUsage }
+  if (!result.ok) return { spec: null, raw, usage: displayUsage ?? null, error: result.error }
+  return { spec: result.spec, raw, usage: displayUsage ?? null }
 }

@@ -120,6 +120,8 @@ watch(() => props.code, (code) => {
   if (code) return
   lines.value = []
   animateFrom.value = 0
+  pinned.value = true
+  lastScrollTop = 0
 })
 
 // ---- The camera -----------------------------------------------------------
@@ -130,6 +132,10 @@ const viewport = ref<HTMLElement | null>(null)
 const pinned = ref(true)
 const PIN_SLACK = 48
 let followRaf: number | null = null
+/** Tracks the last scroll position so only upward movement unpins — the eased
+ *  follow also fires scroll events while catching up and must not hand control
+ *  back mid-animation. */
+let lastScrollTop = 0
 /** False once unmounted — see render(). */
 let alive = true
 
@@ -145,7 +151,13 @@ const reducedMotion = computed(
 function onViewportScroll() {
   const el = viewport.value
   if (!el) return
-  pinned.value = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK
+  const scrollTop = el.scrollTop
+  const atBottom = el.scrollHeight - scrollTop - el.clientHeight < PIN_SLACK
+  // Only upward movement is the reader taking control. Content growing beneath a
+  // pinned tail also moves the bottom away for a frame — that must not unpin.
+  if (scrollTop < lastScrollTop - 1) pinned.value = false
+  else if (atBottom) pinned.value = true
+  lastScrollTop = scrollTop
 }
 
 function step() {
@@ -156,17 +168,29 @@ function step() {
   const delta = target - el.scrollTop
   if (Math.abs(delta) < 0.6) {
     el.scrollTop = target
+    lastScrollTop = el.scrollTop
     return
   }
+  const before = el.scrollTop
   el.scrollTop += delta * 0.24
+  lastScrollTop = el.scrollTop
+  // Some hosts (jsdom, a zero-height scrollport) ignore scrollTop writes — snap
+  // rather than spin rAF forever.
+  if (el.scrollTop === before) {
+    el.scrollTop = target
+    lastScrollTop = el.scrollTop
+    return
+  }
   followRaf = requestAnimationFrame(step)
 }
 
 function followBottom() {
   const el = viewport.value
   if (!el || !pinned.value) return
+  const target = el.scrollHeight - el.clientHeight
   if (reducedMotion.value || !canAnimate()) {
-    el.scrollTop = el.scrollHeight
+    el.scrollTop = target
+    lastScrollTop = el.scrollTop
     return
   }
   if (followRaf == null) followRaf = requestAnimationFrame(step)
@@ -175,6 +199,7 @@ function followBottom() {
 /** Jump back to the tail after scrolling up (the "follow again" affordance). */
 function resumeFollow() {
   pinned.value = true
+  lastScrollTop = viewport.value?.scrollTop ?? 0
   followBottom()
 }
 

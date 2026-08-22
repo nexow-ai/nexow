@@ -422,4 +422,70 @@ describe('DashboardCanvas', () => {
       }
     })
   })
+  describe('canvas zoom', () => {
+    // Zoom is a VIEW transform on the content layer. Everything else on the
+    // canvas — every stored fraction, every px the layout engine computes — is
+    // measured against the UNZOOMED viewport, which is what makes it safe: a
+    // zoomed screen and an unzoomed one are the same layout.
+    function stubCanvasSize(w: number, h: number) {
+      for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
+      }
+      return () => {
+        for (const prop of ['clientWidth', 'clientHeight'] as const) {
+          Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => 0 })
+        }
+      }
+    }
+
+    async function mountAt(zoom: number | undefined, isPhone = false) {
+      usePhoneLayout().isPhone.value = isPhone
+      return mountSuspended(DashboardCanvas, {
+        props: {
+          dashboard: makeDashboard({
+            zoom,
+            widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
+          })
+        },
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+    }
+
+    it('scales the content layer and grows it to keep covering the viewport', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const style = (await mountAt(0.8)).find('.no-callout').attributes('style') ?? ''
+        expect(style).toContain('scale(0.8)')
+        // 100/0.8: the layer has to be 125% of the viewport for the scaled
+        // result to still reach every edge, or the backdrop pulls away from them.
+        expect(style).toContain('125%')
+      } finally {
+        restore()
+      }
+    })
+
+    it('writes no transform at all at 100%', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        // Not scale(1): a transform makes the layer the containing block for any
+        // fixed-position descendant (the gesture shield is one), so the default
+        // path must stay untransformed.
+        const style = (await mountAt(undefined)).find('.no-callout').attributes('style') ?? ''
+        expect(style).not.toContain('scale')
+      } finally {
+        restore()
+      }
+    })
+
+    it('ignores a stored zoom while the canvas reflows into a phone stack', async () => {
+      const restore = stubCanvasSize(380, 800)
+      try {
+        const wrapper = await mountAt(0.5, true)
+        expect((wrapper.vm as unknown as { reflow: boolean }).reflow).toBe(true)
+        expect(wrapper.find('.no-callout').attributes('style') ?? '').not.toContain('scale')
+      } finally {
+        restore()
+      }
+    })
+  })
 })
