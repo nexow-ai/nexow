@@ -55,8 +55,24 @@ export default defineNuxtPlugin((nuxtApp) => {
   /** This device's row id, learned from the first successful heartbeat. */
   let myDeviceId: string | null = null
 
-  const i18n = nuxtApp.$i18n as { t?: (key: string) => string } | undefined
-  const t = (key: string, fallback: string) => i18n?.t?.(key) ?? fallback
+  const i18n = nuxtApp.$i18n as
+    | { t?: (key: string, params?: Record<string, unknown>) => string }
+    | undefined
+  const t = (key: string, fallback: string, params?: Record<string, unknown>) =>
+    i18n?.t?.(key, params) ?? fallback
+
+  // The account's durable notice log (Account → Notices). Written to directly so a
+  // backlog keeps one row per device while the screen only gets one card — see
+  // announceNewDevices.
+  const history = useNoticeHistory()
+
+  // How long the new-device alert stays up. It used to be sticky (duration 0), on
+  // the grounds that a security notice must not be missed by someone who looked
+  // away. But sticky cards STACK: a phone that comes back to three of them finds
+  // the app behind a wall of warnings with no way past but three taps. Nothing is
+  // lost when the card goes — the notice is in the history above and the device is
+  // in Settings → Devices — so only the interruption ends.
+  const NEW_DEVICE_TOAST_MS = 20_000
 
   /**
    * End this device's session because the account said so.
@@ -195,33 +211,67 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Persist BEFORE notifying: a toast that throws must not leave the watermark
     // behind, or the same device is announced again on every subsequent pass.
     writeDevicesWatermark(nextWatermark)
+    const first = announce[0]
+    if (!first) return
+
+    const singular = t(
+      'settings.devices.newDevice.title',
+      'New sign-in on a device you have not used before'
+    )
+    // The audit trail keeps its grain: one row per device, each named individually,
+    // whatever the screen ends up showing.
     for (const device of announce) {
-      notify({
+      history.record({
         level: 'warn',
-        title: t('settings.devices.newDevice.title', 'New sign-in on a device you have not used before'),
-        description: describeDevice(device, platformLabel),
         kind: 'alert',
         source: 'devices',
+        title: singular,
+        description: describeDevice(device, platformLabel),
         meta: {
           deviceId: device.id,
           platform: device.platform,
           browser: device.browser ?? 'unknown',
           ...(device.ip ? { ip: device.ip } : {}),
           ...(device.countryCode ? { country: device.countryCode } : {})
-        },
-        // Security alerts must not be missed by someone who looked away, and two
-        // devices appearing at once must produce two notices — the identical-title
-        // throttle would otherwise swallow the second one.
-        duration: 0,
-        force: true,
-        actions: [
-          {
-            label: t('settings.devices.newDevice.review', 'Review devices'),
-            onClick: () => openSettings('devices')
-          }
-        ]
+        }
       })
     }
+
+    // ONE card, however many devices arrived. A backlog — nobody of the account was
+    // online while they signed in — used to raise one toast each, which is how three
+    // sign-ins turned into three stacked warnings. The extras are named in the
+    // history and in Settings → Devices, one tap away on the action below.
+    const extras = announce.length - 1
+    notify({
+      level: 'warn',
+      title: extras
+        ? t(
+            'settings.devices.newDevice.titleMany',
+            `${announce.length} new sign-ins on devices you have not used before`,
+            { count: announce.length }
+          )
+        : singular,
+      description: extras
+        ? t('settings.devices.newDevice.andMore', `${describeDevice(first, platformLabel)} · +${extras} more`, {
+            device: describeDevice(first, platformLabel),
+            count: extras
+          })
+        : describeDevice(first, platformLabel),
+      kind: 'alert',
+      source: 'devices',
+      // Recorded above, per device — recording again here would double the newest row.
+      record: false,
+      duration: NEW_DEVICE_TOAST_MS,
+      // Two waves arriving inside the throttle window are two real events; the
+      // identical-title throttle would swallow the second.
+      force: true,
+      actions: [
+        {
+          label: t('settings.devices.newDevice.review', 'Review devices'),
+          onClick: () => openSettings('devices')
+        }
+      ]
+    })
   }
 
   // The realtime revoke path: this device's own row arriving with revoked_at set.

@@ -719,7 +719,7 @@ describe('cloud-default end to end', () => {
     expect(cloudDoc('settings', 'nexow-locale')!.deleted).toBe(false)
   })
 
-  it('logout wipe: the device is cleared; nexow-accounts and nexow-keyring survive', async () => {
+  it('logout wipe: the device is cleared; nexow-accounts, nexow-keyring and the device key survive', async () => {
 
     // Populate the device: widget stores, layout, prefs, sync bookkeeping…
     await importWidgetDb({
@@ -754,8 +754,13 @@ describe('cloud-default end to end', () => {
     // keys are not ours to delete.
     expect(localStorage.getItem(WORKSPACES_KEY)).toBeNull()
     expect(localStorage.getItem('nexow-locale')).toBeNull()
-    expect(localStorage.getItem('nexow-sync-device')).toBeNull()
     expect(localStorage.getItem('unrelated-key')).toBe('keep me')
+    // The device key is the exception to the `nexow-sync-` sweep. It rides that
+    // prefix but it is the BROWSER's id, not account state: minting a fresh one on
+    // every sign-out made the next sign-in look like a device the account had never
+    // seen, so every other device warned "New sign-in on a device you have not used
+    // before" about a laptop its owner had just logged back into.
+    expect(localStorage.getItem('nexow-sync-device')).toBe('device-1')
     // The agents DB is deleted (fire-and-forget, so poll)…
     await vi.waitFor(async () => {
       const names = (await indexedDB.databases()).map((d) => d.name)

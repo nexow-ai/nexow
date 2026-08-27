@@ -44,6 +44,7 @@ import { liveUid } from '~/sync/session'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
 import { setBootState } from '~/composables/account/useAppBoot'
 import { signOutAndClean } from '~/accounts/logout'
+import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { cancelWorkspacesPersist, createDefaultState } from '~/composables/widgets/useDashboards'
 import { sealSecret, openSecret, VaultLockedError } from '~/utils/security/deviceVault'
@@ -117,7 +118,7 @@ export const ACCOUNT_SWITCH_TOAST_ID = 'nexow-account-switch'
 // returning account fast-forwards instead of re-prompting a merge. The device id
 // is per-DEVICE (not per-account), so it is preserved across swaps.
 const SYNC_PREFIX = 'nexow-sync-'
-const SYNC_DEVICE_KEY = 'nexow-sync-device'
+const SYNC_DEVICE_KEY = DEVICE_KEY_STORAGE
 
 /** What a pending reload should do to local storage before reconcile runs. */
 type Intent = { type: 'switch'; target: string } | { type: 'fresh' }
