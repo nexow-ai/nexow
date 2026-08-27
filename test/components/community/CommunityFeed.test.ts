@@ -115,6 +115,30 @@ describe('CommunityFeed', () => {
       expect(wrapper.text()).toContain('Nothing here yet.')
     })
 
+    // The empty state is where a viewer with no friends lands, so the parent may
+    // hang a way out on it. No label, no button — the plain explanation stands.
+    it('offers the caller\'s empty-state action, and emits it on click', async () => {
+      const wrapper = await mount({ emptyActionLabel: 'Find people to follow' })
+      const cta = wrapper.find('button')
+
+      expect(cta.text()).toContain('Find people to follow')
+      await cta.trigger('click')
+      expect(wrapper.emitted('empty-action')).toHaveLength(1)
+    })
+
+    it('leaves the empty state bare when no action is offered', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.find('button').exists()).toBe(false)
+    })
+
+    // The action belongs to "nothing to show", not to "the feed broke".
+    it('keeps the empty-state action out of the error card', async () => {
+      const wrapper = await mount({ error: 'Network unreachable', emptyActionLabel: 'Find people to follow' })
+
+      expect(wrapper.text()).not.toContain('Find people to follow')
+    })
+
     it('shows an error instead of the empty state', async () => {
       const wrapper = await mount({ error: 'Network unreachable' })
 

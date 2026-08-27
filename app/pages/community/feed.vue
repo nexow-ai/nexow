@@ -45,6 +45,22 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
+// Friends / Following run dry for one reason only: you don't follow anyone (back)
+// yet. Withheld when the feed merely *looks* empty — a friend-tag filter narrowing
+// it, or content kinds hiding posts that did load.
+const emptyActionLabel = computed(() => {
+  if (!auth.isAuthenticated.value || feed.friendTag.value) return undefined
+  if (feed.items.value.length) return undefined
+  if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
+  return t('community.feed.findPeople')
+})
+
+// This page carries no search field of its own; the public Community page does,
+// and ?focus=search lands there with the caret already in it.
+function onEmptyAction() {
+  void navigateTo({ path: '/community', query: { focus: 'search' } })
+}
+
 const focusedItem = computed(() =>
   focusedPost.value ? feed.items.value.find((item) => item.id === focusedPost.value) ?? null : null
 )
@@ -215,11 +231,13 @@ useHead(() => ({
           :done="feed.done.value"
           :error="feed.error.value"
           :empty-text="emptyText"
+          :empty-action-label="emptyActionLabel"
           :focused-id="focusedPost"
           selectable
           @load-more="feed.loadMore()"
           @follow="onFollow"
           @open-post="onOpenPost"
+          @empty-action="onEmptyAction"
         />
       </div>
 

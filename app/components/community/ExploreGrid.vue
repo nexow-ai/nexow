@@ -29,11 +29,14 @@ const props = defineProps<{
   loadingMore: boolean
   done: boolean
   emptyText: string
+  /** When set, the empty state offers this as a call to action (see `empty-action`). */
+  emptyActionLabel?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'load-more'): void
   (e: 'follow', post: CommunityFeedItem): void
+  (e: 'empty-action'): void
 }>()
 
 /** Id of the post open in the big modal; null = closed. Exposed as a model so
@@ -242,6 +245,17 @@ function linkTile(item: CommunityFeedItem) {
     <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
       <UIcon name="i-lucide-layout-grid" class="size-8 text-dimmed" />
       <p class="text-sm text-muted">{{ emptyText }}</p>
+      <UButton
+        v-if="emptyActionLabel"
+        icon="i-lucide-user-search"
+        color="primary"
+        variant="soft"
+        size="xs"
+        class="mt-1"
+        @click="emit('empty-action')"
+      >
+        {{ emptyActionLabel }}
+      </UButton>
     </div>
 
     <template v-else>

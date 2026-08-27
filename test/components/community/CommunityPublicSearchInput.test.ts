@@ -9,14 +9,19 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import CommunityPublicSearchInput from '~/components/community/CommunityPublicSearchInput.vue'
 
-const mount = (modelValue: string, extra: Record<string, unknown> = {}): Promise<VueWrapper> =>
+const mount = (
+  modelValue: string,
+  extra: Record<string, unknown> = {},
+  options: Record<string, unknown> = {}
+): Promise<VueWrapper> =>
   mountSuspended(CommunityPublicSearchInput, {
     props: {
       modelValue,
       placeholder: 'Search people by name or @handle',
       clearLabel: 'Clear search',
       ...extra
-    }
+    },
+    ...options
   }) as unknown as Promise<VueWrapper>
 
 describe('CommunityPublicSearchInput', () => {
@@ -68,6 +73,18 @@ describe('CommunityPublicSearchInput', () => {
     expect(idle.find('.animate-spin').exists()).toBe(false)
     const busy = await mount('ada', { loading: true })
     expect(busy.find('.animate-spin').exists()).toBe(true)
+  })
+
+  // The feed's empty state sends the viewer here from across the page, so the
+  // field has to hand the caret over on request.
+  it('focuses its input when the host asks', async () => {
+    // Attached to the document: focus() is a no-op on a detached tree.
+    const wrapper = await mount('', {}, { attachTo: document.body })
+    const input = wrapper.find('input').element as HTMLInputElement
+
+    ;(wrapper.vm as unknown as { focus: () => void }).focus()
+
+    expect(document.activeElement).toBe(input)
   })
 
   it('lets the host size the field', async () => {
