@@ -61,6 +61,19 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
+// Friends / Following run dry for one reason only: you don't follow anyone (back)
+// yet. The scope pill explains the mutual-follow rule but leaves no way to act on
+// it, so the empty state points at the page's own search field. Withheld when the
+// feed only *looks* empty — a friend-tag filter narrowing it, or content kinds
+// hiding posts that did load.
+const emptyActionLabel = computed(() => {
+  if (!auth.isAuthenticated.value || searchActive.value) return undefined
+  if (feed.friendTag.value) return undefined
+  if (feed.items.value.length) return undefined
+  if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
+  return t('community.feed.findPeople')
+})
+
 function onFriendTagChange(next: string | null) {
   exploreFocus.value = null
   void feed.setFriendTag(next)
@@ -79,6 +92,24 @@ function onContentKindsChange(next: ContentKindFilter[]) {
 
 const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
 const reelsActive = computed(() => view.value === 'reels' && !searchActive.value)
+
+// The search field has a responsive twin (page header on >=md, sticky bar under
+// it on phones) and only one is displayed at a time; focus() on the hidden one
+// is a no-op, so asking both lands the caret in whichever is on screen. Plain
+// refs rather than useTemplateRef — the latter breaks under mountSuspended.
+const headerSearch = ref<{ focus: () => void } | null>(null)
+const stickySearch = ref<{ focus: () => void } | null>(null)
+
+async function onEmptyAction() {
+  // Reels is a full-screen takeover: neither field is mounted behind it, so step
+  // back to the list view first and let it render before reaching for the caret.
+  if (reelsActive.value) {
+    onFilterChange('explore')
+    await nextTick()
+  }
+  headerSearch.value?.focus()
+  stickySearch.value?.focus()
+}
 
 /** Reels holds no modal/permalink opinion of its own — comment taps always
  *  land on the full post permalink. */
@@ -117,6 +148,9 @@ async function onFollowPerson(person: CommunityPerson) {
 onMounted(() => {
   void feed.loadInitial(scope.value)
   feed.startRealtime()
+  // Arriving from Feed Discover's empty state (?focus=search) — put the caret in
+  // the search field so the next keystroke is already a query.
+  if (route.query.focus === 'search') void onEmptyAction()
 })
 
 // Scope switches reload the feed; signing in (or out) changes the per-viewer
@@ -160,10 +194,12 @@ useHead(() => ({
       :loading-more="feed.loadingMore.value"
       :done="feed.done.value"
       :empty-text="emptyText"
+      :empty-action-label="emptyActionLabel"
       @load-more="feed.loadMore()"
       @follow="onFollow"
       @open-post="onReelsOpenPost"
       @close="onFilterChange('explore')"
+      @empty-action="onEmptyAction"
     />
     <template v-else>
     <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
@@ -188,6 +224,7 @@ useHead(() => ({
 
       <div class="hidden min-w-0 justify-center md:flex">
         <CommunityPublicSearchInput
+          ref="headerSearch"
           v-model="search.query.value"
           :placeholder="t('community.search.placeholder')"
           :clear-label="t('community.search.clear')"
@@ -227,6 +264,7 @@ useHead(() => ({
         <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
           <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
             <CommunityPublicSearchInput
+              ref="stickySearch"
               v-model="search.query.value"
               input-class="flex-1"
               :placeholder="t('community.search.placeholder')"
@@ -260,8 +298,10 @@ useHead(() => ({
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
           :empty-text="emptyText"
+          :empty-action-label="emptyActionLabel"
           @load-more="feed.loadMore()"
           @follow="onFollow"
+          @empty-action="onEmptyAction"
         />
         <CommunitySearchResults
           v-else-if="searchActive"
@@ -280,8 +320,10 @@ useHead(() => ({
           :done="feed.done.value"
           :error="feed.error.value"
           :empty-text="emptyText"
+          :empty-action-label="emptyActionLabel"
           @load-more="feed.loadMore()"
           @follow="onFollow"
+          @empty-action="onEmptyAction"
         />
       </div>
     </div>

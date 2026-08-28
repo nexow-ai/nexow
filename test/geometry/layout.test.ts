@@ -27,6 +27,7 @@ import {
   heroGeometry,
   DEFAULT_PX,
   MIN_PX,
+  TILE_PX,
   type FlowItem,
   type PxRect
 } from '~/utils/dashboard/layout'
@@ -550,6 +551,61 @@ describe('computeFlowLayout', () => {
     expect(flowRefHeight(330)).toBeGreaterThanOrEqual(420)
     const { rects } = computeFlowLayout([fi('A', 0, 0, 1, 0.5)], 800, 240, { canvasH: 330 })
     expect(rects.get('A')!.h).toBeGreaterThanOrEqual(200)
+  })
+
+  // Parking a widget on a phone used to hand it a full-width, row-tall empty card
+  // — the minimum-width floor and the row stretch both applied to something that
+  // is an icon, not a box. Tiles stay square and pack like home-screen icons.
+  describe('tiles', () => {
+    const tile = (id: string, fx: number, fy: number): FlowItem =>
+      ({ id, fx, fy, fw: 0.1, fh: 0.1, tiled: true })
+
+    it('keeps a tile square at TILE_PX instead of the minimum widget width', () => {
+      const { rects } = computeFlowLayout([tile('A', 0, 0)], 390, 240, { gap: 12, canvasH: 700 })
+      const a = rects.get('A')!
+      expect(a.w).toBe(TILE_PX)
+      expect(a.h).toBe(TILE_PX)
+    })
+
+    it('packs several tiles across one row, left-aligned, and wraps the rest', () => {
+      // 390px canvas, 92px tiles, 12px gaps → three fit (300px), the fourth wraps.
+      const items = [tile('A', 0, 0), tile('B', 0.2, 0), tile('C', 0.4, 0), tile('D', 0.6, 0)]
+      const { rects } = computeFlowLayout(items, 390, 240, { gap: 12, canvasH: 700 })
+      const at = (id: string) => rects.get(id)!
+      expect(['A', 'B', 'C'].map(id => at(id).x)).toEqual([0, TILE_PX + 12, (TILE_PX + 12) * 2])
+      expect(['A', 'B', 'C'].map(id => at(id).y)).toEqual([0, 0, 0])
+      expect(at('D').y).toBe(TILE_PX + 12)
+      expect(at('D').x).toBe(0)
+      for (const id of ['A', 'B', 'C', 'D']) expect(at(id).w).toBe(TILE_PX)
+    })
+
+    it('a row of tiles is one tile tall, not a stretched widget row', () => {
+      const { height } = computeFlowLayout([tile('A', 0, 0), tile('B', 0.2, 0)], 390, 240, {
+        gap: 12,
+        canvasH: 700
+      })
+      expect(height).toBe(TILE_PX)
+    })
+
+    it('takes no share of the leftover width a real box on the same row grows into', () => {
+      // The box floors at the 240 minimum and then swallows every spare pixel;
+      // the tile beside it stays 92 whatever the row has left over.
+      const items = [fi('BOX', 0, 0, 0.3, 0.4), tile('T', 0.5, 0)]
+      const { rects } = computeFlowLayout(items, 800, 240, { gap: 12, canvasH: 700 })
+      const box = rects.get('BOX')!
+      const t = rects.get('T')!
+      expect(t.w).toBe(TILE_PX)
+      expect(box.w).toBeCloseTo(800 - TILE_PX - 12)
+      expect(t.x).toBeCloseTo(box.w + 12)
+      // Square, while the box next to it takes the full row height.
+      expect(t.h).toBe(TILE_PX)
+      expect(box.h).toBeGreaterThan(TILE_PX)
+    })
+
+    it('never renders wider than a canvas narrower than one tile', () => {
+      const { rects } = computeFlowLayout([tile('A', 0, 0)], 60, 240, { gap: 12, canvasH: 700 })
+      expect(rects.get('A')!.w).toBe(60)
+    })
   })
 })
 

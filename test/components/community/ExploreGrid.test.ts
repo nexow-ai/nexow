@@ -128,6 +128,22 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(0)
   })
 
+  // Same contract as the list view: the parent may hang a way out on the empty
+  // state (the friends feed offers people search there).
+  it('offers the empty-state action when the caller labels one', async () => {
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: {
+        items: [], loading: false, loadingMore: false, done: true,
+        emptyText: 'nothing here', emptyActionLabel: 'Find people to follow'
+      }
+    })
+    const cta = wrapper.find('button')
+
+    expect(cta.text()).toContain('Find people to follow')
+    await cta.trigger('click')
+    expect(wrapper.emitted('empty-action')).toHaveLength(1)
+  })
+
   it('applies stored spans and the woven-in mixed rhythm', async () => {
     useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
     const items = Array.from({ length: 16 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))

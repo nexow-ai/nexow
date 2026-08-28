@@ -20,8 +20,10 @@
 import { clampLabel, DEVICE_FIELD_CAPS, type DeviceHints } from './deviceContract'
 import { parseUserAgent } from './userAgent'
 
-/** Same key the sync outbox uses — see the module header. */
-const DEVICE_KEY_STORAGE = 'nexow-sync-device'
+/** Same key the sync outbox uses — see the module header. Exported so the places
+ *  that clear the `nexow-sync-` prefix wholesale can spare it by name rather than
+ *  by a copy of the literal that silently drifts. */
+export const DEVICE_KEY_STORAGE = 'nexow-sync-device'
 
 let _cached: string | null = null
 

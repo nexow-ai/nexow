@@ -12,6 +12,8 @@ const props = defineProps<{
   done: boolean
   error: string | null
   emptyText: string
+  /** When set, the empty state offers this as a call to action (see `empty-action`). */
+  emptyActionLabel?: string
   /** When set, the matching row is highlighted (Feed Discover sidebar). */
   focusedId?: string | null
   /** Click a row to open the post in-place instead of navigating away. */
@@ -22,6 +24,7 @@ const emit = defineEmits<{
   (e: 'load-more'): void
   (e: 'follow', post: CommunityFeedItem): void
   (e: 'open-post', post: CommunityFeedItem): void
+  (e: 'empty-action'): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -75,6 +78,17 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
     <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
       <UIcon name="i-lucide-message-square-dashed" class="size-8 text-dimmed" />
       <p class="text-sm text-muted">{{ emptyText }}</p>
+      <UButton
+        v-if="emptyActionLabel"
+        icon="i-lucide-user-search"
+        color="primary"
+        variant="soft"
+        size="xs"
+        class="mt-1"
+        @click="emit('empty-action')"
+      >
+        {{ emptyActionLabel }}
+      </UButton>
     </div>
 
     <template v-else>

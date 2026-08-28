@@ -17,12 +17,13 @@ import { exportBundle } from '~/backup'
 import { putSnapshot } from '~/accounts/db'
 import { signOutAndClean } from '~/accounts/logout'
 import { uid, liveUid } from '~/sync/session'
+import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
 
 // Account-scoped sync bookkeeping travels WITH the snapshot (mirrors useAccounts'
 // captureSyncKeys) so the returning account fast-forwards instead of re-syncing
 // from scratch. The device id is per-DEVICE, not per-account — it stays put.
 const SYNC_PREFIX = 'nexow-sync-'
-const SYNC_DEVICE_KEY = 'nexow-sync-device'
+const SYNC_DEVICE_KEY = DEVICE_KEY_STORAGE
 
 function captureSyncKeys(): Record<string, string> {
   const out: Record<string, string> = {}

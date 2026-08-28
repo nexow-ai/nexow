@@ -26,6 +26,8 @@ const props = defineProps<{
   loadingMore: boolean
   done: boolean
   emptyText: string
+  /** When set, the empty state offers this as a call to action (see `empty-action`). */
+  emptyActionLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   (e: 'follow', post: CommunityFeedItem): void
   (e: 'open-post', post: CommunityFeedItem): void
   (e: 'close'): void
+  (e: 'empty-action'): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -211,6 +214,17 @@ async function onLike(item: CommunityFeedItem) {
     <div v-else-if="!reelItems.length && done" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
       <UIcon name="i-lucide-video" class="size-8 text-white/40" />
       <p class="text-sm text-white/70">{{ emptyText }}</p>
+      <!-- Reels paint on black, so the CTA carries its own light-on-dark skin
+           rather than the themed soft variant used by the other empty states. -->
+      <button
+        v-if="emptyActionLabel"
+        type="button"
+        class="mt-1 flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+        @click="emit('empty-action')"
+      >
+        <UIcon name="i-lucide-user-search" class="size-4" />
+        {{ emptyActionLabel }}
+      </button>
     </div>
 
     <div v-else ref="scroller" class="reels-scroller h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">

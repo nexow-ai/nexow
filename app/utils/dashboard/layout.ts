@@ -74,6 +74,12 @@ export interface Bounds {
 export const DEFAULT_PX = { w: 280, h: 200 }
 export const MIN_PX = { w: 140, h: 100 }
 
+/** Side of a collapsed tile, in px. Sized like an app icon on a home screen —
+ *  deliberately below MIN_PX, since a tile isn't a usable widget box. Lives here
+ *  rather than in useCanvasBox (which sets the geometry) because the flow layout
+ *  has to know a tile stays square instead of stretching to fill its row. */
+export const TILE_PX = 92
+
 /** Fraction of the live canvas every brand-new widget aims for (scales with screen). */
 export const NEW_WIDGET_FRAC = { w: 0.62, h: 0.65 }
 const NEW_WIDGET_MARGIN = 32
@@ -910,6 +916,10 @@ export interface FlowItem extends FracGeom {
    *  renders from is left untouched, so resizing a box on a phone never rewrites
    *  the layout its author designed on a big screen. */
   mobileFh?: number
+  /** Collapsed to an app-icon square. A tile keeps {@link TILE_PX} on both axes
+   *  and takes no share of a row's leftover width, so tiles pack into a grid the
+   *  way home-screen icons do instead of each stretching across the phone. */
+  tiled?: boolean
 }
 
 /** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
@@ -1008,8 +1018,12 @@ export function computeFlowLayout(
   const ordered = orderFlowItems(items, opts.order)
 
   // flex-basis: a box's natural width, floored to the minimum and capped to the
-  // canvas (a lone box wider than the canvas fills it).
-  const baseW = (it: FlowItem) => Math.min(Math.max(it.fw * canvasW, minW), canvasW)
+  // canvas (a lone box wider than the canvas fills it). A TILE opts out of the
+  // floor: it is an icon, not a box, and stretching it to the minimum widget
+  // width — then across the whole row — is what made a parked widget on a phone
+  // look like a full-width empty card instead of something you parked.
+  const baseW = (it: FlowItem) =>
+    it.tiled ? Math.min(TILE_PX, canvasW) : Math.min(Math.max(it.fw * canvasW, minW), canvasW)
 
   // Greedily pack boxes into rows: start a new row when the next box's base width
   // (plus the gap) would push the row past the canvas.
@@ -1032,16 +1046,33 @@ export function computeFlowLayout(
   // Resolve each row: grow every box to fill the row (leftover width shared by
   // fractional-width weight → wider boxes stay wider), then stretch all boxes to
   // the row's tallest natural height.
+  //
+  // Tiles sit out both steps. They take no share of the leftover width and keep
+  // their square height rather than stretching to the row — a row of them reads
+  // as a grid of icons, left-aligned, with the rest of the row simply empty. A
+  // row's height is therefore driven by its real boxes; a row of nothing but
+  // tiles is one tile tall.
   let y = 0
   for (const r of rows) {
     const bases = r.map(baseW)
     const totalBase = bases.reduce((s, v) => s + v, 0) + gap * (r.length - 1)
     const extra = Math.max(0, canvasW - totalBase)
-    const weightSum = r.reduce((s, it) => s + it.fw, 0) || r.length
-    const rowH = Math.max(...r.map((it) => Math.max(flowItemFh(it) * refH, MIN_PX.h)))
+    const grown = r.filter((it) => !it.tiled)
+    const weightSum = grown.reduce((s, it) => s + it.fw, 0) || grown.length
+    // A canvas narrower than one tile is the only case where a tile gives ground.
+    const tileSide = Math.min(TILE_PX, canvasW)
+    const rowH = Math.max(
+      grown.length ? Math.max(...grown.map((it) => Math.max(flowItemFh(it) * refH, MIN_PX.h))) : 0,
+      r.some((it) => it.tiled) ? tileSide : 0
+    )
     let x = 0
     r.forEach((it, i) => {
-      const weight = it.fw || 1 / r.length
+      if (it.tiled) {
+        rects.set(it.id, { x, y, w: tileSide, h: tileSide })
+        x += tileSide + gap
+        return
+      }
+      const weight = it.fw || 1 / grown.length
       const w = Math.min(bases[i]! + (extra * weight) / weightSum, canvasW)
       rects.set(it.id, { x, y, w, h: rowH })
       x += w + gap

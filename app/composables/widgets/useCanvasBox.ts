@@ -15,11 +15,7 @@ import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
-import { MIN_PX, flowRefHeight } from '~/utils/dashboard/layout'
-
-/** Side of a collapsed tile, in px. Sized like an app icon on a home screen —
- *  deliberately below MIN_PX, since a tile isn't a usable widget box. */
-const TILE_PX = 92
+import { MIN_PX, TILE_PX, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface FracGeom {
   fx: number
