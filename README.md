@@ -658,23 +658,42 @@ Deeper architecture notes live in [`docs/`](docs/):
 
 ## Branch promotion
 
-Promote only along `dev` → `stg` → `main`. The **Branch promotion** workflow
-closes any PR into `stg` that is not from `dev`, and any PR into `main` that
-is not from `stg`. A local **pre-push** hook rejects `git push` to `main` or
-`stg`.
+Work lands only along this path:
 
-CI is split so review is not blocked for ~45 minutes on every change:
+```
+feature/*  →  PR  →  dev  →  PR  →  stg  →  clone  →  main
+```
 
-- PRs into **`dev`** run typecheck only.
-- PRs into **`stg`** run typecheck plus the full coverage suite (the
-  production gate).
-- After that PR merges, **`stg` is cloned onto `main`** without running the
-  suite again. `main` then cuts the stable release.
+**Who can open a PR**
 
-Native GitHub rulesets / classic branch protection need Pro/Team on a private
-repo (this org is on Free), so the hook + workflows are the enforce path. After
-upgrading, add matching rulesets (block direct pushes / force-pushes on `main`
-and `stg`, require the promotion check) so the server rejects them too.
+- Into **`dev`**: any feature branch.
+- Into **`stg`**: only `dev`. The **Branch promotion** workflow closes
+  anything else.
+- Into **`main`**: only `stg`. Anything else is closed.
+
+**No direct commits** on `main` or `stg`. `.husky/pre-push` rejects
+`git push` to those branches. Open a `dev` → `stg` PR instead.
+
+**After `dev` → `stg` merges**, **Sync stg to main** clones `stg` onto
+`main` with a merge commit (`chore: promote stg to main`). This org does
+not let GitHub Actions open PRs, so the clone is a bot push, not a
+`stg` → `main` pull request. Application code stays identical. `main` may
+then add a `chore(release):` commit; that version bump comes back onto
+`dev` on the next release back-merge.
+
+**CI** is split so a `dev` review is not blocked for ~45 minutes:
+
+| Event | What runs |
+|---|---|
+| PR into `dev` | Typecheck only |
+| PR into `stg` | Typecheck + full coverage suite (the production gate) |
+| Push to `stg` / `main` | No suite — already gated on the `stg` PR. Deploy (and the `main` release) proceed from that result. |
+
+Native GitHub rulesets / classic branch protection need Pro/Team on a
+private repo (this org is on Free), so the hook + workflows are the
+enforce path. After upgrading, add matching rulesets (block direct
+pushes / force-pushes on `main` and `stg`, require the promotion check)
+so the server rejects them too.
 
 ---
 
@@ -684,22 +703,28 @@ Releases are **commit-driven** via
 [semantic-release](https://semantic-release.gitbook.io/) — there is no manual
 changelog or version bump. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
-`chore:`, …).
+`chore:`, …). Version math lives in `.releaserc.cjs`.
 
-Branch roles (see `.releaserc.json`):
+| Promote | Bump | Example |
+|---|---|---|
+| **`dev`** (every releasable push) | **+0.0.1** patch, as a prerelease | `0.8.11` → `0.8.12-dev.1` → `0.8.12-dev.2` |
+| **`stg` → `main`** (the clone) | **+0.1.0** minor, stable | `0.8.11` → `0.9.0` |
 
-- **`dev`** is a **prerelease** line. Every releasable push cuts
-  `0.8.5-dev.1`, `0.8.5-dev.2`, … and a GitHub **Pre-release**.
-- **`main`** is the **stable** line. A `stg` → `main` promote publishes the
-  matching stable version (`0.8.5`) as a full GitHub Release on the default
-  channel, then back-merges `main` into `dev` so both branches share the same
-  baseline. `package.json` / `CHANGELOG.md` conflicts during that back-merge
-  are resolved in CI by keeping `dev`'s package contents while adopting
-  `main`'s released version.
+`stg` does not cut a version of its own. The +0.1.0 happens when **Sync
+stg to main** clones `stg` onto `main` and Release runs there.
 
-While the product is pre-1.0, `BREAKING CHANGE:` / `feat!:` still bump the
-**minor** base; everything else bumps **patch**. Reserve `1.0.0` for the
-deliberate stable launch — remove the `breaking → minor` rule in
-`.releaserc.json` when you are ready to promote majors again.
+- **`dev`** is the **prerelease** line. GitHub Releases are marked
+  Pre-release. Further pushes on the same patch keep incrementing the
+  `-dev.N` suffix until the next +0.0.1.
+- **`main`** is the **stable** line. That +0.1.0 publishes on the default
+  channel, then back-merges `main` into `dev` so both branches share the
+  same baseline. `package.json` / `CHANGELOG.md` conflicts during that
+  back-merge are resolved in CI by keeping `dev`'s package contents while
+  adopting `main`'s released version. The suite is not run again on
+  `main` — it already passed on the `dev` → `stg` PR.
+
+While the product is pre-1.0, neither line cuts a **major**. Reserve
+`1.0.0` for the deliberate stable launch — change `.releaserc.cjs` when
+you are ready to promote majors again.
 
 Never edit `CHANGELOG.md` by hand.
