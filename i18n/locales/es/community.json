@@ -571,10 +571,10 @@
       },
       "gif": {
         "open": "Añadir un GIF",
-        "searchPlaceholder": "Buscar GIFs…",
+        "searchPlaceholder": "Search KLIPY",
         "empty": "Sin resultados.",
         "error": "No se pudieron cargar los GIFs.",
-        "attribution": "GIFs vía Tenor"
+        "attribution": "vía KLIPY"
       },
       "media": {
         "tooLarge": "Ese archivo es demasiado grande.",

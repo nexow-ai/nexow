@@ -255,19 +255,19 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put GOOGLE_MAPS_API_KEY --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put GOOGLE_MAPS_API_KEY --env stg`  (stg — `nexow-stg`)
 
-## GIFs: Tenor picker (optional)
+## GIFs: KLIPY picker (optional)
 
-### `NUXT_TENOR_API_KEY` (optional)
+### `NUXT_KLIPY_API_KEY` (optional)
 
-- `wrangler secret put NUXT_TENOR_API_KEY`  (production (top-level) — `nexow`)
-- `wrangler secret put NUXT_TENOR_API_KEY --env dev`  (dev — `nexow-dev`)
-- `wrangler secret put NUXT_TENOR_API_KEY --env stg`  (stg — `nexow-stg`)
+- `wrangler secret put NUXT_KLIPY_API_KEY`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_KLIPY_API_KEY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_KLIPY_API_KEY --env stg`  (stg — `nexow-stg`)
 
-### `TENOR_API_KEY` (optional)
+### `KLIPY_API_KEY` (optional)
 
-- `wrangler secret put TENOR_API_KEY`  (production (top-level) — `nexow`)
-- `wrangler secret put TENOR_API_KEY --env dev`  (dev — `nexow-dev`)
-- `wrangler secret put TENOR_API_KEY --env stg`  (stg — `nexow-stg`)
+- `wrangler secret put KLIPY_API_KEY`  (production (top-level) — `nexow`)
+- `wrangler secret put KLIPY_API_KEY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put KLIPY_API_KEY --env stg`  (stg — `nexow-stg`)
 
 ## Web Push (optional)
 

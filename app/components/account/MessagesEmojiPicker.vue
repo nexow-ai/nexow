@@ -3,12 +3,10 @@
 // (DMs, Rooms, comments, posts) and the per-bubble reaction bar
 // (`:stickers="false"` — you react with an emoji, not with art or a GIF).
 //
-// The trigger is the default slot so each caller keeps its own button; the panel
-// is a search field over a category rail over a scrolling grid. Recently used
-// emoji come first and persist per device. GIFs and Tenor stickers come from
-// /api/community/chat/gifs — the same proxy Rooms used to call from a second
-// picker, which is why those GIFs never loaded (mp4-as-<img> + dropped sticker
-// formats). Attribution stays on the media tabs (Tenor terms).
+// The trigger is the default slot so each caller keeps its own button. The
+// panel is a search field, an optional stickers-view toggle after it, then
+// either the emoji category rail or four media tabs (animated stickers, GIFs,
+// memes, emoji-art stickers). KLIPY terms: "Search KLIPY" + a via-KLIPY line.
 import {
   EMOJI_GROUPS,
   STICKER_PACKS,
@@ -21,9 +19,9 @@ import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState
 import { useChatGifPicker, type ChatGifKind, type ChatGifResult } from '~/composables/community/useChatGifPicker'
 
 const props = withDefaults(defineProps<{
-  /** Show the sticker tab (composer only — you can't react with a sticker). */
+  /** Show the stickers view (composer only — you can't react with a sticker). */
   stickers?: boolean
-  /** Show the GIF tab. Defaults to the same as `stickers`. */
+  /** Include GIFs/memes in that view. Defaults to the same as `stickers`. */
   gifs?: boolean
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
@@ -33,7 +31,8 @@ const emit = defineEmits<{ select: [value: string, kind: EmojiPickKind, meta?: E
 
 const { t } = useI18n({ useScope: 'global' })
 const open = defineModel<boolean>('open', { default: false })
-const showGifs = computed(() => props.stickers && props.gifs)
+const showMedia = computed(() => props.stickers)
+const showKlipy = computed(() => props.stickers && props.gifs)
 
 const RECENT_MAX = 24
 const recent = usePersistedJsonState<string[]>(
@@ -42,11 +41,13 @@ const recent = usePersistedJsonState<string[]>(
   (v): v is string[] => Array.isArray(v) && v.every((e) => typeof e === 'string')
 )
 
-type TabKind = 'recent' | 'emoji' | 'stickers' | 'gifs'
-interface Tab { key: string, kind: TabKind, icon: string, label: string, group?: EmojiGroup }
+type EmojiTabKind = 'recent' | 'emoji'
+interface EmojiTab { key: string, kind: EmojiTabKind, icon: string, label: string, group?: EmojiGroup }
 
-const tabs = computed<Tab[]>(() => {
-  const out: Tab[] = []
+type MediaTab = 'animated' | 'gifs' | 'memes' | 'normal'
+
+const emojiTabs = computed<EmojiTab[]>(() => {
+  const out: EmojiTab[] = []
   if (recent.value.length) {
     out.push({ key: 'recent', kind: 'recent', icon: 'i-lucide-history', label: t('account.messages.emoji.recent') })
   }
@@ -59,30 +60,34 @@ const tabs = computed<Tab[]>(() => {
       group
     })
   }
-  if (props.stickers) {
-    out.push({ key: 'stickers', kind: 'stickers', icon: 'i-lucide-sticker', label: t('account.messages.emoji.stickers') })
-  }
-  if (showGifs.value) {
-    out.push({ key: 'gifs', kind: 'gifs', icon: 'i-lucide-image-play', label: t('account.messages.emoji.gifs') })
-  }
   return out
 })
 
+const mediaTabs = computed<{ key: MediaTab, label: string }[]>(() => {
+  const out: { key: MediaTab, label: string }[] = [
+    { key: 'animated', label: t('account.messages.emoji.animatedStickers') }
+  ]
+  if (showKlipy.value) {
+    out.push({ key: 'gifs', label: t('account.messages.emoji.gifs') })
+    out.push({ key: 'memes', label: t('account.messages.emoji.memes') })
+  }
+  out.push({ key: 'normal', label: t('account.messages.emoji.normalStickers') })
+  return out
+})
+
+const mediaOpen = ref(false)
+const mediaTab = ref<MediaTab>('animated')
 const activeKey = ref('')
-// Prefer a catalogue group over Recent when nothing is selected yet — otherwise
-// the first pick inserts Recent at the front of `tabs` and the empty-key
-// fallback would yank the grid off the category the user is browsing.
-const active = computed<Tab>(() =>
-  tabs.value.find((tab) => tab.key === activeKey.value)
-  ?? tabs.value.find((tab) => tab.kind === 'emoji')
-  ?? tabs.value[0]!
+
+const activeEmoji = computed<EmojiTab>(() =>
+  emojiTabs.value.find((tab) => tab.key === activeKey.value)
+  ?? emojiTabs.value.find((tab) => tab.kind === 'emoji')
+  ?? emojiTabs.value[0]!
 )
 
 const query = ref('')
 const searchingCatalogue = computed(() =>
-  query.value.trim().length >= 2
-  && active.value.kind !== 'gifs'
-  && active.value.kind !== 'stickers'
+  query.value.trim().length >= 2 && !mediaOpen.value
 )
 const catalogueLabels = computed(() => ({
   groups: Object.fromEntries(
@@ -98,7 +103,7 @@ const searchHits = computed(() => searchingCatalogue.value
   : null)
 
 const artStickerHits = computed(() => {
-  if (active.value.kind !== 'stickers' || query.value.trim().length < 2) return null
+  if (!mediaOpen.value || mediaTab.value !== 'normal' || query.value.trim().length < 2) return null
   return searchEmojiCatalogue(query.value, { stickers: true, labels: catalogueLabels.value }).stickers
 })
 
@@ -113,8 +118,10 @@ const localStickerHits = computed(() => {
 
 const media = useChatGifPicker()
 const mediaKind = computed<ChatGifKind | null>(() => {
-  if (active.value.kind === 'gifs') return 'gif'
-  if (active.value.kind === 'stickers') return 'sticker'
+  if (!mediaOpen.value) return null
+  if (mediaTab.value === 'animated') return 'sticker'
+  if (mediaTab.value === 'gifs') return 'gif'
+  if (mediaTab.value === 'memes') return 'meme'
   return null
 })
 
@@ -126,24 +133,37 @@ watch([open, mediaKind, query], ([isOpen, kind, q]) => {
 })
 
 watch(open, (isOpen) => {
-  if (!isOpen) query.value = ''
+  if (!isOpen) {
+    query.value = ''
+    mediaOpen.value = false
+    mediaTab.value = 'animated'
+  }
 })
 
-function onTab(key: string) {
-  const next = tabs.value.find((tab) => tab.key === key)
-  if (next && next.kind !== 'gifs' && next.kind !== 'stickers') query.value = ''
+function onEmojiTab(key: string) {
+  mediaOpen.value = false
+  query.value = ''
   activeKey.value = key
 }
 
+function openStickersView() {
+  mediaOpen.value = true
+  if (!showKlipy.value && mediaTab.value !== 'normal') mediaTab.value = 'normal'
+}
+
+function onMediaTab(key: MediaTab) {
+  mediaTab.value = key
+}
+
 const gridEmojis = computed(() =>
-  active.value.kind === 'recent' ? recent.value : active.value.group?.emojis ?? []
+  activeEmoji.value.kind === 'recent' ? recent.value : activeEmoji.value.group?.emojis ?? []
 )
 
-const searchPlaceholder = computed(() => {
-  if (active.value.kind === 'gifs') return t('community.chat.gif.searchPlaceholder')
-  if (active.value.kind === 'stickers') return t('account.messages.emoji.searchStickers')
-  return t('account.messages.emoji.searchPlaceholder')
-})
+const searchPlaceholder = computed(() =>
+  mediaOpen.value
+    ? t('community.chat.gif.searchPlaceholder')
+    : t('account.messages.emoji.searchPlaceholder')
+)
 
 function remember(emoji: string) {
   recent.value = [emoji, ...recent.value.filter((e) => e !== emoji)].slice(0, RECENT_MAX)
@@ -168,7 +188,7 @@ function pickLocalSticker(sticker: ProfileSticker) {
   open.value = false
 }
 
-function pickTenor(result: ChatGifResult) {
+function pickMedia(result: ChatGifResult) {
   emit('select', result.fullUrl, 'gif', { width: result.width, height: result.height })
   open.value = false
 }
@@ -177,6 +197,8 @@ function onMediaScroll(event: Event) {
   const el = event.target as HTMLElement
   if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) void media.loadMore()
 }
+
+const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animated' || mediaTab.value === 'gifs' || mediaTab.value === 'memes'))
 </script>
 
 <template>
@@ -185,33 +207,61 @@ function onMediaScroll(event: Event) {
 
     <template #content>
       <div class="flex h-[19rem] w-[19rem] max-w-[90vw] flex-col">
-        <div class="shrink-0 border-b border-default p-1.5">
+        <div class="flex shrink-0 items-center gap-1 border-b border-default p-1.5">
           <UInput
             v-model="query"
             icon="i-lucide-search"
             size="sm"
             autofocus
+            class="min-w-0 flex-1"
             :placeholder="searchPlaceholder"
             :aria-label="searchPlaceholder"
           />
+          <UTooltip v-if="showMedia" :text="t('account.messages.emoji.mediaOpen')">
+            <button
+              type="button"
+              class="emoji-media-toggle flex size-8 shrink-0 items-center justify-center rounded-md transition-colors"
+              :class="mediaOpen ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
+              :aria-label="t('account.messages.emoji.mediaOpen')"
+              :aria-pressed="mediaOpen"
+              @click="mediaOpen ? (mediaOpen = false) : openStickersView()"
+            >
+              <UIcon name="i-lucide-sticker" class="emoji-media-toggle__icon size-4" />
+            </button>
+          </UTooltip>
         </div>
 
-        <!-- Category rail — picking an emoji group clears the query so browsing
-             and search don't fight. GIF/sticker tabs keep it so "fire" still
-             searches Tenor after the user switches. -->
-        <div class="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-default px-1 py-1">
+        <div
+          v-if="mediaOpen"
+          class="grid shrink-0 grid-cols-2 gap-0.5 border-b border-default px-1 py-1"
+        >
+          <button
+            v-for="tab in mediaTabs"
+            :key="tab.key"
+            type="button"
+            class="rounded-md px-1 py-1 text-[10px] font-medium leading-tight transition-colors"
+            :class="mediaTab === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
+            :aria-label="tab.label"
+            :aria-pressed="mediaTab === tab.key"
+            @click="onMediaTab(tab.key)"
+          >{{ tab.label }}</button>
+        </div>
+        <div
+          v-else
+          class="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-default px-1 py-1"
+        >
           <UTooltip
-            v-for="tab in tabs"
+            v-for="tab in emojiTabs"
             :key="tab.key"
             :text="tab.label"
           >
             <button
               type="button"
               class="flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
-              :class="!searchHits && active.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
+              :class="!searchHits && activeEmoji.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
               :aria-label="tab.label"
-              :aria-pressed="!searchHits && active.key === tab.key"
-              @click="onTab(tab.key)"
+              :aria-pressed="!searchHits && activeEmoji.key === tab.key"
+              @click="onEmojiTab(tab.key)"
             >
               <UIcon :name="tab.icon" class="size-4" />
             </button>
@@ -219,8 +269,7 @@ function onMediaScroll(event: Event) {
         </div>
 
         <div class="min-h-0 flex-1 overflow-y-auto p-1.5" @scroll.passive="onMediaScroll">
-          <!-- GIFs: Tenor only -->
-          <template v-if="active.kind === 'gifs'">
+          <template v-if="klipyGrid">
             <div v-if="media.loading.value && !media.results.value.length" class="flex h-full items-center justify-center">
               <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
             </div>
@@ -230,16 +279,30 @@ function onMediaScroll(event: Event) {
             <p v-else-if="!media.results.value.length" class="p-3 text-center text-xs text-dimmed">
               {{ t('community.chat.gif.empty') }}
             </p>
-            <div v-else class="grid grid-cols-2 gap-1.5">
+            <div
+              v-else
+              class="grid gap-1.5"
+              :class="mediaTab === 'animated' ? 'grid-cols-3' : 'grid-cols-2'"
+            >
               <button
                 v-for="result in media.results.value"
                 :key="result.id"
                 type="button"
-                class="overflow-hidden rounded-lg border border-default transition hover:opacity-80"
-                :aria-label="t('account.messages.emoji.sendGif')"
-                @click="pickTenor(result)"
+                class="overflow-hidden rounded-lg border border-default bg-elevated/40 transition hover:opacity-80"
+                :aria-label="mediaTab === 'memes'
+                  ? t('account.messages.emoji.sendMeme')
+                  : mediaTab === 'gifs'
+                    ? t('account.messages.emoji.sendGif')
+                    : t('account.messages.emoji.sendSticker', { sticker: t('account.messages.emoji.animatedStickers') })"
+                @click="pickMedia(result)"
               >
-                <img :src="result.previewUrl" alt="" class="h-20 w-full object-cover" loading="lazy">
+                <img
+                  :src="result.previewUrl"
+                  alt=""
+                  class="w-full"
+                  :class="mediaTab === 'animated' ? 'h-16 object-contain' : 'h-20 object-cover'"
+                  loading="lazy"
+                >
               </button>
             </div>
             <div v-if="media.loadingMore.value" class="flex justify-center py-2">
@@ -265,23 +328,6 @@ function onMediaScroll(event: Event) {
                   @click="pickEmoji(emoji)"
                 >{{ emoji }}</button>
               </div>
-              <div v-if="localStickerHits.length" class="mt-2">
-                <p class="dm-divider mb-1 px-1">
-                  {{ t('account.messages.emoji.nexow') }}
-                </p>
-                <div class="grid grid-cols-4 gap-1">
-                  <button
-                    v-for="sticker in localStickerHits"
-                    :key="sticker.id"
-                    type="button"
-                    class="flex h-12 items-center justify-center rounded-lg transition hover:scale-105 hover:bg-elevated"
-                    :aria-label="t('account.messages.emoji.sendSticker', { sticker: sticker.label })"
-                    @click="pickLocalSticker(sticker)"
-                  >
-                    <img :src="sticker.src" :alt="sticker.label" class="size-8 object-contain">
-                  </button>
-                </div>
-              </div>
               <div v-if="searchHits.stickers.length" class="mt-2">
                 <p class="dm-divider mb-1 px-1">
                   {{ t('account.messages.emoji.emojiArt') }}
@@ -300,14 +346,14 @@ function onMediaScroll(event: Event) {
             </template>
           </template>
 
-          <template v-else-if="active.kind === 'stickers'">
+          <template v-else-if="mediaOpen && mediaTab === 'normal'">
             <div class="mb-2">
               <p class="dm-divider mb-1 px-1">
                 {{ t('account.messages.emoji.nexow') }}
               </p>
               <div class="grid grid-cols-4 gap-1">
                 <button
-                  v-for="sticker in PROFILE_STICKERS"
+                  v-for="sticker in localStickerHits"
                   :key="sticker.id"
                   type="button"
                   class="flex h-12 items-center justify-center rounded-lg transition hover:scale-105 hover:bg-elevated"
@@ -318,34 +364,6 @@ function onMediaScroll(event: Event) {
                 </button>
               </div>
             </div>
-
-            <div class="mb-2">
-              <p class="dm-divider mb-1 px-1">
-                {{ t('account.messages.emoji.stickers') }}
-              </p>
-              <div v-if="media.loading.value && !media.results.value.length" class="flex justify-center py-4">
-                <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
-              </div>
-              <p v-else-if="media.error.value" class="px-1 py-2 text-center text-xs text-dimmed">
-                {{ t('community.chat.gif.error') }}
-              </p>
-              <div v-else class="grid grid-cols-3 gap-1.5">
-                <button
-                  v-for="result in media.results.value"
-                  :key="result.id"
-                  type="button"
-                  class="overflow-hidden rounded-lg border border-default bg-elevated/40 transition hover:opacity-80"
-                  :aria-label="t('account.messages.emoji.sendSticker', { sticker: t('account.messages.emoji.stickers') })"
-                  @click="pickTenor(result)"
-                >
-                  <img :src="result.previewUrl" alt="" class="h-16 w-full object-contain" loading="lazy">
-                </button>
-              </div>
-              <div v-if="media.loadingMore.value" class="flex justify-center py-2">
-                <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
-              </div>
-            </div>
-
             <template v-if="artStickerHits">
               <div v-if="artStickerHits.length" class="mb-2 last:mb-0">
                 <p class="dm-divider mb-1 px-1">
@@ -395,7 +413,7 @@ function onMediaScroll(event: Event) {
         </div>
 
         <p
-          v-if="active.kind === 'gifs' || active.kind === 'stickers'"
+          v-if="klipyGrid"
           class="shrink-0 border-t border-default px-2 py-1 text-center text-[10px] text-dimmed"
         >
           {{ t('community.chat.gif.attribution') }}
@@ -404,3 +422,19 @@ function onMediaScroll(event: Event) {
     </template>
   </UPopover>
 </template>
+
+<style scoped>
+.emoji-media-toggle__icon {
+  animation: emoji-media-wiggle 1.4s ease-in-out infinite;
+  transform-origin: 50% 70%;
+}
+
+@keyframes emoji-media-wiggle {
+  0%, 100% { transform: rotate(-10deg) scale(1); }
+  50% { transform: rotate(10deg) scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emoji-media-toggle__icon { animation: none; }
+}
+</style>

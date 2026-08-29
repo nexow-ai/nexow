@@ -1,10 +1,10 @@
-// Debounced Tenor search for the shared emoji picker's GIF and sticker tabs,
-// proxied through /api/community/chat/gifs (platform-held key, never reaches
-// the client — see server/utils/tenorAccess). Trending shows before typing.
+// Debounced KLIPY search for the shared emoji picker's GIF, sticker, and meme
+// tabs, proxied through /api/community/chat/gifs (platform-held key, never
+// reaches the client — see server/utils/klipyAccess). Trending shows before typing.
 
 import { ref } from 'vue'
 
-export type ChatGifKind = 'gif' | 'sticker'
+export type ChatGifKind = 'gif' | 'sticker' | 'meme'
 
 export interface ChatGifResult {
   id: string
@@ -14,7 +14,7 @@ export interface ChatGifResult {
   height: number
 }
 
-interface TenorSearchResponse {
+interface GifSearchResponse {
   next: string | null
   results: ChatGifResult[]
 }
@@ -34,14 +34,14 @@ export function useChatGifPicker() {
   let requestSeq = 0
   let kind: ChatGifKind = 'gif'
 
-  async function fetchPage(q: string, pos: string | null): Promise<TenorSearchResponse | null> {
+  async function fetchPage(q: string, pos: string | null): Promise<GifSearchResponse | null> {
     const seq = ++requestSeq
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     if (pos) params.set('pos', pos)
-    if (kind === 'sticker') params.set('kind', 'sticker')
+    if (kind !== 'gif') params.set('kind', kind)
     try {
-      const data = await $fetch<TenorSearchResponse>(`/api/community/chat/gifs?${params.toString()}`)
+      const data = await $fetch<GifSearchResponse>(`/api/community/chat/gifs?${params.toString()}`)
       return seq === requestSeq ? data : null
     } catch {
       if (seq === requestSeq) error.value = 'failed'

@@ -35,9 +35,12 @@ function mount(props: Record<string, unknown> = {}): Promise<VueWrapper> {
   }) as Promise<VueWrapper>
 }
 
-/** The category rail buttons, in render order. */
+/** The category rail buttons, in render order (not the stickers-view toggle). */
 function railLabels(wrapper: VueWrapper): string[] {
-  return wrapper.findAll('.panel button[aria-pressed]').map((b) => b.attributes('aria-label') ?? '')
+  return wrapper
+    .findAll('.panel button[aria-pressed]')
+    .map((b) => b.attributes('aria-label') ?? '')
+    .filter((label) => label && label !== 'Stickers & GIFs')
 }
 
 function railButton(wrapper: VueWrapper, label: string) {
@@ -65,12 +68,13 @@ describe('AccountMessagesEmojiPicker', () => {
   it('renders the caller own trigger and one rail tab per catalogue group', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button.trigger').exists()).toBe(true)
-    // No recents yet, so the rail is exactly the groups plus the sticker tab.
+    // No recents yet, so the rail is exactly the emoji groups. Stickers live
+    // behind the animated button after search.
     expect(railLabels(wrapper)).toEqual([
       'Smileys', 'Gestures', 'Hearts', 'Animals & nature', 'Food & drink',
-      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Flags',
-      'Stickers', 'GIFs'
+      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Flags'
     ])
+    expect(wrapper.find('.panel button[aria-label="Stickers & GIFs"]').exists()).toBe(true)
     expect(railLabels(wrapper)).not.toContain('Recent')
   })
 
@@ -145,7 +149,8 @@ describe('AccountMessagesEmojiPicker', () => {
 
   it('sends a sticker straight away and closes, and never remembers it as an emoji', async () => {
     const wrapper = await mount()
-    await railButton(wrapper, 'Stickers').trigger('click')
+    await railButton(wrapper, 'Stickers & GIFs').trigger('click')
+    await railButton(wrapper, 'Normal stickers').trigger('click')
 
     // Packs are labelled so the grid reads as a catalogue, not a wall.
     for (const pack of ['Reactions', 'Markets', 'Vibes', 'Love']) {
@@ -162,19 +167,30 @@ describe('AccountMessagesEmojiPicker', () => {
 
   it('offers no stickers or GIFs to the reaction bar — you react with an emoji', async () => {
     const wrapper = await mount({ stickers: false })
+    expect(wrapper.find('.panel button[aria-label="Stickers & GIFs"]').exists()).toBe(false)
     expect(railLabels(wrapper)).not.toContain('Stickers')
     expect(railLabels(wrapper)).not.toContain('GIFs')
+    expect(railLabels(wrapper)).not.toContain('Memes')
     expect(wrapper.find('.panel').text()).not.toContain('Reactions')
     expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS[0]!.emojis)
   })
 
-  it('loads Tenor GIFs on the GIFs tab and sends one as media', async () => {
+  it('opens the stickers view with animated, GIF, meme, and normal tabs', async () => {
+    const wrapper = await mount()
+    await railButton(wrapper, 'Stickers & GIFs').trigger('click')
+    expect(railLabels(wrapper)).toEqual([
+      'Animated stickers', 'GIFs', 'Memes', 'Normal stickers'
+    ])
+  })
+
+  it('loads KLIPY GIFs on the GIFs tab and sends one as media', async () => {
     const fetch = vi.fn().mockResolvedValue({
       next: null,
       results: [{ id: 'g1', previewUrl: 'https://t.test/p.gif', fullUrl: 'https://t.test/f.gif', width: 120, height: 90 }]
     })
     vi.stubGlobal('$fetch', fetch)
     const wrapper = await mount()
+    await railButton(wrapper, 'Stickers & GIFs').trigger('click')
     await railButton(wrapper, 'GIFs').trigger('click')
     await vi.waitFor(() => {
       expect(wrapper.find('.panel button[aria-label="Send GIF"]').exists()).toBe(true)
