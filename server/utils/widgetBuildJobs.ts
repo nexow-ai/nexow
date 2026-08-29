@@ -694,9 +694,12 @@ async function runBuildJob(
       if (code.trim()) {
         // Deprecated alias — and the reason it must keep working: this sweep replays
         // payloads recorded before the file tools existed.
-        draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        const before = draft.revision
+        const refusal = draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        // A refused write (size caps) changes nothing; see the generate route.
+        if (draft.revision === before) return refusal
         capturedFiles = draft.snapshot()
-        capturedCode = code
+        capturedCode = entryCode({ files: capturedFiles })
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
       const unprobed = unprobedHttpUrls(code, probedUrls)

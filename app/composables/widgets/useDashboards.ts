@@ -9,6 +9,7 @@ import {
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
+import { commitFields, type WidgetFile } from '~/widgets/files'
 import {
   adjacentSlotGeometry,
   BORDER_MERGE_PX,
@@ -1618,7 +1619,10 @@ export function useDashboards() {
    */
   async function applyStarterCode(
     widgetId: string,
-    input: { code: string; prompt: string; title?: string },
+    /** `files` carries a multi-file source across (the Library tile can hand over a widget
+     *  the agent had split); without it the copy is index.js alone and fails on its first
+     *  relative import. Absent for the single-file starters, which stay exactly as they were. */
+    input: { code: string; prompt: string; title?: string; files?: WidgetFile[] },
     dashboardId?: string
   ): Promise<boolean> {
     const d = getDashboard(dashboardId)
@@ -1631,7 +1635,7 @@ export function useDashboards() {
     const version: WidgetVersion = {
       id: uid(),
       prompt: input.prompt,
-      code: input.code,
+      ...commitFields({ code: input.code, files: input.files }),
       createdAt: Date.now()
     }
     await createWidgetRecord(widgetId, [version], version.id)

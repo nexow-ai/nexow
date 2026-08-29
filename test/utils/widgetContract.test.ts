@@ -405,7 +405,7 @@ describe('lintWidgetCode', () => {
   })
 
   it('still parses a dynamic CDN import and still catches a real parse error next to an import', () => {
-    const ok = "const { createChart } = await import('https://esm.sh/lightweight-charts@4')\nexport async function render(ctx){ createChart(ctx.mount) }"
+    const ok = "export async function render(ctx){ const { createChart } = await import('https://esm.sh/lightweight-charts@4'); createChart(ctx.mount) }"
     expect(lintWidgetCode(ok, providers).filter((i) => i.includes('not valid JavaScript'))).toEqual([])
     const bad = "import { x } from './lib/x.js'\nexport async function render(ctx) { ctx.mount.textContent = 'We don't'; }"
     expect(lintWidgetCode(bad, providers).some((i) => i.includes('not valid JavaScript'))).toBe(true)

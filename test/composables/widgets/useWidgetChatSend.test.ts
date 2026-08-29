@@ -33,7 +33,16 @@ import type { WidgetChatMessage } from '~/widgets/db'
 // is built inside the mock factories (which run after `vue` is importable).
 const h = vi.hoisted(() => ({
   /** What ai.chat resolves with (or throws, when `throws` is set). */
-  reply: { text: 'built it', code: null as string | null, usage: null, thinking: '', actions: [] as unknown[] },
+  reply: {
+    text: 'built it',
+    code: null as string | null,
+    files: null as { path: string; code: string }[] | null,
+    usage: null,
+    thinking: '',
+    actions: [] as unknown[]
+  },
+  /** Every commitGeneratedCode call, in order. */
+  commits: [] as Record<string, unknown>[],
   throws: null as unknown,
   /** Text streamed through onText BEFORE the turn ends — what is on screen when the
    *  user reaches for Stop. */
@@ -130,7 +139,7 @@ vi.mock('~/composables/widgets/useWidgetVersions', async () => {
       // A compiled (source-less) copy refuses turns outright — not what's under test here.
       readOnly: ref(false),
       activeVersion: ref(null),
-      commitGeneratedCode: vi.fn(async () => {}),
+      commitGeneratedCode: vi.fn(async (args: Record<string, unknown>) => { h.commits.push(args) }),
       record: ref(null),
       history: ref([]),
       isFirstPrompt: ref(false),
@@ -277,7 +286,8 @@ beforeEach(() => {
   h.breakRefresh = false
   h.breakPersist = false
   h.persisted = []
-  h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
+  h.reply = { text: 'built it', code: null, files: null, usage: null, thinking: '', actions: [] }
+  h.commits = []
   h.refreshBuilds = async () => {}
   h.compactions = []
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
@@ -311,7 +321,7 @@ describe('useWidgetChat.send — a turn that answers', () => {
   })
 
   it('declares an ASK turn settled too — nothing is left running for it either', async () => {
-    h.reply = { text: 'Which exchange?', code: null, usage: null, thinking: '', actions: [] }
+    h.reply = { text: 'Which exchange?', code: null, files: null, usage: null, thinking: '', actions: [] }
     await chat().send('a chart')
     expect(settledTurns).toHaveLength(1)
   })
@@ -383,7 +393,7 @@ describe('useWidgetChat.send — a turn that comes back empty', () => {
   // The exact shape of the reported break: sub-second turn, blank bubble, a duration
   // under it, no error, no Retry, composer idle. It was settled as a SUCCESS.
   it('marks it a retryable empty reply instead of a blank successful bubble', async () => {
-    h.reply = { text: '', code: null, usage: null, thinking: '', actions: [] }
+    h.reply = { text: '', code: null, files: null, usage: null, thinking: '', actions: [] }
     await chat().send('Build it')
 
     expect(assistant()).toMatchObject({
@@ -398,16 +408,38 @@ describe('useWidgetChat.send — a turn that comes back empty', () => {
   })
 
   it('keeps the user message, so Retry has something to resend', async () => {
-    h.reply = { text: '   ', code: null, usage: null, thinking: '', actions: [] }
+    h.reply = { text: '   ', code: null, files: null, usage: null, thinking: '', actions: [] }
     await chat().send('Build it')
     expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['Build it'])
   })
 
   it('a turn with CODE but no prose is a real build, not an empty reply', async () => {
-    h.reply = { text: '', code: 'export async function render(){}', usage: null, thinking: '', actions: [] }
+    h.reply = { text: '', code: 'export async function render(){}', files: null, usage: null, thinking: '', actions: [] }
     const res = await chat().send('Build it')
     expect(res).toEqual({ builtVersion: true })
     expect(assistant()!.emptyReply).toBeUndefined()
+  })
+
+  // A multi-file build comes back as a tree, and the tree is what gets committed — with
+  // every .js file sanitized, since commitFields takes the entry from `files` and a cleaned
+  // `code` string on the side never reached storage.
+  it('commits a build\'s whole file tree, sanitized per file', async () => {
+    h.commits = []
+    const entry = "import { a } from './lib/a.js'\nexport async function render(ctx){ ctx.mount.textContent = a }"
+    h.reply = {
+      text: 'Split the helper out.',
+      code: entry,
+      files: [{ path: 'lib/a.js', code: '```js\nexport const a = 1\n```' }, { path: 'index.js', code: entry }],
+      usage: null,
+      thinking: '',
+      actions: []
+    }
+    await chat().send('split it')
+    expect(h.commits).toHaveLength(1)
+    expect(h.commits[0]).toMatchObject({
+      code: entry,
+      files: [{ path: 'lib/a.js', code: 'export const a = 1' }, { path: 'index.js', code: entry }]
+    })
   })
 
   it('re-types a transport interruption as the same readable card', async () => {

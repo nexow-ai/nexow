@@ -284,10 +284,16 @@ export default defineEventHandler(async (event) => {
         // Deprecated alias: writing the whole module means writing the entry file. The
         // TREE goes on the wire, not the bare module — a lib the model wrote with
         // write_file earlier in this turn was otherwise dropped by the client's commit.
-        draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        const before = draft.revision
+        const refusal = draft.apply('write_file', { path: ENTRY_PATH, content: code })
+        // The draft REFUSES an oversized module (per-file or whole-tree cap). Answering
+        // "Widget saved" to a write that did not happen made the model move on while the
+        // wire still carried the refused module — which the client then committed, so the
+        // cap was enforced everywhere except where it mattered.
+        if (draft.revision === before) return refusal
         capturedFiles = draft.snapshot()
-        capturedCode = code
-        emitWidgetCode(code, capturedFiles)
+        capturedCode = entryCode({ files: capturedFiles })
+        emitWidgetCode(capturedCode, capturedFiles)
       }
       const unprobed = unprobedHttpUrls(code, probedUrls)
       const result = writeWidgetToolResult(unprobed, probeWarned)

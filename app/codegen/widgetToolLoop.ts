@@ -613,6 +613,20 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   let writtenCode: string | null = null
   let verifiedKey: string | null = null
   let verifyRun: Promise<string[]> | null = null
+  /**
+   * What the verifier's OWN probes found this turn, keyed by URL — a broken-endpoint
+   * message, or null when that URL checked out.
+   *
+   * The verifier marks its targets as probed the moment a run starts, and a later file
+   * change supersedes the run in flight and discards its result. Those two together used
+   * to lose real findings: verify a lib that calls a dead endpoint, then edit an unrelated
+   * line of index.js, and the replacement run sees the URL as "already probed", returns
+   * clean, and the widget ships with the 404 — the probe was paid for and its verdict
+   * thrown away. Under the file tools that sequence (write a module, then wire it up) is
+   * the NORMAL shape of a build, so the verdicts are kept for the whole turn and re-applied
+   * to any later run whose code still calls the same endpoint.
+   */
+  const verifierVerdicts = new Map<string, string | null>()
 
   /** Lint + probe the written tree. Started (never awaited) the moment a round
    *  changes it, so it overlaps the model's next round; the repair phase below is
@@ -643,10 +657,17 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
                 out = `Probe failed before reaching the API: ${e instanceof Error ? e.message : String(e)}`
               }
               opts.onToolEnd?.({ name: 'probe_url', input, agent: 'verifier' })
-              return probeIssue(url, out)
+              const verdict = probeIssue(url, out)
+              verifierVerdicts.set(url, verdict)
+              return verdict
             })
           )
           issues.push(...verdicts.filter((v): v is string => !!v))
+        }
+        // Carry forward what an EARLIER run of this turn found, for every endpoint the
+        // code still calls. Without this a superseded run's findings are lost outright.
+        for (const [url, verdict] of verifierVerdicts) {
+          if (verdict && scanned.includes(url) && !issues.includes(verdict)) issues.push(verdict)
         }
       } catch {
         // The verifier must never break a build — an internal failure verifies clean.

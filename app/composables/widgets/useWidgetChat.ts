@@ -56,7 +56,7 @@ import {
   type PublicApi
 } from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
-import { entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
+import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { sanitizeTree } from '~/codegen/sanitize'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
@@ -879,7 +879,11 @@ export function useWidgetChat(widgetId: () => string) {
         // Surface a soft warning if the build references an unknown provider or won't
         // parse; the version is still saved (the user can ask for a fix in the next
         // turn) — chat doesn't run the one-shot repair pass.
-        const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? undefined)
+        // Always lint a TREE — a single-file build is a one-entry tree — so the cross-file
+        // import check runs even before a helper module exists. An entry that imports
+        // './lib/x.js' one turn before that file is written is exactly the state the
+        // "there is no lib/x.js in this widget" report comes from.
+        const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? [{ path: ENTRY_PATH, code: clean }])
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
         await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto })

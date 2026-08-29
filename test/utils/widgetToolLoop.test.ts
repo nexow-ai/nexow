@@ -724,6 +724,64 @@ describe('runWidgetToolLoop verifier', () => {
     ])
   })
 
+  // The verifier used to arm ONLY off write_widget's input. With the file tools the loop
+  // never sees a module in a tool input, so a build made with write_file / edit_file got no
+  // lint, no probes and no repair round — the executor's draft snapshot is what arms it now.
+  it('arms from the executor\'s tree snapshot when the model uses the file tools', async () => {
+    const { client, streamArgs } = fakeClient([
+      // Round 1: the model writes the entry with write_file against an unprobed endpoint.
+      { text: [''], content: [{ type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'index.js', content: badCode } }] },
+      // Round 2: prose — the verifier probes meanwhile.
+      { text: ['Built it.'], content: [] },
+      // Round 3 (the automatic repair): a targeted edit_file, not a rewrite.
+      { text: [''], content: [{ type: 'tool_use', id: 'f2', name: 'edit_file', input: { path: 'index.js', old_string: 'api.broken.example/v1', new_string: 'api.fixed.example/v2' } }] }
+    ])
+    const tree = new Map<string, string>()
+    const probedUrls: string[] = []
+    const agentEvents: unknown[] = []
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {
+        snapshot: () => {
+          const code = tree.get('index.js')
+          return code ? { code, files: [...tree].map(([path, c]) => ({ path, code: c })) } : null
+        }
+      },
+      onAgent: (ev) => agentEvents.push(ev),
+      executeTool: async (name, input) => {
+        if (name === 'write_file') { tree.set(String(input.path), String(input.content)); return 'Created index.js' }
+        if (name === 'edit_file') {
+          const cur = tree.get(String(input.path)) ?? ''
+          tree.set(String(input.path), cur.replace(String(input.old_string), String(input.new_string)))
+          return 'Edited index.js'
+        }
+        if (name === 'probe_url') {
+          const url = String((input as { url?: string }).url)
+          probedUrls.push(url)
+          return url.includes('broken') ? 'HTTP 404 (JSON)\n{"error":"gone"}' : 'HTTP 200 (JSON)\n{"rows":[]}'
+        }
+        return 'doc'
+      },
+      onDelta: () => {}
+    })
+
+    expect(probedUrls).toContain('https://api.broken.example/v1/data')
+    const repairMsgs = streamArgs[2]!.messages as { role: string; content: unknown }[]
+    expect(JSON.stringify(repairMsgs[repairMsgs.length - 1]!.content)).toContain('Automatic verification')
+    // The edit landed, was re-verified against the fixed endpoint, and came back clean.
+    expect(tree.get('index.js')).toBe(goodCode)
+    expect(probedUrls).toContain('https://api.fixed.example/v2/data')
+    expect(streamArgs).toHaveLength(3)
+    expect(out).toBe('Built it.')
+    expect(agentEvents).toEqual([
+      { id: 'verifier', state: 'working', count: 1 },
+      { id: 'verifier', state: 'done', issues: 1 },
+      { id: 'verifier', state: 'working', count: 1 },
+      { id: 'verifier', state: 'done', issues: 0 }
+    ])
+  })
+
   it('does not re-probe an endpoint the model already probed this turn', async () => {
     const { client } = fakeClient([
       // The model probes first, like the contract asks…

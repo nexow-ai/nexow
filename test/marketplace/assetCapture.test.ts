@@ -248,3 +248,19 @@ describe('payloadConnectors', () => {
     expect(payloadConnectors(screens, scan).sort()).toEqual(['binance', 'kraken'])
   })
 })
+
+// A published screen carried one `code` string per widget, so a multi-file widget was
+// installed as index.js importing files that never travelled.
+describe('captureScreenPayload — file trees', () => {
+  it('carries a multi-file widget\'s tree and no files key for a single-file one', async () => {
+    const entry = "import { a } from './lib/a.js'\nexport function render(){}"
+    const multi = newId()
+    await addVersion(multi, { prompt: 'p', code: entry, files: [{ path: 'index.js', code: entry }, { path: 'lib/a.js', code: 'export const a = 1' }] })
+    const single = await withCode('export function render(){}')
+    const payload = (await captureScreenPayload(dashboard({ widgets: [box(multi), box(single)] }), []))!
+    const byRef = new Map(payload.widgets.map((w) => [w.ref, w]))
+    expect(byRef.get(multi)!.code).toBe(entry)
+    expect(byRef.get(multi)!.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
+    expect(byRef.get(single)).not.toHaveProperty('files')
+  })
+})

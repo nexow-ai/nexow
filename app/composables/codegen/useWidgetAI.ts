@@ -396,10 +396,13 @@ export function useWidgetAI(widgetId: string) {
         const code = String((toolInput as { code?: unknown })?.code ?? '')
         if (code.trim()) {
           // Deprecated alias: the whole module IS the entry file.
-          draft.apply('write_file', { path: ENTRY_PATH, content: code })
+          const before = draft.revision
+          const refusal = draft.apply('write_file', { path: ENTRY_PATH, content: code })
+          // A refused write (size caps) changes nothing; see the generate route.
+          if (draft.revision === before) return refusal
           capturedFiles = draft.snapshot()
-          capturedCode = code
-          streamedCode.value = code
+          capturedCode = entryCode({ files: capturedFiles })
+          streamedCode.value = capturedCode
           recordWrite()
         }
         phase.value = 'writing'
