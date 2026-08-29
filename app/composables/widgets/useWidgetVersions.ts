@@ -16,6 +16,7 @@ import { useApiKey } from '~/composables/codegen/useApiKey'
 import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   addVersion,
@@ -35,6 +36,23 @@ export interface UseWidgetVersions {
   record: Ref<WidgetRecord | null>
   /** The currently active version, or null if none generated yet. */
   activeVersion: ComputedRef<WidgetVersion | null>
+  /**
+   * The version the EDITOR is showing — the rail's pick when there is one, otherwise
+   * whatever is running (see useWidgetVersionPick).
+   *
+   * Every editor surface reads this rather than `activeVersion`, which is what makes
+   * the Chat rail, the Wires tab and the Code tab agree: they share one pick, held in
+   * app-wide state, instead of each resolving "the current version" from its own copy
+   * of the record.
+   */
+  selectedVersion: ComputedRef<WidgetVersion | null>
+  /** The newest local version — what "latest" means when the run prompt offers it. */
+  latestVersion: ComputedRef<WidgetVersion | null>
+  /** True when the editor is showing the newest version (or has nothing to show). */
+  isLatestSelected: ComputedRef<boolean>
+  /** Inspect a version WITHOUT loading it: the running widget is untouched. Pass null
+   *  to follow the active version again. */
+  select(versionId: string | null): void
   /** True before the widget has any generated version (its first prompt). */
   isFirstPrompt: ComputedRef<boolean>
   /** True when this copy came from a version published COMPILED: it may be run, but not
@@ -48,9 +66,9 @@ export interface UseWidgetVersions {
   streamedCode: Ref<string>
   /** The last generation error message, or null. */
   error: Ref<string | null>
-  /** Whether the given editor draft differs from the active version's code. */
+  /** Whether the given editor draft differs from the SELECTED version's code. */
   isModified(codeDraft: string): boolean
-  /** Reload the record from IndexedDB; returns the active version's code. */
+  /** Reload the record from IndexedDB; returns the selected version's code. */
   refresh(): Promise<string>
   /** Generate a new version from a prompt; resolves to a result flag or null on failure. */
   generate(promptText: string): Promise<{ savedVersion: boolean } | null>
@@ -99,6 +117,35 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return r.versions.find((v) => v.id === r.activeVersionId) ?? null
   })
 
+  // WHAT THE EDITOR IS LOOKING AT, as opposed to what the widget is running. Shared
+  // app-wide (useWidgetVersionPick) so this composable's two live instances — the
+  // chat's and the panel's — resolve it identically even though each holds its own
+  // copy of the record.
+  const picks = useWidgetVersionPick()
+
+  /** The newest local version. `versions` is append-only, so that is simply the last. */
+  const latestVersion = computed<WidgetVersion | null>(
+    () => record.value?.versions.at(-1) ?? null
+  )
+
+  const selectedVersion = computed<WidgetVersion | null>(() => {
+    const picked = picks.pickedId(widgetId())
+    if (!picked) return activeVersion.value
+    // A pick can outlive the version it names (history is pruned locally, and another
+    // device can prune ours). Falling back to the running version is the only honest
+    // answer left; the rail then marks the running one, which is what is on screen.
+    return record.value?.versions.find((v) => v.id === picked) ?? activeVersion.value
+  })
+
+  const isLatestSelected = computed(() => {
+    const latest = latestVersion.value
+    return !latest || selectedVersion.value?.id === latest.id
+  })
+
+  function select(versionId: string | null): void {
+    picks.pick(widgetId(), versionId)
+  }
+
   // No versions yet → this is the widget's very first prompt.
   const isFirstPrompt = computed(() => !record.value?.versions.length)
 
@@ -142,18 +189,21 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // Newest first for display.
   const history = computed(() => (record.value ? [...record.value.versions].reverse() : []))
 
-  // The editor has unsaved changes vs. the active version's stored code.
+  // The editor has unsaved changes vs. the SELECTED version's stored code — the one
+  // the Code tab is actually showing. Comparing against the ACTIVE version instead
+  // would mark the whole of v4 as "modified" the moment you opened it from the rail,
+  // and then offer to save the code you had only been reading.
   function isModified(codeDraft: string): boolean {
-    const stored = activeVersion.value?.code ?? ''
+    const stored = selectedVersion.value?.code ?? ''
     if (codeDraft === stored) return false
     // Pristine starter skeleton before the first version exists — nothing to save yet.
-    if (!activeVersion.value && codeDraft === WIDGET_STARTER_TEMPLATE) return false
+    if (!selectedVersion.value && codeDraft === WIDGET_STARTER_TEMPLATE) return false
     return true
   }
 
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
-    return activeVersion.value?.code ?? ''
+    return selectedVersion.value?.code ?? ''
   }
 
   // Re-read the record after a mutation, then signal completion. WidgetView (and
@@ -161,6 +211,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // the new version is actually persisted — note this fires AFTER addVersion, not
   // when streaming ends, so observers never read a half-written record.
   async function commit(): Promise<void> {
+    // A new version lands: the editor follows it. Leaving the pick in place would
+    // leave the builder reading v4 while the widget it just built runs v9.
+    picks.clear(widgetId())
     await refresh()
     revision.value++
     // Tell other tabs this widget's code changed so their mounted runtime reloads
@@ -277,6 +330,10 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function restore(versionId: string): Promise<boolean> {
     await refresh()
     if (!record.value?.versions.some((v) => v.id === versionId)) return false
+    // The PICK is left alone on purpose. Restoring is "run this", not "stop reading
+    // it": the run prompt calls this with the version the user was already inspecting,
+    // and clearing the pick here would drop the record of what they chose — and, on the
+    // next visit, ask them about it all over again.
     await setActiveVersion(widgetId(), versionId)
     await refresh()
     broadcastStoreChange('widgets', widgetId())
@@ -293,7 +350,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
    * agent split it. Undefined for a single-file widget, so the common case is untouched.
    */
   function treeWithEntry(codeDraft: string): WidgetFile[] | undefined {
-    const tree = versionFiles(activeVersion.value)
+    // The SELECTED version's tree: the editor edits what it is showing, so a save made
+    // while reading v4 carries v4's other files — not the running version's.
+    const tree = versionFiles(selectedVersion.value)
     if (isSingleFile(tree)) return undefined
     return tree.map((f) => (f.path === ENTRY_PATH ? { ...f, code: codeDraft } : f))
   }
@@ -313,9 +372,14 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       prompt: opts.prompt?.trim() || '(manual edit)',
       code: codeDraft,
       ...(files ? { files } : {}),
-      parentId: record.value?.activeVersionId ?? undefined,
+      // Parented to what was on screen. Saving an edit of v4 forks off v4, which is
+      // both what the user did and what the rail then draws.
+      parentId: selectedVersion.value?.id ?? undefined,
       provenance: { origin: 'manual', ...authorStamp() }
     })
+    // addVersion makes the new version active — the editor follows it rather than
+    // staying parked on the one it was forked from.
+    picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
@@ -336,17 +400,18 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
    * changes is that the record it replaces still exists and still says what it always said.
    */
   async function updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
-    const versionId = record.value?.activeVersionId
+    const versionId = selectedVersion.value?.id
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
     if (readOnly.value) return null
     const files = treeWithEntry(codeDraft)
     await addVersion(widgetId(), {
-      prompt: activeVersion.value?.prompt ?? '(manual edit)',
+      prompt: selectedVersion.value?.prompt ?? '(manual edit)',
       code: codeDraft,
       ...(files ? { files } : {}),
       parentId: versionId,
       provenance: { origin: 'amend', ...authorStamp() }
     })
+    picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
     return { savedVersion: true }
@@ -355,6 +420,10 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   return {
     record,
     activeVersion,
+    selectedVersion,
+    latestVersion,
+    isLatestSelected,
+    select,
     isFirstPrompt,
     readOnly,
     history,
