@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: sync-stg-to-main
@@ -36,20 +37,28 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Prefer the merge-commit subject — listing PRs for a SHA needs
+          # pull-requests scope and 403'd this job on the first promote.
+          subject="$(git log -1 --pretty=%s "$SHA")"
           matched="0"
-          for _ in 1 2 3 4 5; do
-            matched="$(
-              gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
-                --jq '[.[] | select(.merged_at != null) | select(.base.ref == "stg") | select(.head.ref == "dev")] | length'
-            )"
-            if [ "$matched" != "0" ]; then
-              break
-            fi
-            sleep 2
-          done
+          if printf '%s\n' "$subject" | grep -qE '^Merge pull request #[0-9]+ from [^[:space:]]+/dev$'; then
+            matched="1"
+          else
+            for _ in 1 2 3 4 5; do
+              matched="$(
+                gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+                  --jq '[.[] | select(.merged_at != null) | select(.base.ref == "stg") | select(.head.ref == "dev")] | length' \
+                  || echo 0
+              )"
+              if [ "$matched" != "0" ]; then
+                break
+              fi
+              sleep 2
+            done
+          fi
 
           if [ "$matched" = "0" ]; then
-            echo "Skipping main clone: this stg push is not a merged dev → stg PR."
+            echo "Skipping main clone: this stg push is not a merged dev → stg PR (${subject})."
             exit 0
           fi
 
