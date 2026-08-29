@@ -28,6 +28,7 @@ jobs:
       - name: Open or reuse the stg → main PR and merge it
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
