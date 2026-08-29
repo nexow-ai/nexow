@@ -1,0 +1,62 @@
+name: Sync stg to main
+
+# When `stg` is updated (the `dev` → `stg` promote), immediately open and merge
+# a `stg` → `main` PR so staging and production stay in lockstep. The promotion
+# guard still applies: only `stg` may land on `main`.
+#
+# Main then cuts the stable release and back-merges into `dev` as today. That
+# release commit can leave `stg` one commit behind `main` until the next
+# promote; application code stays the same.
+on:
+  push:
+    branches: [stg]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-stg-to-main
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Merge stg into main
+    if: ${{ !contains(github.event.head_commit.message, '[skip actions]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or reuse the stg → main PR and merge it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          ahead="$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...stg" --jq '.ahead_by')"
+          if [ "$ahead" = "0" ]; then
+            echo "main already contains stg — nothing to promote"
+            exit 0
+          fi
+
+          number="$(
+            gh pr list \
+              --base main \
+              --head stg \
+              --state open \
+              --json number \
+              --jq '.[0].number // empty'
+          )"
+
+          if [ -z "$number" ]; then
+            url="$(
+              gh pr create \
+                --base main \
+                --head stg \
+                --title "chore: promote stg to main" \
+                --body "Automated promote: \`stg\` was updated, so this PR keeps \`main\` in lockstep with it."
+            )"
+            number="$(gh pr view "$url" --json number --jq .number)"
+          fi
+
+          echo "Merging PR #${number} (stg → main)"
+          # Never delete `stg` — some repos auto-delete head branches on merge.
+          gh pr merge "$number" --merge --delete-branch=false
