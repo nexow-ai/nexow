@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
       <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editWidgets')">
         <UButton
-          :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-code'"
+          :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal'"
           color="neutral"
           variant="ghost"
           size="xs"

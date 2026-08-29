@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
              to clip them. -->
         <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
           <UButton
-            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-code'"
+            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal'"
             color="neutral"
             variant="ghost"
             size="xs"

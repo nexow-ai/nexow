@@ -676,7 +676,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
-    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-code',
+    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal',
     kbds: kbdsFor('toggle-edit'),
     onSelect: withBody(() => view.toggle(props.widget.id))
   })

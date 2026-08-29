@@ -57,7 +57,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'lock-app': 'i-lucide-lock-keyhole',
 
   'add-widget': 'i-lucide-plus',
-  'toggle-edit': 'i-lucide-code',
+  'toggle-edit': 'i-lucide-terminal',
   'toggle-widget-lock': 'i-lucide-lock',
   'toggle-tile': 'i-lucide-minimize',
   'minimize-widget': 'i-lucide-minimize-2',
