@@ -50,7 +50,7 @@
       "lock": "Lock dashboard",
       "clean": "Clean dashboard",
       "colorMode": "Color mode",
-      "credits": "AI credits",
+      "credits": "Credits",
       "cloudSync": "Cloud sync",
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
@@ -73,10 +73,55 @@
       "dockLeft": "Dock left"
     },
     "credits": {
-      "title": "AI credits",
+      "title": "Credits",
       "topUp": "Add credits",
       "lowBalance": "Running low — top up to keep generating.",
-      "tip": "{n} credits available"
+      "tip": "{n} credits available",
+      "planTip": "Compare plans and upgrade",
+      "upgrade": {
+        "title": "Choose your plan",
+        "subtitle": "Start on Lite. Go Elite when you need more power.",
+        "marketing": {
+          "free": "Lite",
+          "sponsor": "Elite"
+        },
+        "ctaLite": "You're on Lite",
+        "ctaEliteMonthly": "Go Elite",
+        "ctaEliteYearly": "Go Elite · yearly",
+        "ctaBusy": "Opening checkout…",
+        "current": "Current",
+        "yearlySave": "2 months free",
+        "perMonth": "/mo",
+        "billedYearly": "billed yearly at {total}",
+        "billedMonthly": "billed monthly",
+        "freePrice": "Free",
+        "freeForever": "forever",
+        "mostPopular": "Best value",
+        "rows": {
+          "credits": "Credits",
+          "bots": "Bots",
+          "agents": "Agents",
+          "copilot": "Copilot",
+          "connections": "Connections",
+          "ui": "Appearance"
+        },
+        "lite": {
+          "credits": "100k on sign-up",
+          "bots": "10",
+          "agents": "3",
+          "copilot": "Global",
+          "connections": "Unlimited browser",
+          "ui": "Standard"
+        },
+        "elite": {
+          "credits": "800k every month",
+          "bots": "300",
+          "agents": "100",
+          "copilot": "Per screen",
+          "connections": "+ custom builder",
+          "ui": "Premium + your logo"
+        }
+      }
     },
     "sync": {
       "title": "Cloud sync",

@@ -2,8 +2,10 @@
 // Header credits button: shows the live platform-credit balance and opens a popover
 // to top up via Stripe Checkout. Mirrors HeaderSyncButton's layout (title row, body,
 // primary action). Hidden until billing is configured and the balance has loaded.
+// Free-plan chip opens PlansUpgradeModal (Lite vs Elite) for a one-tap Sponsor buy.
 import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'
 import { formatTokens } from '~/codegen/usage'
+import { TIER_LOOKS } from '~/themes/tiers'
 import { useCredits } from '~/composables/account/useCredits'
 import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { notify } from '~/utils/notify'
@@ -20,15 +22,40 @@ watch(signedIn, (v) => {
 }, { immediate: true })
 
 const open = ref(false)
+const upgradeOpen = ref(false)
 watch(open, (v) => { if (v) credits.refresh() })
 
 const availableLabel = computed(() =>
   t('header.credits.tip', { n: formatTokens(credits.available.value) })
 )
 
+const planKey = computed(() => credits.plan.value || 'free')
+const isFreePlan = computed(() => planKey.value === 'free')
+const isSponsorPlan = computed(() => planKey.value === 'sponsor' || planKey.value === 'partner')
+
 const planLabel = computed(() =>
-  t(`account.plans.items.${credits.plan.value}.name`)
+  t(`account.plans.items.${planKey.value}.name`)
 )
+
+/** Marketing name under the legal plan title for Free → Lite / Sponsor → Elite. */
+const planMarketing = computed(() => {
+  if (isFreePlan.value) return t('header.credits.upgrade.marketing.free')
+  if (isSponsorPlan.value) return t('header.credits.upgrade.marketing.sponsor')
+  return null
+})
+
+const planAccent = computed(() =>
+  TIER_LOOKS[planKey.value as keyof typeof TIER_LOOKS]?.accent ?? TIER_LOOKS.free.accent
+)
+
+/** Free (and Supporter) can open the Lite → Elite upgrade sheet. */
+const canUpgrade = computed(() => !isSponsorPlan.value)
+
+function openUpgrade(): void {
+  if (!canUpgrade.value) return
+  open.value = false
+  upgradeOpen.value = true
+}
 
 /** Balance colour on the toolbar chip: critical <1k, low <5k, high >50k. */
 const LOW_CREDITS = 5_000
@@ -141,9 +168,25 @@ async function buy(pack: CreditPack): Promise<void> {
             <UIcon name="i-lucide-coins" class="size-3.5" />
             {{ t('header.credits.title') }}
           </span>
-          <span class="credits-plan rounded-full px-2 py-0.5 text-[10px] font-semibold">
-            {{ planLabel }}
-          </span>
+          <!-- Plan chip: Free → Lite (opens upgrade), Sponsor → Elite; others stay quiet. -->
+          <UTooltip :text="canUpgrade ? t('header.credits.planTip') : planLabel">
+            <button
+              type="button"
+              class="credits-plan"
+              :class="{
+                'credits-plan--free': isFreePlan,
+                'credits-plan--sponsor': isSponsorPlan,
+                'credits-plan--action': canUpgrade
+              }"
+              :style="{ '--a': planAccent }"
+              :aria-label="canUpgrade ? t('header.credits.planTip') : planLabel"
+              :disabled="!canUpgrade"
+              @click="openUpgrade"
+            >
+              <span class="credits-plan-legal">{{ planLabel }}</span>
+              <span v-if="planMarketing" class="credits-plan-marketing">{{ planMarketing }}</span>
+            </button>
+          </UTooltip>
         </div>
 
         <!-- Balance -->
@@ -215,6 +258,8 @@ async function buy(pack: CreditPack): Promise<void> {
       </div>
     </template>
   </UPopover>
+
+  <AccountPlansUpgradeModal v-model:open="upgradeOpen" />
 </template>
 
 <style scoped>
@@ -239,9 +284,64 @@ async function buy(pack: CreditPack): Promise<void> {
   border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
 }
 .credits-plan {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  padding: 3px 9px 4px;
+  border-radius: 10px;
+  line-height: 1.05;
   color: var(--ui-text-muted);
   background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
   border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.credits-plan:disabled {
+  cursor: default;
+}
+.credits-plan-legal {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.credits-plan-marketing {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ui-text-highlighted);
+}
+.credits-plan--free,
+.credits-plan--sponsor {
+  color: color-mix(in oklch, var(--a) 80%, var(--ui-text-highlighted));
+  background:
+    linear-gradient(160deg, color-mix(in oklch, var(--a) 16%, transparent), transparent 70%),
+    color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+  border-color: color-mix(in oklch, var(--a) 40%, transparent);
+}
+.credits-plan--free .credits-plan-marketing,
+.credits-plan--sponsor .credits-plan-marketing {
+  background: linear-gradient(120deg, var(--ui-text-highlighted), color-mix(in oklch, var(--a) 60%, var(--ui-text-highlighted)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.credits-plan--action {
+  cursor: pointer;
+  animation: free-chip-glow 2.8s ease-in-out infinite;
+}
+.credits-plan--action:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklch, var(--a) 65%, transparent);
+  box-shadow: 0 10px 22px -16px color-mix(in oklch, var(--a) 75%, transparent);
+}
+@keyframes free-chip-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--a) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in oklch, var(--a) 22%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .credits-plan--action { animation: none; }
 }
 .pack {
   border-color: color-mix(in oklch, var(--ui-border) 88%, transparent);

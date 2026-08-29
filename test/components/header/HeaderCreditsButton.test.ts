@@ -93,7 +93,13 @@ afterEach(async () => {
 
 async function mount() {
   return mountSuspended(HeaderCreditsButton, {
-    global: { stubs: { UPopover: PopoverStub } }
+    global: {
+      stubs: {
+        UPopover: PopoverStub,
+        // Keep the upgrade sheet out of this suite — it has its own tests.
+        AccountPlansUpgradeModal: true
+      }
+    }
   })
 }
 
@@ -105,7 +111,7 @@ describe('HeaderCreditsButton', () => {
       const wrapper = await mount()
 
       expect(wrapper.find('button').exists()).toBe(true)
-      expect(wrapper.text()).toContain('AI credits')
+      expect(wrapper.text()).toContain('Credits')
     })
 
     // A zero balance rendered before the fetch lands reads as "you have nothing".
@@ -140,6 +146,28 @@ describe('HeaderCreditsButton', () => {
 
       expect(wrapper.text()).toContain('120k')
       expect(wrapper.text()).toContain('Supporter')
+    })
+
+    // Free markets as Lite — small legal name, big marketing name — and opens upgrade.
+    it('makes the Free tier visible as Lite and actionable', async () => {
+      state.plan.value = 'free'
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Free')
+      expect(wrapper.text()).toContain('Lite')
+      const chip = wrapper.find('button.credits-plan')
+      expect(chip.classes()).toContain('credits-plan--free')
+      expect(chip.classes()).toContain('credits-plan--action')
+      expect(chip.attributes('disabled')).toBeUndefined()
+    })
+
+    it('labels Sponsor as Elite', async () => {
+      state.plan.value = 'sponsor'
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Sponsor')
+      expect(wrapper.text()).toContain('Elite')
+      expect(wrapper.find('button.credits-plan').attributes('disabled')).toBeDefined()
     })
 
     // Held credits are reserved against a run in flight; without saying so the

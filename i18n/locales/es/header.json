@@ -50,7 +50,7 @@
       "lock": "Bloquear panel",
       "clean": "Limpiar panel",
       "colorMode": "Modo de color",
-      "credits": "Créditos de IA",
+      "credits": "Créditos",
       "cloudSync": "Sincronización en la nube",
       "workspaceSidebar": "Barra de espacios de trabajo",
       "empty": "Barra de herramientas — clic derecho para mostrar acciones",
@@ -73,10 +73,55 @@
       "dockLeft": "Anclar a la izquierda"
     },
     "credits": {
-      "title": "Créditos de IA",
+      "title": "Créditos",
       "topUp": "Añadir créditos",
       "lowBalance": "Quedan pocos — recarga para seguir generando.",
-      "tip": "{n} créditos disponibles"
+      "tip": "{n} créditos disponibles",
+      "planTip": "Compara planes y mejora",
+      "upgrade": {
+        "title": "Elige tu plan",
+        "subtitle": "Empieza en Lite. Pasa a Elite cuando necesites más potencia.",
+        "marketing": {
+          "free": "Lite",
+          "sponsor": "Elite"
+        },
+        "ctaLite": "Estás en Lite",
+        "ctaEliteMonthly": "Pasar a Elite",
+        "ctaEliteYearly": "Elite · anual",
+        "ctaBusy": "Abriendo el pago…",
+        "current": "Actual",
+        "yearlySave": "2 meses gratis",
+        "perMonth": "/mes",
+        "billedYearly": "facturado anualmente a {total}",
+        "billedMonthly": "facturado mensualmente",
+        "freePrice": "Gratis",
+        "freeForever": "para siempre",
+        "mostPopular": "Mejor valor",
+        "rows": {
+          "credits": "Créditos",
+          "bots": "Bots",
+          "agents": "Agentes",
+          "copilot": "Copilot",
+          "connections": "Conexiones",
+          "ui": "Apariencia"
+        },
+        "lite": {
+          "credits": "100k al registrarte",
+          "bots": "10",
+          "agents": "3",
+          "copilot": "Global",
+          "connections": "Navegador ilimitado",
+          "ui": "Estándar"
+        },
+        "elite": {
+          "credits": "800k cada mes",
+          "bots": "300",
+          "agents": "100",
+          "copilot": "Por pantalla",
+          "connections": "+ constructor a medida",
+          "ui": "Premium + tu logo"
+        }
+      }
     },
     "sync": {
       "title": "Sincronización",
