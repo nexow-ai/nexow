@@ -145,6 +145,55 @@ describe('EmptyHero — Load my Library', () => {
     expect(active?.code).toContain('btc')
   })
 
+  // A library entry archived from a widget the agent had SPLIT is a file tree. Copying its
+  // entry alone produced a widget whose index.js imported files that never came across —
+  // "index.js imports './lib/x.js' but there is no lib/x.js in this widget" on first render.
+  it('copies a multi-file entry as a whole tree, not just its entry module', async () => {
+    const entry = "import { label } from './lib/sunMoon.js'\nexport function render(ctx){ ctx.mount.textContent = label() }"
+    store.library = [libraryEntry({
+      id: 'multi',
+      title: 'Sun & moon',
+      versions: [{
+        id: 'v1',
+        prompt: 'sun and moon',
+        code: entry,
+        files: [
+          { path: 'index.js', code: entry },
+          { path: 'lib/sunMoon.js', code: "export const label = () => 'sun+moon'" }
+        ],
+        createdAt: Date.now()
+      }],
+      activeVersionId: 'v1'
+    })]
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+    await clickButton(wrapper, 'Load my Library')
+    await wrapper.findAll('.empty-hero-library-tile')[0]!.trigger('click')
+
+    const record = await vi.waitFor(async () => {
+      const r = await getWidgetRecord(widgetId)
+      if (!r?.versions.length) throw new Error('not written yet')
+      return r
+    })
+    const active = record.versions.find((v) => v.id === record.activeVersionId)
+    expect(active?.code).toBe(entry)
+    expect(active?.files?.map((f) => f.path)).toEqual(['index.js', 'lib/sunMoon.js'])
+  })
+
+  it('a single-file entry still copies with no files key at all', async () => {
+    store.library = [libraryEntry({ id: 'single', title: 'BTC ticker' })]
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+    await clickButton(wrapper, 'Load my Library')
+    await wrapper.findAll('.empty-hero-library-tile')[0]!.trigger('click')
+    const record = await vi.waitFor(async () => {
+      const r = await getWidgetRecord(widgetId)
+      if (!r?.versions.length) throw new Error('not written yet')
+      return r
+    })
+    expect(record.versions[0]).not.toHaveProperty('files')
+  })
+
   it('never opens the side panel — the gallery renders inside the widget box', async () => {
     store.library = [libraryEntry({ title: 'Weather panel' })]
     const widgetId = makeEmptyWidget()

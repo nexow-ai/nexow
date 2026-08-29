@@ -884,3 +884,87 @@ describe('toolsets', () => {
     ])
   })
 })
+
+// The verifier marks its probe targets as probed the instant a run starts, and a later
+// tree change supersedes the run in flight. Together those used to LOSE real findings: with
+// the file tools, "write a module, then wire it up" is the normal shape of a build, so a
+// dead endpoint found while verifying the module vanished when the entry was edited.
+describe('runWidgetToolLoop verifier — a finding survives a later edit', () => {
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS }
+
+  it('re-reports an endpoint an earlier round proved dead, and repairs it', async () => {
+    const lib = "export async function load(){ return ctx.data.http({ url: 'https://api.broken.example/v1/data' }) }"
+    const entry0 = "import { load } from './lib/net.js'\nexport async function render(ctx){ ctx.mount.textContent = 'v1' }"
+    const entry1 = entry0.replace("'v1'", "'v2'")
+    const { client, streamArgs } = fakeClient([
+      // Round 1: write the helper that calls an unprobed endpoint → verifier arms.
+      { text: [''], content: [{ type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'lib/net.js', content: lib } }] },
+      // Round 2: an UNRELATED edit of the entry → the verifier re-arms and the first
+      // verdict must not be lost with it.
+      { text: [''], content: [{ type: 'tool_use', id: 'f2', name: 'edit_file', input: { path: 'index.js', old_string: "'v1'", new_string: "'v2'" } }] },
+      // Round 3: prose.
+      { text: ['Built it.'], content: [] },
+      // Round 4: the automatic repair the finding must still buy.
+      { text: ['Fixed the endpoint.'], content: [] }
+    ])
+    const tree = new Map<string, string>([['index.js', entry0]])
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {
+        snapshot: () => ({
+          code: tree.get('index.js') ?? '',
+          files: [...tree].map(([path, code]) => ({ path, code }))
+        })
+      },
+      executeTool: async (name, input) => {
+        if (name === 'write_file') { tree.set(String(input.path), String(input.content)); return 'Created' }
+        if (name === 'edit_file') {
+          tree.set(String(input.path), (tree.get(String(input.path)) ?? '').replace(String(input.old_string), String(input.new_string)))
+          return 'Edited'
+        }
+        if (name === 'probe_url') return 'HTTP 404 (JSON)\n{"error":"gone"}'
+        return 'doc'
+      },
+      onDelta: () => {}
+    })
+    expect(tree.get('index.js')).toBe(entry1)
+    // The repair round ran and was told about the endpoint found two rounds earlier.
+    expect(streamArgs).toHaveLength(4)
+    const repair = streamArgs[3]!.messages as { role: string; content: unknown }[]
+    const text = JSON.stringify(repair[repair.length - 1]!.content)
+    expect(text).toContain('Automatic verification')
+    expect(text).toContain('https://api.broken.example/v1/data')
+    expect(out).toBe('Fixed the endpoint.')
+  })
+
+  it('drops a carried finding once the code stops calling that endpoint', async () => {
+    const bad = "export async function render(ctx){ await ctx.data.http({ url: 'https://api.broken.example/v1/data' }) }"
+    const good = "export async function render(ctx){ ctx.mount.textContent = 'static' }"
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'index.js', content: bad } }] },
+      { text: [''], content: [{ type: 'tool_use', id: 'f2', name: 'write_file', input: { path: 'index.js', content: good } }] },
+      { text: ['Done.'], content: [] }
+    ])
+    const tree = new Map<string, string>()
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {
+        snapshot: () => {
+          const code = tree.get('index.js')
+          return code ? { code, files: [{ path: 'index.js', code }] } : null
+        }
+      },
+      executeTool: async (name, input) => {
+        if (name === 'write_file') { tree.set(String(input.path), String(input.content)); return 'Wrote' }
+        if (name === 'probe_url') return 'HTTP 404 (JSON)\n{"error":"gone"}'
+        return 'doc'
+      },
+      onDelta: () => {}
+    })
+    // The dead URL is gone from the code, so no repair round is bought for it.
+    expect(streamArgs).toHaveLength(3)
+    expect(out).toBe('Done.')
+  })
+})

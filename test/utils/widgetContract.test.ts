@@ -498,3 +498,97 @@ describe('buildRepairPrompt', () => {
     expect(out).toContain('Fix ONLY these problems')
   })
 })
+
+// The parse lint blanks static imports before handing the module to a script parser. It
+// must remove ONLY real declarations: importsOf reports the first string literal after an
+// `import`/`export` keyword at brace depth 0, which for `export function render(){…}` is a
+// literal in a LATER statement — stripping from the keyword to there swallowed the whole
+// function and made ordinary widgets report "not valid JavaScript".
+describe('lintWidgetCode — the import-stripping pass never eats real code', () => {
+  const providers: never[] = []
+
+  it('leaves a widget whose exported render is followed by a string literal alone', () => {
+    const code = [
+      'export async function render(ctx) {',
+      "  ctx.mount.textContent = 'hi'",
+      '}',
+      "const COLORS = ['#fff', '#000']"
+    ].join('\n')
+    expect(lintWidgetCode(code, providers).filter((i) => i.includes('not valid JavaScript'))).toEqual([])
+  })
+
+  it('leaves an arrow-export widget followed by a `from` identifier alone', () => {
+    const code = "export const render = async (ctx) => { ctx.mount.textContent = 'x' }\nconst from = 'y'\n"
+    expect(lintWidgetCode(code, providers).filter((i) => i.includes('not valid JavaScript'))).toEqual([])
+  })
+
+  it('still strips the declarations it is there for', () => {
+    const code = [
+      "import { a } from './lib/a.js'",
+      "import * as ns from './lib/b.js'",
+      "export { c } from './lib/c.js'",
+      "export * from './lib/d.js'",
+      "import './lib/side.js'",
+      'export async function render(ctx) {',
+      "  ctx.mount.textContent = String(a) + ns.x + '#fff'",
+      '}'
+    ].join('\n')
+    const files = [
+      { path: 'index.js', code },
+      { path: 'lib/a.js', code: 'export const a = 1' },
+      { path: 'lib/b.js', code: 'export const x = 2' },
+      { path: 'lib/c.js', code: 'export const c = 3' },
+      { path: 'lib/d.js', code: 'export const d = 4' },
+      { path: 'lib/side.js', code: 'globalThis.side = 1' }
+    ]
+    expect(lintWidgetCode(code, providers, files)).toEqual([])
+  })
+})
+
+// A helper file is part of the widget: what it does has to reach the same checks, or the
+// verifier reports a build clean while the sandbox blocks it at runtime.
+describe('lintWidgetCode — the whole tree is inspected, not just the entry', () => {
+  const entry = "import { load } from './lib/net.js'\nexport async function render(ctx){ ctx.mount.textContent = await load() }"
+
+  it('flags a raw fetch() that lives in a helper module', () => {
+    const files = [
+      { path: 'index.js', code: entry },
+      { path: 'lib/net.js', code: "export async function load(){ const r = await fetch('https://api.example.com/v1'); return r.text() }" }
+    ]
+    const issues = lintWidgetCode(entry, [], files)
+    expect(issues.some((i) => i.includes('against an external host'))).toBe(true)
+  })
+
+  it('flags an unknown provider referenced only in a helper module', () => {
+    const files = [
+      { path: 'index.js', code: entry },
+      { path: 'lib/net.js', code: "export const load = (ctx) => ctx.data.history({ provider: 'nosuchvenue' })" }
+    ]
+    const issues = lintWidgetCode(entry, [{ id: 'binance', label: 'Binance' } as never], files)
+    expect(issues.some((i) => i.includes("provider 'nosuchvenue'"))).toBe(true)
+  })
+
+  it('names the file a syntax error is in', () => {
+    const files = [
+      { path: 'index.js', code: entry },
+      { path: 'lib/net.js', code: "export function load(){ return 'we don't' }" }
+    ]
+    const issues = lintWidgetCode(entry, [], files)
+    expect(issues.some((i) => i.startsWith('lib/net.js is not valid JavaScript'))).toBe(true)
+  })
+
+  it('keeps the render-export check on the ENTRY — a render() in a helper is not an entry point', () => {
+    const files = [
+      { path: 'index.js', code: "import './lib/ui.js'\nexport const x = 1" },
+      { path: 'lib/ui.js', code: 'export async function render(ctx){}' }
+    ]
+    const issues = lintWidgetCode(files[0]!.code, [], files)
+    expect(issues.some((i) => i.includes('no `render` export'))).toBe(true)
+  })
+
+  it('catches a dangling import in a ONE-file tree — the exact state the bug report describes', () => {
+    const code = "import { label } from './lib/sunMoon.js'\nexport async function render(ctx){ ctx.mount.textContent = label() }"
+    const issues = lintWidgetCode(code, [], [{ path: 'index.js', code }])
+    expect(issues.some((i) => i.includes('there is no lib/sunMoon.js'))).toBe(true)
+  })
+})
