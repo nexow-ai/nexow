@@ -1,9 +1,14 @@
 name: CI
 
+# Test depth follows the promote path:
+#   PR → dev   typecheck only (fast feedback)
+#   PR → stg   typecheck + coverage (the production gate)
+#   push       no suite — stg already ran it, main just clones stg
 on:
   push:
     branches: [main, stg, dev]
   pull_request:
+    branches: [main, stg, dev]
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
       && contains(fromJSON('["main","stg"]'), github.ref_name)
     runs-on: ubuntu-latest
     steps:
-      - name: Require a promote PR
+      - name: Require a promote PR or the stg → main clone
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ github.sha }}
@@ -28,12 +33,16 @@ jobs:
           login="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.author.login // empty')"
           message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.commit.message')"
 
-          # semantic-release pushes the version bump straight to main.
-          if [ "$BRANCH" = "main" ] && [ "$login" = "github-actions[bot]" ] \
-            && printf '%s\n' "$message" | grep -q '^chore(release):' \
-            && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
-            echo "OK: release commit on main"
-            exit 0
+          if [ "$BRANCH" = "main" ] && [ "$login" = "github-actions[bot]" ]; then
+            if printf '%s\n' "$message" | grep -q '^chore(release):' \
+              && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
+              echo "OK: release commit on main"
+              exit 0
+            fi
+            if printf '%s\n' "$message" | grep -q '^chore: promote stg to main'; then
+              echo "OK: stg → main clone"
+              exit 0
+            fi
           fi
 
           expected_head="stg"
@@ -57,11 +66,14 @@ jobs:
           echo "::error::Direct pushes to ${BRANCH} are not allowed. Promote via ${expected_head} → ${BRANCH}."
           exit 1
 
-  test:
+  checks:
+    name: Checks
     needs: [promotion]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
+      && github.event_name == 'pull_request'
+      && (github.base_ref == 'dev' || github.base_ref == 'stg')
     runs-on: ubuntu-latest
     env:
       # Dummy Supabase client config for `nuxt prepare` / typecheck / tests.
@@ -84,8 +96,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      # Coverage rather than a plain run: it executes exactly the same tests, and it
-      # is the only thing that enforces the floor in vitest.config.ts. Running both
-      # would double a suite that already takes ~12 minutes.
+      # Full suite only on the stg gate. PRs into `dev` stop after typecheck so
+      # review is not blocked for ~45 minutes. Coverage is the same tests as
+      # `test:ci` plus the floor in vitest.config.ts — do not run both.
       - name: Test (with coverage floor)
+        if: github.base_ref == 'stg'
         run: bun run test:coverage

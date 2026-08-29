@@ -659,14 +659,22 @@ Deeper architecture notes live in [`docs/`](docs/):
 ## Branch promotion
 
 Promote only along `dev` → `stg` → `main`. The **Branch promotion** workflow
-rejects PRs into `stg` that are not from `dev`, and PRs into `main` that are not
-from `stg`. Merging `dev` → `stg` automatically opens and merges a `stg` →
-`main` PR so those two branches stay in lockstep.
+closes any PR into `stg` that is not from `dev`, and any PR into `main` that
+is not from `stg`. A local **pre-push** hook rejects `git push` to `main` or
+`stg`.
 
-Native GitHub branch protection / rulesets need Pro/Team on a private repo; until
-then this workflow is the enforce path. After upgrading, add matching rulesets
-(block direct pushes / force-pushes on `main` and `stg`, require the promotion
-check) so admins cannot bypass it either.
+CI is split so review is not blocked for ~45 minutes on every change:
+
+- PRs into **`dev`** run typecheck only.
+- PRs into **`stg`** run typecheck plus the full coverage suite (the
+  production gate).
+- After that PR merges, **`stg` is cloned onto `main`** without running the
+  suite again. `main` then cuts the stable release.
+
+Native GitHub rulesets / classic branch protection need Pro/Team on a private
+repo (this org is on Free), so the hook + workflows are the enforce path. After
+upgrading, add matching rulesets (block direct pushes / force-pushes on `main`
+and `stg`, require the promotion check) so the server rejects them too.
 
 ---
 

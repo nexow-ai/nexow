@@ -32,7 +32,9 @@ jobs:
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
       NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
     steps:
-      - name: Require a promote PR on main
+      # Suite already ran on the `dev` → `stg` PR. Do not spend another ~45
+      # minutes here — just cut the release (and the `dev` prerelease).
+      - name: Allow only the stg clone or a release commit on main
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,32 +45,23 @@ jobs:
           login="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.author.login // empty')"
           message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.commit.message')"
 
-          if [ "$login" = "github-actions[bot]" ] \
-            && printf '%s\n' "$message" | grep -q '^chore(release):' \
+          if [ "$login" != "github-actions[bot]" ]; then
+            echo "::error::Direct pushes to main are not allowed. Promote via stg → main."
+            exit 1
+          fi
+
+          if printf '%s\n' "$message" | grep -q '^chore(release):' \
             && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
             echo "OK: release commit on main"
             exit 0
           fi
 
-          matched="0"
-          for _ in 1 2 3 4 5; do
-            matched="$(
-              gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
-                --jq '
-                  [.[] | select(.merged_at != null)
-                       | select(.base.ref == "main")
-                       | select(.head.ref == "stg")
-                  ] | length
-                '
-            )"
-            if [ "$matched" != "0" ]; then
-              echo "OK: stg → main via promote PR"
-              exit 0
-            fi
-            sleep 2
-          done
+          if printf '%s\n' "$message" | grep -q '^chore: promote stg to main'; then
+            echo "OK: stg → main clone"
+            exit 0
+          fi
 
-          echo "::error::Direct pushes to main are not allowed. Promote via stg → main."
+          echo "::error::Unexpected bot commit on main."
           exit 1
 
       - uses: actions/checkout@v4
@@ -98,12 +91,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      - name: Test
-        run: bun run test:ci
-
-      - name: Typecheck
-        run: bun run typecheck
 
       - name: Release
         run: npx semantic-release
