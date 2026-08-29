@@ -46,14 +46,32 @@ export function tenorProviderConfig(event: H3Event): TenorProviderConfig {
   }
 }
 
+export type TenorKind = 'gif' | 'sticker'
+
 export interface TenorQuery {
   q: string
   limit: number
   pos?: string
+  kind?: TenorKind
 }
 
-/** Validate a client-requested GIF search, or throw a user-legible reason. */
-export function parseTenorQuery(query: { q?: unknown, limit?: unknown, pos?: unknown }): TenorQuery {
+/** Image formats the picker and chat bubbles can actually paint in an <img>.
+ *  mp4 is omitted on purpose — Tenor often returns it as the only fallback,
+ *  and an <img src="….mp4"> is how the Rooms GIF grid used to render empty. */
+const TENOR_MEDIA_FILTER = 'gif,tinygif,nanogif,mediumgif,webp_transparent,tinywebp_transparent,gif_transparent'
+
+const PREVIEW_FORMATS = [
+  'tinygif', 'nanogif', 'tinywebp_transparent', 'webp_transparent',
+  'gif_transparent', 'tinywebp', 'webp', 'gif', 'mediumgif'
+] as const
+
+const FULL_FORMATS = [
+  'gif', 'mediumgif', 'gif_transparent', 'webp_transparent', 'webp',
+  'tinygif', 'nanogif', 'tinywebp_transparent'
+] as const
+
+/** Validate a client-requested GIF/sticker search, or throw a user-legible reason. */
+export function parseTenorQuery(query: { q?: unknown, limit?: unknown, pos?: unknown, kind?: unknown }): TenorQuery {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
   if (q.length > MAX_QUERY_LEN) {
     throw new TenorError(`'q' must be at most ${MAX_QUERY_LEN} characters`)
@@ -74,39 +92,44 @@ export function parseTenorQuery(query: { q?: unknown, limit?: unknown, pos?: unk
     pos = query.pos
   }
 
-  return { q, limit, pos }
+  let kind: TenorKind = 'gif'
+  if (query.kind !== undefined) {
+    if (query.kind !== 'gif' && query.kind !== 'sticker') {
+      throw new TenorError("'kind' is invalid")
+    }
+    kind = query.kind
+  }
+
+  return { q, limit, pos, kind }
+}
+
+function tenorParams(query: TenorQuery, apiKey: string): URLSearchParams {
+  const params = new URLSearchParams({
+    key: apiKey,
+    client_key: 'nexow',
+    limit: String(query.limit),
+    contentfilter: 'high',
+    media_filter: TENOR_MEDIA_FILTER
+  })
+  if ((query.kind ?? 'gif') === 'sticker') params.set('searchfilter', 'sticker')
+  if (query.pos) params.set('pos', query.pos)
+  return params
 }
 
 /** Tenor's search endpoint — used once `q` is non-empty. contentfilter=high is
  *  a deliberate, non-configurable moderation default for a public chat
- *  surface. media_filter trims the response to the formats the picker/bubble
- *  actually render (gif, a lightweight preview gif, and mp4 for browsers that
- *  prefer video over animated gif). */
+ *  surface. media_filter trims the response to image formats the picker and
+ *  bubbles can render; `searchfilter=sticker` is Tenor's real sticker pack. */
 export function buildTenorSearchUrl(query: TenorQuery, apiKey: string): string {
-  const params = new URLSearchParams({
-    key: apiKey,
-    client_key: 'nexow',
-    q: query.q,
-    limit: String(query.limit),
-    contentfilter: 'high',
-    media_filter: 'gif,tinygif,mp4,tinymp4'
-  })
-  if (query.pos) params.set('pos', query.pos)
+  const params = tenorParams(query, apiKey)
+  params.set('q', query.q)
   return `${TENOR_API_BASE}/search?${params.toString()}`
 }
 
 /** Tenor's featured (trending) endpoint — used when `q` is empty, so the
  *  picker has content before the user types anything. */
 export function buildTenorFeaturedUrl(query: TenorQuery, apiKey: string): string {
-  const params = new URLSearchParams({
-    key: apiKey,
-    client_key: 'nexow',
-    limit: String(query.limit),
-    contentfilter: 'high',
-    media_filter: 'gif,tinygif,mp4,tinymp4'
-  })
-  if (query.pos) params.set('pos', query.pos)
-  return `${TENOR_API_BASE}/featured?${params.toString()}`
+  return `${TENOR_API_BASE}/featured?${tenorParams(query, apiKey).toString()}`
 }
 
 export interface TenorResult {
@@ -137,15 +160,28 @@ interface TenorApiResponse {
   results?: TenorApiResult[]
 }
 
+function firstFormat(
+  formats: Record<string, TenorApiMediaFormat> | undefined,
+  names: readonly string[]
+): TenorApiMediaFormat | undefined {
+  if (!formats) return undefined
+  for (const name of names) {
+    const format = formats[name]
+    if (format?.url) return format
+  }
+  return undefined
+}
+
 /** Trims Tenor's verbose payload down to what the client actually needs,
  *  decoupling it from Tenor's own response schema. Malformed entries (missing
- *  id or a usable media format) are dropped rather than surfaced as errors —
- *  one bad result shouldn't fail the whole search. */
+ *  id or a usable *image* format) are dropped rather than surfaced as errors —
+ *  one bad result shouldn't fail the whole search, and an mp4-only result
+ *  would only show up as a broken <img> in the picker. */
 export function toTenorSearchResponse(payload: TenorApiResponse): TenorSearchResponse {
   const results: TenorResult[] = []
   for (const item of payload.results ?? []) {
-    const full = item.media_formats?.gif ?? item.media_formats?.mp4
-    const preview = item.media_formats?.tinygif ?? item.media_formats?.tinymp4 ?? full
+    const preview = firstFormat(item.media_formats, PREVIEW_FORMATS)
+    const full = firstFormat(item.media_formats, FULL_FORMATS) ?? preview
     if (!item.id || !full?.url || !preview?.url) continue
     results.push({
       id: item.id,

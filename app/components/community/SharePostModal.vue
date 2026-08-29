@@ -10,6 +10,7 @@ import { originFromOwnPost } from '~/marketplace/assetTypes'
 import { stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
 import { bumpWidgetOriginTick } from '~/composables/widgets/useWidgetOriginTick'
 import { notify } from '~/utils/notify'
+import { appendEmojiPick } from '~/utils/community/emojiPick'
 
 const props = defineProps<{
   open: boolean
@@ -191,7 +192,7 @@ async function onPost() {
           <AccountMessagesEmojiTrigger
             side="top"
             align="start"
-            @select="(value) => { caption += value }"
+            @select="(value, kind) => { caption = appendEmojiPick(caption, value, kind) }"
           />
           <UTextarea
             v-model="caption"

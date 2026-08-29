@@ -6,7 +6,7 @@
 // behaviour per kind — an emoji leaves the panel open so you can add another,
 // a sticker IS the message, so picking one closes it.
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import MessagesEmojiPicker from '~/components/account/MessagesEmojiPicker.vue'
@@ -58,6 +58,7 @@ function searchInput(wrapper: VueWrapper) {
 
 beforeEach(() => {
   recentState().value = []
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ next: null, results: [] }))
 })
 
 describe('AccountMessagesEmojiPicker', () => {
@@ -68,7 +69,7 @@ describe('AccountMessagesEmojiPicker', () => {
     expect(railLabels(wrapper)).toEqual([
       'Smileys', 'Gestures', 'Hearts', 'Animals & nature', 'Food & drink',
       'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Flags',
-      'Stickers'
+      'Stickers', 'GIFs'
     ])
     expect(railLabels(wrapper)).not.toContain('Recent')
   })
@@ -159,11 +160,28 @@ describe('AccountMessagesEmojiPicker', () => {
     expect(recentState().value).toEqual([])
   })
 
-  it('offers no stickers to the reaction bar — you react with an emoji', async () => {
+  it('offers no stickers or GIFs to the reaction bar — you react with an emoji', async () => {
     const wrapper = await mount({ stickers: false })
     expect(railLabels(wrapper)).not.toContain('Stickers')
+    expect(railLabels(wrapper)).not.toContain('GIFs')
     expect(wrapper.find('.panel').text()).not.toContain('Reactions')
     expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS[0]!.emojis)
+  })
+
+  it('loads Tenor GIFs on the GIFs tab and sends one as media', async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      next: null,
+      results: [{ id: 'g1', previewUrl: 'https://t.test/p.gif', fullUrl: 'https://t.test/f.gif', width: 120, height: 90 }]
+    })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mount()
+    await railButton(wrapper, 'GIFs').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('.panel button[aria-label="Send GIF"]').exists()).toBe(true)
+    })
+    await wrapper.find('.panel button[aria-label="Send GIF"]').trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual(['https://t.test/f.gif', 'gif', { width: 120, height: 90 }])
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
   it('places the panel where the caller asked — the reaction bar hangs it elsewhere', async () => {

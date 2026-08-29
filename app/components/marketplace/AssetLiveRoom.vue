@@ -13,6 +13,7 @@
 // is knowing who is talking gains nothing from anonymous voices.
 import { useAssetSocial, ROOM_MESSAGE_MAX } from '~/composables/marketplace/useAssetSocial'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { appendEmojiPick } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ assetId: string | null }>()
 
@@ -88,10 +89,9 @@ watch(() => messages.value.length, async () => {
 
       <form class="live-room-form" @submit.prevent="onSend">
         <AccountMessagesEmojiTrigger
-          :stickers="false"
           side="top"
           align="start"
-          @select="(value) => { draft += value }"
+          @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
         />
         <UInput
           v-model="draft"

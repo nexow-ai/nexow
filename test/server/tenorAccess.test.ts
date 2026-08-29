@@ -34,11 +34,11 @@ function fakeEvent(cloudflareEnv?: Record<string, string>): H3Event {
 
 describe('parseTenorQuery', () => {
   it('defaults an empty query to trending (empty q, default limit, no cursor)', () => {
-    expect(parseTenorQuery({})).toEqual({ q: '', limit: 20, pos: undefined })
+    expect(parseTenorQuery({})).toEqual({ q: '', limit: 20, pos: undefined, kind: 'gif' })
   })
 
   it('trims q and clamps limit into [1, 50]', () => {
-    expect(parseTenorQuery({ q: '  cats  ', limit: '5' })).toEqual({ q: 'cats', limit: 5, pos: undefined })
+    expect(parseTenorQuery({ q: '  cats  ', limit: '5' })).toEqual({ q: 'cats', limit: 5, pos: undefined, kind: 'gif' })
     expect(parseTenorQuery({ limit: '999' }).limit).toBe(50)
     expect(parseTenorQuery({ limit: '0' }).limit).toBe(1)
   })
@@ -58,6 +58,10 @@ describe('parseTenorQuery', () => {
   it('rejects an oversized pos value', () => {
     expect(() => parseTenorQuery({ pos: 'x'.repeat(201) })).toThrow(TenorError)
   })
+
+  it('rejects an unknown kind', () => {
+    expect(() => parseTenorQuery({ kind: 'video' })).toThrow(TenorError)
+  })
 })
 
 describe('buildTenorSearchUrl / buildTenorFeaturedUrl', () => {
@@ -67,7 +71,14 @@ describe('buildTenorSearchUrl / buildTenorFeaturedUrl', () => {
     expect(url).toContain('key=sekret')
     expect(url).toContain('q=cats')
     expect(url).toContain('contentfilter=high')
-    expect(url).toContain('media_filter=gif%2Ctinygif%2Cmp4%2Ctinymp4')
+    expect(url).toContain('media_filter=gif%2Ctinygif%2Cnanogif%2Cmediumgif%2Cwebp_transparent%2Ctinywebp_transparent%2Cgif_transparent')
+    expect(url).not.toContain('searchfilter=')
+  })
+
+  it('asks Tenor for stickers when kind is sticker', () => {
+    const url = buildTenorSearchUrl({ q: 'wave', limit: 10, kind: 'sticker' }, 'sekret')
+    expect(url).toContain('searchfilter=sticker')
+    expect(buildTenorFeaturedUrl({ q: '', limit: 20, kind: 'sticker' }, 'sekret')).toContain('searchfilter=sticker')
   })
 
   it('featured (trending) omits q entirely', () => {
@@ -117,16 +128,17 @@ describe('toTenorSearchResponse', () => {
     })
   })
 
-  it('drops a result missing an id or a usable media format instead of throwing', () => {
+  it('drops a result missing an id or a usable image format instead of throwing', () => {
     const out = toTenorSearchResponse({
       results: [
         { media_formats: { gif: { url: 'https://tenor.test/a.gif' } } }, // no id
         { id: 'no-media' }, // no media_formats
-        { id: 'ok', media_formats: { mp4: { url: 'https://tenor.test/b.mp4' } } } // falls back to mp4 for both full+preview
+        { id: 'mp4-only', media_formats: { mp4: { url: 'https://tenor.test/b.mp4' } } }, // cannot paint in <img>
+        { id: 'sticker', media_formats: { webp_transparent: { url: 'https://tenor.test/c.webp', dims: [80, 80] } } }
       ]
     })
     expect(out.results).toEqual([
-      { id: 'ok', fullUrl: 'https://tenor.test/b.mp4', previewUrl: 'https://tenor.test/b.mp4', width: 0, height: 0 }
+      { id: 'sticker', fullUrl: 'https://tenor.test/c.webp', previewUrl: 'https://tenor.test/c.webp', width: 80, height: 80 }
     ])
   })
 

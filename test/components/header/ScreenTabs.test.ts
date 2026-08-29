@@ -50,7 +50,7 @@ describe('ScreenTabs', () => {
     await nextTick()
 
     await vi.waitFor(() => {
-      const el = document.body.querySelector('button[aria-label="Emoji & stickers"]')
+      const el = document.body.querySelector('button[aria-label="Emoji, stickers & GIFs"]')
       if (!el) throw new Error('emoji picker missing from screen rename')
       return el
     })

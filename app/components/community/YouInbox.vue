@@ -10,6 +10,7 @@ import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommun
 import type { Database } from '~/types/database.types'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { appendEmojiPick } from '~/utils/community/emojiPick'
 
 const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
@@ -269,7 +270,7 @@ function onActorClick(n: CommunityNotification) {
             <AccountMessagesEmojiTrigger
               side="top"
               align="start"
-              @select="(value) => { draft += value }"
+              @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
             />
             <UInput
               v-model="draft"

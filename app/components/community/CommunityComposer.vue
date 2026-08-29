@@ -11,6 +11,7 @@ import { linkArtifactDomain } from '~/utils/community/postLink'
 import { linkProviderLabel } from '~/utils/community/linkProviders'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 import type { LibraryEntry } from '~/widgets/db'
+import { appendEmojiPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
@@ -159,8 +160,8 @@ async function publish() {
 
 // Post button routes through the composer so the body dissolves on click, like
 // Cmd/Ctrl+Enter does. A media- or widget-only post has no text to dissolve.
-function onPickEmoji(value: string) {
-  body.value += value
+function onPickEmoji(value: string, kind: EmojiPickKind = 'emoji') {
+  body.value = appendEmojiPick(body.value, value, kind)
 }
 
 function onPost() {
