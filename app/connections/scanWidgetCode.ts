@@ -1,6 +1,8 @@
 // Best-effort static read of a widget's generated code to surface the data
 // sources it references WITHOUT (or before) running it:
-//   - venue ids named explicitly via `provider: '…'` in ctx.data.* calls, and
+//   - venue ids named explicitly via `provider: '…'` in ctx.data.* calls,
+//   - public API hosts read through the keyless ctx.data.http()/ctx.data.asset()
+//     proxy — the half of a widget's wiring that has no venue behind it at all, and
 //   - any custom, non-standard network fetch the widget does itself (i.e. outside
 //     the connection bridge — a raw fetch/WebSocket/EventSource).
 //
@@ -10,9 +12,28 @@
 // surfaced here so the user sees "this widget pulls its own data" alongside the
 // standard connections, exactly the way the connections popover presents it.
 
+/**
+ * A public endpoint the widget reads through `ctx.data.http()` / `ctx.data.asset()`.
+ *
+ * This is the keyless half of a widget's wiring and, until it was scanned for, the
+ * INVISIBLE half: there is no venue, no connection row and no adapter behind it, so a
+ * widget living entirely off `https://api.frankfurter.app` reported no data sources at
+ * all — the Wires tab said "nothing wired up" about a widget whose only job was to
+ * fetch. A host is wiring in the sense that matters to the person reading the tab.
+ */
+export interface ScannedOpenApi {
+  /** Hostname, lowercased, `www.` kept as written (`api.frankfurter.app`). */
+  host: string
+  /** The first URL literal seen for that host — the detail behind the row. */
+  url: string
+}
+
 export interface ScannedConnections {
   /** Venue ids named explicitly via a `provider: '…'` literal. */
   venueIds: string[]
+  /** Public API hosts read through the keyless `ctx.data.http()` / `ctx.data.asset()`
+   *  proxy. Empty when the widget only talks to connected venues. */
+  openApis: ScannedOpenApi[]
   /** Present when the widget fetches data itself, outside the connection bridge. */
   custom: { hosts: string[] } | null
 }
@@ -32,6 +53,23 @@ const MODULE_CDN_HOSTS = new Set([
 // A network primitive the widget calls directly (not through ctx.data). `import(`
 // is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
 const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
+
+// The keyless proxy calls: `ctx.data.http({ url })` reads a public JSON/text endpoint,
+// `ctx.data.asset({ url })` reads public BYTES. Both go out through our own server, so
+// unlike the primitives above they WORK — they are the sanctioned way to read an API
+// the connector registry doesn't cover, and the thing most "public API" widgets are
+// built on.
+const OPEN_HTTP_CALL = /\bctx\s*\.\s*data\s*\.\s*(?:http|asset)\s*\(/
+
+// A URL literal anywhere in the module. Matched loosely (host + optional path) because
+// the URL a widget passes to ctx.data.http is routinely assembled — a base const up
+// top, a template literal with the symbol interpolated in — so tying the scan to the
+// call's own argument list would see almost none of them.
+const URL_LITERAL = /https?:\/\/([\w.-]+)(\/[^\s"'`)\\]*)?/g
+
+/** How many distinct public hosts one widget may report. A row per host is a display
+ *  aid; a widget cycling through fifty of them should not turn the tab into a log. */
+const MAX_OPEN_APIS = 12
 
 /**
  * Strip line and block comments from `code`, leaving string/template literals
@@ -375,7 +413,7 @@ export function detectsWalletUsage(code: string): boolean {
 }
 
 export function scanWidgetCode(code: string): ScannedConnections {
-  if (!code) return { venueIds: [], custom: null }
+  if (!code) return { venueIds: [], openApis: [], custom: null }
 
   // Explicit provider literals: ctx.data.history({ provider: 'oanda', … }).
   const venueIds: string[] = []
@@ -406,5 +444,25 @@ export function scanWidgetCode(code: string): ScannedConnections {
     }
   }
 
-  return { venueIds, custom: hasFetch ? { hosts } : null }
+  // Public endpoints read through the keyless proxy. Comment-stripped, for the reason
+  // the whole of stripComments() exists: the system prompt tells the model what NOT to
+  // fetch, and a model that echoes that back as a "don't call https://… directly"
+  // comment would otherwise have the host it was warned off listed as a data source.
+  const openApis: ScannedOpenApi[] = []
+  const stripped = stripComments(code)
+  if (OPEN_HTTP_CALL.test(stripped)) {
+    const seenApi = new Set<string>()
+    URL_LITERAL.lastIndex = 0
+    let a: RegExpExecArray | null
+    while ((a = URL_LITERAL.exec(stripped)) && openApis.length < MAX_OPEN_APIS) {
+      const host = a[1]!.toLowerCase()
+      // A library import and an allowed asset host are code and pictures, not data.
+      if (MODULE_CDN_HOSTS.has(host) || ASSET_ALLOWED_HOSTS.has(host)) continue
+      if (seenApi.has(host)) continue
+      seenApi.add(host)
+      openApis.push({ host, url: a[0]! })
+    }
+  }
+
+  return { venueIds, openApis, custom: hasFetch ? { hosts } : null }
 }
