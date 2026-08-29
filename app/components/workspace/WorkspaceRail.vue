@@ -67,6 +67,24 @@ const editIcon = ref('')
 // Tracks whether the user has overridden the letter; until then it auto-follows
 // the name's first letter.
 const iconTouched = ref(false)
+// The letter box hosts the same catalogue as the DM composer. Keep the rename
+// popover open while that nested picker is up — its panel portals to <body>,
+// which would otherwise read as an outside click and discard the draft.
+const emojiPickerOpen = ref(false)
+
+/** HTML maxlength is UTF-16 code units; one catalogue emoji (ZWJ / flags) can
+ *  need more than the two units a typed "TR" icon uses. */
+const ICON_MAX_LENGTH = 16
+
+function onPickIcon(value: string) {
+  editIcon.value = value
+  iconTouched.value = true
+  emojiPickerOpen.value = false
+}
+
+function onEditorOpenChange(open: boolean) {
+  if (!open && !emojiPickerOpen.value) cancelEdit()
+}
 
 watch(editName, (n) => {
   if (!iconTouched.value) editIcon.value = initial(n)
@@ -132,6 +150,7 @@ function cancelEdit() {
   editName.value = ''
   editIcon.value = ''
   iconTouched.value = false
+  emojiPickerOpen.value = false
 }
 
 // ---- Vertical overflow (mirrors the screen-tab overflow) -------------------
@@ -440,7 +459,7 @@ const railVisible = computed(
         :key="ws.id"
         :open="editingId === ws.id"
         :content="{ side: 'right', align: 'center' }"
-        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
+        @update:open="onEditorOpenChange"
       >
         <template #anchor>
           <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
@@ -474,13 +493,33 @@ const railVisible = computed(
 
         <template #content>
           <div class="flex items-center gap-1.5 p-1.5">
-            <input
-              v-model="editIcon"
-              maxlength="2"
-              :aria-label="$t('workspaces.iconLabel')"
-              class="size-8 shrink-0 rounded-md border border-default bg-default text-center text-sm font-semibold uppercase outline-none focus:border-primary"
-              @input="iconTouched = true"
+            <!-- Letter box: typed 1–2 char icon, plus the chat emoji catalogue. -->
+            <div
+              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
+              <input
+                v-model="editIcon"
+                :maxlength="ICON_MAX_LENGTH"
+                :aria-label="$t('workspaces.iconLabel')"
+                class="min-w-0 flex-1 bg-transparent text-center text-sm font-semibold uppercase outline-none"
+                @input="iconTouched = true"
+              >
+              <AccountMessagesEmojiPicker
+                v-model:open="emojiPickerOpen"
+                :stickers="false"
+                side="bottom"
+                align="start"
+                @select="onPickIcon"
+              >
+                <button
+                  type="button"
+                  class="flex w-4 shrink-0 items-center justify-center self-stretch text-muted transition-colors hover:bg-elevated hover:text-primary"
+                  :aria-label="$t('workspaces.pickEmoji')"
+                >
+                  <UIcon name="i-lucide-smile-plus" class="size-3" />
+                </button>
+              </AccountMessagesEmojiPicker>
+            </div>
             <UInput
               v-model="editName"
               autofocus
