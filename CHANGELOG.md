@@ -2,21 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.8.10-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.9...v0.8.10-dev.1) (2026-08-29)
+## [0.8.11](https://github.com/nexow-ai/nexow/compare/v0.8.10...v0.8.11) (2026-08-29)
 
 
 ### Bug Fixes
 
-* **ci:** clone stg onto main after a promote merge ([e66c9a9](https://github.com/nexow-ai/nexow/commit/e66c9a9a476772e9256586bf99f64121f900f710))
-* **ci:** set GH_REPO so stg-to-main promote works without a checkout ([16328ab](https://github.com/nexow-ai/nexow/commit/16328ab802d0e86c25a5cf98566623e8655e6d7d))
 * **devices:** preserve identity across account wipes ([fc1e332](https://github.com/nexow-ai/nexow/commit/fc1e33268d218c842a865f95b7f1705c368548a2))
 * **mobile:** defer panels and preserve tiled widgets ([ff0ab29](https://github.com/nexow-ai/nexow/commit/ff0ab29b5b9c35dd81753c83e2ddddb6cc370b01))
 
 
 ### Features
 
-* **ci:** merge stg into main automatically after a stg push ([59219e7](https://github.com/nexow-ai/nexow/commit/59219e7d4c42a91ddc6dcb6bddab702d47fab3cf))
 * **community:** add people search empty-state actions ([1c3de76](https://github.com/nexow-ai/nexow/commit/1c3de769b255e16f7429174d307913d7ebc6b8fe))
+
+## [0.8.10](https://github.com/nexow-ai/nexow/compare/v0.8.9...v0.8.10) (2026-08-22)
 
 ## [0.8.9](https://github.com/nexow-ai/nexow/compare/v0.8.8...v0.8.9) (2026-08-22)
 
