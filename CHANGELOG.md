@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.12](https://github.com/nexow-ai/nexow/compare/v0.8.11...v0.8.12) (2026-08-29)
+
+
+### Bug Fixes
+
+* **ci:** clone stg onto main after a promote merge ([e66c9a9](https://github.com/nexow-ai/nexow/commit/e66c9a9a476772e9256586bf99f64121f900f710))
+* **ci:** detect dev-to-stg merges without the pulls API ([1794ea3](https://github.com/nexow-ai/nexow/commit/1794ea3f0bb49773708c81e154a6a514cb8c5d33))
+* **ci:** set GH_REPO so stg-to-main promote works without a checkout ([16328ab](https://github.com/nexow-ai/nexow/commit/16328ab802d0e86c25a5cf98566623e8655e6d7d))
+
+
+### Features
+
+* **ci:** merge stg into main automatically after a stg push ([59219e7](https://github.com/nexow-ai/nexow/commit/59219e7d4c42a91ddc6dcb6bddab702d47fab3cf))
+
 ## [0.8.11](https://github.com/nexow-ai/nexow/compare/v0.8.10...v0.8.11) (2026-08-29)
 
 
