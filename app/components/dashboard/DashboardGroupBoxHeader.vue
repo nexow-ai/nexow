@@ -102,6 +102,18 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
+      <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editWidgets')">
+        <UButton
+          :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-code'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
+          @pointerdown.stop
+          @click="emit('toggleAllPrompt')"
+        />
+      </UTooltip>
       <!-- Re-boot every member's sandbox with its current code. -->
       <UTooltip :text="$t('widget.rerenderGroup')">
         <UButton
@@ -127,18 +139,6 @@ onBeforeUnmount(() => {
           :aria-label="group.layout === 'mosaic' ? $t('widget.switchToTabsLayout') : $t('widget.switchToMosaicLayout')"
           @pointerdown.stop
           @click="emit('setLayout', group.layout === 'mosaic' ? 'tabs' : 'mosaic')"
-        />
-      </UTooltip>
-      <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editWidgets')">
-        <UButton
-          :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
-          @pointerdown.stop
-          @click="emit('toggleAllPrompt')"
         />
       </UTooltip>
       <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">

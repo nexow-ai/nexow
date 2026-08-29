@@ -161,12 +161,24 @@ onBeforeUnmount(() => {
       />
 
       <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-        <!-- Content actions, then window chrome: capture → publish → edit →
+        <!-- Content actions, then window chrome: edit → capture → publish →
              re-boot → collapse / minimize / maximize / close.
 
              `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
              no room to spare, and squeezing the buttons is how a long title used
              to clip them. -->
+        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-code'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
+            @pointerdown.stop
+            @click="emit('toggleView')"
+          />
+        </UTooltip>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere"
           :widget-id="widgetId"
@@ -185,18 +197,6 @@ onBeforeUnmount(() => {
             :aria-label="$t('widget.shareToCommunity')"
             @pointerdown.stop
             @click="emit('share')"
-          />
-        </UTooltip>
-        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
-          <UButton
-            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
-            @pointerdown.stop
-            @click="emit('toggleView')"
           />
         </UTooltip>
         <UTooltip :text="$t('widget.rerender')">
