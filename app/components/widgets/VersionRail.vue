@@ -45,14 +45,25 @@ import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widge
 const props = withDefaults(
   defineProps<{
     history: WidgetVersion[]
+    /** The version the widget is RUNNING — marked "Loaded". */
     activeVersionId: string | null
+    /**
+     * The version the EDITOR is showing (useWidgetVersionPick), when it differs from
+     * the running one.
+     *
+     * The two used to be the same thing because clicking a node restored it, so looking
+     * at v4 rebuilt the widget on the canvas as a side effect. Now a click only moves
+     * the reading head — which means the rail has two marks to draw, not one: what is
+     * running, and what you are reading. Absent → they are the same node.
+     */
+    selectedVersionId?: string | null
     jumpableIds?: string[]
     /** Commits that predate this copy — metadata only, no code. */
     ancestry?: PublicCommit[]
     /** The widget's identity: its traceable id, where it began, what it forked from. */
     lineage?: WidgetLineage
   }>(),
-  { jumpableIds: () => [], ancestry: () => [], lineage: undefined }
+  { selectedVersionId: null, jumpableIds: () => [], ancestry: () => [], lineage: undefined }
 )
 
 const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
@@ -172,10 +183,13 @@ const contributors = computed(() => lineageContributors(
 // answerable without hunting. Scrolls the TRACK only, never the page: this panel
 // lives inside a widget box on a canvas.
 const trackEl = ref<HTMLElement | null>(null)
-watch(() => props.activeVersionId, async () => {
+watch(() => [props.selectedVersionId, props.activeVersionId], async () => {
   await nextTick()
   const track = trackEl.value
-  const node = track?.querySelector<HTMLElement>('.version-node--active')
+  // The READING head first: it is the one the user just moved. Falls back to the
+  // running node, which is where the reading head is when nothing is picked.
+  const node = track?.querySelector<HTMLElement>('.version-node--selected')
+    ?? track?.querySelector<HTMLElement>('.version-node--active')
   if (!track || !node || typeof track.scrollTo !== 'function') return
   const offset = node.offsetTop - track.clientHeight / 2 + node.offsetHeight / 2
   track.scrollTo({ top: Math.max(0, offset), behavior: 'smooth' })
@@ -267,12 +281,20 @@ function isActive(node: RailNode): boolean {
   return !!node.version && node.version.id === props.activeVersionId
 }
 
+/** The node the editor tabs are showing. With no pick, that is the running one. */
+function isSelected(node: RailNode): boolean {
+  if (!node.version) return false
+  return node.version.id === (props.selectedVersionId ?? props.activeVersionId)
+}
+
 function labelFor(node: RailNode): string {
   const n = node.n
   if (!node.version) return t('widget.chat.versionRail.ancestor', { n })
   const base = isActive(node)
     ? t('widget.chat.versionRail.current', { n })
-    : t('widget.chat.versionRail.select', { n })
+    : isSelected(node)
+      ? t('widget.chat.versionRail.reading', { n })
+      : t('widget.chat.versionRail.select', { n })
   return jumpable.value.has(node.version.id)
     ? `${base} — ${t('widget.chat.versionRail.jumpHint')}`
     : base
@@ -350,6 +372,7 @@ function labelFor(node: RailNode): string {
           class="version-node"
           :class="{
             'version-node--active': isActive(node),
+            'version-node--selected': isSelected(node) && !isActive(node),
             'version-node--first': i === 0,
             'version-node--last': i === nodes.length - 1,
             'version-node--ancestor': !node.version,
@@ -389,6 +412,11 @@ function labelFor(node: RailNode): string {
               <span class="version-card-id">{{ shortId(node) }}</span>
               <span v-if="isActive(node)" class="version-card-loaded">
                 {{ t('widget.chat.versionRail.loaded') }}
+              </span>
+              <!-- Reading, not running: the Code and Wires tabs are showing this
+                   commit while the widget on the canvas still runs another one. -->
+              <span v-else-if="isSelected(node)" class="version-card-reading">
+                {{ t('widget.chat.versionRail.readingBadge') }}
               </span>
             </div>
 
@@ -655,6 +683,21 @@ function labelFor(node: RailNode): string {
   opacity: 0.8;
 }
 
+/* The version the EDITOR is reading, while the widget runs another one. Drawn as a
+   hollow ring rather than a filled dot: the filled dot means "this is live", and two
+   filled marks on one rail would say the widget is running both. */
+.version-node--selected .version-node-dot {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ui-primary) 10%, transparent);
+}
+
+.version-node--selected .version-node-time {
+  color: var(--ui-primary);
+  opacity: 0.85;
+}
+
 /* A widget box can be dragged narrow, and a 7.5rem rail beside a 12rem conversation
    is the rail winning an argument it should lose. Below that, the stamp stacks and
    the handle retreats into the tooltip — nothing is lost, it is just one hover away.
@@ -748,6 +791,19 @@ function labelFor(node: RailNode): string {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--ui-primary);
+}
+
+/* Reading, not running — the neutral twin of .version-card-loaded. */
+.version-card-reading {
+  margin-left: auto;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 16%, transparent);
+  padding: 0.05rem 0.35rem;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
 }
 
 /* The facts that don't need prose: when, who, what it cost. */

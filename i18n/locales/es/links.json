@@ -99,6 +99,7 @@
     "alreadyLinked": "Ya cableado",
     "alreadyAttached": "Ya adjuntado",
     "attachmentMissing": "Eliminado",
-    "usedByCode": "En uso"
+    "usedByCode": "En uso",
+    "kindPublicApi": "API pública"
   }
 }

@@ -14,11 +14,13 @@ import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useSiteLaunch } from '~/composables/widgets/useSiteLaunch'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
-import { getWidgetRecord } from '~/widgets/db'
+import { getWidgetRecord, setActiveVersion } from '~/widgets/db'
+import { versionOrdinals } from '~/widgets/history'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
-import { onStoreChange } from '~/utils/persistence/crossTab'
+import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -343,6 +345,86 @@ function openPromptFromWelcome() {
   emit('focus')
 }
 
+// ---- "You aren't on the latest version" ------------------------------------
+// The builder's version rail moves a READING head, not the running code (see
+// useWidgetVersionPick), so coming back here with the head parked on an older commit
+// leaves one open question: which build should this widget actually run? It is asked
+// once, right here, where the answer takes effect.
+//
+// Deliberately NOT built on useWidgetVersions: that composable pulls in the AI client,
+// the connection registry and a full copy of the version history, and this component is
+// mounted once per widget on the canvas. A pick only exists after someone has opened
+// the builder, so the record is read on demand — nothing at all happens for the widgets
+// nobody is editing.
+const versionPick = useWidgetVersionPick()
+const runPrompt = ref<{
+  pickedId: string
+  pickedN: number | null
+  latestId: string
+  latestN: number | null
+} | null>(null)
+
+async function evaluateRunPrompt(): Promise<void> {
+  const pick = versionPick.get(props.widget.id)
+  // Answered already, no pick, or the builder is on screen (the rail itself says which
+  // version is being read — asking there would be asking about nothing).
+  if (!pick || pick.answered || viewMode.value !== 'ui') {
+    runPrompt.value = null
+    return
+  }
+  const rec = await getWidgetRecord(props.widget.id)
+  const latest = rec?.versions.at(-1)
+  // Nothing to choose between: no history, the pick IS the newest, or the picked
+  // version has been pruned out from under it.
+  if (!rec || !latest || latest.id === pick.versionId) {
+    runPrompt.value = null
+    return
+  }
+  if (!rec.versions.some((v) => v.id === pick.versionId)) {
+    runPrompt.value = null
+    return
+  }
+  // Numbered by the same helper the rail uses, so "Run v4" names the node the user
+  // actually clicked rather than a position in a list that has since been trimmed.
+  const ordinals = versionOrdinals([...rec.versions].reverse(), rec.ancestry ?? [])
+  runPrompt.value = {
+    pickedId: pick.versionId,
+    pickedN: ordinals.get(pick.versionId) ?? null,
+    latestId: latest.id,
+    latestN: ordinals.get(latest.id) ?? null
+  }
+}
+
+watch(
+  () => [viewMode.value, versionPick.pickedId(props.widget.id), props.widget.id] as const,
+  () => { void evaluateRunPrompt() },
+  { immediate: true }
+)
+
+/** Make a version the running one and reload the mounted runtime onto it. */
+async function runVersion(versionId: string): Promise<void> {
+  runPrompt.value = null
+  await setActiveVersion(props.widget.id, versionId)
+  await loadCode()
+  // Other tabs have this widget mounted too; they reload from IndexedDB on this.
+  broadcastStoreChange('widgets', props.widget.id)
+}
+
+async function onRunLatest(): Promise<void> {
+  const id = runPrompt.value?.latestId
+  // Back to following the newest build — the builder's tabs follow it too.
+  versionPick.clear(props.widget.id)
+  if (id) await runVersion(id)
+}
+
+async function onRunPicked(): Promise<void> {
+  const id = runPrompt.value?.pickedId
+  // The pick STAYS (it is what the Code/Wires tabs are showing) but the question is
+  // settled, so returning here again doesn't re-litigate a decision already made.
+  versionPick.markAnswered(props.widget.id)
+  if (id) await runVersion(id)
+}
+
 // ---- Website widgets edit their URL, not their code ----
 // A widget the "Insert website" tile wrote is a fixed module around one URL, so
 // "Edit widget" on it means "show me a different site" — the builder would put a
@@ -540,6 +622,15 @@ watch(
          ResizeObserver and window listeners, and there is one of these per
          widget on the canvas. -->
     <CaptureCameraBubble v-if="recordingHere" />
+
+    <!-- Reading an older commit, now back on the running widget: which build? -->
+    <WidgetsVersionRunPrompt
+      v-if="runPrompt"
+      :latest-n="runPrompt.latestN"
+      :picked-n="runPrompt.pickedN"
+      @latest="onRunLatest"
+      @picked="onRunPicked"
+    />
 
     <WidgetsRepublishOverlay
       v-if="republishOpen && viewMode === 'ui'"

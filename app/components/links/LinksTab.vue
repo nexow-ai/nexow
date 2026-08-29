@@ -13,6 +13,16 @@ const props = defineProps<{
   widgetTitle: string
   /** When set (canvas "Link to…" gesture), prefill the new-link target. */
   prefillTargetId?: string
+  /**
+   * The SELECTED version's whole source (every file, see `scannableCode`) — what the
+   * list statically scans for the data sources this build actually reads.
+   *
+   * Passed down rather than read here so the tab reflects the version the builder is
+   * showing (the Chat rail's pick), not whatever the widget happens to be running:
+   * the wiring of v4 and the wiring of v9 are different facts, and the tab used to be
+   * unable to state either.
+   */
+  versionCode?: string
 }>()
 
 // `consumed` — the prefilled target has been handled, so the host can clear it
@@ -110,6 +120,7 @@ onBeforeUnmount(() => {
     v-if="view === 'list'"
     :widget-id="widgetId"
     :widget-title="widgetTitle"
+    :version-code="versionCode"
     :highlight-id="justWiredId"
     @edit="openEdit"
     @auto-generate="openGenerated"

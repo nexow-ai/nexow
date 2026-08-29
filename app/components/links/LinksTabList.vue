@@ -27,6 +27,9 @@ import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { getVenue } from '~/connections/connectionCatalog'
+import { PROVIDERS } from '~/connections'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
@@ -36,6 +39,9 @@ import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedSt
 const props = defineProps<{
   widgetId: string
   widgetTitle: string
+  /** The SELECTED version's whole source (see `scannableCode`), statically scanned for
+   *  the data sources this build reads. Empty before the widget has any code. */
+  versionCode?: string
   /** A link that was just generated — mark it and scroll it into view, so returning
    *  from the editor lands on the row you made rather than wherever the list was. */
   highlightId?: string | null
@@ -251,8 +257,25 @@ function arrow(link: Link): string {
 }
 
 /**
- * Venues this widget's runtime actually resolved data requests to (useWidgetConnections
- * — persisted on the widget head, so it survives a reload and reaches other devices).
+ * A static read of the SELECTED version's source. Two things come out of it that
+ * nothing else in this tab could see:
+ *
+ *  · venues named by a `provider:` literal that the runtime has not resolved yet —
+ *    a widget the user has never let run, or one whose venue only comes up on a code
+ *    path they have not hit, was wired to nothing as far as this tab was concerned.
+ *  · PUBLIC APIS. `ctx.data.http()` needs no venue, no key and no connection row, so
+ *    a widget whose entire job is reading `api.frankfurter.app` produced no usage, no
+ *    attachment and no catalog entry — the tab said "nothing wired up yet" about a
+ *    widget that is nothing BUT wiring.
+ *
+ * Scoped to the version on show, so moving the rail's reading head re-answers it.
+ */
+const scan = computed(() => scanWidgetCode(props.versionCode ?? ''))
+
+/**
+ * Venues this widget reads: what the runtime actually resolved (useWidgetConnections —
+ * persisted on the widget head, so it survives a reload and reaches other devices),
+ * plus what the selected version's code names outright.
  *
  * These are wiring in every sense that matters to the person looking at the tab: a
  * widget pulling Binance candles IS wired to Binance. It just was not declared through
@@ -268,23 +291,37 @@ const usedConnections = computed(() => {
   const declared = new Set(
     myAttachments.value.filter((a) => a.row.kind === 'connection').map((a) => a.row.targetId)
   )
+  const observed = widgetConn.usageFor(props.widgetId).map((u) => u.venueId)
+  // Only trust a scanned literal that names something real: `provider: 'foo'` in a
+  // comment-free string is still just a string, and a made-up id would render a row
+  // for a venue that does not exist.
+  const scanned = scan.value.venueIds.filter((id) => !!PROVIDERS[id] || !!getVenue(id))
   const seen = new Set<string>()
-  return widgetConn.usageFor(props.widgetId)
-    .filter((u) => {
-      if (declared.has(u.venueId) || seen.has(u.venueId)) return false
-      seen.add(u.venueId)
+  return [...observed, ...scanned]
+    .filter((venueId) => {
+      if (declared.has(venueId) || seen.has(venueId)) return false
+      seen.add(venueId)
       return true
     })
-    .map((u) => {
-      const card = inventory.sourceFor('connection', u.venueId)
+    .map((venueId) => {
+      const card = inventory.sourceFor('connection', venueId)
       return {
-        venueId: u.venueId,
-        label: card?.label ?? u.venueId,
+        venueId,
+        label: card?.label ?? getVenue(venueId)?.name ?? PROVIDERS[venueId]?.name ?? venueId,
         icon: card?.icon ?? KIND_ICON.connection,
         accent: card?.accent
       }
     })
 })
+
+/**
+ * Public APIs the selected version reads through the keyless proxy — one row per host.
+ *
+ * Read-only for the same reason the venue rows are, and for one more: there is nothing
+ * to revoke. No key, no account, no catalog entry — the wire IS the URL in the code, so
+ * the only way to remove it is to change the code, which is what the builder is for.
+ */
+const usedApis = computed(() => scan.value.openApis)
 
 /** What the pickers below grey out as "you already have this". Links are upserted on
  *  the widget PAIR and attachments on (kind, target), so a second pick reopens or
@@ -293,8 +330,8 @@ const usedConnections = computed(() => {
 const linkedWidgetIds = computed(() => myLinks.value.map((l) => other(l).id))
 const attachedKeys = computed(() => [
   ...myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`),
-  // A venue the widget demonstrably calls is already wired, whether or not anyone
-  // ever declared it in the picker.
+  // A venue the widget demonstrably calls — or whose id is written into the version on
+  // show — is already wired, whether or not anyone ever declared it in the picker.
   ...usedConnections.value.map((u) => `connection:${u.venueId}`)
 ])
 
@@ -371,11 +408,15 @@ const radialNodes = computed<LinksRadialNode[]>(() => [
     .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent })),
   ...usedConnections.value.map((u) => ({
     id: `used:${u.venueId}`, kind: 'connection' as const, label: u.label, accent: u.accent
-  }))
+  })),
+  // A public endpoint is drawn like any other source: the map answers "what feeds this
+  // widget", and leaving the keyless half out made a widget built entirely on open data
+  // look unfed.
+  ...usedApis.value.map((a) => ({ id: `api:${a.host}`, kind: 'connection' as const, label: a.host }))
 ])
 
 const wiringCount = computed(() =>
-  myLinks.value.length + myAttachments.value.length + usedConnections.value.length
+  myLinks.value.length + myAttachments.value.length + usedConnections.value.length + usedApis.value.length
 )
 const hasWiring = computed(() => wiringCount.value > 0)
 
@@ -557,6 +598,26 @@ function needsSetup(link: Link): boolean {
               />
               <span class="truncate text-xs text-highlighted">{{ u.label }}</span>
               <span class="shrink-0 text-[11px] text-dimmed">{{ t(KIND_LABEL_KEY.connection) }}</span>
+            </span>
+            <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">
+              {{ t('links.usedByCode') }}
+            </span>
+          </div>
+
+          <!-- Public APIs this version reads through ctx.data.http(). No key, no
+               account, no catalog entry — so there is nothing to switch off and
+               nothing to connect: the wire is the URL in the code. The host is the
+               name, because it is the only name these have. -->
+          <div
+            v-for="a in usedApis"
+            :key="`api:${a.host}`"
+            class="wiring-row flex items-center gap-1.5 rounded-md border border-default border-dashed px-2 py-1.5"
+            :title="a.url"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <UIcon name="i-lucide-globe" class="size-3.5 shrink-0 text-dimmed" />
+              <span class="truncate text-xs text-highlighted">{{ a.host }}</span>
+              <span class="shrink-0 text-[11px] text-dimmed">{{ t('links.kindPublicApi') }}</span>
             </span>
             <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">
               {{ t('links.usedByCode') }}

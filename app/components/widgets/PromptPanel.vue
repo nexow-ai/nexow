@@ -4,6 +4,9 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
+import { versionOrdinals } from '~/widgets/history'
+import { scannableCode } from '~/widgets/files'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -44,8 +47,40 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 // shared editor state; `versions` here backs the Code tab (save / update / draft)
 // and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
-const { activeVersion, generating, streamedCode } = versions
+const { activeVersion, selectedVersion, generating, streamedCode } = versions
 const view = useWidgetView()
+
+// ---- Which version these tabs are showing ----------------------------------
+// The Code and Wires tabs render the version the CHAT's rail is pointing at, not
+// whatever the widget happens to be running. The pick lives in shared state
+// (useWidgetVersionPick) rather than in each tab's own copy of the record, which is
+// what stopped the three tabs from disagreeing: the Code tab used to re-read the
+// record on entry and the Wires tab never read it at all, so clicking v4 in the chat
+// left them showing two different things.
+const scannedCode = computed(() => scannableCode(selectedVersion.value))
+
+/** `v4` as the rail draws it — same numbering, from the same helper, so the chip and
+ *  the rail can't disagree about which commit is which. */
+const selectedOrdinal = computed(() => {
+  const id = selectedVersion.value?.id
+  if (!id) return null
+  return versionOrdinals(versions.history.value, versions.record.value?.ancestry ?? []).get(id) ?? null
+})
+
+/** Reading an older commit: worth one line of chrome, because everything below it —
+ *  the source, the file tree, the wiring — is then about a build that is NOT the one
+ *  the widget would run. Absent (and free) in the normal case. */
+const readingOlder = computed(() => !!selectedVersion.value && !versions.isLatestSelected.value)
+
+// The rail moved while this panel was mounted. `selectedVersion` resolves the pick
+// against THIS instance's copy of the record, so a pick naming a version the copy
+// predates would silently fall back to the running one and the Code tab would never
+// move. Re-reading on the raw pick id is what closes that.
+const versionPick = useWidgetVersionPick()
+watch(
+  () => versionPick.pickedId(props.widgetId),
+  () => { void versions.refresh() }
+)
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeDraft = ref('')
@@ -138,8 +173,11 @@ watch(tab, async (current) => {
   }
 })
 
+// The version on show changed — a build landed, or the rail moved the reading head.
+// Either way the editor reloads onto it. Watching the SELECTED id (not the active
+// one) is what makes a rail click in the Chat tab reach the Code tab at all.
 watch(
-  () => activeVersion.value?.id,
+  () => selectedVersion.value?.id,
   async (id, prev) => {
     if (id && id !== prev) codeDraft.value = await versions.refresh()
   }
@@ -198,6 +236,25 @@ function onCancelCode() {
         />
       </div>
 
+      <!-- Reading an older commit. One line, only when it is true, and it carries the
+           way out — without it the Code tab shows source that does not match the widget
+           on the canvas and nothing on screen says so. -->
+      <div v-if="readingOlder" class="version-note shrink-0">
+        <UIcon name="i-lucide-history" class="size-3 shrink-0" />
+        <span class="min-w-0 flex-1 truncate">
+          {{ selectedOrdinal === null
+            ? t('widget.version.readingOlderUnknown')
+            : t('widget.version.readingOlder', { n: selectedOrdinal }) }}
+        </span>
+        <UButton
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          :label="t('widget.version.showLatest')"
+          @click="versions.select(null)"
+        />
+      </div>
+
       <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <Transition name="widget-panel-tab" mode="out-in">
@@ -236,7 +293,7 @@ function onCancelCode() {
             <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
               <CodeTab
                 v-model="codeDraft"
-                :active-version="activeVersion"
+                :active-version="selectedVersion"
                 :is-modified="isModified"
                 :generating="generating"
                 :streamed-code="streamedCode"
@@ -253,6 +310,7 @@ function onCancelCode() {
                 :widget-id="widgetId"
                 :widget-title="widgetTitle"
                 :prefill-target-id="linkTargetId"
+                :version-code="scannedCode"
                 @consumed="emit('linkConsumed')"
               />
             </div>
@@ -264,7 +322,7 @@ function onCancelCode() {
                 :entries="logs"
                 :widget-id="widgetId"
                 :widget-title="widgetTitle"
-                :version-id="activeVersion?.id ?? null"
+                :version-id="selectedVersion?.id ?? null"
                 @clear="emit('clearLogs')"
               />
             </div>
@@ -276,6 +334,18 @@ function onCancelCode() {
 </template>
 
 <style scoped>
+.version-note {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in oklch, var(--ui-warning) 35%, transparent);
+  background: color-mix(in oklch, var(--ui-warning) 10%, transparent);
+  padding: 0.15rem 0.15rem 0.15rem 0.45rem;
+  font-size: 11px;
+  color: var(--ui-text-muted);
+}
+
 /* The panel is sized by the widget box around it, which the user drags — so its own
    chrome is keyed to how much room it actually got, not to the viewport. */
 .widget-panel {

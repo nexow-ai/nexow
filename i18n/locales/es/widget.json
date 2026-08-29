@@ -329,7 +329,9 @@
           "community": "la comunidad",
           "library": "la biblioteca",
           "copy": "una copia"
-        }
+        },
+        "reading": "Versión {n} — mostrada en el editor",
+        "readingBadge": "Viendo"
       },
       "resizeComposer": "Redimensionar el campo de prompt",
       "resizeStage": "Redimensionar la vista de creación",
@@ -632,6 +634,19 @@
     "captureWidget": "Capturar widget",
     "captureWidgetAria": "Capturar este widget",
     "downloadImageHint": "Guarda un PNG de este widget.",
-    "sendImageToPostHint": "Abre el editor con la imagen adjunta."
+    "sendImageToPostHint": "Abre el editor con la imagen adjunta.",
+    "version": {
+      "readingOlder": "Mostrando v{n} — no es la última compilación",
+      "readingOlderUnknown": "Mostrando una compilación anterior",
+      "showLatest": "Última"
+    },
+    "versionRun": {
+      "title": "No tienes seleccionada la última versión",
+      "body": "El generador muestra {picked} y la compilación más reciente es {latest}. ¿Cuál debe ejecutar este widget?",
+      "runLatest": "Ejecutar la última",
+      "runPicked": "Ejecutar {version}",
+      "thatVersion": "esa versión",
+      "latestShort": "última"
+    }
   }
 }

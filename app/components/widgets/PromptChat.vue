@@ -15,6 +15,7 @@ import {
 } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { getVenue } from '~/connections/connectionCatalog'
 import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
@@ -52,6 +53,9 @@ const attachments = useWidgetChatAttachments(() => props.widgetId)
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const view = useWidgetView()
+// The reading head shared with the Wires/Code tabs — this panel only needs to settle
+// it when the user explicitly asks to RUN a version from the transcript.
+const versionPick = useWidgetVersionPick()
 
 // Shared + durable per widget (see useWidgetDraft): a plain local ref meant that toggling to
 // the running-widget view — which unmounts this panel — or reloading threw away whatever the
@@ -96,6 +100,9 @@ watch(
 watch(busy, (on) => { if (on) scrollToBottom() })
 
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
+// The version the BUILDER is reading — moved by a rail click, shared with the Wires
+// and Code tabs (useWidgetVersionPick). Distinct from the one the widget is running.
+const selectedVersionId = computed(() => chat.selectedVersion.value?.id ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
 // community-added widget has a past that no local version can represent — without
@@ -401,6 +408,11 @@ async function onRetry() {
 
 // Render a version: restore it as the active version (if it isn't already), then
 // flip to the running-widget view so the user SEES the code of that commit.
+//
+// This is the one control that means "RUN this one" — the rail beside it only moves
+// the reading head. So it also settles the reading head on the same commit and marks
+// the choice as made, which is what keeps the run prompt (WidgetsVersionRunPrompt)
+// from asking about a version the user just deliberately asked to run.
 async function onShowVersion(versionId?: string) {
   if (!versionId) return
   if (versionId !== activeVersionId.value) {
@@ -413,6 +425,8 @@ async function onShowVersion(versionId?: string) {
       return
     }
   }
+  chat.select(versionId)
+  versionPick.markAnswered(props.widgetId)
   view.set(props.widgetId, 'ui')
 }
 
@@ -463,19 +477,28 @@ async function scrollToVersionMessage(versionId: string): Promise<boolean> {
  * offers the jump when it can be honoured, but the thread can change under it.
  */
 async function onJumpToVersion(versionId: string) {
-  if (!(await scrollToVersionMessage(versionId))) await onLoadVersion(versionId)
+  if (!(await scrollToVersionMessage(versionId))) onLoadVersion(versionId)
 }
 
-/** Timeline rail click on any other version — installed from the marketplace,
- *  committed by someone else, or one whose turn has left the thread: load that
- *  version's code (make it the widget's active version) WITHOUT leaving the
- *  conversation. The inline "Widget updated" chip remains the affordance that jumps
- *  to the RENDERED widget. */
-async function onLoadVersion(versionId: string) {
-  if (versionId === activeVersionId.value) return
+/**
+ * Timeline rail click on any other version — installed from the marketplace, committed
+ * by someone else, or one whose turn has left the thread: SHOW that version in the
+ * builder (Chat rail, Wires tab, Code tab all follow it) without leaving the
+ * conversation.
+ *
+ * It used to restore — i.e. swap the code the widget on the canvas was running — so
+ * reading v4's source rebuilt a live widget as a side effect, and the Wires and Code
+ * tabs each answered "which version?" from their own copy of the record. The pick is
+ * now shared state and purely a reading position; the decision of what to RUN is asked
+ * once, on the way back to the Widget tab (WidgetsVersionRunPrompt).
+ */
+function onLoadVersion(versionId: string) {
   // Local history is pruned, so a rail node can outlive the version it points at.
-  const restored = await chat.restore(versionId)
-  if (!restored) notify({ level: 'warn', title: t('widget.chat.versionGone') })
+  if (!history.value.some((v) => v.id === versionId)) {
+    notify({ level: 'warn', title: t('widget.chat.versionGone') })
+    return
+  }
+  chat.select(versionId)
 }
 
 // ── git-style version chip helpers ──
@@ -1696,6 +1719,7 @@ async function likeBuild(m: WidgetChatMessage) {
         :ancestry="ancestry"
         :lineage="lineage"
         :active-version-id="activeVersionId"
+        :selected-version-id="selectedVersionId"
         :jumpable-ids="jumpableVersionIds"
         @select="onLoadVersion"
         @jump="onJumpToVersion"

@@ -1145,6 +1145,11 @@ export function useWidgetChat(widgetId: () => string) {
     record: versions.record,
     history: versions.history,
     activeVersion: versions.activeVersion,
+    // What the EDITOR is reading, shared with the Wires and Code tabs through
+    // useWidgetVersionPick — the rail moves it, the other tabs follow it.
+    selectedVersion: versions.selectedVersion,
+    latestVersion: versions.latestVersion,
+    select: versions.select,
     isFirstPrompt: versions.isFirstPrompt,
     refresh: versions.refresh,
     restore: versions.restore,
