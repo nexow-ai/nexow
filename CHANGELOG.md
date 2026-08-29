@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.11](https://github.com/nexow-ai/nexow/compare/v0.8.10...v0.8.11) (2026-08-29)
+
+
+### Bug Fixes
+
+* **devices:** preserve identity across account wipes ([fc1e332](https://github.com/nexow-ai/nexow/commit/fc1e33268d218c842a865f95b7f1705c368548a2))
+* **mobile:** defer panels and preserve tiled widgets ([ff0ab29](https://github.com/nexow-ai/nexow/commit/ff0ab29b5b9c35dd81753c83e2ddddb6cc370b01))
+
+
+### Features
+
+* **community:** add people search empty-state actions ([1c3de76](https://github.com/nexow-ai/nexow/commit/1c3de769b255e16f7429174d307913d7ebc6b8fe))
+
 ## [0.8.10](https://github.com/nexow-ai/nexow/compare/v0.8.9...v0.8.10) (2026-08-22)
 
 ## [0.8.9](https://github.com/nexow-ai/nexow/compare/v0.8.8...v0.8.9) (2026-08-22)
