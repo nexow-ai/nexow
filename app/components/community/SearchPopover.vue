@@ -63,6 +63,15 @@ function openPost(post: CommunityFeedItem) {
   void navigateTo(publicPostPath(post.id))
 }
 
+// The friends feed's empty state opens this popover with "find people" as its
+// promise, so it needs the people side up regardless of which set the viewer
+// last looked at.
+function showPeople() {
+  kind.value = 'people'
+}
+
+defineExpose({ showPeople })
+
 function onSubmit() {
   if (kind.value === 'people') {
     const first = search.peopleResults.value[0]

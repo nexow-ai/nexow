@@ -22,6 +22,7 @@ import { isWindowScopedKey } from '~/utils/persistence/windowScope'
 import { clearRecoverySnapshot } from '~/backup/recovery'
 import { storageMode, setStorageMode } from '~/sync/mode'
 import { withMirrorSuppressedAsync } from '~/sync/localMirror'
+import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -301,11 +302,21 @@ export async function wipeLocalData(): Promise<void> {
   // importBundle deliberately leaves `nexow-sync-*` bookkeeping alone (it's device
   // state, not synced content). A full device wipe must clear it too, so the next
   // sign-in on this browser starts as a pristine, unlinked device.
+  //
+  // EXCEPT the device key. It rides the same prefix (one browser is one device
+  // across sync and the device ledger) but it is not account state: it's this
+  // browser saying "still me". Dropping it on sign-out mints a fresh one on the
+  // next sign-in, which lands in the ledger as a device the account has never seen
+  // — and every OTHER device of the account toasts "New sign-in on a device you
+  // have not used before" about a laptop its owner just logged back into. A
+  // security alert that fires on the routine case is one nobody reads. The key is
+  // a random uuid scoped to the browser profile, never to the account (see
+  // deviceIdentity's header), so keeping it discloses nothing about who was here.
   if (typeof localStorage !== 'undefined') {
     const toRemove: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
-      if (k && k.startsWith(SYNC_STATE_PREFIX)) toRemove.push(k)
+      if (k && k.startsWith(SYNC_STATE_PREFIX) && k !== DEVICE_KEY_STORAGE) toRemove.push(k)
     }
     for (const k of toRemove) localStorage.removeItem(k)
   }

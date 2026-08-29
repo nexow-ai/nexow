@@ -122,6 +122,22 @@ describe('CommunityExploreReelsView', () => {
     expect(wrapper.findAll('[data-post-id]')).toHaveLength(0)
   })
 
+  // Reels empties out for the same reason the list does, so it carries the same
+  // way out — in its own light-on-dark skin.
+  it('offers the empty-state action when the caller labels one', async () => {
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: {
+        items: [], loading: false, loadingMore: false, done: true,
+        emptyText: 'nothing to see', emptyActionLabel: 'Find people to follow'
+      }
+    })
+    const cta = wrapper.findAll('button').find(b => b.text().includes('Find people to follow'))
+
+    expect(cta).toBeDefined()
+    await cta!.trigger('click')
+    expect(wrapper.emitted('empty-action')).toHaveLength(1)
+  })
+
   it('the like rail hits the interactions store', async () => {
     const toggleLike = vi.fn(async () => ({}))
     const store = interactionsStore({ toggleLike })

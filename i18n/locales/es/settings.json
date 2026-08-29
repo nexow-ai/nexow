@@ -59,6 +59,8 @@
       },
       "newDevice": {
         "title": "Nuevo inicio de sesión en un dispositivo que no habías usado",
+        "titleMany": "{count} inicios de sesión nuevos en dispositivos que no habías usado",
+        "andMore": "{device} · +{count} más",
         "review": "Revisar dispositivos"
       }
     },

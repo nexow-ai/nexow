@@ -427,7 +427,9 @@ const flow = computed(() => {
   if (!reflow.value) return { rects: new Map(), height: 0 }
   const items: FlowItem[] = [
     ...topLevelItems.value.map((it) => ({
-      id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
+      id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh,
+      // A parked widget stays an icon here too — see computeFlowLayout.
+      tiled: it.tiled
     })),
     // Annotations have no phone height override of their own; they flow at their
     // canvas proportions, like any box the user hasn't resized on a phone.

@@ -59,6 +59,8 @@
       },
       "newDevice": {
         "title": "New sign-in on a device you have not used before",
+        "titleMany": "{count} new sign-ins on devices you have not used before",
+        "andMore": "{device} · +{count} more",
         "review": "Review devices"
       }
     },

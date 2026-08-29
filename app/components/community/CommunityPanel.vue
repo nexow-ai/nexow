@@ -301,6 +301,29 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
+// Friends / Following run dry for exactly one reason: you don't follow anyone
+// (back) yet. Explaining the mutual-follow rule without offering a way to act on
+// it strands the viewer, so the empty state also opens the people search — the
+// same popover the tab row's magnifier drives. It stays out of the way when the
+// feed only *looks* empty: a hashtag/friend-tag filter narrowing it, or content
+// kinds hiding posts that did load. Independent of the view — list, mosaic and
+// Reels all empty out for the same reason.
+const emptyActionLabel = computed(() => {
+  if (!auth.isAuthenticated.value) return undefined
+  if (feed.tag.value || feed.friendTag.value) return undefined
+  if (feed.items.value.length) return undefined
+  if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
+  return t('community.feed.findPeople')
+})
+
+// Plain ref rather than useTemplateRef — the latter breaks under mountSuspended.
+const searchPopover = ref<{ showPeople: () => void } | null>(null)
+
+function onEmptyAction() {
+  searchPopover.value?.showPeople()
+  searchOpen.value = true
+}
+
 function onFriendTagChange(next: string | null) {
   exploreFocus.value = null
   void feed.setFriendTag(next)
@@ -441,7 +464,7 @@ watch(
       >
       <UiPanelTabs v-model="tab" :items="tabItems">
         <template #trailing>
-          <CommunitySearchPopover v-model:open="searchOpen" />
+          <CommunitySearchPopover ref="searchPopover" v-model:open="searchOpen" />
         </template>
       </UiPanelTabs>
 
@@ -532,8 +555,10 @@ watch(
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
               :empty-text="emptyText"
+              :empty-action-label="emptyActionLabel"
               @load-more="feed.loadMore()"
               @follow="onFollow"
+              @empty-action="onEmptyAction"
             />
             <CommunityExploreReelsView
               v-else-if="reelsActive"
@@ -542,10 +567,12 @@ watch(
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
               :empty-text="emptyText"
+              :empty-action-label="emptyActionLabel"
               @load-more="feed.loadMore()"
               @follow="onFollow"
               @open-post="onReelsOpenPost"
               @close="onFilterChange('explore')"
+              @empty-action="onEmptyAction"
             />
             <CommunityFeed
               v-else
@@ -555,8 +582,10 @@ watch(
               :done="feed.done.value"
               :error="feed.error.value"
               :empty-text="emptyText"
+              :empty-action-label="emptyActionLabel"
               @load-more="feed.loadMore()"
               @follow="onFollow"
+              @empty-action="onEmptyAction"
             />
             <!-- Opening splash covers the feed/results surface only — header,
                  tabs, search, composer and filters stay interactive. -->

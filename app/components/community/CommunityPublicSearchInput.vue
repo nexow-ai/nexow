@@ -19,10 +19,23 @@ const emit = defineEmits<{
   focus: []
   submit: []
 }>()
+
+// Callers that send the viewer here from elsewhere on the page (the feed's empty
+// state) need to put the caret in the field. Reaching through the root element
+// rather than UInput's internals is the same trick SearchPopover uses. A hidden
+// instance (the responsive twin that's display:none) simply ignores the focus,
+// so callers holding both may ask each without checking which one is on screen.
+const root = ref<HTMLElement | null>(null)
+
+function focus() {
+  root.value?.querySelector('input')?.focus()
+}
+
+defineExpose({ focus })
 </script>
 
 <template>
-  <div class="flex w-full max-w-2xl items-center gap-1.5">
+  <div ref="root" class="flex w-full max-w-2xl items-center gap-1.5">
     <UInput
       :model-value="modelValue"
       icon="i-lucide-search"
