@@ -4,13 +4,15 @@
 // bar (`:stickers="false"` — you react with an emoji, not with art).
 //
 // The trigger is the default slot so each caller keeps its own button; the panel
-// is a category rail over a scrolling grid. Recently used emoji come first and
-// persist per device, which is what makes the picker fast on the second use.
+// is a search field over a category rail over a scrolling grid. Recently used
+// emoji come first and persist per device, which is what makes the picker fast
+// on the second use. Search is the same field in chat and on the rail icon.
 import {
   EMOJI_GROUPS,
   STICKER_PACKS,
   type EmojiGroup
 } from '~/utils/community/chatEmoji'
+import { searchEmojiCatalogue } from '~/utils/community/emojiSearch'
 import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 
 const props = withDefaults(defineProps<{
@@ -65,6 +67,32 @@ const active = computed<Tab>(() =>
   ?? tabs.value[0]!
 )
 
+const query = ref('')
+const searchHits = computed(() => searchEmojiCatalogue(query.value, {
+  stickers: props.stickers,
+  labels: {
+    groups: Object.fromEntries(
+      EMOJI_GROUPS.map((group) => [group.id, t(`account.messages.emoji.groups.${group.id}`)])
+    ),
+    packs: Object.fromEntries(
+      STICKER_PACKS.map((pack) => [pack.id, t(`account.messages.emoji.packs.${pack.id}`)])
+    )
+  }
+}))
+
+watch(open, (isOpen) => {
+  if (!isOpen) query.value = ''
+})
+
+function onTab(key: string) {
+  query.value = ''
+  activeKey.value = key
+}
+
+const gridEmojis = computed(() =>
+  active.value.kind === 'recent' ? recent.value : active.value.group?.emojis ?? []
+)
+
 function remember(emoji: string) {
   recent.value = [emoji, ...recent.value.filter((e) => e !== emoji)].slice(0, RECENT_MAX)
 }
@@ -85,8 +113,20 @@ function pickSticker(sticker: string) {
     <slot />
 
     <template #content>
-      <div class="flex h-[17rem] w-[19rem] max-w-[90vw] flex-col">
-        <!-- Category rail -->
+      <div class="flex h-[19rem] w-[19rem] max-w-[90vw] flex-col">
+        <div class="shrink-0 border-b border-default p-1.5">
+          <UInput
+            v-model="query"
+            icon="i-lucide-search"
+            size="sm"
+            autofocus
+            :placeholder="t('account.messages.emoji.searchPlaceholder')"
+            :aria-label="t('account.messages.emoji.searchPlaceholder')"
+          />
+        </div>
+
+        <!-- Category rail — picking a tab clears the query so browsing and
+             search don't fight over the same grid. -->
         <div class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default px-1 py-1">
           <UTooltip
             v-for="tab in tabs"
@@ -96,10 +136,10 @@ function pickSticker(sticker: string) {
             <button
               type="button"
               class="flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
-              :class="active.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
+              :class="!searchHits && active.key === tab.key ? 'bg-primary/15 text-primary' : 'text-dimmed hover:bg-elevated hover:text-default'"
               :aria-label="tab.label"
-              :aria-pressed="active.key === tab.key"
-              @click="activeKey = tab.key"
+              :aria-pressed="!searchHits && active.key === tab.key"
+              @click="onTab(tab.key)"
             >
               <UIcon :name="tab.icon" class="size-4" />
             </button>
@@ -108,7 +148,43 @@ function pickSticker(sticker: string) {
 
         <!-- Grid -->
         <div class="min-h-0 flex-1 overflow-y-auto p-1.5">
-          <template v-if="active.kind === 'stickers'">
+          <template v-if="searchHits">
+            <p
+              v-if="!searchHits.emojis.length && !searchHits.stickers.length"
+              class="p-3 text-center text-xs text-dimmed"
+            >
+              {{ t('account.messages.emoji.searchEmpty') }}
+            </p>
+            <template v-else>
+              <div v-if="searchHits.emojis.length" class="grid grid-cols-8 gap-0.5">
+                <button
+                  v-for="emoji in searchHits.emojis"
+                  :key="emoji"
+                  type="button"
+                  class="flex size-8 items-center justify-center rounded-md text-lg leading-none transition hover:scale-110 hover:bg-elevated"
+                  :aria-label="emoji"
+                  @click="pickEmoji(emoji)"
+                >{{ emoji }}</button>
+              </div>
+              <div v-if="searchHits.stickers.length" class="mt-2">
+                <p class="dm-divider mb-1 px-1">
+                  {{ t('account.messages.emoji.stickers') }}
+                </p>
+                <div class="grid grid-cols-4 gap-1">
+                  <button
+                    v-for="sticker in searchHits.stickers"
+                    :key="sticker"
+                    type="button"
+                    class="flex h-12 items-center justify-center rounded-lg text-2xl leading-none transition hover:scale-105 hover:bg-elevated"
+                    :aria-label="t('account.messages.emoji.sendSticker', { sticker })"
+                    @click="pickSticker(sticker)"
+                  >{{ sticker }}</button>
+                </div>
+              </div>
+            </template>
+          </template>
+
+          <template v-else-if="active.kind === 'stickers'">
             <div v-for="pack in STICKER_PACKS" :key="pack.id" class="mb-2 last:mb-0">
               <p class="dm-divider mb-1 px-1">
                 {{ t(`account.messages.emoji.packs.${pack.id}`) }}
@@ -128,7 +204,7 @@ function pickSticker(sticker: string) {
 
           <div v-else class="grid grid-cols-8 gap-0.5">
             <button
-              v-for="emoji in (active.kind === 'recent' ? recent : active.group?.emojis ?? [])"
+              v-for="emoji in gridEmojis"
               :key="emoji"
               type="button"
               class="flex size-8 items-center justify-center rounded-md text-lg leading-none transition hover:scale-110 hover:bg-elevated"

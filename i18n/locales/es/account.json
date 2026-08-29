@@ -496,6 +496,8 @@
         "open": "Emojis y stickers",
         "more": "Más reacciones",
         "recent": "Recientes",
+        "searchPlaceholder": "Buscar emoji…",
+        "searchEmpty": "Ningún emoji coincide.",
         "stickers": "Stickers",
         "sendSticker": "Enviar sticker {sticker}",
         "groups": {

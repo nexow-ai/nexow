@@ -49,7 +49,11 @@ function gridEmojis(wrapper: VueWrapper): string[] {
   return wrapper
     .findAll('.panel button:not([aria-pressed])')
     .map((b) => b.attributes('aria-label') ?? '')
-    .filter((label) => !label.startsWith('Send sticker'))
+    .filter((label) => label && !label.startsWith('Send sticker') && !label.includes(' '))
+}
+
+function searchInput(wrapper: VueWrapper) {
+  return wrapper.find('.panel input')
 }
 
 beforeEach(() => {
@@ -164,5 +168,26 @@ describe('AccountMessagesEmojiPicker', () => {
 
     const reactionBar = await mount({ stickers: false, side: 'top', align: 'end' })
     expect(reactionBar.find('.panel').attributes('data-align')).toBe('end')
+  })
+
+  it('searches the catalogue from the field at the top of the panel', async () => {
+    const wrapper = await mount()
+    expect(searchInput(wrapper).attributes('placeholder')).toBe('Search emoji…')
+
+    await searchInput(wrapper).setValue('fire')
+    expect(gridEmojis(wrapper)).toContain('🔥')
+    expect(gridEmojis(wrapper)).not.toEqual(EMOJI_GROUPS[0]!.emojis)
+    expect(wrapper.find('.panel').text()).not.toContain('No matching emoji.')
+  })
+
+  it('says so when the query hits nothing, and a rail tab clears it', async () => {
+    const wrapper = await mount()
+    await searchInput(wrapper).setValue('zzzz-not-an-emoji')
+    expect(wrapper.find('.panel').text()).toContain('No matching emoji.')
+    expect(gridEmojis(wrapper)).toEqual([])
+
+    await railButton(wrapper, 'Hearts').trigger('click')
+    expect(searchInput(wrapper).element).toHaveProperty('value', '')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS.find((g) => g.id === 'hearts')!.emojis)
   })
 })
