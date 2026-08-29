@@ -15,8 +15,7 @@ import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { buildChatRows, dayKey } from '~/utils/community/chatRows'
-import type { EmojiPickKind } from '~/utils/community/emojiPick'
-import { isImmediateSendPick } from '~/utils/community/emojiPick'
+import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ group: DmGroup, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()

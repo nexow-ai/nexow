@@ -17,8 +17,7 @@ import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { buildChatRows, dayKey } from '~/utils/community/chatRows'
-import type { EmojiPickKind } from '~/utils/community/emojiPick'
-import { isImmediateSendPick } from '~/utils/community/emojiPick'
+import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
