@@ -16,12 +16,13 @@
 --     the client's alone.
 --   · code: at most 100 000 chars per file (MAX_FILE_CHARS); at most 32 files (MAX_FILES);
 --     at most 300 000 chars in total (MAX_TREE_CHARS — set by screen_collab_docs' 512 KB
---     row cap, not taste). A tree over the total is dropped WHOLE rather than truncated:
---     a widget missing its libs fails with a legible import error, a widget with a
---     truncated lib fails somewhere inside it.
---   · duplicate paths collapse last-wins; a tree of fewer than two files is not stored
---     (a lone entry is the single-file shape and lives in `code`), so a single-file
---     version's stored bytes — and its content hash — are unchanged.
+--     row cap, not taste); and an index.js entry is required. Breaking ANY of those drops
+--     the tree WHOLE rather than trimming it: a widget missing its libs fails with a
+--     legible import error, a widget with a truncated lib fails somewhere inside it.
+--   · duplicate paths collapse last-wins BEFORE the file count is checked; a tree of fewer
+--     than two files is not stored (a lone entry is the single-file shape and lives in
+--     `code`), so a single-file version's stored bytes — and its content hash — are
+--     unchanged.
 --
 -- Both `sanitize_widget_artifact` branches are redefined verbatim from 0133 plus the
 -- merged `files` key; `sanitize_asset_widget` (the SCREEN / workspace path, easy to miss)
@@ -36,17 +37,31 @@ as $$
     when p_files is null or jsonb_typeof(p_files) <> 'array' then null
     else (
       select case
+        -- Fewer than two files is not a tree: a lone entry lives in `code`, and storing
+        -- it here as well would change a single-file version's bytes and its hash.
         when count(*) < 2 then null
+        -- EVERY cap drops the tree WHOLE rather than trimming it. A widget missing its
+        -- libs fails with a legible "there is no lib/x.js in this widget"; a widget whose
+        -- lib was silently cut in half fails somewhere inside that file, with a syntax
+        -- error nobody can trace back to here. The client refuses all of these outright
+        -- (validateFiles / repoDraft / the request guards), so a payload that trips one
+        -- did not come from this app.
+        when count(*) > 32 then null
+        when max(length(f.code)) > 100000 then null
         when coalesce(sum(length(f.code)), 0) > 300000 then null
+        -- No entry, no widget: the host imports index.js and nothing else.
+        when not bool_or(f.path = 'index.js') then null
         else jsonb_agg(jsonb_build_object('path', f.path, 'code', f.code) order by f.ord)
       end
       from (
-        -- Last write wins for a duplicated path, exactly like normalizeFiles().
+        -- Duplicate paths collapse LAST-WINS, exactly like normalizeFiles(), and the
+        -- dedupe happens BEFORE the file-count check — deduping after a raw cut would
+        -- both keep the wrong 32 and let a repeated path push a real file out.
         select distinct on (c.path) c.path, c.code, c.ord
         from (
           select
             e.value ->> 'path' as path,
-            left(e.value ->> 'code', 100000) as code,
+            e.value ->> 'code' as code,
             e.ord as ord
           from jsonb_array_elements(p_files) with ordinality as e(value, ord)
           where jsonb_typeof(e.value) = 'object'
@@ -61,7 +76,9 @@ as $$
             and array_length(string_to_array(e.value ->> 'path', '/'), 1) <= 5
             and (e.value ->> 'path') ~ '\.(js|json|css|md)$'
           order by e.ord
-          limit 32
+          -- Bounds the work on a hostile array; a real tree is at most 32 files and
+          -- anything past that count is rejected above anyway.
+          limit 200
         ) c
         order by c.path, c.ord desc
       ) f
