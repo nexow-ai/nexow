@@ -32,6 +32,45 @@ jobs:
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
       NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
     steps:
+      - name: Require a promote PR on main
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          login="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.author.login // empty')"
+          message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.commit.message')"
+
+          if [ "$login" = "github-actions[bot]" ] \
+            && printf '%s\n' "$message" | grep -q '^chore(release):' \
+            && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
+            echo "OK: release commit on main"
+            exit 0
+          fi
+
+          matched="0"
+          for _ in 1 2 3 4 5; do
+            matched="$(
+              gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+                --jq '
+                  [.[] | select(.merged_at != null)
+                       | select(.base.ref == "main")
+                       | select(.head.ref == "stg")
+                  ] | length
+                '
+            )"
+            if [ "$matched" != "0" ]; then
+              echo "OK: stg → main via promote PR"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::Direct pushes to main are not allowed. Promote via stg → main."
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # semantic-release needs full history + tags

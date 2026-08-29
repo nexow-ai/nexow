@@ -5,8 +5,63 @@ on:
     branches: [main, stg, dev]
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  promotion:
+    name: Reject direct pushes
+    if: >
+      github.event_name == 'push'
+      && contains(fromJSON('["main","stg"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a promote PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          login="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.author.login // empty')"
+          message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.commit.message')"
+
+          # semantic-release pushes the version bump straight to main.
+          if [ "$BRANCH" = "main" ] && [ "$login" = "github-actions[bot]" ] \
+            && printf '%s\n' "$message" | grep -q '^chore(release):' \
+            && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
+            echo "OK: release commit on main"
+            exit 0
+          fi
+
+          expected_head="stg"
+          if [ "$BRANCH" = "stg" ]; then
+            expected_head="dev"
+          fi
+
+          matched="0"
+          for _ in 1 2 3 4 5; do
+            matched="$(
+              gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+                --jq "[.[] | select(.merged_at != null) | select(.base.ref == \"${BRANCH}\") | select(.head.ref == \"${expected_head}\")] | length"
+            )"
+            if [ "$matched" != "0" ]; then
+              echo "OK: ${expected_head} → ${BRANCH} via promote PR"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::Direct pushes to ${BRANCH} are not allowed. Promote via ${expected_head} → ${BRANCH}."
+          exit 1
+
   test:
+    needs: [promotion]
+    if: >
+      always()
+      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       # Dummy Supabase client config for `nuxt prepare` / typecheck / tests.
