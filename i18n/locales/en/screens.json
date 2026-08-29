@@ -2,7 +2,7 @@
   "screens": {
     "lock": "Lock dashboard",
     "unlock": "Unlock dashboard",
-    "remove": "Remove {name}",
+    "close": "Close {name}",
     "unlockNamed": "Unlock {name}",
     "addScreen": "Add screen",
     "rename": "Rename",
@@ -10,7 +10,7 @@
     "namePlaceholder": "Screen name",
     "moreScreens": "{count} more screens",
     "closeTitle": "Close screen?",
-    "closeDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
+    "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",
     "closeConfirm": "Close screen",
     "share": {
       "action": "Share publicly…",

@@ -25,6 +25,7 @@ const { show: showReportBugModal } = useReportBugModal()
 const props = defineProps<{
   widget: Widget
   active?: boolean
+  closing?: boolean
   locked?: boolean
   /** Enabled Links whose other endpoint isn't on this screen (see DashboardCanvas's
    *  offScreenLinksByWidget) — header pill + jump menu, since there's nowhere
@@ -323,11 +324,10 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
   handleWidgetShortcutKey(e, props.widget.id)
 }
 
-// Closing is non-destructive: the widget is archived into the widget library — with
-// generated code as a normal entry, or, if it was still mid-conversation, as a
-// resumable DRAFT carrying the thread (see useWidgetLibrary.archiveWidget). Nothing
-// is lost, but removal is easy to trigger by accident (close button, menu item and a
-// bare backspace all land here), so DashboardCanvas confirms before it acts on this.
+// Closing useful work is non-destructive: generated code becomes a normal Library
+// entry, and a mid-conversation widget becomes a resumable draft. A truly empty
+// placeholder simply closes. Every close route lands in DashboardCanvas so it can
+// coordinate confirmation, animation and the archive.
 function requestRemove() {
   emit('remove')
 }
@@ -711,7 +711,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         onSelect: () => showReportBugModal()
       },
       {
-        label: t('widget.removeWidget'),
+        label: t('widget.closeWidget'),
         icon: 'i-lucide-x',
         color: 'error',
         kbds: kbdsFor('remove-widget'),
@@ -731,7 +731,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       isArranging ? 'widget-box--arranging' : '',
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',
-      isSettling ? 'widget-box--settling' : ''
+      isSettling ? 'widget-box--settling' : '',
+      closing ? 'widget-box--closing' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -1111,7 +1112,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   transition: transform 0.16s ease-out, opacity 0.16s ease-out;
 }
 
+.widget-box--closing {
+  pointer-events: none;
+}
+
+.widget-box--closing > :first-child {
+  animation: widget-box-close 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes widget-box-close {
+  to {
+    opacity: 0;
+    transform: scale(0.88) translateY(8px);
+    filter: blur(3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .widget-box--closing > :first-child {
+    animation: none;
+  }
+
   .widget-box--leaving {
     transform: none;
     transition: none;

@@ -10,7 +10,6 @@ const {
   activeId,
   setActive,
   addDashboard,
-  removeDashboard,
   renameDashboard,
   moveDashboard,
   toggleLock,
@@ -88,6 +87,16 @@ function onDragEnd() {
 // ---- Inline rename popover (context menu → Rename, like the workspace rail) --
 const editingId = ref<string | null>(null)
 const editName = ref('')
+const emojiPickerOpen = ref(false)
+
+function onPickNameEmoji(value: string) {
+  editName.value += value
+  emojiPickerOpen.value = false
+}
+
+function onEditorOpenChange(open: boolean) {
+  if (!open && !emojiPickerOpen.value) cancelEdit()
+}
 
 function openEditor(d: Dashboard) {
   if (d.locked) return
@@ -109,6 +118,7 @@ function commitEdit() {
 function cancelEdit() {
   editingId.value = null
   editName.value = ''
+  emojiPickerOpen.value = false
   unlock()
 }
 
@@ -119,17 +129,20 @@ function tabLabel(d: Dashboard): string {
   return draft || d.name
 }
 
-// Closing a screen is destructive, so confirm first — unless it's already empty,
-// in which case there's nothing to lose.
+// Non-empty screens are saved to the Library before they close. Empty screens
+// skip the entry, and can close immediately without a confirmation.
 const pendingRemove = ref<Dashboard | null>(null)
+const { closeScreen, isScreenClosing } = useScreenClose()
 
 function requestRemove(d: Dashboard) {
-  if (d.widgets.length) pendingRemove.value = d
-  else removeDashboard(d.id)
+  if (d.widgets.length || d.boardElements?.length) pendingRemove.value = d
+  else void closeScreen(d)
 }
 
-function confirmRemove() {
-  if (pendingRemove.value) removeDashboard(pendingRemove.value.id)
+async function confirmRemove() {
+  const dashboard = pendingRemove.value
+  pendingRemove.value = null
+  if (dashboard) await closeScreen(dashboard)
 }
 
 // Public-profile links (shared_screens): "Manage" only once a copy exists.
@@ -237,8 +250,8 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => { void shareHost.shareLiveScreen(d) }
       },
       {
-        label: t('screens.remove', { name: d.name }),
-        icon: 'i-lucide-trash-2',
+        label: t('screens.close', { name: d.name }),
+        icon: 'i-lucide-x',
         color: 'error',
         // The last remaining screen can't be removed.
         disabled: dashboards.value.length <= 1,
@@ -359,7 +372,7 @@ onBeforeUnmount(() => {
         v-if="editingId === d.id"
         :open="true"
         :content="{ side: 'bottom', align: 'start' }"
-        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
+        @update:open="onEditorOpenChange"
       >
         <div
           class="chrome-tab-screen min-w-0 shrink cursor-default px-2.5 text-sm"
@@ -381,6 +394,14 @@ onBeforeUnmount(() => {
             >
               {{ editName.trim().charAt(0) || '?' }}
             </span>
+            <AccountMessagesEmojiTrigger
+              v-model:open="emojiPickerOpen"
+              :stickers="false"
+              side="bottom"
+              align="start"
+              size="sm"
+              @select="onPickNameEmoji"
+            />
             <UInput
               v-model="editName"
               autofocus
@@ -409,6 +430,7 @@ onBeforeUnmount(() => {
         :class="[
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
+          isScreenClosing(d.id) ? 'screen-tab--closing' : '',
           teleport.isOver('screen', d.id)
             ? 'screen-tab--drop-active'
             : teleportArmed && d.id !== activeId && !d.locked
@@ -471,7 +493,10 @@ onBeforeUnmount(() => {
             :key="d.id"
             type="button"
             class="no-callout flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-            :class="d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
+            :class="[
+              d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
+              isScreenClosing(d.id) ? 'screen-tab--closing' : ''
+            ]"
             @click="activateOverflow(d)"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
             @pointerdown="onTabPointerDown($event, d)"
@@ -545,7 +570,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Confirm before closing a screen that still holds widgets. -->
+    <!-- Confirm before closing a screen that still holds content. -->
     <UiConfirmModal
       :open="!!pendingRemove"
       :title="$t('screens.closeTitle')"
@@ -595,6 +620,19 @@ onBeforeUnmount(() => {
   animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
 }
 
+.screen-tab--closing {
+  pointer-events: none;
+  animation: screen-tab-close 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes screen-tab-close {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.88);
+    filter: blur(2px);
+  }
+}
+
 @keyframes screen-tab-drop-pulse {
   0%,
   100% {
@@ -606,6 +644,10 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .screen-tab--closing {
+    animation: none;
+  }
+
   .screen-tab--drop-active {
     animation: none;
   }

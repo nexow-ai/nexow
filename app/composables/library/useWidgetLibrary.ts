@@ -240,6 +240,12 @@ export function useWidgetLibrary() {
     return !!rec && !rec.versions.length && !!rec.chat?.length
   }
 
+  /** Whether closing creates a Library entry. Empty placeholder widgets do not. */
+  async function widgetHasContent(widgetId: string): Promise<boolean> {
+    const rec = await getWidgetRecord(widgetId)
+    return !!rec && (!!rec.versions.length || !!rec.chat?.length)
+  }
+
   async function renameLibrary(id: string, title: string) {
     const next = title.trim()
     if (!next) return
@@ -266,6 +272,7 @@ export function useWidgetLibrary() {
     saveWidgetToLibrary,
     archiveWidget,
     widgetIsDraft,
+    widgetHasContent,
     recoverOrphans,
     renameLibrary,
     removeFromLibrary

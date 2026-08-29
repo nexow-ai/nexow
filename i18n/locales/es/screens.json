@@ -2,7 +2,7 @@
   "screens": {
     "lock": "Bloquear panel",
     "unlock": "Desbloquear panel",
-    "remove": "Eliminar {name}",
+    "close": "Cerrar {name}",
     "unlockNamed": "Desbloquear {name}",
     "addScreen": "Añadir pantalla",
     "rename": "Renombrar",
@@ -10,7 +10,7 @@
     "namePlaceholder": "Nombre de la pantalla",
     "moreScreens": "{count} pantallas más",
     "closeTitle": "¿Cerrar pantalla?",
-    "closeDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). No se puede deshacer.",
+    "closeDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",
     "closeConfirm": "Cerrar pantalla",
     "share": {
       "action": "Compartir públicamente…",

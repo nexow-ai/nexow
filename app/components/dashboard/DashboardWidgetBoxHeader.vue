@@ -256,13 +256,13 @@ onBeforeUnmount(() => {
         </UTooltip>
         <UTooltip
           v-if="!isLocked || (widgetLocked && !dashboardLocked)"
-          :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.removeWidget')"
+          :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.closeWidget')"
           :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
         >
           <UiLockCloseButton
             :locked="!!widgetLocked"
             :closable="!isLocked"
-            :close-label="$t('widget.removeWidget')"
+            :close-label="$t('widget.closeWidget')"
             :unlock-label="$t('widget.unlockWidget')"
             @close="emit('remove')"
             @unlock="emit('toggleLock')"

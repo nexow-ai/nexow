@@ -19,6 +19,7 @@ import {
 import { notify } from '~/utils/notify'
 import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
+import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -62,7 +63,6 @@ const {
   activeWorkspace,
   updateWidget,
   removeWidget,
-  removeDashboard,
   addWidget,
   resizeWidget,
   swapBoxes,
@@ -111,7 +111,7 @@ const toast = useToast()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
-const { library } = useWidgetLibrary()
+const { library, widgetHasContent } = useWidgetLibrary()
 const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
 const linkPick = useLinkPick()
@@ -1080,8 +1080,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       }
     },
     {
-      label: t('widget.removeDashboard'),
-      icon: 'i-lucide-trash-2',
+      label: t('widget.closeScreen'),
+      icon: 'i-lucide-x',
       color: 'error',
       // The last remaining screen can't be removed.
       disabled: dashboards.value.length <= 1,
@@ -1138,9 +1138,11 @@ function confirmClear() {
 }
 
 const confirmRemoveOpen = ref(false)
+const { closeScreen } = useScreenClose()
 
-function confirmRemoveDashboard() {
-  removeDashboard(props.dashboard.id)
+async function confirmRemoveDashboard() {
+  confirmRemoveOpen.value = false
+  await closeScreen(props.dashboard)
 }
 
 // Single-widget removal. Every removal path (header close button, widget context
@@ -1148,14 +1150,15 @@ function confirmRemoveDashboard() {
 // Phones keep a confirm modal (easy to mis-tap the close control); desktop closes
 // immediately and offers a short undo toast — same undo stack the toolbar uses.
 const pendingRemove = ref<Widget | null>(null)
+const closingWidgetIds = ref<string[]>([])
 
-function showWidgetClosedToast(widget: Widget) {
+function showWidgetClosedToast(widget: Widget, saved: boolean) {
   // Horizontal puts Undo beside the close control; items-start + flex-col-reverse
   // restore the original top-aligned trash/X and stack Undo under X next to the
   // description (DOM order is Undo then Close, so reverse puts X on top).
   toast.add({
     title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
-    description: t('widget.widgetClosedToastSaved'),
+    description: saved ? t('widget.widgetClosedToastSaved') : undefined,
     icon: 'i-lucide-trash-2',
     color: 'neutral',
     duration: 5000,
@@ -1177,19 +1180,38 @@ function showWidgetClosedToast(widget: Widget) {
   })
 }
 
+function widgetIsClosing(id: string): boolean {
+  return closingWidgetIds.value.includes(id)
+}
+
+async function closeWidget(widget: Widget, showToast = false) {
+  if (widgetIsClosing(widget.id)) return
+  closingWidgetIds.value.push(widget.id)
+  const saved = await widgetHasContent(widget.id).catch(() => false)
+  if (
+    import.meta.client
+    && !(typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  ) {
+    await new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
+  }
+  removeWidget(props.dashboard.id, widget.id)
+  closingWidgetIds.value = closingWidgetIds.value.filter(id => id !== widget.id)
+  if (showToast) showWidgetClosedToast(widget, saved)
+}
+
 function requestRemoveWidget(widget: Widget) {
   if (isPhone.value) {
     pendingRemove.value = widget
     return
   }
-  removeWidget(props.dashboard.id, widget.id)
-  showWidgetClosedToast(widget)
+  void closeWidget(widget, true)
 }
 
-function confirmRemoveWidget() {
+async function confirmRemoveWidget() {
   const widget = pendingRemove.value
   pendingRemove.value = null
-  if (widget) removeWidget(props.dashboard.id, widget.id)
+  if (widget) await closeWidget(widget)
 }
 </script>
 
@@ -1247,6 +1269,7 @@ function confirmRemoveWidget() {
         v-for="w in visibleFreeWidgets"
         :key="w.id"
         :widget="w"
+        :closing="widgetIsClosing(w.id)"
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? []"
@@ -1397,17 +1420,17 @@ function confirmRemoveWidget() {
 
   <UiConfirmModal
     v-model:open="confirmRemoveOpen"
-    :title="$t('widget.removeDashboardConfirm')"
-    :description="$t('widget.removeDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
-    :confirm-label="$t('widget.removeDashboard')"
+    :title="$t('widget.closeScreenConfirm')"
+    :description="$t('widget.closeScreenDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
+    :confirm-label="$t('widget.closeScreen')"
     @confirm="confirmRemoveDashboard"
   />
 
   <UiConfirmModal
     :open="!!pendingRemove"
-    :title="$t('widget.removeWidgetConfirm')"
-    :description="$t('widget.removeWidgetDescription', { name: pendingRemove?.title ?? '' })"
-    :confirm-label="$t('widget.removeWidget')"
+    :title="$t('widget.closeWidgetConfirm')"
+    :description="$t('widget.closeWidgetDescription', { name: pendingRemove?.title ?? '' })"
+    :confirm-label="$t('widget.closeWidget')"
     @update:open="(v: boolean) => { if (!v) pendingRemove = null }"
     @confirm="confirmRemoveWidget"
   />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import { COLLAB_WORKSPACE_ID, type Workspace } from '~/composables/widgets/useDashboards'
+import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -54,10 +55,6 @@ function displayName(ws: Workspace): string {
   if (editingId.value !== ws.id) return ws.name
   const draft = editName.value.trim()
   return draft || ws.name
-}
-
-function widgetCount(ws: Workspace): number {
-  return ws.dashboards.reduce((n, d) => n + d.widgets.length, 0)
 }
 
 // ---- Inline naming popover (shared by add + rename) ------------------------
@@ -264,11 +261,12 @@ onMounted(() => {
   }
 })
 
-// ---- Remove (always confirm; archive to the workspace library first) -------
+// ---- Close (always confirm; save to the workspace library first) -----------
 // Closing a workspace is easy to trigger by accident, and unlike a screen it
 // can hold several of them. Confirm every time, and snapshot anything runnable
 // into the workspace library so the user can open it again from the panel.
 const pendingRemove = ref<Workspace | null>(null)
+const closingWorkspaceId = ref<string | null>(null)
 const { saveWorkspace } = useWorkspaceLibrary()
 
 function requestRemove(ws: Workspace) {
@@ -279,15 +277,25 @@ async function confirmRemove() {
   const ws = pendingRemove.value
   if (!ws) return
   pendingRemove.value = null
-  // Best-effort archive: empty / never-built workspaces return null and we
-  // still remove them. A thrown save aborts so we don't lose the only copy.
+  closingWorkspaceId.value = ws.id
+  // Empty workspaces return null and leave no Library entry. Saving and the
+  // short exit motion run together, so closing stays fast.
   try {
-    if (widgetCount(ws) > 0) await saveWorkspace(ws)
+    await Promise.all([
+      saveWorkspace(ws),
+      import.meta.client
+        && !(typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        ? new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
+        : Promise.resolve()
+    ])
   } catch (err) {
-    console.warn('[nexow] could not archive workspace before remove', err)
+    console.warn('[nexow] could not save workspace before close', err)
+    closingWorkspaceId.value = null
     return
   }
   removeWorkspace(ws.id)
+  closingWorkspaceId.value = null
 }
 
 // ---- Right-click context menu (shared single-overlay system, like the tabs) ----
@@ -334,8 +342,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         onSelect: () => { close(); void shareHost.shareLiveWorkspace(ws) }
       },
       {
-        label: t('workspaces.remove'),
-        icon: 'i-lucide-trash-2',
+        label: t('workspaces.close'),
+        icon: 'i-lucide-x',
         color: 'error',
         disabled: workspaces.value.length <= 1,
         onSelect: () => { close(); requestRemove(ws) }
@@ -471,6 +479,7 @@ const railVisible = computed(
               :class="[
                 ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : '',
+                closingWorkspaceId === ws.id ? 'rail-square--closing' : '',
                 teleport.isOver('workspace', ws.id)
                   ? 'rail-square--drop-active'
                   : teleportArmed && ws.id !== activeWorkspaceId
@@ -586,7 +595,10 @@ const railVisible = computed(
                 :key="ws.id"
                 type="button"
                 class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-                :class="ws.id === activeWorkspaceId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
+                :class="[
+                  ws.id === activeWorkspaceId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
+                  closingWorkspaceId === ws.id ? 'rail-square--closing' : ''
+                ]"
                 @click="activateOverflow(ws)"
               >
                 <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
@@ -611,14 +623,14 @@ const railVisible = computed(
       @close="closeRailMenu"
     />
 
-    <!-- Confirm before removing a workspace that still holds widgets. -->
+    <!-- Confirm before closing a workspace. -->
     <UiConfirmModal
       :open="!!pendingRemove"
-      :title="$t('workspaces.removeTitle')"
+      :title="$t('workspaces.closeTitle')"
       :description="pendingRemove
-        ? $t('workspaces.removeDescription', { name: pendingRemove.name })
+        ? $t('workspaces.closeDescription', { name: pendingRemove.name })
         : ''"
-      :confirm-label="$t('workspaces.removeConfirm')"
+      :confirm-label="$t('workspaces.closeConfirm')"
       @update:open="(v) => { if (!v) pendingRemove = null }"
       @confirm="confirmRemove"
     />
@@ -650,6 +662,19 @@ const railVisible = computed(
   animation: rail-square-drop-pulse 1.1s ease-in-out infinite;
 }
 
+.rail-square--closing {
+  pointer-events: none;
+  animation: rail-square-close 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes rail-square-close {
+  to {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.82) rotate(-4deg);
+    filter: blur(2px);
+  }
+}
+
 @keyframes rail-square-drop-pulse {
   0%,
   100% {
@@ -661,6 +686,10 @@ const railVisible = computed(
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rail-square--closing {
+    animation: none;
+  }
+
   .rail-square--drop-active {
     animation: none;
   }

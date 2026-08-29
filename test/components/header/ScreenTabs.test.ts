@@ -44,6 +44,18 @@ describe('ScreenTabs', () => {
     expect(dashboards.value.length).toBe(before + 1)
   })
 
+  it('offers the chat emoji picker on the rename popover', async () => {
+    const wrapper = await mountSuspended(ScreenTabs)
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    await vi.waitFor(() => {
+      const el = document.body.querySelector('button[aria-label="Emoji & stickers"]')
+      if (!el) throw new Error('emoji picker missing from screen rename')
+      return el
+    })
+  })
+
   it('renames a dashboard via the rename popover', async () => {
     const { dashboards } = useDashboards()
     const wrapper = await mountSuspended(ScreenTabs)
@@ -96,7 +108,7 @@ describe('ScreenTabs', () => {
 
   it('opens the confirm modal when removing (via the tab menu) a screen that holds widgets', async () => {
     const { dashboards, addDashboard, addWidget } = useDashboards()
-    // Need >1 screen so the menu's Remove item is enabled, and a widget so
+    // Need >1 screen so the menu's Close item is enabled, and a widget so
     // removal triggers the confirmation flow instead of an immediate delete.
     addDashboard()
     const target = dashboards.value[dashboards.value.length - 1]!
@@ -110,9 +122,9 @@ describe('ScreenTabs', () => {
     await tabs[tabs.length - 1]!.trigger('contextmenu')
 
     // The teleported menu renders each item as a button labelled with its text;
-    // click the "Remove <name>" one to request removal.
+    // click the "Close <name>" one to request closure.
     const removeBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes(`Remove ${target.name}`)
+      b.textContent?.includes(`Close ${target.name}`)
     )
     expect(removeBtn).toBeTruthy()
     removeBtn!.click()

@@ -283,7 +283,7 @@ describe('DashboardCanvas', () => {
 
     // Open via the context-menu item (same path the UI uses).
     const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; onSelect?: () => void }>> }).menuItems
-    const removeItem = menuItems.flat().find((i) => i.label === 'Remove dashboard')
+    const removeItem = menuItems.flat().find((i) => i.label === 'Close screen')
     expect(removeItem).toBeTruthy()
     removeItem!.onSelect?.()
     await wrapper.vm.$nextTick()
@@ -293,7 +293,9 @@ describe('DashboardCanvas', () => {
     expect(dashboards.value.length).toBe(before)
 
     removeDashModal().vm.$emit('confirm')
-    await wrapper.vm.$nextTick()
+    await vi.waitFor(() => {
+      expect(dashboards.value.some((d) => d.id === dashboard.id)).toBe(false)
+    })
 
     expect(dashboards.value.length).toBe(before - 1)
     expect(dashboards.value.some((d) => d.id === dashboard.id)).toBe(false)
