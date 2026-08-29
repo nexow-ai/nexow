@@ -167,20 +167,42 @@ describe('HeaderCreditsButton', () => {
   describe('running low', () => {
     // The warning is the whole point of putting this in the header: a run that
     // dies mid-generation for lack of credits is a bad way to find out.
-    it('warns and marks the button when the balance is nearly spent', async () => {
-      state.available.value = 900
+    it('turns orange and pings when the balance is running low', async () => {
+      state.available.value = 3_000
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Running low')
       expect(wrapper.find('button').classes()).toContain('text-warning')
       expect(wrapper.find('.bg-warning').exists()).toBe(true)
+      expect(wrapper.find('.credits-ping').exists()).toBe(true)
     })
 
-    it('stays quiet on a healthy balance', async () => {
+    it('turns red when the balance drops below 1k', async () => {
+      state.available.value = 900
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Running low')
+      expect(wrapper.find('button').classes()).toContain('text-error')
+      expect(wrapper.find('.bg-error').exists()).toBe(true)
+      expect(wrapper.find('button').classes()).not.toContain('text-warning')
+    })
+
+    it('turns green when the balance is plentiful', async () => {
+      state.available.value = 60_000
+      const wrapper = await mount()
+
+      expect(wrapper.text()).not.toContain('Running low')
+      expect(wrapper.find('button').classes()).toContain('text-success')
+      expect(wrapper.find('.credits-ping').exists()).toBe(false)
+    })
+
+    it('stays quiet on a mid-range balance', async () => {
+      state.available.value = 20_000
       const wrapper = await mount()
 
       expect(wrapper.text()).not.toContain('Running low')
       expect(wrapper.find('button').classes()).toContain('text-dimmed')
+      expect(wrapper.find('.credits-ping').exists()).toBe(false)
     })
   })
 

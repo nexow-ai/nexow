@@ -30,7 +30,31 @@ const planLabel = computed(() =>
   t(`account.plans.items.${credits.plan.value}.name`)
 )
 
-const lowBalance = computed(() => credits.available.value < 5_000)
+/** Balance colour on the toolbar chip: critical <1k, low <5k, high >50k. */
+const LOW_CREDITS = 5_000
+const CRITICAL_CREDITS = 1_000
+const HIGH_CREDITS = 50_000
+
+type BalanceTone = 'critical' | 'low' | 'high' | 'normal'
+
+const balanceTone = computed<BalanceTone>(() => {
+  const n = credits.available.value
+  if (n < CRITICAL_CREDITS) return 'critical'
+  if (n < LOW_CREDITS) return 'low'
+  if (n > HIGH_CREDITS) return 'high'
+  return 'normal'
+})
+
+const lowBalance = computed(() => balanceTone.value === 'critical' || balanceTone.value === 'low')
+
+const buttonToneClass = computed(() => {
+  switch (balanceTone.value) {
+    case 'critical': return 'text-error'
+    case 'low': return 'text-warning'
+    case 'high': return 'text-success'
+    default: return 'text-dimmed'
+  }
+})
 
 const busy = ref<string | null>(null)
 
@@ -89,12 +113,23 @@ async function buy(pack: CreditPack): Promise<void> {
           size="xs"
           square
           :aria-label="availableLabel"
-          :class="['!p-0.5', open ? 'bg-elevated' : '', lowBalance ? 'text-warning' : 'text-dimmed']"
+          :class="['!p-0.5', open ? 'bg-elevated' : '', buttonToneClass]"
         />
+        <!-- Subtle ping when running low (orange) or critical (red). -->
         <span
           v-if="lowBalance"
-          class="pointer-events-none absolute right-1 top-1 size-1.5 rounded-full bg-warning"
-        />
+          class="pointer-events-none absolute right-0.5 top-0.5 flex size-1.5"
+          aria-hidden="true"
+        >
+          <span
+            class="credits-ping absolute inline-flex size-full rounded-full opacity-50"
+            :class="balanceTone === 'critical' ? 'bg-error' : 'bg-warning'"
+          />
+          <span
+            class="relative inline-flex size-1.5 rounded-full"
+            :class="balanceTone === 'critical' ? 'bg-error' : 'bg-warning'"
+          />
+        </span>
       </div>
     </UTooltip>
 
@@ -132,7 +167,11 @@ async function buy(pack: CreditPack): Promise<void> {
           </div>
         </div>
 
-        <p v-if="lowBalance" class="flex items-start gap-1.5 text-[11px] text-warning">
+        <p
+          v-if="lowBalance"
+          class="flex items-start gap-1.5 text-[11px]"
+          :class="balanceTone === 'critical' ? 'text-error' : 'text-warning'"
+        >
           <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
           {{ t('header.credits.lowBalance') }}
         </p>
@@ -179,6 +218,16 @@ async function buy(pack: CreditPack): Promise<void> {
 </template>
 
 <style scoped>
+/* Softer / slower than Tailwind's animate-ping so the chip doesn't shout. */
+.credits-ping {
+  animation: credits-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes credits-ping {
+  75%, 100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
 .credits-balance {
   background:
     linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),
