@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.10-dev.2](https://github.com/nexow-ai/nexow/compare/v0.8.10-dev.1...v0.8.10-dev.2) (2026-08-29)
+
+
+### Bug Fixes
+
+* **ci:** detect dev-to-stg merges without the pulls API ([1794ea3](https://github.com/nexow-ai/nexow/commit/1794ea3f0bb49773708c81e154a6a514cb8c5d33))
+
 ## [0.8.10-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.9...v0.8.10-dev.1) (2026-08-29)
 
 
