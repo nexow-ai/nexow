@@ -24,7 +24,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'minimize-widget', label: 'Minimize widget', group: 'Widgets', defaultCombo: 's' },
   { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
   { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
-  { id: 'remove-widget', label: 'Remove widget', group: 'Widgets', defaultCombo: 'backspace' },
+  { id: 'remove-widget', label: 'Close widget', group: 'Widgets', defaultCombo: 'backspace' },
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
   { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },

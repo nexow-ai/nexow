@@ -100,8 +100,8 @@ describe('DashboardCanvas', () => {
   })
 
   // Desktop: close is one click away from three places (header close, context
-  // menu, backspace), so the canvas removes immediately and toasts an undo.
-  it('removes a widget immediately on desktop and toasts an undo action', async () => {
+  // menu, backspace), so the canvas plays its short exit and toasts an undo.
+  it('animates a widget closed on desktop and toasts an undo action', async () => {
     const { addDashboard, dashboards } = useDashboards()
     const dashboard = addDashboard()
     dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
@@ -117,7 +117,8 @@ describe('DashboardCanvas', () => {
     wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
     await wrapper.vm.$nextTick()
 
-    expect(dashboard.widgets).toEqual([])
+    expect(wrapper.findComponent({ name: 'DashboardWidgetBox' }).props('closing')).toBe(true)
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
     expect(removeModal().props('open')).toBe(false)
     expect(toastAdd).toHaveBeenCalledTimes(1)
     const toast = toastAdd.mock.calls[0]![0] as {
@@ -146,8 +147,7 @@ describe('DashboardCanvas', () => {
     })
 
     wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
-    await wrapper.vm.$nextTick()
-    expect(dashboard.widgets).toEqual([])
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
     expect(canUndo.value).toBe(true)
 
     expect(await undo()).toBe(true)
@@ -179,9 +179,8 @@ describe('DashboardCanvas', () => {
     expect(toastAdd).not.toHaveBeenCalled()
 
     removeModal().vm.$emit('confirm')
-    await wrapper.vm.$nextTick()
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
 
-    expect(dashboard.widgets).toEqual([])
     expect(removeModal().props('open')).toBe(false)
     // Phone confirm path does not toast — undo still works via the toolbar.
     expect(toastAdd).not.toHaveBeenCalled()
