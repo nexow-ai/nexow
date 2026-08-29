@@ -8,7 +8,12 @@ import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import PlansUpgradeModal from '~/components/account/PlansUpgradeModal.vue'
+import { creditsLabel, planCredits } from '~/billing/plans'
 import { clearNotifyThrottle, registerNotifySink, type AppNotice } from '~/utils/notify'
+
+// A deploy-specific margin, deliberately NOT the library default: the headline grant
+// must be DERIVED (what the invoice will grant), never a hardcoded "800K".
+const MARGIN = 900
 
 const notices: AppNotice[] = []
 
@@ -40,6 +45,7 @@ vi.mock('~/composables/account/useCredits', () => ({
     reset: vi.fn()
   })
 }))
+vi.mock('~/composables/account/useCreditMargin', () => ({ useCreditMargin: () => MARGIN }))
 mockNuxtImport('useAuth', () => () => auth)
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: vi.fn() }))
 
@@ -58,6 +64,10 @@ const fetchMock = vi.fn(async (url: string, opts?: { method?: string, body?: unk
 
 const eliteButtons = (): HTMLButtonElement[] =>
   [...document.querySelectorAll('button.buy-btn--elite')] as HTMLButtonElement[]
+const yearlyButton = (): HTMLButtonElement =>
+  document.querySelector('button.buy-btn--yearly') as HTMLButtonElement
+const monthlyButton = (): HTMLButtonElement =>
+  document.querySelector('button.buy-btn--monthly') as HTMLButtonElement
 const bodyText = (): string => document.body.textContent ?? ''
 
 let wrapper: VueWrapper | null = null
@@ -113,9 +123,21 @@ describe('PlansUpgradeModal', () => {
     expect(bodyText()).toMatch(/\$58\.33/)
   })
 
-  it('starts a Sponsor monthly checkout from the first Elite tile', async () => {
+  // Price alone doesn't sell; the grant and the yearly saving are the pitch.
+  it('leads with the monthly credit grant and the yearly saving', async () => {
     await openModal()
-    await eliteButtons()[0]!.click()
+
+    // planCredits('sponsor') at THIS deployment's margin, as a compact label.
+    expect(bodyText()).toContain(creditsLabel(planCredits('sponsor', MARGIN)))
+    // 12 × $69.99 − 10 × $69.99
+    expect(bodyText()).toMatch(/\$139\.98/)
+    expect(bodyText()).toContain('2 months free')
+    expect(bodyText()).toContain('Secure Stripe checkout')
+  })
+
+  it('starts a Sponsor monthly checkout from the monthly tile', async () => {
+    await openModal()
+    await monthlyButton().click()
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     await flushPromises()
 
@@ -125,9 +147,9 @@ describe('PlansUpgradeModal', () => {
     expect(navigatedTo).toBe('https://checkout.stripe/elite')
   })
 
-  it('starts a Sponsor yearly checkout from the featured Elite tile', async () => {
+  it('starts a Sponsor yearly checkout from the hero tile', async () => {
     await openModal()
-    await eliteButtons()[1]!.click()
+    await yearlyButton().click()
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     await flushPromises()
 
@@ -140,7 +162,7 @@ describe('PlansUpgradeModal', () => {
   it('surfaces a notice when checkout cannot start', async () => {
     state.url = null
     await openModal()
-    await eliteButtons()[0]!.click()
+    await yearlyButton().click()
     await vi.waitFor(() => expect(notices.length).toBeGreaterThan(0))
     expect(notices[0]!.level).toBe('error')
   })

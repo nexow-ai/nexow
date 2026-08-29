@@ -79,24 +79,39 @@
       "tip": "{n} créditos disponibles",
       "planTip": "Compara planes y mejora",
       "upgrade": {
-        "title": "Elige tu plan",
-        "subtitle": "Empieza en Lite. Pasa a Elite cuando necesites más potencia.",
+        "title": "Pasa a Elite",
+        "subtitle": "{n} créditos cada mes, 300 bots y 100 agentes — por lo que cuestan un par de cafés a la semana.",
         "marketing": {
           "free": "Lite",
           "sponsor": "Elite"
         },
         "ctaLite": "Estás en Lite",
-        "ctaEliteMonthly": "Pasar a Elite",
-        "ctaEliteYearly": "Elite · anual",
+        "ctaEliteYearly": "Pasar a Elite ya",
+        "ctaEliteMonthly": "Pago mensual · {price}",
         "ctaBusy": "Abriendo el pago…",
         "current": "Actual",
         "yearlySave": "2 meses gratis",
         "perMonth": "/mes",
-        "billedYearly": "facturado anualmente a {total}",
+        "billedYearly": "{total} al año",
         "billedMonthly": "facturado mensualmente",
         "freePrice": "Gratis",
         "freeForever": "para siempre",
         "mostPopular": "Mejor valor",
+        "save": "Ahorras {amount}",
+        "liteHook": "{n} créditos una vez",
+        "liteHookSub": "Suficiente para probar. Después toca recargar.",
+        "eliteHook": "{n} créditos cada mes",
+        "eliteHookSub": "Son {x}× Lite — recargados automáticamente todos los meses.",
+        "chips": {
+          "bots": "300 bots",
+          "agents": "100 agentes",
+          "copilot": "Copilot por pantalla",
+          "ui": "Aspecto premium + tu logo"
+        },
+        "compareTitle": "Cara a cara",
+        "trustStripe": "Pago seguro con Stripe",
+        "trustCancel": "Cancela cuando quieras",
+        "trustInstant": "Los créditos llegan al instante",
         "rows": {
           "credits": "Créditos",
           "bots": "Bots",
@@ -106,18 +121,18 @@
           "ui": "Apariencia"
         },
         "lite": {
-          "credits": "100k al registrarte",
+          "credits": "{n} al registrarte",
           "bots": "10",
           "agents": "3",
-          "copilot": "Global",
+          "copilot": "Solo global",
           "connections": "Navegador ilimitado",
           "ui": "Estándar"
         },
         "elite": {
-          "credits": "800k cada mes",
+          "credits": "{n} cada mes",
           "bots": "300",
           "agents": "100",
-          "copilot": "Por pantalla",
+          "copilot": "Cada pantalla",
           "connections": "+ constructor a medida",
           "ui": "Premium + tu logo"
         }
