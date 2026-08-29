@@ -10,7 +10,7 @@
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAccountTab } = useAccount()
-const { summary, loading, error, load } = useReputation()
+const { summary, loading, error, load, rewards } = useReputation()
 
 watch(
   () => [auth.isAuthenticated.value, auth.userId.value] as const,
@@ -66,7 +66,7 @@ const earnedTotal = computed(() => {
 
       <!-- shrink-0: in a scrolling flex column the wall must keep its natural
            height, not be squeezed to fit the panel. -->
-      <AccountBadgeGrid :summary="summary" class="shrink-0" />
+      <AccountBadgeGrid :summary="summary" :rewards="rewards" class="shrink-0" />
     </template>
   </div>
 </template>

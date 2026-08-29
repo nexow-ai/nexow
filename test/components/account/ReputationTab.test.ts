@@ -7,6 +7,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ReputationTab from '~/components/account/ReputationTab.vue'
 import { ACHIEVEMENTS } from '~/utils/reputation'
+import { __resetBadgeRewardsForTests } from '~/composables/account/useBadgeRewards'
 
 enableAutoUnmount(afterEach)
 
@@ -42,6 +43,8 @@ const client = {
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
+// The badge reward claim + balance refresh go through $fetch; keep them off the network.
+vi.stubGlobal('$fetch', vi.fn(async () => ({ granted: [], total: 0, balance: 0, available: 0 })))
 mockNuxtImport('useAuth', () => () => authMock)
 mockNuxtImport('useSupabaseUser', () => () => ({
   value: { created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }
@@ -52,6 +55,7 @@ describe('AccountReputationTab', () => {
     state.dataByTable = {}
     state.countByTable = {}
     vi.clearAllMocks()
+    __resetBadgeRewardsForTests()
   })
 
   it('renders points, level and the tiered badge wall', async () => {
@@ -73,6 +77,8 @@ describe('AccountReputationTab', () => {
     await nextTick()
 
     const text = wrapper.text()
+    // A locked badge advertises what its next tier pays (Automator: 0 bots → bronze).
+    expect(text).toContain('+2,500 credits')
     // Weighted activity + tier bonuses land as a concrete score.
     expect(text).toContain('Reputation')
     expect(text).toMatch(/\d/)

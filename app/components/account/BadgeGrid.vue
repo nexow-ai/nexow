@@ -19,10 +19,17 @@ import type {
   PrestigeState,
   ReputationSummary
 } from '~/utils/reputation'
+import { badgeRewardCredits, badgeRewardKey } from '~/utils/reputation'
 import { unlockDatesFromNotices, type BadgeUnlockDates } from '~/utils/achievementTimeline'
+import type { BadgeRewardLedger } from '~/composables/account/useBadgeRewards'
 
 const props = defineProps<{
   summary: ReputationSummary
+  /**
+   * What the credit ledger has paid per (badge, tier). Optional: without it the
+   * wall still prices every tier, it just cannot say which ones have been paid.
+   */
+  rewards?: BadgeRewardLedger
 }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -219,6 +226,14 @@ interface LadderRow {
   threshold: number
   reached: boolean
   at: number | null
+  /** Credits this tier pays into the balance. */
+  credits: number
+  /** The ledger has paid it (only knowable when `rewards` was passed). */
+  paid: boolean
+}
+
+function isPaid(card: BadgeCard, tier: AchievementTier): boolean {
+  return props.rewards?.has(badgeRewardKey(card.id, tier)) ?? false
 }
 
 /** Bronze → silver → gold (or the single prestige bar) with the day each landed. */
@@ -229,7 +244,9 @@ function ladderRows(card: BadgeCard): LadderRow[] {
       label: t(`account.reputation.level.${TIER_LEVEL_IDS[tier]}`),
       threshold: card.tiers![tier - 1]!,
       reached: card.tier >= tier,
-      at: card.tierDates[tier] ?? null
+      at: card.tierDates[tier] ?? null,
+      credits: badgeRewardCredits(card.id, tier),
+      paid: isPaid(card, tier)
     }))
   }
   return [{
@@ -237,8 +254,28 @@ function ladderRows(card: BadgeCard): LadderRow[] {
     label: tierLabel(card),
     threshold: card.threshold ?? 0,
     reached: card.earned,
-    at: card.tierDates[3] ?? card.since
+    at: card.tierDates[3] ?? card.since,
+    credits: badgeRewardCredits(card.id, 3),
+    paid: isPaid(card, 3)
   }]
+}
+
+/** What the NEXT bar pays — the face's nudge on a card that is not maxed. */
+function nextReward(card: BadgeCard): number {
+  if (card.nextThreshold == null) return 0
+  const nextTier = (card.kind === 'tiered' ? card.tier + 1 : 3) as AchievementTier
+  return badgeRewardCredits(card.id, nextTier)
+}
+
+/** Credits this badge has paid so far (ledger when known, else what its tiers are worth). */
+function earnedReward(card: BadgeCard): number {
+  return ladderRows(card)
+    .filter((row) => row.reached && (props.rewards ? row.paid : true))
+    .reduce((sum, row) => sum + row.credits, 0)
+}
+
+function creditsText(n: number): string {
+  return t('account.reputation.reward.credits', { n: n.toLocaleString() })
 }
 
 function ariaFor(card: BadgeCard): string {
@@ -417,6 +454,14 @@ watch([filter, query], () => {
                         next: (card.nextThreshold ?? card.threshold ?? 0).toLocaleString()
                       }) }}
                     </span>
+                    <span
+                      v-if="nextReward(card) > 0"
+                      class="inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums text-primary/80"
+                      data-testid="badge-next-reward"
+                    >
+                      <UIcon name="i-lucide-coins" class="size-3 shrink-0" />
+                      {{ creditsText(nextReward(card)) }}
+                    </span>
                   </template>
                 </span>
                 <UIcon
@@ -436,6 +481,20 @@ watch([filter, query], () => {
                   <span class="font-medium text-highlighted">{{ sinceLabel(card) }}</span>
                   <span v-if="card.since != null" class="tabular-nums text-dimmed">
                     · {{ relativeTime(card.since) }}
+                  </span>
+                </p>
+
+                <!-- The money: what this badge has paid, and what the next bar pays -->
+                <p
+                  class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-[11px]"
+                  data-testid="badge-reward-line"
+                >
+                  <UIcon name="i-lucide-coins" class="size-3.5 shrink-0 text-primary/80" />
+                  <span v-if="card.earned" class="font-medium tabular-nums text-highlighted">
+                    {{ t('account.reputation.reward.earnedFromBadge', { n: earnedReward(card).toLocaleString() }) }}
+                  </span>
+                  <span v-if="nextReward(card) > 0" class="tabular-nums text-muted">
+                    <template v-if="card.earned">· </template>{{ t('account.reputation.reward.nextTier', { n: nextReward(card).toLocaleString() }) }}
                   </span>
                 </p>
 
@@ -486,6 +545,18 @@ watch([filter, query], () => {
                       </span>
                       <span class="shrink-0 tabular-nums text-dimmed">
                         {{ t('account.reputation.grid.reach', { n: row.threshold.toLocaleString() }) }}
+                      </span>
+                      <span
+                        class="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
+                        :class="row.reached ? (row.paid || !rewards ? 'text-primary/80' : 'text-warning') : 'text-dimmed'"
+                        :title="row.reached && rewards && !row.paid ? t('account.reputation.reward.pending') : undefined"
+                        data-testid="ladder-reward"
+                      >
+                        <UIcon
+                          :name="row.reached && rewards && !row.paid ? 'i-lucide-clock' : 'i-lucide-coins'"
+                          class="size-3 shrink-0"
+                        />
+                        {{ creditsText(row.credits) }}
                       </span>
                       <span class="ms-auto truncate text-end tabular-nums text-dimmed">
                         <template v-if="row.reached && row.at != null">{{ dateLabel(row.at) }}</template>

@@ -4,7 +4,29 @@
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, advanceSeenTiers, computeReputation, friendTagBadgeId, friendTagStatKey, diffTierUnlocks, seenTiersFrom, type FriendTagStats, type ReputationStats } from '~/utils/reputation'
+import {
+  ACHIEVEMENTS,
+  LEGENDARY_ACHIEVEMENTS,
+  LEGENDARY_REWARD_CREDITS,
+  RARE_ACHIEVEMENTS,
+  RARE_REWARD_CREDITS,
+  REPUTATION_LEVELS,
+  TAG_PRESTIGE_REWARD_CREDITS,
+  TAG_TIER_REWARD_CREDITS,
+  TIER_REWARD_CREDITS,
+  advanceSeenTiers,
+  badgeRewardCredits,
+  badgeRewardKey,
+  computeReputation,
+  earnedBadgeRewards,
+  friendTagBadgeId,
+  friendTagStatKey,
+  diffTierUnlocks,
+  seenTiersFrom,
+  type FriendTagStats,
+  type ReputationStats
+} from '~/utils/reputation'
+import { SIGNUP_BONUS_CREDITS } from '~/billing/plans'
 import { FRIEND_TAGS, friendTagStyle } from '~/utils/community/friendTags'
 
 /** Every friend-tag count at zero, built from the registry so adding a tag
@@ -348,7 +370,101 @@ describe('friend tag badges', () => {
     const after = computeReputation(stats({ closeTags: 10 }))
 
     const unlocks = diffTierUnlocks(seen, after)
-    expect(unlocks).toEqual([{ id: friendTagBadgeId('close'), icon: friendTagStyle('close').icon, tier: 2 }])
+    expect(unlocks).toEqual([{
+      id: friendTagBadgeId('close'),
+      icon: friendTagStyle('close').icon,
+      tier: 2,
+      // Silver only (bronze was seen), at the token tag rate.
+      credits: TAG_TIER_REWARD_CREDITS[1]
+    }])
     expect(diffTierUnlocks(seenTiersFrom(after), after)).toEqual([])
+  })
+})
+
+describe('badge credit rewards', () => {
+  const tagBadgeIds = new Set(FRIEND_TAGS.map(friendTagBadgeId))
+  const tagMedalIds = new Set(['tagPartner', 'tagLove', 'rolodex'])
+
+  it('prices every badge — no tier or medal pays nothing', () => {
+    for (const def of ACHIEVEMENTS) {
+      for (const tier of [1, 2, 3] as const) expect(badgeRewardCredits(def.id, tier), `${def.id}@${tier}`).toBeGreaterThan(0)
+      // Ladders pay more the higher the bar.
+      expect(badgeRewardCredits(def.id, 1)).toBeLessThan(badgeRewardCredits(def.id, 2))
+      expect(badgeRewardCredits(def.id, 2)).toBeLessThan(badgeRewardCredits(def.id, 3))
+    }
+    for (const def of [...RARE_ACHIEVEMENTS, ...LEGENDARY_ACHIEVEMENTS]) {
+      expect(badgeRewardCredits(def.id, 3), def.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('pays the family schedule: regular tiers, rare and legendary medals', () => {
+    expect(badgeRewardCredits('storyteller', 1)).toBe(TIER_REWARD_CREDITS[0])
+    expect(badgeRewardCredits('storyteller', 2)).toBe(TIER_REWARD_CREDITS[1])
+    expect(badgeRewardCredits('storyteller', 3)).toBe(TIER_REWARD_CREDITS[2])
+    expect(badgeRewardCredits('oracle', 3)).toBe(RARE_REWARD_CREDITS)
+    expect(badgeRewardCredits('immortal', 3)).toBe(LEGENDARY_REWARD_CREDITS)
+    expect(RARE_REWARD_CREDITS).toBeGreaterThan(TIER_REWARD_CREDITS[2])
+    expect(LEGENDARY_REWARD_CREDITS).toBeGreaterThan(RARE_REWARD_CREDITS)
+  })
+
+  it('pays nothing for a locked tier or a badge it does not know', () => {
+    expect(badgeRewardCredits('storyteller', 0)).toBe(0)
+    expect(badgeRewardCredits('notABadge', 3)).toBe(0)
+  })
+
+  it('pays friend-tag badges a token amount — the address book cannot mint credits', () => {
+    for (const tag of FRIEND_TAGS) {
+      const id = friendTagBadgeId(tag)
+      if (!ACHIEVEMENTS.some((def) => def.id === id)) continue
+      expect(badgeRewardCredits(id, 1), id).toBe(TAG_TIER_REWARD_CREDITS[0])
+      expect(badgeRewardCredits(id, 3), id).toBe(TAG_TIER_REWARD_CREDITS[2])
+      expect(badgeRewardCredits(id, 3)).toBeLessThan(TIER_REWARD_CREDITS[0] * 3)
+    }
+    for (const id of tagMedalIds) {
+      expect(badgeRewardCredits(id, 3), id).toBe(TAG_PRESTIGE_REWARD_CREDITS)
+      expect(badgeRewardCredits(id, 3)).toBeLessThan(RARE_REWARD_CREDITS)
+    }
+    // Everything a single tag per relationship (+ partner, love, all eight kinds)
+    // unlocks at once stays a small fraction of the signup grant.
+    let oneTagEach = 0
+    for (const def of ACHIEVEMENTS) if (tagBadgeIds.has(def.id)) oneTagEach += badgeRewardCredits(def.id, 1)
+    for (const id of tagMedalIds) oneTagEach += badgeRewardCredits(id, 3)
+    expect(oneTagEach).toBeLessThan(SIGNUP_BONUS_CREDITS / 4)
+  })
+
+  it('every regular bronze a fresh account can reach stays within the signup grant', () => {
+    let allBronze = 0
+    for (const def of ACHIEVEMENTS) if (!tagBadgeIds.has(def.id)) allBronze += badgeRewardCredits(def.id, 1)
+    expect(allBronze).toBeLessThan(SIGNUP_BONUS_CREDITS)
+  })
+
+  it('lists every earned tier as its own reward — a gold badge owes bronze, silver and gold', () => {
+    const summary = computeReputation(stats({ posts: 50, followers: 1000 }))
+    const rewards = earnedBadgeRewards(summary)
+    const keys = rewards.map((r) => badgeRewardKey(r.id, r.tier))
+    expect(keys).toEqual(expect.arrayContaining(['storyteller:1', 'storyteller:2', 'storyteller:3']))
+    expect(rewards.find((r) => r.id === 'storyteller' && r.tier === 3)?.credits).toBe(TIER_REWARD_CREDITS[2])
+    // Medals ride along at tier 3, flagged by family.
+    expect(rewards.find((r) => r.id === 'luminary')).toMatchObject({ tier: 3, legendary: true, credits: LEGENDARY_REWARD_CREDITS })
+    expect(rewards.find((r) => r.id === 'magnet' && r.tier === 3)).toBeDefined()
+    // Nothing locked sneaks in.
+    expect(rewards.some((r) => r.id === 'automator')).toBe(false)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('an unlock that jumps several tiers announces their credits summed', () => {
+    const summary = computeReputation(stats({ posts: 50 }))
+    const fromLocked = diffTierUnlocks({}, summary).find((u) => u.id === 'storyteller')
+    expect(fromLocked?.credits).toBe(TIER_REWARD_CREDITS[0] + TIER_REWARD_CREDITS[1] + TIER_REWARD_CREDITS[2])
+
+    const fromSilver = diffTierUnlocks({ storyteller: 2 }, summary).find((u) => u.id === 'storyteller')
+    expect(fromSilver?.credits).toBe(TIER_REWARD_CREDITS[2])
+  })
+
+  it('a medal unlock carries its medal price', () => {
+    const summary = computeReputation(stats({ followers: 1000, friends: 100 }))
+    const unlocks = diffTierUnlocks({}, summary)
+    expect(unlocks.find((u) => u.id === 'luminary')?.credits).toBe(LEGENDARY_REWARD_CREDITS)
+    expect(unlocks.find((u) => u.id === 'dynasty')?.credits).toBe(RARE_REWARD_CREDITS)
   })
 })

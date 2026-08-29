@@ -25,6 +25,8 @@ export interface BadgeModalItem {
   threshold?: number
   /** First recorded unlock (epoch ms). Absent for badges older than the log. */
   earnedAt?: number
+  /** Credits this unlock pays into the balance (celebrations only). */
+  credits?: number
 }
 
 function lookupDef(id: string) {
@@ -58,7 +60,8 @@ export function unlockToModalItem(unlock: TierUnlock): BadgeModalItem {
     legendary: unlock.legendary || def?.legendary,
     celebrating: true,
     tiers: def && 'tiers' in def ? def.tiers : undefined,
-    threshold: def && 'threshold' in def ? def.threshold : undefined
+    threshold: def && 'threshold' in def ? def.threshold : undefined,
+    ...(unlock.credits > 0 ? { credits: unlock.credits } : {})
   }
 }
 

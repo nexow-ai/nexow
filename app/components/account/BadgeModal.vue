@@ -166,6 +166,18 @@ const primaryLabel = computed(() =>
           >
             {{ tierLabel(current) }}
           </UBadge>
+          <!-- The reward: credits paid into the balance for this unlock -->
+          <p
+            v-if="current.celebrating && current.credits"
+            class="reward-pill mt-1 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[13px] font-semibold tabular-nums text-primary"
+            data-testid="badge-reward"
+          >
+            <UIcon name="i-lucide-coins" class="size-4 shrink-0" />
+            {{ t('account.reputation.reward.credits', { n: current.credits.toLocaleString() }) }}
+          </p>
+          <p v-if="current.celebrating && current.credits" class="text-[11px] text-dimmed">
+            {{ t('account.reputation.reward.modalCaption') }}
+          </p>
           <p
             v-if="sinceLabel && !current.celebrating"
             class="flex items-center gap-1 text-[11px] text-dimmed"
@@ -285,6 +297,16 @@ const primaryLabel = computed(() =>
   animation: hex-pop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.reward-pill {
+  animation: reward-pop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
+@keyframes reward-pop {
+  0% { transform: scale(0.8); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
 @keyframes hex-pop {
   0% { transform: scale(0.72); opacity: 0.4; }
   55% { transform: scale(1.08); opacity: 1; }
@@ -292,7 +314,8 @@ const primaryLabel = computed(() =>
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hex-press--pop {
+  .hex-press--pop,
+  .reward-pill {
     animation: none;
   }
 }

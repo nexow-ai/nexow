@@ -51,7 +51,7 @@
       "earnedCount": "{earned}/{total} conseguidas",
       "progressOf": "{value}/{next}",
       "retry": "Reintentar",
-      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad. Toca cualquier insignia para ver qué significa y cómo conseguirla.",
+      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad. Cada nivel de insignia añade créditos reales a tu saldo. Toca cualquier insignia para ver qué significa y cómo conseguirla.",
       "achievements": {
         "pioneer": {
           "title": "Pionero",
@@ -384,6 +384,18 @@
         "notEarnedYet": "Aún no conseguida",
         "expand": "Toca para ver qué significa y desde cuándo.",
         "collapse": "Toca para cerrar."
+      },
+      "reward": {
+        "credits": "+{n} créditos",
+        "modalCaption": "Recompensa de insignia · añadida a tu saldo de créditos",
+        "earnedFromBadge": "+{n} créditos ganados",
+        "nextTier": "+{n} créditos en el siguiente nivel",
+        "pending": "Créditos pendientes: el servidor aún no ha verificado este nivel",
+        "earnedTotal": "{n} créditos ganados con insignias",
+        "claiming": "Añadiendo los créditos de tus insignias…",
+        "toastTitle": "Recompensas de insignias",
+        "toastBody": "+{n} créditos por {count} insignia | +{n} créditos por {count} insignias",
+        "viewCredits": "Ver créditos"
       }
     },
     "tabUsage": "Uso",

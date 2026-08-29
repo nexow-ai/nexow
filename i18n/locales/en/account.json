@@ -51,7 +51,7 @@
       "earnedCount": "{earned}/{total} earned",
       "progressOf": "{value}/{next}",
       "retry": "Retry",
-      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community. Tap any badge to learn what it means and how to earn it.",
+      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community. Every badge tier pays real credits into your balance. Tap any badge to learn what it means and how to earn it.",
       "achievements": {
         "pioneer": {
           "title": "Pioneer",
@@ -384,6 +384,18 @@
         "notEarnedYet": "Not earned yet",
         "expand": "Tap to read what it means and since when.",
         "collapse": "Tap to close."
+      },
+      "reward": {
+        "credits": "+{n} credits",
+        "modalCaption": "Badge reward · added to your credit balance",
+        "earnedFromBadge": "+{n} credits earned",
+        "nextTier": "+{n} credits at the next tier",
+        "pending": "Credits pending — the server has not verified this tier yet",
+        "earnedTotal": "{n} credits earned from badges",
+        "claiming": "Adding your badge credits…",
+        "toastTitle": "Badge rewards",
+        "toastBody": "+{n} credits for {count} badge | +{n} credits for {count} badges",
+        "viewCredits": "See credits"
       }
     },
     "tabUsage": "Usage",

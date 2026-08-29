@@ -20,6 +20,7 @@ import { defineComponent } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 import type { SeenTiers } from '~/utils/reputation'
+import { TIER_REWARD_CREDITS } from '~/utils/reputation'
 
 interface NoticeInput {
   level: string
@@ -68,8 +69,20 @@ mockNuxtImport('useSupabaseUser', () => () => ({ value: { created_at: null as st
 mockNuxtImport('useI18n', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useNoticeHistory', () => () => history)
 
+// The claim poke + the balance refresh it triggers both go through $fetch.
+const CLAIM_URL = '/api/reputation/claim-rewards'
+const fetchMock = vi.fn(async (_url: string, _opts?: Record<string, unknown>): Promise<unknown> => ({
+  granted: [], total: 0, balance: 0, available: 0
+}))
+vi.stubGlobal('$fetch', fetchMock)
+
+function claimCalls() {
+  return fetchMock.mock.calls.filter(([url]) => url === CLAIM_URL)
+}
+
 import { useReputation } from '~/composables/account/useReputation'
 import { useBadgeModal } from '~/composables/account/useBadgeModal'
+import { __resetBadgeRewardsForTests } from '~/composables/account/useBadgeRewards'
 
 const SEEN_KEY = 'nexow-reputation-seen'
 
@@ -118,6 +131,9 @@ describe('useReputation', () => {
     auth.userId.value = freshUid()
     history.record.mockClear()
     client.from.mockClear()
+    fetchMock.mockClear()
+    fetchMock.mockImplementation(async () => ({ granted: [], total: 0, balance: 0, available: 0 }))
+    __resetBadgeRewardsForTests()
 
     useState<Record<string, SeenTiers>>(SEEN_KEY, () => ({})).value = {}
     useState('nexow-badge-modal-queue', () => []).value = []
@@ -302,5 +318,99 @@ describe('useReputation', () => {
     await api.load()
     expect(api.error.value).toBeNull()
     expect(api.stats.value).not.toBeNull()
+  })
+})
+
+describe('useReputation — badge credit rewards', () => {
+  beforeEach(async () => {
+    __resetPersistedStateBindingsForTests()
+    localStorage.clear()
+    supa.dataByTable = {}
+    supa.countByTable = {}
+    supa.failTable = null
+    auth.userId.value = freshUid()
+    history.record.mockClear()
+    client.from.mockClear()
+    fetchMock.mockClear()
+    fetchMock.mockImplementation(async () => ({ granted: [], total: 0, balance: 0, available: 0 }))
+    __resetBadgeRewardsForTests()
+    useState<Record<string, SeenTiers>>(SEEN_KEY, () => ({})).value = {}
+    useState('nexow-badge-modal-queue', () => []).value = []
+    useState('nexow-badge-modal-open', () => false).value = false
+    await mountSuspended(Harness)
+  })
+
+  it('asks the server to pay an earned tier the ledger has not, then refreshes the balance', async () => {
+    supa.dataByTable.profile_posts = Array.from({ length: 10 }, () => ({ like_count: 0, comment_count: 0 }))
+    fetchMock.mockImplementation(async (url: string) => url === CLAIM_URL
+      ? {
+          granted: [
+            { id: 'storyteller', tier: 1, credits: TIER_REWARD_CREDITS[0] },
+            { id: 'storyteller', tier: 2, credits: TIER_REWARD_CREDITS[1] }
+          ],
+          total: TIER_REWARD_CREDITS[0] + TIER_REWARD_CREDITS[1],
+          balance: 112_500,
+          available: 112_500
+        }
+      : { balance: 112_500, held: 0, available: 112_500, plan_key: 'free' })
+
+    await api.load()
+    await vi.waitFor(() => expect(claimCalls()).toHaveLength(1))
+
+    expect(claimCalls()[0]![1]).toMatchObject({ method: 'POST' })
+    await vi.waitFor(() => expect(api.rewardsTotal.value).toBe(TIER_REWARD_CREDITS[0] + TIER_REWARD_CREDITS[1]))
+    expect(api.rewards.value.get('storyteller:2')).toMatchObject({ id: 'storyteller', tier: 2, credits: TIER_REWARD_CREDITS[1] })
+    // The header chip reads the balance route — a grant must re-read it.
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/billing/balance')).toBe(true))
+  })
+
+  it('does not bother the server when every earned tier is already paid', async () => {
+    supa.dataByTable.profile_posts = Array.from({ length: 10 }, () => ({ like_count: 0, comment_count: 0 }))
+    supa.dataByTable.badge_rewards = [
+      { badge_id: 'storyteller', tier: 1, credits: TIER_REWARD_CREDITS[0], granted_at: '2026-08-01T00:00:00Z' },
+      { badge_id: 'storyteller', tier: 2, credits: TIER_REWARD_CREDITS[1], granted_at: '2026-08-02T00:00:00Z' }
+    ]
+
+    await api.load()
+    await vi.waitFor(() => expect(api.rewardsTotal.value).toBe(TIER_REWARD_CREDITS[0] + TIER_REWARD_CREDITS[1]))
+
+    expect(claimCalls()).toHaveLength(0)
+  })
+
+  it('rests a tier the server declined instead of asking again on every load', async () => {
+    supa.dataByTable.profile_posts = Array.from({ length: 10 }, () => ({ like_count: 0, comment_count: 0 }))
+
+    await api.load()
+    await vi.waitFor(() => expect(claimCalls()).toHaveLength(1))
+    await api.load()
+    await api.load()
+
+    // Still one: the server said nothing was verified, and nothing changed since.
+    expect(claimCalls()).toHaveLength(1)
+    expect(api.rewardsTotal.value).toBe(0)
+  })
+
+  it('never claims for a signed-out visitor or when the ledger cannot be read', async () => {
+    auth.userId.value = null
+    await api.load()
+    expect(claimCalls()).toHaveLength(0)
+
+    auth.userId.value = freshUid()
+    supa.dataByTable.profile_posts = Array.from({ length: 10 }, () => ({ like_count: 0, comment_count: 0 }))
+    supa.failTable = 'badge_rewards'
+    await api.load()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(claimCalls()).toHaveLength(0)
+  })
+
+  it('the celebration carries the credits the unlock pays', async () => {
+    const uid = auth.userId.value!
+    seedSeen(uid, { storyteller: 1 })
+    supa.dataByTable.profile_posts = Array.from({ length: 10 }, () => ({ like_count: 0, comment_count: 0 }))
+
+    await api.load()
+
+    const item = badges.queue.value.find((entry) => entry.id === 'storyteller')
+    expect(item?.credits).toBe(TIER_REWARD_CREDITS[1]) // silver only — bronze was already seen
   })
 })

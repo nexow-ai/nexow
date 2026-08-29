@@ -12,6 +12,7 @@ import {
 } from '~/utils/reputation'
 import { loadReputationStats } from '~/utils/reputationLoad'
 import { unlockToModalItem } from '~/composables/account/useBadgeModal'
+import { useBadgeRewards } from '~/composables/account/useBadgeRewards'
 
 /** tier (1..3) → the level id whose display name doubles as the tier name. */
 const TIER_LEVEL_IDS = ['', 'bronze', 'silver', 'gold'] as const
@@ -27,6 +28,7 @@ export function useReputation() {
   const { t } = useI18n({ useScope: 'global' })
   const history = useNoticeHistory()
   const { enqueueUnlocks } = useBadgeModal()
+  const rewards = useBadgeRewards()
 
   // Per-account last-seen tiers (device-local): crossing a threshold since the
   // previous look opens a celebration modal; the first look on a device only
@@ -96,6 +98,9 @@ export function useReputation() {
         (user.value as { created_at?: string } | null)?.created_at
       )
       announceUnlocks(uid)
+      // Then the money: read what the ledger has paid for these badges and ask
+      // the server to pay the rest. Fire-and-forget — the wall never waits on it.
+      if (summary.value) void rewards.settle(uid, summary.value)
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -103,5 +108,15 @@ export function useReputation() {
     }
   }
 
-  return { stats, summary, loading, error, load }
+  return {
+    stats,
+    summary,
+    loading,
+    error,
+    load,
+    /** What the ledger has paid per (badge, tier) — see useBadgeRewards. */
+    rewards: rewards.paid,
+    rewardsTotal: rewards.paidTotal,
+    claimingRewards: rewards.claiming
+  }
 }
