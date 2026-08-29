@@ -1,3 +1,5 @@
+import { COUNTRIES, countryFlagEmoji } from '~/utils/profile/country'
+
 // Emoji + sticker catalogue for the DM chat (Account → Messages).
 //
 // Stickers ride the plain-text `body` column: a sticker IS its emoji art, sent
@@ -138,6 +140,11 @@ export const EMOJI_GROUPS: EmojiGroup[] = [
       '➿', '🔠', '🔡', '🔢', '🔣', '🔤', '🆘', '🆔', '⚛️', '☯️', '🛐', '⛎', '♈', '♉', '♊', '♋',
       '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'
     ]
+  },
+  {
+    id: 'flags',
+    icon: 'i-lucide-flag',
+    emojis: COUNTRIES.map(([code]) => countryFlagEmoji(code))
   }
 ]
 

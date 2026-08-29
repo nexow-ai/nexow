@@ -67,7 +67,8 @@ describe('AccountMessagesEmojiPicker', () => {
     // No recents yet, so the rail is exactly the groups plus the sticker tab.
     expect(railLabels(wrapper)).toEqual([
       'Smileys', 'Gestures', 'Hearts', 'Animals & nature', 'Food & drink',
-      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Stickers'
+      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Flags',
+      'Stickers'
     ])
     expect(railLabels(wrapper)).not.toContain('Recent')
   })
@@ -81,6 +82,10 @@ describe('AccountMessagesEmojiPicker', () => {
     expect(railButton(wrapper, 'Hearts').attributes('aria-pressed')).toBe('true')
     expect(railButton(wrapper, 'Smileys').attributes('aria-pressed')).toBe('false')
     expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS.find((g) => g.id === 'hearts')!.emojis)
+
+    await railButton(wrapper, 'Flags').trigger('click')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS.find((g) => g.id === 'flags')!.emojis)
+    expect(gridEmojis(wrapper)).toContain('🇪🇸')
   })
 
   it('emits a picked emoji and leaves the panel open for the next one', async () => {

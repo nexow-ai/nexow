@@ -1619,6 +1619,12 @@ async function likeBuild(m: WidgetChatMessage) {
                        recognition; describing a widget out loud beats typing it on a
                        phone by a wide margin. First control dropped when the box is
                        too narrow to hold the row on one line — see .composer-voice. -->
+                  <AccountMessagesEmojiTrigger
+                    :stickers="false"
+                    side="top"
+                    align="start"
+                    @select="(value) => appendDictated(value)"
+                  />
                   <span class="composer-voice inline-flex">
                     <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
                   </span>

@@ -472,6 +472,21 @@ function linkTile(item: CommunityFeedItem) {
                     >
                       {{ emoji }}
                     </button>
+                    <span class="mx-0.5 h-6 w-px bg-default" aria-hidden="true" />
+                    <AccountMessagesEmojiPicker
+                      :stickers="false"
+                      side="top"
+                      align="end"
+                      @select="(value: string) => { onTileReaction(item, value); reactionPickerFor = null }"
+                    >
+                      <button
+                        type="button"
+                        class="flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+                        :aria-label="t('account.profile.reactMore')"
+                      >
+                        <UIcon name="i-lucide-plus" class="size-4" />
+                      </button>
+                    </AccountMessagesEmojiPicker>
                   </div>
                 </template>
               </UPopover>

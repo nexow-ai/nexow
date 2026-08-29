@@ -87,6 +87,12 @@ watch(() => messages.value.length, async () => {
       </div>
 
       <form class="live-room-form" @submit.prevent="onSend">
+        <AccountMessagesEmojiTrigger
+          :stickers="false"
+          side="top"
+          align="start"
+          @select="(value) => { draft += value }"
+        />
         <UInput
           v-model="draft"
           :maxlength="ROOM_MESSAGE_MAX"

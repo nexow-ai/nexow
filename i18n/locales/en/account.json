@@ -510,7 +510,8 @@
           "travel": "Travel & places",
           "objects": "Objects",
           "markets": "Markets",
-          "symbols": "Symbols"
+          "symbols": "Symbols",
+          "flags": "Flags"
         },
         "packs": {
           "reactions": "Reactions",

@@ -209,7 +209,14 @@ async function onEdit(comment: CommunityComment, body: string) {
         @keydown="onDraftKeydown"
       />
       <div class="flex items-center justify-between gap-2 px-2.5 pb-2">
-        <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
+        <div class="flex min-w-0 items-center gap-1">
+          <AccountMessagesEmojiTrigger
+            side="top"
+            align="start"
+            @select="(value) => { draft += value }"
+          />
+          <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
+        </div>
         <div class="flex shrink-0 items-center gap-2">
           <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('community.comments.sendHint') }}</span>
           <UButton

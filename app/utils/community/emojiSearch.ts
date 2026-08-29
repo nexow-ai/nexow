@@ -5,6 +5,7 @@
 // emoji. Empty / one-letter text queries return nothing so "a" does not dump
 // the whole catalogue.
 
+import { COUNTRIES, countryFlagEmoji } from '~/utils/profile/country'
 import { EMOJI_GROUPS, STICKER_PACKS } from './chatEmoji'
 
 export interface EmojiSearchLabels {
@@ -27,8 +28,16 @@ const GROUP_KEYWORDS: Record<string, string> = {
   travel: 'travel place vehicle city',
   objects: 'object thing tool',
   markets: 'market finance trade',
-  symbols: 'symbol sign mark'
+  symbols: 'symbol sign mark',
+  flags: 'flag country nation'
 }
+
+const FLAG_TERMS = new Map(
+  COUNTRIES.map(([code, name]) => [
+    countryFlagEmoji(code),
+    `${code} ${name}`.toLocaleLowerCase()
+  ])
+)
 
 /** Distinctive names the group list does not already cover. Space-separated. */
 const EMOJI_KEYWORDS: Record<string, string> = {
@@ -179,6 +188,7 @@ const index: IndexedEmoji[] = (() => {
       row.keywords.add(group.id)
       for (const term of groupTerms) row.keywords.add(term)
       for (const term of splitTerms(EMOJI_KEYWORDS[emoji] ?? '')) row.keywords.add(term)
+      for (const term of splitTerms(FLAG_TERMS.get(emoji) ?? '')) row.keywords.add(term)
       map.set(emoji, row)
     }
   }
@@ -211,6 +221,12 @@ function matchesRow(
   if (row.emoji.includes(q) || q.includes(row.emoji)) return true
   if (q.length < 2 && !hasEmojiGlyph(q)) return false
   for (const term of row.keywords) {
+    // Two-letter queries are ISO codes / short keywords — substring would
+    // light up Australia for "us". Longer names still prefix/contain match.
+    if (q.length <= 2) {
+      if (term === q) return true
+      continue
+    }
     if (term.includes(q) || (term.length >= 3 && q.includes(term))) return true
   }
   for (const id of row.groupIds) {

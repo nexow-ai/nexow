@@ -159,6 +159,10 @@ async function publish() {
 
 // Post button routes through the composer so the body dissolves on click, like
 // Cmd/Ctrl+Enter does. A media- or widget-only post has no text to dissolve.
+function onPickEmoji(value: string) {
+  body.value += value
+}
+
 function onPost() {
   if (body.value.trim()) composer.value?.vanishAndSubmit()
   else void publish()
@@ -339,6 +343,11 @@ function expandComposer() {
     <div class="mt-1.5 flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
+        <AccountMessagesEmojiTrigger
+          side="top"
+          align="start"
+          @select="onPickEmoji"
+        />
         <UButton
           icon="i-lucide-paperclip"
           color="neutral"

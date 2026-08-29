@@ -229,7 +229,15 @@ const placeholders = computed(() => [
             @vanish="(text: string) => onSend(text)"
           />
           <div class="mt-1 flex items-center justify-between gap-2">
-            <p class="truncate text-[10px] text-dimmed">{{ t('bots.chat.hint') }}</p>
+            <div class="flex min-w-0 items-center gap-1">
+              <AccountMessagesEmojiTrigger
+                :stickers="false"
+                side="top"
+                align="start"
+                @select="(value) => { draft += value }"
+              />
+              <p class="truncate text-[10px] text-dimmed">{{ t('bots.chat.hint') }}</p>
+            </div>
             <UButton
               v-if="busy"
               size="xs"

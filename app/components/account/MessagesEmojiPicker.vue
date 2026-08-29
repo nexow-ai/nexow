@@ -127,7 +127,7 @@ function pickSticker(sticker: string) {
 
         <!-- Category rail — picking a tab clears the query so browsing and
              search don't fight over the same grid. -->
-        <div class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default px-1 py-1">
+        <div class="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-default px-1 py-1">
           <UTooltip
             v-for="tab in tabs"
             :key="tab.key"

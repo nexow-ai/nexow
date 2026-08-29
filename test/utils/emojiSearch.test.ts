@@ -20,7 +20,8 @@ const labels = {
     travel: 'Travel & places',
     objects: 'Objects',
     markets: 'Markets',
-    symbols: 'Symbols'
+    symbols: 'Symbols',
+    flags: 'Flags'
   },
   packs: {
     reactions: 'Reactions',
@@ -81,5 +82,17 @@ describe('searchEmojiCatalogue', () => {
   it('hides stickers when the caller did not ask for them', () => {
     const hits = searchEmojiCatalogue('rocket', { stickers: false, labels })
     expect(hits?.stickers).toEqual([])
+  })
+
+  it('finds a country flag by name without dumping every other flag', () => {
+    const hits = searchEmojiCatalogue('spain', { labels })
+    expect(hits?.emojis).toContain('🇪🇸')
+    expect(hits?.emojis).not.toContain('🇺🇸')
+  })
+
+  it('treats a two-letter query as an ISO code, not a substring', () => {
+    const hits = searchEmojiCatalogue('us', { labels })
+    expect(hits?.emojis).toContain('🇺🇸')
+    expect(hits?.emojis).not.toContain('🇦🇺')
   })
 })

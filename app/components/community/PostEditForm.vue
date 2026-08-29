@@ -23,6 +23,13 @@ const emit = defineEmits<{
       @update:model-value="emit('update:modelValue', $event)"
     />
     <div class="flex items-center justify-end gap-1">
+      <AccountMessagesEmojiTrigger
+        side="top"
+        align="end"
+        size="3xs"
+        :disabled="saving"
+        @select="(value) => emit('update:modelValue', props.modelValue + value)"
+      />
       <UButton
         :label="$t('community.post.editCancel')"
         color="neutral"

@@ -266,6 +266,11 @@ function onActorClick(n: CommunityNotification) {
             @pick="mentions.apply"
           />
           <div class="flex items-center gap-1.5">
+            <AccountMessagesEmojiTrigger
+              side="top"
+              align="start"
+              @select="(value) => { draft += value }"
+            />
             <UInput
               v-model="draft"
               size="xs"
