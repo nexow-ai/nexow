@@ -237,6 +237,51 @@ describe('useWidgetVersions', () => {
     }))
   })
 
+  // The Code tab edits index.js alone while a version is committed as a whole tree, so a
+  // save has to carry the active version's other files across. Committing the draft as a
+  // bare `code` wrote a single-file version whose index.js still imported the lib that had
+  // just been dropped — the widget broke on the first hand edit after the agent split it.
+  describe('hand edits of a multi-file widget keep the rest of the tree', () => {
+    const entry = "import { x } from './lib/x.js'\nexport function render(){}"
+    const tree = [{ path: 'index.js', code: entry }, { path: 'lib/x.js', code: 'export const x = 1' }]
+    beforeEach(() => {
+      mockGetRecord.mockResolvedValue({
+        widgetId: 'w-1',
+        activeVersionId: 'v-1',
+        versions: [{ id: 'v-1', prompt: 'split it', code: entry, files: tree, createdAt: 2 }]
+      })
+    })
+
+    it('saveCode commits the edited entry alongside the untouched helper files', async () => {
+      const v = useWidgetVersions(() => 'w-1')
+      await v.refresh()
+      const edited = entry.replace('render(){}', 'render(){ /* edited */ }')
+      await v.saveCode(edited)
+      expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({
+        code: edited,
+        files: [{ path: 'index.js', code: edited }, { path: 'lib/x.js', code: 'export const x = 1' }]
+      }))
+    })
+
+    it('updateCurrent does the same for an amend', async () => {
+      const v = useWidgetVersions(() => 'w-1')
+      await v.refresh()
+      await v.updateCurrent(`${entry}\n// amended`)
+      expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({
+        files: [{ path: 'index.js', code: `${entry}\n// amended` }, { path: 'lib/x.js', code: 'export const x = 1' }],
+        provenance: expect.objectContaining({ origin: 'amend' })
+      }))
+    })
+  })
+
+  it('saveCode of a single-file widget commits no files key at all', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+    await v.saveCode('B-new')
+    const input = mockAddVersion.mock.calls[0]![1]
+    expect(input).not.toHaveProperty('files')
+  })
+
   it('saveCode labels a hand-written version as manual rather than reusing the AI prompt', async () => {
     const v = useWidgetVersions(() => 'w-1')
     await v.refresh()

@@ -10,9 +10,10 @@ import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
 // against useState, which is fine in the nuxt test env.
 const activeCode = ref('')
+const activeFiles = ref<{ path: string; code: string }[]>([])
 const loadCode = vi.fn(async () => null)
 vi.mock('~/composables/widgets/useWidgetCode', () => ({
-  useWidgetCode: vi.fn(() => ({ activeCode, activeVersionId: ref<string | null>(null), loadCode }))
+  useWidgetCode: vi.fn(() => ({ activeCode, activeFiles, activeVersionId: ref<string | null>(null), loadCode }))
 }))
 vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   useWidgetLogs: vi.fn(() => ({
@@ -30,6 +31,7 @@ const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', lock
 
 beforeEach(() => {
   activeCode.value = ''
+  activeFiles.value = []
   vi.clearAllMocks()
 })
 
@@ -89,6 +91,23 @@ describe('WidgetView', () => {
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Build anything you imagine!')
+  })
+
+  // The runtime can only link the files it is handed. The dashboard host used to bind
+  // `:code` alone, so every multi-file version — however well it was built and stored —
+  // failed with "index.js imports './lib/x.js' but there is no lib/x.js in this widget".
+  it('hands the runtime the active version\'s whole file tree, not just the entry', async () => {
+    const tree = [
+      { path: 'index.js', code: "import { x } from './lib/x.js'\nexport function render(){}" },
+      { path: 'lib/x.js', code: 'export const x = 1' }
+    ]
+    activeCode.value = tree[0]!.code
+    activeFiles.value = tree
+    const wrapper = await mount({ widget: { ...widget, id: 'tree1' } })
+    const runtime = wrapper.findComponent({ name: 'WidgetsRuntime' })
+    expect(runtime.exists()).toBe(true)
+    expect(runtime.props('code')).toBe(tree[0]!.code)
+    expect(runtime.props('files')).toEqual(tree)
   })
 
   it('does NOT mount the runtime when its workspace is inactive (virtualized)', async () => {

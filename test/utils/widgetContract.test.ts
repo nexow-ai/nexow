@@ -386,6 +386,37 @@ describe('lintWidgetCode', () => {
     expect(issues.some((i) => i.includes('not valid JavaScript'))).toBe(true)
   })
 
+  // The parse lint feeds the module to a SCRIPT parser after blanking its imports. The
+  // old line-anchored regex only saw a single-line `import … from`, so the shapes a
+  // multi-file widget is wired with parsed as garbage and a working tree was reported as
+  // "not valid JavaScript" — red chip, bogus finding in the next turn's context.
+  it('accepts the import shapes a multi-file widget is wired with', () => {
+    const lib = { path: 'lib/x.js', code: 'export const x = 1\nexport function fmt(v){ return String(v) }' }
+    const entries = [
+      "import {\n  x,\n  fmt\n} from './lib/x.js'\nexport async function render(ctx){ ctx.mount.textContent = fmt(x) }",
+      "import { x } from './lib/x.js';\nexport { fmt } from './lib/x.js'\nexport async function render(ctx){ ctx.mount.textContent = String(x) }",
+      "export * from './lib/x.js'\nimport * as lib from './lib/x.js'\nexport async function render(ctx){ ctx.mount.textContent = lib.fmt(lib.x) }",
+      "import './lib/x.js'\nexport async function render(ctx){ ctx.mount.textContent = 'side effect' }"
+    ]
+    for (const code of entries) {
+      const files = [{ path: 'index.js', code }, lib]
+      expect(lintWidgetCode(code, providers, files).filter((i) => i.includes('not valid JavaScript'))).toEqual([])
+    }
+  })
+
+  it('still parses a dynamic CDN import and still catches a real parse error next to an import', () => {
+    const ok = "const { createChart } = await import('https://esm.sh/lightweight-charts@4')\nexport async function render(ctx){ createChart(ctx.mount) }"
+    expect(lintWidgetCode(ok, providers).filter((i) => i.includes('not valid JavaScript'))).toEqual([])
+    const bad = "import { x } from './lib/x.js'\nexport async function render(ctx) { ctx.mount.textContent = 'We don't'; }"
+    expect(lintWidgetCode(bad, providers).some((i) => i.includes('not valid JavaScript'))).toBe(true)
+  })
+
+  it('reports a cross-file import with no file behind it, in the words the runtime would use', () => {
+    const code = "import { x } from './lib/sunMoon.js'\nexport async function render(ctx){ ctx.mount.textContent = x }"
+    const issues = lintWidgetCode(code, providers, [{ path: 'index.js', code }, { path: 'lib/other.js', code: 'export const y = 1' }])
+    expect(issues.some((i) => i.includes('there is no lib/sunMoon.js'))).toBe(true)
+  })
+
   it('flags a raw external image src and points the fix at ctx.image()', () => {
     const issues = lintWidgetCode(r('img.src = "https://photos.example.com/cat.jpg"'), providers)
     expect(issues.some((i) => i.includes('ctx.image'))).toBe(true)
