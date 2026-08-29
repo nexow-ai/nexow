@@ -7,11 +7,15 @@
 // bar sliding out under auto-hide) and re-deriving those here would mean re-deriving
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
+// CSS zoom (Ctrl+/−) is stripped back out via localFrame so those rects land in
+// the overlay SVG's layout-pixel space rather than drifting as the page scales.
 
 import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { localFrame } from '~/utils/localRect'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth } = usePanelBehavior()
+const { zoom: uiZoom } = useUiZoom()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -39,19 +43,16 @@ function read(): boolean {
   const root = rootEl.value
   // Covers the whole workspace row; the app column and push panels are siblings.
   const host = root?.parentElement
-  if (!root || !host) return false
+  if (!root || !(host instanceof HTMLElement)) return false
 
-  const box = host.getBoundingClientRect()
-  const rel = (r: DOMRect) => ({
-    left: r.left - box.left,
-    right: r.right - box.left,
-    top: r.top - box.top,
-    bottom: r.bottom - box.top
-  })
+  // Layout pixels, not getBoundingClientRect: CSS zoom (Ctrl+/−) inflates the
+  // latter, and the overlay SVG's user space does not follow. localFrame undoes
+  // that scale so a tab at layout x=80 is still drawn at 80 after a zoom.
+  const { width, height, rel, len } = localFrame(host)
 
   const appColumn = host.querySelector('.chrome-app-column')
   const appBox = appColumn?.getBoundingClientRect()
-  const appColumnWidth = appBox ? rel(appBox).right : box.width
+  const appColumnWidth = appBox ? rel(appBox).right : width
 
   const headerRect = appColumn?.querySelector('.chrome-header')?.getBoundingClientRect()
   const railRect = appColumn?.querySelector('.chrome-rail')?.getBoundingClientRect()
@@ -78,8 +79,8 @@ function read(): boolean {
     : null
 
   const next: ChromeGeo = {
-    width: box.width,
-    height: box.height,
+    width,
+    height,
     appColumnWidth,
     headerBottom: headerRect ? rel(headerRect).bottom : null,
     rail: railRect && railOpen.value
@@ -93,7 +94,7 @@ function read(): boolean {
     panel,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
-    radius: radiusEl.value?.getBoundingClientRect().width ?? 0
+    radius: len(radiusEl.value?.getBoundingClientRect().width ?? 0)
   }
 
   const changed = JSON.stringify(next) !== JSON.stringify(geo.value)
@@ -168,7 +169,7 @@ onBeforeUnmount(() => {
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 
-watch([railDocked, openPanelsWidth], scheduleMeasure)
+watch([railDocked, openPanelsWidth, uiZoom], scheduleMeasure)
 </script>
 
 <template>

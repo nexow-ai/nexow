@@ -3,6 +3,8 @@
 // (top, sides, and bottom fillets). A CSS border fillet can't stay smooth at lg/xl
 // because the sub-header's straight rule still runs through the scoop; the path
 // replaces that segment so the join is a single continuous stroke.
+import { localFrame } from '~/utils/localRect'
+
 const props = defineProps<{ active?: boolean }>()
 
 const shellEl = ref<HTMLElement | null>(null)
@@ -14,10 +16,12 @@ const radius = ref(0)
 function measure() {
   const shell = shellEl.value
   if (!shell) return
-  const box = shell.getBoundingClientRect()
-  width.value = box.width
-  height.value = box.height
-  radius.value = probeEl.value?.getBoundingClientRect().width ?? 0
+  // Same CSS-zoom trap as UiChromeAccent: getBoundingClientRect is visual, the
+  // overlay SVG draws in layout pixels. localFrame maps one onto the other.
+  const { width: w, height: h, len } = localFrame(shell)
+  width.value = w
+  height.value = h
+  radius.value = len(probeEl.value?.getBoundingClientRect().width ?? 0)
 }
 
 /** Continuous open path: left fillet → left → top → right → right fillet. */

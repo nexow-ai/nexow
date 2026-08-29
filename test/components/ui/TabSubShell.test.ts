@@ -172,4 +172,49 @@ describe('TabSubShell', () => {
 
     expect(path(wrapper)).toMatch(/^M-4,23\.5 /)
   })
+
+  // CSS zoom (Ctrl+/−) inflates getBoundingClientRect; the SVG still draws in
+  // offsetWidth pixels. Without undoing that scale the outline would drift.
+  it('draws in layout pixels when CSS zoom inflates getBoundingClientRect', async () => {
+    const layout = { width: 100, height: 30 }
+    const zoom = 1.5
+    const originalGBR = Element.prototype.getBoundingClientRect
+    const originalOW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+    const originalOH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+
+    Element.prototype.getBoundingClientRect = function () {
+      const isProbe = (this as Element).classList.contains('chrome-tab-sub-radius')
+      const box = isProbe
+        ? { width: 6 * zoom, height: 0 }
+        : { width: layout.width * zoom, height: layout.height * zoom }
+      return { ...box, x: 0, y: 0, top: 0, left: 0, right: box.width, bottom: box.height, toJSON: () => ({}) } as DOMRect
+    }
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        if ((this as HTMLElement).classList.contains('chrome-tab-sub-radius')) return 6
+        if ((this as HTMLElement).classList.contains('chrome-tab-sub-shell')) return layout.width
+        return originalOW?.get?.call(this) ?? 0
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        if ((this as HTMLElement).classList.contains('chrome-tab-sub-shell')) return layout.height
+        return originalOH?.get?.call(this) ?? 0
+      }
+    })
+    restore = () => {
+      Element.prototype.getBoundingClientRect = originalGBR
+      if (originalOW) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originalOW)
+      else delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth
+      if (originalOH) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOH)
+      else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
+    }
+
+    const wrapper = await mount({ active: true })
+    // Same path a 100×30 tab with r=6 would draw at 100% zoom.
+    expect(path(wrapper)).toMatch(/^M-6,29\.5 /)
+    expect(path(wrapper)).toMatch(/A6,6 0 0 1 106,29\.5$/)
+  })
 })
