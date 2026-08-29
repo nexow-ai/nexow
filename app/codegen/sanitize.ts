@@ -57,3 +57,15 @@ export function sanitizeCode(raw: string, mode: SanitizeMode = 'widget'): string
   }
   return code.trim()
 }
+
+/**
+ * sanitizeCode over a widget's file tree — every `.js` module gets the same fence and
+ * prose stripping the entry always had; data files (`.json`, `.css`, `.md`) pass through
+ * untouched, since a stray fence around JSON is not something the sandbox will import.
+ *
+ * Exists because a tree is committed as `files` and `commitFields()` takes the entry from
+ * there, so sanitizing a separate `code` string had no effect on what was stored.
+ */
+export function sanitizeTree<T extends { path: string; code: string }>(files: readonly T[], mode: SanitizeMode = 'widget'): T[] {
+  return files.map((f) => (f.path.endsWith('.js') ? { ...f, code: sanitizeCode(f.code, mode) } : f))
+}

@@ -81,6 +81,14 @@ export interface ImportRef {
   specifier: string
   start: number
   end: number
+  /** Offset of the `import` / `export` keyword that opens the statement. With `end`
+   *  (the closing quote is at `end`) it spans the whole declaration, which is what a
+   *  parse-only lint needs to blank a static import before feeding the rest to a
+   *  script parser — regex can't do that once an import spans lines. */
+  statementStart: number
+  /** `import('…')` — an expression, not a declaration; valid in script syntax and
+   *  therefore never blanked by that lint. */
+  dynamic: boolean
 }
 
 /**
@@ -159,7 +167,13 @@ export function importsOf(code: string): ImportRef[] {
         if (hit) {
           const s = readStringAt(hit)
           if (s) {
-            out.push({ specifier: s.value, start: s.start, end: s.end })
+            out.push({
+              specifier: s.value,
+              start: s.start,
+              end: s.end,
+              statementStart: i,
+              dynamic: word === 'import' && isDynamicImport(code, i + word.length)
+            })
             i = s.next
             prevSignificant = 'val'
             continue
@@ -175,6 +189,13 @@ export function importsOf(code: string): ImportRef[] {
     i++
   }
   return out
+}
+
+/** `import(` — the first non-space character after the keyword opens a call. */
+function isDynamicImport(code: string, from: number): boolean {
+  let i = from
+  while (i < code.length && /\s/.test(code[i]!)) i++
+  return code[i] === '('
 }
 
 function isWordStart(code: string, i: number): boolean {

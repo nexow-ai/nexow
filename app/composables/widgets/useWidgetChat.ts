@@ -56,7 +56,8 @@ import {
   type PublicApi
 } from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
-import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
+import { sanitizeTree } from '~/codegen/sanitize'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -737,7 +738,9 @@ export function useWidgetChat(widgetId: () => string) {
         // drops one just because this turn's phrasing stopped mentioning it. So the
         // prefix changes when the conversation genuinely widens — once, and then holds —
         // instead of on every turn.
-        const relevantTo = `${t}\n${currentCode}`
+        // Every file, not the entry: a `provider:` named only in lib/data.js has to pull
+        // that venue's brief and docs exactly as one in index.js does.
+        const relevantTo = `${t}\n${scannableCode(versions.activeVersion.value)}`
         const venueIds = widenContextVenues(widgetId(), [
           ...connectedVenueDocs(relevantTo).map((d) => d.id),
           ...pinnedIds
@@ -866,14 +869,20 @@ export function useWidgetChat(widgetId: () => string) {
       })
 
       if (code) {
-        const clean = sanitizeCode(code)
+        // A tree is committed as `files`, and commitFields takes the entry from THERE —
+        // so the sanitizer has to run over the tree, or a cleaned `code` string changed
+        // nothing that was stored. Lint sees the very tree that is committed: the red
+        // chip and the stored code can never disagree, and the cross-file import check
+        // (the one that catches a missing lib/x.js) finally has the files to look at.
+        const tree = files?.length ? sanitizeTree(files) : null
+        const clean = tree ? entryCode({ files: tree }) : sanitizeCode(code)
         // Surface a soft warning if the build references an unknown provider or won't
         // parse; the version is still saved (the user can ask for a fix in the next
         // turn) — chat doesn't run the one-shot repair pass.
-        const issues = lintWidgetCode(clean, providersWithBriefs)
+        const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? undefined)
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
-        await versions.commitGeneratedCode({ prompt: t, code: clean, files, usage, auto: opts?.auto })
+        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.

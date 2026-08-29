@@ -8,7 +8,8 @@
 // slot render the captured thumbnail, or a static placeholder, instead — and a
 // tile that scrolls away releases its slot so the budget rotates with the
 // viewport.
-import { resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
+import { resolveActiveWidgetVersion } from '~/utils/community/widgetArtifact'
+import { versionFiles } from '~/widgets/files'
 import { useLivePreviewBudget } from '~/composables/community/useLivePreviewBudget'
 import { parseWidgetDemoData } from '~/widgets/demoData'
 import { useThumbnailBackfill } from '~/composables/community/useThumbnailBackfill'
@@ -52,7 +53,11 @@ const props = withDefaults(defineProps<{
 
 const { t } = useI18n({ useScope: 'global' })
 
-const code = computed(() => resolveActiveWidgetCode(props.artifact))
+const active = computed(() => resolveActiveWidgetVersion(props.artifact))
+const code = computed(() => active.value?.code.trim() || null)
+// The tree, for the mount: a published multi-file widget previewed from its entry
+// alone fails on its first relative import.
+const files = computed(() => (active.value ? versionFiles(active.value) : []))
 const widgetId = computed(() => `community:${props.postId}`)
 // Published demo candles (validated — the payload is reader-controlled data):
 // replayed by the bridge when the viewer lacks the author's connectors.
@@ -156,6 +161,7 @@ onBeforeUnmount(() => {
     <WidgetsRuntime
       v-if="live && code"
       :code="code"
+      :files="files"
       :widget-id="widgetId"
       :paused="!visible || paused"
       :embeds-inert="!eager"

@@ -21,6 +21,7 @@ import {
   probeRequestFrom,
   type ProbeHttpResponse,
   unprobedHttpUrls,
+  unprobedTreeWarning,
   writeWidgetToolResult
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
@@ -324,9 +325,11 @@ export function useWidgetAI(widgetId: string) {
      *  has already persisted instead of appending a duplicate version and charging twice. */
     turnId?: string
     onText?: (full: string) => void
-    /** The widget's current file tree. BYOK seeds its file-tool draft from this — the
-     *  platform path seeds the same draft server-side from `previousCode` on the body.
-     *  Both must start from the same tree or the two modes would edit different widgets. */
+    /** The widget's current file tree. BYOK seeds its file-tool draft from this, and
+     *  platform mode sends it as `previousFiles` on the body so the route seeds the same
+     *  draft server-side. Both must start from the same tree or the two modes would edit
+     *  different widgets — and a route seeded from nothing made every edit_file fail and
+     *  silently dropped the helper files of an already multi-file widget. */
     previousFiles?: WidgetFile[]
     /** Composer toggles (see useWidgetChatPrefs). */
     fast?: boolean
@@ -381,9 +384,11 @@ export function useWidgetAI(widgetId: string) {
           recordWrite()
           phase.value = 'writing'
         }
+        // Only a WRITE earns the nudge (mirrors the server executors).
+        if (draft.revision === before) return result
         const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
-        if (!unprobed.length) return result
-        const warn = writeWidgetToolResult(unprobed, probeWarned)
+        const warn = unprobedTreeWarning(unprobed, probeWarned)
+        if (!warn) return result
         probeWarned = true
         return `${result}\n\n${warn}`
       }
@@ -444,6 +449,9 @@ export function useWidgetAI(widgetId: string) {
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
           turnId: input.turnId,
+          // The tree the server's file tools edit. Absent → the route would seed an
+          // EMPTY index.js and every edit_file on the real code would fail.
+          previousFiles: input.previousFiles?.length ? input.previousFiles : undefined,
           // A turn sent on someone else's LIVE SHARED SCREEN bills the session
           // owner, within the budget they set. Advisory only: the route re-derives
           // who pays, whether this sender may write at all, and whether the budget
@@ -506,7 +514,10 @@ export function useWidgetAI(widgetId: string) {
         // The verifier: lints the written module (provider-aware in BYOK mode) and
         // probes its unverified endpoints while the model writes its prose, then
         // spends one automatic in-turn repair round on anything it found.
-        verify: { lint: (code) => lintWidgetCode(code, input.providers) },
+        verify: {
+          lint: (code, files) => lintWidgetCode(code, input.providers, files),
+          snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+        },
         onSearchStart: ({ query }) => {
           phase.value = 'reading-docs'
           searches.value = [...searches.value, { query: query ?? '', done: false }]

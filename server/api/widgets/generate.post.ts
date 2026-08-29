@@ -22,6 +22,7 @@ import {
   probeHostLabel,
   probeRequestFrom,
   unprobedHttpUrls,
+  unprobedTreeWarning,
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
@@ -63,6 +64,12 @@ import {
 interface GenerateBody {
   prompt?: string
   previousCode?: string
+  /** Chat mode: the widget's CURRENT file tree, which the file tools edit. The prompt
+   *  inlines (or indexes) the same tree for the model to read, but the draft the tools
+   *  operate on needs the real bytes — seeded from nothing, every edit_file fails and
+   *  the helper files of an existing multi-file widget are invisible, so a turn that
+   *  only rewrote index.js committed a tree with its libs missing. */
+  previousFiles?: WidgetFile[]
   history?: { prompt: string }[]
   providers?: GenProvider[]
   docIndex?: { id: string; name: string; paths: string[] }[]
@@ -245,9 +252,11 @@ export default defineEventHandler(async (event) => {
   // out any ctx.data.http() URL the code ships UNVERIFIED (once per turn).
   const probedUrls: string[] = []
   let probeWarned = false
-  // The tree this turn edits, seeded from the version the client sent. A legacy widget
-  // seeds as one index.js, so there is no second shape here either.
-  const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '' }))
+  // The tree this turn edits, seeded from the version the client sent — the same tree
+  // the BYOK executor seeds from `previousFiles` and the sweep reads from user_docs, so
+  // what the model's tools see never depends on which executor runs the turn. A legacy
+  // widget seeds as one index.js, so there is no second shape here either.
+  const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '', files: body.previousFiles }))
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (isRepoTool(name)) {
       const before = draft.revision
@@ -259,21 +268,26 @@ export default defineEventHandler(async (event) => {
         capturedCode = entryCode({ files: capturedFiles })
         emitWidgetCode(capturedCode, capturedFiles)
       }
-      // Same unprobed-endpoint nudge the whole-module tool gave, now across the tree.
+      // Same unprobed-endpoint nudge the whole-module tool gave, now across the tree —
+      // but only on a WRITE. Appending "Widget saved… write_widget again" to a read_file
+      // told the model a read had saved the widget and steered it to the alias.
+      if (draft.revision === before) return result
       const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
-      if (!unprobed.length) return result
-      const warn = writeWidgetToolResult(unprobed, probeWarned)
+      const warn = unprobedTreeWarning(unprobed, probeWarned)
+      if (!warn) return result
       probeWarned = true
       return `${result}\n\n${warn}`
     }
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
       if (code.trim()) {
-        // Deprecated alias: writing the whole module means writing the entry file.
+        // Deprecated alias: writing the whole module means writing the entry file. The
+        // TREE goes on the wire, not the bare module — a lib the model wrote with
+        // write_file earlier in this turn was otherwise dropped by the client's commit.
         draft.apply('write_file', { path: ENTRY_PATH, content: code })
         capturedFiles = draft.snapshot()
         capturedCode = code
-        emitWidgetCode(code)
+        emitWidgetCode(code, capturedFiles)
       }
       const unprobed = unprobedHttpUrls(code, probedUrls)
       const result = writeWidgetToolResult(unprobed, probeWarned)
@@ -450,7 +464,12 @@ export default defineEventHandler(async (event) => {
           // one-shot mode has no write_widget and runs its own client-side repair.
           // No provider list survives to the server (cards ride inside message
           // text), so the lint runs provider-less; BYOK lints provider-aware.
-          verify: isChat ? { lint: (code) => lintWidgetCode(code) } : undefined,
+          verify: isChat
+            ? {
+                lint: (code, files) => lintWidgetCode(code, undefined, files),
+                snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+              }
+            : undefined,
           onAgent: (ev) => {
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent', ...ev })))
           },
@@ -647,6 +666,7 @@ export default defineEventHandler(async (event) => {
               turnId,
               text,
               code: capturedCode,
+              files: capturedFiles,
               thinking: capturedThinking,
               actions: capturedActions,
               usage,

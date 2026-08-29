@@ -76,6 +76,9 @@ const {
 // The active generated code lives in IndexedDB (keyed by widget id).
 const code = useWidgetCode()
 const activeCode = code.activeCode
+// The whole tree goes to the runtime; `activeCode` (the entry alone) stays the input
+// of the embed/hero checks, which by design read only index.js.
+const activeFiles = code.activeFiles
 
 // MOUNT gate: false when this widget's WORKSPACE is off-screen — render a
 // placeholder instead of the heavy sandboxed iframe (SCALABILITY_FINDINGS #13). On
@@ -499,6 +502,7 @@ watch(
       v-else-if="activeCode && widgetsActive"
       class="widget-body-panel"
       :code="activeCode"
+      :files="activeFiles"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"

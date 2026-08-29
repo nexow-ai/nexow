@@ -17,7 +17,7 @@ import {
 } from '~/widgets/history'
 import { parseLineage, type WidgetLineage } from '~/widgets/lineage'
 import { demoDataForCode, type WidgetDemoData } from '~/widgets/demoData'
-import { canonicalTree, versionFiles } from '~/widgets/files'
+import { canonicalTree, normalizeFiles, versionFiles, type WidgetFile } from '~/widgets/files'
 
 /** The default answer, and the one every payload published before the question
  *  existed is read as: the runnable head, and nothing the author typed. */
@@ -44,14 +44,31 @@ export function artifactVersionCount(artifact: WidgetArtifact): number {
 }
 
 /** Resolve the published widget code to run in the community preview sandbox. */
-export function resolveActiveWidgetCode(artifact: WidgetArtifact): string | null {
+/** The version an artifact runs: the active one, or its only one. Null when neither
+ *  exists or the code is blank — the runtime hosts mount nothing then. */
+export function resolveActiveWidgetVersion(artifact: WidgetArtifact): WidgetVersion | null {
   const versions = artifact.versions ?? []
   const activeId = artifact.activeVersionId
   let active: WidgetVersion | undefined
   if (activeId) active = versions.find((v) => v.id === activeId)
   if (!active && versions.length === 1) active = versions[0]
-  const code = active?.code?.trim()
-  return code || null
+  return active?.code?.trim() ? active : null
+}
+
+export function resolveActiveWidgetCode(artifact: WidgetArtifact): string | null {
+  return resolveActiveWidgetVersion(artifact)?.code.trim() || null
+}
+
+/**
+ * The `files` key a published version carries — only when it is a real tree. A
+ * single-file version publishes byte-for-byte as it always did (no new key, same
+ * hash), and a tree publishes normalised, so what an installer receives is what
+ * `versionFiles()` would have produced locally.
+ */
+function publishedFiles(version: Pick<WidgetVersion, 'files'>): { files?: WidgetFile[] } {
+  if (!version.files || version.files.length < 2) return {}
+  const files = normalizeFiles(version.files)
+  return files.length > 1 ? { files } : {}
 }
 
 /** Reduce a (sanitized) widget artifact to the input that saveToLibrary /
@@ -160,6 +177,7 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
       id: active.id,
       prompt: '',
       code: active.code,
+      ...publishedFiles(active),
       createdAt: active.createdAt,
       // Attribution rides along; the prompt and the usage do not.
       ...(active.provenance ? { provenance: publicProvenance(active.provenance) } : {})
@@ -308,6 +326,9 @@ export function publishWidgetArtifact(
       // The prompt travels only with the conversation, and for the same reason.
       prompt: effective.chat ? (version.prompt ?? '') : '',
       code: version.code,
+      // The tree travels with the head, or an installer runs index.js with its imports
+      // pointing at files that never left the author's machine.
+      ...publishedFiles(version),
       createdAt: version.createdAt,
       // Attribution rides along; the usage does not.
       ...(version.provenance ? { provenance: publicProvenance(version.provenance) } : {})

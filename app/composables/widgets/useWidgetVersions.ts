@@ -26,7 +26,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
-import type { WidgetFile } from '~/widgets/files'
+import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 
@@ -283,9 +283,25 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return true
   }
 
+  /**
+   * The tree a hand-edited entry module commits WITH.
+   *
+   * The Code tab edits `index.js` alone, but a version is committed as a whole tree, so a
+   * save has to carry the active version's other files across unchanged. Committing the
+   * draft as a bare `code` string wrote a single-file version whose index.js still imported
+   * the lib/*.js that had just been dropped — the widget broke on the first save after the
+   * agent split it. Undefined for a single-file widget, so the common case is untouched.
+   */
+  function treeWithEntry(codeDraft: string): WidgetFile[] | undefined {
+    const tree = versionFiles(activeVersion.value)
+    if (isSingleFile(tree)) return undefined
+    return tree.map((f) => (f.path === ENTRY_PATH ? { ...f, code: codeDraft } : f))
+  }
+
   async function saveCode(codeDraft: string, opts: { prompt?: string } = {}): Promise<{ savedVersion: boolean } | null> {
     if (!codeDraft.trim() || !isModified(codeDraft)) return null
     if (readOnly.value) return null
+    const files = treeWithEntry(codeDraft)
     await addVersion(widgetId(), {
       // A hand-written version is labelled as one. It used to inherit the PREVIOUS
       // version's prompt "for display continuity", which put an AI prompt above code the
@@ -296,6 +312,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       // so instead; the generic label is the fallback for a free-form code edit.
       prompt: opts.prompt?.trim() || '(manual edit)',
       code: codeDraft,
+      ...(files ? { files } : {}),
       parentId: record.value?.activeVersionId ?? undefined,
       provenance: { origin: 'manual', ...authorStamp() }
     })
@@ -322,9 +339,11 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     const versionId = record.value?.activeVersionId
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
     if (readOnly.value) return null
+    const files = treeWithEntry(codeDraft)
     await addVersion(widgetId(), {
       prompt: activeVersion.value?.prompt ?? '(manual edit)',
       code: codeDraft,
+      ...(files ? { files } : {}),
       parentId: versionId,
       provenance: { origin: 'amend', ...authorStamp() }
     })

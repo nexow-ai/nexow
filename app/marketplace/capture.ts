@@ -11,18 +11,33 @@
 // network — publishing is a separate step (useAssetPublish).
 
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
-import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
+import { getWidgetRecord, type WidgetRecord, type WidgetVersion } from '~/widgets/db'
+import { isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
 import { publishableHistory } from '~/widgets/history'
 import { activeLinkCode, getAllLinks, type Link } from '~/widgets/db/linkDb'
 import type { AssetGroup, AssetLink, AssetWidget, ScreenPayload } from '~/marketplace/assetTypes'
 
-/** The active version's code of a widget record ('' when it has none). */
-export function activeWidgetCode(record: WidgetRecord | undefined): string {
-  if (!record?.versions?.length) return ''
+/** The active version of a widget record (the newest as a fallback; undefined when
+ *  it has none). */
+export function activeWidgetVersion(record: WidgetRecord | undefined): WidgetVersion | undefined {
+  if (!record?.versions?.length) return undefined
   const active = record.activeVersionId
     ? record.versions.find((v) => v.id === record.activeVersionId)
     : undefined
-  return (active ?? record.versions[record.versions.length - 1])?.code ?? ''
+  return active ?? record.versions[record.versions.length - 1]
+}
+
+/** The active version's code of a widget record ('' when it has none). */
+export function activeWidgetCode(record: WidgetRecord | undefined): string {
+  return activeWidgetVersion(record)?.code ?? ''
+}
+
+/** The `files` key a captured widget carries — only for a real tree, so a
+ *  single-file widget's payload is byte-for-byte what it was. */
+function capturedFiles(version: WidgetVersion | undefined): { files?: WidgetFile[] } {
+  if (!version) return {}
+  const tree = versionFiles(version)
+  return isSingleFile(tree) ? {} : { files: tree }
 }
 
 /** Links whose two endpoints are both in `widgetIds` — the rest belong to another
@@ -59,7 +74,8 @@ export async function captureScreenPayload(
 
   for (const w of dashboard.widgets) {
     const record = await getWidgetRecord(w.id)
-    const code = activeWidgetCode(record)
+    const version = activeWidgetVersion(record)
+    const code = version?.code ?? ''
     if (!code.trim()) continue
     kept.add(w.id)
     // Identity + commit record travel with the code. Without them a published screen
@@ -74,6 +90,7 @@ export async function captureScreenPayload(
       fw: w.fw,
       fh: w.fh,
       code,
+      ...capturedFiles(version),
       ...(record?.lineage ? { lineage: record.lineage } : {}),
       ...(history.length ? { history } : {}),
       ...(w.groupId ? { groupRef: w.groupId } : {}),

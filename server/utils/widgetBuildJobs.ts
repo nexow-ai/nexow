@@ -22,7 +22,7 @@ import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
 import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
-import { sanitizeCode } from '../../app/codegen/sanitize'
+import { sanitizeCode, sanitizeTree } from '../../app/codegen/sanitize'
 import { toolInputLabel, venueFromDocPath } from '../../app/codegen/activity'
 import {
   formatProbeFailure,
@@ -30,6 +30,7 @@ import {
   probeHostLabel,
   probeRequestFrom,
   unprobedHttpUrls,
+  unprobedTreeWarning,
   writeWidgetToolResult
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
@@ -542,6 +543,9 @@ export async function finishGenerationResult(
       userText: args.userText,
       text: args.text,
       code: args.code ? sanitizeCode(args.code) : null,
+      // The tree, not just the entry: a rescued or detached build that dropped it here
+      // stored index.js alone, with its imports pointing at files that never landed.
+      files: args.files?.length ? sanitizeTree(args.files) : null,
       thinking: args.thinking,
       actions: args.actions,
       usage: totalTokens(args.usage) > 0 ? args.usage : null,
@@ -677,9 +681,11 @@ async function runBuildJob(
         capturedCode = entryCode({ files: capturedFiles })
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
+      // Only a WRITE earns the nudge (see the generate route's executor).
+      if (draft.revision === before) return result
       const unprobedTree = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
-      if (!unprobedTree.length) return result
-      const warn = writeWidgetToolResult(unprobedTree, probeWarned)
+      const warn = unprobedTreeWarning(unprobedTree, probeWarned)
+      if (!warn) return result
       probeWarned = true
       return `${result}\n\n${warn}`
     }
@@ -747,7 +753,10 @@ async function runBuildJob(
       // The verifier runs on rescued builds too — a detached turn's code deserves
       // the same lint + endpoint probes + one repair round the live route gets.
       // Headless: no stream to carry agent events, so onAgent stays unwired.
-      verify: { lint: (code) => lintWidgetCode(code) },
+      verify: {
+        lint: (code, files) => lintWidgetCode(code, undefined, files),
+        snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+      },
       signal: ac.signal,
       onDelta: (delta) => { outChars += delta.length },
       onThinking: (delta) => { thinking += delta },

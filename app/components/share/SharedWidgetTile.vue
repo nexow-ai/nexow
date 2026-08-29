@@ -106,6 +106,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <WidgetsRuntime
         v-else-if="mounted && widget.code"
         :code="widget.code"
+        :files="widget.files"
         :widget-id="widgetId"
         :zoom="widget.contentZoom"
         :paused="!visible"

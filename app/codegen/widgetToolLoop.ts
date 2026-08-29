@@ -13,6 +13,7 @@ import { CodegenOutputTruncatedError } from './credits'
 import { usageFromMessage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
+import { canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -142,11 +143,12 @@ export function widgetGenerationTools(hasDocs: boolean): ToolDef[] {
 export const WRITE_WIDGET_TOOL: ToolDef = {
   name: 'write_widget',
   description:
-    'Create or replace the widget. Pass the COMPLETE ES module source — the full ' +
-    '`export async function render(ctx) { … }` module, never a diff or a fragment. ' +
-    'Call this whenever you are ready to build or change the widget; it re-renders ' +
-    'immediately and a new version is saved. Put NO widget code in your chat text — ' +
-    'only here. After it runs, tell the user in one or two sentences what you built.',
+    'DEPRECATED alias for write_file with path "index.js": replaces the ENTIRE entry module ' +
+    'with the COMPLETE ES module source you pass (never a diff or a fragment). The widget\'s ' +
+    'other files are kept as they are. Prefer edit_file for a change and write_file for a ' +
+    'new module — this re-sends the whole program and past a certain size no longer fits ' +
+    'in a turn. Put NO widget code in your chat text. After it runs, tell the user in one ' +
+    'or two sentences what you built.',
   input_schema: {
     type: 'object',
     properties: {
@@ -397,10 +399,19 @@ export interface WidgetToolLoopOptions {
    *  probes run through `executeTool('probe_url', …)`, so all three executors serve
    *  it identically. It never rejects a build: an internal failure verifies clean. */
   verify?: {
-    /** Static check of the written module (e.g. lintWidgetCode); [] when clean. */
-    lint?: (code: string) => string[]
+    /** Static check of the written module (e.g. lintWidgetCode); [] when clean. `files`
+     *  is the whole tree when the executor has one, so cross-file imports can be checked. */
+    lint?: (code: string, files?: WidgetFile[]) => string[]
     /** Extra repair rounds the verifier may spend (default 1). */
     maxRepairRounds?: number
+    /**
+     * The tree as the executor's draft now stands (entry + every file), or null before
+     * anything was written. Read after each tool round: a change in the tree — from ANY
+     * file tool, not only write_widget — is what arms the verifier. Without it the loop
+     * can only see write_widget's input, and a build made with write_file / edit_file
+     * shipped with no lint, no probes and no repair round at all.
+     */
+    snapshot?: () => { code: string; files: WidgetFile[] } | null
   }
   /** A concurrent build agent (the verifier) changed state — for the agent lanes
    *  the builder tab renders alongside the main activity feed. */
@@ -596,22 +607,28 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   // Every probe_url URL dispatched this turn — the model's own probes AND the
   // verifier's — so the verifier never re-probes what was already checked.
   const probed: string[] = []
-  // The latest write_widget module, and the one the in-flight verification covers.
+  // The latest write_widget module (for executors with no `snapshot`), and the identity
+  // of the tree the in-flight verification covers — canonicalTree(files) for a tree, the
+  // bare source for a lone module, so the two never collide.
   let writtenCode: string | null = null
-  let verifiedCode: string | null = null
+  let verifiedKey: string | null = null
   let verifyRun: Promise<string[]> | null = null
 
-  /** Lint + probe one written module. Started (never awaited) the moment a
-   *  write_widget lands, so it overlaps the model's next round; the repair phase
-   *  below is the only consumer. A re-written module supersedes the run in flight —
-   *  the stale run stays silent (no 'done' event) and its result is discarded. */
-  const startVerification = (code: string): void => {
-    verifiedCode = code
+  /** Lint + probe the written tree. Started (never awaited) the moment a round
+   *  changes it, so it overlaps the model's next round; the repair phase below is
+   *  the only consumer. A later change supersedes the run in flight — the stale run
+   *  stays silent (no 'done' event) and its result is discarded. */
+  const startVerification = (code: string, files?: WidgetFile[]): void => {
+    const key = files ? canonicalTree(files) : code
+    verifiedKey = key
     verifyRun = (async () => {
       const issues: string[] = []
       try {
-        issues.push(...(opts.verify?.lint?.(code) ?? []))
-        const targets = unprobedHttpUrls(code, probed).slice(0, MAX_VERIFY_PROBES)
+        issues.push(...(opts.verify?.lint?.(code, files) ?? []))
+        // Every file's calls, not the entry's: a lib/net.js that fetches an unprobed
+        // endpoint is exactly as broken as index.js doing it.
+        const scanned = files ? scannableCode({ files }) : code
+        const targets = unprobedHttpUrls(scanned, probed).slice(0, MAX_VERIFY_PROBES)
         opts.onAgent?.({ id: 'verifier', state: 'working', count: targets.length })
         if (targets.length) {
           probed.push(...targets)
@@ -634,8 +651,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       } catch {
         // The verifier must never break a build — an internal failure verifies clean.
       }
-      // A newer write_widget superseded this run mid-flight: its verdict is stale.
-      if (verifiedCode === code) opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
+      // A newer write superseded this run mid-flight: its verdict is stale.
+      if (verifiedKey === key) opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
       return issues
     })()
   }
@@ -787,9 +804,18 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     messages.push({ role: 'assistant', content })
     const results = await Promise.all(toolUses.map(executeOne))
     messages.push({ role: 'user', content: results })
-    // A fresh write_widget arms (or re-arms) the verifier, which then runs
-    // concurrently with the model's next round — usually its prose summary.
-    if (opts.verify && writtenCode && writtenCode !== verifiedCode) startVerification(writtenCode)
+    // A changed tree arms (or re-arms) the verifier, which then runs concurrently
+    // with the model's next round — usually its prose summary. The executor's
+    // snapshot sees every file tool; the write_widget input is the fallback for an
+    // executor that has no draft to snapshot.
+    if (opts.verify) {
+      const snap = opts.verify.snapshot?.()
+      if (snap && snap.code.trim()) {
+        if (canonicalTree(snap.files) !== verifiedKey) startVerification(snap.code, snap.files)
+      } else if (writtenCode && writtenCode !== verifiedKey) {
+        startVerification(writtenCode)
+      }
+    }
     return 'tools'
   }
 

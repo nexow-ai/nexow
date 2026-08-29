@@ -11,6 +11,7 @@ import { linkArtifactDomain } from '~/utils/community/postLink'
 import { linkProviderLabel } from '~/utils/community/linkProviders'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 import type { LibraryEntry } from '~/widgets/db'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { appendEmojiPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
@@ -64,7 +65,7 @@ onUnmounted(() => clearTimeout(linkDebounce))
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
-const thumbnailStage = ref<{ captureCode: (code: string) => Promise<string | null> } | null>(null)
+const thumbnailStage = ref<{ captureCode: (source: string | readonly WidgetFile[]) => Promise<string | null> } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
 const collapsed = ref(true)
@@ -140,9 +141,10 @@ function pickWidget(entry: LibraryEntry) {
     setArtifactThumbnail(cached, entry.activeVersionId)
     return
   }
-  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code
-  if (code) {
-    void thumbnailStage.value?.captureCode?.(code)?.then((dataUrl) => {
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId)
+  if (active?.code) {
+    // The whole tree — a multi-file widget staged from its entry alone never renders.
+    void thumbnailStage.value?.captureCode?.(versionFiles(active))?.then((dataUrl) => {
       if (dataUrl) setArtifactThumbnail(dataUrl, entry.activeVersionId)
     })
   }
