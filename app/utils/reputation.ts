@@ -72,7 +72,7 @@ export interface AchievementDef {
 // prepaid ledger (the same balance a widget build spends) the moment a tier or
 // medal is earned. Paid once per (badge, tier), and only after the server has
 // recomputed the stats itself (server/api/reputation/claim-rewards →
-// claim_badge_rewards in 0146): the client's view of its own badges is a
+// claim_badge_rewards in 0147): the client's view of its own badges is a
 // display, never a claim.
 //
 // Sized against the 100k signup grant. Every bronze a new account can reach in
@@ -375,9 +375,19 @@ export function badgeRewardCredits(id: string, tier: AchievementTier): number {
 
 /** Credits for every tier in (from, to] — what a jump of several tiers pays at once. */
 function rewardBetween(id: string, from: AchievementTier, to: AchievementTier): number {
+  if (!ACHIEVEMENTS.some((def) => def.id === id)) return to > from ? badgeRewardCredits(id, to) : 0
   let total = 0
   for (let tier = from + 1; tier <= to; tier++) total += badgeRewardCredits(id, tier as AchievementTier)
   return total
+}
+
+/**
+ * Everything a badge has paid by the time it wears `tier`: bronze + silver + gold
+ * for a gold ladder badge, the single medal price for a rare / legendary one.
+ * The number a tooltip or a showcase chip should quote for an earned badge.
+ */
+export function badgeRewardTotal(id: string, tier: AchievementTier): number {
+  return rewardBetween(id, 0, tier)
 }
 
 /** One (badge, tier) the ledger pays for. */

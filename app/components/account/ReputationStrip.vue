@@ -5,7 +5,9 @@
 // (the You tab keeps the user in Community and opens its Badges section).
 // Individual earned badges open the detail modal, dated from the unlock log.
 import type { AchievementState, PrestigeState } from '~/utils/reputation'
+import { badgeRewardTotal } from '~/utils/reputation'
 import { unlockDatesFromNotices } from '~/utils/achievementTimeline'
+import { creditsLabel } from '~/billing/plans'
 
 const props = defineProps<{
   /** Hand the "see everything" taps to the host instead of the Account panel. */
@@ -17,7 +19,10 @@ const emit = defineEmits<{ openWall: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAccountTab } = useAccount()
-const { summary, load } = useReputation()
+const reputation = useReputation()
+const { summary, load } = reputation
+/** Credits the badges have paid so far — 0 until the ledger has been read. */
+const rewardsTotal = computed(() => reputation.rewardsTotal?.value ?? 0)
 const { showDetail } = useBadgeModal()
 const history = useNoticeHistory()
 
@@ -60,8 +65,11 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
   return TIER_VARIANTS[tier] ?? 'locked'
 }
 
-function tooltipFor(id: string): string {
-  return `${t(`account.reputation.achievements.${id}.title`)} — ${t(`account.reputation.achievements.${id}.desc`)}`
+/** "Title — what it is · +N credits": an earned badge always says what it paid. */
+function tooltipFor(id: string, tier: 1 | 2 | 3 = 3): string {
+  const paid = badgeRewardTotal(id, tier)
+  const worth = paid > 0 ? ` · ${t('account.reputation.reward.credits', { n: paid.toLocaleString() })}` : ''
+  return `${t(`account.reputation.achievements.${id}.title`)} — ${t(`account.reputation.achievements.${id}.desc`)}${worth}`
 }
 
 /** What the chrome taps promise — the Account tab, or the badges section here.
@@ -135,6 +143,16 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
           <span class="font-semibold text-highlighted">{{ summary.points.toLocaleString() }}</span>
           {{ t('account.reputation.pts') }}
         </span>
+        <!-- What the badges have paid, compact: the level card carries the long form -->
+        <span
+          v-if="rewardsTotal > 0"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary"
+          :title="t('account.reputation.reward.earnedTotal', { n: rewardsTotal.toLocaleString() })"
+          data-testid="strip-rewards"
+        >
+          <UIcon name="i-lucide-coins" class="size-3 shrink-0" />
+          +{{ creditsLabel(rewardsTotal) }}
+        </span>
         <span
           v-if="!earned.length && !earnedRare.length && !earnedLegendary.length"
           class="ms-auto truncate text-[11px] text-dimmed"
@@ -185,7 +203,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
         <UTooltip
           v-for="badge in earned"
           :key="badge.id"
-          :text="tooltipFor(badge.id)"
+          :text="tooltipFor(badge.id, badge.tier as 1 | 2 | 3)"
         >
           <button
             type="button"

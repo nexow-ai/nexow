@@ -10,7 +10,7 @@
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAccountTab } = useAccount()
-const { summary, loading, error, load, rewards } = useReputation()
+const { summary, loading, error, load, rewards, rewardsTotal, claimingRewards } = useReputation()
 
 watch(
   () => [auth.isAuthenticated.value, auth.userId.value] as const,
@@ -44,7 +44,12 @@ const earnedTotal = computed(() => {
     </div>
 
     <template v-else-if="summary">
-      <AccountReputationLevelCard :summary="summary" class="shrink-0">
+      <AccountReputationLevelCard
+        :summary="summary"
+        :rewards-total="rewardsTotal"
+        :claiming-rewards="claimingRewards"
+        class="shrink-0"
+      >
         <template #actions>
           <UTooltip :text="t('account.reputation.timeline.title')">
             <UButton

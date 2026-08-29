@@ -8,7 +8,6 @@
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const { openAccountTab } = useAccount()
 const { summary, loading, error, load, rewards, rewardsTotal, claimingRewards } = useReputation()
 
 watch(
@@ -40,32 +39,11 @@ watch(
     </div>
 
     <template v-else-if="summary">
-      <AccountReputationLevelCard :summary="summary" />
-
-      <!-- The money: what the badges have paid into the credit balance so far -->
-      <div
-        v-if="rewardsTotal > 0 || claimingRewards"
-        class="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-[12px]"
-        data-testid="badge-rewards-total"
-      >
-        <UIcon
-          :name="claimingRewards ? 'i-lucide-loader-circle' : 'i-lucide-coins'"
-          class="size-4 shrink-0 text-primary"
-          :class="claimingRewards ? 'animate-spin' : ''"
-        />
-        <span class="min-w-0 flex-1 truncate tabular-nums text-default">
-          {{ claimingRewards && !rewardsTotal
-            ? t('account.reputation.reward.claiming')
-            : t('account.reputation.reward.earnedTotal', { n: rewardsTotal.toLocaleString() }) }}
-        </span>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          :label="t('account.reputation.reward.viewCredits')"
-          @click="openAccountTab('usage')"
-        />
-      </div>
+      <AccountReputationLevelCard
+        :summary="summary"
+        :rewards-total="rewardsTotal"
+        :claiming-rewards="claimingRewards"
+      />
 
       <!-- The wall: every badge, filterable, each one openable in place -->
       <AccountBadgeGrid :summary="summary" :rewards="rewards" />

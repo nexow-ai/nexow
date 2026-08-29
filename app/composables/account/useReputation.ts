@@ -65,6 +65,7 @@ export function useReputation() {
         meta: {
           badge: unlock.id,
           tier: unlock.tier,
+          credits: unlock.credits,
           ...(unlock.legendary ? { legendary: true } : {}),
           ...(unlock.rare ? { rare: true } : {})
         }

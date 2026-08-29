@@ -17,6 +17,7 @@ import {
   advanceSeenTiers,
   badgeRewardCredits,
   badgeRewardKey,
+  badgeRewardTotal,
   computeReputation,
   earnedBadgeRewards,
   friendTagBadgeId,
@@ -459,6 +460,18 @@ describe('badge credit rewards', () => {
 
     const fromSilver = diffTierUnlocks({ storyteller: 2 }, summary).find((u) => u.id === 'storyteller')
     expect(fromSilver?.credits).toBe(TIER_REWARD_CREDITS[2])
+  })
+
+  it('totals a ladder up to the tier worn, but pays a medal exactly once', () => {
+    // A gold badge has been paid bronze + silver + gold.
+    expect(badgeRewardTotal('storyteller', 3)).toBe(
+      TIER_REWARD_CREDITS[0] + TIER_REWARD_CREDITS[1] + TIER_REWARD_CREDITS[2]
+    )
+    expect(badgeRewardTotal('storyteller', 1)).toBe(TIER_REWARD_CREDITS[0])
+    expect(badgeRewardTotal('storyteller', 0)).toBe(0)
+    // A medal is one bar: its total is its price, NOT three times the tier rate.
+    expect(badgeRewardTotal('oracle', 3)).toBe(RARE_REWARD_CREDITS)
+    expect(badgeRewardTotal('immortal', 3)).toBe(LEGENDARY_REWARD_CREDITS)
   })
 
   it('a medal unlock carries its medal price', () => {

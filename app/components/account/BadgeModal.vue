@@ -2,7 +2,7 @@
 // Global badge modal: celebration on unlock (queued) and friendly detail when
 // the user taps a badge on the reputation wall / strip.
 import type { BadgeModalItem } from '~/composables/account/useBadgeModal'
-import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS } from '~/utils/reputation'
+import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, badgeRewardCredits } from '~/utils/reputation'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const { open, current, remaining, dismiss, dismissAll, setOpen } = useBadgeModal()
@@ -103,6 +103,36 @@ const sinceLabel = computed(() => {
       day: 'numeric'
     })
   })
+})
+
+interface RewardRow {
+  tier: 1 | 2 | 3
+  label: string
+  credits: number
+  earned: boolean
+}
+
+/** What each bar of this badge pays, and which ones this account has cleared —
+ *  shown on celebrations AND on a detail look, so a tap on any badge anywhere
+ *  (strip, showcase, timeline, wall) says what it is worth. */
+const rewardRows = computed<RewardRow[]>(() => {
+  const item = current.value
+  if (!item) return []
+  const earnedAll = item.tier > 0 || item.celebrating
+  if (item.legendary || item.rare) {
+    return [{
+      tier: 3,
+      label: item.legendary ? t('account.reputation.level.legend') : t('account.reputation.rare'),
+      credits: badgeRewardCredits(item.id, 3),
+      earned: earnedAll
+    }]
+  }
+  return ([1, 2, 3] as const).map((tier) => ({
+    tier,
+    label: t(`account.reputation.level.${TIER_LEVEL_IDS[tier]}`),
+    credits: badgeRewardCredits(item.id, tier),
+    earned: item.tier >= tier
+  })).filter((row) => row.credits > 0)
 })
 
 const primaryLabel = computed(() =>
@@ -220,6 +250,41 @@ const primaryLabel = computed(() =>
             <p class="mt-1 text-sm leading-snug text-default">
               {{ t(`account.reputation.achievements.${current.id}.why`) }}
             </p>
+          </section>
+
+          <!-- The money: what every bar of this badge pays -->
+          <section
+            v-if="rewardRows.length"
+            class="rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-left"
+            data-testid="badge-reward-ladder"
+          >
+            <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-dimmed">
+              {{ t('account.reputation.reward.section') }}
+            </p>
+            <ul class="mt-1.5 flex list-none flex-col gap-1 p-0">
+              <li
+                v-for="row in rewardRows"
+                :key="row.tier"
+                class="flex items-center gap-2 text-[12px]"
+                :class="row.earned ? '' : 'opacity-60'"
+              >
+                <UIcon
+                  :name="row.earned ? 'i-lucide-circle-check' : 'i-lucide-circle-dashed'"
+                  class="size-3.5 shrink-0"
+                  :class="row.earned ? 'text-primary/80' : 'text-dimmed'"
+                />
+                <span class="shrink-0 font-medium" :class="row.earned ? 'text-highlighted' : 'text-muted'">
+                  {{ row.label }}
+                </span>
+                <span
+                  class="ms-auto inline-flex items-center gap-1 tabular-nums"
+                  :class="row.earned ? 'font-semibold text-primary' : 'text-dimmed'"
+                >
+                  <UIcon name="i-lucide-coins" class="size-3.5 shrink-0" />
+                  {{ t('account.reputation.reward.credits', { n: row.credits.toLocaleString() }) }}
+                </span>
+              </li>
+            </ul>
           </section>
 
           <section

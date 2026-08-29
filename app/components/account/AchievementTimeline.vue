@@ -3,6 +3,7 @@
 // history (kind:'achievement' rows written by useReputation.announceUnlocks).
 // Tapping a row opens the existing badge detail modal.
 import type { AchievementState, PrestigeState, ReputationSummary } from '~/utils/reputation'
+import { badgeRewardCredits } from '~/utils/reputation'
 import type { AchievementTimelineEntry } from '~/utils/achievementTimeline'
 import {
   achievementTimelineFromNotices,
@@ -39,6 +40,15 @@ function tierLabel(entry: AchievementTimelineEntry): string {
   if (entry.legendary) return t('account.reputation.level.legend')
   if (entry.rare) return t('account.reputation.rare')
   return t(`account.reputation.level.${TIER_LEVEL_IDS[entry.tier] ?? 'bronze'}`)
+}
+
+/**
+ * What an unlock paid. Prefer the amount the notice recorded — that is what the
+ * ledger actually granted at the time — and fall back to the current schedule for
+ * rows written before unlocks carried it.
+ */
+function creditsFor(entry: AchievementTimelineEntry): number {
+  return entry.credits ?? badgeRewardCredits(entry.badgeId, entry.tier)
 }
 
 function dayLabel(key: string): string {
@@ -115,6 +125,8 @@ const upcoming = computed(() => {
     progress: number
     remaining: number
     nextThreshold: number
+    /** The bar that is next — 1..3 for a ladder, always 3 for a medal. */
+    nextTier: 1 | 2 | 3
     rare?: boolean
     legendary?: boolean
   }> = []
@@ -126,7 +138,8 @@ const upcoming = computed(() => {
       icon: badge.icon,
       progress: badge.progress,
       remaining: Math.max(0, badge.nextThreshold - badge.value),
-      nextThreshold: badge.nextThreshold
+      nextThreshold: badge.nextThreshold,
+      nextTier: (badge.tier + 1) as 1 | 2 | 3
     })
   }
   for (const medal of props.summary.rare) {
@@ -137,6 +150,7 @@ const upcoming = computed(() => {
       progress: medal.progress,
       remaining: Math.max(0, medal.threshold - medal.value),
       nextThreshold: medal.threshold,
+      nextTier: 3,
       rare: true
     })
   }
@@ -148,12 +162,19 @@ const upcoming = computed(() => {
       progress: medal.progress,
       remaining: Math.max(0, medal.threshold - medal.value),
       nextThreshold: medal.threshold,
+      nextTier: 3,
       legendary: true
     })
   }
 
   candidates.sort((a, b) => b.progress - a.progress || a.remaining - b.remaining)
   return candidates[0] ?? null
+})
+
+/** Credits the teased bar pays — the reason to go and clear it. */
+const upcomingReward = computed(() => {
+  const tip = upcoming.value
+  return tip ? badgeRewardCredits(tip.badgeId, tip.nextTier) : 0
 })
 
 function openUpcoming() {
@@ -274,6 +295,14 @@ const emptyHint = computed(() => {
                     {{ tierLabel(entry) }}
                   </UBadge>
                   <span class="tabular-nums">{{ relativeTime(entry.at) }}</span>
+                  <span
+                    v-if="creditsFor(entry) > 0"
+                    class="ms-auto inline-flex shrink-0 items-center gap-0.5 font-semibold tabular-nums text-primary/85"
+                    data-testid="timeline-reward"
+                  >
+                    <UIcon name="i-lucide-coins" class="size-3 shrink-0" />
+                    {{ t('account.reputation.reward.credits', { n: creditsFor(entry).toLocaleString() }) }}
+                  </span>
                 </span>
               </span>
               <UIcon
@@ -314,11 +343,19 @@ const emptyHint = computed(() => {
           />
         </span>
       </span>
-      <span class="shrink-0 text-[10px] tabular-nums text-dimmed">
+      <span class="flex shrink-0 flex-col items-end gap-0.5 text-[10px] tabular-nums text-dimmed">
         {{ t('account.reputation.progressOf', {
           value: (upcoming.nextThreshold - upcoming.remaining).toLocaleString(),
           next: upcoming.nextThreshold.toLocaleString()
         }) }}
+        <span
+          v-if="upcomingReward > 0"
+          class="inline-flex items-center gap-0.5 font-semibold text-primary/85"
+          data-testid="upcoming-reward"
+        >
+          <UIcon name="i-lucide-coins" class="size-3 shrink-0" />
+          {{ t('account.reputation.reward.credits', { n: upcomingReward.toLocaleString() }) }}
+        </span>
       </span>
     </button>
   </section>

@@ -354,3 +354,34 @@ describe('AccountAchievementTimeline — the "up next" tease', () => {
     expect(wrapper.find('.upcoming').exists()).toBe(false)
   })
 })
+
+describe('credit rewards', () => {
+  it('says what each unlock paid, preferring the amount the notice recorded', async () => {
+    await putNoticeEvents([
+      unlock({ id: 'n1', at: Date.now(), meta: { badge: 'storyteller', tier: 2, credits: 10_000 } }),
+      // A row from before unlocks carried credits still prices its tier.
+      unlock({ id: 'n2', at: Date.now() - DAY_MS, meta: { badge: 'pioneer', tier: 1 } })
+    ])
+    const wrapper = await mountSuspended(AchievementTimeline, {
+      props: { summary: summary({ achievements: [achievement({ id: 'storyteller', tier: 2 })] }) }
+    })
+    await settle()
+
+    const chips = wrapper.findAll('[data-testid="timeline-reward"]').map((el) => el.text().trim())
+    expect(chips).toEqual(['+10,000 credits', '+2,500 credits'])
+  })
+
+  it('prices the badge it teases next', async () => {
+    const wrapper = await mountSuspended(AchievementTimeline, {
+      props: {
+        summary: summary({
+          achievements: [achievement({ id: 'storyteller', tier: 1, value: 5, nextThreshold: 10, progress: 0.5 })]
+        })
+      }
+    })
+    await settle()
+
+    // Silver is the bar in front of them, so silver's price is the carrot.
+    expect(wrapper.find('[data-testid="upcoming-reward"]').text()).toContain('+10,000 credits')
+  })
+})

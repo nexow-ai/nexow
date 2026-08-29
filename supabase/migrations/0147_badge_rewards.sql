@@ -30,7 +30,10 @@ create table if not exists public.badge_rewards (
   credits     bigint not null check (credits > 0),
   lot_id      uuid references public.credit_lots (id) on delete set null,
   granted_at  timestamptz not null default now(),
-  primary key (user_id, badge_id, tier)
+  -- Named: claim_badge_rewards targets it by name, because inside a function that
+  -- RETURNS TABLE (badge_id, tier, …) those column names are also variables and a
+  -- bare `on conflict (user_id, badge_id, tier)` is ambiguous.
+  constraint badge_rewards_pkey primary key (user_id, badge_id, tier)
 );
 
 alter table public.badge_rewards enable row level security;
@@ -40,6 +43,11 @@ alter table public.badge_rewards enable row level security;
 drop policy if exists "own badge rewards" on public.badge_rewards;
 create policy "own badge rewards" on public.badge_rewards
   for select using (auth.uid() = user_id);
+
+-- Privileges are explicit here, as in 0018: owners read (RLS narrows it to their
+-- rows); the service role reads for the claim route. Nobody but the RPC writes.
+grant select on table public.badge_rewards to authenticated;
+grant select, insert, update, delete on table public.badge_rewards to service_role;
 
 -- 3. Server-side count of BUILT widgets: the client counts its hydrated library
 --    store, which the server cannot see; the replicated `library` docs carry the
@@ -103,7 +111,7 @@ begin
 
     insert into public.badge_rewards (user_id, badge_id, tier, credits)
       values (p_user_id, v_badge, v_tier, v_credits)
-      on conflict (user_id, badge_id, tier) do nothing;
+      on conflict on constraint badge_rewards_pkey do nothing;
     v_inserted := found;
 
     if v_inserted then

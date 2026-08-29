@@ -4,7 +4,7 @@
 // spendable credits. Same harness shape as test/server/devices.test.ts: Nitro
 // auto-imports on globalThis, `#supabase/server` mocked for auth, serviceRoleClient
 // replaced by an in-memory PostgREST stand-in whose `claim_badge_rewards` is
-// modelled on the plpgsql in 0146 (claim row + lot + balance, once per key).
+// modelled on the plpgsql in 0147 (claim row + lot + balance, once per key).
 //
 // What is protected here is the money:
 //   * the route pays what IT computes, from rows filtered to the CALLER — the
@@ -93,7 +93,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
     }
   }
 
-  /** claim_badge_rewards, as 0146 writes it: claim row + lot + balance, once per key. */
+  /** claim_badge_rewards, as 0147 writes it: claim row + lot + balance, once per key. */
   function claimBadgeRewards(args: Row) {
     const userId = args.p_user_id as string
     const out: Row[] = []

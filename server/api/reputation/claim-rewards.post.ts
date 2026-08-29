@@ -7,7 +7,7 @@
 // the replicated library count), runs the same pure engine, and pays only what it
 // found. The body is ignored on purpose; there is nothing the caller could add.
 //
-// Paid once per (badge, tier): claim_badge_rewards (0146) owns that guarantee,
+// Paid once per (badge, tier): claim_badge_rewards (0147) owns that guarantee,
 // so a replay, a second device, or two tabs racing all settle to one grant.
 // Nothing here can over-pay — a stat the server cannot read floors to 0, which
 // only ever means "not verified yet", and the client asks again next session.

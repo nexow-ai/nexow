@@ -20,6 +20,8 @@ export interface AchievementTimelineEntry {
   tier: AchievementTier
   rare?: boolean
   legendary?: boolean
+  /** Credits the unlock paid, when the notice recorded them (rows since 2026-08-30). */
+  credits?: number
 }
 
 function lookupIcon(badgeId: string): string {
@@ -49,6 +51,7 @@ export function achievementTimelineFromNotices(
     if (typeof badgeId !== 'string' || !badgeId) continue
     const rare = entry.meta?.rare === true
     const legendary = entry.meta?.legendary === true
+    const credits = Number(entry.meta?.credits)
     out.push({
       id: entry.id,
       at: entry.at,
@@ -56,7 +59,8 @@ export function achievementTimelineFromNotices(
       icon: lookupIcon(badgeId),
       tier: asTier(entry.meta?.tier),
       ...(rare ? { rare: true } : {}),
-      ...(legendary ? { legendary: true } : {})
+      ...(legendary ? { legendary: true } : {}),
+      ...(Number.isFinite(credits) && credits > 0 ? { credits } : {})
     })
   }
   // Notices are already newest-first, but sort defensively.
