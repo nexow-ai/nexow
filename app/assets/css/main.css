@@ -796,11 +796,11 @@ html.dark .shiki span,
   transition: background-color 150ms ease;
 }
 
-/* Active tab above every neighbour — hovered or not. Fill stays transparent
-   so the title bar's straight gray border reads through the tab. */
+/* Active tab above every neighbour — hovered or not. Same fill as a header
+   panel toggle so the tab reads as a notch of --ui-bg, not a hollow outline. */
 .chrome-tab-sub-shell--active {
   z-index: 1;
-  background: transparent;
+  background: var(--ui-bg);
 }
 
 /* Resolves --nexow-chrome-tab-radius to px for the SVG path; never painted. */
@@ -824,26 +824,18 @@ html.dark .shiki span,
   pointer-events: none;
 }
 
-/* Used to hide the sub-header rule under the tab. Left open so the title
-   bar's gray border stays visible through the notch. */
+/* Hides the sub-header rule under the tab + fillet span so the dodge reads as
+   a break (the header accent's trick) rather than a bump on a still-lit line. */
 .chrome-tab-sub-stroke-cover {
-  fill: transparent;
+  fill: var(--ui-bg);
 }
 
-/* Glow is a wider translucent stroke — not filter:drop-shadow. A filter on an
- * overflowing path was getting composited under later siblings' hover fills
- * even when this shell's z-index was higher. */
-.chrome-tab-sub-stroke-glow {
-  stroke: color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  stroke-width: 4;
-  stroke-linecap: butt;
-  stroke-linejoin: round;
-  opacity: 0.55;
-}
-
+/* Same 1px primary stroke as .chrome-accent__rule — the sub-header already
+   carries --nexow-chrome-rule-glow, so a wider bloom here just softened the
+   fillets into a different shape than the header's panel buttons. */
 .chrome-tab-sub-stroke-path {
   stroke: var(--ui-primary);
-  stroke-width: 1.25;
+  stroke-width: 1;
   stroke-linecap: butt;
   stroke-linejoin: round;
 }

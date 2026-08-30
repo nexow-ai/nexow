@@ -99,11 +99,6 @@ onBeforeUnmount(() => {
         class="chrome-tab-sub-stroke-cover"
       />
       <path
-        class="chrome-tab-sub-stroke-glow"
-        fill="none"
-        :d="pathD"
-      />
-      <path
         class="chrome-tab-sub-stroke-path"
         fill="none"
         :d="pathD"

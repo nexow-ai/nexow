@@ -83,8 +83,8 @@ describe('TabSubShell', () => {
 
   describe('the outline', () => {
     // One continuous open stroke: left fillet → left → top → right → right
-    // fillet. A wider glow path shares the same `d` (no filter:drop-shadow —
-    // that was painting under neighbour hover fills).
+    // fillet. Same 1px path the header accent uses around a panel button —
+    // no second glow stroke (that bloomed the fillets into a different shape).
     it('runs from the left fillet to the right one in a single path', async () => {
       restore = stubBoxes({ width: 100, height: 30 }, 6)
       const wrapper = await mount({ active: true })
@@ -94,10 +94,8 @@ describe('TabSubShell', () => {
       expect(path(wrapper)).toMatch(/^M-6,29\.5 /)
       expect(path(wrapper)).toMatch(/A6,6 0 0 1 106,29\.5$/)
       const paths = wrapper.findAll('path')
-      expect(paths).toHaveLength(2)
-      expect(paths[0]!.classes()).toContain('chrome-tab-sub-stroke-glow')
-      expect(paths[1]!.classes()).toContain('chrome-tab-sub-stroke-path')
-      expect(paths[0]!.attributes('d')).toBe(paths[1]!.attributes('d'))
+      expect(paths).toHaveLength(1)
+      expect(paths[0]!.classes()).toContain('chrome-tab-sub-stroke-path')
     })
 
     it('turns four corners — two scoops and two top corners', async () => {
