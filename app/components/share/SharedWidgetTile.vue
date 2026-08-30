@@ -10,6 +10,7 @@
 import type { AssetWidget } from '~/marketplace/assetTypes'
 import type { SharedWidgetMeta } from '~/types/sharedScreens'
 import { detectWidgetShareMode } from '~/utils/share/sharedScreens'
+import { scannableCode } from '~/widgets/files'
 import { PROVIDERS } from '~/connections'
 
 const props = defineProps<{
@@ -27,7 +28,9 @@ const { t, locale } = useI18n({ useScope: 'global' })
 // static scan the owner ran at publish time.
 const mode = computed(() => {
   if (props.meta) return props.meta.mode
-  return detectWidgetShareMode(props.widget.code, (id) => PROVIDERS[id]?.requiresKey).mode
+  // The whole tree: a keyed venue named only in lib/data.js would otherwise read as
+  // 'live' and hand the visitor a widget that can only ask them to connect it.
+  return detectWidgetShareMode(scannableCode(props.widget), (id) => PROVIDERS[id]?.requiresKey).mode
 })
 
 const widgetId = computed(() => `shared:${props.shareId}:${props.widget.ref}`)

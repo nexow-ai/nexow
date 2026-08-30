@@ -17,7 +17,8 @@ import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { saveToLibrary } from '~/widgets/db'
-import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact, resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
+import { artifactVersionCount, libraryInputFromArtifact, parseWidgetArtifact, resolveActiveWidgetVersion } from '~/utils/community/widgetArtifact'
+import { scannableCode } from '~/widgets/files'
 import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/useWidgetConnectionRows'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -156,7 +157,9 @@ const connectorRows = computed(() =>
   widgetArtifact.value
     ? buildRows(
         `community:${props.post.id}`,
-        resolveActiveWidgetCode(widgetArtifact.value) ?? '',
+        // Every file: a venue referenced only in a helper module is still a venue the
+        // installed widget will reach, and the chips are the reader's only warning.
+        scannableCode(resolveActiveWidgetVersion(widgetArtifact.value)),
         widgetArtifact.value.connectors
       )
     : null

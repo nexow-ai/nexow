@@ -12,7 +12,7 @@
 
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import { getWidgetRecord, type WidgetRecord, type WidgetVersion } from '~/widgets/db'
-import { isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
+import { isSingleFile, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { publishableHistory } from '~/widgets/history'
 import { activeLinkCode, getAllLinks, type Link } from '~/widgets/db/linkDb'
 import type { AssetGroup, AssetLink, AssetWidget, ScreenPayload } from '~/marketplace/assetTypes'
@@ -196,7 +196,10 @@ export function payloadConnectors(
   const ids = new Set<string>()
   for (const screen of screens) {
     for (const w of screen.widgets) {
-      for (const id of scan(w.code)) ids.add(id)
+      // EVERY file, not the entry: a `provider:` literal in lib/data.js says just as much
+      // about what this screen will touch, and a facet that under-reports it is a listing
+      // that misleads the buyer.
+      for (const id of scan(scannableCode(w))) ids.add(id)
     }
   }
   return [...ids]
