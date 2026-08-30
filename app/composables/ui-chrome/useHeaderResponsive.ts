@@ -365,6 +365,11 @@ function build(): HeaderResponsiveApi {
   }
 
   function releaseNextStage(target: number) {
+    // The chain owns the handle only until it runs; clearing it here is what lets
+    // flushStagePlan re-arm the chain afterwards. Leaving a spent handle behind
+    // would make every later "the header widened" decision return early — the
+    // chrome would then stay collapsed for the rest of the session.
+    stageReleaseTimer = null
     if (interactionLock.value > 0) return
     if (appliedStage.value <= target) {
       appliedTabLayout.value = rawTabLayout.value

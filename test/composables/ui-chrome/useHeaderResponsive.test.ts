@@ -326,6 +326,29 @@ describe('hysteresis and staged release', () => {
     expect(api.sidebarCollapsed.value).toBe(false)
     expect(api.compact.value).toBe(false)
   })
+
+  // A lock landing between two ticks used to end the chain for good, leaving the
+  // chrome collapsed however wide the header got afterwards.
+  it('resumes the release when an interaction interrupts the chain', async () => {
+    await resize({ clientW: 1000, navW: 500 })
+    await wait(160)
+
+    await resize({ clientW: 500, navW: 300 })
+    expect(api.brandMode.value).toBe('short') // stage 2
+
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.sidebarCollapsed.value).toBe(true) // 2 → 1, the 1 → 0 tick pending
+
+    // A popover / drag / rename opens before that tick, which then does nothing.
+    api.lock()
+    await wait(120)
+    api.unlock()
+    await nextTick()
+    await wait(160)
+
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.compact.value).toBe(false)
+  })
 })
 
 describe('the interaction lock', () => {
