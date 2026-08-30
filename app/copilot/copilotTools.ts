@@ -27,9 +27,17 @@ import type { CopilotToolProgress } from './copilotTypes'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
-/** Anthropic's native web search (runs server-side; bills to the user's key). */
+/** Anthropic's native web search (runs server-side; bills to the user's key).
+ *
+ *  `allowed_callers: ['direct']` is REQUIRED, not cosmetic: from `_20260209` the
+ *  default is `['code_execution_20260120']` — the tool runs inside Anthropic's own
+ *  code-execution container (dynamic filtering). Models without programmatic tool
+ *  calling (Haiku 4.5, and every pre-adaptive id) reject that with a hard 400 for the
+ *  WHOLE request, so simply offering search broke those models. Direct invocation also
+ *  keeps the request ZDR-eligible and avoids the `pause_turn` churn the filtering loop
+ *  causes on long turns. */
 export const COPILOT_SERVER_TOOLS: ServerToolSpec[] = [
-  { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }
+  { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
 ]
 
 // ───────────────────────────── client tools ──────────────────────────────

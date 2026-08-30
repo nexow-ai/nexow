@@ -287,8 +287,13 @@ export interface ServerToolSpec {
 /** Anthropic's native web search — lets the creator look up current API details,
  *  symbol formats or examples while building. Runs server-side and bills to whoever
  *  holds the key (the user's own in BYOK, the deployment's in platform mode). Gated
- *  behind the composer's web-search toggle. */
-export const WEB_SEARCH_TOOL: ServerToolSpec = { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }
+ *  behind the composer's web-search toggle.
+ *
+ *  `allowed_callers: ['direct']` is REQUIRED: from `_20260209` the default caller is
+ *  Anthropic's code-execution container (dynamic filtering), which the models without
+ *  programmatic tool calling (Haiku 4.5) reject with a hard 400 for the whole request.
+ *  Direct invocation also keeps the request ZDR-eligible. */
+export const WEB_SEARCH_TOOL: ServerToolSpec = { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
 
 /** One web-search result surfaced in the recorded action list. */
 export interface WidgetSearchResult {
