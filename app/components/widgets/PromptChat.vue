@@ -34,11 +34,21 @@ const props = withDefaults(
     widgetTitle: string
     /** No AI key/credits yet — keep the thread visible but disable the composer. */
     disabled?: boolean
+    /**
+     * The editor panel owns one rail that stays mounted across Chat / Wires / Code.
+     * When this chat is hosted there, hide the copy that would otherwise sit inside
+     * the conversation column and remount on every tab switch.
+     */
+    hideRail?: boolean
   }>(),
-  { disabled: false }
+  { disabled: false, hideRail: false }
 )
 
-const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
+const emit = defineEmits<{
+  rename: [title: string]
+  'update:draft': [value: string]
+  'update:jumpableIds': [ids: string[]]
+}>()
 
 import { notify } from '~/utils/notify'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
@@ -145,6 +155,8 @@ const buildMessageByVersion = computed(() => {
 const jumpableVersionIds = computed(() => (
   ownsChat.value ? [...buildMessageByVersion.value.keys()] : []
 ))
+
+watch(jumpableVersionIds, (ids) => emit('update:jumpableIds', ids), { immediate: true })
 
 /** Briefly ringed after a jump, so the eye lands on the right bubble. */
 const flashMessageId = ref<string | null>(null)
@@ -500,6 +512,16 @@ function onLoadVersion(versionId: string) {
   }
   chat.select(versionId)
 }
+
+// The panel-owned rail (PromptPanel) needs the jump targets and the walk-back
+// without remounting its own copy of this timeline. Vue unwraps the computed
+// on the instance; a getter keeps the array shape either way.
+defineExpose({
+  get jumpableVersionIds() {
+    return jumpableVersionIds.value
+  },
+  jumpToVersion: onJumpToVersion
+})
 
 // ── git-style version chip helpers ──
 /** A short commit-like id from the version UUID (dashes stripped, first 7 chars). */
@@ -1712,9 +1734,10 @@ async function likeBuild(m: WidgetChatMessage) {
       <!-- Version timeline: every build as a node on a rail, newest at the top, each
            stamped with when it landed and who committed it. Clicking one scrolls back
            to the message that built it when this thread is the one that did, and
-           otherwise loads that version's code without leaving the chat. -->
+           otherwise loads that version's code without leaving the chat.
+           Hidden when the host (PromptPanel) already draws the one shared rail. -->
       <WidgetsVersionRail
-        v-if="history.length || ancestry.length"
+        v-if="!hideRail && (history.length || ancestry.length)"
         :history="history"
         :ancestry="ancestry"
         :lineage="lineage"

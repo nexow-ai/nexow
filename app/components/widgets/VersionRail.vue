@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import { answerTokens, formatTokens } from '~/codegen/usage'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { nextOrdinal, type PublicCommit } from '~/widgets/history'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
@@ -69,6 +70,16 @@ const props = withDefaults(
 const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+/** Shared across Chat / Wires / Code (and bots): collapsing is a chrome pref, not
+ *  a per-tab or per-widget fact. The rail stays mounted across those tabs, so the
+ *  column would already keep its width — persisting means it also survives leaving
+ *  the editor and coming back. */
+const collapsed = usePersistedBooleanState('nexow-version-rail-collapsed', false)
+
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+}
 
 /** Set lookup: history can be long and this is read once per node per render. */
 const jumpable = computed(() => new Set(props.jumpableIds))
@@ -302,17 +313,19 @@ function labelFor(node: RailNode): string {
 </script>
 
 <template>
-  <div class="version-rail">
+  <div class="version-rail" :class="{ 'version-rail--collapsed': collapsed }">
     <!-- The head answers "what IS this widget": its traceable id, who started it,
-         everyone who has committed to it, and how this copy got here. -->
-    <UPopover
-      mode="hover"
-      :open-delay="120"
-      :close-delay="80"
-      :content="{ side: 'left', align: 'start', sideOffset: 8 }"
-      :ui="{ content: 'w-64 p-0 overflow-hidden' }"
-    >
-      <div class="version-rail-head" :aria-label="t('widget.chat.versions', { count: nodes.length })">
+         everyone who has committed to it, and how this copy got here. The collapse
+         control sits AFTER the title so the label stays the thing you read first. -->
+    <div class="version-rail-head">
+      <UPopover
+        mode="hover"
+        :open-delay="120"
+        :close-delay="80"
+        :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+        :ui="{ content: 'w-64 p-0 overflow-hidden' }"
+      >
+      <div class="version-rail-label" :aria-label="t('widget.chat.versions', { count: nodes.length })">
         <UIcon name="i-lucide-git-commit-vertical" class="size-3.5 shrink-0" />
         <span class="version-rail-title">{{ t('widget.chat.versionRail.title') }}</span>
       </div>
@@ -353,6 +366,20 @@ function labelFor(node: RailNode): string {
         </div>
       </template>
     </UPopover>
+
+    <button
+      type="button"
+      class="version-rail-toggle"
+      :aria-expanded="collapsed ? 'false' : 'true'"
+      :aria-label="collapsed ? t('widget.chat.versionRail.expand') : t('widget.chat.versionRail.collapse')"
+      @click.stop="toggleCollapsed"
+    >
+      <UIcon
+        :name="collapsed ? 'i-lucide-chevron-left' : 'i-lucide-chevron-right'"
+        class="size-3"
+      />
+    </button>
+    </div>
 
     <div ref="trackEl" class="version-rail-track">
       <!-- Hover card, not a tooltip: what identifies a commit is five facts and a
@@ -476,20 +503,44 @@ function labelFor(node: RailNode): string {
   flex-direction: column;
   min-height: 0;
   gap: 0.25rem;
+  overflow: hidden;
   border-left: 1px solid color-mix(in oklch, var(--ui-border) 65%, transparent);
   /* Leave room for the active-dot halo (3px ring) — the track clips overflow-x,
      so padding must live inside that clip box, not only on this outer shell. */
   padding-left: 0.15rem;
+  transition: width 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.version-rail--collapsed {
+  width: 1.35rem;
+  padding-left: 0;
 }
 
 .version-rail-head {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.15rem;
   /* Align with the node gutter + meta column below, not the rail's left edge. */
-  padding: 0.15rem 0 0 4px;
+  padding: 0.15rem 0.1rem 0 4px;
   color: var(--ui-text-dimmed);
+}
+
+.version-rail--collapsed .version-rail-head {
+  justify-content: center;
+  padding: 0.15rem 0 0;
+}
+
+.version-rail-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.version-rail--collapsed .version-rail-label {
+  display: none;
 }
 
 .version-rail-title {
@@ -499,6 +550,33 @@ function labelFor(node: RailNode): string {
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.version-rail-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 0.25rem;
+  color: var(--ui-text-dimmed);
+  opacity: 0.7;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.version-rail-toggle:hover {
+  background: color-mix(in oklch, var(--ui-text) 8%, transparent);
+  color: var(--ui-text);
+  opacity: 1;
+}
+
+.version-rail-toggle:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  outline-offset: 1px;
 }
 
 /* A long-lived widget accumulates commits without limit, so the track scrolls. The
@@ -518,7 +596,15 @@ function labelFor(node: RailNode): string {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.2s ease;
+  opacity: 1;
+  transition:
+    scrollbar-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.version-rail--collapsed .version-rail-track {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .version-rail:hover .version-rail-track {
@@ -704,7 +790,7 @@ function labelFor(node: RailNode): string {
    Keyed to the chat row (PromptChat marks it a container), because what matters is
    how much room the CONVERSATION has, which the rail's own fixed width can't say. */
 @container widget-chat (max-width: 22rem) {
-  .version-rail {
+  .version-rail:not(.version-rail--collapsed) {
     width: 4.5rem;
   }
 
@@ -732,7 +818,7 @@ function labelFor(node: RailNode): string {
    spine of numbered dots. Every fact it dropped is in the hover card, and the click
    target is unchanged. */
 @container widget-chat (max-width: 15rem) {
-  .version-rail {
+  .version-rail:not(.version-rail--collapsed) {
     width: 1.85rem;
     padding-left: 0.15rem;
   }
@@ -743,10 +829,19 @@ function labelFor(node: RailNode): string {
   }
 
   .version-rail-title,
+  .version-rail-label,
   .version-node-meta,
   .version-node-jump,
   .version-node-forkmark {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .version-rail,
+  .version-rail-track,
+  .version-rail-toggle {
+    transition: none;
   }
 }
 

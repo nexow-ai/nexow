@@ -910,6 +910,21 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.version-rail-stub').exists()).toBe(true)
   })
 
+  it('hides its own rail when the host already draws the shared one', async () => {
+    history.value = [{ id: 'v1', prompt: 'chart', code: '', createdAt: 1 }]
+    const wrapper = await mount({ hideRail: true })
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
+  })
+
+  it('still publishes jumpable ids for the host-owned rail', async () => {
+    messages.value = [
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount({ hideRail: true })
+    expect(wrapper.emitted('update:jumpableIds')?.at(-1)?.[0]).toEqual(['v2'])
+  })
+
   // Picking a version moves the builder's READING head — the Code and Wires tabs
   // follow it — and leaves both the conversation and the RUNNING widget alone.
   // It used to restore, so reading an older commit rebuilt a widget that may have been

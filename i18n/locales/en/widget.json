@@ -338,6 +338,8 @@
       "versions": "Versions ({count})",
       "versionRail": {
         "title": "Git history",
+        "collapse": "Collapse git history",
+        "expand": "Expand git history",
         "select": "Load version {n}",
         "current": "Version {n} — loaded now",
         "loaded": "Loaded",

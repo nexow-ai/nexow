@@ -174,23 +174,28 @@ const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error
 // The editor has unsaved changes vs. the active version's stored code.
 const isModified = computed(() => versions.isModified(codeDraft.value))
 
-// ---- The commit rail, beside Code and Wires --------------------------------
-// The same timeline the Chat column draws, on the two tabs that render a version's
-// contents. Reading v4's source or v4's wiring with no way to reach v3 without
-// walking back through the conversation was the gap: the rail is the control that
-// answers "which build is this, and which one is running", so it belongs wherever
-// that question is being asked.
+// ---- The commit rail, beside Chat / Wires / Code ---------------------------
+// One instance, outside the tab transition, so switching those three tabs never
+// tears the timeline down and remounts it. Logs is the only editor tab that does
+// not ask "which build is this" — the rail hides there (`v-show`) without dying.
 //
-// No `jumpableIds` are passed here — a jump lands on the chat message that built a
-// version, and there is no transcript beside these tabs — so every node click moves
-// the reading head and nothing else. The widget on the canvas keeps running whatever
-// it was running until the run prompt (WidgetsVersionRunPrompt) asks.
+// A jump lands on the chat message that built a version, so jump targets only
+// exist while the chat is mounted. The chat publishes them (and the walk-back)
+// through its exposed handle; everywhere else a node click just moves the reading
+// head. The widget on the canvas keeps running whatever it was running until the
+// run prompt (WidgetsVersionRunPrompt) asks.
+const chatRef = ref<{
+  jumpToVersion: (versionId: string) => void
+} | null>(null)
+const chatJumpableIds = ref<string[]>([])
+
 const railProps = computed(() => ({
   history: versions.history.value,
   ancestry: versions.record.value?.ancestry ?? [],
   lineage: versions.record.value?.lineage,
   activeVersionId: activeVersion.value?.id ?? null,
-  selectedVersionId: selectedVersion.value?.id ?? null
+  selectedVersionId: selectedVersion.value?.id ?? null,
+  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : []
 }))
 
 /** Nothing committed and nothing inherited: no line to draw. */
@@ -220,6 +225,10 @@ function onDiscardConfirmed() {
   const id = pendingVersionId.value
   pendingVersionId.value = null
   if (id) versions.select(id)
+}
+
+function onRailJump(versionId: string) {
+  chatRef.value?.jumpToVersion(versionId)
 }
 
 // Keep the code draft aligned with the persisted version when opening the Code tab
@@ -314,45 +323,51 @@ function onCancelCode() {
         />
       </div>
 
-      <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
-      <div class="relative min-h-0 flex-1 overflow-hidden">
-        <Transition name="widget-panel-tab" mode="out-in">
-          <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
-            <!-- Prompt tab -->
-            <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-              <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
-                   platform mode needs sign-in for credits. Offer both paths instead of a
-                   dead-end. -->
-              <WidgetsAiGateBanner v-if="needsAiGate" />
+      <!-- Tab body + the shared commit rail. The rail is a SIBLING of the
+           transition so Chat / Wires / Code can cross-fade without taking the
+           timeline with them. -->
+      <div class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
+        <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          <Transition name="widget-panel-tab" mode="out-in">
+            <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
+              <!-- Prompt tab -->
+              <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+                <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
+                     platform mode needs sign-in for credits. Offer both paths instead of a
+                     dead-end. -->
+                <WidgetsAiGateBanner v-if="needsAiGate" />
 
-              <!-- Search before you create: while the first prompt is being typed
-                   (no code yet), matching widgets from the library/marketplace
-                   offer one-click reuse; the AI below stays the fallback. -->
-              <WidgetsExistingMatches
-                v-if="!hasCode"
-                :widget-id="widgetId"
-                :query="promptDraft"
-                @adopted="onAdopted"
-              />
+                <!-- Search before you create: while the first prompt is being typed
+                     (no code yet), matching widgets from the library/marketplace
+                     offer one-click reuse; the AI below stays the fallback. -->
+                <WidgetsExistingMatches
+                  v-if="!hasCode"
+                  :widget-id="widgetId"
+                  :query="promptDraft"
+                  @adopted="onAdopted"
+                />
 
-              <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
-                   activity, builds the widget via write_widget (each build = a new version).
-                   Disabled (thread stays visible) until the user has a key / session. -->
-              <WidgetsPromptChat
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :disabled="needsAiGate"
-                class="min-h-0 flex-1"
-                @rename="emit('rename', $event)"
-                @update:draft="promptDraft = $event"
-              />
-            </div>
+                <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+                     activity, builds the widget via write_widget (each build = a new version).
+                     Disabled (thread stays visible) until the user has a key / session.
+                     Its own rail is hidden — the panel owns the one instance that stays
+                     put across these tabs. -->
+                <WidgetsPromptChat
+                  ref="chatRef"
+                  hide-rail
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :disabled="needsAiGate"
+                  class="min-h-0 flex-1"
+                  @rename="emit('rename', $event)"
+                  @update:draft="promptDraft = $event"
+                  @update:jumpable-ids="chatJumpableIds = $event"
+                />
+              </div>
 
-            <!-- Code tab. The rail rides along the right edge, exactly as it does in
-                 the chat: the source on show belongs to a commit, so the commit line
-                 is part of reading it. -->
-            <div v-else-if="tab === 'code'" class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
-              <div class="flex min-w-0 flex-1 overflow-hidden">
+              <!-- Code tab. The source on show belongs to a commit; the rail beside
+                   this row (not inside this pane) is how you change which one. -->
+              <div v-else-if="tab === 'code'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
                 <CodeTab
                   v-model="codeDraft"
                   :active-version="selectedVersion"
@@ -365,13 +380,10 @@ function onCancelCode() {
                   @cancel="onCancelCode"
                 />
               </div>
-              <WidgetsVersionRail v-if="showRail" v-bind="railProps" @select="onRailSelect" />
-            </div>
 
-            <!-- Links (Wires) tab — same rail, same reading head: the wiring shown is
-                 the wiring of the version the rail is pointing at. -->
-            <div v-else-if="tab === 'links'" class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
-              <div class="flex min-w-0 flex-1 overflow-hidden">
+              <!-- Links (Wires) tab — same reading head: the wiring shown is the
+                   wiring of the version the rail is pointing at. -->
+              <div v-else-if="tab === 'links'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
                 <LinksTab
                   :widget-id="widgetId"
                   :widget-title="widgetTitle"
@@ -380,22 +392,29 @@ function onCancelCode() {
                   @consumed="emit('linkConsumed')"
                 />
               </div>
-              <WidgetsVersionRail v-if="showRail" v-bind="railProps" @select="onRailSelect" />
-            </div>
 
-            <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
-                 made the log taller than the panel and pushed the tabs off screen. -->
-            <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-              <WidgetsLogsTab
-                :entries="logs"
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :version-id="selectedVersion?.id ?? null"
-                @clear="emit('clearLogs')"
-              />
+              <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
+                   made the log taller than the panel and pushed the tabs off screen. -->
+              <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsLogsTab
+                  :entries="logs"
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :version-id="selectedVersion?.id ?? null"
+                  @clear="emit('clearLogs')"
+                />
+              </div>
             </div>
-          </div>
-        </Transition>
+          </Transition>
+        </div>
+
+        <WidgetsVersionRail
+          v-if="showRail"
+          v-show="tab !== 'logs'"
+          v-bind="railProps"
+          @select="onRailSelect"
+          @jump="onRailJump"
+        />
       </div>
     </div>
 

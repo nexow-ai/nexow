@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import VersionRail from '~/components/widgets/VersionRail.vue'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import type { WidgetVersion } from '~/widgets/db'
 
 // The rail replaced the "Versions (n)" accordion at the foot of the widget chat: a
@@ -36,6 +37,10 @@ const stubs = {
 }
 
 describe('VersionRail', () => {
+  beforeEach(() => {
+    usePersistedBooleanState('nexow-version-rail-collapsed', false).value = false
+  })
+
   it('numbers the nodes newest-first, so the top one is the latest build', async () => {
     const history = [
       makeVersion({ id: 'v3', prompt: 'third' }),
@@ -437,5 +442,38 @@ describe('VersionRail', () => {
     expect(nodes[1]!.find('.version-node-jump').exists()).toBe(true)
     expect(nodes[0]!.attributes('aria-label')).not.toContain('jump')
     expect(nodes[1]!.attributes('aria-label')).toContain('jump to the message that built it')
+  })
+
+  it('places a collapse control after the Git history title', async () => {
+    const wrapper = await mountSuspended(VersionRail, {
+      props: { history: [makeVersion({ id: 'v1' })], activeVersionId: 'v1' },
+      global: { stubs }
+    })
+
+    const head = wrapper.find('.version-rail-head')
+    const title = head.find('.version-rail-title')
+    const toggle = head.find('.version-rail-toggle')
+    expect(title.text()).toBe('Git history')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(title.element.compareDocumentPosition(toggle.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('collapses and expands the column from that control', async () => {
+    const wrapper = await mountSuspended(VersionRail, {
+      props: { history: [makeVersion({ id: 'v1' })], activeVersionId: 'v1' },
+      global: { stubs }
+    })
+
+    const toggle = wrapper.find('.version-rail-toggle')
+    await toggle.trigger('click')
+    expect(wrapper.find('.version-rail').classes()).toContain('version-rail--collapsed')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.attributes('aria-label')).toContain('Expand')
+
+    await toggle.trigger('click')
+    expect(wrapper.find('.version-rail').classes()).not.toContain('version-rail--collapsed')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.attributes('aria-label')).toContain('Collapse')
   })
 })

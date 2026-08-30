@@ -96,9 +96,10 @@ const stubs = {
   // cares that `clear` still bubbles out of it.
   WidgetsLogsTab: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
-  // The commit rail now rides beside the Code and Wires tabs too. Stubbed so the
-  // assertions are about what the PANEL hands it and what it does with a click —
-  // the rail's own drawing is covered in VersionRail.test.ts.
+  // One commit rail, owned by the panel so Chat / Wires / Code share the same
+  // instance. Stubbed so the assertions are about what the PANEL hands it and
+  // what it does with a click — the rail's own drawing is covered in
+  // VersionRail.test.ts.
   WidgetsVersionRail: {
     props: ['history', 'ancestry', 'lineage', 'activeVersionId', 'selectedVersionId', 'jumpableIds'],
     emits: ['select', 'jump'],
@@ -244,10 +245,9 @@ describe('WidgetPromptPanel', () => {
     expect(refresh).toHaveBeenCalled()
   })
 
-  // ---- The commit rail, beside Code and Wires -------------------------------
-  // The rail used to live only in the chat, so reading v4's source meant walking back
-  // through the conversation to reach v3. It is the control that answers "which build
-  // is this, and which one is running" — so it belongs on every tab that shows a build.
+  // ---- The commit rail, beside Chat / Wires / Code --------------------------
+  // One instance, outside the tab transition. Switching those tabs must not tear
+  // the timeline down. Logs is the only editor tab that hides it.
   function withHistory() {
     activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
     latestVersion.value = activeVersion.value
@@ -260,10 +260,9 @@ describe('WidgetPromptPanel', () => {
     }
   }
 
-  it('draws the commit rail beside the Code tab, marking running vs. reading', async () => {
+  it('draws the commit rail on Chat, marking running vs. reading', async () => {
     withHistory()
     const wrapper = await mount()
-    await selectTab(wrapper, 'code')
 
     const rail = wrapper.find('.rail-stub')
     expect(rail.exists()).toBe(true)
@@ -272,11 +271,34 @@ describe('WidgetPromptPanel', () => {
     expect(rail.attributes('data-count')).toBe('2')
   })
 
-  it('draws the same rail beside the Wires tab', async () => {
+  it('keeps the same rail mounted across Chat, Wires and Code', async () => {
     withHistory()
     const wrapper = await mount()
+    const railEl = wrapper.find('.rail-stub').element
+
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+
     await selectTab(wrapper, 'links')
-    expect(wrapper.find('.rail-stub').exists()).toBe(true)
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+
+    await selectTab(wrapper, 'prompt')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+  })
+
+  it('hides the rail on the Logs tab without dropping it', async () => {
+    withHistory()
+    const wrapper = await mount()
+    const railEl = wrapper.find('.rail-stub').element
+
+    await selectTab(wrapper, 'logs')
+    const hidden = wrapper.find('.rail-stub')
+    expect(hidden.exists()).toBe(true)
+    expect((hidden.element as HTMLElement).style.display).toBe('none')
+
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+    expect((wrapper.find('.rail-stub').element as HTMLElement).style.display).not.toBe('none')
   })
 
   // No transcript beside these tabs, so a node has nowhere to jump to: every click
