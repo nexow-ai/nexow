@@ -92,8 +92,8 @@ export interface Widget {
   contentZoom?: number
   // Collapsed to an app-icon-sized square on the canvas: the body is unmounted
   // (so the sandbox stops working) and only an icon + title show. A single click
-  // restores it to `tileRestore` — its size before collapsing — NOT to full
-  // screen; maximizing stays a deliberate double-click on the header.
+  // restores it to `tileRestore` — its size before collapsing — NOT to
+  // maximize or full screen; those stay deliberate header actions.
   //
   // Persisted, unlike `maximized`: a tidied screen should still be tidy after a
   // reload.

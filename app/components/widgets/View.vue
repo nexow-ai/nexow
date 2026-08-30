@@ -44,6 +44,7 @@ const emit = defineEmits<{
   toggleLock: []
   remove: []
   requestMaximize: []
+  requestFullscreen: []
   requestMinimize: []
   requestToggleTile: []
   focus: []
@@ -534,6 +535,9 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
     case 'toggle-maximize':
       emit('requestMaximize')
       break
+    case 'toggle-fullscreen':
+      emit('requestFullscreen')
+      break
     case 'toggle-header':
       emit('toggleHeader')
       break
@@ -547,7 +551,7 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
 // DashboardWidgetBoxHeader). The body used to claim it too — the iframe
 // forwarded every dblclick and the Builder panel had its own handler — which
 // meant a widget could never use double-click for its own UI, and a stray
-// double-click while reading one would throw it fullscreen.
+// double-click while reading one would throw it into maximize.
 
 onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
 onBeforeUnmount(() => unregisterHandler(props.widget.id))

@@ -66,7 +66,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, toggleMaximize, toggleFullscreen, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -259,7 +259,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       : [{
           label: t('widget.minimize'),
           icon: 'i-lucide-minimize-2',
-          disabled: !maximized.value && isMinimized.value,
+          disabled: !expanded.value && isMinimized.value,
           kbds: kbdsFor('minimize-widget'),
           onSelect: minimize
         }]),
@@ -277,6 +277,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: toggleMaximize
+    },
+    {
+      label: fullscreen.value ? t('widget.restore') : t('widget.fullscreen'),
+      icon: fullscreen.value ? 'i-lucide-shrink' : 'i-lucide-maximize',
+      kbds: kbdsFor('toggle-widget-fullscreen'),
+      onSelect: toggleFullscreen
     },
     // Hidden while the dashboard owns the lock — unlock the dashboard first.
     ...(props.locked
@@ -388,6 +394,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :active-member-id="activeMember?.id"
       :is-locked="isLocked"
       :maximized="maximized"
+      :fullscreen="fullscreen"
       :minimized="isMinimized"
       :is-join="isJoin"
       :all-prompt="allPrompt"
@@ -403,6 +410,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @show-all-widgets="showAllWidgets"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
+      @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderMembers"
       @remove="removeGroup(group.id, dashboardId)"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"
@@ -418,6 +426,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
             @request-maximize="toggleMaximize"
+            @request-fullscreen="toggleFullscreen"
             @request-minimize="minimize"
             @contextmenu="showGroupMenuAt($event)"
           />
@@ -445,6 +454,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
               :widget="m"
               :is-locked="memberLocked(m)"
               @request-maximize="toggleMaximize"
+              @request-fullscreen="toggleFullscreen"
               @request-minimize="minimize"
               @contextmenu="showGroupMenuAt($event)"
             />
@@ -454,7 +464,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </div>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the flex-wrap layout). -->
-    <template v-if="!isLocked && !maximized && !canvas.reflow.value">
+    <template v-if="!isLocked && !expanded && !canvas.reflow.value">
       <div
         class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -519,7 +529,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
     <!-- Reflow (small screens): heights are the flow's one free axis, so only the
          bottom grip remains — always visible (touch has no hover). -->
-    <template v-else-if="!isLocked && !maximized">
+    <template v-else-if="!isLocked && !expanded">
       <div
         class="absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"

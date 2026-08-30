@@ -4,6 +4,7 @@ export type WidgetAction =
   | 'toggle-tile'
   | 'minimize'
   | 'toggle-maximize'
+  | 'toggle-fullscreen'
   | 'toggle-header'
   | 'remove'
 

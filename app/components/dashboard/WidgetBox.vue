@@ -163,7 +163,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -223,7 +223,7 @@ const pickTargetable = computed(
 // Highlight the rhombus port while this widget is the one being dragged from.
 const linkDragging = computed(() => linkPick.dragging.value && isPickSource.value)
 // Whether to offer the drag-to-link port at all (standalone, unlocked, with peers).
-const canLink = computed(() => !isLocked.value && !maximized.value && canvas.topLevelItems.value.length > 1)
+const canLink = computed(() => !isLocked.value && !expanded.value && canvas.topLevelItems.value.length > 1)
 
 // Drag from the bottom rhombus port: start the link drag. The canvas takes over
 // (pointer-capturing overlay + geometry hit-test) to resolve the drop target.
@@ -561,6 +561,9 @@ function handleTiledShortcut(action: WidgetAction) {
     case 'toggle-maximize':
       withBody(toggleMaximize)()
       break
+    case 'toggle-fullscreen':
+      withBody(toggleFullscreen)()
+      break
     case 'toggle-edit':
       if (!isLocked.value) withBody(() => toggleEdit())()
       break
@@ -612,7 +615,7 @@ const combineSection = computed<ContextMenuItem | null>(() => {
 })
 
 // "View" — how the box shows on the canvas: its size (tile / minimize /
-// maximize) and its chrome (header, hidden). Same rows on a locked widget minus
+// maximize / fullscreen) and its chrome (header, hidden). Same rows on a locked widget minus
 // the size changes it refuses.
 const viewSection = computed<ContextMenuItem>(() => {
   const size: ContextMenuItem[] = [
@@ -630,7 +633,7 @@ const viewSection = computed<ContextMenuItem>(() => {
             icon: 'i-lucide-minimize-2',
             // A tile is already as small as the box goes; halving it again would
             // just shrink the icon.
-            disabled: isTiled.value || (!maximized.value && isMinimized.value),
+            disabled: isTiled.value || (!expanded.value && isMinimized.value),
             kbds: kbdsFor('minimize-widget'),
             onSelect: minimize
           }
@@ -653,6 +656,12 @@ const viewSection = computed<ContextMenuItem>(() => {
       icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: withBody(toggleMaximize)
+    },
+    {
+      label: fullscreen.value ? t('widget.restore') : t('widget.fullscreen'),
+      icon: fullscreen.value ? 'i-lucide-shrink' : 'i-lucide-maximize',
+      kbds: kbdsFor('toggle-widget-fullscreen'),
+      onSelect: withBody(toggleFullscreen)
     }
   ]
   const chrome: ContextMenuItem[] = [
@@ -822,8 +831,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     >
     <!-- Collapsed tile: an app icon, not a small widget. Like a home-screen icon
          it can be dragged around and its name edited in place; a plain click
-         opens it back to the size it had (never fullscreen — that stays a
-         header double-click). The runtime is unmounted, so a parked widget
+         opens it back to the size it had (never maximized or fullscreen —
+         those stay header actions). The runtime is unmounted, so a parked widget
          costs nothing.
 
          A div rather than a button: the title turns into an <input> when
@@ -870,6 +879,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :header-hidden="widget.headerHidden"
       :is-locked="isLocked"
       :maximized="maximized"
+      :fullscreen="fullscreen"
       :minimized="isMinimized"
       :is-prompt="isPrompt"
       :widget-locked="widget.locked"
@@ -880,6 +890,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @minimize="minimize"
       @collapse-to-tile="toggleTile"
       @toggle-maximize="toggleMaximize"
+      @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
       @share="shareToCommunity"
       @screenshot="downloadImage"
@@ -895,12 +906,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :widget="widget"
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
-      :maximized="maximized"
+      :maximized="expanded"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
       @request-maximize="toggleMaximize"
+      @request-fullscreen="toggleFullscreen"
       @request-minimize="minimize"
       @request-toggle-tile="toggleTile"
       @focus="onWidgetFocus"
@@ -920,7 +932,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          while every edge advertises that it can be dragged. -->
     <!-- No grips on a tile: it's a fixed-size icon, and dragging an edge would
          leave it "tiled" at an arbitrary rect. It can still be moved. -->
-    <template v-if="!isLocked && !maximized && !isTiled && !canvas.reflow.value">
+    <template v-if="!isLocked && !expanded && !isTiled && !canvas.reflow.value">
       <div
         class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -988,7 +1000,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          `isTiled` has to be repeated here: this is the `v-else` of the block
          above, so excluding tiles there would otherwise fall straight through
          to this grip. -->
-    <template v-else-if="!isLocked && !maximized && !isTiled">
+    <template v-else-if="!isLocked && !expanded && !isTiled">
       <div
         class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-5 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"

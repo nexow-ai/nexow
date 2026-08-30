@@ -26,6 +26,7 @@ const props = defineProps<{
   headerHidden?: boolean
   isLocked: boolean
   maximized: boolean
+  fullscreen?: boolean
   minimized?: boolean
   isPrompt: boolean
   widgetLocked?: boolean
@@ -41,6 +42,7 @@ const emit = defineEmits<{
   minimize: []
   collapseToTile: []
   toggleMaximize: []
+  toggleFullscreen: []
   rerender: []
   share: []
   remove: []
@@ -106,6 +108,7 @@ const trailingEmpty = computed(() => {
     editable && shows('tile'),
     editable && shows('minimize'),
     shows('maximize'),
+    shows('fullscreen'),
     shows('close') && (editable || (!!props.widgetLocked && !props.dashboardLocked))
   ].some(Boolean)
 })
@@ -155,7 +158,7 @@ onBeforeUnmount(() => {
       // only when there IS a drag. On a locked (or maximized) box nothing can
       // move, so the header stays a normal surface a finger can scroll the phone
       // stack from, which on a locked screen is otherwise all iframe.
-      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
+      isLocked || maximized || fullscreen ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @dblclick="onDblClick"
@@ -334,14 +337,14 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="xs"
             square
-            :disabled="!maximized && !!minimized"
+            :disabled="!maximized && !fullscreen && !!minimized"
             :aria-label="$t('widget.minimizeWidget')"
             @pointerdown.stop
             @click="emit('minimize')"
           />
         </UTooltip>
         <!-- Restore uses shrink — fullscreen-exit is not a Lucide icon and left an
-             empty hole when maximized. -->
+             empty hole when the overlay is on. -->
         <UTooltip v-if="shows('maximize')" :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
           <UButton
             :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
@@ -352,6 +355,18 @@ onBeforeUnmount(() => {
             :aria-label="maximized ? $t('widget.restoreWidget') : $t('widget.maximizeWidget')"
             @pointerdown.stop
             @click="emit('toggleMaximize')"
+          />
+        </UTooltip>
+        <UTooltip v-if="shows('fullscreen')" :text="fullscreen ? $t('widget.restore') : $t('widget.fullscreen')" :kbds="kbdsFor('toggle-widget-fullscreen')">
+          <UButton
+            :icon="fullscreen ? 'i-lucide-shrink' : 'i-lucide-maximize'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="fullscreen ? $t('widget.restoreWidget') : $t('widget.fullscreenWidget')"
+            @pointerdown.stop
+            @click="emit('toggleFullscreen')"
           />
         </UTooltip>
         <UTooltip

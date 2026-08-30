@@ -20,6 +20,7 @@ defineProps<{
   activeMemberId?: string
   isLocked: boolean
   maximized: boolean
+  fullscreen?: boolean
   minimized?: boolean
   isJoin: boolean
   allPrompt: boolean
@@ -39,6 +40,7 @@ const emit = defineEmits<{
   showAllWidgets: []
   minimize: []
   toggleMaximize: []
+  toggleFullscreen: []
   rerender: []
   remove: []
   toggleLock: []
@@ -74,7 +76,7 @@ onBeforeUnmount(() => {
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // Only claim the touch when the box can actually be dragged — see the same
       // note in DashboardWidgetBoxHeader.
-      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
+      isLocked || maximized || fullscreen ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @transitionend.self="emit('settled')"
@@ -180,7 +182,7 @@ onBeforeUnmount(() => {
           variant="ghost"
           size="xs"
           square
-          :disabled="!maximized && !!minimized"
+          :disabled="!maximized && !fullscreen && !!minimized"
           :aria-label="$t('widget.minimizeGroup')"
           @pointerdown.stop
           @click="emit('minimize')"
@@ -196,6 +198,18 @@ onBeforeUnmount(() => {
           :aria-label="maximized ? $t('widget.restoreGroup') : $t('widget.maximizeGroup')"
           @pointerdown.stop
           @click="emit('toggleMaximize')"
+        />
+      </UTooltip>
+      <UTooltip :text="fullscreen ? $t('widget.restore') : $t('widget.fullscreen')" :kbds="kbdsFor('toggle-widget-fullscreen')">
+        <UButton
+          :icon="fullscreen ? 'i-lucide-shrink' : 'i-lucide-maximize'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="fullscreen ? $t('widget.restoreGroup') : $t('widget.fullscreenGroup')"
+          @pointerdown.stop
+          @click="emit('toggleFullscreen')"
         />
       </UTooltip>
       <UTooltip v-if="!isLocked || (group.locked && !dashboardLocked)" :text="group.locked ? $t('widget.unlockGroup') : $t('widget.removeGroup')">

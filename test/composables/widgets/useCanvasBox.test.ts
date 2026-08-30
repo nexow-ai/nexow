@@ -2,12 +2,12 @@
 // be near-identical copies of this logic and had already drifted; the point of the
 // composable is that there is now exactly one implementation of:
 //   - pixel geometry derived from fractional storage (so a canvas resize rescales it),
-//   - the EPHEMERAL maximize override — the stored fractions must survive untouched, or
-//     restoring puts the box back somewhere it never was,
+//   - the EPHEMERAL maximize / fullscreen overlays — the stored fractions must
+//     survive untouched, or restoring puts the box back somewhere it never was,
 //   - the `raised` elevation that has to outlive the shrink animation (onSettled),
 //   - minimize, which writes fractions on the free canvas but ONLY the phone height
 //     while reflowing (a phone edit may never rewrite the desktop layout), and
-//   - the gesture engine being blocked while locked or maximized.
+//   - the gesture engine being blocked while locked, maximized, or fullscreen.
 import { describe, it, expect, vi } from 'vitest'
 import { h, reactive } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -115,13 +115,15 @@ describe('useCanvasBox — geometry', () => {
 })
 
 describe('useCanvasBox — maximize', () => {
-  it('fills the canvas without rewriting the stored fractions, and restores exactly', async () => {
+  it('fills available space without rewriting the stored fractions, and restores exactly', async () => {
     const { cfg, spies, api } = await mountBox()
     const stored = { ...cfg.item }
 
     api().toggleMaximize()
     expect(api().maximized.value).toBe(true)
+    expect(api().fullscreen.value).toBe(false)
     expect(api().raised.value).toBe(true)
+    // Alone on the canvas, available space is the whole canvas.
     expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
     // Ephemeral: no geometry was committed, so the restore is byte-exact.
     expect(spies.onUpdate).not.toHaveBeenCalled()
@@ -130,6 +132,22 @@ describe('useCanvasBox — maximize', () => {
     api().toggleMaximize()
     expect(api().maximized.value).toBe(false)
     expect(api().box.value).toEqual({ x: 100, y: 160, w: 400, h: 400 })
+  })
+
+  it('stops at a neighbouring widget instead of covering it', async () => {
+    const { api } = await mountBox({
+      siblings: [
+        { id: 'box-1', fx: 0.1, fy: 0.2, fw: 0.4, fh: 0.5, title: 'Self' },
+        { id: 'other', fx: 0.6, fy: 0.1, fw: 0.3, fh: 0.6, title: 'Other' }
+      ]
+    })
+    api().toggleMaximize()
+    expect(api().maximized.value).toBe(true)
+    // Neighbour starts at x=600; the seam overlaps by 1px (BORDER_MERGE_PX).
+    expect(api().box.value.x).toBe(0)
+    expect(api().box.value.w).toBe(601)
+    expect(api().box.value.y).toBe(0)
+    expect(api().box.value.h).toBe(800)
   })
 
   it('stays elevated for the whole shrink animation, then drops on settle', async () => {
@@ -148,7 +166,7 @@ describe('useCanvasBox — maximize', () => {
     expect(api().raised.value).toBe(false)
   })
 
-  it('maximize wins over the reflow rect', async () => {
+  it('maximize wins over the reflow rect when nothing else occupies the stack', async () => {
     const { api } = await mountBox({ reflow: true, reflowRect: { x: 0, y: 0, w: 380, h: 240 } })
     api().toggleMaximize()
     expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
@@ -167,6 +185,50 @@ describe('useCanvasBox — maximize', () => {
   })
 })
 
+describe('useCanvasBox — fullscreen', () => {
+  it('fills the canvas even when a neighbour is in the way, then restores exactly', async () => {
+    const { cfg, spies, api } = await mountBox({
+      siblings: [
+        { id: 'box-1', fx: 0.1, fy: 0.2, fw: 0.4, fh: 0.5, title: 'Self' },
+        { id: 'other', fx: 0.6, fy: 0.1, fw: 0.3, fh: 0.6, title: 'Other' }
+      ]
+    })
+    const stored = { ...cfg.item }
+
+    api().toggleFullscreen()
+    expect(api().fullscreen.value).toBe(true)
+    expect(api().maximized.value).toBe(false)
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+    expect(spies.onUpdate).not.toHaveBeenCalled()
+    expect(cfg.item).toEqual(stored)
+
+    api().toggleFullscreen()
+    expect(api().fullscreen.value).toBe(false)
+    expect(api().box.value).toEqual({ x: 100, y: 160, w: 400, h: 400 })
+  })
+
+  it('switching overlays keeps the stored fractions and stays raised', async () => {
+    const { spies, api } = await mountBox()
+    api().toggleMaximize()
+    api().toggleFullscreen()
+    expect(api().maximized.value).toBe(false)
+    expect(api().fullscreen.value).toBe(true)
+    expect(api().raised.value).toBe(true)
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+    expect(spies.onUpdate).not.toHaveBeenCalled()
+
+    api().toggleMaximize()
+    expect(api().maximized.value).toBe(true)
+    expect(api().fullscreen.value).toBe(false)
+  })
+
+  it('fullscreen wins over the reflow rect', async () => {
+    const { api } = await mountBox({ reflow: true, reflowRect: { x: 0, y: 0, w: 380, h: 240 } })
+    api().toggleFullscreen()
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+  })
+})
+
 describe('useCanvasBox — minimize', () => {
   it('halves both axes from the visible size and commits fractions', async () => {
     const { spies, api } = await mountBox()
@@ -182,7 +244,7 @@ describe('useCanvasBox — minimize', () => {
     expect(spies.onUpdate).toHaveBeenCalledWith({ fw: MIN_PX.w / 1000, fh: MIN_PX.h / 800 })
   })
 
-  it('exits maximize first and shrinks from the FULL canvas, not the stored rect', async () => {
+  it('exits maximize first and shrinks from the filled cell, not the stored rect', async () => {
     // Minimizing a maximized box has to halve what the user is looking at; halving
     // the (much smaller) stored rect would look like the box jumped twice.
     const { spies, api } = await mountBox()
@@ -190,6 +252,20 @@ describe('useCanvasBox — minimize', () => {
     api().minimize()
 
     expect(api().maximized.value).toBe(false)
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fw: 0.5, fh: 0.5 })
+  })
+
+  it('exits fullscreen first and shrinks from the FULL canvas, not the stored rect', async () => {
+    const { spies, api } = await mountBox({
+      siblings: [
+        { id: 'box-1', fx: 0.1, fy: 0.2, fw: 0.4, fh: 0.5, title: 'Self' },
+        { id: 'other', fx: 0.6, fy: 0.1, fw: 0.3, fh: 0.6, title: 'Other' }
+      ]
+    })
+    api().toggleFullscreen()
+    api().minimize()
+
+    expect(api().fullscreen.value).toBe(false)
     expect(spies.onUpdate).toHaveBeenCalledWith({ fw: 0.5, fh: 0.5 })
   })
 
