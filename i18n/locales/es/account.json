@@ -1468,6 +1468,15 @@
       "pad": {
         "backspace": "Borrar el último dígito"
       },
+      "skip": {
+        "label": "No volver a pedir",
+        "m15": "15 min",
+        "m30": "30 min",
+        "h1": "1 hora",
+        "h4": "4 horas",
+        "d1": "1 día",
+        "w1": "1 semana"
+      },
       "overlay": {
         "title": "Nexow está bloqueado",
         "subtitle": "Introduce tu PIN de 4 dígitos",
