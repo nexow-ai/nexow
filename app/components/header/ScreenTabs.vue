@@ -35,7 +35,6 @@ const teleportArmed = computed(() => !!teleport.dragging.value)
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
 const {
   tabLayout,
-  measured: headerMeasured,
   compact: headerCompact,
   reportChromeEls,
   reportTabWidths,
@@ -44,8 +43,9 @@ const {
   unlock
 } = useHeaderResponsive()
 
-// Full title / letter-only / whichever fits — set from a tab's own right-click
-// menu. 'auto' (the default) leaves the decision to the measurement below.
+// Letter + title / title alone / letter alone / whichever fits — set from a
+// tab's own right-click menu. 'auto' (the default) leaves the decision to the
+// measurement below.
 const { mode: tabLabelMode } = useScreenTabLabels()
 
 const visibleDashboards = computed(() => {
@@ -236,14 +236,21 @@ const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : T
 // header hides them so more screens survive before the "+N" chip. Screen COUNT
 // is deliberately not a trigger — a wide window with many short names has room
 // for every title, and dropping them wasted the space the header still had.
-// An explicit "always show names" beats even the phone rule: it is a deliberate
-// choice, and a crowded strip overflows into "+N" rather than clipping. Gated on
-// `measured` so the first (pre-measurement) frame still matches the server's.
-// 'icons' needs no clause here — the layout already reports iconOnly for it.
+// An explicit mode beats both the measurement AND the phone rule: it is a
+// deliberate choice, and a crowded strip overflows into "+N" rather than
+// clipping. Stated here rather than read off `tabLayout.iconOnly` alone, because
+// 'names' has to survive the phone clause below — and neither is gated on
+// `measured`, so a strip persisted as icons-only never flashes its titles.
 const hideTitle = computed(() => {
-  if (headerMeasured.value && tabLabelMode.value === 'names') return false
+  if (tabLabelMode.value === 'icons') return true
+  if (tabLabelMode.value === 'names' || tabLabelMode.value === 'titles') return false
   return isPhone.value || tabLayout.value.iconOnly
 })
+
+// The other half of the same choice: 'titles' is the only shape without the
+// letter, and 'auto' never drops it — a tab with neither letter nor title would
+// be an empty box.
+const hideIcon = computed(() => tabLabelMode.value === 'titles')
 
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
@@ -332,9 +339,9 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
   ]
 }
 
-// How every tab in the strip renders its name — a flyout of three exclusive
-// choices, not a per-screen setting, so it sits in its own group below the
-// actions that DO belong to the screen you right-clicked.
+// How every tab in the strip renders itself — a flyout of exclusive choices,
+// not a per-screen setting, so it sits in its own group below the actions that
+// DO belong to the screen you right-clicked.
 const tabLabelsItem = computed<ContextMenuItem>(() => ({
   label: t('screens.tabLabels.title'),
   icon: 'i-lucide-case-sensitive',
@@ -437,6 +444,9 @@ onMounted(() => {
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
 // A (un)share adds/removes the globe, which changes a tab's natural width.
 watch(sharing.shares, () => nextTick(measureTabs))
+// The name-only mode drops the letter from the mirror too, so the natural
+// widths the fit runs on have to be taken again.
+watch(tabLabelMode, () => nextTick(measureTabs))
 // A join or a leave changes the avatar stack's width. Deliberately watching the
 // COARSE signature (screen:count) and not the rosters: presence churns at cursor
 // cadence, and re-measuring every tab behind every peer's mouse movement would
@@ -478,7 +488,10 @@ onBeforeUnmount(() => {
           ]"
         >
           <div class="flex min-w-0 cursor-pointer items-center gap-1" @click="setActive(d.id)">
-            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+            <span
+              v-if="!hideIcon"
+              class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
+            >
               {{ displayLetter(d) }}
             </span>
             <span
@@ -575,7 +588,7 @@ onBeforeUnmount(() => {
               class="size-3 shrink-0 text-primary"
             />
           </UTooltip>
-          <UTooltip :text="tabLabel(d)" :disabled="!hideTitle">
+          <UTooltip v-if="!hideIcon" :text="tabLabel(d)" :disabled="!hideTitle">
             <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
               {{ displayLetter(d) }}
             </span>
@@ -710,7 +723,13 @@ onBeforeUnmount(() => {
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
-          <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+          <!-- Mirrors the live row's letter, including its absence in the
+               name-only mode — otherwise the fit would budget ~24px per tab
+               that nothing occupies. -->
+          <span
+            v-if="!hideIcon"
+            class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
+          >
             {{ displayLetter(d) }}
           </span>
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>

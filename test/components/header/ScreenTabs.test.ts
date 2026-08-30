@@ -3,6 +3,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 
 const { shareLiveScreen, phone } = vi.hoisted(() => ({
   shareLiveScreen: vi.fn(),
@@ -30,6 +31,7 @@ describe('ScreenTabs', () => {
   beforeEach(() => {
     shareLiveScreen.mockReset()
     phone.isPhone.value = false
+    useScreenTabLabels().mode.value = 'auto'
   })
 
   it('hides the screen title on a phone and keeps the letter', async () => {
@@ -37,6 +39,48 @@ describe('ScreenTabs', () => {
     const wrapper = await mountSuspended(ScreenTabs)
     expect(wrapper.find('span.block.truncate').exists()).toBe(false)
     expect(wrapper.text()).toMatch(/S/)
+  })
+
+  // Every tab's menu carries the strip-wide label mode (the strip has no chrome
+  // of its own to right-click). The three rows are exclusive checkboxes, so a
+  // pick keeps the menu open and the strip is seen changing under it.
+  describe('tab labels mode', () => {
+    // Menus teleport to <body>, and every strip still mounted from an earlier
+    // test answers the same shared open key — so scope to the newest backdrop,
+    // the one this test's own mount appended last.
+    function menuButton(label: string) {
+      const menus = document.body.querySelectorAll('div.fixed.inset-0.z-\\[100\\]')
+      const menu = menus[menus.length - 1]
+      return Array.from(menu?.querySelectorAll('button') ?? []).find((b) => b.textContent?.trim() === label)
+    }
+
+    it('switches the strip between icons only and names from the tab menu', async () => {
+      const wrapper = await mountSuspended(ScreenTabs)
+      expect(wrapper.find('span.block.truncate').exists()).toBe(true)
+
+      await wrapper.findAll('div[draggable="true"]')[0]!.trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+      expect(menuButton('Fit automatically')).toBeTruthy()
+      expect(menuButton('Always show names')).toBeTruthy()
+
+      menuButton('Icons only')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('icons')
+      // Applied from the very first (unmeasured) frame — a strip persisted as
+      // icons-only must not flash its titles before the header measures.
+      expect(wrapper.find('span.block.truncate').exists()).toBe(false)
+      expect(wrapper.text()).toMatch(/S/)
+      // The pick is a checkbox: the menu and its flyout stay up.
+      expect(menuButton('Always show names')).toBeTruthy()
+
+      menuButton('Always show names')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('names')
+      expect(wrapper.find('span.block.truncate').exists()).toBe(true)
+    })
   })
 
   it('renders a tab per dashboard and shows its name', async () => {

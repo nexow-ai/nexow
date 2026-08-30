@@ -234,9 +234,11 @@ function build(): HeaderResponsiveApi {
 
   const rawTabLayout = computed<TabLayout>(() => {
     const order = dashboards.value.map(d => d.id)
-    // No real width yet → show everything (also the SSR / test-DOM case).
+    // No real width yet → show everything (also the SSR / test-DOM case). An
+    // explicit icons-only pref still applies here: a strip persisted as icons
+    // must not flash its titles for the frame before the header measures.
     if (!measured.value || metrics.tabRegionW <= 0) {
-      return { visibleIds: order, overflowIds: [], showOverflow: false, iconOnly: false }
+      return { visibleIds: order, overflowIds: [], showOverflow: false, iconOnly: labelMode.value === 'icons' }
     }
     // An explicit label mode overrides the measurement in either direction: keep
     // every title and let the strip overflow into "+N" sooner, or go icon-only
@@ -245,8 +247,11 @@ function build(): HeaderResponsiveApi {
     if (mode === 'icons' && tabCompactWidths.value.size) {
       return fit(order, metrics.tabRegionW, tabCompactWidths.value, true)
     }
+    // 'titles' (name, no letter) fits against the same natural widths as
+    // 'names': the strip reports its mirror without the letter while that mode
+    // is on, so the map already describes the narrower tab.
     const full = fit(order, metrics.tabRegionW, tabWidths.value, false)
-    if (mode === 'names') return full
+    if (mode === 'names' || mode === 'titles') return full
     // Titles first; if they overflow and we know the icon-only widths, hide
     // names so more screens stay in the strip before the "+N" chip.
     if (!full.showOverflow || !tabCompactWidths.value.size) return full

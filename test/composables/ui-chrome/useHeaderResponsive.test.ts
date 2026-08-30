@@ -17,7 +17,7 @@
 // flex-1 nav's own live width. The fakes below keep them independent too, which is
 // the only way to drive the arithmetic without a layout engine.
 
-import { describe, it, expect, beforeAll, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
@@ -27,6 +27,7 @@ mockNuxtImport('useColorMode', () => () => colorModeState)
 import { useHeaderResponsive, type HeaderResponsiveApi } from '~/composables/ui-chrome/useHeaderResponsive'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 
 // The fake header's live geometry. `clientW` drives the STAGE decision; `navW` drives
 // the TAB FIT — separate on purpose, exactly as in the real DOM.
@@ -213,6 +214,69 @@ describe('the tab fit', () => {
 
     api.reportTabCompactWidths(new Map())
     await nextTick()
+  })
+})
+
+// The user can override that measurement from a screen tab's own right-click
+// menu, in either direction. It is a module-level pref, so every case here puts
+// it back to 'auto' before leaving.
+describe('the screen-tab label mode', () => {
+  let mode: ReturnType<typeof useScreenTabLabels>['mode']
+
+  beforeAll(() => {
+    mode = useScreenTabLabels().mode
+    api.reportChromeEls({ brand, sidebar, tabsNav: nav })
+  })
+
+  // Settle fully expanded between cases: widening releases ONE stage per 65ms
+  // tick, and flushStagePlan declines to commit a layout while that chain is
+  // still walking down — which would otherwise read as "the mode did nothing".
+  afterEach(async () => {
+    mode.value = 'auto'
+    api.reportTabCompactWidths(new Map())
+    widths(evenWidths())
+    await resize({ clientW: 1000, navW: 500 })
+    await wait(200)
+  })
+
+  it('defaults to auto, leaving the measurement in charge', async () => {
+    expect(mode.value).toBe('auto')
+    widths(evenWidths())
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.tabLayout.value.iconOnly).toBe(false)
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+  })
+
+  it('"names" keeps the titles and overflows rather than dropping to icons', async () => {
+    widths(evenWidths())
+    api.reportTabCompactWidths(new Map(ids.map(id => [id, 32])))
+    mode.value = 'names'
+    await resize({ clientW: 600, navW: 300 })
+
+    // Same geometry as the auto case above, where the icon-only refit fitted all
+    // four. An explicit "always show names" declines that trade.
+    expect(api.tabLayout.value.iconOnly).toBe(false)
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+  })
+
+  it('"icons" drops the titles even when they would have fitted', async () => {
+    widths(evenWidths())
+    api.reportTabCompactWidths(new Map(ids.map(id => [id, 32])))
+    mode.value = 'icons'
+    await resize({ clientW: 1000, navW: 500 })
+
+    expect(api.tabLayout.value.iconOnly).toBe(true)
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+  })
+
+  it('falls back to the measured fit when no icon-only widths are known yet', async () => {
+    widths(evenWidths())
+    mode.value = 'icons'
+    await resize({ clientW: 1000, navW: 500 })
+
+    // Nothing to fit icons against — better a titled strip than a blank one.
+    expect(api.tabLayout.value.iconOnly).toBe(false)
   })
 })
 
