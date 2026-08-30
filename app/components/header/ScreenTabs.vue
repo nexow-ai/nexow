@@ -3,6 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
 import { collabRosterSizes } from '~/composables/collab/useCollabSession'
+import { SCREEN_TAB_LABEL_MODES, useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 
 const {
   dashboards,
@@ -34,6 +35,7 @@ const teleportArmed = computed(() => !!teleport.dragging.value)
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
 const {
   tabLayout,
+  measured: headerMeasured,
   compact: headerCompact,
   reportChromeEls,
   reportTabWidths,
@@ -41,6 +43,10 @@ const {
   lock,
   unlock
 } = useHeaderResponsive()
+
+// Full title / letter-only / whichever fits — set from a tab's own right-click
+// menu. 'auto' (the default) leaves the decision to the measurement below.
+const { mode: tabLabelMode } = useScreenTabLabels()
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -230,7 +236,14 @@ const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : T
 // header hides them so more screens survive before the "+N" chip. Screen COUNT
 // is deliberately not a trigger — a wide window with many short names has room
 // for every title, and dropping them wasted the space the header still had.
-const hideTitle = computed(() => isPhone.value || tabLayout.value.iconOnly)
+// An explicit "always show names" beats even the phone rule: it is a deliberate
+// choice, and a crowded strip overflows into "+N" rather than clipping. Gated on
+// `measured` so the first (pre-measurement) frame still matches the server's.
+// 'icons' needs no clause here — the layout already reports iconOnly for it.
+const hideTitle = computed(() => {
+  if (headerMeasured.value && tabLabelMode.value === 'names') return false
+  return isPhone.value || tabLayout.value.iconOnly
+})
 
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
@@ -314,9 +327,27 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         disabled: dashboards.value.length <= 1,
         onSelect: () => requestRemove(d)
       }
-    ]
+    ],
+    [tabLabelsItem.value]
   ]
 }
+
+// How every tab in the strip renders its name — a flyout of three exclusive
+// choices, not a per-screen setting, so it sits in its own group below the
+// actions that DO belong to the screen you right-clicked.
+const tabLabelsItem = computed<ContextMenuItem>(() => ({
+  label: t('screens.tabLabels.title'),
+  icon: 'i-lucide-case-sensitive',
+  children: SCREEN_TAB_LABEL_MODES.map(m => ({
+    label: t(m.labelKey),
+    icon: m.icon,
+    // Exclusive, so selecting one leaves it checked and clears the others —
+    // `checked` is read from the live pref, which the flyout re-renders on.
+    type: 'checkbox' as const,
+    checked: tabLabelMode.value === m.id,
+    onSelect: () => { tabLabelMode.value = m.id }
+  }))
+}))
 
 const {
   openKey: tabOpenKey,
