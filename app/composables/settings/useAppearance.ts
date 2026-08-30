@@ -243,11 +243,12 @@ export const PANEL_GLASS = {
 } as const
 export type PanelGlassKey = keyof typeof PANEL_GLASS
 
-/** The lit panel edge's travelling highlight: how tall the head is as a share of
- *  the panel, the background-position it enters and leaves at (percentages so it
+/** The lit panel edge's travelling highlight: how far the light bleeds into the
+ *  panel, how tall the comet's head is as a share of the panel, the
+ *  background-positions it enters and leaves at (percentages, so the travel
  *  scales with the panel's height), and how long one pass takes. The chrome
- *  accent's comet in a 1px column — see `@keyframes nexow-panel-beam`. */
-const PANEL_BEAM = { head: '34%', from: '-60%', to: '170%', cycle: '6s' } as const
+ *  accent's comet in a column — see `@keyframes nexow-panel-beam`. */
+const PANEL_BEAM = { width: '12px', head: '34%', from: '-60%', to: '170%', cycle: '6s' } as const
 
 /** The widget box shell. `default` is the shipped translucent-elevated look;
  *  the rest re-paint `.widget-shell` from the apply layer. */
@@ -997,14 +998,18 @@ function emitStructuralRules(p: AppearancePrefs): string[] {
   if (p.panelAccentBorder) {
     blocks.push('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')
   }
-  // Same edge, lit: hand the 1px border over to a pseudo-element so it can carry
-  // a moving highlight, which a border alone can't. Scoped to `.border-l` — the
-  // class the panels add only while open — because a closed panel is 0px wide and
-  // the accent line has no edge to sit on. Emitted AFTER panelAccentBorder so the
-  // transparent border wins on order when both toggles are on.
+  // That same edge, lit. The border draws the line (in the accent, so this also
+  // covers panelAccentBorder when both are on) and a pseudo-element carries the
+  // halo plus the comet, which a border alone can't do. Scoped to `.border-l` —
+  // the class the panels add only while OPEN — because a closed panel is 0px wide
+  // and has no edge for a light to sit on. The pseudo stays inside the panel's
+  // `overflow-hidden` clip box, hence a column bleeding inward rather than a
+  // box-shadow: an outward glow is panelGlow's job, and would be cut in half here.
+  // z-index 5 puts the light over the panel's content but under the resize grip
+  // (z-10), so the grip never disappears into it.
   if (p.panelEdgeBeam) {
-    blocks.push('html:root .chrome-panel-stack>aside.border-l{border-left-color:transparent;}')
-    blocks.push(`html:root .chrome-panel-stack>aside.border-l::before{content:"";position:absolute;z-index:5;top:0;bottom:0;left:0;width:1px;pointer-events:none;--nexow-panel-beam-from:${PANEL_BEAM.from};--nexow-panel-beam-to:${PANEL_BEAM.to};background-color:var(--ui-primary);background-image:linear-gradient(to bottom,transparent,color-mix(in oklch,var(--ui-primary) 25%,white) 50%,transparent);background-repeat:no-repeat;background-size:100% ${PANEL_BEAM.head};background-position:0 var(--nexow-panel-beam-from);box-shadow:0 0 7px color-mix(in oklch,var(--ui-primary) 50%,transparent);animation:nexow-panel-beam ${PANEL_BEAM.cycle} linear infinite;}`)
+    blocks.push('html:root .chrome-panel-stack>aside.border-l{border-left-color:var(--ui-primary);}')
+    blocks.push(`html:root .chrome-panel-stack>aside.border-l::before{content:"";position:absolute;z-index:5;top:0;bottom:0;left:0;width:${PANEL_BEAM.width};pointer-events:none;--nexow-panel-beam-from:${PANEL_BEAM.from};--nexow-panel-beam-to:${PANEL_BEAM.to};background-image:radial-gradient(7px 50% at 0 50%,color-mix(in oklch,var(--ui-primary) 30%,white),color-mix(in oklch,var(--ui-primary) 55%,transparent) 42%,transparent 100%),linear-gradient(to right,color-mix(in oklch,var(--ui-primary) 20%,transparent),transparent 5px);background-repeat:no-repeat;background-size:100% ${PANEL_BEAM.head},100% 100%;background-position:0 var(--nexow-panel-beam-from),0 0;animation:nexow-panel-beam ${PANEL_BEAM.cycle} linear infinite;}`)
     blocks.push('@media (prefers-reduced-motion:reduce){html:root .chrome-panel-stack>aside.border-l::before{animation:none;}}')
   }
   return blocks

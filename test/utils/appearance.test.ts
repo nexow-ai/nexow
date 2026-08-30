@@ -299,16 +299,14 @@ describe('buildAppearanceCss — structural knobs', () => {
 
   it('lights the panel edge and animates a beam down it only when the toggle is on', () => {
     const on = buildAppearanceCss({ ...defaultAppearance(), panelEdgeBeam: true }, 'light')
-    // The border hands off to the pseudo-element that carries the moving highlight.
-    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l{border-left-color:transparent;}')
+    // Only the OPEN panels (the ones carrying `border-l`) get a lit edge.
+    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l{border-left-color:var(--ui-primary);}')
     expect(on).toContain('html:root .chrome-panel-stack>aside.border-l::before{')
     expect(on).toContain('animation:nexow-panel-beam')
+    // The comet's travel is the only animated layer; the halo restates 0 0.
+    expect(on).toContain('background-position:0 var(--nexow-panel-beam-from),0 0;')
+    // Motion is the whole point, so it has to be opt-out-able.
     expect(on).toContain('@media (prefers-reduced-motion:reduce)')
-
-    // Both edge toggles on: the transparent border must come last, or the accent
-    // stroke would paint over the lit line.
-    const both = buildAppearanceCss({ ...defaultAppearance(), panelAccentBorder: true, panelEdgeBeam: true }, 'light')
-    expect(both.indexOf('border-left-color:var(--ui-primary)')).toBeLessThan(both.indexOf('border-left-color:transparent'))
 
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-panel-beam')
   })
