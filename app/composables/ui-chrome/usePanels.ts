@@ -1,9 +1,10 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Bots / Agents / Copilot | Account / Community / Marketplace | Connectors /
-// Themes / Settings). Each button can be hidden/shown from the panel strip's right-click menu; open/close state lives in
-// the individual panel composables, while this owns only the button catalogue,
-// per-button visibility and the user's own left-to-right order (dragged in the
-// strip, reset from the same right-click menu).
+// (Widgets / Bots / Agents / Copilot / Account / Community / Marketplace /
+// Connectors / Themes / Settings). Each button can be hidden/shown from the
+// panel strip's right-click menu; open/close state lives in the individual
+// panel composables, while this owns only the button catalogue, per-button
+// visibility and the user's own left-to-right order (dragged in the strip,
+// reset from the same right-click menu).
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
@@ -43,19 +44,6 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'themes', labelKey: 'themes', icon: 'i-lucide-swatch-book' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
-
-/** Panel ids in each header group, in default strip order. Groups only draw the
- *  strip's dividers: a custom order can interleave them, and a divider then falls
- *  wherever two neighbours come from different groups. */
-export const PANEL_GROUPS: string[][] = [
-  ['library', 'bots', 'agents', 'copilot'],
-  ['account', 'community', 'marketplace'],
-  ['connectors', 'themes', 'settings']
-]
-
-export function panelGroupIndex(id: string): number {
-  return PANEL_GROUPS.findIndex(g => g.includes(id))
-}
 
 const STORAGE_KEY = 'nexow-panels-hidden'
 const ORDER_KEY = 'nexow-panels-order'
