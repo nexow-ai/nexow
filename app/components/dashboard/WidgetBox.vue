@@ -16,6 +16,7 @@ import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidg
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
+import { useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderMenuItems'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
@@ -271,6 +272,8 @@ function onHeaderPointerDown(e: PointerEvent) {
 
 // Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
 const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
+// Header chrome show/hide rows, shared with the header bar's own right-click menu.
+const { headerItemGroups } = useWidgetHeaderMenuItems()
 const { close: closeAnyOverlayMenu } = useOverlayContextMenu()
 
 // The header press is also the drag start, so taking it over has to stand that
@@ -643,6 +646,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
       onSelect: withBody(() => emit('toggleHeader'))
+    },
+    // Same rows the header bar's own right-click menu shows. Kept here too
+    // because a hidden button can't be right-clicked: strip the bar bare and
+    // this flyout is the only way back.
+    {
+      label: t('widget.headerItems.title'),
+      icon: 'i-lucide-sliders-horizontal',
+      children: headerItemGroups.value
     },
     // Non-destructive, so it stays available on a locked widget too.
     {
