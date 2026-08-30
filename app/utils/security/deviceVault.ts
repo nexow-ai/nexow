@@ -51,11 +51,17 @@ const KEY_STORE = 'keys'
  *  and must not import the orchestration layer. The keyring stays the authority;
  *  a stale hint self-corrects on the first `armVaultGateIfLocked()`. */
 export const APP_LOCK_HINT_KEY = 'nexow-applock'
+/** Device-local "don't ask again until" unix-ms. Paired with a session-unlock
+ *  key in the keyring so a reload mid-window does not put the glass back up. */
+export const APP_LOCK_SKIP_HINT_KEY = 'nexow-applock-skip'
 /** Pre-registry key id: a BARE non-extractable CryptoKey stored under this id
  *  (not a KeyRecord envelope). Kept readable forever so old installs just work. */
 const LEGACY_KEY_ID = 'device-aesgcm-v1'
 /** Reserved row for the registry metadata — never a key id. */
 const META_ID = 'vault-meta'
+/** Reserved row: a time-limited plain copy of the active key, used only while
+ *  a "don't ask again" window is live. Excluded from rotation cleanup. */
+const SESSION_UNLOCK_ID = 'session-unlock'
 const ALGO = 'AES-GCM'
 const IV_BYTES = 12
 const SALT_BYTES = 16
@@ -96,6 +102,10 @@ export interface VaultLockMeta {
   lockedUntil: number
   /** Auto-lock after this many ms of inactivity. 0/absent = only lock manually. */
   autoLockMs?: number
+  /** Last-chosen "don't ask again" duration in ms. null/absent = none selected. */
+  skipMs?: number | null
+  /** unix ms until which this device stays unlocked. null/0 = no skip window. */
+  skipUntil?: number | null
 }
 
 export interface VaultMeta {
@@ -141,12 +151,39 @@ let gate: { promise: Promise<void>; resolve: () => void } | null = null
 
 /** Synchronous mirror of "the active key is wrapped and not in memory", seeded
  *  from the hint so it can't read `false` during the boot window. */
-let lockedNow = readLockHint()
+let lockedNow = readAppLockLockedHint()
 
-function readLockHint(): boolean {
+/** Live skip-until timestamp from the first-paint hint (0 = none / expired). */
+export function readSkipUntilHint(): number {
+  if (!import.meta.client) return 0
+  try {
+    const n = Number(localStorage.getItem(APP_LOCK_SKIP_HINT_KEY) || '')
+    return Number.isFinite(n) ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+export function setSkipUntilHint(until: number | null | undefined): void {
+  if (!import.meta.client) return
+  try {
+    if (until && until > Date.now()) localStorage.setItem(APP_LOCK_SKIP_HINT_KEY, String(until))
+    else localStorage.removeItem(APP_LOCK_SKIP_HINT_KEY)
+  } catch {
+    /* private-mode storage failures only cost the first-paint skip */
+  }
+}
+
+/**
+ * Should the glass cover the first paint? The enabled hint is not enough: a
+ * live skip window means this device is still unlocked, so flashing the pad
+ * (and holding the boot) would ask for a PIN the user was told not to type.
+ */
+export function readAppLockLockedHint(): boolean {
   if (!import.meta.client) return false
   try {
-    return localStorage.getItem(APP_LOCK_HINT_KEY) === '1'
+    if (localStorage.getItem(APP_LOCK_HINT_KEY) !== '1') return false
+    return readSkipUntilHint() <= Date.now()
   } catch {
     return false
   }
@@ -459,7 +496,18 @@ export async function createWrappedActiveKey(pin: string): Promise<string> {
   const database = await keyDb()
   await database.put(KEY_STORE, record, id)
   const prev = await getVaultMeta()
-  await putVaultMeta({ activeKeyId: id, lock: prev.lock ?? { failCount: 0, lockedUntil: 0 } })
+  // New key material voids any live skip window — the session-unlock row was
+  // the previous key, and keeping skipUntil would skip the PIN into a vault
+  // this tab can no longer open.
+  await clearSessionUnlock()
+  setSkipUntilHint(null)
+  const prevLock = prev.lock
+  await putVaultMeta({
+    activeKeyId: id,
+    lock: prevLock
+      ? { ...prevLock, skipUntil: null, failCount: 0, lockedUntil: 0 }
+      : { failCount: 0, lockedUntil: 0 }
+  })
   keyCache.set(id, { key, wrapped: true })
   releaseGate()
   return id
@@ -472,6 +520,8 @@ export async function createPlainActiveKey(): Promise<string> {
   const id = `dk-${crypto.randomUUID()}`
   const database = await keyDb()
   await database.put(KEY_STORE, { kind: 'plain', key } satisfies PlainKeyRecord, id)
+  await clearSessionUnlock()
+  setSkipUntilHint(null)
   await putVaultMeta({ activeKeyId: id })
   keyCache.set(id, { key, wrapped: false })
   releaseGate()
@@ -494,7 +544,7 @@ export async function tryUnlockVault(pin: string): Promise<boolean> {
   // and a cached key must never make a wrong PIN read as correct.
   let activeUnwrapped = false
   for (const id of ids) {
-    if (id === META_ID) continue
+    if (id === META_ID || id === SESSION_UNLOCK_ID) continue
     const rec = await readKeyRecord(id)
     if (rec?.kind !== 'wrapped') continue
     if (keyCache.has(id) && id !== meta.activeKeyId) continue
@@ -527,9 +577,51 @@ export async function lockVault(): Promise<void> {
   else lockedNow = false
 }
 
+/**
+ * Park a plain copy of the unwrapped active key so a reload inside a skip
+ * window can open the vault without the PIN. The wrapped record stays the
+ * authority — this row is deleted the moment the window ends or the user
+ * locks. A stolen profile during the window can read secrets; that is the
+ * trade-off "don't ask again for a week" names.
+ */
+export async function persistSessionUnlock(): Promise<void> {
+  const meta = await getVaultMeta()
+  const entry = keyCache.get(meta.activeKeyId)
+  if (!entry) return
+  const database = await keyDb()
+  await database.put(KEY_STORE, { kind: 'plain', key: entry.key } satisfies PlainKeyRecord, SESSION_UNLOCK_ID)
+}
+
+export async function clearSessionUnlock(): Promise<void> {
+  try {
+    const database = await keyDb()
+    await database.delete(KEY_STORE, SESSION_UNLOCK_ID)
+  } catch {
+    /* a missing keyring is already a cleared session */
+  }
+}
+
+/** Load the session-unlock row into the active-key cache when the skip window
+ *  is still live. Returns true iff this tab is now unlocked from that row. */
+export async function adoptSessionUnlockIfValid(skipUntil: number | null | undefined): Promise<boolean> {
+  if (!skipUntil || skipUntil <= Date.now()) {
+    await clearSessionUnlock()
+    return false
+  }
+  const rec = await readKeyRecord(SESSION_UNLOCK_ID)
+  if (!rec || rec.kind !== 'plain') return false
+  const meta = await getVaultMeta()
+  keyCache.set(meta.activeKeyId, { key: rec.key, wrapped: true })
+  releaseGate()
+  return true
+}
+
 /** Arm the gate at boot when the persisted registry says the active key is
- *  wrapped — reads issued before the PIN is typed must queue, not fail. */
+ *  wrapped — reads issued before the PIN is typed must queue, not fail.
+ *  A live skip window with a session-unlock row is treated as already open. */
 export async function armVaultGateIfLocked(): Promise<boolean> {
+  const meta = await getVaultMeta().catch(() => null)
+  if (meta?.lock && (await adoptSessionUnlockIfValid(meta.lock.skipUntil))) return false
   const locked = await vaultLocked()
   if (locked) armGate()
   else releaseGate()
@@ -555,7 +647,9 @@ export async function grabUnlockedActiveKey(): Promise<{ id: string; key: Crypto
 /** Every key id currently in the registry (rotation cleanup reads this). */
 export async function listVaultKeyIds(): Promise<string[]> {
   const database = await keyDb()
-  return (await database.getAllKeys(KEY_STORE)).map(String).filter((id) => id !== META_ID)
+  return (await database.getAllKeys(KEY_STORE))
+    .map(String)
+    .filter((id) => id !== META_ID && id !== SESSION_UNLOCK_ID)
 }
 
 /** Delete retired key records after a completed rotation sweep. */
@@ -563,7 +657,7 @@ export async function deleteVaultKeys(ids: string[]): Promise<void> {
   const database = await keyDb()
   const tx = database.transaction(KEY_STORE, 'readwrite')
   for (const id of ids) {
-    if (id === META_ID) continue
+    if (id === META_ID || id === SESSION_UNLOCK_ID) continue
     await tx.store.delete(id)
     keyCache.delete(id)
   }

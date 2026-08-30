@@ -29,13 +29,16 @@ import {
 } from '~/utils/security/deviceVault'
 import {
   appLockState,
+  applyUnlockSkip,
   attemptUnlock,
   changeAppLockPin,
+  clearUnlockSkip,
   disableAppLock,
   enableAppLock,
   readAppLockHint,
   setAppLockHint,
   setAutoLockMs,
+  setSkipLockMs,
   wipeAppLock,
   type UnlockAttempt
 } from '~/utils/security/appLock'
@@ -136,6 +139,8 @@ function setStatus(next: Exclude<AppLockStatus, 'unknown'>): void {
 const _failCount = ref(0)
 const _cooldownUntil = ref(0)
 const _autoLockMs = ref(0)
+const _skipMs = ref<number | null>(null)
+const _skipUntil = ref<number | null>(null)
 const _busy = ref(false)
 let _wired = false
 let _bc: BroadcastChannel | null = null
@@ -183,8 +188,16 @@ function onVisibility(): void {
 }
 
 function idleTick(): void {
+  if (_status.value !== 'unlocked') return
+  // A live skip window is an absolute date, not an idle timeout — don't lock
+  // just because the pointer went still, and do lock the moment the date lands
+  // (background tabs throttle this timer; visibilitychange re-checks on return).
+  if (_skipUntil.value) {
+    if (Date.now() >= _skipUntil.value) void lockNow()
+    return
+  }
   const timeout = _autoLockMs.value
-  if (!timeout || _status.value !== 'unlocked') return
+  if (!timeout) return
   if (Date.now() - _lastActivity < timeout) return
   void lockNow()
 }
@@ -208,10 +221,11 @@ function stopIdleWatch(): void {
   }
 }
 
-/** Watch only while there's something to auto-lock. */
+/** Watch only while there's something to auto-lock (idle timeout or a skip date). */
 function syncIdleWatch(): void {
   if (!import.meta.client) return
-  if (_status.value === 'unlocked' && _autoLockMs.value > 0) startIdleWatch()
+  const skipActive = !!_skipUntil.value && _skipUntil.value > Date.now()
+  if (_status.value === 'unlocked' && (_autoLockMs.value > 0 || skipActive)) startIdleWatch()
   else stopIdleWatch()
 }
 
@@ -263,6 +277,8 @@ async function refresh(): Promise<void> {
     _failCount.value = st.failCount
     _cooldownUntil.value = st.retryAt
     _autoLockMs.value = st.autoLockMs
+    _skipMs.value = st.skipMs
+    _skipUntil.value = st.skipUntil
     setStatus(!st.enabled ? 'disabled' : st.locked ? 'locked' : 'unlocked')
     setAppLockHint(st.enabled)
     syncIdleWatch()
@@ -289,7 +305,7 @@ function initAppLock(): void {
     _bc = null
   }
   // One place decides whether the idle watch should be running.
-  watch([_status, _autoLockMs], syncIdleWatch)
+  watch([_status, _autoLockMs, _skipUntil], syncIdleWatch)
   void (async () => {
     // refresh() must run even if the keyring read throws: it is what corrects a
     // stale "locked" hint, and the boot is parked behind that status.
@@ -317,6 +333,7 @@ async function unlock(pin: string): Promise<UnlockAttempt> {
       // starts the boot the glass was holding — before the awaits below, so the
       // hydration request is on the wire while the pane is still fading out.
       setStatus('unlocked')
+      await applyUnlockSkip(_skipMs.value)
       const active = await grabUnlockedActiveKey()
       if (active) post({ t: 'unlocked', ...active })
       void rehydrateAfterUnlock()
@@ -390,6 +407,9 @@ async function changePin(current: string, next: string): Promise<UnlockAttempt> 
  *  behind a PIN they never set. */
 async function lockNow(): Promise<void> {
   if (_status.value !== 'unlocked') return
+  // A manual (or expired-skip) lock ends the window so a reload cannot
+  // re-adopt the parked session key.
+  await clearUnlockSkip()
   await lockVault()
   // Also drop the tab's plaintext view of the CLOUD vault. Those secrets have no
   // device key gating them, so this — plus the read paths refusing while locked
@@ -406,6 +426,12 @@ async function lockNow(): Promise<void> {
 async function setAutoLock(ms: number): Promise<void> {
   await setAutoLockMs(ms)
   await refresh()
+}
+
+/** Persist the lock-screen "don't ask again" radio. Applied on the next unlock. */
+async function setSkipPreference(ms: number | null): Promise<void> {
+  _skipMs.value = ms && ms > 0 ? ms : null
+  await setSkipLockMs(_skipMs.value)
 }
 
 /** The forgotten-PIN escape hatch: erase the wrapped key (and with it every
@@ -432,6 +458,8 @@ export function useAppLock() {
     failCount: _failCount,
     cooldownUntil: _cooldownUntil,
     autoLockMs: _autoLockMs,
+    skipMs: _skipMs,
+    skipUntil: _skipUntil,
     busy: _busy,
     initAppLock,
     refresh,
@@ -442,6 +470,7 @@ export function useAppLock() {
     changePin,
     lockNow,
     setAutoLock,
+    setSkipPreference,
     wipeAndDisable
   }
 }
@@ -458,6 +487,8 @@ export function __resetAppLockForTests(): void {
   _wired = false
   _status.value = 'unknown'
   _autoLockMs.value = 0
+  _skipMs.value = null
+  _skipUntil.value = null
   _failCount.value = 0
   _cooldownUntil.value = 0
   _busy.value = false
