@@ -594,14 +594,16 @@ html.dark .shiki span,
   to { opacity: 1; }
 }
 
-/* Tab-strip rule — gray-neutral so the header stays quiet. The selected tab
- * still strokes in primary. Shared so a tab row embedded mid-panel
- * (Marketplace's kind selector, which isn't a .chrome-panel-subheader) matches
- * every other strip. */
+/* Same accent language as the header's rule: the whole span glows primary, not
+ * just the active tab's stroke, so a strip reads lit even before you look for
+ * which tab is selected. Shared so a tab row embedded mid-panel (Marketplace's
+ * kind selector, which isn't a .chrome-panel-subheader) still gets the same
+ * rule as every other tab strip. */
 .chrome-panel-subheader,
 .chrome-tab-rule-glow {
   border-bottom-width: 1px;
-  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
+  border-bottom-color: var(--ui-primary);
+  box-shadow: var(--nexow-chrome-rule-glow);
 }
 
 /* Tab / segmented-control row below the panel title bar — matches header height. */
@@ -675,11 +677,6 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
-}
-
-/* Docked panel title bars — the same rule, on the gray-neutral ramp. */
-.chrome-accent__rule--neutral {
-  stroke: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 /* The rule truncated at the panel stack — in the DOM to be measured (getTotalLength
@@ -799,10 +796,11 @@ html.dark .shiki span,
   transition: background-color 150ms ease;
 }
 
-/* Active tab above every neighbour — hovered or not. */
+/* Active tab above every neighbour — hovered or not. Fill stays transparent
+   so the title bar's straight gray border reads through the tab. */
 .chrome-tab-sub-shell--active {
   z-index: 1;
-  background: var(--ui-bg);
+  background: transparent;
 }
 
 /* Resolves --nexow-chrome-tab-radius to px for the SVG path; never painted. */
@@ -826,9 +824,10 @@ html.dark .shiki span,
   pointer-events: none;
 }
 
-/* Hides the sub-header rule under the tab + fillet span (body/tab fill). */
+/* Used to hide the sub-header rule under the tab. Left open so the title
+   bar's gray border stays visible through the notch. */
 .chrome-tab-sub-stroke-cover {
-  fill: var(--ui-bg);
+  fill: transparent;
 }
 
 /* Glow is a wider translucent stroke — not filter:drop-shadow. A filter on an
@@ -891,10 +890,11 @@ html.dark .shiki span,
  * of the header's to continue, so every panel keeps its own borders.
  * ───────────────────────────────────────────────────────────────────────── */
 .chrome-panel-stack--docked .chrome-panel-header {
-  /* No inset either: a hung tab row starts ON the rule, the way the header's tab
-     row ends on it. */
+  /* No inset: a hung tab row starts ON the accent, the way the header's tab
+     row ends on it. The CSS border sits under the light; this shadow is the
+     extra straight gray rule one pixel below, so both read at once. */
   margin-bottom: 0;
-  border-bottom-width: 0;
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 .chrome-panel-stack--docked .chrome-panel-subheader--flush {
@@ -936,12 +936,13 @@ html.dark .shiki span,
 .chrome-panel-expanded .chrome-panel-header {
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
+  box-shadow: none;
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush {
   align-items: flex-end;
   border-bottom-width: 1px;
-  box-shadow: none;
+  box-shadow: var(--nexow-chrome-rule-glow);
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush > *,
