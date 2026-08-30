@@ -159,6 +159,7 @@ export function rollAppearance(base: AppearancePrefs, opts: RollOptions): Appear
     panelAccentBorder: chance(0.3, rand),
     panelEdgeBeam: meetsTier(tier, FEATURE_TIER.panelEdgeBeam) && chance(0.25, rand),
     profileGlow: meetsTier(tier, FEATURE_TIER.profileGlow) && chance(0.35, rand),
+    rgbMode: meetsTier(tier, FEATURE_TIER.rgbMode) && chance(0.12, rand),
     splashLoader: pick(loaders, rand) as AppearancePrefs['splashLoader']
   }
 

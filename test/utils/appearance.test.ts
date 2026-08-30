@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, PALETTE_HEX, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { hexToChromaHue } from '~/utils/appearance/colorRamp'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -309,6 +310,23 @@ describe('buildAppearanceCss — structural knobs', () => {
     expect(on).toContain('@media (prefers-reduced-motion:reduce)')
 
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-panel-beam')
+  })
+
+  it('sweeps the accent hue when RGB mode is on, and stays quiet when off', () => {
+    const on = buildAppearanceCss({ ...defaultAppearance(), rgbMode: true }, 'light')
+    expect(on).toContain('--ui-color-primary-500:oklch(')
+    expect(on).toContain('var(--nexow-rgb-hue)')
+    expect(on).toContain('@property --nexow-rgb-hue')
+    expect(on).toContain('@keyframes nexow-rgb-hue')
+    expect(on).toContain('html.nexow-rgb-accent{animation:nexow-rgb-hue 36s linear infinite;}')
+    // Starts on the live accent (teal in light) so the switch does not jump to red.
+    const start = Math.round(hexToChromaHue(PALETTE_HEX.teal).h * 100) / 100
+    expect(on).toContain(`initial-value:${start}`)
+    expect(on).toContain(`--nexow-rgb-hue:${start + 360}`)
+    expect(on).toContain('--nexow-accent-gradient:linear-gradient(135deg,')
+    expect(on).toContain('html.nexow-gradient-accent')
+    expect(on).toContain('@media (prefers-reduced-motion:reduce)')
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-rgb-hue')
   })
 
   it('paints a hand-built gradient exactly like a named one', () => {

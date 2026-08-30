@@ -113,6 +113,21 @@ function contrastEase(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
 }
 
+/** Vivid mid-ramp chroma for the RGB LED sweep — close to Tailwind's primaries. */
+export const RGB_CHROMA = 0.214
+
+/** An 11-stop primary ramp whose hue is a CSS expression (the animated
+ *  `--nexow-rgb-hue`). Lightness and chroma stay fixed so only the colour
+ *  travels — the same motion as a real LED strip. */
+export function rgbHueRamp(hueExpr = 'var(--nexow-rgb-hue)'): Ramp {
+  const out = {} as Ramp
+  for (const shade of SHADES) {
+    const chroma = +(RGB_CHROMA * C_SCALE[shade]).toFixed(4)
+    out[shade] = `oklch(${L_LADDER[shade]} ${chroma} ${hueExpr})`
+  }
+  return out
+}
+
 /** Synthesise an 11-stop ramp that shifts hue/chroma from `from` → `to` across
  *  the lightness ladder — used for gradient accent presets in Appearance. */
 export function rampFromGradient(from: string, to: string): Ramp {

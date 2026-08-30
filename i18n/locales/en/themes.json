@@ -226,6 +226,10 @@
         "to": "To",
         "angle": "Angle"
       },
+      "rgbMode": {
+        "title": "RGB Mode",
+        "hint": "Slowly ease the accent through every colour, like a live LED strip"
+      },
       "letterSpacingTitle": "Letter spacing",
       "letterSpacingHint": "Tracking across every label, title and paragraph.",
       "letterSpacing": {

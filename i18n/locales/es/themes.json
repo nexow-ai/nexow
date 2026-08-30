@@ -226,6 +226,10 @@
         "to": "Hasta",
         "angle": "Ángulo"
       },
+      "rgbMode": {
+        "title": "Modo RGB",
+        "hint": "El acento cambia despacio por todos los colores, como una tira LED"
+      },
       "letterSpacingTitle": "Espaciado entre letras",
       "letterSpacingHint": "El tracking de cada etiqueta, título y párrafo.",
       "letterSpacing": {

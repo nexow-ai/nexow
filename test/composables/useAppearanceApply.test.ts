@@ -73,6 +73,20 @@ describe('useAppearance apply layer lifecycle', () => {
     expect(document.documentElement.classList.contains('nexow-gradient-accent')).toBe(false)
     expect(document.documentElement.dataset.nexowGradient).toBeUndefined()
   })
+
+  it('toggles nexow-rgb-accent on <html> when RGB mode is on', async () => {
+    setPremiumUi(true)
+    await mountSuspended(Harness)
+    api.prefs.value.rgbMode = true
+    await nextTick()
+    expect(document.documentElement.classList.contains('nexow-rgb-accent')).toBe(true)
+    expect(document.documentElement.classList.contains('nexow-gradient-accent')).toBe(true)
+    expect(styleEl()!.textContent).toContain('@keyframes nexow-rgb-hue')
+
+    api.prefs.value.rgbMode = false
+    await nextTick()
+    expect(document.documentElement.classList.contains('nexow-rgb-accent')).toBe(false)
+  })
 })
 
 // The apply layer is where prefs become pixels, so it's also where the premium
