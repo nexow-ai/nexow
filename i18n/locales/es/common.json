@@ -1,6 +1,7 @@
 {
   "common": {
     "close": "Cerrar",
+    "loading": "Cargando…",
     "expandPanel": "Ampliar panel",
     "collapsePanel": "Restaurar panel",
     "cancel": "Cancelar",
