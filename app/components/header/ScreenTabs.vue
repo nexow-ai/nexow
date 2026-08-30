@@ -134,8 +134,21 @@ function tabLabel(d: Dashboard): string {
 const pendingRemove = ref<Dashboard | null>(null)
 const { closeScreen, isScreenClosing } = useScreenClose()
 
+function isEmptyScreen(d: Dashboard): boolean {
+  return !d.widgets.length && !(d.boardElements?.length)
+}
+
+/** Inline X after the name — empty screens only, and only when close is allowed. */
+function canFastClose(d: Dashboard): boolean {
+  if (!isEmptyScreen(d)) return false
+  if (dashboards.value.length <= 1) return false
+  // A screen someone else shared with us is not ours to close.
+  if (d.collabId && !d.collabOwned) return false
+  return true
+}
+
 function requestRemove(d: Dashboard) {
-  if (d.widgets.length || d.boardElements?.length) pendingRemove.value = d
+  if (!isEmptyScreen(d)) pendingRemove.value = d
   else void closeScreen(d)
 }
 
@@ -457,6 +470,16 @@ onBeforeUnmount(() => {
             />
           </UTooltip>
           <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <button
+            v-if="canFastClose(d)"
+            type="button"
+            class="screen-tab-fast-close"
+            :aria-label="t('screens.close', { name: d.name })"
+            @pointerdown.stop
+            @click.stop="requestRemove(d)"
+          >
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </button>
           <!-- Trailing, so a joiner never shifts the screen name sideways. -->
           <CollabTabRoster
             v-if="collabSession(d.id)"
@@ -488,36 +511,50 @@ onBeforeUnmount(() => {
 
       <template #content>
         <div class="flex max-h-80 w-52 flex-col overflow-y-auto p-1">
-          <button
+          <div
             v-for="d in overflowDashboards"
             :key="d.id"
-            type="button"
-            class="no-callout flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+            class="no-callout flex select-none items-center gap-1 rounded-md px-2 py-1.5 text-sm transition-colors"
             :class="[
               d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
               isScreenClosing(d.id) ? 'screen-tab--closing' : ''
             ]"
-            @click="activateOverflow(d)"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
             @pointerdown="onTabPointerDown($event, d)"
           >
-            <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
-            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
-              <UIcon
-                name="i-lucide-globe"
-                class="size-3.5 shrink-0 text-primary"
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              @click="activateOverflow(d)"
+            >
+              <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
+              <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+                <UIcon
+                  name="i-lucide-globe"
+                  class="size-3.5 shrink-0 text-primary"
+                />
+              </UTooltip>
+              <!-- An overflowed live screen must still advertise that people are
+                   on it — otherwise the one signal telling you where the action is
+                   disappears exactly when the header is crowded. -->
+              <CollabTabRoster
+                v-if="collabSession(d.id)"
+                :session-id="collabSession(d.id)!.id"
+                :max="2"
               />
-            </UTooltip>
-            <!-- An overflowed live screen must still advertise that people are
-                 on it — otherwise the one signal telling you where the action is
-                 disappears exactly when the header is crowded. -->
-            <CollabTabRoster
-              v-if="collabSession(d.id)"
-              :session-id="collabSession(d.id)!.id"
-              :max="2"
-            />
-            <span class="flex-1 truncate">{{ d.name }}</span>
-          </button>
+              <span class="min-w-0 flex-1 truncate">{{ d.name }}</span>
+            </button>
+            <button
+              v-if="canFastClose(d)"
+              type="button"
+              class="screen-tab-fast-close"
+              :aria-label="t('screens.close', { name: d.name })"
+              @pointerdown.stop
+              @click.stop="requestRemove(d)"
+            >
+              <UIcon name="i-lucide-x" class="size-2.5" />
+            </button>
+          </div>
         </div>
       </template>
     </UPopover>
@@ -556,6 +593,9 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
+          <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </span>
           <!-- Byte-for-byte the same box as the live row, minus the tooltips and
                chips (nothing inside an aria-hidden row should own a hover or an
                aria node). A test asserts the two widths match. -->
@@ -618,6 +658,28 @@ onBeforeUnmount(() => {
   background: color-mix(in oklch, var(--ui-primary) 24%, transparent);
   color: var(--ui-text-highlighted);
   animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
+}
+
+.screen-tab-fast-close {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.screen-tab-fast-close:hover {
+  background: color-mix(in oklch, var(--ui-text-dimmed) 22%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .screen-tab--closing {

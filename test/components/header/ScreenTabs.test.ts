@@ -106,6 +106,49 @@ describe('ScreenTabs', () => {
     expect(dashboards.value.find((d) => d.id === target.id)?.name).toBe('From menu')
   })
 
+  it('shows a close button only on empty screens', async () => {
+    const { dashboards, addWidget, addBoardElement } = useDashboards()
+    const withWidget = dashboards.value[0]!
+    const withBoard = dashboards.value[1]!
+    const empty = dashboards.value[2]!
+    addWidget(withWidget.id)
+    addBoardElement({ kind: 'note' }, withBoard.id)
+
+    const wrapper = await mountSuspended(ScreenTabs)
+
+    const closeEmpty = wrapper.find(`button[aria-label="Close ${empty.name}"]`)
+    expect(closeEmpty.exists()).toBe(true)
+    expect(wrapper.find(`button[aria-label="Close ${withWidget.name}"]`).exists()).toBe(false)
+    expect(wrapper.find(`button[aria-label="Close ${withBoard.name}"]`).exists()).toBe(false)
+  })
+
+  it('closes an empty screen immediately from the tab X', async () => {
+    const { dashboards } = useDashboards()
+    const empty = dashboards.value[dashboards.value.length - 1]!
+    const id = empty.id
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    const closeBtn = wrapper.find(`button[aria-label="Close ${empty.name}"]`)
+    expect(closeBtn.exists()).toBe(true)
+    await closeBtn.trigger('click')
+
+    await vi.waitFor(() => {
+      expect(dashboards.value.some((d) => d.id === id)).toBe(false)
+    })
+    expect(document.body.textContent).not.toContain('Close screen?')
+  })
+
+  it('hides the tab X when only one screen remains', async () => {
+    const { dashboards, removeDashboard } = useDashboards()
+    while (dashboards.value.length > 1) {
+      removeDashboard(dashboards.value[dashboards.value.length - 1]!.id)
+    }
+    const last = dashboards.value[0]!
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    expect(wrapper.find(`button[aria-label="Close ${last.name}"]`).exists()).toBe(false)
+  })
+
   it('opens the confirm modal when removing (via the tab menu) a screen that holds widgets', async () => {
     const { dashboards, addDashboard, addWidget } = useDashboards()
     // Need >1 screen so the menu's Close item is enabled, and a widget so
