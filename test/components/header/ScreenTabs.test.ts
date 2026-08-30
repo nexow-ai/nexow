@@ -42,8 +42,8 @@ describe('ScreenTabs', () => {
   })
 
   // Every tab's menu carries the strip-wide label mode (the strip has no chrome
-  // of its own to right-click). The three rows are exclusive checkboxes, so a
-  // pick keeps the menu open and the strip is seen changing under it.
+  // of its own to right-click). The rows are exclusive checkboxes, so a pick
+  // keeps the menu open and the strip is seen changing under it.
   describe('tab labels mode', () => {
     // Menus teleport to <body>, and every strip still mounted from an earlier
     // test answers the same shared open key — so scope to the newest backdrop,
@@ -62,9 +62,9 @@ describe('ScreenTabs', () => {
       menuButton('Tab labels')!.click()
       await nextTick()
       expect(menuButton('Fit automatically')).toBeTruthy()
-      expect(menuButton('Always show names')).toBeTruthy()
+      expect(menuButton('Icon and name')).toBeTruthy()
 
-      menuButton('Icons only')!.click()
+      menuButton('Icon only')!.click()
       await nextTick()
       await nextTick()
       expect(useScreenTabLabels().mode.value).toBe('icons')
@@ -73,13 +73,34 @@ describe('ScreenTabs', () => {
       expect(wrapper.find('span.block.truncate').exists()).toBe(false)
       expect(wrapper.text()).toMatch(/S/)
       // The pick is a checkbox: the menu and its flyout stay up.
-      expect(menuButton('Always show names')).toBeTruthy()
+      expect(menuButton('Icon and name')).toBeTruthy()
 
-      menuButton('Always show names')!.click()
+      menuButton('Icon and name')!.click()
       await nextTick()
       await nextTick()
       expect(useScreenTabLabels().mode.value).toBe('names')
       expect(wrapper.find('span.block.truncate').exists()).toBe(true)
+    })
+
+    // The third shape: a tab can also be the name WITHOUT the letter/emoji box,
+    // which is the one combination the older two-way choice couldn't express.
+    it('drops the letter in name-only mode', async () => {
+      const wrapper = await mountSuspended(ScreenTabs)
+      // Scoped to a live tab: the hidden measuring mirrors carry letter spans
+      // of their own, and the compact one keeps its letter in every mode.
+      const firstTab = () => wrapper.findAll('div[draggable="true"]')[0]!
+      expect(firstTab().find('span.uppercase').exists()).toBe(true)
+
+      await firstTab().trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+
+      menuButton('Name only')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('titles')
+      expect(firstTab().find('span.uppercase').exists()).toBe(false)
+      expect(firstTab().find('span.block.truncate').exists()).toBe(true)
     })
   })
 
