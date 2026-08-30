@@ -283,6 +283,8 @@
       "panelAccentBorderHint": "Pinta el borde izquierdo del panel abierto con el color de acento en lugar del borde neutro.",
       "panelGlowTitle": "Brillo del borde",
       "panelGlowHint": "Un halo de color en el borde del panel abierto.",
+      "panelEdgeBeamTitle": "Haz en el borde",
+      "panelEdgeBeamHint": "Convierte el borde izquierdo del panel abierto en una línea encendida, con un haz que la recorre.",
       "profileGlowTitle": "Aura del perfil",
       "profileGlowHint": "Un resplandor lento de color tras tu perfil público; también lo ven las visitas.",
       "preview": {

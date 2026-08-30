@@ -311,6 +311,7 @@ function customized(section: ResettableSection): boolean {
       return p.panelGlass !== d.panelGlass
         || p.panelGlow !== d.panelGlow
         || p.panelAccentBorder !== d.panelAccentBorder
+        || p.panelEdgeBeam !== d.panelEdgeBeam
     case 'canvasPattern':
       return p.canvasPattern !== d.canvasPattern
         || p.canvasPatternScale !== d.canvasPatternScale
@@ -891,6 +892,23 @@ function customized(section: ResettableSection): boolean {
               class="mt-0.5 shrink-0"
               :aria-label="t('themes.editor.panelGlowTitle')"
               @update:model-value="setGated('panelGlow', $event, 'panelGlow')"
+            />
+          </div>
+        </ThemesTierGate>
+
+        <!-- That edge as a light, with the accent beam running down it. -->
+        <ThemesTierGate feature="panelEdgeBeam" class="mt-2">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs text-muted">{{ t('themes.editor.panelEdgeBeamTitle') }}</span>
+              <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.panelEdgeBeamHint') }}</p>
+            </div>
+            <USwitch
+              :model-value="prefs.panelEdgeBeam"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :aria-label="t('themes.editor.panelEdgeBeamTitle')"
+              @update:model-value="setGated('panelEdgeBeam', $event, 'panelEdgeBeam')"
             />
           </div>
         </ThemesTierGate>

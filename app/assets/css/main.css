@@ -723,6 +723,15 @@ html.dark .shiki span,
   }
 }
 
+/* The panel edge beam (appearance pref `panelEdgeBeam`) — the same comet, but on
+   a 1px background column instead of an SVG path, so it can ride the open panel's
+   left border. Only the travel lives here; the lit line itself is emitted by the
+   appearance layer, which also owns the two custom properties below. */
+@keyframes nexow-panel-beam {
+  from { background-position: 0 var(--nexow-panel-beam-from); }
+  to { background-position: 0 var(--nexow-panel-beam-to); }
+}
+
 .chrome-tab-screen {
   position: relative;
   display: flex;

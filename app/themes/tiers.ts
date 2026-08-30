@@ -57,6 +57,7 @@ export type GatedFeature =
   | 'auroraMotion'
   | 'widgetHover'
   | 'panelGlow'
+  | 'panelEdgeBeam'
   | 'profileGlow'
 
 export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
@@ -83,6 +84,8 @@ export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
   widgetHover: 'sponsor',
   // Accent bloom along the open panel's edge.
   panelGlow: 'sponsor',
+  // That edge lit, with a beam travelling down it.
+  panelEdgeBeam: 'sponsor',
   // Animated accent aura behind your public profile.
   profileGlow: 'sponsor'
 }

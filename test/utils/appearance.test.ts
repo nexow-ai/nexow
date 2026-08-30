@@ -297,6 +297,22 @@ describe('buildAppearanceCss — structural knobs', () => {
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('border-left-color')
   })
 
+  it('lights the panel edge and animates a beam down it only when the toggle is on', () => {
+    const on = buildAppearanceCss({ ...defaultAppearance(), panelEdgeBeam: true }, 'light')
+    // The border hands off to the pseudo-element that carries the moving highlight.
+    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l{border-left-color:transparent;}')
+    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l::before{')
+    expect(on).toContain('animation:nexow-panel-beam')
+    expect(on).toContain('@media (prefers-reduced-motion:reduce)')
+
+    // Both edge toggles on: the transparent border must come last, or the accent
+    // stroke would paint over the lit line.
+    const both = buildAppearanceCss({ ...defaultAppearance(), panelAccentBorder: true, panelEdgeBeam: true }, 'light')
+    expect(both.indexOf('border-left-color:var(--ui-primary)')).toBeLessThan(both.indexOf('border-left-color:transparent'))
+
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-panel-beam')
+  })
+
   it('paints a hand-built gradient exactly like a named one', () => {
     const p = defaultAppearance()
     p.themes.light.accent = { type: 'customGradient', from: '#22d3ee', to: '#b072ff', mid: null, angle: 90 }

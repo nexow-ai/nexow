@@ -283,6 +283,8 @@
       "panelAccentBorderHint": "Draw the open panel’s left border in the accent colour instead of the neutral border.",
       "panelGlowTitle": "Edge glow",
       "panelGlowHint": "An accent bloom along the open panel’s edge.",
+      "panelEdgeBeamTitle": "Edge beam",
+      "panelEdgeBeamHint": "Turn the open panel’s left border into a lit line, with a beam travelling down it.",
       "profileGlowTitle": "Profile aura",
       "profileGlowHint": "A slow accent glow behind your public profile — visitors see it too.",
       "preview": {

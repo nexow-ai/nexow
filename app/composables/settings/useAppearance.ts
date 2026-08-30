@@ -243,6 +243,12 @@ export const PANEL_GLASS = {
 } as const
 export type PanelGlassKey = keyof typeof PANEL_GLASS
 
+/** The lit panel edge's travelling highlight: how tall the head is as a share of
+ *  the panel, the background-position it enters and leaves at (percentages so it
+ *  scales with the panel's height), and how long one pass takes. The chrome
+ *  accent's comet in a 1px column — see `@keyframes nexow-panel-beam`. */
+const PANEL_BEAM = { head: '34%', from: '-60%', to: '170%', cycle: '6s' } as const
+
 /** The widget box shell. `default` is the shipped translucent-elevated look;
  *  the rest re-paint `.widget-shell` from the apply layer. */
 export const WIDGET_SURFACES = {
@@ -298,6 +304,7 @@ export function requiredTier(p: AppearancePrefs): AppearanceTier {
     raise(AURORA_MOTION_TIER[p.auroraMotion])
   }
   if (p.panelGlow) raise(FEATURE_TIER.panelGlow)
+  if (p.panelEdgeBeam) raise(FEATURE_TIER.panelEdgeBeam)
   if (p.profileGlow) raise(FEATURE_TIER.profileGlow)
   for (const k of ['light', 'dark'] as const) {
     const a = p.themes[k].accent
@@ -361,6 +368,7 @@ export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): Appe
     widgetHover: gateEnum(p.widgetHover, WIDGET_HOVER_TIER, tier, d.widgetHover),
     panelGlass: gateEnum(p.panelGlass, PANEL_GLASS_TIER, tier, d.panelGlass),
     panelGlow: p.panelGlow && meetsTier(tier, FEATURE_TIER.panelGlow),
+    panelEdgeBeam: p.panelEdgeBeam && meetsTier(tier, FEATURE_TIER.panelEdgeBeam),
     profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow)
   }
 }
@@ -563,6 +571,9 @@ export interface AppearancePrefs {
   /** Stroke the open panels' left border in the accent instead of the neutral
    *  border color — the same hue the chrome accent rule is drawn in. */
   panelAccentBorder: boolean
+  /** Turn that same left border into a LIT line, with a beam travelling down it
+   *  the way the chrome accent's comet runs along the chrome rules. */
+  panelEdgeBeam: boolean
   /** Animated accent aura behind the public profile page. */
   profileGlow: boolean
   splashLoader: SplashLoaderKey
@@ -610,6 +621,7 @@ export function defaultAppearance(): AppearancePrefs {
     panelGlass: 'off',
     panelGlow: false,
     panelAccentBorder: false,
+    panelEdgeBeam: false,
     profileGlow: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
@@ -753,6 +765,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     panelGlass: inEnum<PanelGlassKey>(o.panelGlass, PANEL_GLASS, d.panelGlass),
     panelGlow: typeof o.panelGlow === 'boolean' ? o.panelGlow : d.panelGlow,
     panelAccentBorder: typeof o.panelAccentBorder === 'boolean' ? o.panelAccentBorder : d.panelAccentBorder,
+    panelEdgeBeam: typeof o.panelEdgeBeam === 'boolean' ? o.panelEdgeBeam : d.panelEdgeBeam,
     profileGlow: typeof o.profileGlow === 'boolean' ? o.profileGlow : d.profileGlow,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
@@ -984,6 +997,16 @@ function emitStructuralRules(p: AppearancePrefs): string[] {
   if (p.panelAccentBorder) {
     blocks.push('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')
   }
+  // Same edge, lit: hand the 1px border over to a pseudo-element so it can carry
+  // a moving highlight, which a border alone can't. Scoped to `.border-l` — the
+  // class the panels add only while open — because a closed panel is 0px wide and
+  // the accent line has no edge to sit on. Emitted AFTER panelAccentBorder so the
+  // transparent border wins on order when both toggles are on.
+  if (p.panelEdgeBeam) {
+    blocks.push('html:root .chrome-panel-stack>aside.border-l{border-left-color:transparent;}')
+    blocks.push(`html:root .chrome-panel-stack>aside.border-l::before{content:"";position:absolute;z-index:5;top:0;bottom:0;left:0;width:1px;pointer-events:none;--nexow-panel-beam-from:${PANEL_BEAM.from};--nexow-panel-beam-to:${PANEL_BEAM.to};background-color:var(--ui-primary);background-image:linear-gradient(to bottom,transparent,color-mix(in oklch,var(--ui-primary) 25%,white) 50%,transparent);background-repeat:no-repeat;background-size:100% ${PANEL_BEAM.head};background-position:0 var(--nexow-panel-beam-from);box-shadow:0 0 7px color-mix(in oklch,var(--ui-primary) 50%,transparent);animation:nexow-panel-beam ${PANEL_BEAM.cycle} linear infinite;}`)
+    blocks.push('@media (prefers-reduced-motion:reduce){html:root .chrome-panel-stack>aside.border-l::before{animation:none;}}')
+  }
   return blocks
 }
 
@@ -1185,6 +1208,7 @@ export function useAppearance() {
         prefs.value.panelGlass = d.panelGlass
         prefs.value.panelGlow = d.panelGlow
         prefs.value.panelAccentBorder = d.panelAccentBorder
+        prefs.value.panelEdgeBeam = d.panelEdgeBeam
         break
       case 'canvasPattern':
         prefs.value.canvasPattern = d.canvasPattern
