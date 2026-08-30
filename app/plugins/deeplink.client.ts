@@ -3,7 +3,7 @@
 // writable to the query string.
 //
 //   /?marketplace                 /?connectors=binance        /?account=plans
-//   /?w=Forex&screen=Oanda        /?market=<asset-id>         /?notifications
+//   /?x=1&y=2                     /?market=<asset-id>         /?notifications
 //
 // The contract itself is app/deeplink/params.ts; the wiring is
 // composables/ui-chrome/useDeepLinks.ts. This file only decides WHERE and WHEN it

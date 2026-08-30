@@ -396,7 +396,11 @@ const boards = useDashboards()
 
 function copyWidgetLink() {
   const screen = boards.activeDashboard.value
-  void copyCanvasLink(boards.activeWorkspace.value.name, screen?.name ?? null, props.widget.title)
+  void copyCanvasLink(
+    boards.activeWorkspaceIndex.value + 1,
+    screen ? boards.activeIndex.value + 1 : null,
+    props.widget.title
+  )
 }
 
 function sendImageToPost() {
@@ -688,7 +692,7 @@ const shareSection = computed<ContextMenuItem>(() => ({
   children: [
     [
       {
-        // `/?w=…&screen=…&widget=…` — the deepest the canvas goes. Available on
+        // `/?x=…&y=…&widget=…` — the deepest the canvas goes. Available on
         // locked widgets too: pointing at something is not editing it.
         label: t('common.copyLink'),
         icon: 'i-lucide-link-2',

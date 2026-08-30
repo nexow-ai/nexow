@@ -12,7 +12,9 @@
 //     a link must not repaint someone's whole UI;
 //   * one-shot intents fire once and are stripped from the URL, and a sign-in prompt
 //     is never aimed at someone who is already signed in;
-//   * the layout half stays PENDING while the named workspace has not hydrated yet,
+//   * the canvas is addressed as a COORDINATE (`?x=1&y=2`), resolved y before x, with
+//     the `?w=`/`?screen=` names it replaced still honoured and losing to it;
+//   * the layout half stays PENDING while the workspace it names has not hydrated yet,
 //     which is what keeps a cloud-mode link off the default workspace;
 //   * writing the URL only ever touches this module's own keys — an OAuth `code`, a
 //     campaign tag and the legacy `?panel=` pair all behave;
@@ -353,15 +355,40 @@ describe('URL → state: the canvas', () => {
     expect(links.applyLayout()).toBe(false)
   })
 
-  it('stays PENDING while the named workspace has not arrived yet', () => {
+  it('stays PENDING while the workspace it names has not arrived yet', () => {
     // Cloud mode: the workspaces are several round trips away, so the link is held
     // rather than dropped onto whatever is showing.
     const activeBefore = boards().activeWorkspaceId.value
-    expect(links.applyLayout('Nowhere Workspace')).toBe(true)
+    expect(links.applyLayout({ workspace: 'Nowhere Workspace' })).toBe(true)
+    expect(links.applyLayout({ workspaceIndex: 99 })).toBe(true)
     expect(boards().activeWorkspaceId.value).toBe(activeBefore)
   })
 
-  it('resolves a workspace and screen by name once they exist, and focuses a widget by title', () => {
+  it('resolves the coordinate — y down the rail, x across the tabs', () => {
+    const b = boards()
+    b.setCanvasSize(1000, 800)
+    const ws = b.addWorkspace()
+    const position = b.workspaces.value.findIndex((w) => w.id === ws.id) + 1
+    const first = ws.dashboards[0]!
+    const second = b.addDashboard()
+
+    expect(links.applyLayout({ workspaceIndex: position, screenIndex: 1 })).toBe(false)
+    expect(b.activeWorkspaceId.value).toBe(ws.id)
+    expect(b.activeId.value).toBe(first.id)
+
+    expect(links.applyLayout({ workspaceIndex: position, screenIndex: 2 })).toBe(false)
+    expect(b.activeId.value).toBe(second.id)
+
+    // x on its own: the screen strip of whatever workspace is already showing.
+    expect(links.applyLayout({ screenIndex: 1 })).toBe(false)
+    expect(b.activeWorkspaceId.value).toBe(ws.id)
+    expect(b.activeId.value).toBe(first.id)
+
+    // Past the end of the strip is a link still waiting, not the nearest screen.
+    expect(links.applyLayout({ workspaceIndex: position, screenIndex: 9 })).toBe(true)
+  })
+
+  it('resolves the ?w=/?screen= names it replaced, and focuses a widget by title', () => {
     const b = boards()
     b.setCanvasSize(1000, 800)
     const ws = b.addWorkspace()
@@ -373,23 +400,33 @@ describe('URL → state: the canvas', () => {
     const widgetId = b.addWidget(second.id)
     expect(widgetId).not.toBeNull()
 
-    // Slug matching: capitalisation and punctuation must not break a shared link.
-    expect(links.applyLayout('deep-link-forex', 'Oanda Desk')).toBe(false)
+    // Slug matching: capitalisation and punctuation must not break an old link.
+    expect(links.applyLayout({ workspace: 'deep-link-forex', screen: 'Oanda Desk' })).toBe(false)
     expect(b.activeWorkspaceId.value).toBe(ws.id)
     expect(b.activeId.value).toBe(first.id)
 
-    // 1-based position, for links people type by hand.
-    expect(links.applyLayout('Deep Link Forex', '2')).toBe(false)
-    expect(b.activeId.value).toBe(second.id)
-
-    // Widgets match by TITLE as well as id, like screens do.
-    expect(links.applyLayout('Deep Link Forex', 'Second Desk', 'Widget 1')).toBe(false)
+    // Widgets stay matched by TITLE: the canvas is a free grid, with no strip to
+    // count positions along.
+    expect(links.applyLayout({ workspace: 'Deep Link Forex', screen: 'Second Desk', widget: 'Widget 1' })).toBe(false)
     expect(b.highlightWidgetId.value).toBe(widgetId)
   })
 
+  // Same rule as the legacy `?panel=` pair losing to a bare key: the newer, more
+  // specific form wins, so a link carrying both is never ambiguous.
+  it('lets the coordinate win over the names', () => {
+    const b = boards()
+    const ws = b.addWorkspace()
+    b.renameWorkspace(ws.id, 'Named Target')
+    const position = b.workspaces.value.findIndex((w) => w.id === ws.id) + 1
+
+    expect(links.applyLayout({ workspaceIndex: 1, workspace: 'Named Target' })).toBe(false)
+    expect(b.activeWorkspaceId.value).toBe(b.workspaces.value[0]!.id)
+    expect(position).not.toBe(1)
+  })
+
   it('stays pending on a screen or widget that is not there', () => {
-    expect(links.applyLayout('Deep Link Forex', 'No Such Screen')).toBe(true)
-    expect(links.applyLayout('Deep Link Forex', 'Second Desk', 'No Such Widget')).toBe(true)
+    expect(links.applyLayout({ workspace: 'Deep Link Forex', screen: 'No Such Screen' })).toBe(true)
+    expect(links.applyLayout({ workspace: 'Deep Link Forex', screen: 'Second Desk', widget: 'No Such Widget' })).toBe(true)
   })
 })
 
@@ -411,10 +448,18 @@ describe('state → URL', () => {
     expect('account' in links.nextQuery({ account: 'usage' })).toBe(false)
   })
 
-  it('always carries the workspace and screen, so the address bar is copyable at any moment', () => {
+  it('always carries the coordinate, so the address bar is copyable at any moment', () => {
     const next = links.nextQuery({})
-    expect(next.w).toBe(boards().activeWorkspace.value.name)
-    expect(next.screen).toBe(boards().activeDashboard.value!.name)
+    expect(next.y).toBe(String(boards().activeWorkspaceIndex.value + 1))
+    expect(next.x).toBe(String(boards().activeIndex.value + 1))
+  })
+
+  // The names are a second copy of the same place; kept, they would drift.
+  it('rewrites an inbound ?w=/?screen= pair into the coordinate', () => {
+    const next = links.nextQuery({ w: 'Forex', screen: 'Oanda' })
+    expect('w' in next).toBe(false)
+    expect('screen' in next).toBe(false)
+    expect(next.y).toBe(String(boards().activeWorkspaceIndex.value + 1))
   })
 
   it('strips the one-shot intents so a reload cannot re-fire them', () => {
@@ -535,12 +580,12 @@ describe('bindDeepLinks — ordering', () => {
     urlBehavior().urlSync.value = false
     await settle()
     expect('library' in rt.query).toBe(false)
-    expect('w' in rt.query).toBe(false)
+    expect('y' in rt.query).toBe(false)
 
     urlBehavior().urlSync.value = true
     await settle()
     expect(rt.query.library).toBeDefined()
-    expect(rt.query.w).toBe(boards().activeWorkspace.value.name)
+    expect(rt.query.y).toBe(String(boards().activeWorkspaceIndex.value + 1))
     scope.stop()
   })
 

@@ -8,12 +8,12 @@ of them round-trips: **what you are looking at is what a shared link reopens.**
 /?connectors=binance         open Connections, focused on Binance
 /?account=plans              open Account on the Plans tab
 /?notifications              open the dock's notifications bubble
-/?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
+/?x=1&y=2                    show the 1st screen of the 2nd workspace
 /?market=<asset-id>          open one marketplace listing
 ```
 
-They compose. `/?w=Forex&screen=Oanda&connectors=binance` is a link to a specific
-screen with the Binance connection open beside it.
+They compose. `/?x=1&y=2&connectors=binance` is a link to a specific screen with the
+Binance connection open beside it.
 
 ## Why bare keys
 
@@ -44,10 +44,11 @@ it into the same result, and the writer rewrites it into the bare key.
 | `connectors` | Connections panel | a **venue id** (`binance`) or a tab (`wallets`) |
 | `settings` | Settings panel | `general` · `shortcuts` · `security` · `devices` |
 | `notifications` / `messages` | the dock's popups | — |
-| `w` | the active workspace | name, slug, id or 1-based position |
-| `screen` | the active screen inside it | same |
+| `x` | the active screen | 1-based position in the tab strip |
+| `y` | the workspace holding it | 1-based position in the rail |
 | `market` | one marketplace listing | asset id |
 | `q` | the open catalogue's search | free text |
+| `w` / `screen` | *legacy* — the workspace and screen by name | name, slug, id or 1-based position |
 
 `connectors` kept its old id through the connectors→connections rename precisely so
 links like `?connectors=binance` never broke.
@@ -57,6 +58,31 @@ the editor). It deliberately does not apply it: repainting someone's whole UI
 because they followed a link is the same hostile move the marketplace installer
 refuses to make.
 
+### The canvas is a coordinate
+
+`/?x=1&y=2` is the first screen of the second workspace. The canvas *is* a grid —
+workspaces run down the rail, screens run across the tab strip — so a position names
+a place in it with two digits instead of two names that have to be spelled, cased,
+accented and percent-encoded correctly. The address bar also stops broadcasting what
+someone called their workspaces.
+
+Both coordinates are 1-based, and both are optional: `/?y=2` is "that workspace,
+wherever I left it", and a bare `/?x=3` is the third screen of whatever workspace is
+showing — which is what a link between screens of one workspace should say. They are
+resolved **y before x**, because a screen position only means anything relative to
+the workspace holding it.
+
+The trade is that a coordinate follows the *grid*, not the thing: reorder the rail
+and an old link lands on whatever moved into that slot. Names had the opposite
+failure — a rename broke the link and it resolved to nothing — and for what these
+links actually serve (your own layout, on your other device, minutes or days later)
+landing on the right slot is the better bet.
+
+The name form is still **read**, because links live in year-old chat threads:
+`?w=`/`?screen=` resolve exactly as they did, lose to `?x=`/`?y=` when a link somehow
+carries both, and are rewritten into the coordinate on the first write — the same
+treatment the legacy `?panel=` pair gets, and for the same reason.
+
 ### Intents
 
 A second, smaller class of key names something to **do** rather than somewhere to
@@ -65,7 +91,7 @@ re-fire them and a copied link carries a place rather than an instruction.
 
 | Key | Does |
 | --- | --- |
-| `widget` | focuses + highlights one box (by title or id) on the screen `?screen=` selected |
+| `widget` | focuses + highlights one box (by title or id) on the screen `?x=` selected |
 | `tag` | opens the Community feed filtered to a hashtag |
 | `signup` / `signin` | opens the auth modal, if signed out |
 
@@ -76,10 +102,11 @@ There is deliberately **no `?fullscreen`**. Browser fullscreen can only be enter
 from a user gesture, so a link promising it would silently do nothing — the honest
 version is an app-level presentation mode, which doesn't exist yet.
 
-Names go in **readable** (`?w=Forex`) and are matched by slug, so `?w=forex`,
-`?w=FOREX` and `?w=my-desk` all resolve, and a link survives its target being
-renamed with different capitalisation. A name wins over a position, so a screen
-literally called "2" is still reachable by its own name.
+`?widget=` stays a **name** — there is no stable position to count boxes by, since
+the canvas is a free grid rather than a strip. Names go in readable (`?widget=BTC
+Chart`) and are matched by slug, so capitalisation, punctuation and accents don't
+break a link, and a name wins over a position so a box literally called "2" is still
+reachable. The legacy `?w=`/`?screen=` values resolve through the same matcher.
 
 ## How it works
 
@@ -98,18 +125,17 @@ back/forward is the one case where the URL becomes authoritative again.
 
 **It only touches its own keys.** An OAuth `code`, a Stripe `billing`/`session_id`
 return, a campaign tag: all survive, because `writeDeepLink()` merges rather than
-replaces. Two deliberate exceptions: the legacy `?panel=` pair is rewritten into a
-bare key so the same panel is never encoded twice, and intents are stripped once
-acted on.
+replaces. Three deliberate exceptions: the legacy `?panel=` and `?w=`/`?screen=`
+pairs are rewritten into their current form so the same place is never encoded
+twice, and intents are stripped once acted on.
 
 ### Waiting for the layout
 
-`/?w=Forex&screen=Oanda` arrives before the workspaces do — in cloud mode they are
-several round trips away. The link is held (and re-applied as the list changes)
-until a workspace by that name exists, rather than being dropped on the default one.
-The wait is bounded at 15s: a link to a deleted workspace, or one belonging to
-another account, must not pin the reader open and block the URL writer for the rest
-of the session.
+`/?x=1&y=2` arrives before the workspaces do — in cloud mode they are several round
+trips away. The link is held (and re-applied as the list changes) until the place it
+names exists, rather than being dropped on the default one. The wait is bounded at
+15s: a link to a deleted workspace, or one belonging to another account, must not pin
+the reader open and block the URL writer for the rest of the session.
 
 ### Where it runs
 
@@ -149,14 +175,14 @@ key, always.
 The address bar is always correct, but that only helps people who notice it. Four
 menu items make it discoverable:
 
-- a workspace square's right-click menu → **Copy link** (`/?w=…`)
-- a screen tab's right-click menu → **Copy link** (`/?w=…&screen=…`)
-- a widget's right-click menu → **Copy link** (`/?w=…&screen=…&widget=…`)
+- a workspace square's right-click menu → **Copy link** (`/?y=…`)
+- a screen tab's right-click menu → **Copy link** (`/?x=…&y=…`)
+- a widget's right-click menu → **Copy link** (`/?x=…&y=…&widget=…`)
 - a listing page's header → **Copy link** (`/?market=…`)
 
-`useCanvasLink()` builds those from names rather than reading the address bar, so
-copying from the workspace rail gives you a link to *that* workspace even when you
-are looking at a different one.
+`useCanvasLink()` builds those from the positions it is handed rather than reading
+the address bar, so copying from the workspace rail gives you a link to *that*
+workspace even when you are looking at a different one.
 
 ## Adding a panel
 

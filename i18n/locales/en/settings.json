@@ -198,7 +198,7 @@
       "urlSync": {
         "title": "Address bar",
         "enabled": "Show my location in the URL",
-        "hint": "The address bar mirrors where you are (?w=…&screen=…, open panels), so it is always ready to copy and share.",
+        "hint": "The address bar mirrors where you are (?x=…&y=…, open panels), so it is always ready to copy and share.",
         "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
       "ai": {

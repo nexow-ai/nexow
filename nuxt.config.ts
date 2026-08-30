@@ -184,7 +184,7 @@ export default defineNuxtConfig({
         // Stop a text/plain or user-supplied upload being re-interpreted as HTML
         // or script because a sniffer liked the look of its bytes.
         'x-content-type-options': 'nosniff',
-        // Never leak a full path (which carries ids: ?w=, ?screen=, /r/<id>) to a
+        // Never leak a full path (which carries ids: ?market=, ?collab=, /r/<id>) to a
         // third-party host in a Referer.
         'referrer-policy': 'strict-origin-when-cross-origin'
       }

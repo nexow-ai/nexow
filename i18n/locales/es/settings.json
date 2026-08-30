@@ -198,7 +198,7 @@
       "urlSync": {
         "title": "Barra de direcciones",
         "enabled": "Mostrar mi ubicación en la URL",
-        "hint": "La barra de direcciones refleja dónde estás (?w=…&screen=…, paneles abiertos), lista para copiar y compartir en cualquier momento.",
+        "hint": "La barra de direcciones refleja dónde estás (?x=…&y=…, paneles abiertos), lista para copiar y compartir en cualquier momento.",
         "hintOff": "La barra de direcciones se mantiene limpia. Los enlaces compartidos que abras siguen funcionando — sus parámetros simplemente se eliminan después."
       },
       "ai": {
