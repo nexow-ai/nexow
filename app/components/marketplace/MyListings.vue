@@ -107,6 +107,9 @@ const filteredListings = computed(() =>
 const filteredPurchases = computed(() =>
   purchases.value.filter((o) => matchesQuery(o.title || '', o.kind))
 )
+const filteredRoyalties = computed(() =>
+  royalties.value.filter((r) => matchesQuery(r.title || '', r.kind))
+)
 
 // ---- Repricing ---------------------------------------------------------------
 
@@ -170,72 +173,22 @@ function openItem(assetId: string) {
   openMarketItem(assetId)
 }
 
-function browseMarketplace() {
-  openMarketplace()
-}
+// Refresh is chrome, not content: StorePanel's title bar drives it, so it stays
+// reachable from every shelf instead of scrolling away with the rows.
+defineExpose({ refresh: () => { void load() }, loading })
 </script>
 
 <template>
-  <div class="store flex h-full min-h-0 flex-col gap-2 p-2">
-    <!-- Header + store sub-tabs live in one card so the chrome reads as one block. -->
-    <div class="store-header shrink-0 rounded-xl border px-3 pb-2.5 pt-2.5">
-      <div class="flex items-start gap-2">
-        <span class="store-ico mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <UIcon name="i-lucide-store" class="size-4" />
-        </span>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <h3 class="shrink-0 text-sm font-semibold tracking-tight text-highlighted">
-              {{ t('marketplace.store.heading') }}
-            </h3>
-            <div class="ml-auto flex shrink-0 items-center gap-0.5">
-              <UButton
-                icon="i-lucide-refresh-cw"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                :loading="loading"
-                :aria-label="t('marketplace.store.refresh')"
-                @click="load()"
-              />
-              <UButton
-                :label="t('marketplace.store.browse')"
-                icon="i-lucide-store"
-                color="primary"
-                variant="soft"
-                size="xs"
-                class="hidden sm:inline-flex"
-                @click="browseMarketplace"
-              />
-              <UButton
-                icon="i-lucide-store"
-                color="primary"
-                variant="soft"
-                size="xs"
-                square
-                class="sm:hidden"
-                :aria-label="t('marketplace.store.browse')"
-                @click="browseMarketplace"
-              />
-            </div>
-          </div>
-          <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
-            {{ t('marketplace.store.subheading') }}
-          </p>
-        </div>
-      </div>
-      <UiSegmentedControl
-        v-model="tab"
-        :items="tabItems"
-        fill
-        size="xs"
-        class="mt-2.5"
-      />
-    </div>
+  <div class="store flex h-full min-h-0 flex-col">
+    <!-- The shelves hang straight off the panel's title bar. There used to be a
+         heading card here too — "Your store" under a title bar already saying
+         Store, plus its own refresh and browse buttons — which cost a quarter of
+         a 380px column to say nothing new. The title bar owns those actions now. -->
+    <UiPanelTabs v-model="tab" :items="tabItems" />
 
-    <!-- Stranded payments surface here so a buyer never has to remember which listing. -->
-    <MarketplacePendingPayments />
+    <div class="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <!-- Stranded payments surface here so a buyer never has to remember which listing. -->
+      <MarketplacePendingPayments />
 
     <!-- Loading -->
     <div v-if="loading && !listings.length && !purchases.length && !royalties.length" class="flex flex-col gap-2">
