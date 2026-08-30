@@ -185,8 +185,8 @@
       "failed": "No se pudo cargar esta transmisión en vivo, ni siquiera mediante el servidor.",
       "retry": "Reintentar"
     },
-    "allowXScroll": "Permitir desplazamiento horizontal",
-    "allowYScroll": "Permitir desplazamiento vertical",
+    "allowXScroll": "Permitir desplazamiento horizontal X",
+    "allowYScroll": "Permitir desplazamiento vertical Y",
     "imageDropSignIn": "Inicia sesión para añadir imágenes al panel",
     "imageDropUnsupported": "Solo se pueden soltar archivos de imagen en el panel",
     "imageDropUploadError": "No se pudieron añadir una o más imágenes",

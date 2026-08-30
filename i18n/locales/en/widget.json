@@ -185,8 +185,8 @@
       "failed": "This live stream could not be loaded, even through the server relay.",
       "retry": "Try again"
     },
-    "allowXScroll": "Allow horizontal scroll",
-    "allowYScroll": "Allow vertical scroll",
+    "allowXScroll": "Allow horizontal X scroll",
+    "allowYScroll": "Allow vertical Y scroll",
     "imageDropSignIn": "Sign in to add images to the dashboard",
     "imageDropUnsupported": "Only image files can be dropped onto the dashboard",
     "imageDropUploadError": "Couldn't add one or more images",
