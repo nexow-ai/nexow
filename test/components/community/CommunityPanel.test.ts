@@ -40,6 +40,21 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
     // The people/post search trigger sits in the tab row.
     expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(false)
+  })
+
+  it('promotes search to a tab when the panel is expanded', async () => {
+    const { communityOpen } = useCommunity()
+    const { togglePanelExpanded } = usePanelExpand()
+    communityOpen.value = true
+    togglePanelExpanded('community')
+    const wrapper = await mountSuspended(CommunityPanel)
+    expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
+
+    await wrapper.find('button[aria-label="Search"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('input[placeholder="Search posts or people…"]').exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
@@ -62,5 +77,15 @@ describe('CommunityPanel', () => {
     // real component mounted, independent of whether room data ever loaded
     // over the network in this test environment.
     expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(true)
+  })
+
+  it('fills the expanded sheet instead of a centred reading column', async () => {
+    const { communityOpen } = useCommunity()
+    const { togglePanelExpanded } = usePanelExpand()
+    communityOpen.value = true
+    togglePanelExpanded('community')
+    const wrapper = await mountSuspended(CommunityPanel)
+    expect(wrapper.find('.chrome-panel-expanded--full').exists()).toBe(true)
+    expect(wrapper.find('.max-w-2xl').exists()).toBe(false)
   })
 })

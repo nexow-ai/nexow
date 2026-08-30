@@ -2,13 +2,14 @@ import { useAuth } from '~/composables/account/useAuth'
 import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-users'
-// Real tabs are 'discover' | 'chat' | 'dao'. The rest are accepted for
-// backward compat (old deep links / callers) and routed by CommunityPanel /
-// openCommunityTab: 'you' → Account → Profile, 'following' → Discover in
-// following scope, 'people' → Discover with the search popover open,
+// Real tabs are 'discover' | 'chat' | 'dao', plus 'search' when the panel is
+// expanded. The rest are accepted for backward compat (old deep links /
+// callers) and routed by CommunityPanel / openCommunityTab: 'you' → Account →
+// Profile, 'following' → Discover in following scope, 'people'/'search' → the
+// Search tab when expanded or the search popover when collapsed,
 // 'messages'/'inbox' → the floating dock popups (1:1/group DMs — distinct
 // from the 'chat' tab's community rooms).
-export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'search' | 'messages' | 'inbox'
 /** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
 export type YouSection = ProfileSection
 
