@@ -455,11 +455,17 @@ describe('DashboardCanvas', () => {
     it('scales the content layer and grows it to keep covering the viewport', async () => {
       const restore = stubCanvasSize(1440, 900)
       try {
-        const style = (await mountAt(0.8)).find('.no-callout').attributes('style') ?? ''
+        const wrapper = await mountAt(0.8)
+        const layer = wrapper.find('.no-callout')
+        const style = layer.attributes('style') ?? ''
         expect(style).toContain('scale(0.8)')
         // 100/0.8: the layer has to be 125% of the viewport for the scaled
         // result to still reach every edge, or the backdrop pulls away from them.
         expect(style).toContain('125%')
+        // The paper (dots / grid / …) lives on this same layer so zooming out
+        // makes the marks smaller and tighter, like the camera pulled back.
+        expect(layer.classes().some((c) => c.startsWith('canvas-pattern--'))).toBe(true)
+        expect(wrapper.find('.canvas-grid').classes().some((c) => c.startsWith('canvas-pattern--'))).toBe(false)
       } finally {
         restore()
       }

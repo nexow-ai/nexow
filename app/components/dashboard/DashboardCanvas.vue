@@ -1221,15 +1221,20 @@ async function confirmRemoveWidget() {
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
-    :class="[canvasOverflowClass, `canvas-pattern--${canvasPattern}`]"
+    :class="canvasOverflowClass"
     @pointermove="onCollabPointerMove"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
+    <!-- Pattern rides this layer, not the scrollport: the same scale() that
+         shrinks the widgets then also pushes the paper further away (tighter,
+         smaller marks) and pulls it closer on zoom in. A viewport-fixed grid
+         would keep the same screen-pixel pitch at every magnification. -->
     <div
       class="no-callout relative"
+      :class="`canvas-pattern--${canvasPattern}`"
       :style="scrollContentStyle"
       @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"
