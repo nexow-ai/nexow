@@ -259,6 +259,19 @@ describe('the screen-tab label mode', () => {
     expect(api.tabLayout.value.showOverflow).toBe(true)
   })
 
+  // The name-only shape is a titled strip as far as the fit is concerned: the
+  // strip re-reports its natural widths without the letter, so there is nothing
+  // extra to compute here — but it must never take the icon-only escape hatch.
+  it('"titles" keeps the names and overflows rather than dropping to icons', async () => {
+    widths(evenWidths())
+    api.reportTabCompactWidths(new Map(ids.map(id => [id, 32])))
+    mode.value = 'titles'
+    await resize({ clientW: 600, navW: 300 })
+
+    expect(api.tabLayout.value.iconOnly).toBe(false)
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+  })
+
   it('"icons" drops the titles even when they would have fitted', async () => {
     widths(evenWidths())
     api.reportTabCompactWidths(new Map(ids.map(id => [id, 32])))
