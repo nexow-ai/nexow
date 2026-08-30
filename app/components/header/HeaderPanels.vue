@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The header's sidebar panel toggles (Widgets / Bots / Agents / Copilot / …),
-// moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
-// the visible buttons merge into a single trigger + popover; the trigger is an
-// animated hamburger that morphs to an X while the popover is open. Each button
-// can be hidden/shown from the strip's right-click menu (all shown by default)
-// and dragged left/right into any order the user likes.
+// moved out of HeaderBar. At the LAST collapse stage (sidebarCollapsed) the visible
+// buttons merge into a single trigger + popover; the trigger is an animated
+// hamburger that morphs to an X while the popover is open. That stage is deliberately
+// the final one useHeaderResponsive reaches — the screen tabs drop their titles and
+// overflow, and the wordmark shrinks to the mark, before a single one-tap toggle is
+// hidden behind a click. Each button can be hidden/shown from the strip's right-click
+// menu (all shown by default) and dragged left/right into any order the user likes.
 // Selecting a panel from the popover toggles it and closes the popover (a panel
 // toggle resizes the app column, header included, unless overlay mode floats the
 // panels over the canvas instead).

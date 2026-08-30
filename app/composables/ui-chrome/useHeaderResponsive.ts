@@ -1,26 +1,31 @@
 // useHeaderResponsive — the single source of truth for the header's responsive /
 // overflow behaviour. One hand-rolled ResizeObserver watches the <header> root and
-// drives a STAGED, priority-ordered degradation as the header narrows:
-//   stage 1 — the sidebar panel buttons collapse to a single trigger + popover;
-//   stage 2 — the full wordmark renders as the square icon (view only — it never
+// drives a STAGED, priority-ordered degradation as the header narrows.
+//
+// The TABS degrade themselves first — titles drop to letters, then the leftovers
+// move into a "+N" popover — because that is reversible per screen and costs no
+// controls. The CHROME is only touched once the strip has nothing left to give,
+// i.e. once its region would fall below `minTabRegionW` (the active screen as a
+// letter + the "+N" chip + the add button). Only then:
+//   stage 1 — the full wordmark renders as the square icon (view only — it never
 //             mutates the saved Appearance `logo` pref);
-//   then    — only once even a fully-collapsed chrome can't fit them, the screen
-//             tabs overflow into a "+N" popover.
-// The floating toolbar is independent of this system (users can dock it and
-// show/hide tools themselves). The chrome is always sacrificed (sidebar → logo)
-// BEFORE the tabs, so every screen tab stays visible as long as possible. While
-// any stage is active the header's own padding + gaps tighten to reclaim more
-// space.
+//   stage 2 — the sidebar panel buttons collapse to a single trigger + popover.
+// The panel buttons are last on purpose: merging a strip of one-tap toggles into a
+// hamburger hides real controls behind an extra click, so it waits until the width
+// genuinely isn't there (a phone, a split window), not merely until a screen tab
+// would rather have the room. The floating toolbar is independent of this system
+// (users can dock it and show/hide tools themselves). While any stage is active the
+// header's own padding + gaps tighten to reclaim more space.
 //
 // Two width sources, kept deliberately separate to avoid a ResizeObserver feedback
 // loop:
 //   1. The STAGE DECISION is arithmetic: from `available` (= clientWidth − the
-//      *expanded* padding, snapshotted while expanded) and the per-group collapse
-//      savings (also snapshotted while expanded), it computes the minimum number of
-//      collapse stages needed to fit all tabs. clientWidth is the header's
-//      padding-box and is fixed by `absolute inset-x-0`, so it is invariant to the
-//      padding/gap we shrink when collapsed — the decision can never change the
-//      number it was decided from.
+//      *expanded* padding, snapshotted while expanded) and the wordmark's collapse
+//      saving (also snapshotted while expanded), it computes the minimum number of
+//      collapse stages needed to leave the strip its working minimum. clientWidth is
+//      the header's padding-box and is fixed by `absolute inset-x-0`, so it is
+//      invariant to the padding/gap we shrink when collapsed — the decision can
+//      never change the number it was decided from.
 //   2. The TAB FIT uses the flex-1 nav's own live clientWidth. Because the nav is
 //      flex-1 + min-w-0, its width is set by its siblings (the chrome) and is
 //      independent of how many tabs we put inside it, so measuring it and then
@@ -50,9 +55,9 @@ export interface HeaderResponsiveApi {
   measured: Ref<boolean>
   /** True while any collapse stage is active (drives the header's tighter padding). */
   compact: ComputedRef<boolean>
-  /** Stage 1: the sidebar panel buttons are collapsed to a popover. */
+  /** Stage 2 — the last resort: the sidebar panel buttons collapse to a popover. */
   sidebarCollapsed: ComputedRef<boolean>
-  /** The brand variant to render (downgrades full→short at stage 2). */
+  /** The brand variant to render (downgrades full→short at stage 1). */
   brandMode: ComputedRef<LogoMode>
   /** Which screen tabs are visible vs. overflowed. */
   tabLayout: ComputedRef<TabLayout>
@@ -84,6 +89,11 @@ const BAND = 8
 // stages one step at a time so chrome/tabs don't snap back to fully expanded.
 const STAGE_RELEASE_MS = 65
 
+// Nominal widths (px) used only until the strip reports its mirrors: a tab with a
+// title, and the same tab as a bare letter.
+const NOMINAL_TAB_W = 120
+const NOMINAL_ICON_TAB_W = 32
+
 let singleton: HeaderResponsiveApi | null = null
 
 function build(): HeaderResponsiveApi {
@@ -99,9 +109,8 @@ function build(): HeaderResponsiveApi {
     padX: 0, // the *expanded* horizontal padding, snapshotted while expanded
     expandedChromeW: 0, // non-tab width when everything is expanded (stage decision)
     tabRegionW: 0, // the tab nav's live width (drives the tab fit)
-    // Width reclaimed by each collapse stage, snapshotted while expanded so the
-    // decision stays internally consistent with expandedChromeW.
-    saveSidebar: 0,
+    // Width reclaimed by the stage-1 wordmark downgrade, snapshotted while expanded
+    // so the decision stays internally consistent with expandedChromeW.
     saveLogo: 0,
     tabGapW: 4, // gap-1 between tabs
     addBtnW: 28, // trailing add-screen (+) button
@@ -134,41 +143,44 @@ function build(): HeaderResponsiveApi {
   // Padding-invariant content width for the stage decision (see file header).
   const available = computed(() => Math.max(0, metrics.clientW - metrics.padX))
 
-  const fallbackTabW = computed(() => {
-    const vals = [...tabWidths.value.values()]
-    if (!vals.length) return 120
-    const sorted = vals.slice().sort((a, b) => a - b)
-    return sorted[Math.floor(sorted.length / 2)] ?? 120
-  })
-
-  // Width needed to show ALL tabs (no "+N" chip) plus the trailing add button.
-  const tabsAllW = computed(() => {
-    const ids = dashboards.value.map(d => d.id)
-    if (!ids.length) return 0
-    const gap = metrics.tabGapW
-    let sum = metrics.addBtnW
-    ids.forEach((id, i) => {
-      sum += (tabWidths.value.get(id) ?? fallbackTabW.value) + (i ? gap : 0)
-    })
-    return sum
-  })
-
-  // Cumulative savings by stage: [none, +sidebar, +logo].
-  function cumulativeSavings() {
-    const s1 = metrics.saveSidebar
-    const s2 = s1 + metrics.saveLogo
-    return [0, s1, s2]
+  function median(values: number[], fallback: number): number {
+    if (!values.length) return fallback
+    const sorted = values.slice().sort((a, b) => a - b)
+    return sorted[Math.floor(sorted.length / 2)] ?? fallback
   }
 
-  // Minimum collapse stage (0..2) that lets every tab fit at width `avail`. If even
-  // a fully-collapsed chrome can't fit them all, returns 2 (collapse everything;
-  // the tabs then overflow) — chrome is always sacrificed before the tabs.
+  const fallbackTabW = computed(() => median([...tabWidths.value.values()], NOMINAL_TAB_W))
+  const fallbackIconTabW = computed(() =>
+    median([...tabCompactWidths.value.values()], NOMINAL_ICON_TAB_W)
+  )
+
+  // The narrowest the tab strip can still do its job in: the active screen as a
+  // letter, the "+N" chip holding every other screen, and the trailing add button.
+  // Every tab but the active one can move into that chip, so once the strip is down
+  // to this the degradation ladder has run out — and only THEN is it worth taking
+  // width off the chrome (see the stage order in the file header).
+  const minTabRegionW = computed(() => {
+    const count = dashboards.value.length
+    if (!count) return metrics.addBtnW
+    const active = activeId.value
+    const activeW = (active ? tabCompactWidths.value.get(active) : undefined)
+      ?? fallbackIconTabW.value
+    const chip = count > 1 ? metrics.overflowChipW + metrics.tabGapW : 0
+    return activeW + chip + metrics.tabGapW + metrics.addBtnW
+  })
+
+  // Minimum collapse stage (0..2) that leaves the strip its working minimum at width
+  // `avail`. Tabs give up titles and overflow into "+N" on their own (see
+  // rawTabLayout), so a header that merely can't show every title still returns 0:
+  // the chrome only yields once even one letter + the chip wouldn't fit.
+  // Monotonically non-increasing in `avail`, which is what makes the hysteresis
+  // band below meaningful.
   function stageFor(avail: number): number {
     if (avail <= 0 || metrics.expandedChromeW <= 0) return 0
     const region0 = avail - metrics.expandedChromeW
-    const sav = cumulativeSavings()
-    const need = tabsAllW.value
-    for (let k = 0; k <= 2; k++) if (region0 + sav[k]! >= need) return k
+    const need = minTabRegionW.value
+    if (region0 >= need) return 0
+    if (region0 + metrics.saveLogo >= need) return 1
     return 2
   }
 
@@ -266,20 +278,15 @@ function build(): HeaderResponsiveApi {
     rafId = requestAnimationFrame(() => { rafId = null; measure() })
   }
 
-  // Snapshot the padding-invariant decision metrics + per-stage savings from the
+  // Snapshot the padding-invariant decision metrics + the wordmark saving from the
   // LIVE fully-expanded DOM. Only valid at stage 0 (every group expanded), so
   // callers gate on appliedStage === 0. While collapsed these stay frozen at their
-  // last expanded values. Note the savings terms cancel the frozen group widths at
-  // every collapsed stage (collapsedChromeW(k) uses mergedBtnW, not the group's
-  // expanded width), so a panel-count change while collapsed only perturbs the
-  // "expand fully" decision — which itself re-seeds on reaching stage 0, self-
-  // healing in a frame. The rarer case — changing the logo pref to 'full' while
-  // already collapsed on a narrow screen — is the one exception: saveLogo (a stage-2
-  // term) doesn't cancel at stage 1, so the decision keeps believing the brand is
-  // short and can leave the wordmark shown while tabs overflow, until the next
-  // stage-0 visit (widening the window) re-seeds. Rare, self-healing; not worth the
-  // incremental brand-width bookkeeping (re-measuring while collapsed would fold the
-  // tightened compact padding/gap into the expanded reference).
+  // last expanded values, so editing what the chrome contains while it is already
+  // collapsed (hiding a panel button, switching the logo pref to 'full') only
+  // perturbs the "can we expand again" decision — which re-seeds the moment the
+  // header reaches stage 0, self-healing in a frame. Not worth incremental
+  // bookkeeping: re-measuring while collapsed would fold the tightened compact
+  // padding/gap into the expanded reference.
   function seed() {
     if (!headerEl || !els.tabsNav) return
     const hRect = headerEl.getBoundingClientRect()
@@ -294,17 +301,12 @@ function build(): HeaderResponsiveApi {
     // chrome, dividers and gaps — measured, never hardcoded.
     metrics.expandedChromeW = Math.max(0, Math.round((t.left - contentLeft) + (contentRight - t.right)))
 
-    // One sm square button ≈ a merged trigger / the short logo.
+    // One sm square button ≈ the short logo mark.
     const firstBtn = els.sidebar?.querySelector('button') as HTMLElement | null
-    const mergedBtnW = firstBtn ? Math.round(firstBtn.getBoundingClientRect().width) : 28
-    const sidebarW = els.sidebar ? Math.round(els.sidebar.getBoundingClientRect().width) : 0
+    const markW = firstBtn ? Math.round(firstBtn.getBoundingClientRect().width) : 28
     const brandW = els.brand ? Math.round(els.brand.getBoundingClientRect().width) : 0
-    // Savings mirror the render: the sidebar only merges at ≥2 panels and the
-    // brand only downgrades from the full wordmark.
-    metrics.saveSidebar = visiblePanels.value.length >= 2
-      ? Math.max(0, sidebarW - mergedBtnW)
-      : 0
-    metrics.saveLogo = effectivePrefs.value.logo === 'full' ? Math.max(0, brandW - mergedBtnW) : 0
+    // Mirrors the render: the brand only downgrades from the full wordmark.
+    metrics.saveLogo = effectivePrefs.value.logo === 'full' ? Math.max(0, brandW - markW) : 0
 
     const gap = parseFloat(getComputedStyle(els.tabsNav).columnGap)
     if (!Number.isNaN(gap)) metrics.tabGapW = gap
@@ -431,11 +433,11 @@ function build(): HeaderResponsiveApi {
   return {
     measured,
     compact: computed(() => appliedStage.value >= 1),
-    sidebarCollapsed: computed(() => appliedStage.value >= 1),
+    sidebarCollapsed: computed(() => appliedStage.value >= 2),
     // Reads the GATED prefs: 'account' is a paid brand mode, so an unentitled
     // account falls back to the built-in mark before the stage logic runs.
     brandMode: computed<LogoMode>(() =>
-      appliedStage.value >= 2 && effectivePrefs.value.logo === 'full' ? 'short' : effectivePrefs.value.logo
+      appliedStage.value >= 1 && effectivePrefs.value.logo === 'full' ? 'short' : effectivePrefs.value.logo
     ),
     tabLayout: computed(() => appliedTabLayout.value),
     registerHeaderEl,

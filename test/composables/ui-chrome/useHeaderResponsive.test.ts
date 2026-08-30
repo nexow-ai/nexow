@@ -1,7 +1,9 @@
-// The header's staged degradation. As the bar narrows the chrome is sacrificed in a
-// fixed priority order — sidebar buttons → wordmark → and only then do the screen
-// tabs overflow — so every tab stays visible as long as possible. That ordering, and
-// the four guards around it, are what this file protects:
+// The header's staged degradation. As the bar narrows the SCREEN TABS give way first
+// (titles → letters → a "+N" popover), and the chrome is only sacrificed once the
+// strip is down to its working minimum: wordmark → and, last of all, the sidebar
+// panel buttons, which hide real one-tap controls behind a hamburger and so wait for
+// a width that genuinely isn't there. That ordering, and the four guards around it,
+// are what this file protects:
 //
 //   * before the first client measurement everything renders EXPANDED (byte-identical
 //     to the SSR markup, so there is no hydration flash);
@@ -34,10 +36,11 @@ import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 const view = { clientW: 1000, navW: 500 }
 
 // With no padding, `available` === clientW and the chrome measures 500px wide
-// (nav.left = 200 on the left, clientW − nav.right = 300 on the right). The sidebar
-// saves 300 − 28 = 272 and the full wordmark 120 − 28 = 92, so the cumulative savings
-// by stage are [0, 272, 364]. Four 100px tabs + a 28px add button + 3 × 4px gaps need
-// 440px, which puts the stage boundaries at clientW 940 (→ 0), 668 (→ 1) and 576 (→ 2).
+// (nav.left = 200 on the left, clientW − nav.right = 300 on the right), so the tab
+// region is clientW − 500. The full wordmark saves 120 − 28 = 92 when it downgrades.
+// The strip's working minimum is a 32px letter tab + the 48px "+N" chip + the 28px
+// add button + 2 × 4px gaps = 116px, which puts the stage boundaries at clientW 616
+// (→ 0) and 524 (→ 1); below 524 the panel buttons merge (→ 2).
 const SIDEBAR_W = 300
 const BRAND_W = 120
 const BTN_W = 28
@@ -126,23 +129,30 @@ describe('staged degradation', () => {
     expect(api.tabLayout.value.showOverflow).toBe(false)
   })
 
-  it('sacrifices the sidebar first, keeping the wordmark and every tab', async () => {
-    await resize({ clientW: 700, navW: 500 })
-    expect(api.sidebarCollapsed.value).toBe(true)
-    expect(api.compact.value).toBe(true)
-    // Stage 1 only — the brand is still the full wordmark.
+  // The header the user actually complained about: a strip too crowded for four
+  // titles must NOT cost them the panel buttons — the tabs overflow instead.
+  it('overflows the tabs before it touches any chrome', async () => {
+    await resize({ clientW: 700, navW: 200 })
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.compact.value).toBe(false)
     expect(api.brandMode.value).toBe('full')
-    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+    // budget = 200 − 28 (add) − 48 (+N chip) − 4 (gap) = 120 → one 100px tab fits.
+    expect(api.tabLayout.value.visibleIds).toEqual([ids[0]])
+    expect(api.tabLayout.value.showOverflow).toBe(true)
   })
 
-  it('then the wordmark, and only then do the tabs overflow', async () => {
-    await resize({ clientW: 600, navW: 300 })
+  it('gives up the wordmark once the strip is down to its minimum', async () => {
+    await resize({ clientW: 600, navW: 100 })
+    expect(api.brandMode.value).toBe('short')
+    expect(api.compact.value).toBe(true)
+    // Stage 1 only — every panel button is still one tap away.
+    expect(api.sidebarCollapsed.value).toBe(false)
+  })
+
+  it('merges the panel buttons last, only once even that is not enough', async () => {
+    await resize({ clientW: 500, navW: 60 })
     expect(api.sidebarCollapsed.value).toBe(true)
     expect(api.brandMode.value).toBe('short')
-    // budget = 300 − 28 (add) − 48 (+N chip) − 4 (gap) = 220 → two 100px tabs fit.
-    expect(api.tabLayout.value.visibleIds).toEqual([ids[0], ids[1]])
-    expect(api.tabLayout.value.overflowIds).toEqual([ids[2], ids[3]])
-    expect(api.tabLayout.value.showOverflow).toBe(true)
   })
 
   it('never upgrades a brand mode the user did not choose', async () => {
@@ -300,30 +310,30 @@ describe('hysteresis and staged release', () => {
     await resize({ clientW: 1000, navW: 500 })
     await wait(160)
 
-    await resize({ clientW: 700 })
-    expect(api.sidebarCollapsed.value).toBe(true)
+    await resize({ clientW: 600 })
+    expect(api.compact.value).toBe(true)
 
-    // 944 clears the stage-0 boundary (940) by only 4px — inside the 8px band, so a
+    // 620 clears the stage-0 boundary (616) by only 4px — inside the 8px band, so a
     // drag across it must not flip the chrome back and forth.
-    await resize({ clientW: 944 })
-    expect(api.sidebarCollapsed.value).toBe(true)
+    await resize({ clientW: 620 })
+    expect(api.compact.value).toBe(true)
 
-    await resize({ clientW: 950 })
-    expect(api.sidebarCollapsed.value).toBe(false)
+    await resize({ clientW: 626 })
     expect(api.compact.value).toBe(false)
+    expect(api.brandMode.value).toBe('full')
   })
 
   it('releases one stage at a time when the header suddenly widens', async () => {
     await resize({ clientW: 500, navW: 300 })
-    expect(api.brandMode.value).toBe('short') // stage 2
+    expect(api.sidebarCollapsed.value).toBe(true) // stage 2
 
     await resize({ clientW: 1000, navW: 500 })
-    // One step only: the wordmark comes back, the sidebar is still merged.
-    expect(api.brandMode.value).toBe('full')
-    expect(api.sidebarCollapsed.value).toBe(true)
+    // One step only: the panel buttons come back first, the brand is still the mark.
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.brandMode.value).toBe('short')
 
     await wait(120)
-    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.brandMode.value).toBe('full')
     expect(api.compact.value).toBe(false)
   })
 
@@ -334,10 +344,10 @@ describe('hysteresis and staged release', () => {
     await wait(160)
 
     await resize({ clientW: 500, navW: 300 })
-    expect(api.brandMode.value).toBe('short') // stage 2
+    expect(api.sidebarCollapsed.value).toBe(true) // stage 2
 
     await resize({ clientW: 1000, navW: 500 })
-    expect(api.sidebarCollapsed.value).toBe(true) // 2 → 1, the 1 → 0 tick pending
+    expect(api.brandMode.value).toBe('short') // 2 → 1, the 1 → 0 tick pending
 
     // A popover / drag / rename opens before that tick, which then does nothing.
     api.lock()
@@ -346,7 +356,7 @@ describe('hysteresis and staged release', () => {
     await nextTick()
     await wait(160)
 
-    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.brandMode.value).toBe('full')
     expect(api.compact.value).toBe(false)
   })
 })
