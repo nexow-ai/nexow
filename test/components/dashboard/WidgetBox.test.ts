@@ -144,6 +144,21 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
   })
 }
 
+// The menu is teleported to <body>, and a section row (View, Zoom, Share…)
+// opens its children in a flyout that renders as a SIBLING of the menu panel —
+// so a document-wide button scan reaches both. `.at(-1)` skips any same-text
+// control the box itself renders earlier in the document.
+function menuRow(label: string) {
+  return [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.includes(label)).at(-1)
+}
+
+async function openMenuSection(label: string) {
+  const row = menuRow(label)
+  expect(row).toBeTruthy()
+  row!.click()
+  await nextTick()
+}
+
 describe('WidgetBox', () => {
   it('renders at the pixel geometry derived from fractions * canvas size', async () => {
     const wrapper = await mount()
@@ -184,8 +199,12 @@ describe('WidgetBox', () => {
     const wrapper = await mount()
     await wrapper.find('div.absolute').trigger('contextmenu')
     // The menu is teleported to <body>; assert against the document.
-    expect(document.body.textContent).toContain('Maximize')
     expect(document.body.textContent).toContain('Edit widget')
+    // Sizing rows live one level down, in the View section's flyout — the flat
+    // list had grown past twenty rows.
+    expect(menuRow('Maximize')).toBeUndefined()
+    await openMenuSection('View')
+    expect(menuRow('Maximize')).toBeTruthy()
   })
 
   it('minimizes from the header to half the current size', async () => {
@@ -469,9 +488,8 @@ describe('WidgetBox', () => {
 
     await wrapper.find('div.absolute').trigger('contextmenu')
     await nextTick()
-    const row = [...document.body.querySelectorAll('button')]
-      .filter((b) => b.textContent?.includes('Minimize')).at(-1)
-    expect(row?.hasAttribute('disabled')).toBe(true)
+    await openMenuSection('View')
+    expect(menuRow('Minimize')?.hasAttribute('disabled')).toBe(true)
   })
 
   it('a tile can be renamed in place', async () => {

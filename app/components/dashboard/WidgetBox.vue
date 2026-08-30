@@ -16,7 +16,6 @@ import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidg
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
-import { useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderMenuItems'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
@@ -272,8 +271,6 @@ function onHeaderPointerDown(e: PointerEvent) {
 
 // Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
 const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
-// Header chrome show/hide rows, shared with the header bar's own right-click menu.
-const { headerItemGroups } = useWidgetHeaderMenuItems()
 const { close: closeAnyOverlayMenu } = useOverlayContextMenu()
 
 // The header press is also the drag start, so taking it over has to stand that
@@ -409,9 +406,9 @@ function sendDataToPost() {
   void compose.sendWidgetData({ id: props.widget.id, title: props.widget.title })
 }
 
-// Grouped together in the menu; the screenshot item needs a running iframe (dropped
-// in prompt mode, like Download image), while data reads persisted state and works
-// either way.
+// The two Share-section hand-off pairs; the screenshot items need a running iframe
+// (dropped in prompt mode, like Download image), while data reads persisted state
+// and works either way.
 const copilotGroup = computed<ContextMenuItem[]>(() => [
   {
     label: t('widget.sendImageToCopilot'),
@@ -427,13 +424,6 @@ const copilotGroup = computed<ContextMenuItem[]>(() => [
 ])
 
 const postGroup = computed<ContextMenuItem[]>(() => [
-  {
-    // `/?w=…&screen=…&widget=…` — the deepest the canvas goes. Available on locked
-    // widgets too: pointing at something is not editing it.
-    label: t('common.copyLink'),
-    icon: 'i-lucide-link-2',
-    onSelect: copyWidgetLink
-  },
   {
     label: t('widget.sendImageToPost'),
     icon: COMMUNITY_ICON,
@@ -461,50 +451,45 @@ function setZoom(z: number) {
   emit('update', { contentZoom: clamped })
 }
 
-// Zoom controls + the image export share one menu group. The zoom items no-op
-// while the dashboard is locked (updateWidget is a no-op there), so they're dropped
-// in that case — a widget-only lock still allows zoom. "Download image" is
-// non-destructive, so it stays in every case (disabled only in prompt mode, when
-// there's no running iframe to capture).
-const zoomGroup = computed<ContextMenuItem[]>(() => {
+// "Zoom" section — the interior zoom steppers as a flyout. They no-op while the
+// dashboard is locked (updateWidget is a no-op there), so the whole section is
+// dropped in that case — a widget-only lock still allows zoom. The row itself
+// reports the current level once zoomed, since the reset item (which used to)
+// now sits one level down.
+const zoomSection = computed<ContextMenuItem | null>(() => {
+  if (props.locked) return null
   const z = contentZoom.value
-  const zoom: ContextMenuItem[] = props.locked
-    ? []
-    : ([
-        {
-          label: t('widget.zoomIn'),
-          icon: 'i-lucide-zoom-in',
-          keepOpen: true,
-          disabled: isTiled.value || z >= ZOOM_MAX,
-          onSelect: () => setZoom(z + ZOOM_STEP)
-        },
-        {
-          label: t('widget.zoomOut'),
-          icon: 'i-lucide-zoom-out',
-          keepOpen: true,
-          disabled: isTiled.value || z <= ZOOM_MIN,
-          onSelect: () => setZoom(z - ZOOM_STEP)
-        },
-        // Reset only appears once zoomed, and reports the current level.
-        ...(z !== 1
-          ? [
-              {
-                label: t('widget.resetZoom', { pct: Math.round(z * 100) }),
-                icon: 'i-lucide-rotate-ccw',
-                onSelect: () => setZoom(1)
-              }
-            ]
-          : [])
-      ] as ContextMenuItem[])
-  return [
-    {
-      label: t('widget.downloadImage'),
-      icon: 'i-lucide-image-down',
-      disabled: isPrompt.value || isTiled.value,
-      onSelect: downloadImage
-    },
-    ...zoom
-  ]
+  const pct = Math.round(z * 100)
+  return {
+    label: z !== 1 ? t('widget.menu.zoomAt', { pct }) : t('widget.menu.zoom'),
+    icon: 'i-lucide-zoom-in',
+    children: [
+      {
+        label: t('widget.zoomIn'),
+        icon: 'i-lucide-zoom-in',
+        keepOpen: true,
+        disabled: isTiled.value || z >= ZOOM_MAX,
+        onSelect: () => setZoom(z + ZOOM_STEP)
+      },
+      {
+        label: t('widget.zoomOut'),
+        icon: 'i-lucide-zoom-out',
+        keepOpen: true,
+        disabled: isTiled.value || z <= ZOOM_MIN,
+        onSelect: () => setZoom(z - ZOOM_STEP)
+      },
+      // Reset only appears once zoomed, and reports the current level.
+      ...(z !== 1
+        ? [
+            {
+              label: t('widget.resetZoom', { pct }),
+              icon: 'i-lucide-rotate-ccw',
+              onSelect: () => setZoom(1)
+            }
+          ]
+        : [])
+    ] as ContextMenuItem[]
+  }
 })
 
 // "Move to…" flyout — the keyboard/menu twin of the drag-onto-the-chrome gesture,
@@ -547,8 +532,6 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
   }
 })
 
-// Full action list for the right-click menu — mirrors every header control plus
-// the per-widget lock / header toggles.
 /**
  * Run an action that only makes sense on a widget you can see, opening the tile
  * first if it is parked.
@@ -603,143 +586,180 @@ onBeforeUnmount(() => {
   if (isTiled.value) unregisterHandler(props.widget.id)
 })
 
-const menuItems = computed<ContextMenuItem[][]>(() => {
-  const main: ContextMenuItem[] = [
+// Right-click menu — mirrors every header control plus the per-widget lock /
+// header toggles. The flat list had grown past twenty rows, so everything but
+// the everyday actions (lock, edit, move, rerender, close) now lives one level
+// down in a section flyout, grouped by what it does. UiContextMenu renders
+// `children` one level deep — which is why "Move to…" (itself a flyout of
+// screens and workspaces) stays a top-level row rather than nesting under one.
+
+// "Combine…" — Wire / Group / Join. Only with another top-level box to pair with.
+const combineSection = computed<ContextMenuItem | null>(() => {
+  if (canvas.topLevelItems.value.length <= 1) return null
+  return {
+    label: t('widget.menu.combine'),
+    icon: 'i-lucide-combine',
+    children: [
+      { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking },
+      { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect },
+      { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining }
+    ]
+  }
+})
+
+// "View" — how the box shows on the canvas: its size (tile / minimize /
+// maximize) and its chrome (header, hidden). Same rows on a locked widget minus
+// the size changes it refuses.
+const viewSection = computed<ContextMenuItem>(() => {
+  const size: ContextMenuItem[] = [
     ...(isLocked.value
       ? []
-      : [{
-          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
-          kbds: kbdsFor('toggle-tile'),
-          onSelect: toggleTile
-        }]),
-    ...(isLocked.value
-      ? []
-      : [{
-          label: t('widget.minimize'),
-          icon: 'i-lucide-minimize-2',
-          // A tile is already as small as the box goes; halving it again would
-          // just shrink the icon.
-          disabled: isTiled.value || (!maximized.value && isMinimized.value),
-          kbds: kbdsFor('minimize-widget'),
-          onSelect: minimize
-        }]),
+      : [
+          {
+            label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
+            icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
+            kbds: kbdsFor('toggle-tile'),
+            onSelect: toggleTile
+          },
+          {
+            label: t('widget.minimize'),
+            icon: 'i-lucide-minimize-2',
+            // A tile is already as small as the box goes; halving it again would
+            // just shrink the icon.
+            disabled: isTiled.value || (!maximized.value && isMinimized.value),
+            kbds: kbdsFor('minimize-widget'),
+            onSelect: minimize
+          }
+        ]),
     // Only while the canvas is a phone stack, and only once this box actually
     // carries a phone-side height: drops the override so it follows the desktop
     // layout again. Without it a small-screen resize is a one-way door — the
     // desktop rect it diverged from is invisible from here.
     ...(!isLocked.value && canvas.reflow.value && props.widget.mobileFh != null
-      ? [{
-          label: t('widget.resetMobileHeight'),
-          icon: 'i-lucide-rotate-ccw',
-          onSelect: () => emit('resetMobileHeight')
-        }]
+      ? [
+          {
+            label: t('widget.resetMobileHeight'),
+            icon: 'i-lucide-rotate-ccw',
+            onSelect: () => emit('resetMobileHeight')
+          }
+        ]
       : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
       onSelect: withBody(toggleMaximize)
-    },
+    }
+  ]
+  const chrome: ContextMenuItem[] = [
     {
       label: props.widget.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
       onSelect: withBody(() => emit('toggleHeader'))
     },
-    // Same rows the header bar's own right-click menu shows. Kept here too
-    // because a hidden button can't be right-clicked: strip the bar bare and
-    // this flyout is the only way back.
-    {
-      label: t('widget.headerItems.title'),
-      icon: 'i-lucide-sliders-horizontal',
-      children: headerItemGroups.value
-    },
-    // Non-destructive, so it stays available on a locked widget too.
-    {
-      label: t('widget.rerender'),
-      icon: 'i-lucide-refresh-cw',
-      disabled: isPrompt.value,
-      onSelect: withBody(rerenderWidget)
-    }
+    // Hide from canvas — free widgets only (group members are laid out by their
+    // group; hiding one would leave a hole in its mosaic). Unhide lives on the
+    // library's On-canvas row, since a hidden widget can't be right-clicked.
+    ...(props.widget.groupId
+      ? []
+      : [
+          {
+            label: t('widget.hideFromCanvas'),
+            icon: 'i-lucide-eye-off',
+            onSelect: () => emit('toggleHidden')
+          }
+        ])
   ]
-
-  // Hide from canvas — free widgets only (group members are laid out by their
-  // group; hiding one would leave a hole in its mosaic). Unhide lives on the
-  // library's On-canvas row, since a hidden widget can't be right-clicked.
-  if (!props.widget.groupId) {
-    main.push({
-      label: t('widget.hideFromCanvas'),
-      icon: 'i-lucide-eye-off',
-      onSelect: () => emit('toggleHidden')
-    })
+  return {
+    label: t('widget.menu.view'),
+    icon: 'i-lucide-app-window',
+    children: [size, chrome]
   }
+})
 
-  // A locked widget is read-only: no prompt editing, linking, grouping or removal.
-  // Zoom still rides along (empty group filtered out when the dashboard is locked).
-  // Copilot send stays available — it doesn't mutate the widget.
-  if (isLocked.value) {
-    if (lockMenuItem.value) main.unshift(lockMenuItem.value)
-    return [
-      main,
-      zoomGroup.value,
-      copilotGroup.value,
-      postGroup.value,
-      [
-        {
-          label: t('common.reportBug'),
-          icon: 'i-lucide-bug',
-          onSelect: () => showReportBugModal()
-        }
-      ]
-    ]
-  }
-
-  main.unshift({
-    label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
-    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-message-square',
-    kbds: kbdsFor('toggle-edit'),
-    onSelect: withBody(() => toggleEdit())
-  })
-
-  if (canvas.topLevelItems.value.length > 1) {
-    main.splice(1, 0, { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking })
-    main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
-    main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
-  }
-
-  // Only when there is somewhere to move to (single screen, single workspace →
-  // an empty flyout would just be a dead end).
-  if (moveTargetGroups.value.length) {
-    main.splice(1, 0, {
-      label: t('widget.moveTo'),
-      icon: 'i-lucide-corner-up-right',
-      children: moveTargetGroups.value
-    })
-  }
-
-  if (lockMenuItem.value) main.unshift(lockMenuItem.value)
-
-  return [
-    main,
-    zoomGroup.value,
-    copilotGroup.value,
-    postGroup.value,
+// "Share" — everything that carries the widget somewhere else: its link and a
+// screenshot, then the Copilot and community hand-offs. None of it mutates the
+// widget, so the section is identical on a locked one. (Not "Publish": that is
+// the marketplace/community listing, a header action of its own.)
+const shareSection = computed<ContextMenuItem>(() => ({
+  label: t('widget.menu.share'),
+  icon: 'i-lucide-forward',
+  children: [
     [
       {
-        label: t('common.reportBug'),
-        icon: 'i-lucide-bug',
-        onSelect: () => showReportBugModal()
+        // `/?w=…&screen=…&widget=…` — the deepest the canvas goes. Available on
+        // locked widgets too: pointing at something is not editing it.
+        label: t('common.copyLink'),
+        icon: 'i-lucide-link-2',
+        onSelect: copyWidgetLink
       },
       {
-        label: t('widget.closeWidget'),
-        icon: 'i-lucide-x',
-        color: 'error',
-        kbds: kbdsFor('remove-widget'),
-        onSelect: requestRemove
+        // Needs a running iframe (dropped in prompt mode) and a real box (a tile
+        // has nothing worth capturing).
+        label: t('widget.downloadImage'),
+        icon: 'i-lucide-image-down',
+        disabled: isPrompt.value || isTiled.value,
+        onSelect: downloadImage
       }
-    ]
+    ],
+    copilotGroup.value,
+    postGroup.value
   ]
+}))
+
+const menuItems = computed<ContextMenuItem[][]>(() => {
+  const main: ContextMenuItem[] = []
+  if (lockMenuItem.value) main.push(lockMenuItem.value)
+
+  // A locked widget is read-only: no prompt editing, moving, combining or removal.
+  if (!isLocked.value) {
+    main.push({
+      label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
+      icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-message-square',
+      kbds: kbdsFor('toggle-edit'),
+      onSelect: withBody(() => toggleEdit())
+    })
+    // Only when there is somewhere to move to (single screen, single workspace →
+    // an empty flyout would just be a dead end).
+    if (moveTargetGroups.value.length) {
+      main.push({
+        label: t('widget.moveTo'),
+        icon: 'i-lucide-corner-up-right',
+        children: moveTargetGroups.value
+      })
+    }
+    if (combineSection.value) main.push(combineSection.value)
+  }
+
+  main.push(viewSection.value)
+  if (zoomSection.value) main.push(zoomSection.value)
+  // Non-destructive, so it stays available on a locked widget too.
+  main.push({
+    label: t('widget.rerender'),
+    icon: 'i-lucide-refresh-cw',
+    disabled: isPrompt.value,
+    onSelect: withBody(rerenderWidget)
+  })
+
+  const footer: ContextMenuItem[] = [
+    {
+      label: t('common.reportBug'),
+      icon: 'i-lucide-bug',
+      onSelect: () => showReportBugModal()
+    }
+  ]
+  if (!isLocked.value) {
+    footer.push({
+      label: t('widget.closeWidget'),
+      icon: 'i-lucide-x',
+      color: 'error',
+      kbds: kbdsFor('remove-widget'),
+      onSelect: requestRemove
+    })
+  }
+
+  return [main, [shareSection.value], footer]
 })
 </script>
 
