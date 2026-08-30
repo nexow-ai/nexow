@@ -25,8 +25,6 @@ const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const { reputationOpen } = useReputationPanel()
 const { storeOpen } = useStorePanel()
-const auth = useAuth()
-const accounts = useAccounts()
 const { communityOpen } = useCommunity()
 const { marketplaceOpen } = useMarketplacePanel()
 const { settingsOpen } = useSettings()
@@ -226,9 +224,7 @@ function onPanelsContextMenu(e: MouseEvent) {
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
-const accountSwitchOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
-watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
 
 function selectPanel(p: PanelDesc) {
   p.toggle()
@@ -287,8 +283,6 @@ function onPanelPointerMove(e: PointerEvent) {
     if (Math.abs(e.clientX - pressX) < DRAG_THRESHOLD && Math.abs(e.clientY - pressY) < DRAG_THRESHOLD) return
     draggingId.value = pressId
     dragMoved = true
-    // A hover popover opening under the pointer would swallow the rest of the drag.
-    accountSwitchOpen.value = false
     // Hold the collapse stage: a re-measure mid-drag could merge the strip away.
     lock()
   }
@@ -332,7 +326,6 @@ function onPanelClick(p: PanelDesc) {
 onBeforeUnmount(() => {
   endPanelDrag()
   if (popoverOpen.value) unlock()
-  if (accountSwitchOpen.value) unlock()
 })
 </script>
 
@@ -405,57 +398,8 @@ onBeforeUnmount(() => {
     <!-- Inline: the visible panel toggles. -->
     <template v-else-if="panels.length">
       <template v-for="p in panels" :key="p.id">
-        <UPopover
-          v-if="p.id === 'account' && auth.isAuthenticated.value && accounts.hasOtherAccounts.value"
-          v-model:open="accountSwitchOpen"
-          mode="hover"
-          enable-touch
-          :open-delay="200"
-          :close-delay="200"
-          :content="{ side: 'bottom', align: 'end' }"
-        >
-          <div
-            class="chrome-tab-panel"
-            :data-panel-toggle="p.id"
-            :class="[
-              p.isOpen() ? 'chrome-tab-panel--active' : '',
-              showPanelLabels ? 'chrome-tab-panel--labeled' : '',
-              draggingId === p.id ? 'chrome-tab-panel--dragging' : ''
-            ]"
-            @pointerdown="onPanelPointerDown($event, p.id)"
-          >
-            <button
-              v-if="showPanelLabels"
-              type="button"
-              class="panel-labeled-button"
-              :aria-label="p.label"
-              :class="accountSwitchOpen && !p.isOpen() ? 'bg-elevated' : ''"
-              @click="onPanelClick(p)"
-            >
-              <UIcon :name="p.icon" class="size-3 shrink-0" />
-              <span class="panel-button-label">{{ p.label }}</span>
-            </button>
-            <UButton
-              v-else
-              :icon="p.icon"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="p.label"
-              :class="accountSwitchOpen && !p.isOpen() ? 'bg-elevated' : ''"
-              @click="onPanelClick(p)"
-            />
-          </div>
-          <template #content>
-            <div class="w-56 p-2">
-              <AccountSwitcher />
-            </div>
-          </template>
-        </UPopover>
-
         <!-- Tooltips stay shut mid-drag: the pointer sweeps every neighbour. -->
-        <UTooltip v-else :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null">
+        <UTooltip :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null">
           <div
             class="chrome-tab-panel"
             :data-panel-toggle="p.id"

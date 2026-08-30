@@ -12,7 +12,7 @@ const { t } = useI18n({ useScope: 'global' })
 // Responsive chrome: `compact` tightens the header padding/gaps, brandMode
 // downgrades the wordmark to the square icon (view only), and the ResizeObserver
 // is attached to the <header> root.
-const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
+const { compact, brandMode, registerHeaderEl, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 // On phones the workspace rail is hidden, so the brand logo doubles as the
 // workspace switcher: tapping it opens a popover listing the workspaces. That
@@ -26,8 +26,16 @@ const workspacesOpen = ref(false)
 // upstream, so reaching 'account' here means the plan allows it — we only still
 // need a signed-in user to have an avatar to show.
 const auth = useAuth()
+const accounts = useAccounts()
 const accountBrand = computed(() => brandMode.value === 'account' && auth.isAuthenticated.value)
+// Hover switcher used to live on the header Account panel button; it now
+// opens from the brand (wordmark / mark / avatar) when other accounts are
+// parked on this device. Account-avatar mode still click-opens even alone.
+const showAccountHover = computed(() =>
+  auth.isAuthenticated.value && accounts.hasOtherAccounts.value && brandMode.value !== 'none'
+)
 const accountSwitchOpen = ref(false)
+watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
 const accountAvatarUrl = computed(() => auth.profile.value?.avatar_url ?? undefined)
 const accountName = computed(() =>
   auth.profile.value?.display_name
@@ -153,6 +161,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (hideTimer) clearTimeout(hideTimer)
   disposeObserver?.()
+  if (accountSwitchOpen.value) unlock()
 })
 
 // Clean-dashboard confirmation (the toolbar's clear action is destructive).
@@ -238,14 +247,17 @@ function confirmClear() {
           </template>
         </UPopover>
 
-        <!-- Account brand: the corner is your avatar and opens the on-device
-             account switcher, so hopping between accounts is one click from
-             anywhere. Signed out (or plan not entitled) this branch is skipped
-             and the Nexow mark renders as before. -->
+        <!-- Brand account switcher: avatar mode click-opens; hover-opens when
+             other accounts live on this device (moved off the Account panel
+             button). Signed out / logo hidden / unentitled falls through. -->
         <UPopover
-          v-else-if="accountBrand"
+          v-else-if="accountBrand || showAccountHover"
           v-model:open="accountSwitchOpen"
-          :content="{ side: 'bottom', align: 'start' }"
+          :mode="showAccountHover ? 'hover' : 'click'"
+          :enable-touch="showAccountHover"
+          :open-delay="200"
+          :close-delay="200"
+          :content="{ side: 'bottom', align: 'start', sideOffset: 2, collisionPadding: 0 }"
         >
           <button
             type="button"
@@ -253,7 +265,21 @@ function confirmClear() {
             :class="accountSwitchOpen ? 'bg-elevated' : ''"
             :aria-label="t('account.switcher.openSwitcher', { name: accountName })"
           >
-            <UAvatar :src="accountAvatarUrl" :alt="accountName" size="2xs" />
+            <UAvatar
+              v-if="accountBrand"
+              :src="accountAvatarUrl"
+              :alt="accountName"
+              size="2xs"
+            />
+            <UColorModeImage
+              v-else-if="brandMode === 'full'"
+              light="/logo-black.png"
+              dark="/logo-white.png"
+              alt="Nexow"
+              class="h-5 w-auto"
+              @load="reportChromeEls({})"
+            />
+            <UiNexowMarkIcon v-else size="md" />
           </button>
 
           <template #content>
