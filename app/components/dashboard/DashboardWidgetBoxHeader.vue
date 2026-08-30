@@ -17,8 +17,7 @@ import {
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
-import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
-import { useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderMenuItems'
+import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 const props = defineProps<{
@@ -90,6 +89,26 @@ function isEditorTabActive(tab: WidgetEditorTab) {
 
 /** A take pointed at this widget promotes its control out of the hover cluster. */
 const recordingHere = computed(() => isRecordingWidget(props.widgetId))
+
+// True when the trailing cluster would render nothing at all — every control
+// hidden and no live status mark. A hidden button can't be right-clicked, so the
+// bar then shows a faint stub instead: the same escape hatch the panel strip
+// keeps when its own buttons have all been switched off.
+const trailingEmpty = computed(() => {
+  const editable = !props.isLocked
+  return ![
+    !!props.offScreenLinks?.length && shows('offScreenLinks'),
+    recordingHere.value,
+    editable && shows('editorTabs'),
+    !recordingHere.value && shows('capture'),
+    shows('publish'),
+    shows('rerender'),
+    editable && shows('tile'),
+    editable && shows('minimize'),
+    shows('maximize'),
+    shows('close') && (editable || (!!props.widgetLocked && !props.dashboardLocked))
+  ].some(Boolean)
+})
 
 const offScreenMenuOpen = ref(false)
 function jumpToLink(entry: OffScreenLinkEntry) {
@@ -170,9 +189,8 @@ onBeforeUnmount(() => {
          visible at rest (it's a status mark, not chrome); the rest fade in
          on hover so the header stays quiet when you're not using it.
 
-         Right-click anywhere in here opens the chrome menu. Strip the cluster
-         bare and there's nothing left to right-click, which is why the same rows
-         also hang off the widget context menu (WidgetBox, "Header items"). -->
+         Right-click anywhere in here opens the chrome menu; strip the cluster
+         bare and the stub at the end of it keeps that target alive. -->
     <div class="flex items-center gap-1" @contextmenu.capture.prevent.stop="onChromeContextMenu">
       <UPopover
         v-if="offScreenLinks?.length && shows('offScreenLinks')"
@@ -208,7 +226,9 @@ onBeforeUnmount(() => {
 
       <!-- Recording: the stop button lives OUTSIDE the hover cluster, so a take
            in progress is visible at rest. Safe to keep on screen because the
-           recording crops to the body — this bar is not in the frame. -->
+           recording crops to the body — this bar is not in the frame. It also
+           ignores the `capture` preference: hiding the button mid-take would
+           leave no way to stop it. -->
       <DashboardWidgetCaptureButton
         v-if="recordingHere"
         :widget-id="widgetId"
@@ -349,6 +369,22 @@ onBeforeUnmount(() => {
           />
         </UTooltip>
       </div>
+
+      <!-- Nothing left in the cluster: a faint stub that opens the chrome menu on
+           either button, so the hidden controls can always be brought back. -->
+      <UTooltip v-if="trailingEmpty" :text="t('widget.headerItems.empty')">
+        <UButton
+          icon="i-lucide-ellipsis"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="opacity-30 transition-opacity group-hover:opacity-100"
+          :aria-label="t('widget.headerItems.empty')"
+          @pointerdown.stop
+          @click="onChromeContextMenu"
+        />
+      </UTooltip>
     </div>
 
     <!-- Header chrome show/hide menu (teleported to body, so the bar's

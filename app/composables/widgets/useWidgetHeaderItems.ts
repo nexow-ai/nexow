@@ -1,15 +1,13 @@
 // Which pieces of chrome a widget's header bar carries: the connection logos and
 // badges that lead the title, and the hover controls that trail it. Modeled on
 // usePanels (the header's panel-button strip) — a catalogue of items plus a
-// persisted map of hidden ids, flipped from the header's own right-click menu.
+// persisted map of hidden ids, flipped from the bar's own right-click menu.
 //
 // App-wide rather than per widget: you dress the bar once and every widget
 // follows, the same way the panel strip is one setting for the whole app.
-//
-// A hidden button can't be right-clicked, so a bar stripped bare would trap the
-// user — hence the same checkbox rows also hang off the widget context menu
-// (WidgetBox's "Header items" submenu), which is always reachable.
 
+import type { ContextMenuItem } from '@nuxt/ui'
+import { useI18n } from '#imports'
 import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 
 export interface WidgetHeaderItemDef {
@@ -62,7 +60,7 @@ export function useWidgetHeaderItems() {
     hidden.value = next
   }
 
-  /** True once anything has been hidden — gates the menu's "Show all" row. */
+  /** True once anything is hidden — gates the menu's "Show all" row. */
   const anyHidden = computed(() => WIDGET_HEADER_ITEMS.some(i => hidden.value[i.id]))
 
   function showAll() {
@@ -70,4 +68,32 @@ export function useWidgetHeaderItems() {
   }
 
   return { hidden, isVisible, toggle, anyHidden, showAll }
+}
+
+/** The bar's right-click menu: a checkbox per piece, plus a "Show all" reset
+ *  once something is off. Shaped for UiContextMenu's item groups. */
+export function useWidgetHeaderMenuItems() {
+  const { t } = useI18n({ useScope: 'global' })
+  const { isVisible, toggle, anyHidden, showAll } = useWidgetHeaderItems()
+
+  const headerItemGroups = computed<ContextMenuItem[][]>(() =>
+    [
+      anyHidden.value
+        ? [{
+            label: t('widget.headerItems.showAll'),
+            icon: 'i-lucide-rotate-ccw',
+            onSelect: () => showAll()
+          }]
+        : [],
+      WIDGET_HEADER_ITEMS.map(item => ({
+        label: t(item.labelKey),
+        icon: item.icon,
+        type: 'checkbox' as const,
+        checked: isVisible(item.id),
+        onSelect: () => toggle(item.id)
+      }))
+    ].filter(group => group.length)
+  )
+
+  return { headerItemGroups }
 }

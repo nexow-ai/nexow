@@ -25,6 +25,7 @@
       "title": "Elementos de la cabecera",
       "description": "Elige qué muestra esta barra. Se aplica a todos los widgets.",
       "showAll": "Mostrar todo",
+      "empty": "Elementos de la cabecera — clic derecho para mostrar botones",
       "siteIcon": "Icono del sitio",
       "connections": "Conexiones",
       "publicBadge": "Distintivo de widget público",
@@ -47,6 +48,13 @@
     "moveTo": "Mover a…",
     "movedToScreen": "«{name}» movido a {screen} · {workspace}",
     "moveBlocked": "Esa pantalla está bloqueada; desbloquéala para mover widgets ahí.",
+    "menu": {
+      "combine": "Combinar…",
+      "view": "Vista",
+      "zoom": "Zoom",
+      "zoomAt": "Zoom ({pct}%)",
+      "share": "Compartir"
+    },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",

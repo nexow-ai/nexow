@@ -25,6 +25,7 @@
       "title": "Header items",
       "description": "Choose what this bar shows. Applies to every widget.",
       "showAll": "Show all",
+      "empty": "Header items — right-click to show buttons",
       "siteIcon": "Site icon",
       "connections": "Connections",
       "publicBadge": "Public widget badge",
@@ -47,6 +48,13 @@
     "moveTo": "Move to…",
     "movedToScreen": "“{name}” moved to {screen} · {workspace}",
     "moveBlocked": "That screen is locked — unlock it to move widgets there.",
+    "menu": {
+      "combine": "Combine…",
+      "view": "View",
+      "zoom": "Zoom",
+      "zoomAt": "Zoom ({pct}%)",
+      "share": "Share"
+    },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
     "resizeBottom": "Resize from the bottom edge",
