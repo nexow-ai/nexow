@@ -14,8 +14,9 @@
     "tabLabels": {
       "title": "Etiquetas de pestaña",
       "auto": "Ajustar automáticamente",
-      "names": "Mostrar siempre los nombres",
-      "icons": "Solo iconos"
+      "names": "Icono y nombre",
+      "titles": "Solo el nombre",
+      "icons": "Solo el icono"
     },
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",

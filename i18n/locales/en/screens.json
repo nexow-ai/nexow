@@ -14,8 +14,9 @@
     "tabLabels": {
       "title": "Tab labels",
       "auto": "Fit automatically",
-      "names": "Always show names",
-      "icons": "Icons only"
+      "names": "Icon and name",
+      "titles": "Name only",
+      "icons": "Icon only"
     },
     "closeTitle": "Close screen?",
     "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",
