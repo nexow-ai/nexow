@@ -9,8 +9,10 @@ const PANEL_TOGGLES = new Set([
   'toggle-agents',
   'toggle-copilot',
   'toggle-account',
+  'toggle-reputation',
   'toggle-community',
   'toggle-marketplace',
+  'toggle-store',
   'toggle-themes',
   'toggle-settings'
 ])
@@ -58,15 +60,17 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
+  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
+  const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
   const { getCombo } = useShortcutConfig()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
 
   const panelOpen =
-    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || marketplaceOpen.value || themesOpen.value || settingsOpen.value
+    connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || settingsOpen.value
   if (panelOpen) return false
 
   focusedWidgetId.value = widgetId
@@ -104,8 +108,10 @@ export function useAppShortcuts() {
   const { newChat } = useCopilot()
   const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, toggleControlsOpen } = useCopilotPrefs()
   const { accountOpen } = useAccount()
+  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
+  const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
@@ -173,8 +179,10 @@ export function useAppShortcuts() {
     'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
+    'toggle-reputation': () => { reputationOpen.value = !reputationOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-marketplace': () => { marketplaceOpen.value = !marketplaceOpen.value },
+    'toggle-store': () => { storeOpen.value = !storeOpen.value },
     'toggle-themes': () => { themesOpen.value = !themesOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
   }
@@ -225,7 +233,7 @@ export function useAppShortcuts() {
     // shortcut still closes/switches panels). Escape and digits are left for the
     // panel's own handling.
     const panelOpen =
-      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || marketplaceOpen.value || themesOpen.value || settingsOpen.value
+      connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || settingsOpen.value
 
     for (const def of SHORTCUT_DEFS) {
       const combo = getCombo(def.id)

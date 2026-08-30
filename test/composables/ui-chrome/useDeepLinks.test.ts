@@ -48,6 +48,8 @@ import { useCommunityHashtag } from '~/composables/community/useCommunityHashtag
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
+import { useReputationPanel } from '~/composables/ui-chrome/useReputationPanel'
+import { useStorePanel } from '~/composables/ui-chrome/useStorePanel'
 import { useMessagesPopup } from '~/composables/ui-chrome/useMessagesPopup'
 import { useNotificationsPopup } from '~/composables/ui-chrome/useNotificationsPopup'
 import { useSettings } from '~/composables/settings/useSettings'
@@ -70,8 +72,10 @@ const Harness = defineComponent({
 })
 
 const account = () => useAccount()
+const reputation = () => useReputationPanel()
 const community = () => useCommunity()
 const marketplace = () => useMarketplacePanel()
+const store = () => useStorePanel()
 const copilot = () => useCopilotPanel()
 const library = () => useWidgetLibrary()
 const bots = () => useBotsPanel()
@@ -189,11 +193,35 @@ describe('URL → state: surfaces', () => {
     expect(marketplace().marketplaceTab.value).toBe('theme')
   })
 
-  it('routes legacy Marketplace → Mine deep links to Account → Store', () => {
+  it('routes every legacy spelling of Mine / Store to the Store panel', () => {
     links.applyQuery({ marketplace: 'mine' })
-    expect(account().accountOpen.value).toBe(true)
-    expect(account().accountTab.value).toBe('store')
+    expect(store().storeOpen.value).toBe(true)
     expect(marketplace().marketplaceOpen.value).toBe(false)
+    expect(account().accountOpen.value).toBe(false)
+
+    // Store and Reputation used to be Account tabs — the old links now open the
+    // panels they named instead of the account sheet.
+    closeAll()
+    links.applyQuery({ account: 'store' })
+    expect(store().storeOpen.value).toBe(true)
+    expect(account().accountOpen.value).toBe(false)
+
+    closeAll()
+    links.applyQuery({ account: 'reputation' })
+    expect(reputation().reputationOpen.value).toBe(true)
+    expect(account().accountOpen.value).toBe(false)
+  })
+
+  it('opens the Store panel on a named shelf, and still opens on one it does not know', () => {
+    links.applyQuery({ store: 'purchases' })
+    expect(store().storeOpen.value).toBe(true)
+    expect(store().storeTab.value).toBe('purchases')
+
+    closeAll()
+    links.applyQuery({ store: 'not-a-shelf' })
+    expect(store().storeOpen.value).toBe(true)
+    // A shelf this build doesn't understand is ignored, not obeyed.
+    expect(store().storeTab.value).toBe('purchases')
   })
 
   it('opens a listing page without opening the catalogue behind it', () => {

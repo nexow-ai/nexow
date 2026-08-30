@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Chronological unlock log for Account → Reputation. Data comes from notice
+// Chronological unlock log for the Reputation panel. Data comes from notice
 // history (kind:'achievement' rows written by useReputation.announceUnlocks).
 // Tapping a row opens the existing badge detail modal.
 import type { AchievementState, PrestigeState, ReputationSummary } from '~/utils/reputation'

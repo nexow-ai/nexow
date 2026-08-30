@@ -1,4 +1,4 @@
-// The score header shared by Account → Reputation and Community → You. It is the
+// The score header shared by the Reputation panel and Community → You. It is the
 // one card both full badge surfaces show, which makes it the right place for the
 // running total of credits the badges have paid — the answer to "what has this
 // actually earned me" without opening a single badge.

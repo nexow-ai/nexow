@@ -5,9 +5,9 @@
 // right order. Dragging the header buttons into a custom order reorders the strip
 // only; open panels keep stacking in catalogue order.
 //
-// WHEN "ONCE" HAPPENS. Rendering all ten on the first tick linked every panel tree
-// — Community's feed, Bots' editors, Settings' every tab — into the ENTRY chunk and
-// mounted them before the dashboard the user actually booted onto. That entry chunk
+// WHEN "ONCE" HAPPENS. Rendering every one of them on the first tick linked every
+// panel tree — Community's feed, Bots' editors, Settings' every tab — into the ENTRY
+// chunk and mounted them before the dashboard the user actually booted onto. That entry chunk
 // is what a phone has to download, parse and run before anything paints, and iOS
 // gives a WKWebView tab a far tighter budget than desktop Chrome does. So each panel
 // is now an async chunk (the `Lazy` prefix compiles to its own dynamic import) and
@@ -137,8 +137,10 @@ const mounts = (id: string) => warm.value || opened[id] === true
     <LazyAgentsPanel v-if="mounts('agents')" />
     <LazyCopilotPanel v-if="mounts('copilot')" />
     <LazyAccountPanel v-if="mounts('account')" />
+    <LazyAccountReputationPanel v-if="mounts('reputation')" />
     <LazyCommunityPanel v-if="mounts('community')" />
     <LazyMarketplacePanel v-if="mounts('marketplace')" />
+    <LazyMarketplaceStorePanel v-if="mounts('store')" />
     <LazyConnectionsPanel v-if="mounts('connectors')" />
     <LazyThemesPanel v-if="mounts('themes')" />
     <LazySettingsPanel v-if="mounts('settings')" />

@@ -8,7 +8,7 @@
 //     and the stack have to agree or the panels come out shuffled relative to the
 //     buttons that open them. The panels arrive asynchronously now, so the order
 //     has to come from the TEMPLATE rather than from who finished loading first.
-//  3. That first mount waits for the browser's first idle slice. Ten panel trees
+//  3. That first mount waits for the browser's first idle slice. Every panel tree
 //     rendered on the boot tick is what put them all in the entry chunk and made a
 //     phone parse the whole app before painting anything.
 //
@@ -26,8 +26,10 @@ import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 /** Panel id → the component the stack renders for it. */
 const COMPONENT_FOR: Record<string, string> = {
   account: 'account-panel-stub',
+  reputation: 'reputation-panel-stub',
   community: 'community-panel-stub',
   marketplace: 'marketplace-panel-stub',
+  store: 'store-panel-stub',
   copilot: 'copilot-panel-stub',
   library: 'library-panel-stub',
   bots: 'bots-panel-stub',
@@ -38,8 +40,10 @@ const COMPONENT_FOR: Record<string, string> = {
 }
 
 mockComponent('AccountPanel', { template: '<account-panel-stub />' })
+mockComponent('AccountReputationPanel', { template: '<reputation-panel-stub />' })
 mockComponent('CommunityPanel', { template: '<community-panel-stub />' })
 mockComponent('MarketplacePanel', { template: '<marketplace-panel-stub />' })
+mockComponent('MarketplaceStorePanel', { template: '<store-panel-stub />' })
 mockComponent('CopilotPanel', { template: '<copilot-panel-stub />' })
 mockComponent('LibraryPanel', { template: '<library-panel-stub />' })
 mockComponent('BotsPanel', { template: '<bots-panel-stub />' })

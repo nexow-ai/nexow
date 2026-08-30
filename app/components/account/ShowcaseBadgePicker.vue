@@ -14,7 +14,7 @@ import { creditsLabel } from '~/billing/plans'
 const selected = defineModel<ShowcaseBadge[]>({ default: () => [] })
 
 const { t } = useI18n({ useScope: 'global' })
-const { openAccountTab } = useAccount()
+const { openReputation } = useReputationPanel()
 const auth = useAuth()
 const { summary, loading, load } = useReputation()
 
@@ -60,10 +60,6 @@ function optionLabel(badge: ShowcaseBadge): string {
   const paid = rewardFor(badge)
   if (paid <= 0) return labelFor(badge.id)
   return `${labelFor(badge.id)}. ${t('account.reputation.reward.credits', { n: paid.toLocaleString() })}`
-}
-
-function openReputation() {
-  openAccountTab('reputation')
 }
 </script>
 

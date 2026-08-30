@@ -14,8 +14,10 @@
     "copilot": "Copilot",
     "agents": "Agents",
     "account": "Account",
+    "reputation": "Reputation",
     "community": "Community",
     "marketplace": "Marketplace",
+    "store": "Store",
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
@@ -32,8 +34,10 @@
       "copilot": "AI assistant that searches the web, reads your connections and widgets, and builds new ones — privately in your browser.",
       "agents": "AI agents with a harness — memory, skills, tools and a model — running in the cloud. Deploy coming soon.",
       "account": "Your profile, plan, token usage and cloud sync.",
+      "reputation": "Your points, level and achievement badges — and the credits they have paid out.",
       "community": "Explore and share dashboards and widgets from the community.",
       "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
+      "store": "Your side of the marketplace: what you have listed and earned, what you have bought, and royalties from remakes.",
       "settings": "Appearance, language, keyboard shortcuts and privacy."
     },
     "info": {

@@ -2,7 +2,7 @@
 // Account → Profile: the viewer's own profile surface — the same public hero and
 // tab set the world sees on /<username>, plus the in-place profile editor and
 // board creation. Owner-only surfaces (Inbox / Requests / Saved) live in
-// Account → Inbox instead; badges live in Account → Reputation. Signed out it's
+// Account → Inbox instead; badges live in the Reputation panel. Signed out it's
 // a sign-in prompt.
 import type { ProfileTab } from '~/utils/profile/tabs'
 

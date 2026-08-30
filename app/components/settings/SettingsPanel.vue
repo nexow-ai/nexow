@@ -84,8 +84,10 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'toggle-agents': 'i-lucide-brain-circuit',
   'toggle-copilot': 'i-lucide-sparkles',
   'toggle-account': 'i-lucide-circle-user',
+  'toggle-reputation': 'i-lucide-award',
   'toggle-community': COMMUNITY_ICON,
   'toggle-marketplace': 'i-lucide-store',
+  'toggle-store': 'i-lucide-shopping-bag',
   'toggle-themes': 'i-lucide-swatch-book',
   'toggle-settings': 'i-lucide-settings',
 

@@ -36,6 +36,7 @@
       "signIn": "Sign in"
     },
     "reputation": {
+      "close": "Close reputation",
       "pointsLabel": "Reputation",
       "pts": "pts",
       "level": {

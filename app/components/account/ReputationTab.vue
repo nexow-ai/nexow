@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Account → Reputation: the signed-in user's points, level and achievement
+// The Reputation panel's body: the signed-in user's points, level and achievement
 // badges — GitHub-achievements style, three tiers per badge (bronze → silver →
 // gold), computed client-side from their own activity (useReputation). The wall
 // itself is AccountBadgeGrid, shared with Account → Profile so a badge reads the

@@ -1,4 +1,4 @@
-// AccountReputationTab: gathers the signed-in user's stats and renders points,
+// AccountReputationTab (the Reputation panel's body): gathers the signed-in user's stats and renders points,
 // level and the tiered badge wall (earned + locked with progress).
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'

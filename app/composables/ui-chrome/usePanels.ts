@@ -1,10 +1,10 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Bots / Agents / Copilot / Account / Community / Marketplace /
-// Connectors / Themes / Settings). Each button can be hidden/shown from the
-// panel strip's right-click menu; open/close state lives in the individual
-// panel composables, while this owns only the button catalogue, per-button
-// visibility and the user's own left-to-right order (dragged in the strip,
-// reset from the same right-click menu).
+// (Widgets / Bots / Agents / Copilot / Account / Reputation / Community /
+// Marketplace / Store / Connectors / Themes / Settings). Each button can be
+// hidden/shown from the panel strip's right-click menu; open/close state lives in
+// the individual panel composables, while this owns only the button catalogue,
+// per-button visibility and the user's own left-to-right order (dragged in the
+// strip, reset from the same right-click menu).
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
@@ -33,11 +33,18 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
+  // Reputation: your points, level and badge wall. Sits next to Account — it is
+  // still about you, it just outgrew being a tab of the account sheet.
+  { id: 'reputation', labelKey: 'reputation', icon: 'i-lucide-award' },
   { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
   // Marketplace: the browsable catalogue of community-published widgets (used to
   // be a tab of the widgets panel). Sits next to Community — one panel for the
   // social feed, one for the things people share.
   { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
+  // Store: YOUR side of the marketplace — listings, purchases, royalties. Next
+  // to the catalogue so the two can be open side by side, and deliberately not
+  // the same icon: a shopfront you browse vs. the bag you carry out of it.
+  { id: 'store', labelKey: 'store', icon: 'i-lucide-shopping-bag' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
   // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
   // that can be published to and installed from the community marketplace.

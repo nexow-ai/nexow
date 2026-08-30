@@ -462,6 +462,7 @@
       "comments": "{n} comment | {n} comments"
     },
     "store": {
+      "close": "Close store",
       "heading": "Your store",
       "subheading": "What you sell, what you’ve bought, and royalties from remakes.",
       "browse": "Browse marketplace",

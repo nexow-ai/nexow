@@ -129,7 +129,7 @@ to Discover would filter the feed by a row the viewer can no longer see.
 ## Badges
 
 Tagging is also something you can earn a badge for. Seven tags get a three-tier
-achievement in Account → Reputation, each wearing **its own tag icon** — so a
+achievement in the Reputation panel, each wearing **its own tag icon** — so a
 gold Work badge and a Work chip on a contact are visibly the same thing.
 
 | Badge | Stat | Bronze / silver / gold |

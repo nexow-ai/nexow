@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// The account side panel shell: header + Profile / Inbox / Contacts / Reputation /
-// Usage / Store / Notices / Plans tab bar and the active tab body (mirrors
-// LibraryPanel). Plans hosts Plans / Packs / Billing as subtabs. Store is the
-// marketplace seller/buyer ledger. Security lives in Settings.
+// The account side panel shell: header + Profile / Inbox / Contacts / Usage /
+// Notices / Plans tab bar and the active tab body (mirrors LibraryPanel). Plans
+// hosts Plans / Packs / Billing as subtabs. Security lives in Settings, and
+// Reputation and Store are top-level panels of their own now (see
+// AccountReputationPanel / MarketplaceStorePanel).
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
@@ -111,9 +112,7 @@ const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'contacts', label: t('account.tabContacts'), icon: 'i-lucide-contact' },
-  { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'store', label: t('account.tabStore'), icon: 'i-lucide-store' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
@@ -226,17 +225,15 @@ const tabItems = computed(() => [
            so the row stands on a rule of its own. -->
       <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
 
-      <!-- Active tab body. Profile and Store own their own scroll/padding; the rest share a pad. -->
+      <!-- Active tab body. Profile owns its own scroll/padding; the rest share a pad. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'profile' || tab === 'store' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'profile' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountInboxTab v-else-if="tab === 'inbox'" />
         <AccountContactsTab v-else-if="tab === 'contacts'" />
-        <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
-        <MarketplaceMyListings v-else-if="tab === 'store'" class="h-full" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountPlansTab v-else />
       </div>

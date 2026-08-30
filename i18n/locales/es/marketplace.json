@@ -462,6 +462,7 @@
       "comments": "{n} comentario | {n} comentarios"
     },
     "store": {
+      "close": "Cerrar tienda",
       "heading": "Tu tienda",
       "subheading": "Lo que vendes, lo que has comprado y las regalías de remakes.",
       "browse": "Ver el marketplace",

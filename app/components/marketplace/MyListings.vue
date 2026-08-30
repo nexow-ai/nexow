@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Account → Store: the seller/buyer ledger for marketplace assets — what you have
-// listed, what it has earned, what you have bought, and royalties from remakes.
+// The Store panel's body: the seller/buyer ledger for marketplace assets — what you
+// have listed, what it has earned, what you have bought, and royalties from remakes.
 //
 // It exists because publishing without this is a one-way door — you press Share and
 // then have no idea whether anyone installed it, whether the price is right, or
@@ -11,15 +11,15 @@ import { ASSET_ICONS } from '~/marketplace/assetTypes'
 import type { MyListing, MyPurchase, RoyaltyReceipt } from '~/composables/marketplace/useMarketplaceAssets'
 import { notify } from '~/utils/notify'
 
-type StoreTab = 'listings' | 'purchases' | 'royalties'
-
 const { t } = useI18n({ useScope: 'global' })
 const { myListings, myPurchases, myRoyalties, updateListing } = useMarketplaceAssets()
 const wallet = useSolanaWallet()
 const { openMarketplace, openMarketItem } = useMarketplacePanel()
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 
-const tab = ref<StoreTab>('listings')
+// The shelf lives in useStorePanel, not here, so `?store=purchases` can both
+// drive it and read it back — a ref inside this component could do neither.
+const { storeTab: tab } = useStorePanel()
 const listings = ref<MyListing[]>([])
 const purchases = ref<MyPurchase[]>([])
 /** Royalty income: sales of OTHER people's remakes of this author's work. */

@@ -23,6 +23,8 @@ const { themesOpen } = useThemesPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
+const { reputationOpen } = useReputationPanel()
+const { storeOpen } = useStorePanel()
 const auth = useAuth()
 const accounts = useAccounts()
 const { communityOpen } = useCommunity()
@@ -110,6 +112,15 @@ function panelButton(id: string): PanelDesc | null {
         isOpen: () => accountOpen.value,
         toggle: () => { accountOpen.value = !accountOpen.value }
       }
+    case 'reputation':
+      return {
+        id,
+        icon: 'i-lucide-award',
+        label: t('header.reputation'),
+        kbds: kbdsFor('toggle-reputation'),
+        isOpen: () => reputationOpen.value,
+        toggle: () => { reputationOpen.value = !reputationOpen.value }
+      }
     case 'community':
       return {
         id,
@@ -127,6 +138,15 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-marketplace'),
         isOpen: () => marketplaceOpen.value,
         toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
+      }
+    case 'store':
+      return {
+        id,
+        icon: 'i-lucide-shopping-bag',
+        label: t('header.store'),
+        kbds: kbdsFor('toggle-store'),
+        isOpen: () => storeOpen.value,
+        toggle: () => { storeOpen.value = !storeOpen.value }
       }
     case 'settings':
       return {

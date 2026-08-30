@@ -1,4 +1,4 @@
-// Account → Store: seller/buyer ledger. Asserts the surfaces that used to be
+// The Store panel's body: the seller/buyer ledger. Asserts the surfaces that used to be
 // missing — earnings hero, royalty receipts, click-through to a listing, and
 // the load-error retry — so a bare spinner-and-rows regression can't land again.
 

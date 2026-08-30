@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Score header shared by every full badge surface (Account → Reputation and the
+// Score header shared by every full badge surface (the Reputation panel and the
 // Account → Profile badges section): level medallion, points, the distance to the
 // next level and the band progress bar.
 import type { ReputationSummary } from '~/utils/reputation'

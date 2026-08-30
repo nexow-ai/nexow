@@ -17,20 +17,13 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 }
 
 describe('AccountPanel', () => {
-  it('opens on the Profile tab first, with Reputation still available', async () => {
+  it('opens on the Profile tab first', async () => {
     const wrapper = await openPanel()
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.find('button[aria-label="Profile"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true)
     // Signed-out Profile is a sign-in prompt (the panel is usually behind the auth wall).
     expect(wrapper.text()).toContain('Your profile')
-  })
-
-  it('switches to the Reputation tab and shows the signed-out upsell', async () => {
-    const wrapper = await openPanel()
-    await tabButton(wrapper, 'Reputation').trigger('click')
-    expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 
   it('switches to the Plans tab and shows Plans / Packs / Billing subtabs', async () => {
@@ -92,12 +85,11 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
-  it('switches to the Store tab and shows listings / purchases / royalties', async () => {
+  it('has no Reputation or Store tab — both are top-level panels now', async () => {
+    useAccount().accountTab.value = 'profile'
     const wrapper = await openPanel()
-    await tabButton(wrapper, 'Store').trigger('click')
-    expect(wrapper.find('button[aria-label="Listings"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Purchases"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Royalties"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Store"]').exists()).toBe(false)
   })
 
   it('the close button collapses the panel', async () => {

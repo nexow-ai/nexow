@@ -4,12 +4,12 @@
 // every badge, filterable, each one expanding in place to say what it means,
 // why it matters and since when they have had it.
 //
-// The Account → Reputation wall keeps the chronological unlock history; this
+// The Reputation panel keeps the chronological unlock history; this
 // section links to it rather than growing a second copy.
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const { openAccountTab } = useAccount()
+const { openReputation } = useReputationPanel()
 const { summary, loading, error, load, rewards, rewardsTotal, claimingRewards } = useReputation()
 
 watch(
@@ -59,7 +59,7 @@ const earnedTotal = computed(() => {
               variant="ghost"
               square
               :aria-label="t('account.reputation.timeline.title')"
-              @click="openAccountTab('reputation')"
+              @click="openReputation()"
             />
           </UTooltip>
         </template>

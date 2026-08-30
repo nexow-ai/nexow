@@ -6,7 +6,7 @@ import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, badgeRewardCre
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const { open, current, remaining, dismiss, dismissAll, setOpen } = useBadgeModal()
-const { openAccountTab } = useAccount()
+const { openReputation } = useReputationPanel()
 const { relativeTime } = useRelativeTime(() => t('account.notices.now'), { locale: () => locale.value })
 
 const TIER_LEVEL_IDS = ['', 'bronze', 'silver', 'gold'] as const
@@ -89,7 +89,7 @@ function onPrimary() {
 
 function viewWall() {
   dismissAll()
-  openAccountTab('reputation')
+  openReputation()
 }
 
 /** "Since 3 Mar 2026" for an earned badge whose unlock the log caught. */

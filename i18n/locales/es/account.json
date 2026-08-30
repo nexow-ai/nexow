@@ -36,6 +36,7 @@
       "signIn": "Iniciar sesión"
     },
     "reputation": {
+      "close": "Cerrar reputación",
       "pointsLabel": "Reputación",
       "pts": "pts",
       "level": {

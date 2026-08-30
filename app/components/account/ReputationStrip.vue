@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Compact reputation strip (the You tab): level medallion + points + the
 // earned badges in a row. Clicking the strip chrome opens the full wall —
-// Account → Reputation by default, or, with `inline`, wherever the host puts it
+// the Reputation panel by default, or, with `inline`, wherever the host puts it
 // (the You tab keeps the user in Community and opens its Badges section).
 // Individual earned badges open the detail modal, dated from the unlock log.
 import type { AchievementState, PrestigeState } from '~/utils/reputation'
@@ -18,7 +18,7 @@ const emit = defineEmits<{ openWall: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const { openAccountTab } = useAccount()
+const { openReputation } = useReputationPanel()
 const reputation = useReputation()
 const { summary, load } = reputation
 /** Credits the badges have paid so far — 0 until the ledger has been read. */
@@ -85,7 +85,7 @@ function openWall() {
     emit('openWall')
     return
   }
-  openAccountTab('reputation')
+  openReputation()
 }
 
 function openAchievement(badge: AchievementState) {

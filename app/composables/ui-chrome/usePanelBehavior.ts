@@ -10,9 +10,10 @@
 //     the most recently opened panel(s) close until everything fits
 //
 // Open/close state itself still lives in the individual panel composables
-// (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
-// useSettings); this only coordinates them. Persistence reuses the idioms in
-// usePersistedState.ts and the map-persist pattern in usePanels.ts.
+// (useConnectionsPanel / useWidgetLibrary / useAccount / useReputationPanel /
+// useCommunity / useStorePanel / useSettings); this only coordinates them.
+// Persistence reuses the idioms in usePersistedState.ts and the map-persist
+// pattern in usePanels.ts.
 //
 // The coordination watches are wired once, into the effect scope of the FIRST caller
 // (module guards below never reset). That scope MUST outlive the whole session, so the
@@ -54,10 +55,16 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
   account: 320,
+  // Reputation leads with a level medallion over a two-column badge wall — the
+  // grid needs the same room the marketplace mosaic does to read as a grid.
+  reputation: 380,
   community: 320,
   // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
   // is the narrowest width where the grid reads as a grid.
   marketplace: 420,
+  // Store is a ledger of rows carrying a price, a wallet and a date — narrower
+  // than the catalogue, wider than a list.
+  store: 380,
   themes: 320,
   settings: 320
 }
@@ -77,8 +84,10 @@ export function usePanelBehavior() {
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
+  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
+  const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
 
@@ -90,8 +99,10 @@ export function usePanelBehavior() {
     agents: agentsOpen,
     copilot: copilotOpen,
     account: accountOpen,
+    reputation: reputationOpen,
     community: communityOpen,
     marketplace: marketplaceOpen,
+    store: storeOpen,
     themes: themesOpen,
     settings: settingsOpen
   }

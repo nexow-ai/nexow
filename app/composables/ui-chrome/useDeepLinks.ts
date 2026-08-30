@@ -38,6 +38,7 @@ import {
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
 import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
+import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
@@ -69,8 +70,10 @@ const HYDRATE_GRACE_MS = 15000
 
 export function useDeepLinks() {
   const account = useAccount()
+  const reputation = useReputationPanel()
   const community = useCommunity()
   const marketplace = useMarketplacePanel()
+  const store = useStorePanel()
   const copilot = useCopilotPanel()
   const library = useWidgetLibrary()
   const bots = useBotsPanel()
@@ -101,11 +104,29 @@ export function useDeepLinks() {
           account.openPlansSection('packs')
           return
         }
+        // Legacy: Reputation and Store were Account tabs; they are panels now, so
+        // an old link opens the panel it named rather than the account sheet.
+        if (sub === 'reputation') {
+          account.accountOpen.value = false
+          reputation.openReputation()
+          return
+        }
+        if (sub === 'mine' || sub === 'store') {
+          account.accountOpen.value = false
+          store.openStore()
+          return
+        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true
       },
       readSub: () => account.accountTab.value
+    },
+
+    reputation: {
+      isOpen: () => reputation.reputationOpen.value,
+      setOpen: (open) => { reputation.reputationOpen.value = open },
+      readSub: () => ''
     },
 
     // Open + tab only. The feed view and the focused post stay with CommunityPanel,
@@ -130,16 +151,28 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        // Legacy: Marketplace → Mine moved to Account → Store.
+        // Legacy: Marketplace → Mine went to Account → Store, which is its own
+        // panel now — so both old spellings land on the same place.
         if (sub === 'mine' || sub === 'store') {
           marketplace.marketplaceOpen.value = false
-          account.openAccountTab('store')
+          store.openStore()
           return
         }
         const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
         marketplace.openMarketplace(shelf || undefined)
       },
       readSub: () => marketplace.marketplaceKind.value
+    },
+
+    // `?store=purchases` opens the ledger on one of its shelves; a value this
+    // build doesn't know still opens the panel, on whatever shelf it was.
+    store: {
+      isOpen: () => store.storeOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (store.storeOpen.value = false)
+        store.openStore(isStoreTab(sub) ? sub : undefined)
+      },
+      readSub: () => store.storeTab.value
     },
 
     // `?bots=<id>` opens that bot in the builder; `?bots=mission` opens Mission

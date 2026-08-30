@@ -14,8 +14,10 @@
     "copilot": "Copilot",
     "agents": "Agentes",
     "account": "Cuenta",
+    "reputation": "Reputación",
     "community": "Comunidad",
     "marketplace": "Mercado",
+    "store": "Tienda",
     "settings": "Ajustes",
     "moreActions": "Más acciones",
     "panels": "Paneles",
@@ -32,8 +34,10 @@
       "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
       "agents": "Agentes de IA con un arnés —memoria, habilidades, herramientas y un modelo— en la nube. El despliegue llegará pronto.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
+      "reputation": "Tus puntos, tu nivel y tus insignias de logros — y los créditos que te han dado.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
       "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
+      "store": "Tu lado del mercado: lo que has publicado y ganado, lo que has comprado y las regalías de las versiones de otros.",
       "settings": "Apariencia, idioma, atajos de teclado y privacidad."
     },
     "info": {

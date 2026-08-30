@@ -10,6 +10,8 @@
 //   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
+//   /?reputation                 open the Reputation panel
+//   /?store=purchases            open Store on the Purchases shelf
 //   /?notifications              open the dock's notifications bubble
 //   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
 //   /?market=<asset-id>          open one marketplace listing
@@ -35,8 +37,10 @@ export type DeepLinkQuery = Record<string, string | (string | null)[] | null | u
  */
 export const PANEL_KEYS = [
   'account',
+  'reputation',
   'community',
   'marketplace',
+  'store',
   'copilot',
   'library',
   'bots',
