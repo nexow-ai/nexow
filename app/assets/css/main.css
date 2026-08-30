@@ -535,7 +535,9 @@ html.dark .shiki span,
   padding-inline: 0.75rem;
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
-  border-bottom-color: var(--ui-border);
+  /* Stay on the gray ramp — `--ui-border` follows the theme and can pick up a
+     tinted / accented colour. */
+  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 /* A MAXIMIZED panel — the sheet the title bar's expand button opens.
@@ -573,6 +575,12 @@ html.dark .shiki span,
     border-color: var(--ui-border);
     box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45);
   }
+
+  /* Content-dense panels (Community) drop the 5% card gutters so the sheet
+     can use the viewport; phones already get inset: 0 from the base rule. */
+  .chrome-panel-expanded--full {
+    inset: 0.75rem;
+  }
 }
 
 /* The maximized panel's backdrop. Fades itself in rather than riding a
@@ -586,16 +594,14 @@ html.dark .shiki span,
   to { opacity: 1; }
 }
 
-/* Same accent language as the header's rule: the whole span glows primary, not
- * just the active tab's stroke, so a strip reads lit even before you look for
- * which tab is selected. Shared so a tab row embedded mid-panel (Marketplace's
- * kind selector, which isn't a .chrome-panel-subheader) still gets the same
- * rule as every other tab strip. */
+/* Tab-strip rule — gray-neutral so the header stays quiet. The selected tab
+ * still strokes in primary. Shared so a tab row embedded mid-panel
+ * (Marketplace's kind selector, which isn't a .chrome-panel-subheader) matches
+ * every other strip. */
 .chrome-panel-subheader,
 .chrome-tab-rule-glow {
   border-bottom-width: 1px;
-  border-bottom-color: var(--ui-primary);
-  box-shadow: var(--nexow-chrome-rule-glow);
+  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 /* Tab / segmented-control row below the panel title bar — matches header height. */
@@ -669,6 +675,11 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
+}
+
+/* Docked panel title bars — the same rule, on the gray-neutral ramp. */
+.chrome-accent__rule--neutral {
+  stroke: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 /* The rule truncated at the panel stack — in the DOM to be measured (getTotalLength
@@ -930,7 +941,7 @@ html.dark .shiki span,
 .chrome-panel-expanded .chrome-panel-subheader--flush {
   align-items: flex-end;
   border-bottom-width: 1px;
-  box-shadow: var(--nexow-chrome-rule-glow);
+  box-shadow: none;
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush > *,

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // The chrome's accent rule, stroked over the whole app column. See useChromeAccent
 // for the shape of the line and why it is one path rather than a piece per bar.
+// The static stroke stops at the app column; a docked panel's title bar is the
+// same geometry in gray-neutral. The beam still walks the full path.
 //
 // It measures the chrome rather than being told about it: the active tab moves for a
 // dozen reasons (reorder, rename, overflow, a compact header, a workspace added, a
@@ -29,13 +31,26 @@ const length = ref(0)
 const junction = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
-// The same rule, cut off where it meets the panel stack. Only needed while the rule
-// runs ON across the panels (push mode) — otherwise the junction IS its end. It is
-// never painted; its length is the beat the legs branch off on, and measuring it is
-// the only exact way to get that, since the arcs make the run un-sum-able by hand.
+// The same rule, cut off where it meets the panel stack. The static accent
+// stops here so docked title bars can stroke gray-neutral; the length is still
+// the beat the legs branch off on. Measuring it is the only exact way to get
+// that, since the arcs make the run un-sum-able by hand.
 const junctionD = computed(() =>
   geo.value?.panel?.docked ? chromeAccentPath({ ...geo.value, panel: null }) : ''
 )
+// The docked title-bar run on its own — same dips as the accent, gray instead
+// of primary. Header/rail stripped so chromeAccentPath emits only that subpath.
+const panelRuleD = computed(() => {
+  if (!geo.value?.panel?.docked) return ''
+  return chromeAccentPath({
+    ...geo.value,
+    rail: null,
+    railDocked: false,
+    headerBottom: null,
+    square: null,
+    tabs: []
+  })
+})
 // The open panel stack's borders — extra runs for the beam only, phased so the
 // light splits into them the moment it reaches the junction.
 const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
@@ -219,9 +234,13 @@ watch([railDocked, openPanelsWidth, overlayActive, uiZoom], scheduleMeasure)
     <i ref="radiusEl" class="chrome-accent__radius" />
 
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
-      <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
+      <!-- Accent: rail + header, stopping at the app column when panels are docked. -->
+      <path class="chrome-accent__rule" :d="junctionD || d" />
+      <!-- Docked title bars: same geometry as the accent, gray-neutral. -->
+      <path v-if="panelRuleD" class="chrome-accent__rule chrome-accent__rule--neutral" :d="panelRuleD" />
 
-      <!-- The rule cut off at the panel stack; measured, never painted. -->
+      <!-- Full path (and the cut-off at the stack): measured for the beam, never painted. -->
+      <path ref="ruleEl" class="chrome-accent__probe" :d="d" />
       <path v-if="junctionD" ref="junctionEl" class="chrome-accent__probe" :d="junctionD" />
 
       <!-- Keyed on the leg count: the junction handoff relies on every dash
