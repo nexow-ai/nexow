@@ -85,7 +85,7 @@ function optionLabel(badge: ShowcaseBadge): string {
         variant="soft"
         icon="i-lucide-award"
         :label="t('account.profile.showcase.openReputation')"
-        @click="openReputation"
+        @click="openReputation()"
       />
     </div>
 
