@@ -7,6 +7,7 @@ import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
@@ -56,6 +57,7 @@ const recordingHere = computed(() => isRecordingWidget(props.widget.id))
 // View mode lives in shared state so the host header button / context menu and a
 // Group's fan-out toggle can all drive it without prop-drilling.
 const view = useWidgetView()
+const editorTabs = useWidgetEditorTab()
 const viewMode = computed(() => view.get(props.widget.id))
 
 const { saveWidgetToLibrary, libraryOpen } = useWidgetLibrary()
@@ -515,7 +517,10 @@ const { registerHandler, unregisterHandler } = useWidgetFocus()
 function handleShortcutAction(action: import('~/composables/widgets/useWidgetFocus').WidgetAction) {
   switch (action) {
     case 'toggle-edit':
-      if (!props.isLocked) view.toggle(props.widget.id)
+      if (!props.isLocked) {
+        if (viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+        else editorTabs.open(props.widget.id, 'prompt')
+      }
       break
     case 'toggle-lock':
       if (!props.dashboardLocked) emit('toggleLock')

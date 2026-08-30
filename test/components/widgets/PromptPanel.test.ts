@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
 
@@ -10,17 +10,31 @@ import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
 // PromptChat.test.ts.
 
 // --- Controlled version state (backs the Code tab + tab-visibility gate) -------
+// `selectedVersion` is what the Code and Wires tabs render: the version the CHAT's
+// rail is pointing at, which is not necessarily the one the widget is running.
 const record = ref<any>(null)
 const activeVersion = ref<any>(null)
+const selectedVersion = ref<any>(null)
+const latestVersion = ref<any>(null)
 const isModified = vi.fn(() => false)
 const refresh = vi.fn(async () => '')
 const saveCode = vi.fn(async () => ({ savedVersion: true }))
 const updateCurrent = vi.fn(async () => ({ savedVersion: true }))
+const select = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetVersions', () => ({
   useWidgetVersions: vi.fn(() => ({
     record,
     activeVersion: computed(() => activeVersion.value),
+    selectedVersion: computed(() => selectedVersion.value ?? activeVersion.value),
+    latestVersion: computed(() => latestVersion.value ?? activeVersion.value),
+    isLatestSelected: computed(() => {
+      const latest = latestVersion.value ?? activeVersion.value
+      if (!latest) return true
+      return (selectedVersion.value ?? activeVersion.value)?.id === latest.id
+    }),
+    history: computed(() => (record.value?.versions ?? []).slice().reverse()),
+    select,
     isModified,
     refresh,
     saveCode,
@@ -28,6 +42,20 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
     // A compiled install may be run but not edited; the Code tab asks before it
     // offers a save action. Ordinary widgets are editable.
     readOnly: computed(() => false)
+  }))
+}))
+
+// The shared reading head. The panel re-reads its record when it moves, so the Code
+// tab follows a rail click made over in the Chat tab.
+const pickedId = ref<string | null>(null)
+vi.mock('~/composables/widgets/useWidgetVersionPick', () => ({
+  useWidgetVersionPick: vi.fn(() => ({
+    picks: ref({}),
+    get: () => (pickedId.value ? { versionId: pickedId.value } : null),
+    pickedId: () => pickedId.value,
+    pick: vi.fn(),
+    markAnswered: vi.fn(),
+    clear: vi.fn()
   }))
 }))
 
@@ -98,6 +126,9 @@ async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'pro
 beforeEach(() => {
   record.value = null
   activeVersion.value = null
+  selectedVersion.value = null
+  latestVersion.value = null
+  pickedId.value = null
   vi.clearAllMocks()
   isModified.mockReturnValue(false)
 })
@@ -133,6 +164,67 @@ describe('WidgetPromptPanel', () => {
     await selectTab(wrapper, 'code')
     // Chat is gone once the Code tab is active.
     expect(wrapper.find('.chat-stub').exists()).toBe(false)
+  })
+
+  // ---- One reading head, three tabs -----------------------------------------
+  // The Chat rail's pick is shared state, so the Code and Wires tabs must render the
+  // version it names — not the one the widget happens to be running. Before this they
+  // each resolved "the current version" from their own copy of the record, so clicking
+  // v4 in the chat left the Code tab on v9 and the Wires tab on nothing at all.
+  it('renders the SELECTED version in the Code tab, not the running one', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'export function render(){ /* v9 */ }', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'export function render(){ /* v4 */ }', createdAt: 4 }
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+
+    const code = wrapper.findComponent({ name: 'CodeTab' })
+    expect(code.exists()).toBe(true)
+    expect((code.props('activeVersion') as { id: string }).id).toBe('v4')
+  })
+
+  it('hands the Wires tab the SELECTED version\'s source to scan', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'ctx.data.history({ provider: "binance" })', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'ctx.data.http({ url: "https://api.frankfurter.app/latest" })', createdAt: 4 }
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+
+    const links = wrapper.findComponent({ name: 'LinksTab' })
+    expect(links.exists()).toBe(true)
+    expect(links.props('versionCode')).toContain('api.frankfurter.app')
+  })
+
+  // Reading an older commit changes what EVERY tab below means, so it is said out
+  // loud — and the way back is on the same line.
+  it('flags an older selection and offers the way back to latest', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'y', createdAt: 4 }
+    record.value = { widgetId: 'w1', activeVersionId: 'v9', versions: [selectedVersion.value, activeVersion.value] }
+    const wrapper = await mount()
+
+    const note = wrapper.find('.version-note')
+    expect(note.exists()).toBe(true)
+    await note.find('button').trigger('click')
+    expect(select).toHaveBeenCalledWith(null)
+  })
+
+  it('says nothing when the selection IS the latest build', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    const wrapper = await mount()
+    expect(wrapper.find('.version-note').exists()).toBe(false)
+  })
+
+  // The panel's record is a per-instance copy: a pick naming a version this copy
+  // predates would fall back to the running one and the Code tab would never move.
+  it('re-reads the record when the shared reading head moves', async () => {
+    await mount()
+    refresh.mockClear()
+    pickedId.value = 'v4'
+    await nextTick()
+    expect(refresh).toHaveBeenCalled()
   })
 
   it('switching to the Logs tab renders the log panel and bubbles clear as clearLogs', async () => {

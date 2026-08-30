@@ -4,6 +4,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { versionOrdinals } from '~/widgets/history'
 import { scannableCode } from '~/widgets/files'
@@ -82,7 +83,13 @@ watch(
   () => { void versions.refresh() }
 )
 
-const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
+// Shared with the widget header icons so Chat / Wires / Code / Terminal each
+// open the matching tab rather than a generic "edit" toggle.
+const editorTabs = useWidgetEditorTab()
+const tab = computed({
+  get: (): WidgetEditorTab => editorTabs.get(props.widgetId),
+  set: (value: WidgetEditorTab) => editorTabs.set(props.widgetId, value)
+})
 const codeDraft = ref('')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -132,13 +139,17 @@ const WIDGET_TAB = '__widget__'
 const tabItems = computed((): PromptTabItem[] => {
   const items: PromptTabItem[] = [
     { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
-    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' }
+    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
   ]
-  // Wires sits between Builder and Code: it is another way to SHAPE the widget,
-  // so it belongs beside the builder rather than after the source.
-  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  // Wires sits between Chat and Code: it is another way to SHAPE the widget,
+  // so it belongs beside the builder rather than after the source. Keep the
+  // tab visible when the header (or a link gesture) already opened it, even
+  // before the first build — otherwise the strip and the body disagree.
+  if (hasCode.value || tab.value === 'links') {
+    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  }
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
-  if (hasCode.value) {
+  if (hasCode.value || tab.value === 'logs') {
     items.push({
       value: 'logs',
       label: t('widget.tabs.logs'),
@@ -155,7 +166,7 @@ function onTabChange(value: string | null) {
     view.set(props.widgetId, 'ui')
     return
   }
-  tab.value = value as typeof tab.value
+  tab.value = value as WidgetEditorTab
 }
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)

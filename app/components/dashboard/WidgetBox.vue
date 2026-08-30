@@ -6,6 +6,7 @@ import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
@@ -138,9 +139,18 @@ const teleportHooks = {
 
 // Shared view mode (body shows the running widget vs the prompt/code editor). The
 // body (WidgetView) renders from it; here we only read it for the header button /
-// menu label and toggle it on click.
+// menu label and open specific editor tabs on click.
 const view = useWidgetView()
+const editorTabs = useWidgetEditorTab()
 const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
+
+function toggleEdit() {
+  if (isPrompt.value) {
+    view.set(props.widget.id, 'ui')
+    return
+  }
+  editorTabs.open(props.widget.id, 'prompt')
+}
 
 // Shortcut hints for menu items / tooltips, read reactively so they reflect
 // any custom rebinding done in the settings panel.
@@ -562,7 +572,7 @@ function handleTiledShortcut(action: WidgetAction) {
       withBody(toggleMaximize)()
       break
     case 'toggle-edit':
-      if (!isLocked.value) withBody(() => view.toggle(props.widget.id))()
+      if (!isLocked.value) withBody(() => toggleEdit())()
       break
     case 'toggle-header':
       withBody(() => emit('toggleHeader'))()
@@ -676,9 +686,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   main.unshift({
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
-    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal',
+    icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-message-square',
     kbds: kbdsFor('toggle-edit'),
-    onSelect: withBody(() => view.toggle(props.widget.id))
+    onSelect: withBody(() => toggleEdit())
   })
 
   if (canvas.topLevelItems.value.length > 1) {
@@ -832,7 +842,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :off-screen-links="offScreenLinks"
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
-      @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
       @collapse-to-tile="toggleTile"
       @toggle-maximize="toggleMaximize"

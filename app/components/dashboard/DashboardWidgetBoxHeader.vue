@@ -1,11 +1,18 @@
 <script setup lang="ts">
 // The widget's drag-handle header bar: inline-editable title plus the hover
-// controls (edit/show toggle, maximize, lock/remove). Collapses to zero height
+// controls (editor tabs, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
+import {
+  useWidgetEditorTab,
+  WIDGET_EDITOR_TABS,
+  WIDGET_EDITOR_TAB_META,
+  type WidgetEditorTab
+} from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 const props = defineProps<{
   widgetId: string
@@ -25,7 +32,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
-  toggleView: []
   minimize: []
   collapseToTile: []
   toggleMaximize: []
@@ -39,7 +45,28 @@ const emit = defineEmits<{
 }>()
 
 const { kbdsFor } = useShortcutConfig()
-const { t } = useI18n({ useScope: 'global' })
+
+const view = useWidgetView()
+const editorTabs = useWidgetEditorTab()
+const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
+
+const editorTabButtons = WIDGET_EDITOR_TABS.map((id) => ({
+  id,
+  icon: WIDGET_EDITOR_TAB_META[id].icon,
+  labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
+}))
+
+function openEditorTab(tab: WidgetEditorTab) {
+  editorTabs.open(props.widgetId, tab)
+}
+
+function showWidget() {
+  view.set(props.widgetId, 'ui')
+}
+
+function isEditorTabActive(tab: WidgetEditorTab) {
+  return props.isPrompt && activeEditorTab.value === tab
+}
 
 /** A take pointed at this widget promotes its control out of the hover cluster. */
 const recordingHere = computed(() => isRecordingWidget(props.widgetId))
@@ -161,24 +188,47 @@ onBeforeUnmount(() => {
       />
 
       <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-        <!-- Content actions, then window chrome: edit → capture → publish →
-             re-boot → collapse / minimize / maximize / close.
+        <!-- Editor tabs first (Chat / Wires / Code / Terminal), then capture →
+             publish → re-boot → collapse / minimize / maximize / close.
 
              `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
              no room to spare, and squeezing the buttons is how a long title used
              to clip them. -->
-        <UTooltip v-if="!isLocked" :text="isPrompt ? $t('widget.showWidget') : $t('widget.editPrompt')" :kbds="kbdsFor('toggle-edit')">
-          <UButton
-            :icon="isPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="isPrompt ? $t('widget.showWidget') : $t('widget.editWidgetPrompt')"
-            @pointerdown.stop
-            @click="emit('toggleView')"
-          />
-        </UTooltip>
+        <template v-if="!isLocked">
+          <UTooltip
+            v-if="isPrompt"
+            :text="$t('widget.showWidget')"
+            :kbds="kbdsFor('toggle-edit')"
+          >
+            <UButton
+              icon="i-lucide-layout-dashboard"
+              color="primary"
+              variant="soft"
+              size="xs"
+              square
+              :aria-label="$t('widget.showWidget')"
+              @pointerdown.stop
+              @click="showWidget"
+            />
+          </UTooltip>
+          <UTooltip
+            v-for="tabBtn in editorTabButtons"
+            :key="tabBtn.id"
+            :text="$t(tabBtn.labelKey)"
+            :kbds="tabBtn.id === 'prompt' && !isPrompt ? kbdsFor('toggle-edit') : undefined"
+          >
+            <UButton
+              :icon="tabBtn.icon"
+              :color="isEditorTabActive(tabBtn.id) ? 'primary' : 'neutral'"
+              :variant="isEditorTabActive(tabBtn.id) ? 'soft' : 'ghost'"
+              size="xs"
+              square
+              :aria-label="$t(tabBtn.labelKey)"
+              @pointerdown.stop
+              @click="openEditorTab(tabBtn.id)"
+            />
+          </UTooltip>
+        </template>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere"
           :widget-id="widgetId"

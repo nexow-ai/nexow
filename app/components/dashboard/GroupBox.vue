@@ -5,6 +5,10 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import {
+  useWidgetEditorTab,
+  type WidgetEditorTab
+} from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
@@ -106,14 +110,40 @@ const isArranging = computed(() => !interacting.value && arranging.value.include
 const boxSwap = useBoxSwap()
 const swapTarget = computed(() => boxSwap.targetId.value === props.group.id)
 
-// ---- View-mode fan-out: the group's "edit prompt" flips ALL members at once ----
+// ---- View-mode fan-out: the group's editor tabs open ALL members at once ----
 const view = useWidgetView()
+const editorTabs = useWidgetEditorTab()
 const allPrompt = computed(
   () => props.members.length > 0 && props.members.every((m) => view.get(m.id) === 'prompt')
 )
+
+/** Active editor tab when every member is in the editor on the same tab. */
+const allEditorTab = computed((): WidgetEditorTab | null => {
+  if (!allPrompt.value || !props.members.length) return null
+  const first = editorTabs.get(props.members[0]!.id)
+  return props.members.every((m) => editorTabs.get(m.id) === first) ? first : null
+})
+
+function openAllEditorTab(tab: WidgetEditorTab) {
+  // Don't call editorTabs.open per member — that toggles the first one off when
+  // it is already on this tab. Fan out set + view instead.
+  if (allEditorTab.value === tab) {
+    for (const m of props.members) view.set(m.id, 'ui')
+    return
+  }
+  for (const m of props.members) {
+    editorTabs.set(m.id, tab)
+    view.set(m.id, 'prompt')
+  }
+}
+
+function showAllWidgets() {
+  for (const m of props.members) view.set(m.id, 'ui')
+}
+
 function toggleAllPrompt() {
-  const target = allPrompt.value ? 'ui' : 'prompt'
-  for (const m of props.members) view.set(m.id, target)
+  if (allPrompt.value) showAllWidgets()
+  else openAllEditorTab('prompt')
 }
 
 // Re-boot every member's sandbox with its current code (header button + menu).
@@ -298,7 +328,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
   main.unshift({
     label: allPrompt.value ? t('widget.showWidgets') : t('widget.editWidgets'),
-    icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-terminal',
+    icon: allPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-message-square',
     onSelect: toggleAllPrompt
   })
 
@@ -361,6 +391,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :minimized="isMinimized"
       :is-join="isJoin"
       :all-prompt="allPrompt"
+      :all-editor-tab="allEditorTab"
       :dashboard-locked="locked"
       @pointerdown="onHeaderPointerDown"
       @settled="onSettled"
@@ -368,7 +399,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename-member="updateWidget(dashboardId, $event.id, { title: $event.title })"
       @set-active-tab="setGroupActiveTab(group.id, $event, dashboardId)"
       @set-layout="setGroupLayout(group.id, $event, dashboardId)"
-      @toggle-all-prompt="toggleAllPrompt"
+      @open-editor-tab="openAllEditorTab"
+      @show-all-widgets="showAllWidgets"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
       @rerender="rerenderMembers"
