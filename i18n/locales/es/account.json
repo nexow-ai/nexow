@@ -37,6 +37,9 @@
     },
     "reputation": {
       "close": "Cerrar reputación",
+      "refresh": "Actualizar",
+      "tabBadges": "Insignias",
+      "tabHistory": "Historial",
       "pointsLabel": "Reputación",
       "pts": "pts",
       "level": {

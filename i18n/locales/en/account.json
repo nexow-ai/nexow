@@ -37,6 +37,9 @@
     },
     "reputation": {
       "close": "Close reputation",
+      "refresh": "Refresh",
+      "tabBadges": "Badges",
+      "tabHistory": "History",
       "pointsLabel": "Reputation",
       "pts": "pts",
       "level": {

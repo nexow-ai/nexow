@@ -67,6 +67,16 @@ defineExpose({ refresh: () => { void load() }, loading })
         />
       </div>
 
+      <!-- A refresh that failed on top of a wall we already have: the wall stays
+           (it is still the last true reading), and the failure says so here rather
+           than replacing everything with an error page. -->
+      <p
+        v-if="error"
+        class="mx-2 mt-2 shrink-0 rounded-lg bg-warning/10 px-2 py-1 text-[11px] leading-snug text-warning"
+      >
+        {{ error }}
+      </p>
+
       <!-- Not flush: the level card above holds these off the title bar, so the
            row stands on a rule of its own (same call AccountPanel makes). -->
       <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />

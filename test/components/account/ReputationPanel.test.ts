@@ -33,6 +33,13 @@ describe('AccountReputationPanel', () => {
     expect(wrapper.find('account-reputation-tab-stub').exists()).toBe(true)
   })
 
+  it('carries refresh in the title bar, where every shelf can reach it', async () => {
+    const { reputationOpen } = useReputationPanel()
+    reputationOpen.value = true
+    const wrapper = await mount()
+    expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
+  })
+
   it('the close button collapses the panel', async () => {
     const { reputationOpen } = useReputationPanel()
     reputationOpen.value = true

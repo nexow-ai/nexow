@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ReputationTab from '~/components/account/ReputationTab.vue'
+import { useReputationPanel } from '~/composables/ui-chrome/useReputationPanel'
 import { ACHIEVEMENTS } from '~/utils/reputation'
 import { __resetBadgeRewardsForTests } from '~/composables/account/useBadgeRewards'
 
@@ -56,6 +57,9 @@ describe('AccountReputationTab', () => {
     state.countByTable = {}
     vi.clearAllMocks()
     __resetBadgeRewardsForTests()
+    // The shelf is shared state (`?reputation=history` reads it back), so it
+    // survives between tests unless it is put back.
+    useReputationPanel().reputationTab.value = 'badges'
   })
 
   it('renders points, level and the tiered badge wall', async () => {
@@ -95,5 +99,21 @@ describe('AccountReputationTab', () => {
     // from ACHIEVEMENTS rather than hardcoded, so adding one (friend-tag badges,
     // say) doesn't mean hand-editing a number here.
     expect(text).toMatch(new RegExp(`\\d+/${ACHIEVEMENTS.length} earned`))
+  })
+
+  it('keeps the unlock log on a shelf of its own', async () => {
+    state.dataByTable.profile_posts = []
+    const wrapper = await mountSuspended(ReputationTab)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Badges'))
+
+    // The log used to sit under the whole wall, where nobody who had not already
+    // scrolled ~20 badge cards knew it existed. It is a shelf now.
+    expect(wrapper.text()).not.toContain('Achievement history')
+    await wrapper.find('button[aria-label="History"]').trigger('click')
+    await nextTick()
+    expect(wrapper.text()).toContain('Achievement history')
+    // The score stays pinned above the shelves — it is why the panel is open.
+    expect(wrapper.text()).toContain('Reputation')
+    expect(useReputationPanel().reputationTab.value).toBe('history')
   })
 })
