@@ -1,7 +1,7 @@
 // Which side panel is currently MAXIMIZED — the one panel (at most) rendered as a
-// centred 90% × 90% sheet over the app instead of as a column in the strip
-// (full-bleed on phones). See `.chrome-panel-expanded` in assets/css/main.css for
-// the geometry and PanelStack for the backdrop + Escape handling.
+// fullscreen sheet over the app instead of as a column in the strip. See
+// `.chrome-panel-expanded` in assets/css/main.css for the geometry and PanelStack
+// for the backdrop + Escape handling.
 //
 // Expanding is a REPOSITION, never a remount: the panel's own DOM stays exactly
 // where it is in the stack and only its inner column is lifted to fixed

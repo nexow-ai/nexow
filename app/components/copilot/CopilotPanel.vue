@@ -4,7 +4,7 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// Maximized: this panel's column is lifted into a centred sheet over the app
+// Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => copilotOpen.value && isPanelExpanded('copilot'))
 const panelInfo = usePanelInfoMenu('copilot')

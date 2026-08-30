@@ -548,16 +548,16 @@ html.dark .shiki span,
  * never remounted, which is what keeps its iframes, scroll positions and
  * streaming chats alive across the toggle. See usePanelExpand.
  *
- * Phones get the whole viewport; from the tablet breakpoint up it is a centred
- * 90% x 90% sheet (`inset: 5%` — inline insets resolve against the viewport's
- * width, block insets against its height). PanelStack raises the stack's
- * z-index while a panel is expanded and paints the backdrop just under it, so
- * the numbers here are read inside the stack's own stacking context.
+ * Full-bleed on every breakpoint — expand is a fullscreen takeover, not a
+ * centred card over the dashboard. PanelStack raises the stack's z-index
+ * while a panel is expanded and paints the backdrop just under it, so the
+ * numbers here are read inside the stack's own stacking context.
  *
  * No transform, deliberately: a transformed ancestor would become the containing
  * block for every `position: fixed` child a panel owns (the drag-capture overlays,
- * the panel-info card), so centring is done with insets instead. */
-.chrome-panel-expanded {
+ * the panel-info card). */
+.chrome-panel-expanded,
+.chrome-panel-expanded--full {
   position: fixed;
   inset: 0;
   z-index: 86;
@@ -565,22 +565,6 @@ html.dark .shiki span,
   height: auto;
   overflow: hidden;
   background-color: var(--ui-bg);
-}
-
-@media (min-width: 768px) {
-  .chrome-panel-expanded {
-    inset: 5%;
-    border-radius: 0.75rem;
-    border-width: 1px;
-    border-color: var(--ui-border);
-    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45);
-  }
-
-  /* Content-dense panels (Community) drop the 5% card gutters so the sheet
-     can use the viewport; phones already get inset: 0 from the base rule. */
-  .chrome-panel-expanded--full {
-    inset: 0.75rem;
-  }
 }
 
 /* The maximized panel's backdrop. Fades itself in rather than riding a

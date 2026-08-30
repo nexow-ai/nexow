@@ -7,7 +7,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { settingsOpen, settingsTab: tab } = useSettings()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// Maximized: this panel's column is lifted into a centred sheet over the app
+// Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => settingsOpen.value && isPanelExpanded('settings'))
 const panelInfo = usePanelInfoMenu('settings')

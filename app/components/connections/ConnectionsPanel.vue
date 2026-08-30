@@ -5,7 +5,7 @@ import { getVenue } from '~/connections/connectionCatalog'
 const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// Maximized: this panel's column is lifted into a centred sheet over the app
+// Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => connectionsOpen.value && isPanelExpanded('connectors'))
 const panelInfo = usePanelInfoMenu('connectors')

@@ -52,7 +52,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { botsOpen, activeBotId } = useBotsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// Maximized: this panel's column is lifted into a centred sheet over the app
+// Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 // `panelExpanded`, not `expanded`: this file already owns an `expanded` for the
 // builder's full-canvas overlay, which is a different surface entirely.

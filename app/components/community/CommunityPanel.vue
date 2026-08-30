@@ -89,7 +89,7 @@ watch(tab, (next) => {
 }, { immediate: true })
 
 // Maximized (the shared title-bar control every panel now carries): this panel's
-// column is lifted into a near-full-bleed sheet — `.chrome-panel-expanded` plus
+// column is lifted into a fullscreen sheet — `.chrome-panel-expanded` plus
 // `--full` so Discover's mosaic can use the width instead of a reading column.
 const expanded = computed(() => communityOpen.value && isPanelExpanded('community'))
 const openingVisible = ref(false)
