@@ -3,8 +3,11 @@
 // computed client-side from your own activity (useReputation). Used to be
 // Account → Reputation; it is a top-level panel now so a badge toast or the
 // profile strip can open the wall without evicting whatever account tab you were
-// on. The body is AccountReputationTab, unchanged and still its own component:
-// it is the same surface Account rendered, only in its own column.
+// on.
+//
+// The shell owns the chrome only: the title bar, its refresh button, and WHEN the
+// body may exist. The body (AccountReputationTab) owns the score header, the
+// Badges/History shelves and every fetch behind them.
 const { t } = useI18n({ useScope: 'global' })
 const { reputationOpen } = useReputationPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
@@ -13,6 +16,13 @@ const { isPanelExpanded } = usePanelExpand()
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => reputationOpen.value && isPanelExpanded('reputation'))
 const panelInfo = usePanelInfoMenu('reputation')
+
+// Mounted only while the panel is open, like MarketplacePanel's catalogue: the
+// wall is a Supabase fan-out (posts, follows, comments, boards, bots) plus the
+// notice log, and a panel nobody opened must not pay for any of it at boot.
+// Reopening reloads, which is also how the wall stays honest about a badge that
+// was earned while it was closed.
+const wall = ref<{ refresh: () => void, loading: boolean } | null>(null)
 </script>
 
 <template>
@@ -40,6 +50,18 @@ const panelInfo = usePanelInfoMenu('reputation')
           <span class="text-sm font-semibold text-highlighted">{{ t('account.tabReputation') }}</span>
         </div>
         <div class="flex items-center gap-1">
+          <UTooltip :text="t('account.reputation.refresh')">
+            <UButton
+              icon="i-lucide-refresh-cw"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :loading="wall?.loading === true"
+              :aria-label="t('account.reputation.refresh')"
+              @click="wall?.refresh()"
+            />
+          </UTooltip>
           <UiPanelExpandButton :panel-id="'reputation'" />
           <UButton
             icon="i-lucide-x"
@@ -53,9 +75,10 @@ const panelInfo = usePanelInfoMenu('reputation')
         </div>
       </header>
 
-      <!-- The tab body owns its own inner padding; the column owns the scroll. -->
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <AccountReputationTab />
+      <!-- The body is a full-height column of its own (pinned score header, shelf
+           tabs, one scroller), so the panel hands it the height and stays out. -->
+      <div class="min-h-0 flex-1 overflow-hidden">
+        <AccountReputationTab v-if="reputationOpen" ref="wall" />
       </div>
     </div>
   </aside>

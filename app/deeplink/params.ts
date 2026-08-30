@@ -10,7 +10,7 @@
 //   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
-//   /?reputation                 open the Reputation panel
+//   /?reputation=history         open Reputation on the unlock log
 //   /?store=purchases            open Store on the Purchases shelf
 //   /?notifications              open the dock's notifications bubble
 //   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen

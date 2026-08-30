@@ -39,6 +39,7 @@ import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectio
 import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
 import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
+import { isReputationTab } from '~/composables/ui-chrome/useReputationPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
@@ -123,10 +124,15 @@ export function useDeepLinks() {
       readSub: () => account.accountTab.value
     },
 
+    // `?reputation=history` opens the wall on the unlock log; a value this doesn't
+    // know just opens the panel where it was, rather than forcing it back to the wall.
     reputation: {
       isOpen: () => reputation.reputationOpen.value,
-      setOpen: (open) => { reputation.reputationOpen.value = open },
-      readSub: () => ''
+      setOpen: (open, sub) => {
+        if (!open) return void (reputation.reputationOpen.value = false)
+        reputation.openReputation(isReputationTab(sub) ? sub : undefined)
+      },
+      readSub: () => reputation.reputationTab.value
     },
 
     // Open + tab only. The feed view and the focused post stay with CommunityPanel,
