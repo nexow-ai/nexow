@@ -66,6 +66,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'toggle-tile': 'i-lucide-minimize',
   'minimize-widget': 'i-lucide-minimize-2',
   'toggle-maximize': 'i-lucide-maximize-2',
+  'toggle-widget-fullscreen': 'i-lucide-maximize',
   'toggle-header': 'i-lucide-panel-top',
   'remove-widget': 'i-lucide-trash-2',
   'deselect-widget': 'i-lucide-x',

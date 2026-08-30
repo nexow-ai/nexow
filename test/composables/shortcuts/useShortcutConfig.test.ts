@@ -8,6 +8,8 @@ import {
   SHORTCUT_GROUPS,
   FIXED_SHORTCUTS
 } from '~/composables/shortcuts/useShortcutConfig'
+import enSettings from '../../../i18n/locales/en/settings.json'
+import esSettings from '../../../i18n/locales/es/settings.json'
 
 // The keyboard map: a table of defaults plus a sparse override map, where an
 // override of '' means DELIBERATELY UNBOUND (distinct from "no override", which
@@ -189,11 +191,11 @@ describe('useShortcutConfig', () => {
       expect(kbdsFor('undo')).toEqual(['shift', '↑'])
     })
 
-    it('renders canvas zoom as Alt + / − / 0', () => {
+    it('renders canvas zoom as Shift + / − / 0', () => {
       const { kbdsFor } = useShortcutConfig()
-      expect(kbdsFor('canvas-zoom-in')).toEqual(['alt', '+'])
-      expect(kbdsFor('canvas-zoom-out')).toEqual(['alt', '-'])
-      expect(kbdsFor('canvas-zoom-reset')).toEqual(['alt', '0'])
+      expect(kbdsFor('canvas-zoom-in')).toEqual(['shift', '+'])
+      expect(kbdsFor('canvas-zoom-out')).toEqual(['shift', '-'])
+      expect(kbdsFor('canvas-zoom-reset')).toEqual(['shift', '0'])
     })
   })
 })
@@ -236,21 +238,34 @@ describe('matchesEvent', () => {
     expect(matchesEvent('', ev({ key: '' }))).toBe(false)
   })
 
-  // Canvas zoom stores `+` so the menu reads "Alt +", but the same physical
-  // button is `=` without Shift, and the numpad has its own codes.
-  it('treats +/= and −/_ as the same button, and Shift as optional for them', () => {
-    expect(matchesEvent('alt_+', ev({ key: '+', altKey: true, shiftKey: true }))).toBe(true)
-    expect(matchesEvent('alt_+', ev({ key: '=', altKey: true }))).toBe(true)
-    expect(matchesEvent('alt_+', ev({ key: 'Add', altKey: true, code: 'NumpadAdd' }))).toBe(true)
-    expect(matchesEvent('alt_+', ev({ key: '+', altKey: false }))).toBe(false)
+  // Canvas zoom stores `+` so the menu reads "Shift +". The same physical
+  // button is `=` without Shift and `*` on Spanish; the numpad has its own codes.
+  it('treats +/= and −/_ as the same button, and requires Shift when the combo listed it', () => {
+    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: '=', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: 'Add', shiftKey: true, code: 'NumpadAdd' }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: '+' }))).toBe(false)
 
-    expect(matchesEvent('alt_-', ev({ key: '-', altKey: true }))).toBe(true)
-    expect(matchesEvent('alt_-', ev({ key: '_', altKey: true, shiftKey: true }))).toBe(true)
-    expect(matchesEvent('alt_-', ev({ key: 'Subtract', altKey: true, code: 'NumpadSubtract' }))).toBe(true)
+    expect(matchesEvent('shift_-', ev({ key: '-', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_-', ev({ key: '_', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_-', ev({ key: 'Subtract', shiftKey: true, code: 'NumpadSubtract' }))).toBe(true)
 
-    expect(matchesEvent('alt_0', ev({ key: '0', altKey: true }))).toBe(true)
-    expect(matchesEvent('alt_0', ev({ key: '0', altKey: true, code: 'Numpad0' }))).toBe(true)
-    expect(matchesEvent('alt_0', ev({ key: '0' }))).toBe(false)
+    expect(matchesEvent('shift_0', ev({ key: '0', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_0', ev({ key: '0', shiftKey: true, code: 'Numpad0' }))).toBe(true)
+    expect(matchesEvent('shift_0', ev({ key: '0' }))).toBe(false)
+  })
+
+  // Spanish ISO: Shift + the + key produces `*` (code BracketRight); Shift + −
+  // produces `_` (code Slash). Matching key-only would miss the plus chord.
+  it('matches canvas zoom by physical code when Shift rewrites e.key', () => {
+    expect(matchesEvent('shift_+', ev({ key: '*', shiftKey: true, code: 'BracketRight' }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: '*', shiftKey: true, code: 'Digit8' }))).toBe(false)
+    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: false, code: 'BracketRight' }))).toBe(false)
+
+    expect(matchesEvent('shift_-', ev({ key: '_', shiftKey: true, code: 'Slash' }))).toBe(true)
+    expect(matchesEvent('shift_-', ev({ key: '-', shiftKey: true, code: 'Minus' }))).toBe(true)
+
+    expect(matchesEvent('shift_0', ev({ key: '=', shiftKey: true, code: 'Digit0' }))).toBe(true)
   })
 
   it('still requires Shift when the combo listed it, even on a twin key', () => {
@@ -312,5 +327,29 @@ describe('SHORTCUT_DEFS', () => {
   it('keeps fixed shortcuts out of the recordable table', () => {
     const ids = new Set(SHORTCUT_DEFS.map(d => d.id))
     for (const f of FIXED_SHORTCUTS) expect(ids.has(f.key)).toBe(false)
+  })
+})
+
+// Settings → Shortcuts looks up `settings.shortcuts.defs.<id>` / `.fixed.<key>`.
+// A missing leaf renders the raw path, so the catalog and the table must stay
+// in lockstep in every shipped locale.
+describe('shortcut catalog i18n', () => {
+  const locales = [
+    ['en', enSettings.settings.shortcuts],
+    ['es', esSettings.settings.shortcuts]
+  ] as const
+
+  it('has a translated label for every recordable and fixed shortcut', () => {
+    for (const [locale, shortcuts] of locales) {
+      for (const def of SHORTCUT_DEFS) {
+        expect(shortcuts.defs[def.id as keyof typeof shortcuts.defs], `${locale} defs.${def.id}`).toBeTruthy()
+      }
+      for (const fixed of FIXED_SHORTCUTS) {
+        expect(shortcuts.fixed[fixed.key as keyof typeof shortcuts.fixed], `${locale} fixed.${fixed.key}`).toBeTruthy()
+      }
+      for (const group of SHORTCUT_GROUPS) {
+        expect(shortcuts.groups[group], `${locale} groups.${group}`).toBeTruthy()
+      }
+    }
   })
 })

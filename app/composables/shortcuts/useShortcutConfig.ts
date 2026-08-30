@@ -23,18 +23,19 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-tile', label: 'Collapse / open tile', group: 'Widgets', defaultCombo: 'k' },
   { id: 'minimize-widget', label: 'Minimize widget', group: 'Widgets', defaultCombo: 's' },
   { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
+  { id: 'toggle-widget-fullscreen', label: 'Full screen / restore', group: 'Widgets', defaultCombo: 'shift_f' },
   { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
   { id: 'remove-widget', label: 'Close widget', group: 'Widgets', defaultCombo: 'backspace' },
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
   { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
-  // Alt, not Ctrl: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom). Bare
-  // =/−/0 never reached the canvas when a widget iframe had focus, and on
-  // many layouts `+` is Shift+= so a strict `=` combo missed the key people
-  // actually press. matchesEvent treats +/= and −/_ as the same button.
-  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: 'alt_+' },
-  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: 'alt_-' },
-  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: 'alt_0' },
+  // Shift, not Ctrl: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom).
+  // On US-like layouts `+` is already Shift+=, so the chord is the key people
+  // press for plus. matchesEvent treats +/= and −/_ as the same button, and
+  // matches the physical key when Shift produces `*` (Spanish +) or `_`.
+  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: 'shift_+' },
+  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: 'shift_-' },
+  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: 'shift_0' },
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
@@ -195,25 +196,29 @@ function isMac(): boolean {
 }
 
 // Same physical buttons with and without Shift on US-like layouts. Zoom
-// shortcuts store the shifted glyph (`+`) so the menu reads "Alt +", but
-// Alt+= (no Shift) and Alt+numpad must still fire.
+// shortcuts store the shifted glyph (`+`) so the menu reads "Shift +".
+// `e.code` is the fallback when Shift produces a different glyph (Spanish
+// + → `*`, US − → `_`) or when a rebound combo omitted Shift.
 const SHIFT_TWIN: Record<string, readonly string[]> = {
-  '=': ['=', '+'],
-  '+': ['=', '+'],
-  '-': ['-', '_'],
-  '_': ['-', '_']
+  '=': ['=', '+', '≠', '±'],
+  '+': ['=', '+', '≠', '±'],
+  '-': ['-', '_', '–', '—', '−'],
+  '_': ['-', '_', '–', '—', '−']
 }
+
+const PLUS_CODES = new Set(['Equal', 'NumpadAdd', 'BracketRight'])
+const MINUS_CODES = new Set(['Minus', 'NumpadSubtract', 'Slash'])
 
 function eventKeyMatches(comboKey: string, e: KeyboardEvent): boolean {
   const pressed = e.key.toLowerCase()
   const twins = SHIFT_TWIN[comboKey]
   if (twins) {
     if (twins.includes(pressed)) return true
-    if (comboKey === '=' || comboKey === '+') return e.code === 'NumpadAdd'
-    if (comboKey === '-' || comboKey === '_') return e.code === 'NumpadSubtract'
+    if (comboKey === '=' || comboKey === '+') return PLUS_CODES.has(e.code)
+    if (comboKey === '-' || comboKey === '_') return MINUS_CODES.has(e.code)
     return false
   }
-  if (comboKey === '0') return pressed === '0' || e.code === 'Numpad0'
+  if (comboKey === '0') return pressed === '0' || e.code === 'Numpad0' || e.code === 'Digit0'
   return pressed === comboKey
 }
 

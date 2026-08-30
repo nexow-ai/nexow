@@ -930,6 +930,7 @@ export function useWidgetBridge(opts: {
     keydown(m) {
       opts.onShortcutKey({
         key: String(m.key ?? ''),
+        code: String(m.code ?? ''),
         altKey: !!m.altKey,
         shiftKey: !!m.shiftKey,
         metaKey: !!m.metaKey,
