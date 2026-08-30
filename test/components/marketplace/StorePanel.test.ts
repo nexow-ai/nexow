@@ -34,6 +34,16 @@ describe('MarketplaceStorePanel', () => {
     expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(true)
   })
 
+  it('carries refresh and browse in the title bar, not in the ledger', async () => {
+    const { storeOpen } = useStorePanel()
+    storeOpen.value = true
+    const wrapper = await mount()
+    // Both used to be buttons inside a heading card the ledger drew under this
+    // very title bar. They are chrome: they belong to the bar, on every shelf.
+    expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
+    expect(wrapper.find('header button[aria-label="Browse marketplace"]').exists()).toBe(true)
+  })
+
   it('the close button collapses the panel', async () => {
     const { storeOpen } = useStorePanel()
     storeOpen.value = true

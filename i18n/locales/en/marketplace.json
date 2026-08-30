@@ -463,8 +463,6 @@
     },
     "store": {
       "close": "Close store",
-      "heading": "Your store",
-      "subheading": "What you sell, what you’ve bought, and royalties from remakes.",
       "browse": "Browse marketplace",
       "refresh": "Refresh",
       "listings": "Listings",
@@ -494,6 +492,8 @@
       "retry": "Try again",
       "searchListings": "Search your listings…",
       "searchPurchases": "Search purchases…",
+      "searchRoyalties": "Search royalties…",
+      "noMatches": "Nothing matches that.",
       "hiddenHint": "Hidden from the marketplace — anyone who already has it keeps it.",
       "published": "Published {time}",
       "bought": "Bought {time}",

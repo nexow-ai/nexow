@@ -100,9 +100,10 @@ async function mount() {
 }
 
 describe('MarketplaceMyListings', () => {
-  it('shows the store header and lifetime earnings on the listings tab', async () => {
+  it('shows lifetime earnings and the listing rows on the listings shelf', async () => {
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('Your store')
+    // The heading card is gone — StorePanel's own title bar says Store, and the
+    // shelves hang straight off it. What the shelf must still show is the money.
     expect(wrapper.text()).toContain('Lifetime earned')
     expect(wrapper.text()).toContain('BTC desk')
     expect(wrapper.text()).toContain('Listed')
