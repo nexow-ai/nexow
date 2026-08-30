@@ -28,12 +28,13 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
   { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
-  // Bare keys, matching what the browser binds behind Ctrl — and deliberately
-  // NOT those chords: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom), and
-  // the two have to stay tellable apart.
-  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: '=' },
-  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: '-' },
-  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: '0' },
+  // Alt, not Ctrl: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom). Bare
+  // =/−/0 never reached the canvas when a widget iframe had focus, and on
+  // many layouts `+` is Shift+= so a strict `=` combo missed the key people
+  // actually press. matchesEvent treats +/= and −/_ as the same button.
+  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: 'alt_+' },
+  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: 'alt_-' },
+  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: 'alt_0' },
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
@@ -193,6 +194,29 @@ function isMac(): boolean {
   return _isMacCached
 }
 
+// Same physical buttons with and without Shift on US-like layouts. Zoom
+// shortcuts store the shifted glyph (`+`) so the menu reads "Alt +", but
+// Alt+= (no Shift) and Alt+numpad must still fire.
+const SHIFT_TWIN: Record<string, readonly string[]> = {
+  '=': ['=', '+'],
+  '+': ['=', '+'],
+  '-': ['-', '_'],
+  '_': ['-', '_']
+}
+
+function eventKeyMatches(comboKey: string, e: KeyboardEvent): boolean {
+  const pressed = e.key.toLowerCase()
+  const twins = SHIFT_TWIN[comboKey]
+  if (twins) {
+    if (twins.includes(pressed)) return true
+    if (comboKey === '=' || comboKey === '+') return e.code === 'NumpadAdd'
+    if (comboKey === '-' || comboKey === '_') return e.code === 'NumpadSubtract'
+    return false
+  }
+  if (comboKey === '0') return pressed === '0' || e.code === 'Numpad0'
+  return pressed === comboKey
+}
+
 export function matchesEvent(combo: string, e: KeyboardEvent): boolean {
   if (!combo) return false
   const parts = combo.toLowerCase().split('_')
@@ -202,12 +226,20 @@ export function matchesEvent(combo: string, e: KeyboardEvent): boolean {
 
   const wantMeta = mods.has('meta')
   if (wantMeta !== (mac ? e.metaKey : e.ctrlKey)) return false
-  if (mods.has('shift') !== e.shiftKey) return false
+  // `+` and `_` only exist as shifted twins of `=` and `-`. A combo that
+  // omitted Shift still matches the shifted press; a combo that asked for
+  // Shift still requires it.
+  if (key in SHIFT_TWIN) {
+    if (mods.has('shift') && !e.shiftKey) return false
+  }
+  else if (mods.has('shift') !== e.shiftKey) {
+    return false
+  }
   if (mods.has('alt') !== e.altKey) return false
   if (mac && e.ctrlKey) return false
   if (!mac && e.metaKey) return false
 
-  return e.key.toLowerCase() === key
+  return eventKeyMatches(key, e)
 }
 
 export function eventToCombo(e: KeyboardEvent): string | null {

@@ -41,7 +41,9 @@ const dash = {
   activeId: ref<string | null>('s2'),
   goTo: vi.fn<(i: number) => void>(),
   undo: vi.fn(),
-  redo: vi.fn()
+  redo: vi.fn(),
+  zoomCanvas: vi.fn(),
+  resetCanvasZoom: vi.fn()
 }
 const copilot = { newChat: vi.fn() }
 const copilotPrefs = {
@@ -221,6 +223,25 @@ describe('useAppShortcuts', () => {
       await nextTick()
 
       expect(useWidgetFocus().focusedWidgetId.value).toBeNull()
+    })
+
+    it('zooms the canvas on Alt +/−/0, including the unshifted = twin', async () => {
+      await mountShortcuts()
+
+      press({ key: '=', altKey: true })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+
+      press({ key: '-', altKey: true })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+
+      press({ key: '0', altKey: true })
+      expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
+
+      // Bare =/− must not steal typing or clash with page zoom.
+      dash.zoomCanvas.mockClear()
+      press({ key: '=' })
+      press({ key: '-' })
+      expect(dash.zoomCanvas).not.toHaveBeenCalled()
     })
 
     it('stops at the ends of the screen list', async () => {
@@ -550,5 +571,27 @@ describe('handleWidgetShortcutKey', () => {
   it('declines an unbound action', () => {
     useShortcutConfig().setCombo('toggle-edit', '')
     expect(handleWidgetShortcutKey(key(), 'w9')).toBe(false)
+  })
+
+  // Focus lives inside the sandbox, so canvas zoom has to accept the same
+  // forwarded snapshot widget chords do — otherwise Alt +/− only work after
+  // clicking empty canvas.
+  it('zooms the canvas from a forwarded iframe key without stealing widget focus', () => {
+    const handler = vi.fn()
+    const focus = useWidgetFocus()
+    focus.registerHandler('w9', handler)
+
+    expect(handleWidgetShortcutKey(key({ key: '=', altKey: true, keyCode: 187 }), 'w9')).toBe(true)
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+    expect(focus.focusedWidgetId.value).toBeNull()
+    expect(handler).not.toHaveBeenCalled()
+
+    handleWidgetShortcutKey(key({ key: '-', altKey: true, keyCode: 189 }), 'w9')
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+
+    handleWidgetShortcutKey(key({ key: '0', altKey: true, keyCode: 48 }), 'w9')
+    expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
+
+    focus.unregisterHandler('w9')
   })
 })

@@ -49,6 +49,11 @@ const WIDGET_SHORTCUT_ACTIONS: Record<(typeof WIDGET_SHORTCUT_IDS)[number], impo
   'remove-widget': 'remove'
 }
 
+// View controls for the ACTIVE screen. Forwarded from a widget iframe the same
+// way widget chords are — otherwise Alt +/− never fire once a sandbox has
+// focus, which is most of the time a dashboard has anything on it.
+const CANVAS_ZOOM_IDS = ['canvas-zoom-in', 'canvas-zoom-out', 'canvas-zoom-reset'] as const
+
 export type ForwardedShortcutKey = Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'isComposing' | 'keyCode'>
 
 export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: string): boolean {
@@ -68,10 +73,21 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   const { settingsOpen } = useSettings()
   const { getCombo } = useShortcutConfig()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
+  const { zoomCanvas, resetCanvasZoom } = useDashboards()
 
   const panelOpen =
     connectionsOpen.value || libraryOpen.value || botsOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || settingsOpen.value
   if (panelOpen) return false
+
+  for (const id of CANVAS_ZOOM_IDS) {
+    const combo = getCombo(id)
+    if (combo && matchesEvent(combo, e as KeyboardEvent)) {
+      if (id === 'canvas-zoom-in') zoomCanvas(1)
+      else if (id === 'canvas-zoom-out') zoomCanvas(-1)
+      else resetCanvasZoom()
+      return true
+    }
+  }
 
   focusedWidgetId.value = widgetId
 

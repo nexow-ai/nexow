@@ -1304,6 +1304,8 @@ window.addEventListener('keydown', (e) => {
   if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return;
   parent.postMessage({ __nexow:true, type:'keydown', key: e.key, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
   if (!e.metaKey && !e.ctrlKey && !e.altKey && ['e','f','h','l','backspace'].includes(e.key.toLowerCase())) e.preventDefault();
+  // Canvas zoom (Alt +/−/0). Swallow so the iframe does not also type the glyph.
+  if (e.altKey && !e.metaKey && !e.ctrlKey && ['=','+','-','_','0'].includes(e.key)) e.preventDefault();
 });
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();

@@ -188,6 +188,13 @@ describe('useShortcutConfig', () => {
       setCombo('undo', 'shift_arrowup')
       expect(kbdsFor('undo')).toEqual(['shift', '↑'])
     })
+
+    it('renders canvas zoom as Alt + / − / 0', () => {
+      const { kbdsFor } = useShortcutConfig()
+      expect(kbdsFor('canvas-zoom-in')).toEqual(['alt', '+'])
+      expect(kbdsFor('canvas-zoom-out')).toEqual(['alt', '-'])
+      expect(kbdsFor('canvas-zoom-reset')).toEqual(['alt', '0'])
+    })
   })
 })
 
@@ -227,6 +234,28 @@ describe('matchesEvent', () => {
   it('never matches an empty combo', () => {
     expect(matchesEvent('', ev({ key: 'z' }))).toBe(false)
     expect(matchesEvent('', ev({ key: '' }))).toBe(false)
+  })
+
+  // Canvas zoom stores `+` so the menu reads "Alt +", but the same physical
+  // button is `=` without Shift, and the numpad has its own codes.
+  it('treats +/= and −/_ as the same button, and Shift as optional for them', () => {
+    expect(matchesEvent('alt_+', ev({ key: '+', altKey: true, shiftKey: true }))).toBe(true)
+    expect(matchesEvent('alt_+', ev({ key: '=', altKey: true }))).toBe(true)
+    expect(matchesEvent('alt_+', ev({ key: 'Add', altKey: true, code: 'NumpadAdd' }))).toBe(true)
+    expect(matchesEvent('alt_+', ev({ key: '+', altKey: false }))).toBe(false)
+
+    expect(matchesEvent('alt_-', ev({ key: '-', altKey: true }))).toBe(true)
+    expect(matchesEvent('alt_-', ev({ key: '_', altKey: true, shiftKey: true }))).toBe(true)
+    expect(matchesEvent('alt_-', ev({ key: 'Subtract', altKey: true, code: 'NumpadSubtract' }))).toBe(true)
+
+    expect(matchesEvent('alt_0', ev({ key: '0', altKey: true }))).toBe(true)
+    expect(matchesEvent('alt_0', ev({ key: '0', altKey: true, code: 'Numpad0' }))).toBe(true)
+    expect(matchesEvent('alt_0', ev({ key: '0' }))).toBe(false)
+  })
+
+  it('still requires Shift when the combo listed it, even on a twin key', () => {
+    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: '=' }))).toBe(false)
   })
 })
 
