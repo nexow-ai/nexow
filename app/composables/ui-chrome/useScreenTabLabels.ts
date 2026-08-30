@@ -10,7 +10,7 @@
 // and ScreenTabs (which paints it and owns the menu) read it, so it can't live
 // in either without a cycle.
 
-import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
+import { usePersistedBooleanState, usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 
 /** 'names' is the pair (letter + title); 'titles' is the title alone, 'icons'
  *  the letter alone. The ids of the two original modes are kept as they are so
@@ -33,7 +33,24 @@ export const SCREEN_TAB_LABEL_MODES: { id: ScreenTabLabelMode, labelKey: string,
   { id: 'icons', labelKey: 'screens.tabLabels.icons', icon: 'i-lucide-case-upper' }
 ]
 
+/** Where a shortened title is cut. Long enough to tell two screens apart, short
+ *  enough that a strip of them keeps an even rhythm. */
+export const SCREEN_TAB_NAME_MAX = 12
+
+/** Cut a title to SCREEN_TAB_NAME_MAX and mark the cut with an ellipsis. Counts
+ *  code points, not UTF-16 units, so an emoji in the name costs one character
+ *  and can never be split down the middle. */
+export function trimScreenTabName(name: string, on: boolean): string {
+  if (!on) return name
+  const chars = [...name]
+  if (chars.length <= SCREEN_TAB_NAME_MAX) return name
+  return `${chars.slice(0, SCREEN_TAB_NAME_MAX).join('').trimEnd()}…`
+}
+
 export function useScreenTabLabels() {
   const mode = usePersistedStringState<ScreenTabLabelMode>('nexow-screen-tab-labels', 'auto', isMode)
-  return { mode }
+  // Orthogonal to the shape above — it applies to whichever of them shows a
+  // title — so it is its own pref rather than a fifth mode.
+  const trim = usePersistedBooleanState('nexow-screen-tab-trim', false)
+  return { mode, trim }
 }

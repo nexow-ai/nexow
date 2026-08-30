@@ -3,7 +3,12 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
 import { collabRosterSizes } from '~/composables/collab/useCollabSession'
-import { SCREEN_TAB_LABEL_MODES, useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
+import {
+  SCREEN_TAB_LABEL_MODES,
+  SCREEN_TAB_NAME_MAX,
+  trimScreenTabName,
+  useScreenTabLabels
+} from '~/composables/ui-chrome/useScreenTabLabels'
 
 const {
   dashboards,
@@ -46,7 +51,7 @@ const {
 // Letter + title / title alone / letter alone / whichever fits — set from a
 // tab's own right-click menu. 'auto' (the default) leaves the decision to the
 // measurement below.
-const { mode: tabLabelMode } = useScreenTabLabels()
+const { mode: tabLabelMode, trim: trimTabNames } = useScreenTabLabels()
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -168,9 +173,20 @@ function cancelEdit() {
   unlock()
 }
 
-/** Tab label while editing shows the draft; otherwise the saved name. */
-function tabLabel(d: Dashboard): string {
+/** The whole name — what tooltips, aria labels and the overflow list say. */
+function fullLabel(d: Dashboard): string {
   return displayName(d)
+}
+
+/** What the tab prints: the draft while editing, the saved name otherwise, cut
+ *  to a fixed length when the strip is set to shorten long names. */
+function tabLabel(d: Dashboard): string {
+  return trimScreenTabName(displayName(d), trimTabNames.value)
+}
+
+/** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
+function isTrimmed(d: Dashboard): boolean {
+  return tabLabel(d) !== fullLabel(d)
 }
 
 // Non-empty screens are saved to the Library before they close. Empty screens
@@ -345,15 +361,29 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
 const tabLabelsItem = computed<ContextMenuItem>(() => ({
   label: t('screens.tabLabels.title'),
   icon: 'i-lucide-case-sensitive',
-  children: SCREEN_TAB_LABEL_MODES.map(m => ({
-    label: t(m.labelKey),
-    icon: m.icon,
-    // Exclusive, so selecting one leaves it checked and clears the others —
-    // `checked` is read from the live pref, which the flyout re-renders on.
-    type: 'checkbox' as const,
-    checked: tabLabelMode.value === m.id,
-    onSelect: () => { tabLabelMode.value = m.id }
-  }))
+  // Two groups, ruled apart: the shape a tab takes, then how long its name may
+  // run — the second applies to whichever of the first shows a title, so it
+  // must not read as a fifth exclusive choice.
+  children: [
+    SCREEN_TAB_LABEL_MODES.map(m => ({
+      label: t(m.labelKey),
+      icon: m.icon,
+      // Exclusive, so selecting one leaves it checked and clears the others —
+      // `checked` is read from the live pref, which the flyout re-renders on.
+      type: 'checkbox' as const,
+      checked: tabLabelMode.value === m.id,
+      onSelect: () => { tabLabelMode.value = m.id }
+    })),
+    [{
+      label: t('screens.tabLabels.trim', { count: SCREEN_TAB_NAME_MAX }),
+      icon: 'i-lucide-scissors',
+      type: 'checkbox' as const,
+      checked: trimTabNames.value,
+      // Nothing to cut when no title is drawn.
+      disabled: tabLabelMode.value === 'icons',
+      onSelect: () => { trimTabNames.value = !trimTabNames.value }
+    }]
+  ]
 }))
 
 const {
@@ -444,9 +474,9 @@ onMounted(() => {
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
 // A (un)share adds/removes the globe, which changes a tab's natural width.
 watch(sharing.shares, () => nextTick(measureTabs))
-// The name-only mode drops the letter from the mirror too, so the natural
-// widths the fit runs on have to be taken again.
-watch(tabLabelMode, () => nextTick(measureTabs))
+// The name-only mode drops the letter from the mirror too, and shortening cuts
+// its text, so the natural widths the fit runs on have to be taken again.
+watch([tabLabelMode, trimTabNames], () => nextTick(measureTabs))
 // A join or a leave changes the avatar stack's width. Deliberately watching the
 // COARSE signature (screen:count) and not the rosters: presence churns at cursor
 // cadence, and re-measuring every tab behind every peer's mouse movement would
@@ -578,7 +608,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="flex min-w-0 cursor-pointer items-center gap-1"
-          :aria-label="hideTitle ? tabLabel(d) : undefined"
+          :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
@@ -588,15 +618,18 @@ onBeforeUnmount(() => {
               class="size-3 shrink-0 text-primary"
             />
           </UTooltip>
-          <UTooltip v-if="!hideIcon" :text="tabLabel(d)" :disabled="!hideTitle">
+          <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle">
             <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
               {{ displayLetter(d) }}
             </span>
           </UTooltip>
-          <span
-            v-if="!hideTitle"
-            class="block min-w-0 truncate text-xs font-medium text-highlighted"
-          >{{ tabLabel(d) }}</span>
+          <!-- Layout-neutral (the tooltip renders as its child), so the mirror
+               below stays width-identical without one. -->
+          <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d)">
+            <span
+              class="block min-w-0 truncate text-xs font-medium text-highlighted"
+            >{{ tabLabel(d) }}</span>
+          </UTooltip>
           <button
             v-if="canFastClose(d)"
             type="button"

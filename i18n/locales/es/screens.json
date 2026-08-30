@@ -16,7 +16,8 @@
       "auto": "Ajustar automáticamente",
       "names": "Icono y nombre",
       "titles": "Solo el nombre",
-      "icons": "Solo el icono"
+      "icons": "Solo el icono",
+      "trim": "Recortar a {count} letras"
     },
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",

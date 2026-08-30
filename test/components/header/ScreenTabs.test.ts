@@ -3,7 +3,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
+import { trimScreenTabName, useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 
 const { shareLiveScreen, phone } = vi.hoisted(() => ({
   shareLiveScreen: vi.fn(),
@@ -32,6 +32,7 @@ describe('ScreenTabs', () => {
     shareLiveScreen.mockReset()
     phone.isPhone.value = false
     useScreenTabLabels().mode.value = 'auto'
+    useScreenTabLabels().trim.value = false
   })
 
   it('hides the screen title on a phone and keeps the letter', async () => {
@@ -101,6 +102,44 @@ describe('ScreenTabs', () => {
       expect(useScreenTabLabels().mode.value).toBe('titles')
       expect(firstTab().find('span.uppercase').exists()).toBe(false)
       expect(firstTab().find('span.block.truncate').exists()).toBe(true)
+    })
+
+    // Shortening is not a fifth shape: it rides along with whichever of them
+    // draws a title, so it is a toggle of its own in the same flyout.
+    it('cuts long names to a fixed length while the tab still answers with the whole one', async () => {
+      const { dashboards, updateDashboard } = useDashboards()
+      const target = dashboards.value[0]!
+      const original = target.name
+      updateDashboard(target.id, { name: 'Quarterly revenue' })
+
+      const wrapper = await mountSuspended(ScreenTabs)
+      const firstTab = () => wrapper.findAll('div[draggable="true"]')[0]!
+      expect(firstTab().text()).toContain('Quarterly revenue')
+
+      await firstTab().trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+      menuButton('Trim to 12 letters')!.click()
+      await nextTick()
+      await nextTick()
+
+      expect(useScreenTabLabels().trim.value).toBe(true)
+      expect(firstTab().text()).toContain('Quarterly re…')
+      expect(firstTab().text()).not.toContain('Quarterly revenue')
+      // The cut is cosmetic — the screen keeps its name, and the tab still
+      // announces it in full.
+      expect(dashboards.value.find(d => d.id === target.id)?.name).toBe('Quarterly revenue')
+      expect(firstTab().find('div[aria-label]').attributes('aria-label')).toBe('Quarterly revenue')
+
+      updateDashboard(target.id, { name: original })
+    })
+
+    it('leaves short names alone and never splits an emoji', () => {
+      expect(trimScreenTabName('Screen 1', true)).toBe('Screen 1')
+      expect(trimScreenTabName('Quarterly revenue', false)).toBe('Quarterly revenue')
+      // The cut lands exactly on the rocket, which spans two UTF-16 units: a
+      // plain slice(0, 12) would keep half of it and print a replacement box.
+      expect(trimScreenTabName('Sales 2026 🚀 review', true)).toBe('Sales 2026 🚀…')
     })
   })
 

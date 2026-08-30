@@ -16,7 +16,8 @@
       "auto": "Fit automatically",
       "names": "Icon and name",
       "titles": "Name only",
-      "icons": "Icon only"
+      "icons": "Icon only",
+      "trim": "Trim to {count} letters"
     },
     "closeTitle": "Close screen?",
     "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",
