@@ -184,7 +184,11 @@ export function usePanelBehavior() {
 
   // Auto-overlay when push mode would leave the header too narrow. Modeled like
   // the small-screen switcher: a persisted pref + a forced override + a lock.
+  // LAYOUT px, not window.innerWidth: panel columns, the rail inset and
+  // MIN_APP_COLUMN_W are all CSS px inside the zoomed root, so the viewport they
+  // are weighed against has to be measured in that space too (see useUiZoomFactor).
   const viewportW = useState('nexow-panels-viewport-w', () => 0)
+  const uiZoom = useUiZoomFactor()
   const { railOpen, railAutoHide } = useWorkspaceRail()
 
   const openPanelIds = computed(() =>
@@ -269,9 +273,12 @@ export function usePanelBehavior() {
   if (import.meta.client && !_overlayWired) {
     _overlayWired = true
 
-    const syncViewport = () => { viewportW.value = window.innerWidth }
+    const syncViewport = () => { viewportW.value = Math.round(window.innerWidth / uiZoom.value) }
     onMounted(syncViewport)
     window.addEventListener('resize', syncViewport)
+    // CSS zoom resizes the layout without resizing the window, so the resize
+    // listener never fires for it — re-run off the factor itself.
+    watch(uiZoom, syncViewport)
   }
 
   // Switcher coordination — wired once, globally.

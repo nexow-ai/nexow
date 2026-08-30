@@ -1,9 +1,12 @@
-function clampMenuPosition(clientX: number, clientY: number) {
+// Coarse pre-clamp, in the CURSOR's space (x/y stay client px — UiContextMenu
+// converts once, when it places the measured panel). The 184x96 reserve is a
+// layout-px guess at the panel, so it scales with the UI zoom to match.
+function clampMenuPosition(clientX: number, clientY: number, zoom: number) {
   const vw = window.innerWidth
   const vh = window.innerHeight
   return {
-    x: Math.min(clientX, vw - 184),
-    y: Math.min(clientY, vh - 96)
+    x: Math.min(clientX, vw - 184 * zoom),
+    y: Math.min(clientY, vh - 96 * zoom)
   }
 }
 
@@ -13,9 +16,10 @@ export function useOverlayContextMenu() {
   const openKey = useState<string | null>('overlay-context-menu', () => null)
   const x = useState('overlay-context-menu-x', () => 0)
   const y = useState('overlay-context-menu-y', () => 0)
+  const uiZoom = useUiZoomFactor()
 
   function show(key: string, clientX: number, clientY: number) {
-    const p = clampMenuPosition(clientX, clientY)
+    const p = clampMenuPosition(clientX, clientY, uiZoom.value)
     x.value = p.x
     y.value = p.y
     openKey.value = key

@@ -104,8 +104,17 @@ function build(): ToolbarPositionApi {
   const { openPanelsWidth, isPhone } = usePanelBehavior()
   const { railOpen, railAutoHide } = useWorkspaceRail()
 
-  const vw = ref(0)
-  const vh = ref(0)
+  // The tray is fixed-positioned INSIDE the zoomed root, so every px we write is
+  // multiplied by the UI zoom on its way to the screen while window.innerWidth /
+  // clientX / getBoundingClientRect stay in unzoomed viewport px. The whole ring
+  // therefore runs in LAYOUT px: divide anything the browser hands us. (Without
+  // this, zooming in flings a right-docked tray clean off the window edge — CSS
+  // zoom fires no resize, so nothing would ever bring it back.)
+  const uiZoom = useUiZoomFactor()
+  const visualVw = ref(0)
+  const visualVh = ref(0)
+  const vw = computed(() => visualVw.value / uiZoom.value)
+  const vh = computed(() => visualVh.value / uiZoom.value)
   const barSize = ref(FALLBACK_BAR)
   const trayLen = ref(0) // measured main-axis length in the current orientation
 
@@ -126,7 +135,7 @@ function build(): ToolbarPositionApi {
   function measure() {
     if (!trayEl) return
     const r = trayEl.getBoundingClientRect()
-    trayLen.value = Math.round(horizontal.value ? r.width : r.height)
+    trayLen.value = Math.round((horizontal.value ? r.width : r.height) / uiZoom.value)
   }
 
   if (import.meta.client && !_initialized) {
@@ -142,8 +151,8 @@ function build(): ToolbarPositionApi {
     watch([edge, pos], () => persist(edge.value, pos.value))
 
     const syncViewport = () => {
-      vw.value = window.innerWidth
-      vh.value = window.innerHeight
+      visualVw.value = window.innerWidth
+      visualVh.value = window.innerHeight
       measureBar()
     }
     syncViewport()
@@ -224,8 +233,9 @@ function build(): ToolbarPositionApi {
     const b = bottomY.value
     if (r <= l || b <= t) return
 
-    const px = e.clientX
-    const py = e.clientY
+    // Pointer coords arrive in unzoomed viewport px; the ring is layout px.
+    const px = e.clientX / uiZoom.value
+    const py = e.clientY / uiZoom.value
     // Distance from the pointer into each edge; the smallest wins (corners wrap).
     const dTop = py - t
     const dBottom = b - py

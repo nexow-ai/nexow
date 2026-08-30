@@ -43,6 +43,25 @@ export function __resetUiZoomForTests(): void {
   if (typeof document !== 'undefined') document.documentElement.style.removeProperty('zoom')
 }
 
+/**
+ * The applied zoom as a reactive ref, WITHOUT binding the gesture handlers
+ * (`useUiZoom` — called once from app.vue — owns those).
+ *
+ * Read this from anything that positions chrome in px. The zoom lives on <html>,
+ * so fixed/absolute elements are laid out INSIDE it and the `left`/`top` px we
+ * write get multiplied by the factor on their way to the screen — while
+ * `window.innerWidth`, `PointerEvent.clientX` and `getBoundingClientRect()` all
+ * stay in unzoomed viewport px. Divide those by the factor to land back in the
+ * space the styles are read in, or a zoomed-in app parks the tray/dock/menu past
+ * the window edge. (`localFrame()` does the same job for a measured SVG host.)
+ */
+export function useUiZoomFactor(): ComputedRef<number> {
+  const zoom = useState<number>(UI_ZOOM_KEY, () => UI_ZOOM_DEFAULT)
+  // Storage can hold an off-grid value until the apply watcher normalizes it;
+  // never hand a divisor of 0/NaN to the geometry.
+  return computed(() => (isUiZoom(zoom.value) ? zoom.value : UI_ZOOM_DEFAULT))
+}
+
 /** True for the browser's page-zoom chords (Ctrl/Cmd + ±/0), including numpad. */
 export function isBrowserZoomChord(e: KeyboardEvent): 'in' | 'out' | 'reset' | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null

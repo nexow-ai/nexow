@@ -50,16 +50,22 @@ function clamp(v: number, min: number, max: number) {
   return Math.min(Math.max(v, min), max)
 }
 
+// x/y come in as CURSOR coords (client px). The panel lives inside the zoomed
+// root, where offsetWidth and the left/top we write are layout px — so both the
+// anchor and the viewport are converted once, here (see useUiZoomFactor).
+const uiZoom = useUiZoomFactor()
+
 function place() {
   const el = panel.value
   if (!el) return
   const w = el.offsetWidth
   const h = el.offsetHeight
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const z = uiZoom.value
+  const vw = window.innerWidth / z
+  const vh = window.innerHeight / z
   pos.value = {
-    x: clamp(menuX.value, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
-    y: clamp(menuY.value - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+    x: clamp(menuX.value / z, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
+    y: clamp(menuY.value / z - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
   }
 }
 
@@ -69,7 +75,7 @@ watch(
     closeSub()
     if (!open) return
     // Paint at the cursor first so the element exists to measure, then correct.
-    pos.value = { x: menuX.value, y: menuY.value }
+    pos.value = { x: menuX.value / uiZoom.value, y: menuY.value / uiZoom.value }
     await nextTick()
     place()
   }
@@ -101,15 +107,18 @@ const openSubGroups = computed<ContextMenuItem[][]>(() => {
 
 async function openSubFor(key: string, row: HTMLElement) {
   openSubKey.value = key
-  const anchor = row.getBoundingClientRect()
+  // getBoundingClientRect is visual px; the flyout is placed in layout px.
+  const z = uiZoom.value
+  const box = row.getBoundingClientRect()
+  const anchor = { left: box.left / z, right: box.right / z, top: box.top / z }
   subPos.value = { x: anchor.right + 4, y: anchor.top - 4 }
   await nextTick()
   const el = subPanel.value
   if (!el) return
   const w = el.offsetWidth
   const h = el.offsetHeight
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const vw = window.innerWidth / z
+  const vh = window.innerHeight / z
   let x = anchor.right + 4
   if (x + w > vw - MARGIN) x = Math.max(MARGIN, anchor.left - w - 4)
   subPos.value = {
