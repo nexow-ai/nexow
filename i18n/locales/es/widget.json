@@ -639,7 +639,11 @@
     "version": {
       "readingOlder": "Mostrando v{n} — no es la última compilación",
       "readingOlderUnknown": "Mostrando una compilación anterior",
-      "showLatest": "Última"
+      "showLatest": "Última",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "discardBody": "El editor tiene cambios que nunca se guardaron. Abrir otra versión los reemplaza.",
+      "discardConfirm": "Descartar y abrir",
+      "discardCancel": "Seguir editando"
     },
     "versionRun": {
       "title": "No tienes seleccionada la última versión",

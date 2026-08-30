@@ -95,7 +95,24 @@ const stubs = {
   // The Logs tab body is now LogsTab (list vs Terminal mode); the panel only
   // cares that `clear` still bubbles out of it.
   WidgetsLogsTab: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
-  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
+  // The commit rail now rides beside the Code and Wires tabs too. Stubbed so the
+  // assertions are about what the PANEL hands it and what it does with a click —
+  // the rail's own drawing is covered in VersionRail.test.ts.
+  WidgetsVersionRail: {
+    props: ['history', 'ancestry', 'lineage', 'activeVersionId', 'selectedVersionId', 'jumpableIds'],
+    emits: ['select', 'jump'],
+    template: '<div class="rail-stub" :data-active="activeVersionId" :data-selected="selectedVersionId" :data-count="history.length" :data-jumpable="(jumpableIds || []).length">'
+      + '<button class="rail-pick" @click="$emit(\'select\', \'v9\')">v9</button>'
+      + '<button class="rail-same" @click="$emit(\'select\', selectedVersionId)">same</button>'
+      + '</div>',
+  },
+  // The discard guard, so the confirm can be answered without reaching into a portal.
+  UiConfirmModal: {
+    props: ['open'],
+    emits: ['confirm', 'update:open'],
+    template: '<div v-if="open" class="discard-modal"><button class="discard-yes" @click="$emit(\'confirm\')">discard</button></div>'
+  }
 }
 
 function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
@@ -225,6 +242,99 @@ describe('WidgetPromptPanel', () => {
     pickedId.value = 'v4'
     await nextTick()
     expect(refresh).toHaveBeenCalled()
+  })
+
+  // ---- The commit rail, beside Code and Wires -------------------------------
+  // The rail used to live only in the chat, so reading v4's source meant walking back
+  // through the conversation to reach v3. It is the control that answers "which build
+  // is this, and which one is running" — so it belongs on every tab that shows a build.
+  function withHistory() {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'y', createdAt: 4 }
+    record.value = {
+      widgetId: 'w1',
+      activeVersionId: 'v9',
+      versions: [selectedVersion.value, activeVersion.value],
+      ancestry: [{ createdAt: 1, origin: 'ai' }]
+    }
+  }
+
+  it('draws the commit rail beside the Code tab, marking running vs. reading', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+
+    const rail = wrapper.find('.rail-stub')
+    expect(rail.exists()).toBe(true)
+    expect(rail.attributes('data-active')).toBe('v9')
+    expect(rail.attributes('data-selected')).toBe('v4')
+    expect(rail.attributes('data-count')).toBe('2')
+  })
+
+  it('draws the same rail beside the Wires tab', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+    expect(wrapper.find('.rail-stub').exists()).toBe(true)
+  })
+
+  // No transcript beside these tabs, so a node has nowhere to jump to: every click
+  // moves the reading head instead.
+  it('offers no jump targets outside the chat', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').attributes('data-jumpable')).toBe('0')
+  })
+
+  it('moves the reading head when a node is clicked there', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+    await wrapper.find('.rail-pick').trigger('click')
+    expect(select).toHaveBeenCalledWith('v9')
+  })
+
+  it('ignores a click on the version already being read', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    await wrapper.find('.rail-same').trigger('click')
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('draws no rail before the first build', async () => {
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').exists()).toBe(false)
+  })
+
+  // Landing on another commit reloads the editor onto it. Unsaved source is the one
+  // thing on this panel that exists nowhere else, so it is never dropped in silence.
+  it('asks before a rail click throws away unsaved edits in the Code tab', async () => {
+    withHistory()
+    isModified.mockReturnValue(true)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    await wrapper.find('.rail-pick').trigger('click')
+
+    expect(select).not.toHaveBeenCalled()
+    expect(wrapper.find('.discard-modal').exists()).toBe(true)
+
+    await wrapper.find('.discard-yes').trigger('click')
+    expect(select).toHaveBeenCalledWith('v9')
+  })
+
+  it('does not ask from the Wires tab — there is no draft to lose there', async () => {
+    withHistory()
+    isModified.mockReturnValue(true)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+    await wrapper.find('.rail-pick').trigger('click')
+
+    expect(wrapper.find('.discard-modal').exists()).toBe(false)
+    expect(select).toHaveBeenCalledWith('v9')
   })
 
   it('switching to the Logs tab renders the log panel and bubbles clear as clearLogs', async () => {

@@ -174,6 +174,54 @@ const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error
 // The editor has unsaved changes vs. the active version's stored code.
 const isModified = computed(() => versions.isModified(codeDraft.value))
 
+// ---- The commit rail, beside Code and Wires --------------------------------
+// The same timeline the Chat column draws, on the two tabs that render a version's
+// contents. Reading v4's source or v4's wiring with no way to reach v3 without
+// walking back through the conversation was the gap: the rail is the control that
+// answers "which build is this, and which one is running", so it belongs wherever
+// that question is being asked.
+//
+// No `jumpableIds` are passed here — a jump lands on the chat message that built a
+// version, and there is no transcript beside these tabs — so every node click moves
+// the reading head and nothing else. The widget on the canvas keeps running whatever
+// it was running until the run prompt (WidgetsVersionRunPrompt) asks.
+const railProps = computed(() => ({
+  history: versions.history.value,
+  ancestry: versions.record.value?.ancestry ?? [],
+  lineage: versions.record.value?.lineage,
+  activeVersionId: activeVersion.value?.id ?? null,
+  selectedVersionId: selectedVersion.value?.id ?? null
+}))
+
+/** Nothing committed and nothing inherited: no line to draw. */
+const showRail = computed(() => railProps.value.history.length > 0 || railProps.value.ancestry.length > 0)
+
+/** A rail click held back by "discard your unsaved edits?". */
+const pendingVersionId = ref<string | null>(null)
+
+/**
+ * Move the reading head from the rail.
+ *
+ * Landing on another version reloads the editor onto it, which would throw away
+ * typed-but-unsaved source without a word — cheap to ignore when the rail lived over
+ * in the chat, not cheap at all now that it sits beside the editor. So the Code tab
+ * asks first, and only when there is actually something to lose.
+ */
+function onRailSelect(versionId: string) {
+  if (versionId === selectedVersion.value?.id) return
+  if (tab.value === 'code' && isModified.value) {
+    pendingVersionId.value = versionId
+    return
+  }
+  versions.select(versionId)
+}
+
+function onDiscardConfirmed() {
+  const id = pendingVersionId.value
+  pendingVersionId.value = null
+  if (id) versions.select(id)
+}
+
 // Keep the code draft aligned with the persisted version when opening the Code tab
 // or when codegen saves a new version from the Prompt tab (without clobbering edits).
 watch(tab, async (current) => {
@@ -300,30 +348,39 @@ function onCancelCode() {
               />
             </div>
 
-            <!-- Code tab -->
-            <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
-              <CodeTab
-                v-model="codeDraft"
-                :active-version="selectedVersion"
-                :is-modified="isModified"
-                :generating="generating"
-                :streamed-code="streamedCode"
-                :read-only="versions.readOnly.value"
-                @save="onSaveCode"
-                @update-current="onUpdateCurrent"
-                @cancel="onCancelCode"
-              />
+            <!-- Code tab. The rail rides along the right edge, exactly as it does in
+                 the chat: the source on show belongs to a commit, so the commit line
+                 is part of reading it. -->
+            <div v-else-if="tab === 'code'" class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
+              <div class="flex min-w-0 flex-1 overflow-hidden">
+                <CodeTab
+                  v-model="codeDraft"
+                  :active-version="selectedVersion"
+                  :is-modified="isModified"
+                  :generating="generating"
+                  :streamed-code="streamedCode"
+                  :read-only="versions.readOnly.value"
+                  @save="onSaveCode"
+                  @update-current="onUpdateCurrent"
+                  @cancel="onCancelCode"
+                />
+              </div>
+              <WidgetsVersionRail v-if="showRail" v-bind="railProps" @select="onRailSelect" />
             </div>
 
-            <!-- Links tab -->
-            <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
-              <LinksTab
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :prefill-target-id="linkTargetId"
-                :version-code="scannedCode"
-                @consumed="emit('linkConsumed')"
-              />
+            <!-- Links (Wires) tab — same rail, same reading head: the wiring shown is
+                 the wiring of the version the rail is pointing at. -->
+            <div v-else-if="tab === 'links'" class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
+              <div class="flex min-w-0 flex-1 overflow-hidden">
+                <LinksTab
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :prefill-target-id="linkTargetId"
+                  :version-code="scannedCode"
+                  @consumed="emit('linkConsumed')"
+                />
+              </div>
+              <WidgetsVersionRail v-if="showRail" v-bind="railProps" @select="onRailSelect" />
             </div>
 
             <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
@@ -341,6 +398,20 @@ function onCancelCode() {
         </Transition>
       </div>
     </div>
+
+    <!-- Opening another commit reloads the editor onto it. Say so before the draft
+         goes, rather than after. -->
+    <UiConfirmModal
+      :open="pendingVersionId !== null"
+      :title="t('widget.version.discardTitle')"
+      :description="t('widget.version.discardBody')"
+      :confirm-label="t('widget.version.discardConfirm')"
+      :cancel-label="t('widget.version.discardCancel')"
+      confirm-color="warning"
+      confirm-icon="i-lucide-history"
+      @update:open="(open: boolean) => { if (!open) pendingVersionId = null }"
+      @confirm="onDiscardConfirmed"
+    />
   </div>
 </template>
 
@@ -355,6 +426,15 @@ function onCancelCode() {
   padding: 0.15rem 0.15rem 0.15rem 0.45rem;
   font-size: 11px;
   color: var(--ui-text-muted);
+}
+
+/* The tab body beside the rail. Named `widget-chat` on purpose: that is the container
+   WidgetsVersionRail's own responsive rules query, and what they are really asking is
+   "how much room does the content beside me have" — which is as true of the code
+   editor as it is of the conversation. Without a container of that name the rail would
+   keep its full 7.5rem in a box dragged down to a column. */
+.tab-row {
+  container: widget-chat / inline-size;
 }
 
 /* The panel is sized by the widget box around it, which the user drags — so its own

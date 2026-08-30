@@ -639,7 +639,11 @@
     "version": {
       "readingOlder": "Showing v{n} — not the latest build",
       "readingOlderUnknown": "Showing an older build",
-      "showLatest": "Latest"
+      "showLatest": "Latest",
+      "discardTitle": "Discard unsaved edits?",
+      "discardBody": "The editor has changes that were never saved. Opening another version replaces them.",
+      "discardConfirm": "Discard and open",
+      "discardCancel": "Keep editing"
     },
     "versionRun": {
       "title": "You're not on the latest version",
