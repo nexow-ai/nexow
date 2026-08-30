@@ -3,7 +3,8 @@
 // moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
 // the visible buttons merge into a single trigger + popover; the trigger is an
 // animated hamburger that morphs to an X while the popover is open. Each button
-// can be hidden/shown from the strip's right-click menu (all shown by default).
+// can be hidden/shown from the strip's right-click menu (all shown by default)
+// and dragged left/right into any order the user likes.
 // Selecting a panel from the popover toggles it and closes the popover (a panel
 // toggle resizes the app column, header included, unless overlay mode floats the
 // panels over the canvas instead).
@@ -30,7 +31,7 @@ const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
-const { isVisible, toggle, visiblePanels } = usePanels()
+const { isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder } = usePanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
@@ -150,24 +151,40 @@ type StripItem =
   | { kind: 'panel', panel: PanelDesc }
   | { kind: 'divider', key: string }
 
+/** Strip indices that open a new group — a divider is drawn before each. `!==`,
+ *  not `>`: a dragged strip can put a later group before an earlier one, and the
+ *  divider still belongs wherever the group changes. */
+function groupBreaks(list: PanelDesc[]): number[] {
+  const breaks: number[] = []
+  let prevGroup = -1
+  list.forEach((p, i) => {
+    const group = panelGroupIndex(p.id)
+    if (prevGroup >= 0 && group !== prevGroup) breaks.push(i)
+    prevGroup = group
+  })
+  return breaks
+}
+
+// Frozen for the length of a drag (see below): a button crossing a group line
+// adds or drops a divider, and the strip — right-aligned in the header — would
+// jump sideways out from under the pointer mid-gesture. Held still, the dividers
+// read as fixed lanes the buttons flow past, and settle on the drop.
+const dragBreaks = ref<number[] | null>(null)
+
 /** Inline strip: panel toggles interleaved with group dividers. */
 const stripItems = computed(() => {
+  const breaks = new Set(dragBreaks.value ?? groupBreaks(panels.value))
   const items: StripItem[] = []
-  let prevGroup = -1
-  for (const p of panels.value) {
-    const group = panelGroupIndex(p.id)
-    if (prevGroup >= 0 && group > prevGroup) {
-      items.push({ kind: 'divider', key: `div-${prevGroup}-${group}` })
-    }
-    items.push({ kind: 'panel', panel: p })
-    prevGroup = group
-  }
+  panels.value.forEach((panel, i) => {
+    if (breaks.has(i)) items.push({ kind: 'divider', key: `div-${i}` })
+    items.push({ kind: 'panel', panel })
+  })
   return items
 })
 
 // Every panel toggle, including hidden ones — used by the empty-state popover.
 const allPanels = computed(() =>
-  PANEL_ACTIONS
+  orderedPanels.value
     .map(a => panelButton(a.id))
     .filter((p): p is PanelDesc => p !== null)
 )
@@ -197,9 +214,17 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
       type: 'checkbox' as const,
       checked: showPanelLabels.value,
       onSelect: () => { showPanelLabels.value = !showPanelLabels.value }
-    }
+    },
+    // Only worth offering once a drag has moved something.
+    ...(customOrder.value
+      ? [{
+          label: t('header.panelButtons.resetOrder'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: () => resetOrder()
+        }]
+      : [])
   ],
-  PANEL_ACTIONS.map(a => ({
+  orderedPanels.value.map(a => ({
     label: t(`header.${a.labelKey}`),
     icon: a.icon,
     type: 'checkbox' as const,
@@ -229,7 +254,100 @@ function selectPanel(p: PanelDesc) {
 // for the staged collapse decision.
 const rootEl = ref<HTMLElement | null>(null)
 onMounted(() => reportChromeEls({ sidebar: rootEl.value }))
+
+// ---- Drag-to-reorder ------------------------------------------------------
+// Pointer events rather than HTML5 drag-and-drop: every toggle is a <button>,
+// and Firefox refuses to start a native drag from inside a form control. The
+// strip reorders live as the pointer crosses a neighbour's midpoint, so the
+// buttons rearrange under the pointer the way the screen tabs do.
+const DRAG_THRESHOLD = 4
+const draggingId = ref<string | null>(null)
+// True for the one click a drop fires, so a reorder never also toggles a panel.
+let dragMoved = false
+let pressId: string | null = null
+let pressPointerId = -1
+let pressX = 0
+let pressY = 0
+
+function onPanelPointerDown(e: PointerEvent, id: string) {
+  if (e.button !== 0) return
+  pressId = id
+  pressPointerId = e.pointerId
+  pressX = e.clientX
+  pressY = e.clientY
+  dragMoved = false
+  window.addEventListener('pointermove', onPanelPointerMove)
+  window.addEventListener('pointerup', endPanelDrag)
+  window.addEventListener('pointercancel', endPanelDrag)
+}
+
+/** The toggle under `x` with its box. Re-queried every move: a live reorder
+ *  moves the buttons, so cached rects would be a frame stale. */
+function toggleAt(x: number): { id: string, rect: DOMRect } | null {
+  const root = rootEl.value
+  if (!root) return null
+  for (const el of root.querySelectorAll<HTMLElement>('[data-panel-toggle]')) {
+    const id = el.dataset.panelToggle
+    if (!id) continue
+    const rect = el.getBoundingClientRect()
+    if (x >= rect.left && x <= rect.right) return { id, rect }
+  }
+  return null
+}
+
+function onPanelPointerMove(e: PointerEvent) {
+  if (!pressId || e.pointerId !== pressPointerId) return
+
+  if (!draggingId.value) {
+    if (Math.abs(e.clientX - pressX) < DRAG_THRESHOLD && Math.abs(e.clientY - pressY) < DRAG_THRESHOLD) return
+    draggingId.value = pressId
+    dragMoved = true
+    dragBreaks.value = groupBreaks(panels.value)
+    // A hover popover opening under the pointer would swallow the rest of the drag.
+    accountSwitchOpen.value = false
+    // Hold the collapse stage: a re-measure mid-drag could merge the strip away.
+    lock()
+  }
+
+  const over = toggleAt(e.clientX)
+  if (!over || over.id === draggingId.value) return
+
+  const ids = panels.value.map(p => p.id)
+  const from = ids.indexOf(draggingId.value)
+  const to = ids.indexOf(over.id)
+  if (from < 0 || to < 0) return
+
+  // Past the neighbour's midpoint only, or the two swap back and forth while the
+  // pointer sits still between them.
+  const mid = over.rect.left + over.rect.width / 2
+  if (to > from ? e.clientX > mid : e.clientX < mid) movePanel(draggingId.value, over.id)
+}
+
+function endPanelDrag() {
+  window.removeEventListener('pointermove', onPanelPointerMove)
+  window.removeEventListener('pointerup', endPanelDrag)
+  window.removeEventListener('pointercancel', endPanelDrag)
+  pressId = null
+  pressPointerId = -1
+  dragBreaks.value = null
+  if (draggingId.value) {
+    draggingId.value = null
+    unlock()
+  }
+}
+
+/** Opening a panel is the click's job — except for the click that ends a drag,
+ *  which is the drop. */
+function onPanelClick(p: PanelDesc) {
+  if (dragMoved) {
+    dragMoved = false
+    return
+  }
+  p.toggle()
+}
+
 onBeforeUnmount(() => {
+  endPanelDrag()
   if (popoverOpen.value) unlock()
   if (accountSwitchOpen.value) unlock()
 })
@@ -240,7 +358,7 @@ onBeforeUnmount(() => {
   <div
     ref="rootEl"
     class="flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out"
-    :class="panelsEmpty ? '' : 'px-1.5'"
+    :class="[panelsEmpty ? '' : 'px-1.5', draggingId ? 'panels-dragging select-none' : '']"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (hamburger ↔ X with the popover) + panel list. -->
@@ -315,10 +433,13 @@ onBeforeUnmount(() => {
           >
             <div
               class="chrome-tab-panel"
+              :data-panel-toggle="item.panel.id"
               :class="[
                 item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
-                showPanelLabels ? 'chrome-tab-panel--labeled' : ''
+                showPanelLabels ? 'chrome-tab-panel--labeled' : '',
+                draggingId === item.panel.id ? 'chrome-tab-panel--dragging' : ''
               ]"
+              @pointerdown="onPanelPointerDown($event, item.panel.id)"
             >
               <button
                 v-if="showPanelLabels"
@@ -326,7 +447,7 @@ onBeforeUnmount(() => {
                 class="panel-labeled-button"
                 :aria-label="item.panel.label"
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
-                @click="item.panel.toggle()"
+                @click="onPanelClick(item.panel)"
               >
                 <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
@@ -340,7 +461,7 @@ onBeforeUnmount(() => {
                 square
                 :aria-label="item.panel.label"
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
-                @click="item.panel.toggle()"
+                @click="onPanelClick(item.panel)"
               />
             </div>
             <template #content>
@@ -350,15 +471,18 @@ onBeforeUnmount(() => {
             </template>
           </UPopover>
 
-          <UTooltip v-else :text="item.panel.label" :kbds="item.panel.kbds">
+          <!-- Tooltips stay shut mid-drag: the pointer sweeps every neighbour. -->
+          <UTooltip v-else :text="item.panel.label" :kbds="item.panel.kbds" :disabled="draggingId !== null">
             <div
               class="chrome-tab-panel"
               :data-panel-toggle="item.panel.id"
               :class="[
                 item.panel.isOpen() ? 'chrome-tab-panel--active' : '',
                 item.panel.id === 'library' && libraryLanding ? 'panel-toggle-pulse' : '',
-                showPanelLabels ? 'chrome-tab-panel--labeled' : ''
+                showPanelLabels ? 'chrome-tab-panel--labeled' : '',
+                draggingId === item.panel.id ? 'chrome-tab-panel--dragging' : ''
               ]"
+              @pointerdown="onPanelPointerDown($event, item.panel.id)"
             >
               <UButton
                 v-if="!showPanelLabels"
@@ -368,14 +492,14 @@ onBeforeUnmount(() => {
                 size="xs"
                 square
                 :aria-label="item.panel.label"
-                @click="item.panel.toggle()"
+                @click="onPanelClick(item.panel)"
               />
               <button
                 v-else
                 type="button"
                 class="panel-labeled-button"
                 :aria-label="item.panel.label"
-                @click="item.panel.toggle()"
+                @click="onPanelClick(item.panel)"
               >
                 <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
@@ -467,6 +591,18 @@ onBeforeUnmount(() => {
 
 .chrome-tab-panel--active :deep(button) {
   color: var(--ui-primary);
+}
+
+/* The button being dragged ghosts in place while its neighbours slide past it. */
+.chrome-tab-panel--dragging {
+  opacity: 0.45;
+}
+
+/* Grabbing hand over the whole strip for the length of the drag — the inner
+   ghost buttons carry their own cursor, so they need overriding too. */
+.panels-dragging,
+.panels-dragging :deep(button) {
+  cursor: grabbing;
 }
 
 .chrome-tab-panel--labeled {
