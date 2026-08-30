@@ -218,7 +218,8 @@
       "custom": "Custom source",
       "customHint": "This widget fetches its own data",
       "customBlocked": "Blocked network call",
-      "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue."
+      "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue.",
+      "publicApi": "Public API (no account)"
     },
     "usageBadge": {
       "title": "Records your activity",

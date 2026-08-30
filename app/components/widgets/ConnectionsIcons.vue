@@ -3,7 +3,8 @@
 // header. Each logo is a venue the widget's runtime resolved to, or that its code
 // statically names; hovering a logo reveals that venue's connection detail (the
 // account it reads from / sends to, plus env + status). A trailing globe covers
-// any custom, non-bridge fetch. Replaces the old right-side "connections" popover
+// any custom, non-bridge fetch, and a globe for the public APIs it reads through the
+// keyless ctx.data.http() proxy. Replaces the old right-side "connections" popover
 // button — connections now read inline with the title.
 //
 // Same data model as the old button: buildRows merges runtime usage
@@ -14,6 +15,7 @@ import { computed, ref, watch } from 'vue'
 import { getActiveVersion } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
 import { useWidgetConnectionRows, type VenueRow, type WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
+import type { ScannedOpenApi } from '~/connections/scanWidgetCode'
 
 const props = withDefaults(defineProps<{
   widgets: { id: string; title: string }[]
@@ -70,6 +72,9 @@ watch(() => props.widgets.map((w) => w.id).join('|'), loadCodes, { immediate: tr
 // and when codes reload.
 const merged = computed<WidgetConnectionRows>(() => {
   const byVenue = new Map<string, VenueRow>()
+  // Public endpoints, by host: a widget reading three paths off one API is wired to
+  // ONE thing, and the header has room for the host, not for a URL list.
+  const byApi = new Map<string, ScannedOpenApi>()
   const hosts = new Set<string>()
   let hasCustom = false
 
@@ -85,6 +90,7 @@ const merged = computed<WidgetConnectionRows>(() => {
       for (const c of v.connections) if (!seen.has(c.id)) existing.connections.push(c)
       existing.keyless = existing.keyless || v.keyless
     }
+    for (const a of rows.openApis) if (!byApi.has(a.host)) byApi.set(a.host, a)
     if (rows.custom) {
       hasCustom = true
       for (const h of rows.custom.hosts) hosts.add(h)
@@ -93,6 +99,7 @@ const merged = computed<WidgetConnectionRows>(() => {
 
   return {
     venues: [...byVenue.values()],
+    openApis: [...byApi.values()],
     custom: hasCustom ? { hosts: [...hosts] } : null
   }
 })
@@ -101,10 +108,15 @@ const merged = computed<WidgetConnectionRows>(() => {
 // overflow split treats them uniformly.
 type Unit =
   | { key: string; type: 'venue'; venue: VenueRow }
+  | { key: string; type: 'api'; apis: ScannedOpenApi[] }
   | { key: string; type: 'custom'; custom: NonNullable<WidgetConnectionRows['custom']> }
 
 const units = computed<Unit[]>(() => {
   const list: Unit[] = merged.value.venues.map((v) => ({ key: v.venueId, type: 'venue', venue: v }))
+  // ONE globe for every public endpoint, not one per host: these have no logo to tell
+  // them apart, so a row of identical globes in a header would be noise. The popover
+  // names them.
+  if (merged.value.openApis.length) list.push({ key: '__apis__', type: 'api', apis: merged.value.openApis })
   if (merged.value.custom) list.push({ key: '__custom__', type: 'custom', custom: merged.value.custom })
   return list
 })
@@ -120,7 +132,11 @@ const overflow = computed(() => {
   return units.value.length <= max ? [] : units.value.slice(max - 1)
 })
 const overflowVenues = computed(() => overflow.value.flatMap((u) => (u.type === 'venue' ? [u.venue] : [])))
-const overflowCustom = computed(() => overflow.value.find((u) => u.type === 'custom')?.custom ?? null)
+const overflowApis = computed(() => overflow.value.flatMap((u) => (u.type === 'api' ? u.apis : [])))
+const overflowCustom = computed(() => {
+  const unit = overflow.value.find((u) => u.type === 'custom')
+  return unit?.type === 'custom' ? unit.custom : null
+})
 
 const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideOffset: 6 }
 
@@ -175,17 +191,28 @@ function isMissing(v: VenueRow): boolean {
           class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning"
         />
       </span>
+      <!-- A public endpoint the widget reads through the keyless proxy. It WORKS —
+           unlike the blocked custom fetch below, which is why the two do not share a
+           mark. -->
       <span
-        v-else
+        v-else-if="u.type === 'api'"
         class="flex shrink-0 items-center justify-center rounded-sm bg-elevated"
         :class="logoClass"
       >
         <UIcon name="i-lucide-globe" class="text-muted" :class="globeClass" />
       </span>
+      <span
+        v-else
+        class="flex shrink-0 items-center justify-center rounded-sm bg-elevated"
+        :class="logoClass"
+      >
+        <UIcon name="i-lucide-unplug" class="text-error" :class="globeClass" />
+      </span>
 
       <template #content>
         <WidgetsConnectionsList
           :venues="u.type === 'venue' ? [u.venue] : []"
+          :open-apis="u.type === 'api' ? u.apis : []"
           :custom="u.type === 'custom' ? u.custom : null"
         />
       </template>
@@ -213,7 +240,7 @@ function isMissing(v: VenueRow): boolean {
       </span>
 
       <template #content>
-        <WidgetsConnectionsList :venues="overflowVenues" :custom="overflowCustom" />
+        <WidgetsConnectionsList :venues="overflowVenues" :open-apis="overflowApis" :custom="overflowCustom" />
       </template>
     </UPopover>
   </div>

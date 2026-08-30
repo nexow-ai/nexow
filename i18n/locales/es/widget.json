@@ -218,7 +218,8 @@
       "custom": "Fuente personalizada",
       "customHint": "Este widget obtiene sus propios datos",
       "customBlocked": "Llamada de red bloqueada",
-      "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor."
+      "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor.",
+      "publicApi": "API pública (sin cuenta)"
     },
     "usageBadge": {
       "title": "Registra tu actividad",

@@ -27,9 +27,7 @@ import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
-import { scanWidgetCode } from '~/connections/scanWidgetCode'
-import { getVenue } from '~/connections/connectionCatalog'
-import { PROVIDERS } from '~/connections'
+import { useWidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
@@ -257,8 +255,9 @@ function arrow(link: Link): string {
 }
 
 /**
- * A static read of the SELECTED version's source. Two things come out of it that
- * nothing else in this tab could see:
+ * Every data source of the SELECTED version: the venues the runtime resolved to,
+ * merged with a static read of that version's source. Two things come out of the scan
+ * that nothing else in this tab could see:
  *
  *  · venues named by a `provider:` literal that the runtime has not resolved yet —
  *    a widget the user has never let run, or one whose venue only comes up on a code
@@ -270,7 +269,8 @@ function arrow(link: Link): string {
  *
  * Scoped to the version on show, so moving the rail's reading head re-answers it.
  */
-const scan = computed(() => scanWidgetCode(props.versionCode ?? ''))
+const { buildRows } = useWidgetConnectionRows()
+const dataSources = computed(() => buildRows(props.widgetId, props.versionCode ?? ''))
 
 /**
  * Venues this widget reads: what the runtime actually resolved (useWidgetConnections —
@@ -291,23 +291,13 @@ const usedConnections = computed(() => {
   const declared = new Set(
     myAttachments.value.filter((a) => a.row.kind === 'connection').map((a) => a.row.targetId)
   )
-  const observed = widgetConn.usageFor(props.widgetId).map((u) => u.venueId)
-  // Only trust a scanned literal that names something real: `provider: 'foo'` in a
-  // comment-free string is still just a string, and a made-up id would render a row
-  // for a venue that does not exist.
-  const scanned = scan.value.venueIds.filter((id) => !!PROVIDERS[id] || !!getVenue(id))
-  const seen = new Set<string>()
-  return [...observed, ...scanned]
-    .filter((venueId) => {
-      if (declared.has(venueId) || seen.has(venueId)) return false
-      seen.add(venueId)
-      return true
-    })
-    .map((venueId) => {
-      const card = inventory.sourceFor('connection', venueId)
+  return dataSources.value.venues
+    .filter((v) => !declared.has(v.venueId))
+    .map((v) => {
+      const card = inventory.sourceFor('connection', v.venueId)
       return {
-        venueId,
-        label: card?.label ?? getVenue(venueId)?.name ?? PROVIDERS[venueId]?.name ?? venueId,
+        venueId: v.venueId,
+        label: card?.label ?? v.name,
         icon: card?.icon ?? KIND_ICON.connection,
         accent: card?.accent
       }
@@ -321,7 +311,7 @@ const usedConnections = computed(() => {
  * to revoke. No key, no account, no catalog entry — the wire IS the URL in the code, so
  * the only way to remove it is to change the code, which is what the builder is for.
  */
-const usedApis = computed(() => scan.value.openApis)
+const usedApis = computed(() => dataSources.value.openApis)
 
 /** What the pickers below grey out as "you already have this". Links are upserted on
  *  the widget PAIR and attachments on (kind, target), so a second pick reopens or
