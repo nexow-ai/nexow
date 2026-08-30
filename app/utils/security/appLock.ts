@@ -155,7 +155,11 @@ export async function applyUnlockSkip(ms: number | null): Promise<number | null>
   const skipUntil = skipMs ? Date.now() + skipMs : null
   await putVaultMeta({ ...meta, lock: { ...meta.lock, skipMs, skipUntil } })
   if (skipUntil) {
-    await persistSessionUnlock()
+    try {
+      await persistSessionUnlock()
+    } catch (err) {
+      console.warn('[nexow] could not persist the skip-unlock key', err)
+    }
     setSkipUntilHint(skipUntil)
   } else {
     await clearSessionUnlock()

@@ -21,6 +21,7 @@ import {
   createWrappedActiveKey,
   lockVault,
   vaultLocked,
+  armVaultGateIfLocked,
   __resetDeviceVaultForTests,
   type SealedValue,
   type VaultMeta
@@ -37,7 +38,6 @@ import {
   clearUnlockSkip,
   cooldownFor
 } from '~/utils/security/appLock'
-import { armVaultGateIfLocked, persistSessionUnlock } from '~/utils/security/deviceVault'
 import { getSecret, setSecret } from '~/utils/persistence/settingsDb'
 import { saveConnection, listConnections } from '~/connections/connectionDb'
 import { setSealedSession, getSealedSession } from '~/accounts/db'
@@ -165,7 +165,6 @@ describe('deviceVault key registry + unlock gate', () => {
 
   it('empty skip clears the next lock date and does not survive a reload', async () => {
     await createWrappedActiveKey('1234')
-    await persistSessionUnlock()
     await applyUnlockSkip(15 * 60_000)
     expect((await appLockState()).skipUntil).toBeGreaterThan(Date.now())
 
