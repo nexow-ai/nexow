@@ -156,7 +156,7 @@ describe('WidgetRuntime', () => {
 
   // A Sponsor owns the server rung, so a page that refuses to be framed is SHOWN
   // through it rather than parked behind a button whose only purpose was to be
-  // pressed. The metered remote browser is the rung that still waits to be asked.
+  // pressed. The remote browser stays idle while that cheaper rung is enough.
   it('serves a blocked web embed through the server service, unprompted', async () => {
     const restoreFetch = stubEmbedRoutes()
     const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
@@ -209,6 +209,62 @@ describe('WidgetRuntime', () => {
       await vi.waitFor(() => expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(true))
     } finally {
       restoreFetch()
+    }
+  })
+
+  it('opens the remote browser when the server preview fails, unprompted', async () => {
+    const g = globalThis as Record<string, unknown>
+    const previousFetch = g.fetch
+    g.fetch = vi.fn(async (url: string) => {
+      if (url === '/api/embeds/web/server') {
+        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
+      }
+      if (url === '/api/embeds/web/remote-browser') {
+        return {
+          ok: true,
+          json: async () => ({ viewerUrl: 'https://viewer.example.com/s/1', sessionId: 'sess-1' })
+        }
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          finalUrl: 'https://www.forexfactory.com/',
+          embeddable: false,
+          block: {
+            reason: 'frame-ancestors',
+            message: 'This site blocks browser embeds with its Content Security Policy.',
+            header: 'content-security-policy',
+            headerValue: "frame-ancestors 'self'"
+          }
+        })
+      }
+    })
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    try {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w1' }
+      })
+      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+      opts.onEmbed({
+        kind: 'iframe',
+        provider: 'web',
+        url: 'https://www.forexfactory.com/',
+        title: 'Forex Factory Calendar',
+        allow: 'fullscreen',
+        sandbox: 'allow-scripts allow-same-origin',
+        blocked: {
+          reason: 'frame-ancestors',
+          message: 'This site blocks browser embeds with its Content Security Policy.',
+          header: 'content-security-policy',
+          headerValue: "frame-ancestors 'self'"
+        }
+      } satisfies EmbeddedMedia)
+
+      await vi.waitFor(() => expect(wrapper.find('iframe[src="https://viewer.example.com/s/1"]').exists()).toBe(true))
+      expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+    } finally {
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
     }
   })
 

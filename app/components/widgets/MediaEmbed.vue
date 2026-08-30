@@ -688,18 +688,23 @@ watch(
 
 /** The URL whose refusal already triggered an automatic server preview. Keyed by
  *  URL so re-pointing the widget re-arms it, while a failure is never retried in a
- *  loop — after one attempt the panel's own buttons take over. */
+ *  loop — after one attempt the next rung (or the panel) takes over. */
 let autoServedUrl = ''
+/** Same once-per-URL latch for the remote-browser climb after the server rung
+ *  fails. A second automatic session on a URL that already refused would burn a
+ *  metered browser in a loop. */
+let autoRemoteUrl = ''
 
 /**
- * A page that refuses to be framed is the whole reason the server rung exists, so
- * an account that already owns that rung gets the page instead of a panel with one
- * button on it — pressing "Use server service" was the only thing left to do there.
+ * A page that refuses to be framed is the whole reason the paid rungs exist, so
+ * an account that already owns them gets the page instead of a panel with one
+ * button on it.
  *
- * This rung ONLY. The remote browser stays a deliberate press: it starts a metered
- * Browserbase session, and nothing should start one on the user's behalf. An
- * account WITHOUT the rung keeps the panel too — the upgrade path is the useful
- * thing to show there, not an automatic 402.
+ * Server first — that rung is cheap and is enough for many blocked pages. If it
+ * fails, an entitled account climbs to the remote browser the same way, without
+ * waiting for a press: the panel that would otherwise appear has only one useful
+ * action left. An account WITHOUT the rung keeps the panel — the upgrade path is
+ * the useful thing to show there, not an automatic 402.
  *
  * Registered AFTER the media watcher above, which resets serverHtml/serverLoading
  * on every media change: reversed, this one's immediate run would kick off a fetch
@@ -716,6 +721,19 @@ watch(
     if (autoServedUrl === props.media.url) return
     autoServedUrl = props.media.url
     void useServerService()
+  },
+  { immediate: true }
+)
+
+watch(
+  [blockedWeb, canRemoteBrowser, serverError],
+  ([blocked, entitled, failed]) => {
+    if (!blocked || !entitled || !failed || !isSignedIn.value) return
+    if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
+    if (remoteUrl.value || remoteLoading.value || serverHtml.value) return
+    if (autoRemoteUrl === props.media.url) return
+    autoRemoteUrl = props.media.url
+    void useRemoteBrowser()
   },
   { immediate: true }
 )
