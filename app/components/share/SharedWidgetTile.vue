@@ -114,8 +114,8 @@ onBeforeUnmount(() => observer?.disconnect())
         :zoom="widget.contentZoom"
         :paused="!visible"
       />
-      <div v-else class="flex h-full items-center justify-center text-dimmed">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+      <div v-else class="flex h-full items-center justify-center">
+        <ThemesActiveLoader :size="22" :label="t('screens.share.viewer.loadingWidget')" />
       </div>
 
       <!-- Headerless tiles still say whether their data is fixed or refreshing. -->

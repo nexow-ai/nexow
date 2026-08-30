@@ -56,6 +56,7 @@
         "snapshotHint": "Frozen data — captured when the owner last published this dashboard.",
         "snapshotHintVenues": "Frozen data from {venues} — captured when the owner last published this dashboard.",
         "noSnapshot": "This widget needs the owner's data connection.",
+        "loadingWidget": "Loading widget…",
         "legendLive": "{count} live",
         "legendSnapshot": "{count} frozen on {date}"
       }

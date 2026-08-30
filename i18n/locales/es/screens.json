@@ -56,6 +56,7 @@
         "snapshotHint": "Datos congelados — capturados cuando el propietario publicó este panel por última vez.",
         "snapshotHintVenues": "Datos congelados de {venues} — capturados cuando el propietario publicó este panel por última vez.",
         "noSnapshot": "Este widget necesita la conexión de datos del propietario.",
+        "loadingWidget": "Cargando el widget…",
         "legendLive": "{count} en vivo",
         "legendSnapshot": "{count} congelados el {date}"
       }
