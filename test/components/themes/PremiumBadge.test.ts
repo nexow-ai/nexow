@@ -32,7 +32,7 @@ describe('PremiumBadge', () => {
       const wrapper = await mount()
 
       expect(wrapper.find('button.premium-chip').exists()).toBe(true)
-      expect(wrapper.text()).toContain('Supporter')
+      expect(wrapper.text()).toContain('Lite')
     })
 
     // A lock the user cannot act on is a dead end; this one goes to the plans.
@@ -56,7 +56,7 @@ describe('PremiumBadge', () => {
     it('explains what the lock costs', async () => {
       const wrapper = await mount({ tier: 'sponsor' })
 
-      expect(wrapper.findComponent({ name: 'UTooltip' }).props('text')).toBe('Unlock with Sponsor')
+      expect(wrapper.findComponent({ name: 'UTooltip' }).props('text')).toBe('Unlock with Elite')
     })
 
     it('carries the tier mark, not a generic padlock', async () => {
@@ -78,7 +78,7 @@ describe('PremiumBadge', () => {
     it('carries its hint as a title rather than a tooltip component', async () => {
       const wrapper = await mount({ variant: 'corner', tier: 'sponsor' })
 
-      expect(wrapper.find('.premium-corner').attributes('title')).toBe('Unlock with Sponsor')
+      expect(wrapper.find('.premium-corner').attributes('title')).toBe('Unlock with Elite')
       expect(wrapper.findComponent({ name: 'UTooltip' }).exists()).toBe(false)
     })
 

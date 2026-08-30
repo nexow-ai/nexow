@@ -678,9 +678,9 @@
           }
         },
         "supporter": {
-          "name": "Supporter",
+          "name": "Lite",
           "tagline": "For makers who want more room.",
-          "cta": "Become a Supporter",
+          "cta": "Get Lite",
           "features": {
             "credits": "50,000 credits every month",
             "limits": "Up to 30 bots & 10 agents",
@@ -690,9 +690,9 @@
           }
         },
         "sponsor": {
-          "name": "Sponsor",
+          "name": "Elite",
           "tagline": "For power users going pro.",
-          "cta": "Become a Sponsor",
+          "cta": "Get Elite",
           "features": {
             "credits": "800,000 credits every month",
             "limits": "Up to 300 bots & 100 agents",

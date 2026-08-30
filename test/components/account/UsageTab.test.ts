@@ -102,7 +102,7 @@ describe('UsageTab', () => {
 
       expect(wrapper.text()).toContain('50k')
       expect(wrapper.text()).toContain('available')
-      expect(wrapper.text()).toContain('Supporter')
+      expect(wrapper.text()).toContain('Lite')
     })
 
     // A BYOK or anonymous user never spends credits; a zero balance would invent

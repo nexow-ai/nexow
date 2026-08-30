@@ -1,20 +1,23 @@
 <script setup lang="ts">
-// Lite vs Elite — the one-page upgrade sheet opened from the credits plan chip.
-// Free keeps its legal name (small) and markets as Lite; Sponsor markets as Elite.
+// The three-tier upgrade sheet opened from the credits plan chip: Free · Lite
+// (supporter) · Elite (sponsor). Plan KEYS stay `supporter`/`sponsor` — Stripe and
+// the DB know them by those names — while every label comes from i18n, so the
+// rebrand lives in one place.
 //
-// This screen has one job: make Elite worth buying in the first two seconds. So the
-// Elite side is the hero (offer first on mobile), the headline is the CREDIT GRANT
-// rather than the price, the yearly tile carries the savings anchor, and both prices
-// stay one tap from Stripe — no billing toggle to discover first.
+// This screen has one job: make the paid rungs worth buying in the first two
+// seconds. So each card leads with its CREDIT GRANT rather than its price, Elite
+// is the visual hero, and the billing toggle defaults to yearly (the better deal)
+// with the saving spelled out — one tap from Stripe, no wizard.
 //
-// Credit amounts are DERIVED at the deployment's margin (planCredits / the signup
-// bonus), never hardcoded, so the pitch matches what the invoice actually grants.
+// Credit amounts are DERIVED at the deployment's margin, never hardcoded, so the
+// pitch matches what the invoice will actually grant.
 import {
   YEARLY_MONTHS_PAID,
   SIGNUP_BONUS_CREDITS,
   creditsLabel,
   planCredits,
-  subscriptionMonthlyUsd
+  subscriptionMonthlyUsd,
+  type PlanKey
 } from '~/billing/plans'
 import { TIER_LOOKS } from '~/themes/tiers'
 import { notify } from '~/utils/notify'
@@ -30,55 +33,95 @@ const { openAuth } = useAuthModal()
 const credits = useCredits()
 const margin = useCreditMargin()
 
-const busy = ref<'monthly' | 'yearly' | null>(null)
+type PaidKey = 'supporter' | 'sponsor'
+type TierKey = 'free' | PaidKey
 
+const TIER_KEYS: readonly TierKey[] = ['free', 'supporter', 'sponsor']
 const ROW_KEYS = ['credits', 'bots', 'agents', 'copilot', 'connections', 'ui'] as const
-const CHIP_KEYS = ['bots', 'agents', 'copilot', 'ui'] as const
 
-const isOnLite = computed(() => (credits.plan.value || 'free') === 'free')
-const isOnElite = computed(() => {
-  const p = credits.plan.value
-  return p === 'sponsor' || p === 'partner'
-})
+/** Upgrade order, so a tier at or below the current plan is never "buyable". */
+const RANK: Record<string, number> = { free: 0, supporter: 1, sponsor: 2, partner: 3 }
 
-const eliteCredits = computed(() => planCredits('sponsor', margin))
-const eliteCreditsLabel = computed(() => creditsLabel(eliteCredits.value))
-const liteCreditsLabel = computed(() => creditsLabel(SIGNUP_BONUS_CREDITS))
-/** How many Lite sign-up grants fit in one Elite month — the value line. */
-const creditsMultiplier = computed(() =>
-  Math.max(2, Math.round(eliteCredits.value / SIGNUP_BONUS_CREDITS))
-)
+const billing = ref<'monthly' | 'yearly'>('yearly')
+const billingItems = computed(() => [
+  { value: 'monthly', label: t('header.credits.upgrade.billing.monthly') },
+  { value: 'yearly', label: t('header.credits.upgrade.billing.yearly') }
+])
 
-const monthlyUsd = subscriptionMonthlyUsd('sponsor')
-const yearlyTotal = monthlyUsd * YEARLY_MONTHS_PAID
-const yearlyPerMonth = Math.round((yearlyTotal / 12) * 100) / 100
-const yearlySaving = Math.round((monthlyUsd * 12 - yearlyTotal) * 100) / 100
+const busy = ref<PaidKey | null>(null)
+
+const currentPlan = computed<PlanKey>(() => (credits.plan.value as PlanKey) || 'free')
+const currentRank = computed(() => RANK[currentPlan.value] ?? 0)
 
 function fmt(n: number): string {
   return n.toLocaleString(locale.value, { style: 'currency', currency: 'USD' })
 }
 
-const monthlyLabel = computed(() => fmt(monthlyUsd))
-const yearlyPerMonthLabel = computed(() => fmt(yearlyPerMonth))
-const yearlyTotalLabel = computed(() => fmt(yearlyTotal))
-const savingLabel = computed(() => fmt(yearlySaving))
+/** Credits a tier grants: the one-time signup bonus for Free, the monthly grant otherwise. */
+function tierCredits(key: TierKey): number {
+  return key === 'free' ? SIGNUP_BONUS_CREDITS : planCredits(key, margin)
+}
+
+interface TierView {
+  key: TierKey
+  accent: string
+  featured: boolean
+  isCurrent: boolean
+  canBuy: boolean
+  name: string
+  creditsLabel: string
+  /** Headline price for the selected interval, always expressed per month. */
+  priceLabel: string
+  /** The monthly rate, struck through when yearly beats it. */
+  anchorLabel: string | null
+  savingLabel: string | null
+  billedLabel: string | null
+}
+
+const tiers = computed<TierView[]>(() => TIER_KEYS.map((key) => {
+  const isCurrent = key === currentPlan.value
+  const paid = key !== 'free'
+  const monthly = paid ? subscriptionMonthlyUsd(key) : 0
+  const yearlyTotal = monthly * YEARLY_MONTHS_PAID
+  const yearly = billing.value === 'yearly'
+
+  return {
+    key,
+    accent: TIER_LOOKS[key].accent,
+    featured: key === 'sponsor',
+    isCurrent,
+    canBuy: paid && (RANK[key] ?? 0) > currentRank.value,
+    name: t(`account.plans.items.${key}.name`),
+    creditsLabel: creditsLabel(tierCredits(key)),
+    priceLabel: paid
+      ? fmt(yearly ? Math.round((yearlyTotal / 12) * 100) / 100 : monthly)
+      : t('header.credits.upgrade.freePrice'),
+    anchorLabel: paid && yearly ? fmt(monthly) : null,
+    savingLabel: paid && yearly ? fmt(Math.round((monthly * 12 - yearlyTotal) * 100) / 100) : null,
+    billedLabel: paid
+      ? yearly
+        ? t('header.credits.upgrade.billedYearly', { total: fmt(yearlyTotal) })
+        : t('header.credits.upgrade.billedMonthly')
+      : t('header.credits.upgrade.freeForever')
+  }
+}))
 
 watch(() => props.open, (v) => {
   if (v) void credits.refresh()
 })
 
-async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
-  if (busy.value || isOnElite.value) return
+async function buy(key: TierKey): Promise<void> {
+  if (key === 'free' || busy.value) return
   if (!auth.isAuthenticated.value) {
     emit('update:open', false)
     openAuth('email')
     return
   }
-  busy.value = interval
+  busy.value = key
   try {
     const { url } = await $fetch<{ url: string | null }>('/api/billing/checkout', {
       method: 'POST',
-      body: { plan: 'sponsor', interval }
+      body: { plan: key, interval: billing.value }
     })
     if (url && import.meta.client) {
       window.location.href = url
@@ -104,182 +147,151 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
   <UiModal
     :open="props.open"
     :title="t('header.credits.upgrade.title')"
-    :description="t('header.credits.upgrade.subtitle', { n: eliteCreditsLabel })"
+    :description="t('header.credits.upgrade.subtitle')"
     :ui="{ content: 'w-[calc(100vw-1.5rem)] max-w-2xl sm:max-w-3xl' }"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <template #body>
       <div class="flex flex-col gap-3.5">
-        <!-- Offer first on mobile; Lite sits left on desktop as the anchor. -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
-          <!-- ── Elite / Sponsor — the hero ───────────────────────────────── -->
-          <div
-            class="plan-card plan-card--elite relative order-first flex flex-col gap-3 overflow-hidden rounded-2xl border p-4 sm:order-last"
-            :style="{ '--a': TIER_LOOKS.sponsor.accent }"
-          >
-            <span class="aurora aurora--one" aria-hidden="true" />
-            <span class="aurora aurora--two" aria-hidden="true" />
-            <span class="popular-ribbon">{{ t('header.credits.upgrade.mostPopular') }}</span>
+        <!-- Billing interval — yearly first, because it's the better deal -->
+        <div class="flex flex-col items-center gap-1.5">
+          <UiSegmentedControl
+            :model-value="billing"
+            :items="billingItems"
+            size="sm"
+            @update:model-value="billing = ($event as typeof billing)"
+          />
+          <span v-if="billing === 'yearly'" class="save-pill">
+            <UIcon name="i-lucide-gift" class="size-3" />
+            {{ t('header.credits.upgrade.yearlySave') }}
+          </span>
+        </div>
 
-            <div class="relative flex items-start gap-2.5">
-              <span class="tier-badge flex size-9 shrink-0 items-center justify-center rounded-xl">
-                <ThemesTierMark tier="sponsor" :size="18" />
+        <!-- The ladder: Free → Lite → Elite -->
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div
+            v-for="tier in tiers"
+            :key="tier.key"
+            class="plan-card relative flex flex-col gap-2.5 overflow-hidden rounded-2xl border p-3"
+            :class="{
+              'plan-card--featured': tier.featured,
+              'plan-card--muted': tier.key === 'free'
+            }"
+            :style="{ '--a': tier.accent }"
+            :data-plan="tier.key"
+          >
+            <template v-if="tier.featured">
+              <span class="aurora aurora--one" aria-hidden="true" />
+              <span class="aurora aurora--two" aria-hidden="true" />
+              <span class="popular-ribbon">{{ t('header.credits.upgrade.mostPopular') }}</span>
+            </template>
+
+            <div class="relative flex items-center gap-2">
+              <span class="tier-badge flex size-8 shrink-0 items-center justify-center rounded-xl">
+                <ThemesTierMark :tier="tier.key" :size="16" />
               </span>
-              <div class="min-w-0">
-                <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                  {{ t('account.plans.items.sponsor.name') }}
-                </p>
-                <h3 class="marketing-title text-3xl font-black leading-none tracking-tight sm:text-4xl">
-                  {{ t('header.credits.upgrade.marketing.sponsor') }}
-                </h3>
-              </div>
-              <span v-if="isOnElite" class="current-badge ms-auto">
+              <h3
+                class="min-w-0 flex-1 truncate text-xl font-black leading-none tracking-tight"
+                :class="tier.featured ? 'featured-title' : 'text-highlighted'"
+              >
+                {{ tier.name }}
+              </h3>
+              <span v-if="tier.isCurrent" class="current-badge">
                 {{ t('header.credits.upgrade.current') }}
               </span>
             </div>
 
             <!-- The hook: credits, not price -->
             <div class="relative">
-              <p class="hook-line text-lg font-bold leading-tight text-highlighted sm:text-xl">
-                {{ t('header.credits.upgrade.eliteHook', { n: eliteCreditsLabel }) }}
+              <p class="text-[13px] font-bold leading-tight text-highlighted">
+                {{ t(`header.credits.upgrade.hooks.${tier.key}`, { n: tier.creditsLabel }) }}
               </p>
-              <p class="mt-0.5 text-[11px] leading-snug text-muted">
-                {{ t('header.credits.upgrade.eliteHookSub', { x: creditsMultiplier }) }}
+              <p class="mt-0.5 text-[10px] leading-snug text-muted">
+                {{ t(`header.credits.upgrade.hookSubs.${tier.key}`) }}
               </p>
             </div>
 
-            <div class="relative flex flex-wrap gap-1.5">
-              <span v-for="key in CHIP_KEYS" :key="key" class="perk-chip">
-                <UIcon name="i-lucide-check" class="size-3" />
-                {{ t(`header.credits.upgrade.chips.${key}`) }}
-              </span>
-            </div>
-
-            <!-- Price, anchored against the monthly rate -->
-            <div class="relative mt-auto flex flex-col gap-2">
-              <div class="flex flex-wrap items-end gap-x-2 gap-y-1">
-                <span class="price-big">{{ yearlyPerMonthLabel }}</span>
-                <span class="pb-0.5 text-xs font-semibold text-muted">{{ t('header.credits.upgrade.perMonth') }}</span>
-                <s class="pb-1 text-xs font-medium text-dimmed">{{ monthlyLabel }}</s>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="save-pill">
-                  <UIcon name="i-lucide-gift" class="size-3" />
-                  {{ t('header.credits.upgrade.yearlySave') }} · {{ t('header.credits.upgrade.save', { amount: savingLabel }) }}
+            <!-- Price, anchored against the monthly rate on yearly -->
+            <div class="relative mt-auto flex flex-col gap-1.5">
+              <div class="flex flex-wrap items-end gap-x-1.5">
+                <span class="price-big" :class="{ 'price-big--muted': tier.key === 'free' }">
+                  {{ tier.priceLabel }}
                 </span>
-                <span class="text-[10px] font-medium text-dimmed">
-                  {{ t('header.credits.upgrade.billedYearly', { total: yearlyTotalLabel }) }}
+                <span v-if="tier.key !== 'free'" class="pb-0.5 text-[11px] font-semibold text-muted">
+                  {{ t('header.credits.upgrade.perMonth') }}
                 </span>
+                <s v-if="tier.anchorLabel" class="pb-0.5 text-[11px] font-medium text-dimmed">
+                  {{ tier.anchorLabel }}
+                </s>
               </div>
+              <p class="text-[9px] font-medium leading-tight text-dimmed">
+                {{ tier.billedLabel }}
+                <template v-if="tier.savingLabel">
+                  · {{ t('header.credits.upgrade.save', { amount: tier.savingLabel }) }}
+                </template>
+              </p>
 
               <button
+                v-if="tier.canBuy"
                 type="button"
-                class="cta-hero buy-btn--elite buy-btn--yearly"
-                :disabled="!!busy || isOnElite"
-                @click="buyElite('yearly')"
+                class="cta-buy"
+                :class="{ 'cta-buy--hero': tier.featured }"
+                :data-buy="tier.key"
+                :disabled="!!busy"
+                @click="buy(tier.key)"
               >
                 <UIcon
-                  :name="busy === 'yearly' ? 'i-lucide-loader-circle' : 'i-lucide-sparkles'"
-                  class="size-4 shrink-0"
-                  :class="{ 'animate-spin': busy === 'yearly' }"
+                  :name="busy === tier.key ? 'i-lucide-loader-circle' : tier.featured ? 'i-lucide-sparkles' : 'i-lucide-zap'"
+                  class="size-3.5 shrink-0"
+                  :class="{ 'animate-spin': busy === tier.key }"
                 />
-                <span class="cta-hero-label">
-                  {{ busy === 'yearly' ? t('header.credits.upgrade.ctaBusy') : t('header.credits.upgrade.ctaEliteYearly') }}
+                <span class="truncate">
+                  {{ busy === tier.key
+                    ? t('header.credits.upgrade.ctaBusy')
+                    : t('header.credits.upgrade.ctaBuy', { plan: tier.name }) }}
                 </span>
-                <UIcon name="i-lucide-arrow-right" class="cta-arrow size-4 shrink-0" />
+                <UIcon name="i-lucide-arrow-right" class="cta-arrow size-3.5 shrink-0" />
               </button>
-
-              <button
-                type="button"
-                class="cta-alt buy-btn--elite buy-btn--monthly"
-                :disabled="!!busy || isOnElite"
-                @click="buyElite('monthly')"
-              >
-                <UIcon
-                  v-if="busy === 'monthly'"
-                  name="i-lucide-loader-circle"
-                  class="size-3.5 shrink-0 animate-spin"
-                />
-                {{ busy === 'monthly'
-                  ? t('header.credits.upgrade.ctaBusy')
-                  : t('header.credits.upgrade.ctaEliteMonthly', { price: monthlyLabel }) }}
-              </button>
-            </div>
-          </div>
-
-          <!-- ── Lite / Free — the anchor ─────────────────────────────────── -->
-          <div
-            class="plan-card plan-card--lite flex flex-col gap-3 rounded-2xl border p-4"
-            :style="{ '--a': TIER_LOOKS.free.accent }"
-          >
-            <div class="flex items-start gap-2.5">
-              <span class="tier-badge flex size-9 shrink-0 items-center justify-center rounded-xl">
-                <ThemesTierMark tier="free" :size="18" />
-              </span>
-              <div class="min-w-0">
-                <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                  {{ t('account.plans.items.free.name') }}
-                </p>
-                <h3 class="text-2xl font-black leading-none tracking-tight text-dimmed sm:text-3xl">
-                  {{ t('header.credits.upgrade.marketing.free') }}
-                </h3>
-              </div>
-              <span v-if="isOnLite" class="current-badge ms-auto">
-                {{ t('header.credits.upgrade.current') }}
-              </span>
-            </div>
-
-            <div>
-              <p class="text-sm font-semibold leading-tight text-muted">
-                {{ t('header.credits.upgrade.liteHook', { n: liteCreditsLabel }) }}
-              </p>
-              <p class="mt-0.5 text-[11px] leading-snug text-dimmed">
-                {{ t('header.credits.upgrade.liteHookSub') }}
-              </p>
-            </div>
-
-            <div class="mt-auto flex flex-col gap-2">
-              <div class="flex items-end gap-1.5">
-                <span class="text-2xl font-bold leading-none text-muted">{{ t('header.credits.upgrade.freePrice') }}</span>
-                <span class="text-[11px] text-dimmed">{{ t('header.credits.upgrade.freeForever') }}</span>
-              </div>
-              <button type="button" class="cta-lite" disabled>
-                <UIcon name="i-lucide-check" class="size-3.5" />
-                {{ t('header.credits.upgrade.ctaLite') }}
+              <button v-else type="button" class="cta-inert" disabled>
+                <UIcon v-if="tier.isCurrent" name="i-lucide-check" class="size-3.5" />
+                {{ tier.isCurrent ? t('header.credits.upgrade.ctaCurrent') : t('header.credits.upgrade.freePrice') }}
               </button>
             </div>
           </div>
         </div>
 
-        <!-- One-page comparison — Elite column carries the accent -->
-        <div
-          class="compare overflow-hidden rounded-xl border border-default"
-          :style="{ '--a': TIER_LOOKS.sponsor.accent }"
-        >
-          <table class="w-full border-collapse text-left text-[11px] sm:text-xs">
+        <!-- One-page comparison — each paid column wears its own tier hue -->
+        <div class="compare overflow-x-auto rounded-xl border border-default">
+          <table class="w-full min-w-[20rem] border-collapse text-left text-[11px] sm:text-xs">
             <thead>
               <tr class="border-b border-default bg-elevated/60">
                 <th class="px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-dimmed sm:px-3">
                   {{ t('header.credits.upgrade.compareTitle') }}
                 </th>
-                <th class="px-2.5 py-2 font-bold text-muted sm:px-3">
-                  {{ t('header.credits.upgrade.marketing.free') }}
-                </th>
-                <th class="elite-col px-2.5 py-2 font-bold sm:px-3">
-                  {{ t('header.credits.upgrade.marketing.sponsor') }}
+                <th
+                  v-for="tier in tiers"
+                  :key="tier.key"
+                  class="px-2.5 py-2 font-bold sm:px-3"
+                  :class="tier.key === 'free' ? 'text-muted' : 'plan-col'"
+                  :style="{ '--a': tier.accent }"
+                >
+                  {{ tier.name }}
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="key in ROW_KEYS" :key="key" class="border-b border-default/60 last:border-0">
+              <tr v-for="row in ROW_KEYS" :key="row" class="border-b border-default/60 last:border-0">
                 <th class="whitespace-nowrap px-2.5 py-1.5 font-medium text-muted sm:px-3">
-                  {{ t(`header.credits.upgrade.rows.${key}`) }}
+                  {{ t(`header.credits.upgrade.rows.${row}`) }}
                 </th>
-                <td class="px-2.5 py-1.5 text-dimmed sm:px-3">
-                  {{ t(`header.credits.upgrade.lite.${key}`, { n: liteCreditsLabel }) }}
-                </td>
-                <td class="elite-col px-2.5 py-1.5 font-semibold sm:px-3">
-                  {{ t(`header.credits.upgrade.elite.${key}`, { n: eliteCreditsLabel }) }}
+                <td
+                  v-for="tier in tiers"
+                  :key="tier.key"
+                  class="px-2.5 py-1.5 sm:px-3"
+                  :class="tier.key === 'free' ? 'text-dimmed' : ['plan-col', tier.featured ? 'font-semibold' : 'font-medium']"
+                  :style="{ '--a': tier.accent }"
+                >
+                  {{ t(`header.credits.upgrade.cells.${tier.key}.${row}`, { n: tier.creditsLabel }) }}
                 </td>
               </tr>
             </tbody>
@@ -308,19 +320,19 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 
 <style scoped>
 .plan-card {
-  border-color: color-mix(in oklch, var(--a) 22%, var(--ui-border));
-  background: color-mix(in oklch, var(--ui-bg-elevated) 55%, transparent);
+  border-color: color-mix(in oklch, var(--a) 24%, var(--ui-border));
+  background: color-mix(in oklch, var(--ui-bg-elevated) 58%, transparent);
 }
-.plan-card--lite {
-  opacity: 0.92;
+.plan-card--muted {
+  opacity: 0.9;
 }
-.plan-card--elite {
+.plan-card--featured {
   border-color: color-mix(in oklch, var(--a) 55%, var(--ui-border));
   background:
-    linear-gradient(165deg, color-mix(in oklch, var(--a) 14%, transparent), transparent 60%),
-    color-mix(in oklch, var(--ui-bg-elevated) 78%, transparent);
+    linear-gradient(165deg, color-mix(in oklch, var(--a) 14%, transparent), transparent 62%),
+    color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
   box-shadow:
-    0 24px 50px -30px color-mix(in oklch, var(--a) 75%, transparent),
+    0 22px 46px -30px color-mix(in oklch, var(--a) 75%, transparent),
     inset 0 1px 0 color-mix(in oklch, white 8%, transparent);
 }
 
@@ -328,22 +340,22 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 .aurora {
   position: absolute;
   border-radius: 999px;
-  filter: blur(34px);
+  filter: blur(30px);
   pointer-events: none;
 }
 .aurora--one {
-  top: -30%;
-  inset-inline-end: -12%;
-  width: 62%;
+  top: -32%;
+  inset-inline-end: -16%;
+  width: 66%;
   aspect-ratio: 1;
-  background: color-mix(in oklch, var(--a) 30%, transparent);
+  background: color-mix(in oklch, var(--a) 28%, transparent);
 }
 .aurora--two {
-  bottom: -28%;
-  inset-inline-start: -14%;
-  width: 52%;
+  bottom: -30%;
+  inset-inline-start: -18%;
+  width: 55%;
   aspect-ratio: 1;
-  background: color-mix(in oklch, var(--a) 18%, transparent);
+  background: color-mix(in oklch, var(--a) 16%, transparent);
 }
 
 .tier-badge {
@@ -351,7 +363,7 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
   background: color-mix(in oklch, var(--a) 14%, transparent);
   border: 1px solid color-mix(in oklch, var(--a) 30%, transparent);
 }
-.marketing-title {
+.featured-title {
   background: linear-gradient(115deg, var(--ui-text-highlighted) 15%, color-mix(in oklch, var(--a) 70%, white));
   -webkit-background-clip: text;
   background-clip: text;
@@ -359,9 +371,9 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 }
 .current-badge {
   flex-shrink: 0;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -371,12 +383,12 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 }
 .popular-ribbon {
   position: absolute;
-  top: 12px;
+  top: 10px;
   inset-inline-end: -3px;
   z-index: 1;
-  padding: 3px 10px 3px 9px;
+  padding: 2px 8px;
   border-radius: 999px 0 0 999px;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -384,29 +396,17 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
   background: linear-gradient(135deg, color-mix(in oklch, var(--a) 80%, white), var(--a));
   box-shadow: 0 8px 18px -10px color-mix(in oklch, var(--a) 85%, transparent);
 }
-.hook-line {
-  text-wrap: balance;
-}
-
-.perk-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  color: color-mix(in oklch, var(--a) 55%, var(--ui-text-highlighted));
-  background: color-mix(in oklch, var(--a) 12%, transparent);
-  border: 1px solid color-mix(in oklch, var(--a) 24%, transparent);
-}
 
 .price-big {
-  font-size: 2.5rem;
+  font-size: 1.85rem;
   font-weight: 900;
   line-height: 0.9;
   letter-spacing: -0.03em;
   color: var(--ui-text-highlighted);
+}
+.price-big--muted {
+  font-size: 1.5rem;
+  color: var(--ui-text-muted);
 }
 .save-pill {
   display: inline-flex;
@@ -420,29 +420,28 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
   background: linear-gradient(135deg, #a7f3d0, #6ee7b7);
 }
 
-/* Hero CTA: one obvious thing to press. Gradient + slow shine sweep + lift. */
-.cta-hero {
+/* Buy CTA. The featured one adds a slow shine sweep so the eye lands there first. */
+.cta-buy {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
   width: 100%;
   overflow: hidden;
-  padding: 12px 16px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in oklch, white 18%, transparent);
-  font-size: 14px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklch, white 16%, transparent);
+  font-size: 11.5px;
   font-weight: 800;
-  letter-spacing: 0.01em;
   color: white;
-  background: linear-gradient(135deg, color-mix(in oklch, var(--a) 80%, white), var(--a) 60%, color-mix(in oklch, var(--a) 72%, black));
+  background: linear-gradient(135deg, color-mix(in oklch, var(--a) 82%, white), var(--a) 62%, color-mix(in oklch, var(--a) 74%, black));
   box-shadow:
-    0 14px 30px -14px color-mix(in oklch, var(--a) 85%, transparent),
-    inset 0 1px 0 color-mix(in oklch, white 32%, transparent);
+    0 12px 26px -14px color-mix(in oklch, var(--a) 82%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 30%, transparent);
   transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
-.cta-hero::after {
+.cta-buy--hero::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -451,61 +450,32 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
   animation: cta-shine 3.6s ease-in-out infinite;
   pointer-events: none;
 }
-.cta-hero:not(:disabled):hover {
+.cta-buy:not(:disabled):hover {
   transform: translateY(-1.5px);
   filter: brightness(1.07);
-  box-shadow: 0 20px 38px -14px color-mix(in oklch, var(--a) 90%, transparent);
+  box-shadow: 0 18px 34px -14px color-mix(in oklch, var(--a) 90%, transparent);
 }
-.cta-hero:not(:disabled):hover .cta-arrow {
+.cta-buy:not(:disabled):hover .cta-arrow {
   transform: translateX(3px);
 }
-.cta-hero:not(:disabled):active {
+.cta-buy:not(:disabled):active {
   transform: translateY(0) scale(0.99);
 }
-.cta-hero:disabled {
+.cta-buy:disabled {
   cursor: default;
   opacity: 0.6;
-}
-.cta-hero:disabled::after {
-  animation: none;
-  opacity: 0;
 }
 .cta-arrow {
   transition: transform 0.18s ease;
 }
 
-/* Secondary buy: still one click, deliberately quieter than the hero. */
-.cta-alt {
+.cta-inert {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  padding: 7px 12px;
-  border-radius: 11px;
-  font-size: 11px;
-  font-weight: 700;
-  color: color-mix(in oklch, var(--a) 60%, var(--ui-text-highlighted));
-  background: color-mix(in oklch, var(--a) 8%, transparent);
-  border: 1px solid color-mix(in oklch, var(--a) 26%, transparent);
-  transition: border-color 0.16s ease, background 0.16s ease;
-}
-.cta-alt:not(:disabled):hover {
-  background: color-mix(in oklch, var(--a) 14%, transparent);
-  border-color: color-mix(in oklch, var(--a) 45%, transparent);
-}
-.cta-alt:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.cta-lite {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-radius: 12px;
   font-size: 11px;
   font-weight: 700;
@@ -518,7 +488,9 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 .compare {
   background: color-mix(in oklch, var(--ui-bg-elevated) 45%, transparent);
 }
-.elite-col {
+/* A paid column is tinted with its own tier hue — violet Lite, green Elite — so the
+   table reads as the same ladder the cards above it drew. */
+.plan-col {
   color: var(--ui-text-highlighted);
   background: color-mix(in oklch, var(--a) 9%, transparent);
 }
@@ -529,7 +501,7 @@ async function buyElite(interval: 'monthly' | 'yearly'): Promise<void> {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cta-hero::after { animation: none; opacity: 0; }
-  .cta-hero:not(:disabled):hover { transform: none; }
+  .cta-buy--hero::after { animation: none; opacity: 0; }
+  .cta-buy:not(:disabled):hover { transform: none; }
 }
 </style>

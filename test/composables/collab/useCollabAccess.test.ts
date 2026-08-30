@@ -2,7 +2,7 @@
 //
 // What matters here is not that the numbers are right — test/billing/collabTiers
 // covers the table — but that the COPY agrees with them. A button that says
-// "Supporter" while the route enforces Sponsor, or a seat counter that goes
+// "Lite" while the route enforces Elite, or a seat counter that goes
 // negative after a downgrade, is exactly the kind of wrongness that reaches a
 // user as a broken promise rather than as an error.
 
@@ -69,10 +69,10 @@ describe('useCollabAccess', () => {
 
   it('names the plan the way the plans page names it', () => {
     const access = useCollabAccess()
-    expect(access.planName('host')).toBe('Supporter')
-    expect(access.planName('presenter')).toBe('Sponsor')
-    expect(access.lockedHint('host')).toContain('Supporter')
-    expect(access.lockedMessage('host')).toContain('Supporter')
+    expect(access.planName('host')).toBe('Lite')
+    expect(access.planName('presenter')).toBe('Elite')
+    expect(access.lockedHint('host')).toContain('Lite')
+    expect(access.lockedMessage('host')).toContain('Lite')
   })
 
   it('sends a refusal to the plans page, so a lock is never a dead end', () => {

@@ -584,7 +584,7 @@ describe('POST /api/embeds/web/server', () => {
       const err = await caught(() => serverEmbed(event()))
       expect(err, tier).toMatchObject({
         statusCode: 402,
-        statusMessage: 'Server service needs a Sponsor plan',
+        statusMessage: 'Server service needs the Elite plan',
         data: { error: 'plan_required', feature: 'serverPreview', requiredTier: 'sponsor', tier }
       })
     }
@@ -844,7 +844,7 @@ describe('POST /api/embeds/web/remote-browser', () => {
       const err = await caught(() => remoteBrowser(event()))
       expect(err, tier).toMatchObject({
         statusCode: 402,
-        statusMessage: 'Remote browser needs a Sponsor plan',
+        statusMessage: 'Remote browser needs the Elite plan',
         data: { error: 'plan_required', feature: 'remoteBrowser', requiredTier: 'sponsor', tier }
       })
     }
@@ -1306,7 +1306,7 @@ describe('POST /api/embeds/web/release', () => {
     tierState.tier = 'supporter'
     await expect(release(event())).rejects.toMatchObject({
       statusCode: 402,
-      statusMessage: 'Remote browser needs a Sponsor plan'
+      statusMessage: 'Remote browser needs the Elite plan'
     })
     expect(netCalls).toHaveLength(0)
   })

@@ -205,11 +205,11 @@
         "heading": "Headings"
       },
       "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
-      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Supporter feature.",
+      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Lite feature.",
       "tier": {
         "free": "Free",
-        "supporter": "Supporter",
-        "sponsor": "Sponsor",
+        "supporter": "Lite",
+        "sponsor": "Elite",
         "partner": "Partner",
         "lockedHint": "Unlock with {tier}",
         "unlockedHint": "Included with your {tier} plan"

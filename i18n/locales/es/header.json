@@ -21,7 +21,8 @@
     "panels": "Paneles",
     "panelButtons": {
       "empty": "Paneles — clic derecho para mostrar botones",
-      "showLabels": "Mostrar etiquetas de botones"
+      "showLabels": "Mostrar etiquetas de botones",
+      "resetOrder": "Restablecer el orden de los botones"
     },
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
@@ -79,39 +80,38 @@
       "tip": "{n} créditos disponibles",
       "planTip": "Compara planes y mejora",
       "upgrade": {
-        "title": "Pasa a Elite",
-        "subtitle": "{n} créditos cada mes, 300 bots y 100 agentes — por lo que cuestan un par de cafés a la semana.",
-        "marketing": {
-          "free": "Lite",
-          "sponsor": "Elite"
+        "title": "Elige tu plan",
+        "subtitle": "Free para empezar, Lite para crecer, Elite para todo.",
+        "billing": {
+          "monthly": "Mensual",
+          "yearly": "Anual"
         },
-        "ctaLite": "Estás en Lite",
-        "ctaEliteYearly": "Pasar a Elite ya",
-        "ctaEliteMonthly": "Pago mensual · {price}",
-        "ctaBusy": "Abriendo el pago…",
-        "current": "Actual",
         "yearlySave": "2 meses gratis",
+        "save": "Ahorras {amount}",
         "perMonth": "/mes",
         "billedYearly": "{total} al año",
         "billedMonthly": "facturado mensualmente",
         "freePrice": "Gratis",
         "freeForever": "para siempre",
+        "current": "Actual",
         "mostPopular": "Mejor valor",
-        "save": "Ahorras {amount}",
-        "liteHook": "{n} créditos una vez",
-        "liteHookSub": "Suficiente para probar. Después toca recargar.",
-        "eliteHook": "{n} créditos cada mes",
-        "eliteHookSub": "Son {x}× Lite — recargados automáticamente todos los meses.",
-        "chips": {
-          "bots": "300 bots",
-          "agents": "100 agentes",
-          "copilot": "Copilot por pantalla",
-          "ui": "Aspecto premium + tu logo"
-        },
+        "ctaCurrent": "Tu plan",
+        "ctaBuy": "Pasar a {plan}",
+        "ctaBusy": "Abriendo el pago…",
         "compareTitle": "Cara a cara",
         "trustStripe": "Pago seguro con Stripe",
         "trustCancel": "Cancela cuando quieras",
         "trustInstant": "Los créditos llegan al instante",
+        "hooks": {
+          "free": "{n} créditos una vez",
+          "supporter": "{n} créditos cada mes",
+          "sponsor": "{n} créditos cada mes"
+        },
+        "hookSubs": {
+          "free": "Suficiente para probar — después toca recargar.",
+          "supporter": "Recargados cada mes, con 30 bots y 10 agentes.",
+          "sponsor": "Todo: 300 bots, 100 agentes y Copilot en cada pantalla."
+        },
         "rows": {
           "credits": "Créditos",
           "bots": "Bots",
@@ -120,21 +120,31 @@
           "connections": "Conexiones",
           "ui": "Apariencia"
         },
-        "lite": {
-          "credits": "{n} al registrarte",
-          "bots": "10",
-          "agents": "3",
-          "copilot": "Solo global",
-          "connections": "Navegador ilimitado",
-          "ui": "Estándar"
-        },
-        "elite": {
-          "credits": "{n} cada mes",
-          "bots": "300",
-          "agents": "100",
-          "copilot": "Cada pantalla",
-          "connections": "+ constructor a medida",
-          "ui": "Premium + tu logo"
+        "cells": {
+          "free": {
+            "credits": "{n} al registrarte",
+            "bots": "10",
+            "agents": "3",
+            "copilot": "Solo global",
+            "connections": "Navegador ilimitado",
+            "ui": "Estándar"
+          },
+          "supporter": {
+            "credits": "{n} cada mes",
+            "bots": "30",
+            "agents": "10",
+            "copilot": "Por espacio",
+            "connections": "Navegador ilimitado",
+            "ui": "Acento degradado + UI exclusiva"
+          },
+          "sponsor": {
+            "credits": "{n} cada mes",
+            "bots": "300",
+            "agents": "100",
+            "copilot": "Cada pantalla",
+            "connections": "+ constructor a medida",
+            "ui": "Premium + tu logo"
+          }
         }
       }
     },

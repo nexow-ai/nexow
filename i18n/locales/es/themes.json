@@ -205,11 +205,11 @@
         "heading": "Títulos"
       },
       "logoHint": "Cuenta muestra tu foto de perfil en la esquina: haz clic para cambiar de cuenta.",
-      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Supporter.",
+      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Lite.",
       "tier": {
         "free": "Gratis",
-        "supporter": "Supporter",
-        "sponsor": "Sponsor",
+        "supporter": "Lite",
+        "sponsor": "Elite",
         "partner": "Partner",
         "lockedHint": "Desbloquéalo con {tier}",
         "unlockedHint": "Incluido en tu plan {tier}"

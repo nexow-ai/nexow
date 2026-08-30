@@ -145,29 +145,37 @@ describe('HeaderCreditsButton', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('120k')
-      expect(wrapper.text()).toContain('Supporter')
+      // `supporter` is the billing key; the tier is named Lite everywhere it shows.
+      expect(wrapper.text()).toContain('Lite')
+      expect(wrapper.text()).not.toContain('Supporter')
     })
 
-    // Free markets as Lite — small legal name, big marketing name — and opens upgrade.
-    it('makes the Free tier visible as Lite and actionable', async () => {
-      state.plan.value = 'free'
+    // The chip is the upgrade path out of a thin balance, so on any tier below the
+    // top rung it has to be reachable — not decoration.
+    it.each([
+      ['free', 'Free'],
+      ['supporter', 'Lite']
+    ])('makes the %s tier visible and actionable', async (plan, label) => {
+      state.plan.value = plan
       const wrapper = await mount()
 
-      expect(wrapper.text()).toContain('Free')
-      expect(wrapper.text()).toContain('Lite')
       const chip = wrapper.find('button.credits-plan')
-      expect(chip.classes()).toContain('credits-plan--free')
+      expect(chip.text()).toContain(label)
+      expect(chip.classes()).toContain(`credits-plan--${plan}`)
       expect(chip.classes()).toContain('credits-plan--action')
       expect(chip.attributes('disabled')).toBeUndefined()
     })
 
-    it('labels Sponsor as Elite', async () => {
+    // Nothing to sell someone already on the top rung.
+    it('names Sponsor as Elite and stops offering an upgrade', async () => {
       state.plan.value = 'sponsor'
       const wrapper = await mount()
 
-      expect(wrapper.text()).toContain('Sponsor')
-      expect(wrapper.text()).toContain('Elite')
-      expect(wrapper.find('button.credits-plan').attributes('disabled')).toBeDefined()
+      const chip = wrapper.find('button.credits-plan')
+      expect(chip.text()).toContain('Elite')
+      expect(wrapper.text()).not.toContain('Sponsor')
+      expect(chip.classes()).not.toContain('credits-plan--action')
+      expect(chip.attributes('disabled')).toBeDefined()
     })
 
     // Held credits are reserved against a run in flight; without saying so the

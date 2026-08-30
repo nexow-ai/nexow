@@ -2,8 +2,9 @@
 // Header credits button: shows the live platform-credit balance and opens a popover
 // to top up via Stripe Checkout. Mirrors HeaderSyncButton's layout (title row, body,
 // primary action). Hidden until billing is configured and the balance has loaded.
-// Free-plan chip opens PlansUpgradeModal (Lite vs Elite) for a one-tap Sponsor buy.
-import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'
+// The plan chip names the current tier (Free · Lite · Elite) and, on anything below
+// the top rung, opens PlansUpgradeModal — the upgrade path out of a thin balance.
+import { CREDIT_PACKS, packCredits, packDiscount, normalizePlanKey, type CreditPack } from '~/billing/plans'
 import { formatTokens } from '~/codegen/usage'
 import { TIER_LOOKS } from '~/themes/tiers'
 import { useCredits } from '~/composables/account/useCredits'
@@ -29,27 +30,12 @@ const availableLabel = computed(() =>
   t('header.credits.tip', { n: formatTokens(credits.available.value) })
 )
 
-const planKey = computed(() => credits.plan.value || 'free')
-const isFreePlan = computed(() => planKey.value === 'free')
-const isSponsorPlan = computed(() => planKey.value === 'sponsor' || planKey.value === 'partner')
+const planKey = computed(() => normalizePlanKey(credits.plan.value))
+const planLabel = computed(() => t(`account.plans.items.${planKey.value}.name`))
+const planAccent = computed(() => TIER_LOOKS[planKey.value].accent)
 
-const planLabel = computed(() =>
-  t(`account.plans.items.${planKey.value}.name`)
-)
-
-/** Marketing name under the legal plan title for Free → Lite / Sponsor → Elite. */
-const planMarketing = computed(() => {
-  if (isFreePlan.value) return t('header.credits.upgrade.marketing.free')
-  if (isSponsorPlan.value) return t('header.credits.upgrade.marketing.sponsor')
-  return null
-})
-
-const planAccent = computed(() =>
-  TIER_LOOKS[planKey.value as keyof typeof TIER_LOOKS]?.accent ?? TIER_LOOKS.free.accent
-)
-
-/** Free (and Supporter) can open the Lite → Elite upgrade sheet. */
-const canUpgrade = computed(() => !isSponsorPlan.value)
+/** Everything below the top rung has somewhere to go; Elite and Partner don't. */
+const canUpgrade = computed(() => planKey.value === 'free' || planKey.value === 'supporter')
 
 function openUpgrade(): void {
   if (!canUpgrade.value) return
@@ -168,23 +154,20 @@ async function buy(pack: CreditPack): Promise<void> {
             <UIcon name="i-lucide-coins" class="size-3.5" />
             {{ t('header.credits.title') }}
           </span>
-          <!-- Plan chip: Free → Lite (opens upgrade), Sponsor → Elite; others stay quiet. -->
+          <!-- Plan chip: names the tier, and opens the upgrade sheet below the top rung. -->
           <UTooltip :text="canUpgrade ? t('header.credits.planTip') : planLabel">
             <button
               type="button"
               class="credits-plan"
-              :class="{
-                'credits-plan--free': isFreePlan,
-                'credits-plan--sponsor': isSponsorPlan,
-                'credits-plan--action': canUpgrade
-              }"
+              :class="[`credits-plan--${planKey}`, { 'credits-plan--action': canUpgrade }]"
               :style="{ '--a': planAccent }"
               :aria-label="canUpgrade ? t('header.credits.planTip') : planLabel"
               :disabled="!canUpgrade"
               @click="openUpgrade"
             >
-              <span class="credits-plan-legal">{{ planLabel }}</span>
-              <span v-if="planMarketing" class="credits-plan-marketing">{{ planMarketing }}</span>
+              <ThemesTierMark :tier="planKey" :size="11" />
+              <span class="credits-plan-name">{{ planLabel }}</span>
+              <UIcon v-if="canUpgrade" name="i-lucide-chevron-up" class="size-3 opacity-70" />
             </button>
           </UTooltip>
         </div>
@@ -285,58 +268,37 @@ async function buy(pack: CreditPack): Promise<void> {
 }
 .credits-plan {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0;
-  padding: 3px 9px 4px;
-  border-radius: 10px;
-  line-height: 1.05;
-  color: var(--ui-text-muted);
-  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
-  border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  line-height: 1;
+  color: color-mix(in oklch, var(--a) 78%, var(--ui-text-highlighted));
+  background:
+    linear-gradient(160deg, color-mix(in oklch, var(--a) 16%, transparent), transparent 72%),
+    color-mix(in oklch, var(--ui-bg-elevated) 82%, transparent);
+  border: 1px solid color-mix(in oklch, var(--a) 38%, transparent);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 .credits-plan:disabled {
   cursor: default;
 }
-.credits-plan-legal {
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-.credits-plan-marketing {
-  font-size: 12px;
+.credits-plan-name {
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--ui-text-highlighted);
 }
-.credits-plan--free,
-.credits-plan--sponsor {
-  color: color-mix(in oklch, var(--a) 80%, var(--ui-text-highlighted));
-  background:
-    linear-gradient(160deg, color-mix(in oklch, var(--a) 16%, transparent), transparent 70%),
-    color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
-  border-color: color-mix(in oklch, var(--a) 40%, transparent);
-}
-.credits-plan--free .credits-plan-marketing,
-.credits-plan--sponsor .credits-plan-marketing {
-  background: linear-gradient(120deg, var(--ui-text-highlighted), color-mix(in oklch, var(--a) 60%, var(--ui-text-highlighted)));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+/* Below the top rung the chip is the upgrade affordance, so it breathes. */
 .credits-plan--action {
   cursor: pointer;
-  animation: free-chip-glow 2.8s ease-in-out infinite;
+  animation: plan-chip-glow 2.8s ease-in-out infinite;
 }
 .credits-plan--action:hover {
   transform: translateY(-1px);
   border-color: color-mix(in oklch, var(--a) 65%, transparent);
   box-shadow: 0 10px 22px -16px color-mix(in oklch, var(--a) 75%, transparent);
 }
-@keyframes free-chip-glow {
+@keyframes plan-chip-glow {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--a) 0%, transparent); }
   50% { box-shadow: 0 0 0 3px color-mix(in oklch, var(--a) 22%, transparent); }
 }
