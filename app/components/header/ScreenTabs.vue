@@ -10,7 +10,7 @@ const {
   activeId,
   setActive,
   addDashboard,
-  renameDashboard,
+  updateDashboard,
   moveDashboard,
   toggleLock,
   beginGesture,
@@ -37,6 +37,7 @@ const {
   compact: headerCompact,
   reportChromeEls,
   reportTabWidths,
+  reportTabCompactWidths,
   lock,
   unlock
 } = useHeaderResponsive()
@@ -87,10 +88,39 @@ function onDragEnd() {
 // ---- Inline rename popover (context menu → Rename, like the workspace rail) --
 const editingId = ref<string | null>(null)
 const editName = ref('')
+const editIcon = ref('')
+// Tracks whether the user has overridden the letter; until then it auto-follows
+// the name's first letter — same contract as the workspace rail.
+const iconTouched = ref(false)
 const emojiPickerOpen = ref(false)
 
-function onPickNameEmoji(value: string) {
-  editName.value += value
+/** HTML maxlength is UTF-16 code units; one catalogue emoji (ZWJ / flags) can
+ *  need more than the two units a typed "TR" icon uses. */
+const ICON_MAX_LENGTH = 16
+
+function initial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || '?'
+}
+
+function letter(d: Dashboard): string {
+  return d.icon || initial(d.name)
+}
+
+/** Tab letter / tooltip while editing reflect the in-progress draft. */
+function displayLetter(d: Dashboard): string {
+  if (editingId.value !== d.id) return letter(d)
+  return editIcon.value || initial(editName.value)
+}
+
+function displayName(d: Dashboard): string {
+  if (editingId.value !== d.id) return d.name
+  const draft = editName.value.trim()
+  return draft || d.name
+}
+
+function onPickIcon(value: string) {
+  editIcon.value = value
+  iconTouched.value = true
   emojiPickerOpen.value = false
 }
 
@@ -98,35 +128,43 @@ function onEditorOpenChange(open: boolean) {
   if (!open && !emojiPickerOpen.value) cancelEdit()
 }
 
+watch(editName, (n) => {
+  if (!iconTouched.value) editIcon.value = initial(n)
+})
+
 function openEditor(d: Dashboard) {
   if (d.locked) return
   setActive(d.id)
   closeTabMenu()
   editingId.value = d.id
+  iconTouched.value = !!d.icon
   editName.value = d.name
+  editIcon.value = d.icon || initial(d.name)
   lock()
 }
 
 function commitEdit() {
   const id = editingId.value
   if (!id) return
-  const name = editName.value.trim()
-  if (name) renameDashboard(id, name)
+  updateDashboard(id, {
+    name: editName.value.trim() || undefined,
+    icon: iconTouched.value ? editIcon.value : undefined
+  })
   cancelEdit()
 }
 
 function cancelEdit() {
   editingId.value = null
   editName.value = ''
+  editIcon.value = ''
+  iconTouched.value = false
   emojiPickerOpen.value = false
   unlock()
 }
 
 /** Tab label while editing shows the draft; otherwise the saved name. */
 function tabLabel(d: Dashboard): string {
-  if (editingId.value !== d.id) return d.name
-  const draft = editName.value.trim()
-  return draft || d.name
+  return displayName(d)
 }
 
 // Non-empty screens are saved to the Library before they close. Empty screens
@@ -187,6 +225,13 @@ const stackMode = computed<'avatars' | 'count'>(() =>
   isPhone.value || headerCompact.value ? 'count' : 'avatars'
 )
 const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : TAB_STACK_MAX))
+// Phones always collapse to the letter/emoji. A crowded strip does the same
+// once the header's fit hides titles so more screens stay visible — and a
+// workspace with many screens does it even on a wide window.
+const MANY_SCREENS = 6
+const hideTitle = computed(() =>
+  isPhone.value || tabLayout.value.iconOnly || dashboards.value.length >= MANY_SCREENS
+)
 
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
@@ -331,16 +376,23 @@ function activateOverflow(d: Dashboard) {
 // from the live row) still have a known width.
 const navEl = ref<HTMLElement | null>(null)
 const mirrorEl = ref<HTMLElement | null>(null)
+const mirrorCompactEl = ref<HTMLElement | null>(null)
 
-function measureTabs() {
-  const el = mirrorEl.value
-  if (!el) return
+function widthsFrom(el: HTMLElement | null): Map<string, number> {
   const map = new Map<string, number>()
+  if (!el) return map
   for (const child of Array.from(el.children) as HTMLElement[]) {
     const id = child.dataset.id
     if (id) map.set(id, Math.ceil(child.getBoundingClientRect().width))
   }
-  reportTabWidths(map)
+  return map
+}
+
+function measureTabs() {
+  const el = mirrorEl.value
+  if (!el) return
+  reportTabWidths(widthsFrom(el))
+  reportTabCompactWidths(widthsFrom(mirrorCompactEl.value))
 }
 
 onMounted(() => {
@@ -368,7 +420,7 @@ const collabStackShape = computed(() => {
   )
 })
 watch(collabStackShape, () => nextTick(measureTabs))
-watch(editName, () => {
+watch([editName, editIcon], () => {
   if (editingId.value) nextTick(measureTabs)
 })
 
@@ -388,33 +440,55 @@ onBeforeUnmount(() => {
         @update:open="onEditorOpenChange"
       >
         <div
-          class="chrome-tab-screen min-w-0 shrink cursor-default px-2.5 text-sm"
+          class="chrome-tab-screen min-w-0 shrink cursor-default text-sm"
           :class="[
+            hideTitle ? 'px-1.5' : 'px-2.5',
             d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
             draggingId === d.id ? 'opacity-50' : ''
           ]"
         >
-          <div class="min-w-0 cursor-pointer" @click="setActive(d.id)">
-            <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <div class="flex min-w-0 cursor-pointer items-center gap-1" @click="setActive(d.id)">
+            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+              {{ displayLetter(d) }}
+            </span>
+            <span
+              v-if="!hideTitle"
+              class="block min-w-0 truncate text-xs font-medium text-highlighted"
+            >{{ tabLabel(d) }}</span>
           </div>
         </div>
 
         <template #content>
           <div class="flex items-center gap-1.5 p-1.5">
-            <span
-              class="flex h-7 shrink-0 items-center justify-center rounded-lg border border-default px-2 text-xs font-medium uppercase"
-              aria-hidden="true"
+            <!-- Letter box: typed 1–2 char icon, plus the chat emoji catalogue.
+                 Same control as the workspace rail — the pick lands on the
+                 one-letter title, not inside the name. -->
+            <div
+              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
-              {{ editName.trim().charAt(0) || '?' }}
-            </span>
-            <AccountMessagesEmojiTrigger
-              v-model:open="emojiPickerOpen"
-              :stickers="false"
-              side="bottom"
-              align="start"
-              size="sm"
-              @select="onPickNameEmoji"
-            />
+              <input
+                v-model="editIcon"
+                :maxlength="ICON_MAX_LENGTH"
+                :aria-label="t('screens.iconLabel')"
+                class="min-w-0 flex-1 bg-transparent text-center text-sm font-semibold uppercase outline-none"
+                @input="iconTouched = true"
+              >
+              <AccountMessagesEmojiPicker
+                v-model:open="emojiPickerOpen"
+                :stickers="false"
+                side="bottom"
+                align="start"
+                @select="onPickIcon"
+              >
+                <button
+                  type="button"
+                  class="flex w-4 shrink-0 items-center justify-center self-stretch text-muted transition-colors hover:bg-elevated hover:text-primary"
+                  :aria-label="t('screens.pickEmoji')"
+                >
+                  <UIcon name="i-lucide-smile-plus" class="size-3" />
+                </button>
+              </AccountMessagesEmojiPicker>
+            </div>
             <UInput
               v-model="editName"
               autofocus
@@ -439,8 +513,9 @@ onBeforeUnmount(() => {
         v-else
         :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
         draggable="true"
-        class="no-callout chrome-tab-screen min-w-0 shrink select-none px-2.5 text-sm transition-colors"
+        class="no-callout chrome-tab-screen min-w-0 shrink select-none text-sm transition-colors"
         :class="[
+          hideTitle ? 'px-1.5' : 'px-2.5',
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
           isScreenClosing(d.id) ? 'screen-tab--closing' : '',
@@ -460,6 +535,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="flex min-w-0 cursor-pointer items-center gap-1"
+          :aria-label="hideTitle ? tabLabel(d) : undefined"
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
@@ -469,7 +545,15 @@ onBeforeUnmount(() => {
               class="size-3 shrink-0 text-primary"
             />
           </UTooltip>
-          <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <UTooltip :text="tabLabel(d)" :disabled="!hideTitle">
+            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+              {{ displayLetter(d) }}
+            </span>
+          </UTooltip>
+          <span
+            v-if="!hideTitle"
+            class="block min-w-0 truncate text-xs font-medium text-highlighted"
+          >{{ tabLabel(d) }}</span>
           <button
             v-if="canFastClose(d)"
             type="button"
@@ -534,6 +618,9 @@ onBeforeUnmount(() => {
                   class="size-3.5 shrink-0 text-primary"
                 />
               </UTooltip>
+              <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
+                {{ letter(d) }}
+              </span>
               <!-- An overflowed live screen must still advertise that people are
                    on it — otherwise the one signal telling you where the action is
                    disappears exactly when the header is crowded. -->
@@ -578,7 +665,8 @@ onBeforeUnmount(() => {
       </button>
     </UTooltip>
 
-    <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
+    <!-- Hidden mirrors: every tab at natural width (title + letter) and at
+         icon-only width, so the fit can hide names before overflowing. -->
     <div
       ref="mirrorEl"
       aria-hidden="true"
@@ -592,6 +680,9 @@ onBeforeUnmount(() => {
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
+          <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+            {{ displayLetter(d) }}
+          </span>
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
           <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
             <UIcon name="i-lucide-x" class="size-2.5" />
@@ -599,6 +690,35 @@ onBeforeUnmount(() => {
           <!-- Byte-for-byte the same box as the live row, minus the tooltips and
                chips (nothing inside an aria-hidden row should own a hover or an
                aria node). A test asserts the two widths match. -->
+          <CollabTabRoster
+            v-if="collabSession(d.id)"
+            :session-id="collabSession(d.id)!.id"
+            :max="stackMax"
+            :mode="stackMode"
+            mirror
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      ref="mirrorCompactEl"
+      aria-hidden="true"
+      class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
+    >
+      <div
+        v-for="d in dashboards"
+        :key="`c-${d.id}`"
+        :data-id="d.id"
+        class="flex shrink-0 items-center rounded-t-md border px-1.5 text-sm"
+      >
+        <div class="flex items-center gap-1 py-0.5">
+          <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
+          <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+            {{ displayLetter(d) }}
+          </span>
+          <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </span>
           <CollabTabRoster
             v-if="collabSession(d.id)"
             :session-id="collabSession(d.id)!.id"

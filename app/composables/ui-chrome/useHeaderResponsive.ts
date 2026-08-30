@@ -40,6 +40,8 @@ export interface TabLayout {
   overflowIds: string[]
   /** Whether the "+N" trigger should show at all. */
   showOverflow: boolean
+  /** Tabs render as letter/emoji only so more screens fit before overflowing. */
+  iconOnly: boolean
 }
 
 export interface HeaderResponsiveApi {
@@ -59,6 +61,9 @@ export interface HeaderResponsiveApi {
   reportChromeEls: (els: Partial<ChromeEls>) => void
   /** Report per-tab natural widths (id → px) measured from the mirror row. */
   reportTabWidths: (map: Map<string, number>) => void
+  /** Report per-tab icon-only widths. When set, a crowded strip hides titles
+   *  before overflowing into "+N", so many screens stay visible as letters. */
+  reportTabCompactWidths: (map: Map<string, number>) => void
   /** Freeze / unfreeze layout application while an interaction is in flight. */
   lock: () => void
   unlock: () => void
@@ -101,6 +106,7 @@ function build(): HeaderResponsiveApi {
   })
   const measured = ref(false)
   const tabWidths = ref<Map<string, number>>(new Map())
+  const tabCompactWidths = ref<Map<string, number>>(new Map())
   const interactionLock = ref(0)
 
   // The collapse stage (0..2) + tab layout we currently render. Updated from the
@@ -110,7 +116,8 @@ function build(): HeaderResponsiveApi {
   const appliedTabLayout = ref<TabLayout>({
     visibleIds: dashboards.value.map(d => d.id),
     overflowIds: [],
-    showOverflow: false
+    showOverflow: false,
+    iconOnly: false
   })
 
   // --- Non-reactive scratch (element handles, observer, rAF) -----------------
@@ -172,13 +179,24 @@ function build(): HeaderResponsiveApi {
     return Math.min(applied, stageFor(available.value - BAND))
   })
 
-  function fit(order: string[], regionW: number): TabLayout {
-    if (order.length === 0) return { visibleIds: [], overflowIds: [], showOverflow: false }
+  function emptyLayout(): TabLayout {
+    return { visibleIds: [], overflowIds: [], showOverflow: false, iconOnly: false }
+  }
+
+  function fit(
+    order: string[],
+    regionW: number,
+    widths: Map<string, number>,
+    iconOnly: boolean
+  ): TabLayout {
+    if (order.length === 0) return emptyLayout()
     const gap = metrics.tabGapW
-    const w = (id: string) => tabWidths.value.get(id) ?? fallbackTabW.value
+    const w = (id: string) => widths.get(id) ?? fallbackTabW.value
     const total = order.reduce((s, id, i) => s + w(id) + (i ? gap : 0), 0)
     const usable = regionW - metrics.addBtnW // the add(+) button is always present
-    if (total <= usable) return { visibleIds: order.slice(), overflowIds: [], showOverflow: false }
+    if (total <= usable) {
+      return { visibleIds: order.slice(), overflowIds: [], showOverflow: false, iconOnly }
+    }
 
     // Reserve the "+N" chip, then greedily take the left prefix that fits.
     const budget = usable - metrics.overflowChipW - gap
@@ -206,7 +224,8 @@ function build(): HeaderResponsiveApi {
     return {
       visibleIds: order.filter(id => vset.has(id)),
       overflowIds: order.filter(id => !vset.has(id)),
-      showOverflow: order.some(id => !vset.has(id))
+      showOverflow: order.some(id => !vset.has(id)),
+      iconOnly
     }
   }
 
@@ -214,9 +233,13 @@ function build(): HeaderResponsiveApi {
     const order = dashboards.value.map(d => d.id)
     // No real width yet → show everything (also the SSR / test-DOM case).
     if (!measured.value || metrics.tabRegionW <= 0) {
-      return { visibleIds: order, overflowIds: [], showOverflow: false }
+      return { visibleIds: order, overflowIds: [], showOverflow: false, iconOnly: false }
     }
-    return fit(order, metrics.tabRegionW)
+    const full = fit(order, metrics.tabRegionW, tabWidths.value, false)
+    // Titles first; if they overflow and we know the icon-only widths, hide
+    // names so more screens stay in the strip before the "+N" chip.
+    if (!full.showOverflow || !tabCompactWidths.value.size) return full
+    return fit(order, metrics.tabRegionW, tabCompactWidths.value, true)
   })
 
   // --- Measurement -----------------------------------------------------------
@@ -311,6 +334,10 @@ function build(): HeaderResponsiveApi {
     tabWidths.value = new Map(map)
   }
 
+  function reportTabCompactWidths(map: Map<string, number>) {
+    tabCompactWidths.value = new Map(map)
+  }
+
   function lock() { interactionLock.value++ }
   function unlock() { interactionLock.value = Math.max(0, interactionLock.value - 1) }
 
@@ -391,6 +418,7 @@ function build(): HeaderResponsiveApi {
     registerHeaderEl,
     reportChromeEls,
     reportTabWidths,
+    reportTabCompactWidths,
     lock,
     unlock
   }
@@ -409,11 +437,13 @@ function serverStub(): HeaderResponsiveApi {
     tabLayout: computed(() => ({
       visibleIds: dashboards.value.map(d => d.id),
       overflowIds: [],
-      showOverflow: false
+      showOverflow: false,
+      iconOnly: false
     })),
     registerHeaderEl: () => () => {},
     reportChromeEls: () => {},
     reportTabWidths: () => {},
+    reportTabCompactWidths: () => {},
     lock: () => {},
     unlock: () => {}
   }

@@ -4,7 +4,14 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 
-const { shareLiveScreen } = vi.hoisted(() => ({ shareLiveScreen: vi.fn() }))
+const { shareLiveScreen, phone } = vi.hoisted(() => ({
+  shareLiveScreen: vi.fn(),
+  phone: {
+    isPhone: { value: false },
+    orientation: { value: 'landscape' as const },
+    viewportRevision: { value: 0 }
+  }
+}))
 mockNuxtImport('useShareHost', () => () => ({
   shareLiveScreen,
   shareLiveWorkspace: vi.fn(),
@@ -15,12 +22,21 @@ mockNuxtImport('useShareHost', () => () => ({
   request: { value: null },
   originIsMine: () => false
 }))
+mockNuxtImport('usePhoneLayout', () => () => phone)
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory
 // IndexedDB and no localStorage, the store boots to Screen 1–3 in Workspace 1.
 describe('ScreenTabs', () => {
   beforeEach(() => {
     shareLiveScreen.mockReset()
+    phone.isPhone.value = false
+  })
+
+  it('hides the screen title on a phone and keeps the letter', async () => {
+    phone.isPhone.value = true
+    const wrapper = await mountSuspended(ScreenTabs)
+    expect(wrapper.find('span.block.truncate').exists()).toBe(false)
+    expect(wrapper.text()).toMatch(/S/)
   })
 
   it('renders a tab per dashboard and shows its name', async () => {
@@ -50,10 +66,47 @@ describe('ScreenTabs', () => {
     await nextTick()
 
     await vi.waitFor(() => {
-      const el = document.body.querySelector('button[aria-label="Emoji, stickers & GIFs"]')
+      const el = document.body.querySelector('button[aria-label="Pick emoji"]')
       if (!el) throw new Error('emoji picker missing from screen rename')
       return el
     })
+  })
+
+  it('saves a picked emoji on the screen icon, not in the name', async () => {
+    const pickerStub = {
+      props: ['stickers', 'side', 'align', 'open'],
+      emits: ['select', 'update:open'],
+      template: `<div :data-stickers="String(stickers)">
+        <slot />
+        <button type="button" class="test-pick-emoji" @click="$emit('select', '🗼', 'emoji')">🗼</button>
+      </div>`
+    }
+    const { dashboards } = useDashboards()
+    const firstId = dashboards.value[0]!.id
+    const wrapper = await mountSuspended(ScreenTabs, {
+      global: { stubs: { AccountMessagesEmojiPicker: pickerStub } }
+    })
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    const pick = await vi.waitFor(() => {
+      const el = document.body.querySelector('.test-pick-emoji') as HTMLButtonElement | null
+      if (!el) throw new Error('emoji pick stub missing')
+      return el
+    })
+    pick.click()
+    await nextTick()
+
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Save'
+    )
+    expect(save).toBeTruthy()
+    save!.click()
+    await nextTick()
+
+    const saved = dashboards.value.find((d) => d.id === firstId)
+    expect(saved?.icon).toBe('🗼')
+    expect(saved?.name).not.toContain('🗼')
   })
 
   it('renames a dashboard via the rename popover', async () => {
@@ -66,7 +119,9 @@ describe('ScreenTabs', () => {
     await nextTick()
 
     const input = await vi.waitFor(() => {
-      const el = document.body.querySelector('input[type="text"]') as HTMLInputElement | null
+      const el = document.body.querySelector(
+        'input[placeholder="Screen name"]'
+      ) as HTMLInputElement | null
       if (!el) throw new Error('rename input not open')
       return el
     })
@@ -95,7 +150,9 @@ describe('ScreenTabs', () => {
     renameBtn!.click()
     await nextTick()
 
-    const input = document.body.querySelector('input[type="text"]') as HTMLInputElement
+    const input = document.body.querySelector(
+      'input[placeholder="Screen name"]'
+    ) as HTMLInputElement
     expect(input).toBeTruthy()
     input.value = 'From menu'
     input.dispatchEvent(new Event('input', { bubbles: true }))

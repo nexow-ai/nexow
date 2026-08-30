@@ -197,6 +197,23 @@ describe('the tab fit', () => {
     expect(api.tabLayout.value.showOverflow).toBe(true)
     widths(evenWidths())
   })
+
+  it('hides titles instead of overflowing when icon-only widths all fit', async () => {
+    widths(evenWidths())
+    await resize({ clientW: 600, navW: 300 })
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+    expect(api.tabLayout.value.iconOnly).toBe(false)
+
+    api.reportTabCompactWidths(new Map(ids.map(id => [id, 32])))
+    await nextTick()
+    // 4 × 32px + 3 × 4px gaps + 28px add = 168 ≤ 300, so every screen stays.
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+    expect(api.tabLayout.value.iconOnly).toBe(true)
+    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+
+    api.reportTabCompactWidths(new Map())
+    await nextTick()
+  })
 })
 
 describe('hysteresis and staged release', () => {

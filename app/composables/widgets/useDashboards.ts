@@ -181,6 +181,9 @@ export interface Dashboard {
   // durable tree (so the screen survives a reload and reaches their other
   // devices); a guest's node is ephemeral and never persisted.
   collabOwned?: boolean
+  // Optional 1–2 char / emoji label shown on the tab. When unset, the tab
+  // derives it from the name's first letter — same contract as Workspace.icon.
+  icon?: string
 }
 
 /**
@@ -486,7 +489,7 @@ function contentBlob(state: PersistedState): { schemaVersion?: number; workspace
         // widgets here too would create a second authority for the same screen
         // and a CAS race between two tables.
         .map((d) => (d.collabId
-          ? { id: d.id, name: d.name, collabId: d.collabId, collabOwned: true, widgets: [] }
+          ? { id: d.id, name: d.name, icon: d.icon, collabId: d.collabId, collabOwned: true, widgets: [] }
           : d))
     }))
   }
@@ -1171,6 +1174,20 @@ export function useDashboards() {
     if (trimmed === d.name) return
     snapshot()
     d.name = trimmed
+  }
+
+  /** Update a screen's name and/or tab icon. A blank name keeps the old one;
+   *  passing `icon` (including undefined) replaces the override, undefined clears
+   *  it back to the auto-derived initial. Mirrors updateWorkspace. */
+  function updateDashboard(id: string, patch: { name?: string; icon?: string }) {
+    const d = workspaces.value.flatMap((ws) => ws.dashboards).find((row) => row.id === id)
+    if (!d) return
+    const nextName = patch.name !== undefined && patch.name.trim() ? patch.name.trim() : d.name
+    const nextIcon = 'icon' in patch ? patch.icon?.trim() || undefined : d.icon
+    if (nextName === d.name && nextIcon === d.icon) return
+    snapshot()
+    d.name = nextName
+    d.icon = nextIcon
   }
 
   /** Reorder screens by moving `fromId` to the slot currently held by `toId`. */
@@ -2521,6 +2538,7 @@ export function useDashboards() {
     addDashboard,
     removeDashboard,
     renameDashboard,
+    updateDashboard,
     moveDashboard,
     addWidget,
     addImageWidget,

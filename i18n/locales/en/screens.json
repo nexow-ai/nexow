@@ -8,6 +8,8 @@
     "rename": "Rename",
     "renameConfirm": "Save",
     "namePlaceholder": "Screen name",
+    "iconLabel": "Icon letter",
+    "pickEmoji": "Pick emoji",
     "moreScreens": "{count} more screens",
     "closeTitle": "Close screen?",
     "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",

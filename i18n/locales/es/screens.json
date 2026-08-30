@@ -8,6 +8,8 @@
     "rename": "Renombrar",
     "renameConfirm": "Guardar",
     "namePlaceholder": "Nombre de la pantalla",
+    "iconLabel": "Letra del icono",
+    "pickEmoji": "Elegir emoji",
     "moreScreens": "{count} pantallas más",
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",
