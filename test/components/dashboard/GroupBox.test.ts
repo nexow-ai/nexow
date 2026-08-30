@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import GroupBox from '~/components/dashboard/GroupBox.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 
 // Spy on the store actions; GroupBox calls them directly. useWidgetView stays
 // real so we can assert the edit-prompt fan-out actually flips members.
@@ -89,13 +90,30 @@ describe('GroupBox', () => {
     expect(mosaicWrap.findAllComponents({ name: 'WidgetsView' })).toHaveLength(2)
   })
 
-  it('the edit-prompt control fans the view mode out to every member', async () => {
+  // The single "Edit all prompts" button became the four-button editor tab strip
+  // (Chat / Wires / Code / Terminal); Chat is the one that used to be it.
+  it('an editor tab fans the view mode — and that tab — out to every member', async () => {
     const wrapper = await mount()
     const view = useWidgetView()
+    const tabs = useWidgetEditorTab()
     expect(view.get('a')).toBe('ui')
-    await wrapper.find('button[aria-label="Edit all prompts"]').trigger('click')
+
+    await wrapper.find('button[aria-label="Chat"]').trigger('click')
     expect(view.get('a')).toBe('prompt')
     expect(view.get('b')).toBe('prompt')
+    expect(tabs.get('a')).toBe('prompt')
+    expect(tabs.get('b')).toBe('prompt')
+
+    // A different tab keeps everyone in the editor and moves them together.
+    await wrapper.find('button[aria-label="Code"]').trigger('click')
+    expect(tabs.get('a')).toBe('code')
+    expect(tabs.get('b')).toBe('code')
+    expect(view.get('a')).toBe('prompt')
+
+    // Clicking the tab everyone is already on returns them all to the widget.
+    await wrapper.find('button[aria-label="Code"]').trigger('click')
+    expect(view.get('a')).toBe('ui')
+    expect(view.get('b')).toBe('ui')
   })
 
   it('does not paint the show-widgets header button as selected in the editor', async () => {
