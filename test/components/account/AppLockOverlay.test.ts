@@ -15,15 +15,17 @@ import AppLockOverlay from '~/components/account/AppLockOverlay.vue'
 // No enableAutoUnmount (the BoardLinkModal precedent): clearing the teleport
 // target and THEN auto-unmounting makes Vue walk nodes that are already gone.
 
-const { unlockMock, wipeMock, signOutMock } = vi.hoisted(() => ({
+const { unlockMock, wipeMock, signOutMock, setSkipMock } = vi.hoisted(() => ({
   unlockMock: vi.fn(),
   wipeMock: vi.fn(),
-  signOutMock: vi.fn()
+  signOutMock: vi.fn(),
+  setSkipMock: vi.fn()
 }))
 
 // Refs the mocked composable hands back, so a test can flip lock/cooldown state.
 const lockedRef = ref(true)
 const cooldownRef = ref(0)
+const skipMsRef = ref<number | null>(null)
 
 mockNuxtImport('useAppLock', () => () => ({
   status: ref('locked'),
@@ -31,9 +33,12 @@ mockNuxtImport('useAppLock', () => () => ({
   enabled: ref(true),
   failCount: ref(0),
   cooldownUntil: cooldownRef,
+  skipMs: skipMsRef,
+  skipUntil: ref<number | null>(null),
   busy: ref(false),
   unlock: unlockMock,
-  wipeAndDisable: wipeMock
+  wipeAndDisable: wipeMock,
+  setSkipPreference: setSkipMock
 }))
 
 mockNuxtImport('useAuth', () => () => ({ signOut: signOutMock }))
@@ -73,9 +78,13 @@ async function mountGlass() {
 beforeEach(() => {
   lockedRef.value = true
   cooldownRef.value = 0
+  skipMsRef.value = null
   unlockMock.mockReset().mockResolvedValue({ ok: true, failCount: 0, retryAt: 0, throttled: false })
   wipeMock.mockReset().mockResolvedValue(undefined)
   signOutMock.mockReset().mockResolvedValue(undefined)
+  setSkipMock.mockReset().mockImplementation(async (ms: number | null) => {
+    skipMsRef.value = ms
+  })
   // jsdom/happy-dom has no reload; the wipe path calls it.
   Object.defineProperty(window, 'location', { value: { reload: vi.fn() }, writable: true })
 })
@@ -153,6 +162,26 @@ describe('AppLockOverlay', () => {
     await new Promise((r) => setTimeout(r, 220))
     expect(unlockMock).not.toHaveBeenCalled()
     expect(document.body.textContent).toMatch(/Too many attempts/)
+  })
+
+  it('offers a persistent skip radio group that can be cleared', async () => {
+    const wrapper = await mountGlass()
+    expect(document.body.textContent).toContain("Don't ask again")
+    expect(document.body.textContent).toContain('15 min')
+    expect(document.body.textContent).toContain('1 week')
+
+    const hour = buttons().find((b) => b.textContent?.trim() === '1 hour')
+    expect(hour).toBeTruthy()
+    hour!.click()
+    await wrapper.vm.$nextTick()
+    expect(setSkipMock).toHaveBeenCalledWith(60 * 60_000)
+    expect(hour!.getAttribute('aria-checked')).toBe('true')
+
+    // Same option again clears — empty writes skipUntil as null on unlock.
+    hour!.click()
+    await wrapper.vm.$nextTick()
+    expect(setSkipMock).toHaveBeenCalledWith(null)
+    expect(hour!.getAttribute('aria-checked')).toBe('false')
   })
 
   it('forgot-PIN is a wipe + sign-out, not a way in', async () => {
