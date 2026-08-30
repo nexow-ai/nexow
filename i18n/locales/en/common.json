@@ -1,6 +1,8 @@
 {
   "common": {
     "close": "Close",
+    "expandPanel": "Expand panel",
+    "collapsePanel": "Restore panel",
     "cancel": "Cancel",
     "reportBug": "Report a bug",
     "share": "Share",

@@ -2,8 +2,6 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
-    "expand": "Expandir comunidad",
-    "collapse": "Contraer a la barra lateral",
     "link": {
       "playOn": "Reproducir esta publicación de {provider}",
       "close": "Cerrar reproductor",

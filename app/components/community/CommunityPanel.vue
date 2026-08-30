@@ -22,13 +22,14 @@ import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/
 
 type CommunityTab = 'discover' | 'chat' | 'dao'
 
-const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
+const { communityOpen, communityActiveTab, communityUrlTab, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
 const { openMessages } = useMessagesPopup()
 const { openNotifications } = useNotificationsPopup()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -85,10 +86,10 @@ watch(tab, (next) => {
   closeProfilePeek()
 }, { immediate: true })
 
-// Immersive mode: the open panel covers the app area (viewport-fixed, above
-// sibling panels in the stack) and the tab surface centers in a readable column.
-// Push vs overlay chrome matches every other side panel (overlayActive only).
-const expanded = computed(() => communityOpen.value && communityExpanded.value)
+// Maximized (the shared title-bar control every panel now carries): this panel's
+// column is lifted into a centred sheet over the app — see `.chrome-panel-expanded`
+// — and the tab surface centers itself in a readable column inside it.
+const expanded = computed(() => communityOpen.value && isPanelExpanded('community'))
 const openingVisible = ref(false)
 let openingTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -381,24 +382,22 @@ watch(
 
 <template>
   <aside
-    class="shrink-0 overflow-hidden"
+    class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      expanded ? 'fixed bottom-0 left-0 right-0 top-(--nexow-chrome-bar-size) z-[80] bg-default' : 'relative h-full',
-      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
-      !expanded ? 'bg-default' : '',
-      communityOpen && !expanded ? 'border-l border-default' : '',
-      expanded ? 'border-t border-default' : '',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      communityOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      isResizing || expanded ? '' : 'transition-[width] duration-200 ease-out'
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="expanded ? {} : { width: communityOpen ? widthFor('community') + 'px' : '0px' }"
+    :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
     <div
-      class="flex h-full flex-col"
-      :style="expanded ? { width: '100%' } : { width: widthFor('community') + 'px' }"
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('community') + 'px' }"
     >
       <header class="chrome-panel-header">
         <button
@@ -411,15 +410,6 @@ watch(
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
         </button>
         <div class="flex items-center gap-1">
-          <UButton
-            :icon="communityExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="communityExpanded ? $t('community.collapse') : $t('community.expand')"
-            @click="communityExpanded = !communityExpanded"
-          />
           <UTooltip :text="$t('community.navigation.openFeedDiscover')">
             <UButton
               to="/community/feed"
@@ -444,6 +434,7 @@ watch(
               :aria-label="$t('community.navigation.openFullCommunity')"
             />
           </UTooltip>
+          <UiPanelExpandButton :panel-id="'community'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -456,18 +447,21 @@ watch(
         </div>
       </header>
 
-      <!-- Tabs + active tab body, centered into a readable column when expanded.
-           Each tab manages its own scrolling. -->
-      <div
-        class="flex min-h-0 w-full flex-1 flex-col"
-        :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
-      >
+      <!-- The tab strip is panel chrome, not content: it spans the panel even while
+           the body below is narrowed to a readable column, so its rule runs the full
+           width the way every other panel's does. -->
       <UiPanelTabs v-model="tab" :items="tabItems">
         <template #trailing>
           <CommunitySearchPopover ref="searchPopover" v-model:open="searchOpen" />
         </template>
       </UiPanelTabs>
 
+      <!-- Active tab body, centered into a readable column when expanded.
+           Each tab manages its own scrolling. -->
+      <div
+        class="flex min-h-0 w-full flex-1 flex-col"
+        :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
+      >
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <!-- Profile peek: someone else's profile slid over the active tab, with
              the feed kept mounted behind. Back returns exactly where you were;

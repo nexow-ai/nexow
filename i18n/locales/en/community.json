@@ -2,8 +2,6 @@
   "community": {
     "title": "Community",
     "close": "Close community",
-    "expand": "Expand community",
-    "collapse": "Collapse to sidebar",
     "link": {
       "playOn": "Play this {provider} post",
       "close": "Close player",

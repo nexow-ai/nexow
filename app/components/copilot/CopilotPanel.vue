@@ -3,6 +3,10 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => copilotOpen.value && isPanelExpanded('copilot'))
 const panelInfo = usePanelInfoMenu('copilot')
 // anyStreaming (not just the visible thread) so the pulse stays lit while a
 // backgrounded conversation is still building.
@@ -23,7 +27,7 @@ const tabItems = computed(() => [
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -31,9 +35,13 @@ const tabItems = computed(() => [
     :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'copilot'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('copilot') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('copilot') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
@@ -56,6 +64,7 @@ const tabItems = computed(() => [
               @click="newChat()"
             />
           </UTooltip>
+          <UiPanelExpandButton :panel-id="'copilot'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"

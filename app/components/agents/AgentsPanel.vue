@@ -27,6 +27,10 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const { agentsOpen, activeAgentId } = useAgentsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => agentsOpen.value && isPanelExpanded('agents'))
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
 const { agents, loaded } = store
@@ -313,7 +317,7 @@ const demoAgent = (() => {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       agentsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -321,23 +325,30 @@ const demoAgent = (() => {
     :style="{ width: agentsOpen ? widthFor('agents') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'agents'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'agents'" />
     <UiPanelInfoMenu :panel-id="'agents'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('agents') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('agents') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon :name="AGENTS_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('agents.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('agents.close')"
-          @click="agentsOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'agents'" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('agents.close')"
+            @click="agentsOpen = false"
+          />
+        </div>
       </header>
 
       <!-- Empty state: a lit-up preview orbit + create form. -->
@@ -405,7 +416,8 @@ const demoAgent = (() => {
           />
         </UiPanelSubheader>
 
-        <UiPanelTabs v-model="tab" :items="tabItems" />
+        <!-- Not flush: the agent picker row sits above these tabs. -->
+        <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
 
         <!-- Build: configure identity + harness. -->
         <div v-if="tab === 'build'" class="min-h-0 flex-1 overflow-y-auto">

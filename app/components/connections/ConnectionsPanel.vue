@@ -4,6 +4,10 @@ import { getVenue } from '~/connections/connectionCatalog'
 
 const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => connectionsOpen.value && isPanelExpanded('connectors'))
 const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n({ useScope: 'global' })
 
@@ -31,7 +35,7 @@ watch(connectionsSearch, (q) => {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       connectionsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -39,23 +43,30 @@ watch(connectionsSearch, (q) => {
     :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'connectors'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'connectors'" />
     <UiPanelInfoMenu :panel-id="'connectors'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('connectors') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('connectors') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-plug" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('connections.close')"
-          @click="connectionsOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'connectors'" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('connections.close')"
+            @click="connectionsOpen = false"
+          />
+        </div>
       </header>
 
       <div class="px-2 pb-1 pt-2">
@@ -81,7 +92,9 @@ watch(connectionsSearch, (q) => {
         </UInput>
       </div>
 
-      <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
+      <!-- Not flush: the search box sits between these tabs and the title bar, so
+           the row keeps a rule of its own rather than hanging off the chrome's. -->
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" :flush="false" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <div

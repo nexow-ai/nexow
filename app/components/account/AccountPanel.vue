@@ -12,6 +12,10 @@ import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => accountOpen.value && isPanelExpanded('account'))
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -119,7 +123,7 @@ const tabItems = computed(() => [
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       accountOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -127,9 +131,13 @@ const tabItems = computed(() => [
     :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'account'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'account'" />
     <UiPanelInfoMenu :panel-id="'account'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('account') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <!-- Identity: open public profile in a new tab + copy its link. Kept at
              bar height (no py / negative margins) so the pill can't overflow the
@@ -198,6 +206,7 @@ const tabItems = computed(() => [
               @click="requestSignOut"
             />
           </UTooltip>
+          <UiPanelExpandButton :panel-id="'account'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -213,7 +222,9 @@ const tabItems = computed(() => [
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
       <AccountSwitcher embedded />
 
-      <UiPanelTabs v-model="tab" :items="tabItems" />
+      <!-- Not flush: the account switcher above holds these tabs off the title bar,
+           so the row stands on a rule of its own. -->
+      <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
 
       <!-- Active tab body. Profile and Store own their own scroll/padding; the rest share a pad. -->
       <div

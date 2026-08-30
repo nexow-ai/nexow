@@ -14,23 +14,32 @@ import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo
 import { localFrame } from '~/utils/localRect'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
-const { openPanelsWidth } = usePanelBehavior()
+const { openPanelsWidth, overlayActive } = usePanelBehavior()
 const { zoom: uiZoom } = useUiZoom()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 
 const rootEl = ref<HTMLElement | null>(null)
 const svgEl = ref<SVGSVGElement | null>(null)
 const ruleEl = ref<SVGPathElement | null>(null)
+const junctionEl = ref<SVGPathElement | null>(null)
 const radiusEl = ref<HTMLElement | null>(null)
 
 const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
+const junction = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
+// The same rule, cut off where it meets the panel stack. Only needed while the rule
+// runs ON across the panels (push mode) — otherwise the junction IS its end. It is
+// never painted; its length is the beat the legs branch off on, and measuring it is
+// the only exact way to get that, since the arcs make the run un-sum-able by hand.
+const junctionD = computed(() =>
+  geo.value?.panel?.docked ? chromeAccentPath({ ...geo.value, panel: null }) : ''
+)
 // The open panel stack's borders — extra runs for the beam only, phased so the
-// light splits into them the moment it comes off the rule.
+// light splits into them the moment it reaches the junction.
 const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
-const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs)
+const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs, junction)
 
 // ---- Measurement ----------------------------------------------------------
 // The chrome animates (200ms bar slides, tab-width transitions), and observers only
@@ -66,16 +75,47 @@ function read(): boolean {
       return { left: r.left, right: r.right, top: r.top }
     })
 
-  // The open panel stack, as one box plus its title-bar rule. The panels keep
-  // their own borders and the static rule stops at the app column — only the
-  // beam continues across them, so this feeds chromeAccentLegs alone.
-  // Any .chrome-panel-header works for the rule's y: closed panels clip their
-  // fixed-width inner column but the title bar still lays out at full height.
+  // The open panel stack, as one box plus its title-bar rule. Docked, that rule is
+  // the header's own line carried on and the static rule runs across it, dipping
+  // around the tabs hung under it; overlaid, the panels stroke their own borders
+  // and only the beam continues, so this feeds chromeAccentLegs alone.
   const stackEl = host.querySelector('.chrome-panel-stack')
   const stackRect = stackEl?.getBoundingClientRect()
-  const panelHeadRect = stackEl?.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+
+  // The stack's own children ARE the panel columns. A CLOSED panel is a 0-wide
+  // column that still lays its fixed-width inner column out (clipped), so measuring
+  // by selector alone would hand back chrome nobody can see — and a MAXIMIZED one
+  // has been lifted out to a sheet the accent passes behind entirely.
+  const columns = [...(stackEl?.children ?? [])].filter(
+    el => el.getBoundingClientRect().width > 0
+      && !el.classList.contains('chrome-panel-backdrop')
+      && !el.querySelector('.chrome-panel-expanded')
+  )
+
+  const panelHeadRect = columns[0]?.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+
+  // Only rows marked flush under a title bar hang from the rule (see UiPanelTabs) —
+  // a panel that puts anything between the two keeps a rule of its own. Checked
+  // against that panel's actual title bar as well as taken on trust: a row that has
+  // since grown something above it gets no dodge, rather than the line being slashed
+  // down through whatever is now in the way.
+  const panelTabs = columns.flatMap((col) => {
+    const head = col.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+    if (!head) return []
+    const rule = rel(head).bottom
+    return [...col.querySelectorAll('.chrome-panel-subheader--flush .chrome-tab-sub-shell--active')]
+      .map(el => rel(el.getBoundingClientRect()))
+      .filter(r => Math.abs(r.top - rule) <= 2)
+      .map(r => ({ left: r.left, right: r.right, bottom: r.bottom }))
+  })
+
   const panel = stackRect && stackRect.width > 0 && panelHeadRect
-    ? { ...rel(stackRect), headerBottom: rel(panelHeadRect).bottom }
+    ? {
+        ...rel(stackRect),
+        headerBottom: rel(panelHeadRect).bottom,
+        docked: !overlayActive.value,
+        tabs: panelTabs
+      }
     : null
 
   const next: ChromeGeo = {
@@ -105,6 +145,7 @@ function read(): boolean {
 /** getTotalLength() needs the new `d` flushed to the DOM, so this trails a tick. */
 function measureLength() {
   length.value = ruleEl.value?.getTotalLength?.() ?? 0
+  junction.value = junctionD.value ? (junctionEl.value?.getTotalLength?.() ?? 0) : length.value
 }
 
 let rafId: number | null = null
@@ -169,7 +210,7 @@ onBeforeUnmount(() => {
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 
-watch([railDocked, openPanelsWidth, uiZoom], scheduleMeasure)
+watch([railDocked, openPanelsWidth, overlayActive, uiZoom], scheduleMeasure)
 </script>
 
 <template>
@@ -179,6 +220,9 @@ watch([railDocked, openPanelsWidth, uiZoom], scheduleMeasure)
 
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
       <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
+
+      <!-- The rule cut off at the panel stack; measured, never painted. -->
+      <path v-if="junctionD" ref="junctionEl" class="chrome-accent__probe" :d="junctionD" />
 
       <!-- Keyed on the leg count: the junction handoff relies on every dash
            sharing one animation start frame, so legs appearing or vanishing

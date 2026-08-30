@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Side panels mounted once; push vs overlay is a CSS positioning change only so
 // toggling overlay never tears down heavy panel trees (Agents/Bots graphs, etc.).
-// DOM order matches PANEL_ACTIONS in usePanels.ts (strip left → right).
+// DOM order matches PANEL_ACTIONS in usePanels.ts — the strip's DEFAULT left →
+// right order. Dragging the header buttons into a custom order reorders the strip
+// only; open panels keep stacking in catalogue order.
 //
 // WHEN "ONCE" HAPPENS. Rendering all ten on the first tick linked every panel tree
 // — Community's feed, Bots' editors, Settings' every tab — into the ENTRY chunk and
@@ -26,6 +28,30 @@ defineProps<{
 }>()
 
 const { isPanelOpen } = usePanelBehavior()
+const { expandedPanelId, collapsePanel } = usePanelExpand()
+
+// A panel maximized into a sheet (title-bar expand button). The stack owns the
+// two pieces that can't live inside one panel: the shared backdrop, and the
+// z-index raise that lifts the whole stacking context above the chrome accent.
+// Derived, never stored: the sheet exists only while its panel is actually open.
+const expandedVisible = computed(() => !!expandedPanelId.value && isPanelOpen(expandedPanelId.value))
+
+// Closing a maximized panel (the X, the switcher, the overflow guard) restores
+// it, so reopening it later lands on the normal column rather than on a sheet.
+watch(
+  () => (expandedPanelId.value ? isPanelOpen(expandedPanelId.value) : true),
+  (stillOpen) => { if (!stillOpen) collapsePanel() }
+)
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !expandedPanelId.value) return
+  // A dialog opened FROM the sheet owns Escape first — Reka closes it on the same
+  // keypress, and collapsing underneath would take both layers down at once.
+  if (document.querySelector('[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]')) return
+  collapsePanel()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 /** Hard deadline for the warm-up. A hidden tab may never go idle in the way
  *  requestIdleCallback wants, and panels that never mount are worse than panels
@@ -72,16 +98,38 @@ const mounts = (id: string) => warm.value || opened[id] === true
 <template>
   <!-- z-[70]: above the header (z-50), bottom dock (z-35) and toolbar dock
        (z-30) in both push and overlay, so their glows never paint over panel
-       chrome. The chrome accent (z-80) sits above the stack on purpose: its
-       comet continues across the panels' borders (left edge + title-bar rule)
-       while the static rule still stops at the app column. -->
+       chrome. The chrome accent (z-80) sits above the stack on purpose: docked it
+       rules the panels' title bars, and its comet continues across their borders.
+       z-[85] while a panel is maximized: that one is a modal over the whole app,
+       so for as long as it is up the accent has to pass BEHIND the stack.
+
+       --docked is the class the chrome styles off: pushed, the stack stands on the
+       header's own row, so the accent takes over the title bars' rule and the tab
+       rows hang their tabs from it (see main.css). Overlaid there is no such line
+       to join, and every panel keeps its own borders. -->
   <div
     class="chrome-panel-stack flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
-    :class="overlay
-      ? 'chrome-panel-stack--overlay fixed top-(--nexow-chrome-bar-size) bottom-0 right-0 z-[70] h-auto'
-      : 'relative z-[70] h-full'"
+    :class="[
+      overlay
+        ? 'chrome-panel-stack--overlay fixed top-(--nexow-chrome-bar-size) bottom-0 right-0 h-auto'
+        : 'chrome-panel-stack--docked relative h-full',
+      expandedVisible ? 'z-[85]' : 'z-[70]'
+    ]"
   >
-    <!-- Same order as PANEL_ACTIONS (strip left → right). v-if gates the FIRST
+    <!-- Backdrop for the maximized panel. One for the stack, not one per panel: it
+         has to sit under the sheet (z-86, from .chrome-panel-expanded) and over
+         every OTHER panel column — and those columns ride the stack's own raised
+         stacking context, so a backdrop teleported to <body> could never get
+         between them. Plain v-if, no <Transition>: the fade is a CSS animation so
+         that nothing but the panels is ever a child of the stack. -->
+    <div
+      v-if="expandedVisible"
+      class="chrome-panel-backdrop fixed inset-0 z-[85] bg-black/50 backdrop-blur-sm"
+      aria-hidden="true"
+      @click="collapsePanel()"
+    />
+
+    <!-- Same order as PANEL_ACTIONS (the strip's default left → right). v-if gates the FIRST
          mount only (see the header) — Vue keeps the template's order as each
          one arrives, so a panel that mounts early can't jump the queue. -->
     <LazyLibraryPanel v-if="mounts('library')" />

@@ -6,6 +6,10 @@ const { t } = useI18n({ useScope: 'global' })
 // deep-link to a tab when opening the panel.
 const { settingsOpen, settingsTab: tab } = useSettings()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => settingsOpen.value && isPanelExpanded('settings'))
 const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 
@@ -57,7 +61,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'lock-app': 'i-lucide-lock-keyhole',
 
   'add-widget': 'i-lucide-plus',
-  'toggle-edit': 'i-lucide-terminal',
+  'toggle-edit': 'i-lucide-message-square',
   'toggle-widget-lock': 'i-lucide-lock',
   'toggle-tile': 'i-lucide-minimize',
   'minimize-widget': 'i-lucide-minimize-2',
@@ -168,7 +172,7 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       settingsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -176,9 +180,13 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
     :style="{ width: settingsOpen ? widthFor('settings') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'settings'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'settings'" />
     <UiPanelInfoMenu :panel-id="'settings'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('settings') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('settings') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-settings" class="size-4 text-muted" />
@@ -195,6 +203,7 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
             :ui="{ leadingIcon: 'size-3' }"
             @click="resetOpen = true"
           />
+          <UiPanelExpandButton :panel-id="'settings'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"

@@ -8,6 +8,10 @@
 // open (as the tab did on tab switch) instead of on every app boot.
 const { marketplaceOpen, openMarketItem } = useMarketplacePanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => marketplaceOpen.value && isPanelExpanded('marketplace'))
 const panelInfo = usePanelInfoMenu('marketplace')
 
 // The live strip sits ABOVE the catalogue rather than inside it, because it is not a
@@ -30,7 +34,7 @@ function onCatalogueScroll(event: Event) {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       marketplaceOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -38,23 +42,30 @@ function onCatalogueScroll(event: Event) {
     :style="{ width: marketplaceOpen ? widthFor('marketplace') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'marketplace'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'marketplace'" />
     <UiPanelInfoMenu :panel-id="'marketplace'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('marketplace') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('marketplace') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-store" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('marketplace.close')"
-          @click="marketplaceOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'marketplace'" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('marketplace.close')"
+            @click="marketplaceOpen = false"
+          />
+        </div>
       </header>
 
       <!-- What is happening in the marketplace right now: publications, installs and

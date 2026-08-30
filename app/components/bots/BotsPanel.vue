@@ -51,6 +51,12 @@ const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
 const { botsOpen, activeBotId } = useBotsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+// `panelExpanded`, not `expanded`: this file already owns an `expanded` for the
+// builder's full-canvas overlay, which is a different surface entirely.
+const panelExpanded = computed(() => botsOpen.value && isPanelExpanded('bots'))
 const panelInfo = usePanelInfoMenu('bots')
 const store = useBots()
 const { bots, loaded } = store
@@ -700,7 +706,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !panelExpanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       botsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -708,23 +714,30 @@ function fmtPayload(payload: Record<string, unknown>): string {
     :style="{ width: botsOpen ? widthFor('bots') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'bots'" />
+    <UiPanelResizeHandle v-if="panelResizable && !panelExpanded" :panel-id="'bots'" />
     <UiPanelInfoMenu :panel-id="'bots'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('bots') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="panelExpanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="panelExpanded ? undefined : { width: widthFor('bots') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-bot" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('bots.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('bots.close')"
-          @click="botsOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'bots'" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('bots.close')"
+            @click="botsOpen = false"
+          />
+        </div>
       </header>
 
       <div v-if="!auth.isAuthenticated.value" class="min-h-0 flex-1 overflow-y-auto p-2">
@@ -756,7 +769,9 @@ function fmtPayload(payload: Record<string, unknown>): string {
             <BotsFleetMonitor :active="botsOpen" @create="startFirstBot" />
           </div>
 
-          <UiPanelTabs v-model="view" :items="viewItems">
+          <!-- Not flush: the fleet monitor above holds these tabs off the title
+               bar, so the row stands on a rule of its own. -->
+          <UiPanelTabs v-model="view" :items="viewItems" :flush="false">
             <template #trailing>
               <UBadge v-if="inbox.unread.value > 0" :label="String(inbox.unread.value)" color="primary" variant="solid" size="sm" />
             </template>

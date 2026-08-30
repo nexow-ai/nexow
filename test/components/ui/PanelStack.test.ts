@@ -16,10 +16,12 @@
 // of that is what this component does. The template asks for `LazyX`, which Nuxt
 // resolves through X's auto-import, so the source names are mocked explicitly.
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockComponent, mountSuspended } from '@nuxt/test-utils/runtime'
 import PanelStack from '~/components/ui/PanelStack.vue'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
+import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 
 /** Panel id → the component the stack renders for it. */
 const COMPONENT_FOR: Record<string, string> = {
@@ -55,9 +57,13 @@ function stack(wrapper: Awaited<ReturnType<typeof mount>>) {
   return wrapper.get('.chrome-panel-stack')
 }
 
-/** Child tag names in DOM order. */
+/** Panel tag names in DOM order. The maximized panel's backdrop also lives in the
+ *  stack (it has to sit between the sheet and the other columns) — it is chrome,
+ *  not a panel, so it never counts towards the strip order. */
 function order(el: Element): string[] {
-  return [...el.children].map(c => c.tagName.toLowerCase())
+  return [...el.children]
+    .filter(c => !c.classList.contains('chrome-panel-backdrop'))
+    .map(c => c.tagName.toLowerCase())
 }
 
 const EXPECTED_ORDER = PANEL_ACTIONS.map(a => COMPONENT_FOR[a.id]!)
@@ -93,6 +99,9 @@ describe('PanelStack', () => {
     expect(root.classes()).toEqual(expect.arrayContaining(['chrome-panel-stack', 'relative', 'z-[70]', 'h-full']))
     expect(root.classes()).not.toContain('fixed')
     expect(root.classes()).not.toContain('chrome-panel-stack--overlay')
+    // --docked is what the chrome styles off: on the header's row, the panels hand
+    // their title-bar rule to the accent and hung tab rows hang from it.
+    expect(root.classes()).toContain('chrome-panel-stack--docked')
   })
 
   it('pins itself to the right edge under the header in overlay mode', async () => {
@@ -101,6 +110,7 @@ describe('PanelStack', () => {
       expect.arrayContaining(['chrome-panel-stack--overlay', 'fixed', 'top-(--nexow-chrome-bar-size)', 'bottom-0', 'right-0', 'z-[70]', 'h-auto'])
     )
     expect(root.classes()).not.toContain('relative')
+    expect(root.classes()).not.toContain('chrome-panel-stack--docked')
   })
 
   it('stays above the header and both docks in either mode', async () => {
@@ -124,5 +134,75 @@ describe('PanelStack', () => {
 
     await wrapper.setProps({ overlay: false })
     expect([...root.element.children]).toEqual(instances)
+  })
+
+  // Maximizing a panel is a REPOSITION (see usePanelExpand): the stack only owns
+  // the two pieces one panel can't — the shared backdrop, and lifting the whole
+  // stacking context over the chrome accent while the sheet is up.
+  describe('maximized panel', () => {
+    beforeEach(() => {
+      const { setPanelOpen } = usePanelBehavior()
+      const { collapsePanel } = usePanelExpand()
+      collapsePanel()
+      for (const a of PANEL_ACTIONS) setPanelOpen(a.id, false)
+    })
+
+    it('paints a backdrop and clears the chrome accent while a panel is expanded', async () => {
+      const wrapper = await warmed()
+      expect(stack(wrapper).find('.chrome-panel-backdrop').exists()).toBe(false)
+      expect(stack(wrapper).classes()).toContain('z-[70]')
+
+      usePanelBehavior().setPanelOpen('library', true)
+      usePanelExpand().togglePanelExpanded('library')
+      await nextTick()
+
+      expect(stack(wrapper).find('.chrome-panel-backdrop').exists()).toBe(true)
+      // z-80 is the chrome accent; the sheet is a modal over the whole app.
+      expect(stack(wrapper).classes()).toContain('z-[85]')
+      expect(stack(wrapper).classes()).not.toContain('z-[70]')
+      // Still every panel, still in strip order — expanding remounts nothing.
+      expect(order(stack(wrapper).element)).toEqual(EXPECTED_ORDER)
+    })
+
+    it('ignores an expanded id whose panel is not open', async () => {
+      const wrapper = await warmed()
+      usePanelExpand().togglePanelExpanded('library')
+      await nextTick()
+      expect(stack(wrapper).find('.chrome-panel-backdrop').exists()).toBe(false)
+    })
+
+    it('restores the panel when the backdrop is clicked', async () => {
+      const wrapper = await warmed()
+      usePanelBehavior().setPanelOpen('library', true)
+      usePanelExpand().togglePanelExpanded('library')
+      await nextTick()
+
+      await stack(wrapper).find('.chrome-panel-backdrop').trigger('click')
+      expect(usePanelExpand().expandedPanelId.value).toBe(null)
+    })
+
+    it('restores the panel on Escape', async () => {
+      await warmed()
+      usePanelBehavior().setPanelOpen('library', true)
+      usePanelExpand().togglePanelExpanded('library')
+      await nextTick()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(usePanelExpand().expandedPanelId.value).toBe(null)
+    })
+
+    // Closing a maximized panel must not leave the expansion armed, or reopening
+    // it later would come back as a sheet nobody asked for.
+    it('restores the panel when it is closed', async () => {
+      await warmed()
+      const { setPanelOpen } = usePanelBehavior()
+      setPanelOpen('library', true)
+      usePanelExpand().togglePanelExpanded('library')
+      await nextTick()
+
+      setPanelOpen('library', false)
+      await nextTick()
+      expect(usePanelExpand().expandedPanelId.value).toBe(null)
+    })
   })
 })

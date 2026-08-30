@@ -7,6 +7,10 @@
 const { t } = useI18n({ useScope: 'global' })
 const { themesOpen } = useThemesPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a centred sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => themesOpen.value && isPanelExpanded('themes'))
 const panelInfo = usePanelInfoMenu('themes')
 
 const {
@@ -55,7 +59,7 @@ const { openMarketplace } = useMarketplacePanel()
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       themesOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -63,15 +67,20 @@ const { openMarketplace } = useMarketplacePanel()
     :style="{ width: themesOpen ? widthFor('themes') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" panel-id="themes" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" panel-id="themes" />
     <UiPanelInfoMenu panel-id="themes" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('themes') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('themes') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ t('themes.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'themes'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"

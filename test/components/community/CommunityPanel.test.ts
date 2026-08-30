@@ -2,18 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityPanel from '~/components/community/CommunityPanel.vue'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
+import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 
 describe('CommunityPanel', () => {
   beforeEach(() => {
     if (typeof globalThis.history === 'undefined') {
       vi.stubGlobal('history', window.history)
     }
-    const { communityOpen, communityActiveTab, communityExpanded } = useCommunity()
+    const { communityOpen, communityActiveTab } = useCommunity()
+    const { collapsePanel } = usePanelExpand()
     communityOpen.value = false
     // 'discover' is the composable's own default; the 'dashboard' tab this used to
     // reset to stopped existing in the community redesign.
     communityActiveTab.value = 'discover'
-    communityExpanded.value = false
+    // Maximizing is shared panel chrome now, not community-owned state.
+    collapsePanel()
   })
 
   it('renders the tabbed community chrome when open', async () => {
