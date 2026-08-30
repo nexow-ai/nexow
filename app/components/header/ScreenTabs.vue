@@ -225,13 +225,12 @@ const stackMode = computed<'avatars' | 'count'>(() =>
   isPhone.value || headerCompact.value ? 'count' : 'avatars'
 )
 const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : TAB_STACK_MAX))
-// Phones always collapse to the letter/emoji. A crowded strip does the same
-// once the header's fit hides titles so more screens stay visible — and a
-// workspace with many screens does it even on a wide window.
-const MANY_SCREENS = 6
-const hideTitle = computed(() =>
-  isPhone.value || tabLayout.value.iconOnly || dashboards.value.length >= MANY_SCREENS
-)
+// Phones always collapse to the letter/emoji. Otherwise the measured fit alone
+// decides: titles stay while they fit the strip, and only a genuinely crowded
+// header hides them so more screens survive before the "+N" chip. Screen COUNT
+// is deliberately not a trigger — a wide window with many short names has room
+// for every title, and dropping them wasted the space the header still had.
+const hideTitle = computed(() => isPhone.value || tabLayout.value.iconOnly)
 
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
