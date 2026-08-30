@@ -305,7 +305,7 @@ describe('WidgetRuntime', () => {
     } satisfies EmbeddedMedia)
     await nextTick()
 
-    expect(wrapper.text()).toContain('Unlock this with the Sponsor plan.')
+    expect(wrapper.text()).toContain('Unlock this with the Elite plan.')
     // The button is still there — a lock that leads somewhere, not a dead end.
     expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)

@@ -67,6 +67,48 @@ describe('VersionRail', () => {
     expect(nodes[1]!.attributes('aria-current')).toBe('true')
   })
 
+  // Reading and running came apart when the rail stopped restoring what it selects
+  // (see useWidgetVersionPick), so the rail has two marks to draw: the version the
+  // widget RUNS, and the version the editor is SHOWING.
+  it('marks the version being read apart from the one being run', async () => {
+    const history = [makeVersion({ id: 'v2' }), makeVersion({ id: 'v1' })]
+    const wrapper = await mountSuspended(VersionRail, {
+      props: { history, activeVersionId: 'v2', selectedVersionId: 'v1' },
+      global: { stubs }
+    })
+
+    const nodes = wrapper.findAll('.version-node')
+    expect(nodes[0]!.classes()).toContain('version-node--active')
+    expect(nodes[0]!.classes()).not.toContain('version-node--selected')
+    expect(nodes[1]!.classes()).toContain('version-node--selected')
+    // The reading head is a hollow ring, never a second "this is live" dot.
+    expect(nodes[1]!.classes()).not.toContain('version-node--active')
+  })
+
+  it('draws one mark when the version being read IS the one running', async () => {
+    const history = [makeVersion({ id: 'v2' }), makeVersion({ id: 'v1' })]
+    const wrapper = await mountSuspended(VersionRail, {
+      props: { history, activeVersionId: 'v2', selectedVersionId: 'v2' },
+      global: { stubs }
+    })
+
+    expect(wrapper.findAll('.version-node--selected')).toHaveLength(0)
+    expect(wrapper.findAll('.version-node--active')).toHaveLength(1)
+  })
+
+  it('badges the card of the version being read', async () => {
+    const history = [makeVersion({ id: 'v2' }), makeVersion({ id: 'v1' })]
+    const wrapper = await mountSuspended(VersionRail, {
+      props: { history, activeVersionId: 'v2', selectedVersionId: 'v1' },
+      global: { stubs }
+    })
+
+    const cards = wrapper.findAll('.version-card')
+    // [0] is the head card; the node cards follow in rail order.
+    expect(cards[1]!.text()).toContain('Loaded')
+    expect(cards[2]!.text()).toContain('Reading')
+  })
+
   it('emits select with the clicked version id', async () => {
     const history = [makeVersion({ id: 'v2' }), makeVersion({ id: 'v1' })]
     const wrapper = await mountSuspended(VersionRail, {

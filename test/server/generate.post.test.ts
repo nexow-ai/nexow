@@ -445,6 +445,43 @@ describe('POST /api/widgets/generate', () => {
     expect(last.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
   })
 
+  // The draft REFUSES an oversized module (the per-file / whole-tree caps). The alias used
+  // to answer "Widget saved. It is now rendering" anyway and put the refused module on the
+  // wire, so the model moved on and the client committed code the caps had just rejected.
+  it('reports a refused write_widget as refused, and puts nothing on the wire', async () => {
+    bodyToReturn = { messages: [{ role: 'user', content: 'make it huge' }], label: 'huge' }
+    const tooBig = `export async function render(ctx){ ctx.mount.textContent = '${'x'.repeat(100_001)}' }`
+    let round = 0
+    const toolResults: string[] = []
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      const messages = (args as { messages?: { role: string; content: unknown }[] }).messages ?? []
+      for (const m of messages) {
+        if (m.role !== 'user' || !Array.isArray(m.content)) continue
+        for (const block of m.content as { type?: string; content?: string }[]) {
+          if (block.type === 'tool_result' && typeof block.content === 'string') toolResults.push(block.content)
+        }
+      }
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('It was too big.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: tooBig } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'It was too big.' }] }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+
+    expect(toolResults.some((r) => r.includes('over the') && r.includes('limit'))).toBe(true)
+    expect(toolResults.some((r) => r.includes('Widget saved'))).toBe(false)
+    expect(records(streamed).filter((e) => e.t === 'widget')).toEqual([])
+  })
+
   it('drops the venue-doc tools when no docIndex is sent, keeping the doc-less two', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']

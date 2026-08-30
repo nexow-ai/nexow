@@ -280,7 +280,7 @@ describe('useWidgetBridge', () => {
         __nexow: true,
         type: 'embed:response',
         reqId: 4,
-        error: expect.stringContaining('Supporter')
+        error: expect.stringContaining('Lite')
       }),
       '*'
     ))

@@ -464,20 +464,20 @@ async function scrollToVersionMessage(versionId: string): Promise<boolean> {
 }
 
 /**
- * Rail click on a version THIS thread built: walk the transcript back to the turn
- * that produced it.
+ * Rail click on a version THIS thread built: move the reading head onto it AND walk
+ * the transcript back to the turn that produced it.
  *
- * Deliberately does not also load the code. "Show me this version" has two honest
- * answers and they belong to different controls: the rail answers it in the
- * conversation, and the "Built …" chip on the message it lands you at answers it in
- * the widget. Doing both would silently swap the running widget out from under a
- * user who only wanted to reread what they asked for.
+ * It used to scroll and nothing else, because doing both meant restoring — silently
+ * swapping the running widget out from under someone who only wanted to reread what
+ * they asked for. Moving the reading head costs nothing of the sort: the widget keeps
+ * running what it was running, and the Code and Wires tabs now show the commit whose
+ * conversation you are looking at, which is the whole point of landing there.
  *
- * Falls back to loading when the message turns out to be gone — the rail only
- * offers the jump when it can be honoured, but the thread can change under it.
+ * The "Built …" chip on the message you land at is still the control that RUNS it.
  */
 async function onJumpToVersion(versionId: string) {
-  if (!(await scrollToVersionMessage(versionId))) onLoadVersion(versionId)
+  onLoadVersion(versionId)
+  await scrollToVersionMessage(versionId)
 }
 
 /**
