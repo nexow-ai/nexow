@@ -240,6 +240,7 @@
     "embedEditBuilder": "Crear con IA en su lugar",
     "describeThisWidget": "Describe este widget",
     "iframeTitle": "widget",
+    "booting": "Renderizando el widget…",
     "connections": {
       "title": "Conexiones",
       "empty": "Aún no se usa ninguna conexión de datos.",

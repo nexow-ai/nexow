@@ -1266,7 +1266,12 @@ async function boot(m){
   // A widget/link frame is NOT a terminal. Settling replArmed with null makes an
   // eval:request sent here answer with an error instead of hanging until the
   // host's timeout.
-  finally { armRepl(null); }
+  //
+  // 'boot:done' tells the host this document has something to show (or an error
+  // panel) so it can take its loading indicator down. Sent from the finally so a
+  // throwing render() ends the wait too — a stuck spinner over a red error panel
+  // reads as "still working" when nothing is.
+  finally { armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing

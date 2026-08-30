@@ -126,6 +126,38 @@ const zoomStyle = computed(() => {
   } as const
 })
 
+// A sandbox boots in two beats that both paint NOTHING: the document loads and
+// handshakes, then the widget module is imported and its render() runs. Cover that
+// gap with the loader the user picked for the boot splash, and take it down when the
+// sandbox says the widget is on screen ('boot:done' → onBooted).
+const BOOT_LOADER_DELAY_MS = 140
+const BOOT_LOADER_MAX_MS = 10_000
+const bootLoader = ref(false)
+let bootDelayTimer: ReturnType<typeof setTimeout> | null = null
+let bootMaxTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearBootTimers() {
+  if (bootDelayTimer) { clearTimeout(bootDelayTimer); bootDelayTimer = null }
+  if (bootMaxTimer) { clearTimeout(bootMaxTimer); bootMaxTimer = null }
+}
+
+function startBootLoader() {
+  clearBootTimers()
+  // A widget that paints within a frame or two would otherwise flash a loader that
+  // is gone before it can be read as one.
+  bootDelayTimer = setTimeout(() => { bootDelayTimer = null; bootLoader.value = true }, BOOT_LOADER_DELAY_MS)
+  // A document that never reports back (a boot hung on a top-level await, a message
+  // lost to a frame swap) must not leave the widget behind a loader forever.
+  bootMaxTimer = setTimeout(() => { bootMaxTimer = null; bootLoader.value = false }, BOOT_LOADER_MAX_MS)
+}
+
+function endBootLoader() {
+  clearBootTimers()
+  bootLoader.value = false
+}
+
+onMounted(startBootLoader)
+
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its
 // callbacks straight to our emits.
@@ -140,6 +172,7 @@ const bridge = useWidgetBridge({
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
+  onBooted: endBootLoader,
   lineageId: () => props.lineageId ?? null,
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
@@ -201,6 +234,8 @@ watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = nul
 watch(frameKey, () => {
   setEmbeddedMedia(null)
   bridge.clearSubs()
+  // A rebuild is another boot: the replacement document is blank until it paints.
+  startBootLoader()
 })
 
 // Off-screen (its screen isn't the visible one): keep the iframe mounted but pause
@@ -218,6 +253,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
+  clearBootTimers()
   setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
@@ -239,6 +275,17 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
+    <!-- Booting: the sandbox is mounted but blank until render() settles, so the
+         theme's own loader stands in for the widget rather than an empty box. -->
+    <Transition name="widget-boot">
+      <div
+        v-if="bootLoader && !embeddedMedia"
+        class="pointer-events-none absolute inset-0 grid place-items-center bg-default"
+      >
+        <ThemesActiveLoader :size="26" :label="$t('widget.booting')" />
+      </div>
+    </Transition>
+
     <WidgetsMediaEmbed v-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
     <!-- Inert previews: a static card in place of the real embed — nothing
          third-party loads for a non-interactive feed tile. -->
@@ -254,3 +301,14 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Fade the loader out only: it appears on a blank box (nothing to cross-fade with)
+   but leaves over the widget's first paint. */
+.widget-boot-leave-active {
+  transition: opacity 0.18s ease-out;
+}
+.widget-boot-leave-to {
+  opacity: 0;
+}
+</style>

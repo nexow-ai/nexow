@@ -388,6 +388,53 @@ describe('WidgetRuntime', () => {
     expect(players).toHaveLength(1)
   })
 
+  // A sandbox paints nothing until the widget's render() has run, so the wait is
+  // covered by the loader the user picked for the boot splash instead of an empty
+  // box — and it is the SANDBOX that says when to stop ('boot:done' → onBooted).
+  describe('the boot loader', () => {
+    const mount = () => mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const loader = (w: Awaited<ReturnType<typeof mount>>) =>
+      w.findComponent({ name: 'ThemesActiveLoader' })
+
+    it('appears once the wait is long enough to be worth showing, then leaves on boot', async () => {
+      vi.useFakeTimers()
+      try {
+        const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+        const wrapper = await mount()
+        // A widget that paints in a frame or two must not flash a loader.
+        expect(loader(wrapper).exists()).toBe(false)
+
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+
+        const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // A boot that never reports back (hung on a top-level await, a message lost to a
+    // frame swap) must not leave the widget behind a loader for good.
+    it('gives up on its own when the sandbox never reports back', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount()
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+
+        await vi.advanceTimersByTimeAsync(11_000)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('mounts and unmounts without error for empty code', async () => {
     const wrapper = await mountSuspended(WidgetRuntime, { props: { code: '', widgetId: 'w1' } })
     expect(wrapper.find('iframe').exists()).toBe(true)
