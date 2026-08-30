@@ -32,6 +32,7 @@
 // useToolbar/usePersistedState and the ResizeObserver teardown of DashboardCanvas.
 
 import type { LogoMode } from '~/composables/settings/useAppearance'
+import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
 
 export interface TabLayout {
   /** Tab ids to render in the strip, in display order. */
@@ -89,6 +90,8 @@ function build(): HeaderResponsiveApi {
   const { dashboards, activeId } = useDashboards()
   const { effectivePrefs } = useAppearance()
   const { visiblePanels } = usePanels()
+  // 'auto' (the default) leaves the fit below in charge; the other two override it.
+  const { mode: labelMode } = useScreenTabLabels()
 
   // --- Reactive measurement state -------------------------------------------
   const metrics = reactive({
@@ -235,7 +238,15 @@ function build(): HeaderResponsiveApi {
     if (!measured.value || metrics.tabRegionW <= 0) {
       return { visibleIds: order, overflowIds: [], showOverflow: false, iconOnly: false }
     }
+    // An explicit label mode overrides the measurement in either direction: keep
+    // every title and let the strip overflow into "+N" sooner, or go icon-only
+    // even when the names would have fit. 'auto' is the measured default below.
+    const mode = labelMode.value
+    if (mode === 'icons' && tabCompactWidths.value.size) {
+      return fit(order, metrics.tabRegionW, tabCompactWidths.value, true)
+    }
     const full = fit(order, metrics.tabRegionW, tabWidths.value, false)
+    if (mode === 'names') return full
     // Titles first; if they overflow and we know the icon-only widths, hide
     // names so more screens stay in the strip before the "+N" chip.
     if (!full.showOverflow || !tabCompactWidths.value.size) return full
@@ -403,6 +414,8 @@ function build(): HeaderResponsiveApi {
     watch(effectivePrefs, () => scheduleMeasure(), { deep: true })
     watch(() => visiblePanels.value.length, () => scheduleMeasure())
     watch(() => dashboards.value.length, () => scheduleMeasure())
+    // Flipping the label mode changes every tab's rendered width.
+    watch(labelMode, () => scheduleMeasure())
   })
 
   return {
