@@ -318,6 +318,7 @@ function labelFor(node: RailNode): string {
          everyone who has committed to it, and how this copy got here. The collapse
          control sits AFTER the title so the label stays the thing you read first. -->
     <div class="version-rail-head">
+      <div class="version-rail-heading">
       <UPopover
         mode="hover"
         :open-delay="120"
@@ -366,19 +367,20 @@ function labelFor(node: RailNode): string {
         </div>
       </template>
     </UPopover>
+      </div>
 
-    <button
-      type="button"
-      class="version-rail-toggle"
-      :aria-expanded="collapsed ? 'false' : 'true'"
-      :aria-label="collapsed ? t('widget.chat.versionRail.expand') : t('widget.chat.versionRail.collapse')"
-      @click.stop="toggleCollapsed"
-    >
-      <UIcon
-        :name="collapsed ? 'i-lucide-chevron-left' : 'i-lucide-chevron-right'"
-        class="size-3"
-      />
-    </button>
+      <button
+        type="button"
+        class="version-rail-toggle"
+        :aria-expanded="collapsed ? 'false' : 'true'"
+        :aria-label="collapsed ? t('widget.chat.versionRail.expand') : t('widget.chat.versionRail.collapse')"
+        @click.stop="toggleCollapsed"
+      >
+        <UIcon
+          :name="collapsed ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
+          class="size-3.5"
+        />
+      </button>
     </div>
 
     <div ref="trackEl" class="version-rail-track">
@@ -495,15 +497,15 @@ function labelFor(node: RailNode): string {
 
 <style scoped>
 .version-rail {
+  position: relative;
   display: flex;
-  /* Wide enough for `Aug 7 12:34 AM` on one line beside the dot. The rail earns the
-     extra room by answering "when, and by whom" without a hover. */
-  width: 7.5rem;
+  /* Title + collapse control on one line, still wide enough for `Aug 7 12:34 AM`
+     beside the dot. The extra quarter-rem is the button's reserved seat. */
+  width: 8.25rem;
   flex-shrink: 0;
   flex-direction: column;
   min-height: 0;
   gap: 0.25rem;
-  overflow: hidden;
   border-left: 1px solid color-mix(in oklch, var(--ui-border) 65%, transparent);
   /* Leave room for the active-dot halo (3px ring) — the track clips overflow-x,
      so padding must live inside that clip box, not only on this outer shell. */
@@ -512,7 +514,8 @@ function labelFor(node: RailNode): string {
 }
 
 .version-rail--collapsed {
-  width: 1.35rem;
+  width: 1.5rem;
+  overflow: hidden;
   padding-left: 0;
 }
 
@@ -522,7 +525,7 @@ function labelFor(node: RailNode): string {
   align-items: center;
   gap: 0.15rem;
   /* Align with the node gutter + meta column below, not the rail's left edge. */
-  padding: 0.15rem 0.1rem 0 4px;
+  padding: 0.15rem 0.15rem 0 4px;
   color: var(--ui-text-dimmed);
 }
 
@@ -531,15 +534,26 @@ function labelFor(node: RailNode): string {
   padding: 0.15rem 0 0;
 }
 
+/* The popover root is a block that wants the full row. Pin it so it cannot
+   cover the toggle — that is what made the button invisible. */
+.version-rail-heading {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.version-rail-heading :deep(> *) {
+  max-width: 100%;
+}
+
 .version-rail-label {
   display: flex;
   min-width: 0;
-  flex: 1;
   align-items: center;
   gap: 0.3rem;
 }
 
-.version-rail--collapsed .version-rail-label {
+.version-rail--collapsed .version-rail-heading {
   display: none;
 }
 
@@ -554,24 +568,23 @@ function labelFor(node: RailNode): string {
 
 .version-rail-toggle {
   display: inline-flex;
+  z-index: 1;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 0.25rem;
-  color: var(--ui-text-dimmed);
-  opacity: 0.7;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.3rem;
+  background: color-mix(in oklch, var(--ui-text) 7%, transparent);
+  color: var(--ui-text-muted);
   transition:
     color 0.15s ease,
-    background 0.15s ease,
-    opacity 0.15s ease;
+    background 0.15s ease;
 }
 
 .version-rail-toggle:hover {
-  background: color-mix(in oklch, var(--ui-text) 8%, transparent);
-  color: var(--ui-text);
-  opacity: 1;
+  background: color-mix(in oklch, var(--ui-text) 14%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .version-rail-toggle:focus-visible {
@@ -829,7 +842,7 @@ function labelFor(node: RailNode): string {
   }
 
   .version-rail-title,
-  .version-rail-label,
+  .version-rail-heading,
   .version-node-meta,
   .version-node-jump,
   .version-node-forkmark {
