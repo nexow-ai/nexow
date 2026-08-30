@@ -11,14 +11,6 @@
     "iconLabel": "Icon letter",
     "pickEmoji": "Pick emoji",
     "moreScreens": "{count} more screens",
-    "tabLabels": {
-      "title": "Tab labels",
-      "auto": "Fit automatically",
-      "names": "Icon and name",
-      "titles": "Name only",
-      "icons": "Icon only",
-      "trim": "Trim to {count} letters"
-    },
     "closeTitle": "Close screen?",
     "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",
     "closeConfirm": "Close screen",

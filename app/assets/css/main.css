@@ -981,6 +981,36 @@ html.dark .shiki span,
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
 }
 
+/* A square set to print its workspace name (see WorkspaceRail's tab-labels menu).
+   The letter holds a column exactly as wide as the narrow rail and the name runs
+   on beside it, so turning names on slides titles in next to the letters instead
+   of moving the letters — and the rail, which shrink-wraps these squares, ends up
+   exactly as wide as the widest name it was asked to draw (capped, since the rail's
+   width is taken off the canvas). */
+.chrome-tab-rail--labeled {
+  justify-content: flex-start;
+  padding-right: 0.5rem;
+}
+
+.chrome-tab-rail__letter {
+  display: flex;
+  height: 100%;
+  width: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.chrome-tab-rail__name {
+  min-width: 0;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  text-transform: none;
+}
+
 /* Open along the right, into the workspace it selects. */
 .chrome-tab-rail--active {
   background: var(--ui-bg);

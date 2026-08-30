@@ -59,7 +59,14 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // when the cursor reaches the top edge. An in-flow spacer reserves its height, so
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide } = useHeaderChrome()
-const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
+const { railOpen, railAutoHide, toggleAutoHide: toggleRailAutoHide, railWidth } = useWorkspaceRail()
+// The brand column is as wide as the rail below it (see the template). That width
+// is the rail's own measurement now — its squares grow to fit a workspace name —
+// so the column follows it while the rail is docked, and falls back to the bare
+// chrome square when the rail is hidden or floating over the canvas.
+const brandColumnW = computed(() =>
+  railOpen.value && !railAutoHide.value ? `${railWidth.value}px` : undefined
+)
 const { trayVisible, toggleTray } = useToolbar()
 const { dockVisible, toggleDockVisible } = useDockVisibility()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
@@ -205,6 +212,7 @@ function confirmClear() {
         ref="brandEl"
         class="flex h-full shrink-0 items-center justify-center transition-opacity duration-200 ease-out"
         :class="brandMode === 'full' ? 'px-1.5' : 'w-(--nexow-chrome-bar-size)'"
+        :style="brandMode === 'full' ? undefined : { width: brandColumnW }"
       >
         <!-- Phone: the logo is the workspace switcher (the rail is hidden). It always
              shows at least the mark icon so there's a tap target even if the logo

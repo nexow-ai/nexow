@@ -42,7 +42,6 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 // widths. Below this minimum the header can't collapse cleanly, so overlay is
 // auto-enabled until enough panels close or the viewport widens.
 const MIN_APP_COLUMN_W = 560
-const RAIL_DOCKED_W = 24 // --nexow-chrome-bar-size (1.5rem) — matches WorkspaceRail's in-flow spacer
 
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {
@@ -189,7 +188,7 @@ export function usePanelBehavior() {
   // are weighed against has to be measured in that space too (see useUiZoomFactor).
   const viewportW = useState('nexow-panels-viewport-w', () => 0)
   const uiZoom = useUiZoomFactor()
-  const { railOpen, railAutoHide } = useWorkspaceRail()
+  const { railOpen, railAutoHide, railWidth } = useWorkspaceRail()
 
   const openPanelIds = computed(() =>
     PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
@@ -218,7 +217,9 @@ export function usePanelBehavior() {
   function dockedRailW() {
     // The rail is hidden entirely on phones (see AppWorkspace), so it claims no width.
     if (isSmallScreen.value) return 0
-    return railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
+    // Measured, not a constant: the rail grows past its 24px of chrome when its
+    // squares are set to print workspace names (see useWorkspaceRail).
+    return railOpen.value && !railAutoHide.value ? railWidth.value : 0
   }
 
   function maxPanelsWidth(): number {

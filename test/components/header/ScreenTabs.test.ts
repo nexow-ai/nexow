@@ -3,7 +3,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { trimScreenTabName, useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
+import { trimTabName, useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
 
 const { shareLiveScreen, phone } = vi.hoisted(() => ({
   shareLiveScreen: vi.fn(),
@@ -32,7 +32,7 @@ describe('ScreenTabs', () => {
     shareLiveScreen.mockReset()
     phone.isPhone.value = false
     useScreenTabLabels().mode.value = 'auto'
-    useScreenTabLabels().trim.value = false
+    useScreenTabLabels().trim.value = 'off'
   })
 
   it('hides the screen title on a phone and keeps the letter', async () => {
@@ -119,12 +119,12 @@ describe('ScreenTabs', () => {
       await firstTab().trigger('contextmenu')
       menuButton('Tab labels')!.click()
       await nextTick()
-      menuButton('Trim to 12 letters')!.click()
+      menuButton('Trim to 8 letters')!.click()
       await nextTick()
       await nextTick()
 
-      expect(useScreenTabLabels().trim.value).toBe(true)
-      expect(firstTab().text()).toContain('Quarterly re…')
+      expect(useScreenTabLabels().trim.value).toBe('8')
+      expect(firstTab().text()).toContain('Quarterl…')
       expect(firstTab().text()).not.toContain('Quarterly revenue')
       // The cut is cosmetic — the screen keeps its name, and the tab still
       // announces it in full.
@@ -134,12 +134,14 @@ describe('ScreenTabs', () => {
       updateDashboard(target.id, { name: original })
     })
 
-    it('leaves short names alone and never splits an emoji', () => {
-      expect(trimScreenTabName('Screen 1', true)).toBe('Screen 1')
-      expect(trimScreenTabName('Quarterly revenue', false)).toBe('Quarterly revenue')
+    it('cuts at either length, leaves short names alone and never splits an emoji', () => {
+      expect(trimTabName('Screen 1', '8')).toBe('Screen 1')
+      expect(trimTabName('Screen 1', '4')).toBe('Scre…')
+      expect(trimTabName('Quarterly revenue', 'off')).toBe('Quarterly revenue')
+      expect(trimTabName('Sales 2026 🚀 review', '8')).toBe('Sales 20…')
       // The cut lands exactly on the rocket, which spans two UTF-16 units: a
-      // plain slice(0, 12) would keep half of it and print a replacement box.
-      expect(trimScreenTabName('Sales 2026 🚀 review', true)).toBe('Sales 2026 🚀…')
+      // plain slice(0, 4) would keep half of it and print a replacement box.
+      expect(trimTabName('Q1 🚀 revenue', '4')).toBe('Q1 🚀…')
     })
   })
 

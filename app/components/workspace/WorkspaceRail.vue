@@ -2,6 +2,11 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { COLLAB_WORKSPACE_ID, type Workspace } from '~/composables/widgets/useDashboards'
 import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
+import {
+  trimTabName,
+  useTabLabelsMenuItem,
+  useWorkspaceTabLabels
+} from '~/composables/ui-chrome/useTabLabels'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -10,9 +15,14 @@ import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
 //
 // Width is load-bearing twice over. The squares are `w-full`, so it sets their width
 // — and they have to run flush to the rail's trailing edge, or the accent rule can't
-// edge, or the accent rule can't break around the active one and boxes it instead
-// (see UiChromeAccent). HeaderBar's brand column mirrors this width so the screen
-// tabs start exactly on that edge; change one and change the other.
+// break around the active one and boxes it instead (see UiChromeAccent). HeaderBar's
+// brand column follows this width so the screen tabs start exactly on that edge.
+//
+// It is no longer a constant, though: the same "Tab labels" flyout the screen tabs
+// carry also rides this menu, and asking for a NAME on the squares makes the rail
+// shrink-wrap the widest of them instead of holding the 24px of chrome. So the rail
+// sizes itself from its content and reports what it became (reportRailWidth) for the
+// spacer, the brand column and the panel-layout math to follow.
 const {
   workspaces,
   activeWorkspaceId,
@@ -25,7 +35,20 @@ const {
   endGesture
 } = useDashboards()
 
-const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
+const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth } = useWorkspaceRail()
+
+// Letter + name / name alone / letter alone / whichever fits — set from a square's
+// own right-click menu, the same flyout the screen tabs carry, over the rail's own
+// pref. 'auto' is the rail as it has always been: letters only. Nothing here is
+// measured for it, deliberately — the rail has no crowded strip to fit, and every
+// pixel it takes to print a name is a pixel off the canvas, so it only widens when
+// a name is asked for by name.
+const workspaceTabLabels = useWorkspaceTabLabels()
+const { mode: tabLabelMode, trim: trimTabNames } = workspaceTabLabels
+const hideTitle = computed(() => tabLabelMode.value === 'auto' || tabLabelMode.value === 'icons')
+// 'titles' is the only shape without the letter — a square with neither letter
+// nor name would be an empty box.
+const hideIcon = computed(() => tabLabelMode.value === 'titles')
 
 // Drop targets for the canvas "drag a widget onto another workspace" gesture: the
 // widget lands on whichever screen of that workspace this window last had open.
@@ -55,6 +78,17 @@ function displayName(ws: Workspace): string {
   if (editingId.value !== ws.id) return ws.name
   const draft = editName.value.trim()
   return draft || ws.name
+}
+
+/** What a square prints when it prints a name at all: the draft while editing,
+ *  the saved name otherwise, cut to the chosen length. */
+function tabLabel(ws: Workspace): string {
+  return trimTabName(displayName(ws), trimTabNames.value)
+}
+
+/** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
+function isTrimmed(ws: Workspace): boolean {
+  return tabLabel(ws) !== displayName(ws)
 }
 
 // ---- Inline naming popover (shared by add + rename) ------------------------
@@ -161,6 +195,7 @@ function cancelEdit() {
 // mirror is needed; one measured item height + gap drives the fit.
 const listEl = ref<HTMLElement | null>(null)
 const addBtnEl = ref<HTMLElement | null>(null)
+const asideEl = ref<HTMLElement | null>(null)
 const railMetrics = reactive({ availableH: 0, itemH: 32, gapH: 6 })
 
 let ro: ResizeObserver | null = null
@@ -173,6 +208,12 @@ function scheduleMeasure() {
 }
 
 function measureRail() {
+  // The rail's own width first: it shrink-wraps the squares, so whatever the
+  // labels made it is only knowable from the box itself. offsetWidth, not the
+  // bounding rect — the rail is translated off-screen in auto-hide mode, and the
+  // spacer wants its laid-out width either way.
+  if (asideEl.value) reportRailWidth(asideEl.value.offsetWidth)
+
   const el = listEl.value
   if (!el) return
   const cs = getComputedStyle(el)
@@ -258,6 +299,7 @@ onMounted(() => {
     ro = new ResizeObserver(scheduleMeasure)
     if (listEl.value) ro.observe(listEl.value)
     if (addBtnEl.value) ro.observe(addBtnEl.value)
+    if (asideEl.value) ro.observe(asideEl.value)
   }
 })
 
@@ -318,21 +360,28 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // publishing or removing it are all meaningless, and removing it would strand
   // live sessions with nowhere to render. Leaving is per-SCREEN, from the tab.
   if (ws.id === COLLAB_WORKSPACE_ID) {
-    return [[{
-      label: t('collab.guest.workspaceTitle'),
-      icon: 'i-lucide-users',
-      disabled: true,
-      onSelect: () => {}
-    }]]
+    return [
+      [{
+        label: t('collab.guest.workspaceTitle'),
+        icon: 'i-lucide-users',
+        disabled: true,
+        onSelect: () => {}
+      }],
+      [tabLabelsItem.value]
+    ]
   }
   return [
     [
       { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
       {
-        // `/?w=<this>` — a link straight to this workspace, from any device.
+        // `/?y=<this square>` — a link straight to this workspace, from any
+        // device. No `?x=`: it opens on whichever screen you last had here.
         label: t('common.copyLink'),
         icon: 'i-lucide-link-2',
-        onSelect: () => { close(); void copyCanvasLink(ws.name) }
+        onSelect: () => {
+          close()
+          void copyCanvasLink(workspaces.value.findIndex((w) => w.id === ws.id) + 1)
+        }
       },
       {
         // Publish every screen in this workspace, from the square it lives on.
@@ -348,9 +397,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         disabled: workspaces.value.length <= 1,
         onSelect: () => { close(); requestRemove(ws) }
       }
-    ]
+    ],
+    [tabLabelsItem.value]
   ]
 })
+
+// How every square in the rail renders itself — a rail-wide choice, not a
+// per-workspace setting, so it sits in its own group below the actions that DO
+// belong to the workspace you right-clicked. Same flyout the screen tabs open,
+// pointed at the rail's own pref (see useTabLabels).
+const tabLabelsItem = useTabLabelsMenuItem(workspaceTabLabels)
 
 function onContextMenu(e: MouseEvent, ws: Workspace) {
   show(`ws:${ws.id}`, e.clientX, e.clientY)
@@ -416,6 +472,9 @@ onBeforeUnmount(() => {
   ro?.disconnect()
   ro = null
   if (rafId != null) { cancelAnimationFrame(rafId); rafId = null }
+  // Phone layouts drop the rail: hand the chrome width back so the header's
+  // brand column doesn't keep holding a wide column with no rail under it.
+  reportRailWidth(null)
 })
 
 // Docked = takes up layout width (a normal, always-visible rail). In auto-hide
@@ -439,19 +498,24 @@ const railVisible = computed(
        absolute overlay, so revealing it on hover never reflows the canvas. -->
   <div
     class="h-full shrink-0 transition-[width] duration-200 ease-out"
-    :class="docked ? 'w-(--nexow-chrome-bar-size)' : 'w-0'"
+    :style="{ width: docked ? `${railWidth}px` : '0px' }"
   />
 
   <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts). -->
+  <!-- `w-fit`: the squares size the rail, not the other way round — letters alone
+       leave it at the chrome width (their column is exactly that wide), and a name
+       stretches it to the widest one drawn. min-w keeps the chrome square in the
+       name-only mode, where no letter column holds the floor. -->
   <aside
+    ref="asideEl"
     data-tour="rail"
-    class="chrome-rail absolute inset-y-0 left-0 z-40 w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    class="chrome-rail absolute inset-y-0 left-0 z-40 w-fit min-w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   >
-    <div class="flex h-full w-(--nexow-chrome-bar-size) flex-col">
+    <div class="flex h-full w-full flex-col">
       <!-- Fitting workspaces (the flex-1 area we measure for the vertical fit).
            Left inset matches the header tab row's top gap (`--nexow-chrome-inset`);
            no right or top padding: the squares run flush to the rail's trailing edge
@@ -470,13 +534,21 @@ const railVisible = computed(
         @update:open="onEditorOpenChange"
       >
         <template #anchor>
-          <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
+          <!-- The tooltip is the only place a hidden or cut name is readable, so it
+               stands down when the square already prints the whole thing. -->
+          <UTooltip
+            :text="displayName(ws)"
+            :content="{ side: 'right' }"
+            :disabled="editingId === ws.id || !(hideTitle || isTrimmed(ws))"
+          >
             <button
               :ref="teleport.zoneRef('workspace', ws.id)"
               type="button"
               draggable="true"
               class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
               :class="[
+                hideTitle ? '' : 'chrome-tab-rail--labeled',
+                hideTitle || !hideIcon ? '' : 'pl-1.5',
                 ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : '',
                 closingWorkspaceId === ws.id ? 'rail-square--closing' : '',
@@ -495,7 +567,8 @@ const railVisible = computed(
               @dragover.prevent
               @dragend="onDragEnd"
             >
-              {{ displayLetter(ws) }}
+              <span v-if="!hideIcon" class="chrome-tab-rail__letter">{{ displayLetter(ws) }}</span>
+              <span v-if="!hideTitle" class="chrome-tab-rail__name">{{ tabLabel(ws) }}</span>
             </button>
           </UTooltip>
         </template>

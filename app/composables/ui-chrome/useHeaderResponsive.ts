@@ -37,7 +37,7 @@
 // useToolbar/usePersistedState and the ResizeObserver teardown of DashboardCanvas.
 
 import type { LogoMode } from '~/composables/settings/useAppearance'
-import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
+import { useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
 
 export interface TabLayout {
   /** Tab ids to render in the strip, in display order. */

@@ -4,15 +4,15 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
 import { collabRosterSizes } from '~/composables/collab/useCollabSession'
 import {
-  SCREEN_TAB_LABEL_MODES,
-  SCREEN_TAB_NAME_MAX,
-  trimScreenTabName,
-  useScreenTabLabels
-} from '~/composables/ui-chrome/useScreenTabLabels'
+  trimTabName,
+  useScreenTabLabels,
+  useTabLabelsMenuItem
+} from '~/composables/ui-chrome/useTabLabels'
 
 const {
   dashboards,
   activeWorkspace,
+  activeWorkspaceIndex,
   activeId,
   setActive,
   addDashboard,
@@ -50,8 +50,9 @@ const {
 
 // Letter + title / title alone / letter alone / whichever fits — set from a
 // tab's own right-click menu. 'auto' (the default) leaves the decision to the
-// measurement below.
-const { mode: tabLabelMode, trim: trimTabNames } = useScreenTabLabels()
+// measurement below. The workspace rail carries the same menu over its own pref.
+const screenTabLabels = useScreenTabLabels()
+const { mode: tabLabelMode, trim: trimTabNames } = screenTabLabels
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -179,9 +180,9 @@ function fullLabel(d: Dashboard): string {
 }
 
 /** What the tab prints: the draft while editing, the saved name otherwise, cut
- *  to a fixed length when the strip is set to shorten long names. */
+ *  to the chosen length when the strip is set to shorten long names. */
 function tabLabel(d: Dashboard): string {
-  return trimScreenTabName(displayName(d), trimTabNames.value)
+  return trimTabName(displayName(d), trimTabNames.value)
 }
 
 /** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
@@ -328,11 +329,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => openEditor(d)
       },
       {
-        // `/?w=<workspace>&screen=<this>` — the link the address bar already
+        // `/?x=<this tab>&y=<workspace>` — the link the address bar already
         // carries, surfaced where the screen is.
         label: t('common.copyLink'),
         icon: 'i-lucide-link-2',
-        onSelect: () => { void copyCanvasLink(activeWorkspace.value.name, d.name) }
+        onSelect: () => {
+          void copyCanvasLink(
+            activeWorkspaceIndex.value + 1,
+            dashboards.value.findIndex((s) => s.id === d.id) + 1
+          )
+        }
       },
       {
         // Same ShareAssetModal widgets and workspaces open — marketplace shelf
@@ -358,33 +364,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
 // How every tab in the strip renders itself — a flyout of exclusive choices,
 // not a per-screen setting, so it sits in its own group below the actions that
 // DO belong to the screen you right-clicked.
-const tabLabelsItem = computed<ContextMenuItem>(() => ({
-  label: t('screens.tabLabels.title'),
-  icon: 'i-lucide-case-sensitive',
-  // Two groups, ruled apart: the shape a tab takes, then how long its name may
-  // run — the second applies to whichever of the first shows a title, so it
-  // must not read as a fifth exclusive choice.
-  children: [
-    SCREEN_TAB_LABEL_MODES.map(m => ({
-      label: t(m.labelKey),
-      icon: m.icon,
-      // Exclusive, so selecting one leaves it checked and clears the others —
-      // `checked` is read from the live pref, which the flyout re-renders on.
-      type: 'checkbox' as const,
-      checked: tabLabelMode.value === m.id,
-      onSelect: () => { tabLabelMode.value = m.id }
-    })),
-    [{
-      label: t('screens.tabLabels.trim', { count: SCREEN_TAB_NAME_MAX }),
-      icon: 'i-lucide-scissors',
-      type: 'checkbox' as const,
-      checked: trimTabNames.value,
-      // Nothing to cut when no title is drawn.
-      disabled: tabLabelMode.value === 'icons',
-      onSelect: () => { trimTabNames.value = !trimTabNames.value }
-    }]
-  ]
-}))
+const tabLabelsItem = useTabLabelsMenuItem(screenTabLabels)
 
 const {
   openKey: tabOpenKey,

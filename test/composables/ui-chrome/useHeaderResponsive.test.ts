@@ -29,7 +29,7 @@ mockNuxtImport('useColorMode', () => () => colorModeState)
 import { useHeaderResponsive, type HeaderResponsiveApi } from '~/composables/ui-chrome/useHeaderResponsive'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useScreenTabLabels } from '~/composables/ui-chrome/useScreenTabLabels'
+import { useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
 
 // The fake header's live geometry. `clientW` drives the STAGE decision; `navW` drives
 // the TAB FIT — separate on purpose, exactly as in the real DOM.

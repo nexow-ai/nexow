@@ -10,6 +10,14 @@
     "save": "Save",
     "back": "Back",
     "copyLink": "Copy link",
-    "linkCopied": "Link copied"
+    "linkCopied": "Link copied",
+    "tabLabels": {
+      "title": "Tab labels",
+      "auto": "Fit automatically",
+      "names": "Icon and name",
+      "titles": "Name only",
+      "icons": "Icon only",
+      "trim": "Trim to {count} letters"
+    }
   }
 }
