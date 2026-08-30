@@ -104,7 +104,9 @@ const searchHits = computed(() => searchingCatalogue.value
 
 const artStickerHits = computed(() => {
   if (!mediaOpen.value || mediaTab.value !== 'normal' || query.value.trim().length < 2) return null
-  return searchEmojiCatalogue(query.value, { stickers: true, labels: catalogueLabels.value }).stickers
+  // `normalize()` can empty a 2-char query that is all punctuation, and then the
+  // search returns null rather than empty hits — same "no results" for this list.
+  return searchEmojiCatalogue(query.value, { stickers: true, labels: catalogueLabels.value })?.stickers ?? null
 })
 
 const localStickerHits = computed(() => {
