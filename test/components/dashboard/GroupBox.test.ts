@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import GroupBox from '~/components/dashboard/GroupBox.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -96,6 +96,21 @@ describe('GroupBox', () => {
     await wrapper.find('button[aria-label="Edit all prompts"]').trigger('click')
     expect(view.get('a')).toBe('prompt')
     expect(view.get('b')).toBe('prompt')
+  })
+
+  it('does not paint the show-widgets header button as selected in the editor', async () => {
+    const wrapper = await mount()
+    const view = useWidgetView()
+    view.set('a', 'prompt')
+    view.set('b', 'prompt')
+    await nextTick()
+
+    const show = wrapper.findAllComponents({ name: 'UButton' }).find(
+      (b) => b.attributes('aria-label') === 'Show all widgets'
+    )
+    expect(show).toBeTruthy()
+    expect(show!.props('color')).toBe('neutral')
+    expect(show!.props('variant')).toBe('ghost')
   })
 
   it('the close button removes the group', async () => {

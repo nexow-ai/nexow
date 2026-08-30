@@ -120,8 +120,8 @@ onBeforeUnmount(() => {
         <UTooltip v-if="allPrompt" :text="$t('widget.showWidgets')">
           <UButton
             icon="i-lucide-layout-dashboard"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="ghost"
             size="xs"
             square
             :aria-label="$t('widget.showAllWidgets')"

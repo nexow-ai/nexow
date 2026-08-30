@@ -306,6 +306,28 @@ describe('WidgetBox', () => {
     useWidgetView().set('w1', 'ui')
   })
 
+  // The show-widget control is the way BACK to the running view. Painting it
+  // selected (primary/soft) while Chat / Wires / Code is already open made it
+  // look like both the widget and the editor tab were the current view.
+  it('does not paint the show-widget header button as selected in the editor', async () => {
+    const wrapper = await mount()
+    useWidgetView().set('w1', 'prompt')
+    await nextTick()
+
+    const buttons = wrapper.findAllComponents({ name: 'UButton' })
+    const show = buttons.find((b) => b.attributes('aria-label') === 'Show widget')
+    expect(show).toBeTruthy()
+    expect(show!.props('color')).toBe('neutral')
+    expect(show!.props('variant')).toBe('ghost')
+
+    const chat = buttons.find((b) => b.attributes('aria-label') === 'Chat')
+    expect(chat).toBeTruthy()
+    expect(chat!.props('color')).toBe('primary')
+    expect(chat!.props('variant')).toBe('soft')
+
+    useWidgetView().set('w1', 'ui')
+  })
+
   it('offers "Move to…" in the context menu alongside the other screens', async () => {
     const wrapper = await mount()
     await wrapper.find('div.absolute').trigger('contextmenu')

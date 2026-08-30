@@ -3,6 +3,11 @@
 // controls (editor tabs, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
+//
+// Which pieces the bar actually carries is a user setting (useWidgetHeaderItems),
+// flipped from the two chrome clusters' own right-click menu — the same move as
+// right-clicking the header's panel-button strip. The title between them keeps
+// bubbling its right-click to WidgetBox, so the widget menu stays where it was.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
@@ -12,6 +17,8 @@ import {
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderMenuItems'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 const props = defineProps<{
@@ -45,6 +52,19 @@ const emit = defineEmits<{
 }>()
 
 const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n({ useScope: 'global' })
+
+// Per-piece show/hide, app-wide. `shows()` gates every optional bit of the bar.
+const { isVisible: shows } = useWidgetHeaderItems()
+const { headerItemGroups } = useWidgetHeaderMenuItems()
+
+// The chrome menu shares the app-wide overlay slot, so opening it closes the
+// widget/canvas/tab menu and vice versa (see useOverlayContextMenu).
+const chromeMenu = useScopedOverlayContextMenu(() => `widget-header:${props.widgetId}`)
+
+function onChromeContextMenu(e: MouseEvent) {
+  chromeMenu.show(e.clientX, e.clientY)
+}
 
 const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
@@ -122,15 +142,21 @@ onBeforeUnmount(() => {
     @dblclick="onDblClick"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
-      <!-- Embedded website: the site's own favicon before the title, matching
-           how connection logos already lead a data widget's name. -->
-      <WidgetsEmbedSiteIcon :widget-id="widgetId" size="md" />
-      <!-- Data connections this widget uses, as logos before the title; hover one
-           for its account / status detail (standard connections + custom fetch). -->
-      <WidgetsConnectionsIcons :widgets="[{ id: widgetId, title }]" />
-      <WidgetsPublicBadge :widgets="[{ id: widgetId, title }]" />
-      <WidgetsPublishLinks :widgets="[{ id: widgetId, title }]" />
-      <WidgetsUsageBadge :widgets="[{ id: widgetId, title }]" />
+      <!-- Leading badge cluster. `contents` rather than a box: these stay direct
+           flex items of the bar (an empty wrapper would still claim the parent's
+           gap and push the title over), while the element itself is real enough
+           to catch the right-click that opens the chrome menu. -->
+      <div class="contents" @contextmenu.capture.prevent.stop="onChromeContextMenu">
+        <!-- Embedded website: the site's own favicon before the title, matching
+             how connection logos already lead a data widget's name. -->
+        <WidgetsEmbedSiteIcon v-if="shows('siteIcon')" :widget-id="widgetId" size="md" />
+        <!-- Data connections this widget uses, as logos before the title; hover one
+             for its account / status detail (standard connections + custom fetch). -->
+        <WidgetsConnectionsIcons v-if="shows('connections')" :widgets="[{ id: widgetId, title }]" />
+        <WidgetsPublicBadge v-if="shows('publicBadge')" :widgets="[{ id: widgetId, title }]" />
+        <WidgetsPublishLinks v-if="shows('publishLinks')" :widgets="[{ id: widgetId, title }]" />
+        <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
+      </div>
       <UiEditableLabel
         :model-value="title"
         :editable="!isLocked"
@@ -142,10 +168,14 @@ onBeforeUnmount(() => {
 
     <!-- Trailing controls. The off-screen wire pill leads them and stays
          visible at rest (it's a status mark, not chrome); the rest fade in
-         on hover so the header stays quiet when you're not using it. -->
-    <div class="flex items-center gap-1">
+         on hover so the header stays quiet when you're not using it.
+
+         Right-click anywhere in here opens the chrome menu. Strip the cluster
+         bare and there's nothing left to right-click, which is why the same rows
+         also hang off the widget context menu (WidgetBox, "Header items"). -->
+    <div class="flex items-center gap-1" @contextmenu.capture.prevent.stop="onChromeContextMenu">
       <UPopover
-        v-if="offScreenLinks?.length"
+        v-if="offScreenLinks?.length && shows('offScreenLinks')"
         v-model:open="offScreenMenuOpen"
       >
         <UTooltip :text="t('links.linkedElsewhere')">
@@ -194,7 +224,7 @@ onBeforeUnmount(() => {
              `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
              no room to spare, and squeezing the buttons is how a long title used
              to clip them. -->
-        <template v-if="!isLocked">
+        <template v-if="!isLocked && shows('editorTabs')">
           <UTooltip
             v-if="isPrompt"
             :text="$t('widget.showWidget')"
@@ -202,8 +232,8 @@ onBeforeUnmount(() => {
           >
             <UButton
               icon="i-lucide-layout-dashboard"
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="ghost"
               size="xs"
               square
               :aria-label="$t('widget.showWidget')"
@@ -230,14 +260,14 @@ onBeforeUnmount(() => {
           </UTooltip>
         </template>
         <DashboardWidgetCaptureButton
-          v-if="!recordingHere"
+          v-if="!recordingHere && shows('capture')"
           :widget-id="widgetId"
           :title="title"
           :disabled="isPrompt"
           @screenshot="emit('screenshot')"
           @share-image="emit('shareImage')"
         />
-        <UTooltip :text="$t('widget.shareToCommunity')">
+        <UTooltip v-if="shows('publish')" :text="$t('widget.shareToCommunity')">
           <UButton
             icon="i-lucide-share-2"
             color="neutral"
@@ -249,7 +279,7 @@ onBeforeUnmount(() => {
             @click="emit('share')"
           />
         </UTooltip>
-        <UTooltip :text="$t('widget.rerender')">
+        <UTooltip v-if="shows('rerender')" :text="$t('widget.rerender')">
           <UButton
             icon="i-lucide-refresh-cw"
             color="neutral"
@@ -265,7 +295,7 @@ onBeforeUnmount(() => {
         </UTooltip>
         <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
              the box smaller — this unmounts the widget until you click it open. -->
-        <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
+        <UTooltip v-if="!isLocked && shows('tile')" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
           <UButton
             icon="i-lucide-minimize"
             color="neutral"
@@ -277,7 +307,7 @@ onBeforeUnmount(() => {
             @click="emit('collapseToTile')"
           />
         </UTooltip>
-        <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
+        <UTooltip v-if="!isLocked && shows('minimize')" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
           <UButton
             icon="i-lucide-minimize-2"
             color="neutral"
@@ -292,7 +322,7 @@ onBeforeUnmount(() => {
         </UTooltip>
         <!-- Restore uses shrink — fullscreen-exit is not a Lucide icon and left an
              empty hole when maximized. -->
-        <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
+        <UTooltip v-if="shows('maximize')" :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">
           <UButton
             :icon="maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2'"
             color="neutral"
@@ -305,7 +335,7 @@ onBeforeUnmount(() => {
           />
         </UTooltip>
         <UTooltip
-          v-if="!isLocked || (widgetLocked && !dashboardLocked)"
+          v-if="shows('close') && (!isLocked || (widgetLocked && !dashboardLocked))"
           :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.closeWidget')"
           :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
         >
@@ -320,6 +350,17 @@ onBeforeUnmount(() => {
         </UTooltip>
       </div>
     </div>
+
+    <!-- Header chrome show/hide menu (teleported to body, so the bar's
+         overflow-hidden doesn't clip it). -->
+    <UiContextMenu
+      :open="chromeMenu.open"
+      :x="chromeMenu.x"
+      :y="chromeMenu.y"
+      :items="headerItemGroups"
+      :header="{ icon: 'i-lucide-panel-top', title: t('widget.headerItems.title'), description: t('widget.headerItems.description') }"
+      @close="chromeMenu.close()"
+    />
   </div>
 </template>
 
