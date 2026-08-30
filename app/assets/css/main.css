@@ -891,10 +891,8 @@ html.dark .shiki span,
  * ───────────────────────────────────────────────────────────────────────── */
 .chrome-panel-stack--docked .chrome-panel-header {
   /* No inset: a hung tab row starts ON the accent, the way the header's tab
-     row ends on it. The CSS border sits under the light; this shadow is the
-     extra straight gray rule one pixel below, so both read at once. */
+     row ends on it. The 1px gray border stays under the light. */
   margin-bottom: 0;
-  box-shadow: 0 1px 0 color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 .chrome-panel-stack--docked .chrome-panel-subheader--flush {
@@ -936,7 +934,6 @@ html.dark .shiki span,
 .chrome-panel-expanded .chrome-panel-header {
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
-  box-shadow: none;
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush {
