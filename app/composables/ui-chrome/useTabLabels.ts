@@ -93,8 +93,15 @@ export function useWorkspaceTabLabels(): TabLabels {
 /** The "Tab labels" flyout, built once for both strips so the two menus can't
  *  drift apart. Two groups, ruled apart: the shape a tab takes, then how long its
  *  name may run — the second applies to whichever of the first shows a title, so
- *  it must not read as a fifth exclusive choice. */
-export function useTabLabelsMenuItem({ mode, trim }: TabLabels): ComputedRef<ContextMenuItem> {
+ *  it must not read as a fifth exclusive choice.
+ *
+ *  `titleless` is which modes draw no title at all, and so have nothing to cut:
+ *  the letter-only mode everywhere, plus 'auto' on the workspace rail, where it
+ *  means the narrow letters-only rail rather than a measured fit. */
+export function useTabLabelsMenuItem(
+  { mode, trim }: TabLabels,
+  titleless: (m: TabLabelMode) => boolean = m => m === 'icons'
+): ComputedRef<ContextMenuItem> {
   const { t } = useI18n({ useScope: 'global' })
 
   return computed(() => ({
@@ -116,7 +123,7 @@ export function useTabLabelsMenuItem({ mode, trim }: TabLabels): ComputedRef<Con
         type: 'checkbox' as const,
         checked: trim.value === `${n}`,
         // Nothing to cut when no title is drawn.
-        disabled: mode.value === 'icons',
+        disabled: titleless(mode.value),
         // At most one length at a time, and picking the checked one puts full
         // names back — so the pair works as a toggle with two settings rather
         // than a choice you can't leave.

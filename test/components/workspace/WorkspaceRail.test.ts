@@ -118,6 +118,20 @@ describe('WorkspaceRail tab labels', () => {
     expect(square.find('.chrome-tab-rail__name').text()).toBe('Workspace 1')
   })
 
+  // The rail's 'auto' IS the letters-only rail, so a trim there would have
+  // nothing to cut — the rows say so rather than doing nothing when clicked.
+  it('offers the trims only once a name is drawn', async () => {
+    const wrapper = await mount()
+    await openLabelsFlyout(wrapper)
+    expect(menuButton('Trim to 4 letters')!.disabled).toBe(true)
+
+    menuButton('Icon and name')!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(menuButton('Trim to 4 letters')!.disabled).toBe(false)
+  })
+
   it('drops the letter in the name-only mode', async () => {
     const wrapper = await mount()
     await openLabelsFlyout(wrapper)

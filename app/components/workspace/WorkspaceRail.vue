@@ -405,8 +405,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 // How every square in the rail renders itself — a rail-wide choice, not a
 // per-workspace setting, so it sits in its own group below the actions that DO
 // belong to the workspace you right-clicked. Same flyout the screen tabs open,
-// pointed at the rail's own pref (see useTabLabels).
-const tabLabelsItem = useTabLabelsMenuItem(workspaceTabLabels)
+// pointed at the rail's own pref (see useTabLabels). 'auto' counts as titleless
+// here: it is the narrow rail, so a trim would have nothing to cut.
+const tabLabelsItem = useTabLabelsMenuItem(
+  workspaceTabLabels,
+  m => m === 'auto' || m === 'icons'
+)
 
 function onContextMenu(e: MouseEvent, ws: Workspace) {
   show(`ws:${ws.id}`, e.clientX, e.clientY)
