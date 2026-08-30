@@ -265,7 +265,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         color: 'error',
         onSelect: () => { void collabWorkspace.close(d.collabId!) }
       }
-    ]]
+    ], [tabLabelsItem.value]]
   }
 
   const publiclyShared = !!sharing.shareFor(d.id)

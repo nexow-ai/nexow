@@ -11,6 +11,12 @@
     "iconLabel": "Letra del icono",
     "pickEmoji": "Elegir emoji",
     "moreScreens": "{count} pantallas más",
+    "tabLabels": {
+      "title": "Etiquetas de pestaña",
+      "auto": "Ajustar automáticamente",
+      "names": "Mostrar siempre los nombres",
+      "icons": "Solo iconos"
+    },
     "closeTitle": "¿Cerrar pantalla?",
     "closeDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",
     "closeConfirm": "Cerrar pantalla",
