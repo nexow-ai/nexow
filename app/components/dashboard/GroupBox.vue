@@ -3,6 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { canvasBoxZIndex } from '~/utils/dashboard/boxLayer'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import {
@@ -66,7 +67,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, fullscreen, expanded, raised, toggleMaximize, toggleFullscreen, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -361,15 +362,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 <template>
   <div
     :data-group-id="group.id"
-    style="border-radius: var(--ui-radius)"
-    class="group/box absolute flex flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
+    class="group/box absolute"
     :class="[
-      swapTarget
-        ? 'border-primary ring-2 ring-primary'
-        : active
-          ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
-          : 'border-default hover:shadow-md',
-      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out',
+      interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'group-box--arranging' : ''
     ]"
     :style="{
@@ -382,11 +377,34 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       // In transit the box goes see-through and rides above whatever it crosses
       // (the free canvas lets it travel straight over its neighbours).
       opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
-      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 9
+      // Same scale as free widgets (see canvasBoxZIndex). backdrop-filter lives
+      // on the inner shell so it cannot promote this stacking context above a
+      // raised sibling — that was burying fullscreen widgets under a join.
+      zIndex: canvasBoxZIndex({
+        dragging: !!(dragOffset || dragging),
+        raised,
+        active,
+        othersRaised
+      }),
+      isolation: raised ? 'isolate' : undefined
     }"
     @pointerdown="onGroupPointerDown"
     @contextmenu.prevent.stop="onGroupContextMenu"
+    @transitionend.self="onSettled"
   >
+    <!-- Clipping shell: rounded corners + border + blur. z-index stays on the
+         outer wrapper so a sibling overlay can cover this box. -->
+    <div
+      style="border-radius: var(--ui-radius)"
+      class="group-box-shell relative flex h-full w-full flex-col overflow-hidden border bg-elevated/40 shadow-sm backdrop-blur-sm"
+      :class="
+        swapTarget
+          ? 'border-primary ring-2 ring-primary'
+          : active
+            ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
+            : 'border-default hover:shadow-md'
+      "
+    >
     <!-- Shared header (drag handle): title / tab strip + fan-out controls. -->
     <DashboardGroupBoxHeader
       :group="group"
@@ -461,6 +479,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           </div>
         </div>
       </template>
+    </div>
     </div>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the flex-wrap layout). -->
@@ -558,6 +577,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 .group-box--arranging {
   transition-duration: 560ms !important;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.group-box--arranging > .group-box-shell {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--ui-primary) 30%, transparent),

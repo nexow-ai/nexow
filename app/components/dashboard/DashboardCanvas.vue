@@ -162,6 +162,9 @@ function membersOf(group: { memberIds: string[] }): Widget[] {
 // multi-select.
 function onCanvasPointerDown() {
   focusedWidgetId.value = null
+  // Widget iframes keep keyboard focus after a click on this non-focusable
+  // layer. Pull focus here so +/− reach the parent shortcut listener.
+  canvasEl.value?.focus({ preventScroll: true })
   linkPick.reset()
   selection.clear()
   selectedBoardId.value = null
@@ -1102,6 +1105,7 @@ const {
 } = useScopedOverlayContextMenu(`canvas:${props.dashboard.id}`)
 
 function onCanvasContextMenu(e: MouseEvent) {
+  canvasEl.value?.focus({ preventScroll: true })
   menuClientPoint.value = { x: e.clientX, y: e.clientY }
   showCanvasMenu(e.clientX, e.clientY)
 }
@@ -1220,7 +1224,8 @@ async function confirmRemoveWidget() {
     ref="canvasEl"
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
-    class="canvas-grid relative h-full w-full"
+    tabindex="-1"
+    class="canvas-grid relative h-full w-full outline-none"
     :class="canvasOverflowClass"
     @pointermove="onCollabPointerMove"
     @dragenter.prevent="onDragEnter"
@@ -1270,6 +1275,20 @@ async function confirmRemoveWidget() {
         />
       </div>
 
+      <!-- Groups/joins first, then free widgets. Every box uses the same
+           z-index scale (canvasBoxZIndex); at equal z, later siblings paint
+           on top, so a fullscreen widget is never buried under a join. -->
+      <DashboardGroupBox
+        v-for="g in groups"
+        :key="g.id"
+        :group="g"
+        :members="membersOf(g)"
+        :active="focusedWidgetId === g.id"
+        :locked="locked"
+        :dashboard-id="props.dashboard.id"
+        @focus="focusedWidgetId = g.id"
+      />
+
       <DashboardWidgetBox
         v-for="w in visibleFreeWidgets"
         :key="w.id"
@@ -1292,18 +1311,6 @@ async function confirmRemoveWidget() {
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
         @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
-      />
-
-      <!-- Grouped widgets render inside their group container. -->
-      <DashboardGroupBox
-        v-for="g in groups"
-        :key="g.id"
-        :group="g"
-        :members="membersOf(g)"
-        :active="focusedWidgetId === g.id"
-        :locked="locked"
-        :dashboard-id="props.dashboard.id"
-        @focus="focusedWidgetId = g.id"
       />
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap

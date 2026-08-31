@@ -8,14 +8,16 @@
 //   - minimize, which writes fractions on the free canvas but ONLY the phone height
 //     while reflowing (a phone edit may never rewrite the desktop layout), and
 //   - the gesture engine being blocked while locked, maximized, or fullscreen.
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { h, reactive } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { resetCanvasBoxLayer, useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { MIN_PX, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface BoxCfg {
+  id: string
   item: { fx: number; fy: number; fw: number; fh: number }
   canvasW: number
   canvasH: number
@@ -25,9 +27,12 @@ interface BoxCfg {
   siblings: Widget[]
 }
 
+beforeEach(() => resetCanvasBoxLayer())
+
 /** Mount a host wiring configurable getters + spy callbacks into useCanvasBox. */
 async function mountBox(overrides: Partial<BoxCfg> = {}) {
   const cfg = reactive<BoxCfg>({
+    id: 'box-1',
     item: { fx: 0.1, fy: 0.2, fw: 0.4, fh: 0.5 },
     canvasW: 1000,
     canvasH: 800,
@@ -41,16 +46,18 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
     onUpdate: vi.fn((_patch: Partial<Widget>) => {}),
     onResize: vi.fn(),
     onDragStart: vi.fn(),
-    onDragEnd: vi.fn(),
-    onResizeStart: vi.fn(),
     onResizeEnd: vi.fn(),
+    onResizeStart: vi.fn(),
+    onDragEnd: vi.fn(),
     onFocus: vi.fn()
   }
   let api!: ReturnType<typeof useCanvasBox>
+  let layer!: ReturnType<typeof useCanvasBoxLayer>
   await mountSuspended({
     setup() {
+      layer = useCanvasBoxLayer()
       api = useCanvasBox({
-        id: () => 'box-1',
+        id: () => cfg.id,
         item: () => cfg.item,
         canvasW: () => cfg.canvasW,
         canvasH: () => cfg.canvasH,
@@ -63,7 +70,7 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
       return () => h('div')
     }
   })
-  return { cfg, spies, api: () => api }
+  return { cfg, spies, api: () => api, layer: () => layer }
 }
 
 function pointerDown(clientX = 0, clientY = 0): PointerEvent {
@@ -164,6 +171,20 @@ describe('useCanvasBox — maximize', () => {
     expect(api().raised.value).toBe(true)
     api().onSettled()
     expect(api().raised.value).toBe(false)
+  })
+
+  it('tells sibling boxes when another canvas box is raised', async () => {
+    // One mount: each mountSuspended is its own Nuxt app, so a second box
+    // would not see this one's useState. Production is a single app.
+    const { api, layer } = await mountBox({ id: 'group' })
+    expect(api().othersRaised.value).toBe(false)
+
+    layer().markRaised('widget', true)
+    expect(api().raised.value).toBe(false)
+    expect(api().othersRaised.value).toBe(true)
+
+    layer().markRaised('widget', false)
+    expect(api().othersRaised.value).toBe(false)
   })
 
   it('maximize wins over the reflow rect when nothing else occupies the stack', async () => {

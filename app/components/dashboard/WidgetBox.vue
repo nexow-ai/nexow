@@ -4,6 +4,7 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { canvasBoxZIndex } from '~/utils/dashboard/boxLayer'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
@@ -163,7 +164,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, fullscreen, expanded, raised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -799,8 +800,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       // straight over its neighbours, and you have to be able to see what is
       // underneath to aim a swap.
       opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
-      // …and rides above everything it is being dragged across.
-      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 10
+      // Same scale as groups/joins (see canvasBoxZIndex): a raised overlay
+      // covers every other canvas box, including a join rendered later in the DOM.
+      zIndex: canvasBoxZIndex({
+        dragging: !!(dragOffset || dragging),
+        raised,
+        active,
+        othersRaised
+      }),
+      isolation: raised ? 'isolate' : undefined
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"

@@ -10,11 +10,12 @@
 // root also transitions box-shadow, so a hover shadow change would fire a spurious
 // settle there — it instead forwards a clean geometry-settle from its header. Both
 // paths call the single `onSettled` returned here, so the script no longer diverges.
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 import { MIN_PX, TILE_PX, availableSpaceRect, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface FracGeom {
@@ -90,6 +91,8 @@ export function useCanvasBox(opts: {
   /** True while either overlay is on (or still settling back). */
   expanded: Ref<boolean>
   raised: Ref<boolean>
+  /** True while some other canvas box (widget, group, or join) is raised. */
+  othersRaised: Ref<boolean>
   toggleMaximize: () => void
   toggleFullscreen: () => void
   /** Shrink the stored rect to the canvas minimum (exits overlays first). */
@@ -128,6 +131,10 @@ export function useCanvasBox(opts: {
   // Stays true for the full overlay *and* restore animation, so the box renders
   // above its neighbours until it has settled back into its docked spot.
   const raised = ref(false)
+  const layer = useCanvasBoxLayer()
+  const othersRaised = computed(() => layer.othersRaised(opts.id()))
+  watch(raised, (on) => layer.markRaised(opts.id(), on), { immediate: true })
+  onUnmounted(() => layer.markRaised(opts.id(), false))
 
   function dockedPx(): PxRect {
     if (opts.reflow?.()) {
@@ -336,6 +343,7 @@ export function useCanvasBox(opts: {
     fullscreen,
     expanded,
     raised,
+    othersRaised,
     toggleMaximize,
     toggleFullscreen,
     minimize,

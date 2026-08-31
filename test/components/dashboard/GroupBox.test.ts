@@ -70,6 +70,11 @@ describe('GroupBox', () => {
     expect(wrapper.text()).not.toContain('My group')
   })
 
+  it('rests on the same z-index layer as a free widget', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('[data-group-id]').attributes('style') ?? '').toContain('z-index: 10')
+  })
+
   it('mosaic layout shows the single group name', async () => {
     const wrapper = await mount(makeGroup('mosaic'))
     expect(wrapper.text()).toContain('My group')

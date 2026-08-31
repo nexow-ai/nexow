@@ -484,6 +484,27 @@ describe('DashboardCanvas', () => {
       }
     })
 
+    it('takes keyboard focus when the empty canvas is pressed', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountAt(undefined)
+        const root = wrapper.find('[data-nexow-dashboard-canvas]')
+        expect(root.attributes('tabindex')).toBe('-1')
+        document.body.appendChild(wrapper.element as HTMLElement)
+        const iframe = document.createElement('iframe')
+        document.body.appendChild(iframe)
+        iframe.focus()
+        expect(document.activeElement).toBe(iframe)
+
+        await wrapper.find('.no-callout').trigger('pointerdown')
+        expect(document.activeElement).toBe(root.element)
+
+        iframe.remove()
+      } finally {
+        restore()
+      }
+    })
+
     it('ignores a stored zoom while the canvas reflows into a phone stack', async () => {
       const restore = stubCanvasSize(380, 800)
       try {

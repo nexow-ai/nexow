@@ -8,6 +8,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
+import { resetCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -119,6 +120,7 @@ beforeEach(() => {
   share.postOpen.value = false
   share.postRequest.value = null
   vi.clearAllMocks()
+  resetCanvasBoxLayer()
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
@@ -169,6 +171,16 @@ describe('WidgetBox', () => {
     expect(style).toContain('top: 80px')
     expect(style).toContain('width: 300px')
     expect(style).toContain('height: 240px')
+    expect(style).toContain('z-index: 10')
+  })
+
+  it('raises above groups and joins when the widget goes fullscreen', async () => {
+    const wrapper = await mount()
+    const fullscreen = wrapper.find('button[aria-label="Full screen widget"]')
+    expect(fullscreen.exists()).toBe(true)
+    await fullscreen.trigger('click')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style') ?? '').toContain('z-index: 48')
   })
 
   it('shows the widget title', async () => {
