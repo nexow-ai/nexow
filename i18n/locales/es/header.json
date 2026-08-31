@@ -18,6 +18,7 @@
     "community": "Comunidad",
     "marketplace": "Mercado",
     "store": "Tienda",
+    "monitor": "Monitor",
     "settings": "Ajustes",
     "moreActions": "Más acciones",
     "panels": "Paneles",
@@ -38,6 +39,7 @@
       "community": "Explora y comparte paneles y widgets de la comunidad.",
       "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
       "store": "Tu lado del mercado: lo que has publicado y ganado, lo que has comprado y las regalías de las versiones de otros.",
+      "monitor": "Consumo en tiempo real de la aplicación y tu panel — carga del hilo principal, memoria, red y la parte de cada widget en ejecución.",
       "settings": "Apariencia, idioma, atajos de teclado y privacidad."
     },
     "info": {

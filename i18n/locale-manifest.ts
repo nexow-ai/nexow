@@ -17,6 +17,7 @@ export const LOCALE_NAMESPACES = [
   'collab',
   'marketplace',
   'dock',
+  'monitor',
   'release',
   'tips',
   'native'

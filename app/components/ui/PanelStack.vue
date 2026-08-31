@@ -143,6 +143,7 @@ const mounts = (id: string) => warm.value || opened[id] === true
     <LazyMarketplaceStorePanel v-if="mounts('store')" />
     <LazyConnectionsPanel v-if="mounts('connectors')" />
     <LazyThemesPanel v-if="mounts('themes')" />
+    <LazyMonitorPanel v-if="mounts('monitor')" />
     <LazySettingsPanel v-if="mounts('settings')" />
   </div>
 </template>

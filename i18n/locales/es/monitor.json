@@ -1,0 +1,47 @@
+{
+  "monitor": {
+    "title": "Monitor",
+    "close": "Cerrar monitor",
+    "app": {
+      "title": "Aplicación",
+      "live": "en vivo",
+      "cpu": "Hilo principal",
+      "cpuHint": "Carga estimada del hilo principal — la parte de cada segundo en que el hilo de la interfaz estuvo bloqueado. Los navegadores no exponen un medidor real de CPU, así que los picos cortos no se contabilizan.",
+      "estimate": "estimación",
+      "congestion": "congestión",
+      "fps": "FPS",
+      "memory": "Memoria",
+      "domNodesLabel": "Nodos DOM",
+      "memoryHint": "Heap de JavaScript de toda la aplicación (solo Chromium). Donde el navegador oculta el heap, se grafica la huella del DOM en su lugar.",
+      "domNodes": "{n} nodos DOM",
+      "ofLimit": "{pct} de {limit}",
+      "network": "Red",
+      "networkHint": "Bytes recibidos por la página, según resource timing. Las respuestas de otros orígenes sin Timing-Allow-Origin reportan cero bytes, así que esto es un mínimo — el recuento de peticiones sí es completo.",
+      "requests": "{n} peticiones",
+      "window": "últimos 2 min",
+      "chartAria": {
+        "cpu": "Carga del hilo principal en los últimos dos minutos",
+        "memory": "Uso de memoria en los últimos dos minutos",
+        "network": "Tráfico de red en los últimos dos minutos"
+      }
+    },
+    "dashboard": {
+      "title": "Panel",
+      "running": "{n} en ejecución",
+      "total": "Todos los widgets",
+      "cpuShare": "CPU",
+      "idle": "Los widgets informan mientras su pantalla está visible — cambia a una pantalla con widgets en ejecución para ver aquí su consumo."
+    },
+    "system": {
+      "title": "Sistema",
+      "storage": "Almacenamiento",
+      "storageOf": "{used} de {quota}",
+      "device": "Dispositivo",
+      "cores": "{n} núcleos",
+      "deviceMemory": "{n} GB de memoria",
+      "connection": "Conexión",
+      "session": "Tiempo de sesión",
+      "unavailable": "No lo reporta este navegador"
+    }
+  }
+}

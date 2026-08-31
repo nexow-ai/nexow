@@ -36,6 +36,7 @@ const COMPONENT_FOR: Record<string, string> = {
   agents: 'agents-panel-stub',
   connectors: 'connections-panel-stub',
   themes: 'themes-panel-stub',
+  monitor: 'monitor-panel-stub',
   settings: 'settings-panel-stub'
 }
 
@@ -50,6 +51,7 @@ mockComponent('BotsPanel', { template: '<bots-panel-stub />' })
 mockComponent('AgentsPanel', { template: '<agents-panel-stub />' })
 mockComponent('ConnectionsPanel', { template: '<connections-panel-stub />' })
 mockComponent('ThemesPanel', { template: '<themes-panel-stub />' })
+mockComponent('MonitorPanel', { template: '<monitor-panel-stub />' })
 mockComponent('SettingsPanel', { template: '<settings-panel-stub />' })
 
 const mount = (overlay: boolean) =>

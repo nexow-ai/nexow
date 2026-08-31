@@ -65,6 +65,9 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // than the catalogue, wider than a list.
   store: 380,
   themes: 320,
+  // Monitor stacks three chart cards plus readout rows — same room Reputation's
+  // grid gets, so the sparklines aren't slivers.
+  monitor: 380,
   settings: 320
 }
 
@@ -88,6 +91,7 @@ export function usePanelBehavior() {
   const { marketplaceOpen } = useMarketplacePanel()
   const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
+  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
 
   // id → its open ref (same ids as PANEL_ACTIONS).
@@ -103,6 +107,7 @@ export function usePanelBehavior() {
     marketplace: marketplaceOpen,
     store: storeOpen,
     themes: themesOpen,
+    monitor: monitorOpen,
     settings: settingsOpen
   }
 

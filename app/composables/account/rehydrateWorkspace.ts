@@ -193,6 +193,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-account-open')
   reloadPersistedBooleanState('nexow-reputation-open')
   reloadPersistedBooleanState('nexow-store-open')
+  reloadPersistedBooleanState('nexow-monitor-open')
   reloadPersistedBooleanState('nexow-community-open')
   reloadPersistedBooleanState('nexow-settings-open')
   reloadPersistedNullableStringState('nexow-copilot-active')

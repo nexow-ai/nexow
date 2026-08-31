@@ -49,6 +49,10 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
   // that can be published to and installed from the community marketplace.
   { id: 'themes', labelKey: 'themes', icon: 'i-lucide-swatch-book' },
+  // Monitor: real-time consumption of the app and the dashboard (main-thread
+  // load, memory, network, per-widget breakdown). Next to Settings — it is a
+  // system surface, not a content one.
+  { id: 'monitor', labelKey: 'monitor', icon: 'i-lucide-activity' },
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
 

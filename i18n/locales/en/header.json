@@ -18,6 +18,7 @@
     "community": "Community",
     "marketplace": "Marketplace",
     "store": "Store",
+    "monitor": "Monitor",
     "settings": "Settings",
     "moreActions": "More actions",
     "panels": "Panels",
@@ -38,6 +39,7 @@
       "community": "Explore and share dashboards and widgets from the community.",
       "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
       "store": "Your side of the marketplace: what you have listed and earned, what you have bought, and royalties from remakes.",
+      "monitor": "Real-time consumption of the app and your dashboard — main-thread load, memory, network, and each running widget's share.",
       "settings": "Appearance, language, keyboard shortcuts and privacy."
     },
     "info": {
