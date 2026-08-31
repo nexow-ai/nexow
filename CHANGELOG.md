@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.12-dev.4](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.3...v0.8.12-dev.4) (2026-08-31)
+
+
+### Bug Fixes
+
+* **ci:** deploy each Worker environment on every branch merge ([02cbab5](https://github.com/nexow-ai/nexow/commit/02cbab53b45c8207c25999a8078f641c5e0a8fb8))
+* **ci:** only run the stg→main clone on stg ([a72fad4](https://github.com/nexow-ai/nexow/commit/a72fad4a36ef53ef17d6da8c8c48e8d21c00e5e8))
+
+## [0.8.12-dev.3](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.2...v0.8.12-dev.3) (2026-08-31)
+
+
+### Bug Fixes
+
+* **ci:** resolve changelog conflicts when promoting stg to main ([708dfff](https://github.com/nexow-ai/nexow/commit/708dfff1f6845583acb301281120ef2f7e72e86f))
+
 ## [0.8.12-dev.2](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.1...v0.8.12-dev.2) (2026-08-31)
 
 
