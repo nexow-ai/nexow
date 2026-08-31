@@ -8,6 +8,7 @@
 // auto-edit handoff are canvas-scoped), so both surfaces share the look and
 // neither duplicates the behaviour.
 import { BOARD_INSERT_MENU, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 
 withDefaults(defineProps<{
   /** Line above the CTA. Empty string renders no line. */
@@ -21,22 +22,9 @@ defineEmits<{ addWidget: []; insert: [BoardElementKind] }>()
 const { t } = useI18n({ useScope: 'global' })
 
 // Random accent pair per mount — same trick as EmptyHero, so the first click on
-// a blank screen feels like the start of a widget, not a toolbar.
-const CTA_COLORS = [
-  '#ec4899',
-  '#ef4444',
-  '#22c55e',
-  '#3b82f6',
-  '#84cc16',
-  '#a855f7',
-  '#22d3ee',
-  '#f97316',
-  '#eab308'
-] as const
-function pickCtaColor() {
-  return CTA_COLORS[Math.floor(Math.random() * CTA_COLORS.length)]!
-}
-const cta = { from: pickCtaColor(), to: pickCtaColor() }
+// a blank screen feels like the start of a widget, not a toolbar. The pool is
+// the shared scene library's (one list for orbs, scenes and this gradient).
+const cta = { from: pickRandom(SCENE_COLORS), to: pickRandom(SCENE_COLORS) }
 </script>
 
 <template>
