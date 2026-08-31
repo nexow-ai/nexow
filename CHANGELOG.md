@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.12-dev.6](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.5...v0.8.12-dev.6) (2026-08-31)
+
+
+### Bug Fixes
+
+* **ci:** make the stg→main workflow valid YAML ([f4a73b5](https://github.com/nexow-ai/nexow/commit/f4a73b5994835ff98cf29096632fd477791a3e7b))
+
 ## [0.8.12-dev.5](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.4...v0.8.12-dev.5) (2026-08-31)
 
 
