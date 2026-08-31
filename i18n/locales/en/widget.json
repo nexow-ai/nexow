@@ -59,6 +59,20 @@
       "zoomAt": "Zoom ({pct}%)",
       "share": "Share"
     },
+    "toPanel": {
+      "menu": "Turn into panel",
+      "empty": "Build the widget first — an empty widget can't become a panel.",
+      "error": "Could not create the panel — please try again.",
+      "lockedTitle": "Your panel slots are full",
+      "lockedBody": "Your plan keeps up to {count} custom panels. Upgrade for more slots.",
+      "seePlans": "See plans",
+      "loading": "Loading widget…",
+      "missing": "This panel's widget could not be loaded.",
+      "close": "Close panel",
+      "deleteTitle": "Remove this panel?",
+      "deleteBody": "“{title}” and its forked history will be deleted. The widget it was made from stays on its screen.",
+      "deleteConfirm": "Remove panel"
+    },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
     "resizeBottom": "Resize from the bottom edge",

@@ -692,6 +692,31 @@ const viewSection = computed<ContextMenuItem>(() => {
   }
 })
 
+// "Turn into panel" — fork this widget (versions + chat + thumbnail) into a new
+// custom side panel. The panel count is plan-gated (~/billing/panelTiers); the
+// blocked path follows the web-embed idiom: promo toast + "See plans".
+const customPanels = useCustomPanels()
+
+async function turnIntoPanel() {
+  const res = await customPanels.createFromWidget({ id: props.widget.id, title: props.widget.title })
+  if (res === 'limit') {
+    notify({
+      level: 'info',
+      kind: 'promo',
+      title: t('widget.toPanel.lockedTitle'),
+      description: t('widget.toPanel.lockedBody', { count: customPanels.limit.value }),
+      force: true,
+      actions: [{ label: t('widget.toPanel.seePlans'), onClick: () => customPanels.promptUpgrade() }]
+    })
+  }
+  else if (res === 'empty') {
+    notify({ level: 'warn', title: t('widget.toPanel.empty'), force: true })
+  }
+  else if (res === 'error') {
+    notify({ level: 'error', title: t('widget.toPanel.error'), force: true })
+  }
+}
+
 // "Share" — everything that carries the widget somewhere else: its link and a
 // screenshot, then the Copilot and community hand-offs. None of it mutates the
 // widget, so the section is identical on a locked one. (Not "Publish": that is
@@ -748,6 +773,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
   main.push(viewSection.value)
   if (zoomSection.value) main.push(zoomSection.value)
+  // Fork this widget (history included) into a custom side panel. Creates a NEW
+  // entity and never touches this one, so — like Share — it stays available on a
+  // locked widget. The lock icon flags a full plan quota; selecting it then
+  // raises the upgrade promo instead of silently failing.
+  main.push({
+    label: t('widget.toPanel.menu'),
+    icon: customPanels.atLimit.value ? 'i-lucide-lock' : 'i-lucide-panel-right',
+    onSelect: () => { void turnIntoPanel() }
+  })
   // Non-destructive, so it stays available on a locked widget too.
   main.push({
     label: t('widget.rerender'),

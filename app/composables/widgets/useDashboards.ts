@@ -2005,6 +2005,9 @@ export function useDashboards() {
     // Anything a live session is projecting is PLACED — it is just placed on a
     // screen whose geometry this tree deliberately does not carry.
     for (const id of collabProjectedWidgetIds()) placed.add(id)
+    // A custom panel's forked widget lives on NO screen by design — the panel
+    // registry is its placement. Sweeping it would delete the panel's content.
+    for (const p of useCustomPanels().panels.value) placed.add(p.widgetId)
     return useWidgetLibrary().recoverOrphans(placed)
   }
 

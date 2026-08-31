@@ -59,6 +59,20 @@
       "zoomAt": "Zoom ({pct}%)",
       "share": "Compartir"
     },
+    "toPanel": {
+      "menu": "Convertir en panel",
+      "empty": "Construye el widget primero — un widget vacío no puede convertirse en panel.",
+      "error": "No se pudo crear el panel; inténtalo de nuevo.",
+      "lockedTitle": "Tus huecos de panel están llenos",
+      "lockedBody": "Tu plan permite hasta {count} paneles personalizados. Mejora tu plan para tener más.",
+      "seePlans": "Ver planes",
+      "loading": "Cargando widget…",
+      "missing": "No se pudo cargar el widget de este panel.",
+      "close": "Cerrar panel",
+      "deleteTitle": "¿Quitar este panel?",
+      "deleteBody": "«{title}» y su historial bifurcado se eliminarán. El widget del que se creó sigue en su pantalla.",
+      "deleteConfirm": "Quitar panel"
+    },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",
