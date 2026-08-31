@@ -64,7 +64,7 @@
       "empty": "Build the widget first — an empty widget can't become a panel.",
       "error": "Could not create the panel — please try again.",
       "lockedTitle": "Your panel slots are full",
-      "lockedBody": "Your plan keeps up to {count} custom panels. Upgrade for more slots.",
+      "lockedBody": "Custom panels included in your plan: {count}. Upgrade for more slots.",
       "seePlans": "See plans",
       "loading": "Loading widget…",
       "missing": "This panel's widget could not be loaded.",

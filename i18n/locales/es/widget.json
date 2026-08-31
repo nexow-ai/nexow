@@ -64,7 +64,7 @@
       "empty": "Construye el widget primero — un widget vacío no puede convertirse en panel.",
       "error": "No se pudo crear el panel; inténtalo de nuevo.",
       "lockedTitle": "Tus huecos de panel están llenos",
-      "lockedBody": "Tu plan permite hasta {count} paneles personalizados. Mejora tu plan para tener más.",
+      "lockedBody": "Paneles personalizados incluidos en tu plan: {count}. Mejora tu plan para tener más.",
       "seePlans": "Ver planes",
       "loading": "Cargando widget…",
       "missing": "No se pudo cargar el widget de este panel.",
