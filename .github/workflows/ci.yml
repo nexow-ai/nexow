@@ -102,3 +102,24 @@ jobs:
       - name: Test (with coverage floor)
         if: github.base_ref == 'stg'
         run: bun run test:coverage
+
+  # Push to dev/stg/main used to skip every job, so the workflow concluded
+  # "skipped" and the old workflow_run Deploy never fired. Keep a green gate
+  # on those pushes so branch status is success after a merge.
+  gate:
+    name: CI gate
+    needs: [promotion, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require no failures
+        run: |
+          set -euo pipefail
+          promo='${{ needs.promotion.result }}'
+          checks='${{ needs.checks.result }}'
+          echo "promotion=${promo} checks=${checks}"
+          if [ "$promo" = failure ] || [ "$checks" = failure ]; then
+            echo "::error::CI failed (promotion=${promo} checks=${checks})"
+            exit 1
+          fi
+
