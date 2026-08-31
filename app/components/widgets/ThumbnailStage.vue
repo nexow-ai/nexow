@@ -14,10 +14,22 @@
 import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { smokeVerdict, type SmokeVerdict } from '~/widgets/smokeTest'
 import type { WidgetLogEntry } from '~/widgets/db'
+import { entryCode, versionFiles, type WidgetFile } from '~/widgets/files'
+
+/** What to mount: a version's file tree, or a bare module for the callers that only
+ *  ever had one (a single-file widget is exactly a one-entry tree). */
+export type StageSource = string | readonly WidgetFile[]
 
 const thumbnails = useWidgetThumbnails()
-const pending = ref<{ id: string; code: string } | null>(null)
+// The whole tree is staged, never the entry alone: a multi-file widget mounted from
+// its index.js fails on its first relative import, so its thumbnail came back null and
+// the pre-publish smoke test reported a boot error for a widget that works.
+const pending = ref<{ id: string; code: string; files: WidgetFile[] } | null>(null)
 let logs: WidgetLogEntry[] = []
+
+function filesOf(source: StageSource): WidgetFile[] {
+  return typeof source === 'string' ? versionFiles({ code: source }) : [...source]
+}
 
 function onLog(entry: WidgetLogEntry) {
   // Bounded: a widget logging in a loop must not grow this without limit while
@@ -28,15 +40,16 @@ function onLog(entry: WidgetLogEntry) {
 /** Mount `code` off-screen, wait for it to render, capture + downscale, tear down.
  *  Returns the data URL, or null if the widget never became capturable / the
  *  capture failed — a missing thumbnail is non-fatal for callers (placeholder card). */
-async function captureCode(code: string): Promise<string | null> {
-  return (await stage(code)).thumbnail
+async function captureCode(source: StageSource): Promise<string | null> {
+  return (await stage(source)).thumbnail
 }
 
 /** Same single mount, both answers: the thumbnail and what the run revealed. */
-async function stage(code: string): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+async function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
   const id = `thumb-stage:${crypto.randomUUID()}`
   logs = []
-  pending.value = { id, code }
+  const files = filesOf(source)
+  pending.value = { id, code: entryCode({ files }), files }
   await nextTick()
   try {
     const thumbnail = await thumbnails.captureThumbnailFor(id, { settleMs: 900, maxWaitMs: 5000 })
@@ -48,8 +61,8 @@ async function stage(code: string): Promise<{ thumbnail: string | null; verdict:
 }
 
 /** Verdict only, for callers that already have a thumbnail. */
-async function smokeTest(code: string): Promise<SmokeVerdict> {
-  return (await stage(code)).verdict
+async function smokeTest(source: StageSource): Promise<SmokeVerdict> {
+  return (await stage(source)).verdict
 }
 
 defineExpose({ captureCode, stage, smokeTest })
@@ -61,6 +74,6 @@ defineExpose({ captureCode, stage, smokeTest })
     aria-hidden="true"
     class="pointer-events-none fixed left-0 top-0 h-[360px] w-[480px] -translate-x-full opacity-0"
   >
-    <WidgetsRuntime :code="pending.code" :widget-id="pending.id" @log="onLog" />
+    <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" @log="onLog" />
   </div>
 </template>

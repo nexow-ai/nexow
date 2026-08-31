@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed, defineComponent, h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import WidgetView from '~/components/widgets/View.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 
@@ -10,9 +12,10 @@ import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
 // against useState, which is fine in the nuxt test env.
 const activeCode = ref('')
+const activeFiles = ref<{ path: string; code: string }[]>([])
 const loadCode = vi.fn(async () => null)
 vi.mock('~/composables/widgets/useWidgetCode', () => ({
-  useWidgetCode: vi.fn(() => ({ activeCode, activeVersionId: ref<string | null>(null), loadCode }))
+  useWidgetCode: vi.fn(() => ({ activeCode, activeFiles, activeVersionId: ref<string | null>(null), loadCode }))
 }))
 vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   useWidgetLogs: vi.fn(() => ({
@@ -25,11 +28,35 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   }))
 }))
 
+// The version record behind the "you aren't on the latest version" prompt. Hoisted
+// (not a ref) because a vi.mock factory is evaluated before this file's own bindings
+// exist; `record: null` falls through to the real IndexedDB read every other test in
+// this suite relies on.
+const dbState = vi.hoisted(() => ({
+  record: null as { widgetId: string, activeVersionId: string, versions: { id: string, prompt: string, code: string, createdAt: number }[] } | null,
+  ran: [] as string[]
+}))
+vi.mock('~/widgets/db', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    getWidgetRecord: async (id: string) =>
+      dbState.record ?? (actual.getWidgetRecord as (i: string) => Promise<unknown>)(id),
+    setActiveVersion: async (_id: string, versionId: string) => { dbState.ran.push(versionId) }
+  }
+})
+
 const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true, WidgetsEmbedEditor: true }
 const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
 beforeEach(() => {
   activeCode.value = ''
+  activeFiles.value = []
+  dbState.record = null
+  dbState.ran = []
+  useWidgetVersionPick().clear('run1')
+  useWidgetVersionPick().clear('run2')
+  useWidgetVersionPick().clear('run3')
   vi.clearAllMocks()
 })
 
@@ -89,6 +116,23 @@ describe('WidgetView', () => {
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Build anything you imagine!')
+  })
+
+  // The runtime can only link the files it is handed. The dashboard host used to bind
+  // `:code` alone, so every multi-file version — however well it was built and stored —
+  // failed with "index.js imports './lib/x.js' but there is no lib/x.js in this widget".
+  it('hands the runtime the active version\'s whole file tree, not just the entry', async () => {
+    const tree = [
+      { path: 'index.js', code: "import { x } from './lib/x.js'\nexport function render(){}" },
+      { path: 'lib/x.js', code: 'export const x = 1' }
+    ]
+    activeCode.value = tree[0]!.code
+    activeFiles.value = tree
+    const wrapper = await mount({ widget: { ...widget, id: 'tree1' } })
+    const runtime = wrapper.findComponent({ name: 'WidgetsRuntime' })
+    expect(runtime.exists()).toBe(true)
+    expect(runtime.props('code')).toBe(tree[0]!.code)
+    expect(runtime.props('files')).toEqual(tree)
   })
 
   it('does NOT mount the runtime when its workspace is inactive (virtualized)', async () => {
@@ -166,5 +210,115 @@ describe('WidgetView', () => {
 
     expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
     expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+  })
+})
+
+// ---- "You aren't on the latest version" ------------------------------------
+// The builder's version rail moves a READING head, not the running code, so coming
+// back to the widget with the head parked on an older commit leaves one open
+// question. It is asked here, where the answer takes effect, and only here — asking
+// inside the builder would ask about a version the rail is already pointing at.
+describe('WidgetView — version run prompt', () => {
+  const record = (activeVersionId: string) => ({
+    widgetId: 'run1',
+    activeVersionId,
+    versions: [
+      { id: 'v1', prompt: 'first', code: 'a', createdAt: 1 },
+      { id: 'v2', prompt: 'second', code: 'b', createdAt: 2 }
+    ]
+  })
+
+  it('asks which build to run when the reading head is on an older commit', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v2')
+    useWidgetVersionPick().pick('run1', 'v1')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    const prompt = wrapper.find('[data-version-run-prompt]')
+    expect(prompt.exists()).toBe(true)
+    // Numbered the way the rail numbers it, so the button names the node clicked.
+    expect(prompt.text()).toContain('v0')
+    expect(prompt.text()).toContain('Run latest')
+  })
+
+  it('says nothing when the reading head is already on the newest build', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v2')
+    useWidgetVersionPick().pick('run1', 'v2')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+  })
+
+  it('says nothing at all when nothing has been picked', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v1')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+  })
+
+  // "Run latest" also puts the READING head back on the newest build: the builder's
+  // tabs should not keep showing v1's source once the user has said run v2.
+  it('runs the newest build and follows it again', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v1')
+    useWidgetVersionPick().pick('run1', 'v1')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    await wrapper.findAll('[data-version-run-prompt] button')[0]!.trigger('click')
+    await flushPromises()
+
+    expect(dbState.ran).toEqual(['v2'])
+    expect(useWidgetVersionPick().pickedId('run1')).toBeNull()
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+  })
+
+  // "Run v0" keeps the pick — it IS what the Code and Wires tabs are showing — but
+  // settles the question, so coming back doesn't re-litigate a decision just made.
+  it('runs the picked build and stops asking about it', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v2')
+    useWidgetVersionPick().pick('run1', 'v1')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    await wrapper.findAll('[data-version-run-prompt] button')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(dbState.ran).toEqual(['v1'])
+    expect(useWidgetVersionPick().pickedId('run1')).toBe('v1')
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+  })
+
+  // A chat chip keeps its versionId forever while local history is pruned, so a pick
+  // can outlive the version it names. Offering to run code that is gone is worse
+  // than not asking.
+  it('does not ask about a version that has been pruned away', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v2')
+    useWidgetVersionPick().pick('run1', 'gone')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+  })
+
+  // Inside the builder the rail itself says which version is being read; the prompt
+  // belongs to the moment the widget is about to render.
+  it('stays out of the way while the builder is open', async () => {
+    activeCode.value = 'export function render(){}'
+    dbState.record = record('v2')
+    useWidgetVersionPick().pick('run1', 'v1')
+    useWidgetView().set('run1', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'run1' } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
+    useWidgetView().set('run1', 'ui')
   })
 })

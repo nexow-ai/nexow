@@ -280,6 +280,17 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('Blocked by the sandbox security policy')
   })
 
+  it('forwards keydown snapshots (including physical code) and swallows app chords', () => {
+    // Focus lives in this document, so the parent never sees the real event.
+    // The snapshot has to carry `code` — Shift rewrites e.key on many layouts —
+    // and nexowIsAppShortcut is what preventDefaults the default table so the
+    // widget does not also type the letter / zoom glyph.
+    expect(SANDBOX_SRCDOC).toContain("type:'keydown'")
+    expect(SANDBOX_SRCDOC).toContain('code: e.code')
+    expect(SANDBOX_SRCDOC).toContain('function nexowIsAppShortcut')
+    expect(SANDBOX_SRCDOC).toContain('if (nexowIsAppShortcut(e)) e.preventDefault()')
+  })
+
   it('receives module URLs, never raw source — the cleaner lives host-side now', () => {
     // cleanModuleCode/hasWidgetExport were ~25 lines of doubly-escaped regex inside this
     // template literal. Stripping prose is a HOST concern (app/codegen/sanitize.ts) and

@@ -1,27 +1,34 @@
 name: Deploy
 
-# Build + wrangler deploy after CI succeeds on the promote branches.
+# Ship the Worker for whichever promote branch just moved.
+#   push to dev  → nexow-dev  → x-dev.nexow.ai
+#   push to stg  → nexow-stg  → x-stg.nexow.ai
+#   push to main → nexow      → x.nexow.ai
 # Runtime secrets live on each Worker (wrangler secret bulk); this job only
 # needs build-time NUXT_PUBLIC_* plus Cloudflare credentials.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main, stg, dev]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Worker environment to deploy
+        type: choice
+        options: [main, stg, dev]
+        default: main
 
 concurrency:
-  group: deploy-${{ github.event.workflow_run.head_branch }}
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   deploy:
     if: >
-      github.event.workflow_run.conclusion == 'success'
-      && contains(fromJSON('["main","stg","dev"]'), github.event.workflow_run.head_branch)
+      github.event_name == 'workflow_dispatch'
+      || !contains(github.event.head_commit.message, '[skip actions]')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -30,11 +37,9 @@ jobs:
       NUXT_PUBLIC_SUPABASE_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_KEY }}
       NUXT_PUBLIC_CREDIT_MARGIN_PCT: ${{ secrets.NUXT_PUBLIC_CREDIT_MARGIN_PCT }}
       NODE_OPTIONS: --max-old-space-size=8192
+      BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || github.ref_name }}
     steps:
-      - name: Checkout the commit CI tested
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/checkout@v4
 
       - uses: oven-sh/setup-bun@v2
 
@@ -44,9 +49,17 @@ jobs:
       - name: Build (Cloudflare Workers)
         run: bun run build
 
+      - name: Verify Cloudflare credentials
+        run: |
+          set -euo pipefail
+          if ! bunx wrangler whoami >/tmp/cf-whoami.txt; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing, expired, or lacks Workers permissions. Create an account API token (Workers Scripts Edit + Cloudflare Pages Edit + Account Settings Read) and set it as the CLOUDFLARE_API_TOKEN repo secret."
+            cat /tmp/cf-whoami.txt >&2 || true
+            exit 1
+          fi
+          cat /tmp/cf-whoami.txt
+
       - name: Deploy Worker for branch
-        env:
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           case "$BRANCH" in

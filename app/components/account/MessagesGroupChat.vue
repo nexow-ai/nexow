@@ -15,6 +15,7 @@ import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { buildChatRows, dayKey } from '~/utils/community/chatRows'
+import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ group: DmGroup, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -72,9 +73,9 @@ async function onSend() {
   if (!await sendBody(body)) draft.value = body
 }
 
-/** Emoji land in the draft; a sticker IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: 'emoji' | 'sticker') {
-  if (kind === 'sticker') void sendBody(value)
+/** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
+function onPickCompose(value: string, kind: EmojiPickKind) {
+  if (isImmediateSendPick(kind)) void sendBody(value)
   else draft.value += value
 }
 
@@ -219,16 +220,12 @@ watch(() => chat.messages.value.length, () => {
 
     <!-- Composer -->
     <div class="relative z-[2] flex shrink-0 items-end gap-1.5 border-t border-default p-2">
-      <AccountMessagesEmojiPicker side="top" align="start" @select="onPickCompose">
-        <UButton
-          icon="i-lucide-smile-plus"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          :aria-label="t('account.messages.emoji.open')"
-        />
-      </AccountMessagesEmojiPicker>
+      <AccountMessagesEmojiTrigger
+        side="top"
+        align="start"
+        size="sm"
+        @select="onPickCompose"
+      />
       <UTextarea
         v-model="draft"
         :rows="1"

@@ -8,6 +8,7 @@ name: Sync stg to main
 on:
   push:
     branches: [stg]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,7 +21,10 @@ concurrency:
 jobs:
   promote:
     name: Clone stg onto main
-    if: ${{ !contains(github.event.head_commit.message, '[skip actions]') }}
+    if: >
+      github.event_name == 'workflow_dispatch'
+      || (github.ref == 'refs/heads/stg'
+          && !contains(github.event.head_commit.message, '[skip actions]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,5 +77,26 @@ jobs:
           fi
 
           git checkout -B main origin/main
-          git merge origin/stg --no-ff -m "chore: promote stg to main"
+          if ! git merge origin/stg --no-ff -m "chore: promote stg to main"; then
+            # semantic-release rewrites these on every cut: main is a stable
+            # version (0.8.12), stg carries the next prerelease (0.8.12-dev.N).
+            # Take stg's copies — the main release job rewrites them again.
+            unresolved="$(git diff --name-only --diff-filter=U)"
+            echo "Promote merge conflicted in:"
+            printf '%s\n' "$unresolved"
+            release_files='CHANGELOG.md
+package.json'
+            extra="$(printf '%s\n' "$unresolved" | grep -vxF -f <(printf '%s\n' "$release_files") || true)"
+            if [ -n "$extra" ]; then
+              echo "::error::Promote has non-release conflicts — resolve by hand:" >&2
+              printf '%s\n' "$extra" >&2
+              exit 1
+            fi
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              git checkout --theirs -- "$file"
+              git add -- "$file"
+            done <<< "$unresolved"
+            git commit --no-edit
+          fi
           git push origin main

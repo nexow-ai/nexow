@@ -323,7 +323,7 @@ describe('WidgetsMediaEmbed — YouTube playability', () => {
 // A site that refuses to be framed is the whole reason the paid rungs exist. The
 // question this suite pins down is who has to press what: an account that owns the
 // server rung gets the page, everyone else gets the panel that sells it, and the
-// metered remote browser is never started for anyone without a press.
+// remote browser starts on its own only after that cheaper rung has already failed.
 describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
   const BLOCKED_URL = 'https://news.example.com/story'
 
@@ -380,7 +380,7 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
     const frame = wrapper.find('iframe[srcdoc]')
     expect(frame.exists()).toBe(true)
     expect(frame.attributes('srcdoc')).toContain('rendered on our side')
-    // The metered rung is never started on the user's behalf.
+    // The metered rung stays idle while the cheaper one is enough.
     expect(calls).not.toContain('/api/embeds/web/remote-browser')
   })
 
@@ -396,12 +396,39 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
     expect(wrapper.find('a[target="_blank"]').attributes('href')).toBe(BLOCKED_URL)
   })
 
-  it('asks once — a server preview that fails is not retried in a loop', async () => {
+  it('opens the remote browser when the server preview fails, without waiting for a press', async () => {
     setPremiumTier('sponsor')
     const calls: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       calls.push(url)
-      return { ok: false, statusText: 'Bad Gateway', json: async () => ({}) }
+      if (url === '/api/embeds/web/server') {
+        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
+      }
+      if (url === '/api/embeds/web/remote-browser') {
+        return {
+          ok: true,
+          json: async () => ({ viewerUrl: 'https://viewer.example.com/s/1', sessionId: 'sess-1' })
+        }
+      }
+      return { ok: true, json: async () => ({}) }
+    }) as unknown as typeof fetch)
+
+    const wrapper = await mountBlocked()
+    await flush()
+
+    expect(calls.filter((u) => u === '/api/embeds/web/server')).toHaveLength(1)
+    expect(calls.filter((u) => u === '/api/embeds/web/remote-browser')).toHaveLength(1)
+    const frame = wrapper.find('iframe[src="https://viewer.example.com/s/1"]')
+    expect(frame.exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+  })
+
+  it('asks once — a failed climb is not retried in a loop', async () => {
+    setPremiumTier('sponsor')
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
     }) as unknown as typeof fetch)
 
     const wrapper = await mountBlocked()
@@ -409,7 +436,7 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
     await flush()
 
     expect(calls.filter((u) => u === '/api/embeds/web/server')).toHaveLength(1)
-    // The next rung is offered, but only as a button.
+    expect(calls.filter((u) => u === '/api/embeds/web/remote-browser')).toHaveLength(1)
     expect(wrapper.text()).toContain('browser')
   })
 })

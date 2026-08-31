@@ -3,15 +3,20 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
 import { collabRosterSizes } from '~/composables/collab/useCollabSession'
+import {
+  trimTabName,
+  useScreenTabLabels,
+  useTabLabelsMenuItem
+} from '~/composables/ui-chrome/useTabLabels'
 
 const {
   dashboards,
   activeWorkspace,
+  activeWorkspaceIndex,
   activeId,
   setActive,
   addDashboard,
-  removeDashboard,
-  renameDashboard,
+  updateDashboard,
   moveDashboard,
   toggleLock,
   beginGesture,
@@ -38,9 +43,16 @@ const {
   compact: headerCompact,
   reportChromeEls,
   reportTabWidths,
+  reportTabCompactWidths,
   lock,
   unlock
 } = useHeaderResponsive()
+
+// Letter + title / title alone / letter alone / whichever fits — set from a
+// tab's own right-click menu. 'auto' (the default) leaves the decision to the
+// measurement below. The workspace rail carries the same menu over its own pref.
+const screenTabLabels = useScreenTabLabels()
+const { mode: tabLabelMode, trim: trimTabNames } = screenTabLabels
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -88,48 +100,123 @@ function onDragEnd() {
 // ---- Inline rename popover (context menu → Rename, like the workspace rail) --
 const editingId = ref<string | null>(null)
 const editName = ref('')
+const editIcon = ref('')
+// Tracks whether the user has overridden the letter; until then it auto-follows
+// the name's first letter — same contract as the workspace rail.
+const iconTouched = ref(false)
+const emojiPickerOpen = ref(false)
+
+/** HTML maxlength is UTF-16 code units; one catalogue emoji (ZWJ / flags) can
+ *  need more than the two units a typed "TR" icon uses. */
+const ICON_MAX_LENGTH = 16
+
+function initial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || '?'
+}
+
+function letter(d: Dashboard): string {
+  return d.icon || initial(d.name)
+}
+
+/** Tab letter / tooltip while editing reflect the in-progress draft. */
+function displayLetter(d: Dashboard): string {
+  if (editingId.value !== d.id) return letter(d)
+  return editIcon.value || initial(editName.value)
+}
+
+function displayName(d: Dashboard): string {
+  if (editingId.value !== d.id) return d.name
+  const draft = editName.value.trim()
+  return draft || d.name
+}
+
+function onPickIcon(value: string) {
+  editIcon.value = value
+  iconTouched.value = true
+  emojiPickerOpen.value = false
+}
+
+function onEditorOpenChange(open: boolean) {
+  if (!open && !emojiPickerOpen.value) cancelEdit()
+}
+
+watch(editName, (n) => {
+  if (!iconTouched.value) editIcon.value = initial(n)
+})
 
 function openEditor(d: Dashboard) {
   if (d.locked) return
   setActive(d.id)
   closeTabMenu()
   editingId.value = d.id
+  iconTouched.value = !!d.icon
   editName.value = d.name
+  editIcon.value = d.icon || initial(d.name)
   lock()
 }
 
 function commitEdit() {
   const id = editingId.value
   if (!id) return
-  const name = editName.value.trim()
-  if (name) renameDashboard(id, name)
+  updateDashboard(id, {
+    name: editName.value.trim() || undefined,
+    icon: iconTouched.value ? editIcon.value : undefined
+  })
   cancelEdit()
 }
 
 function cancelEdit() {
   editingId.value = null
   editName.value = ''
+  editIcon.value = ''
+  iconTouched.value = false
+  emojiPickerOpen.value = false
   unlock()
 }
 
-/** Tab label while editing shows the draft; otherwise the saved name. */
-function tabLabel(d: Dashboard): string {
-  if (editingId.value !== d.id) return d.name
-  const draft = editName.value.trim()
-  return draft || d.name
+/** The whole name — what tooltips, aria labels and the overflow list say. */
+function fullLabel(d: Dashboard): string {
+  return displayName(d)
 }
 
-// Closing a screen is destructive, so confirm first — unless it's already empty,
-// in which case there's nothing to lose.
+/** What the tab prints: the draft while editing, the saved name otherwise, cut
+ *  to the chosen length when the strip is set to shorten long names. */
+function tabLabel(d: Dashboard): string {
+  return trimTabName(displayName(d), trimTabNames.value)
+}
+
+/** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
+function isTrimmed(d: Dashboard): boolean {
+  return tabLabel(d) !== fullLabel(d)
+}
+
+// Non-empty screens are saved to the Library before they close. Empty screens
+// skip the entry, and can close immediately without a confirmation.
 const pendingRemove = ref<Dashboard | null>(null)
+const { closeScreen, isScreenClosing } = useScreenClose()
+
+function isEmptyScreen(d: Dashboard): boolean {
+  return !d.widgets.length && !(d.boardElements?.length)
+}
+
+/** Inline X after the name — empty screens only, and only when close is allowed. */
+function canFastClose(d: Dashboard): boolean {
+  if (!isEmptyScreen(d)) return false
+  if (dashboards.value.length <= 1) return false
+  // A screen someone else shared with us is not ours to close.
+  if (d.collabId && !d.collabOwned) return false
+  return true
+}
 
 function requestRemove(d: Dashboard) {
-  if (d.widgets.length) pendingRemove.value = d
-  else removeDashboard(d.id)
+  if (!isEmptyScreen(d)) pendingRemove.value = d
+  else void closeScreen(d)
 }
 
-function confirmRemove() {
-  if (pendingRemove.value) removeDashboard(pendingRemove.value.id)
+async function confirmRemove() {
+  const dashboard = pendingRemove.value
+  pendingRemove.value = null
+  if (dashboard) await closeScreen(dashboard)
 }
 
 // Public-profile links (shared_screens): "Manage" only once a copy exists.
@@ -161,6 +248,26 @@ const stackMode = computed<'avatars' | 'count'>(() =>
   isPhone.value || headerCompact.value ? 'count' : 'avatars'
 )
 const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : TAB_STACK_MAX))
+// Phones always collapse to the letter/emoji. Otherwise the measured fit alone
+// decides: titles stay while they fit the strip, and only a genuinely crowded
+// header hides them so more screens survive before the "+N" chip. Screen COUNT
+// is deliberately not a trigger — a wide window with many short names has room
+// for every title, and dropping them wasted the space the header still had.
+// An explicit mode beats both the measurement AND the phone rule: it is a
+// deliberate choice, and a crowded strip overflows into "+N" rather than
+// clipping. Stated here rather than read off `tabLayout.iconOnly` alone, because
+// 'names' has to survive the phone clause below — and neither is gated on
+// `measured`, so a strip persisted as icons-only never flashes its titles.
+const hideTitle = computed(() => {
+  if (tabLabelMode.value === 'icons') return true
+  if (tabLabelMode.value === 'names' || tabLabelMode.value === 'titles') return false
+  return isPhone.value || tabLayout.value.iconOnly
+})
+
+// The other half of the same choice: 'titles' is the only shape without the
+// letter, and 'auto' never drops it — a tab with neither letter nor title would
+// be an empty box.
+const hideIcon = computed(() => tabLabelMode.value === 'titles')
 
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
@@ -182,7 +289,7 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         color: 'error',
         onSelect: () => { void collabWorkspace.close(d.collabId!) }
       }
-    ]]
+    ], [tabLabelsItem.value]]
   }
 
   const publiclyShared = !!sharing.shareFor(d.id)
@@ -222,11 +329,16 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => openEditor(d)
       },
       {
-        // `/?w=<workspace>&screen=<this>` — the link the address bar already
+        // `/?x=<this tab>&y=<workspace>` — the link the address bar already
         // carries, surfaced where the screen is.
         label: t('common.copyLink'),
         icon: 'i-lucide-link-2',
-        onSelect: () => { void copyCanvasLink(activeWorkspace.value.name, d.name) }
+        onSelect: () => {
+          void copyCanvasLink(
+            activeWorkspaceIndex.value + 1,
+            dashboards.value.findIndex((s) => s.id === d.id) + 1
+          )
+        }
       },
       {
         // Same ShareAssetModal widgets and workspaces open — marketplace shelf
@@ -237,16 +349,22 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => { void shareHost.shareLiveScreen(d) }
       },
       {
-        label: t('screens.remove', { name: d.name }),
-        icon: 'i-lucide-trash-2',
+        label: t('screens.close', { name: d.name }),
+        icon: 'i-lucide-x',
         color: 'error',
         // The last remaining screen can't be removed.
         disabled: dashboards.value.length <= 1,
         onSelect: () => requestRemove(d)
       }
-    ]
+    ],
+    [tabLabelsItem.value]
   ]
 }
+
+// How every tab in the strip renders itself — a flyout of exclusive choices,
+// not a per-screen setting, so it sits in its own group below the actions that
+// DO belong to the screen you right-clicked.
+const tabLabelsItem = useTabLabelsMenuItem(screenTabLabels)
 
 const {
   openKey: tabOpenKey,
@@ -305,16 +423,23 @@ function activateOverflow(d: Dashboard) {
 // from the live row) still have a known width.
 const navEl = ref<HTMLElement | null>(null)
 const mirrorEl = ref<HTMLElement | null>(null)
+const mirrorCompactEl = ref<HTMLElement | null>(null)
 
-function measureTabs() {
-  const el = mirrorEl.value
-  if (!el) return
+function widthsFrom(el: HTMLElement | null): Map<string, number> {
   const map = new Map<string, number>()
+  if (!el) return map
   for (const child of Array.from(el.children) as HTMLElement[]) {
     const id = child.dataset.id
     if (id) map.set(id, Math.ceil(child.getBoundingClientRect().width))
   }
-  reportTabWidths(map)
+  return map
+}
+
+function measureTabs() {
+  const el = mirrorEl.value
+  if (!el) return
+  reportTabWidths(widthsFrom(el))
+  reportTabCompactWidths(widthsFrom(mirrorCompactEl.value))
 }
 
 onMounted(() => {
@@ -329,6 +454,9 @@ onMounted(() => {
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
 // A (un)share adds/removes the globe, which changes a tab's natural width.
 watch(sharing.shares, () => nextTick(measureTabs))
+// The name-only mode drops the letter from the mirror too, and shortening cuts
+// its text, so the natural widths the fit runs on have to be taken again.
+watch([tabLabelMode, trimTabNames], () => nextTick(measureTabs))
 // A join or a leave changes the avatar stack's width. Deliberately watching the
 // COARSE signature (screen:count) and not the rosters: presence churns at cursor
 // cadence, and re-measuring every tab behind every peer's mouse movement would
@@ -342,7 +470,7 @@ const collabStackShape = computed(() => {
   )
 })
 watch(collabStackShape, () => nextTick(measureTabs))
-watch(editName, () => {
+watch([editName, editIcon], () => {
   if (editingId.value) nextTick(measureTabs)
 })
 
@@ -359,28 +487,61 @@ onBeforeUnmount(() => {
         v-if="editingId === d.id"
         :open="true"
         :content="{ side: 'bottom', align: 'start' }"
-        @update:open="(v: boolean) => { if (!v) cancelEdit() }"
+        @update:open="onEditorOpenChange"
       >
         <div
-          class="chrome-tab-screen min-w-0 shrink cursor-default px-2.5 text-sm"
+          class="chrome-tab-screen min-w-0 shrink cursor-default text-sm"
           :class="[
+            hideTitle ? 'px-1.5' : 'px-2.5',
             d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
             draggingId === d.id ? 'opacity-50' : ''
           ]"
         >
-          <div class="min-w-0 cursor-pointer" @click="setActive(d.id)">
-            <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <div class="flex min-w-0 cursor-pointer items-center gap-1" @click="setActive(d.id)">
+            <span
+              v-if="!hideIcon"
+              class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
+            >
+              {{ displayLetter(d) }}
+            </span>
+            <span
+              v-if="!hideTitle"
+              class="block min-w-0 truncate text-xs font-medium text-highlighted"
+            >{{ tabLabel(d) }}</span>
           </div>
         </div>
 
         <template #content>
           <div class="flex items-center gap-1.5 p-1.5">
-            <span
-              class="flex h-7 shrink-0 items-center justify-center rounded-lg border border-default px-2 text-xs font-medium uppercase"
-              aria-hidden="true"
+            <!-- Letter box: typed 1–2 char icon, plus the chat emoji catalogue.
+                 Same control as the workspace rail — the pick lands on the
+                 one-letter title, not inside the name. -->
+            <div
+              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
-              {{ editName.trim().charAt(0) || '?' }}
-            </span>
+              <input
+                v-model="editIcon"
+                :maxlength="ICON_MAX_LENGTH"
+                :aria-label="t('screens.iconLabel')"
+                class="min-w-0 flex-1 bg-transparent text-center text-sm font-semibold uppercase outline-none"
+                @input="iconTouched = true"
+              >
+              <AccountMessagesEmojiPicker
+                v-model:open="emojiPickerOpen"
+                :stickers="false"
+                side="bottom"
+                align="start"
+                @select="onPickIcon"
+              >
+                <button
+                  type="button"
+                  class="flex w-4 shrink-0 items-center justify-center self-stretch text-muted transition-colors hover:bg-elevated hover:text-primary"
+                  :aria-label="t('screens.pickEmoji')"
+                >
+                  <UIcon name="i-lucide-smile-plus" class="size-3" />
+                </button>
+              </AccountMessagesEmojiPicker>
+            </div>
             <UInput
               v-model="editName"
               autofocus
@@ -405,10 +566,12 @@ onBeforeUnmount(() => {
         v-else
         :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
         draggable="true"
-        class="no-callout chrome-tab-screen min-w-0 shrink select-none px-2.5 text-sm transition-colors"
+        class="no-callout chrome-tab-screen min-w-0 shrink select-none text-sm transition-colors"
         :class="[
+          hideTitle ? 'px-1.5' : 'px-2.5',
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
+          isScreenClosing(d.id) ? 'screen-tab--closing' : '',
           teleport.isOver('screen', d.id)
             ? 'screen-tab--drop-active'
             : teleportArmed && d.id !== activeId && !d.locked
@@ -425,6 +588,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="flex min-w-0 cursor-pointer items-center gap-1"
+          :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
@@ -434,7 +598,28 @@ onBeforeUnmount(() => {
               class="size-3 shrink-0 text-primary"
             />
           </UTooltip>
-          <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle">
+            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+              {{ displayLetter(d) }}
+            </span>
+          </UTooltip>
+          <!-- Layout-neutral (the tooltip renders as its child), so the mirror
+               below stays width-identical without one. -->
+          <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d)">
+            <span
+              class="block min-w-0 truncate text-xs font-medium text-highlighted"
+            >{{ tabLabel(d) }}</span>
+          </UTooltip>
+          <button
+            v-if="canFastClose(d)"
+            type="button"
+            class="screen-tab-fast-close"
+            :aria-label="t('screens.close', { name: d.name })"
+            @pointerdown.stop
+            @click.stop="requestRemove(d)"
+          >
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </button>
           <!-- Trailing, so a joiner never shifts the screen name sideways. -->
           <CollabTabRoster
             v-if="collabSession(d.id)"
@@ -466,33 +651,53 @@ onBeforeUnmount(() => {
 
       <template #content>
         <div class="flex max-h-80 w-52 flex-col overflow-y-auto p-1">
-          <button
+          <div
             v-for="d in overflowDashboards"
             :key="d.id"
-            type="button"
-            class="no-callout flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-            :class="d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
-            @click="activateOverflow(d)"
+            class="no-callout flex select-none items-center gap-1 rounded-md px-2 py-1.5 text-sm transition-colors"
+            :class="[
+              d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
+              isScreenClosing(d.id) ? 'screen-tab--closing' : ''
+            ]"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
             @pointerdown="onTabPointerDown($event, d)"
           >
-            <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
-            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
-              <UIcon
-                name="i-lucide-globe"
-                class="size-3.5 shrink-0 text-primary"
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              @click="activateOverflow(d)"
+            >
+              <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
+              <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+                <UIcon
+                  name="i-lucide-globe"
+                  class="size-3.5 shrink-0 text-primary"
+                />
+              </UTooltip>
+              <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
+                {{ letter(d) }}
+              </span>
+              <!-- An overflowed live screen must still advertise that people are
+                   on it — otherwise the one signal telling you where the action is
+                   disappears exactly when the header is crowded. -->
+              <CollabTabRoster
+                v-if="collabSession(d.id)"
+                :session-id="collabSession(d.id)!.id"
+                :max="2"
               />
-            </UTooltip>
-            <!-- An overflowed live screen must still advertise that people are
-                 on it — otherwise the one signal telling you where the action is
-                 disappears exactly when the header is crowded. -->
-            <CollabTabRoster
-              v-if="collabSession(d.id)"
-              :session-id="collabSession(d.id)!.id"
-              :max="2"
-            />
-            <span class="flex-1 truncate">{{ d.name }}</span>
-          </button>
+              <span class="min-w-0 flex-1 truncate">{{ d.name }}</span>
+            </button>
+            <button
+              v-if="canFastClose(d)"
+              type="button"
+              class="screen-tab-fast-close"
+              :aria-label="t('screens.close', { name: d.name })"
+              @pointerdown.stop
+              @click.stop="requestRemove(d)"
+            >
+              <UIcon name="i-lucide-x" class="size-2.5" />
+            </button>
+          </div>
         </div>
       </template>
     </UPopover>
@@ -516,7 +721,8 @@ onBeforeUnmount(() => {
       </button>
     </UTooltip>
 
-    <!-- Hidden mirror: every tab at natural width, measured to feed the fit. -->
+    <!-- Hidden mirrors: every tab at natural width (title + letter) and at
+         icon-only width, so the fit can hide names before overflowing. -->
     <div
       ref="mirrorEl"
       aria-hidden="true"
@@ -530,7 +736,19 @@ onBeforeUnmount(() => {
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
+          <!-- Mirrors the live row's letter, including its absence in the
+               name-only mode — otherwise the fit would budget ~24px per tab
+               that nothing occupies. -->
+          <span
+            v-if="!hideIcon"
+            class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
+          >
+            {{ displayLetter(d) }}
+          </span>
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
+          <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </span>
           <!-- Byte-for-byte the same box as the live row, minus the tooltips and
                chips (nothing inside an aria-hidden row should own a hover or an
                aria node). A test asserts the two widths match. -->
@@ -544,8 +762,37 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+    <div
+      ref="mirrorCompactEl"
+      aria-hidden="true"
+      class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
+    >
+      <div
+        v-for="d in dashboards"
+        :key="`c-${d.id}`"
+        :data-id="d.id"
+        class="flex shrink-0 items-center rounded-t-md border px-1.5 text-sm"
+      >
+        <div class="flex items-center gap-1 py-0.5">
+          <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
+          <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+            {{ displayLetter(d) }}
+          </span>
+          <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
+            <UIcon name="i-lucide-x" class="size-2.5" />
+          </span>
+          <CollabTabRoster
+            v-if="collabSession(d.id)"
+            :session-id="collabSession(d.id)!.id"
+            :max="stackMax"
+            :mode="stackMode"
+            mirror
+          />
+        </div>
+      </div>
+    </div>
 
-    <!-- Confirm before closing a screen that still holds widgets. -->
+    <!-- Confirm before closing a screen that still holds content. -->
     <UiConfirmModal
       :open="!!pendingRemove"
       :title="$t('screens.closeTitle')"
@@ -595,6 +842,41 @@ onBeforeUnmount(() => {
   animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
 }
 
+.screen-tab-fast-close {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.screen-tab-fast-close:hover {
+  background: color-mix(in oklch, var(--ui-text-dimmed) 22%, transparent);
+  color: var(--ui-text-highlighted);
+}
+
+.screen-tab--closing {
+  pointer-events: none;
+  animation: screen-tab-close 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes screen-tab-close {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.88);
+    filter: blur(2px);
+  }
+}
+
 @keyframes screen-tab-drop-pulse {
   0%,
   100% {
@@ -606,6 +888,10 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .screen-tab--closing {
+    animation: none;
+  }
+
   .screen-tab--drop-active {
     animation: none;
   }

@@ -248,3 +248,43 @@ describe('payloadConnectors', () => {
     expect(payloadConnectors(screens, scan).sort()).toEqual(['binance', 'kraken'])
   })
 })
+
+// A published screen carried one `code` string per widget, so a multi-file widget was
+// installed as index.js importing files that never travelled.
+describe('captureScreenPayload — file trees', () => {
+  it('carries a multi-file widget\'s tree and no files key for a single-file one', async () => {
+    const entry = "import { a } from './lib/a.js'\nexport function render(){}"
+    const multi = newId()
+    await addVersion(multi, { prompt: 'p', code: entry, files: [{ path: 'index.js', code: entry }, { path: 'lib/a.js', code: 'export const a = 1' }] })
+    const single = await withCode('export function render(){}')
+    const payload = (await captureScreenPayload(dashboard({ widgets: [box(multi), box(single)] }), []))!
+    const byRef = new Map(payload.widgets.map((w) => [w.ref, w]))
+    expect(byRef.get(multi)!.code).toBe(entry)
+    expect(byRef.get(multi)!.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
+    expect(byRef.get(single)).not.toHaveProperty('files')
+  })
+})
+
+// The connector facet of a published screen is what tells a buyer which venues the screen
+// will reach. A venue named only in a helper module counts exactly as much as one in the
+// entry — the same privacy boundary scannableCode exists for.
+describe('payloadConnectors — scans every file', () => {
+  it('finds a provider referenced only in a helper module', () => {
+    const entry = "import { load } from './lib/data.js'\nexport function render(ctx){ load(ctx) }"
+    const screen = {
+      title: 'Desk',
+      widgets: [{
+        ref: 'w1', title: 'P', fx: 0, fy: 0, fw: 0.5, fh: 0.5,
+        code: entry,
+        files: [
+          { path: 'index.js', code: entry },
+          { path: 'lib/data.js', code: "export const load = (ctx) => ctx.data.history({ provider: 'oanda' })" }
+        ]
+      }],
+      groups: [],
+      links: []
+    }
+    const scan = (code: string) => [...code.matchAll(/provider\s*:\s*'([\w-]+)'/g)].map((m) => m[1]!)
+    expect(payloadConnectors([screen], scan)).toEqual(['oanda'])
+  })
+})

@@ -520,3 +520,39 @@ describe('job lifecycle', () => {
     expect(again.error).toMatch(/time limit/i)
   })
 })
+
+// finishGenerationResult is the tail every SERVER-persisted build goes through — the
+// widgets:build sweep and the route's detached finish. It received `files` and forwarded
+// only `code`, so a rescued multi-file build landed as index.js alone, importing libs
+// that were never stored.
+describe('finishGenerationResult — keeps the file tree', () => {
+  it('persists a multi-file build as a version with files, entry first', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const gate = { finish: vi.fn(async () => {}), userId: 'u1' } as never
+    const entry = "import { a } from './lib/a.js'\nexport async function render(ctx){ ctx.mount.textContent = a }"
+    const { versionId } = await finishGenerationResult(
+      db,
+      gate,
+      { id: 'job-1', user_id: 'u1', widget_id: 'w1', turn_id: 'turn-1' },
+      {
+        label: 'two files',
+        userText: 'a two-file widget',
+        text: 'Built it.',
+        code: entry,
+        files: [{ path: 'lib/a.js', code: '```js\nexport const a = 1\n```' }, { path: 'index.js', code: entry }],
+        thinking: '',
+        actions: [],
+        usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outChars: 10,
+        durationMs: 5
+      }
+    )
+    expect(versionId).toBeTruthy()
+    const version = (docsOf('widget-version')[0]!.data as { version: { code: string; files?: { path: string; code: string }[] } }).version
+    expect(version.code).toBe(entry)
+    // Normalised (entry first) and sanitized per file — the fence around the lib is gone.
+    expect(version.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
+    expect(version.files?.[1]!.code).toBe('export const a = 1')
+  })
+})

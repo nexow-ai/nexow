@@ -3,6 +3,13 @@ import type { ButtonProps } from '@nuxt/ui'
 
 // Standard panel tab row — every side panel uses this under its title bar so tab
 // sizing, padding, and the chrome-tab-sub shape stay consistent.
+//
+// `flush` is what tells the chrome the row sits directly under that title bar. In
+// push mode the accent rule runs along the title bars, and a flush row hangs its
+// tabs from it — the rule dips DOWN around the selected one instead of the row
+// lighting a rule of its own. A panel that puts anything between (Connections'
+// search, Bots' fleet monitor, Agents' picker) has no such line overhead, so it
+// says so and keeps the standing tabs it has always had.
 
 interface PanelTabItem {
   value: string | null
@@ -18,15 +25,17 @@ withDefaults(
     items: PanelTabItem[]
     /** Stretch tabs equally; icon tabs collapse to icon-only when labels don't fit. */
     fill?: boolean
+    /** Does this row sit directly under the panel's title bar? See the header. */
+    flush?: boolean
   }>(),
-  { fill: true }
+  { fill: true, flush: true }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 </script>
 
 <template>
-  <UiPanelSubheader>
+  <UiPanelSubheader :class="flush ? 'chrome-panel-subheader--flush' : ''">
     <div class="flex w-full min-w-0 items-end gap-2">
       <UiSegmentedControl
         variant="tabs"

@@ -2,25 +2,49 @@
   "widget": {
     "restore": "Restore",
     "maximize": "Maximize",
+    "fullscreen": "Full screen",
     "minimize": "Minimize",
     "collapseToTile": "Collapse to tile",
     "openTile": "Open widget",
     "resetMobileHeight": "Reset height",
     "restoreWidget": "Restore widget",
     "maximizeWidget": "Maximize widget",
+    "fullscreenWidget": "Full screen widget",
     "minimizeWidget": "Minimize widget",
     "restoreGroup": "Restore group",
     "maximizeGroup": "Maximize group",
+    "fullscreenGroup": "Full screen group",
     "minimizeGroup": "Minimize group",
     "lockWidget": "Lock widget",
     "unlockWidget": "Unlock widget",
-    "removeWidget": "Remove widget",
+    "closeWidget": "Close widget",
     "lockGroup": "Lock group",
     "unlockGroup": "Unlock group",
     "removeGroup": "Remove group",
     "ungroup": "Ungroup",
     "showHeader": "Show header",
     "hideHeader": "Hide header",
+    "headerItems": {
+      "title": "Header items",
+      "description": "Choose what this bar shows. Applies to every widget.",
+      "showAll": "Show all",
+      "empty": "Header items — right-click to show buttons",
+      "siteIcon": "Site icon",
+      "connections": "Connections",
+      "publicBadge": "Public widget badge",
+      "publishLinks": "Published links",
+      "usageBadge": "Activity badge",
+      "offScreenLinks": "Off-screen wires",
+      "editorTabs": "Editor tabs",
+      "capture": "Capture",
+      "publish": "Publish",
+      "rerender": "Rerender",
+      "tile": "Collapse to tile",
+      "minimize": "Minimize",
+      "maximize": "Maximize",
+      "fullscreen": "Full screen",
+      "close": "Close / unlock"
+    },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
     "rerenderWidget": "Rerender widget",
@@ -28,6 +52,13 @@
     "moveTo": "Move to…",
     "movedToScreen": "“{name}” moved to {screen} · {workspace}",
     "moveBlocked": "That screen is locked — unlock it to move widgets there.",
+    "menu": {
+      "combine": "Combine…",
+      "view": "View",
+      "zoom": "Zoom",
+      "zoomAt": "Zoom ({pct}%)",
+      "share": "Share"
+    },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
     "resizeBottom": "Resize from the bottom edge",
@@ -158,8 +189,8 @@
       "failed": "This live stream could not be loaded, even through the server relay.",
       "retry": "Try again"
     },
-    "allowXScroll": "Allow horizontal scroll",
-    "allowYScroll": "Allow vertical scroll",
+    "allowXScroll": "Allow horizontal X scroll",
+    "allowYScroll": "Allow vertical Y scroll",
     "imageDropSignIn": "Sign in to add images to the dashboard",
     "imageDropUnsupported": "Only image files can be dropped onto the dashboard",
     "imageDropUploadError": "Couldn't add one or more images",
@@ -170,12 +201,12 @@
     "cleanDashboard": "Clean dashboard",
     "cleanDashboardConfirm": "Clean dashboard?",
     "cleanDashboardDescription": "This removes all {count} widget(s) from “{name}”. This can't be undone.",
-    "removeDashboard": "Remove dashboard",
-    "removeDashboardConfirm": "Remove dashboard?",
-    "removeDashboardDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
+    "closeScreen": "Close screen",
+    "closeScreenConfirm": "Close screen?",
+    "closeScreenDescription": "“{name}” and its content will be saved in your Library, then closed.",
     "removeAll": "Remove all",
-    "removeWidgetConfirm": "Remove widget?",
-    "removeWidgetDescription": "“{name}” will be removed from this screen and archived in your library, so you can add it back later.",
+    "closeWidgetConfirm": "Close widget?",
+    "closeWidgetDescription": "“{name}” will close. If it has content, it will be saved in your Library so you can add it back later.",
     "widgetClosedToast": "“{name}” closed",
     "widgetClosedToastSaved": "Your widget is saved in your Library",
     "untitledWidget": "Widget",
@@ -209,6 +240,7 @@
     "embedEditBuilder": "Build with AI instead",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
+    "booting": "Rendering widget…",
     "connections": {
       "title": "Connections",
       "empty": "No data connections in use yet.",
@@ -218,7 +250,8 @@
       "custom": "Custom source",
       "customHint": "This widget fetches its own data",
       "customBlocked": "Blocked network call",
-      "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue."
+      "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue.",
+      "publicApi": "Public API (no account)"
     },
     "usageBadge": {
       "title": "Records your activity",
@@ -310,6 +343,8 @@
       "versions": "Versions ({count})",
       "versionRail": {
         "title": "Git history",
+        "collapse": "Collapse git history",
+        "expand": "Expand git history",
         "select": "Load version {n}",
         "current": "Version {n} — loaded now",
         "loaded": "Loaded",
@@ -329,7 +364,9 @@
           "community": "community",
           "library": "library",
           "copy": "a copy"
-        }
+        },
+        "reading": "Version {n} — showing in the editor",
+        "readingBadge": "Reading"
       },
       "resizeComposer": "Resize prompt input",
       "resizeStage": "Resize build view",
@@ -632,6 +669,23 @@
     "captureWidget": "Capture widget",
     "captureWidgetAria": "Capture this widget",
     "downloadImageHint": "Save a PNG of this widget.",
-    "sendImageToPostHint": "Open the composer with the image attached."
+    "sendImageToPostHint": "Open the composer with the image attached.",
+    "version": {
+      "readingOlder": "Showing v{n} — not the latest build",
+      "readingOlderUnknown": "Showing an older build",
+      "showLatest": "Latest",
+      "discardTitle": "Discard unsaved edits?",
+      "discardBody": "The editor has changes that were never saved. Opening another version replaces them.",
+      "discardConfirm": "Discard and open",
+      "discardCancel": "Keep editing"
+    },
+    "versionRun": {
+      "title": "You're not on the latest version",
+      "body": "The builder is showing {picked}, and the newest build is {latest}. Which one should this widget run?",
+      "runLatest": "Run latest",
+      "runPicked": "Run {version}",
+      "thatVersion": "that version",
+      "latestShort": "latest"
+    }
   }
 }

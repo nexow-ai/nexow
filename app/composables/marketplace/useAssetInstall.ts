@@ -9,7 +9,8 @@
 // One undo snapshot per install, so "add this workspace" is a single Ctrl+Z.
 
 import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/widgets/db'
-import { hashWidgetCode } from '~/widgets/db/codeHash'
+import { hashWidgetFiles } from '~/widgets/db/codeHash'
+import { commitFields, versionFiles } from '~/widgets/files'
 import { copiedLineage, type LineageInstall } from '~/widgets/lineage'
 import { ancestryForInstall, parsePublicHistory } from '~/widgets/history'
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
@@ -45,12 +46,15 @@ export function useAssetInstall() {
       // whose code did not travel, which the rail still shows.
       const history = parsePublicHistory(record.history)
       const head = history[history.length - 1]
+      // Same commit shape as every other writer: `files` only for a real tree, and the
+      // hash over the whole tree (identical to the old value for one file).
+      const stored = commitFields({ code: record.code, files: record.files })
       const version: WidgetVersion = {
         id: newId(),
         // Installed code has no prompt — the author's prompts never travel. The
         // title stands in so the version list reads as something.
         prompt: record.title,
-        code: record.code,
+        ...stored,
         createdAt: head?.createdAt ?? Date.now(),
         provenance: {
           origin: head?.origin ?? 'import',
@@ -58,7 +62,7 @@ export function useAssetInstall() {
           ...(head?.authorUsername ? { authorUsername: head.authorUsername } : {}),
           ...(head?.model ? { model: head.model } : {}),
           ...(head?.fork ? { fork: true } : {}),
-          codeHash: hashWidgetCode(record.code)
+          codeHash: hashWidgetFiles(versionFiles(stored))
         }
       }
       await createWidgetRecord(

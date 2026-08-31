@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appendEmojiPick } from '~/utils/community/emojiPick'
+
 const props = defineProps<{
   modelValue: string
   saving?: boolean
@@ -23,6 +25,13 @@ const emit = defineEmits<{
       @update:model-value="emit('update:modelValue', $event)"
     />
     <div class="flex items-center justify-end gap-1">
+      <AccountMessagesEmojiTrigger
+        side="top"
+        align="end"
+        size="3xs"
+        :disabled="saving"
+        @select="(value, kind) => emit('update:modelValue', appendEmojiPick(props.modelValue, value, kind))"
+      />
       <UButton
         :label="$t('community.post.editCancel')"
         color="neutral"

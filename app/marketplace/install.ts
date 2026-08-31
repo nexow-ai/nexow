@@ -12,12 +12,15 @@ import type { Dashboard, Group, Widget } from '~/composables/widgets/useDashboar
 import type { ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import type { WidgetFile } from '~/widgets/files'
 
 /** A widget record to create alongside the screen (code lives in IndexedDB). */
 export interface PendingWidgetRecord {
   widgetId: string
   title: string
   code: string
+  /** The published tree, when the widget has one (see AssetWidget.files). */
+  files?: WidgetFile[]
   /** The published widget's identity and commit record, carried onto the copy so an
    *  installed widget keeps its authors and its traceable id (see ~/widgets/lineage). */
   lineage?: WidgetLineage
@@ -105,6 +108,7 @@ export function buildScreen(
       widgetId: id,
       title: w.title,
       code: w.code,
+      ...(w.files?.length ? { files: w.files } : {}),
       ...(w.lineage ? { lineage: w.lineage } : {}),
       ...(w.history?.length ? { history: w.history } : {})
     })

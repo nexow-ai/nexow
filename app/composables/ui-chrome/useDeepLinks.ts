@@ -26,18 +26,21 @@
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
   SURFACE_KEYS,
-  nameParam,
   readDeepLink,
   resolveNamed,
+  resolvePosition,
   sameQuery,
   stripDeepLink,
   writeDeepLink,
   type DeepLinkQuery,
+  type DeepLinkState,
   type SurfaceKey
 } from '~/deeplink/params'
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
 import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
+import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
+import { isReputationTab } from '~/composables/ui-chrome/useReputationPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
@@ -58,19 +61,53 @@ interface Surface {
 /**
  * How long the boot reader keeps waiting for the workspace list.
  *
- * `/?w=Forex&screen=Oanda` arrives before the layout does: in cloud mode the
- * workspaces come from Supabase, which is several round trips away. The link is
- * held until a workspace by that name EXISTS rather than being dropped on the
- * default one — but not forever, because a link to a workspace that was deleted
- * (or belongs to another account) would otherwise pin the reader open and block
- * the URL writer for the rest of the session.
+ * `/?x=1&y=2` arrives before the layout does: in cloud mode the workspaces come
+ * from Supabase, which is several round trips away. The link is held until the
+ * place it names EXISTS rather than being dropped on the default one — but not
+ * forever, because a link to a workspace that was deleted (or belongs to another
+ * account) would otherwise pin the reader open and block the URL writer for the
+ * rest of the session.
  */
 const HYDRATE_GRACE_MS = 15000
 
+/**
+ * The canvas half of a link: a coordinate, the legacy names it replaced, and the
+ * widget to focus once the screen is showing.
+ *
+ * Both forms travel together because both can arrive — the coordinate from any
+ * link this build wrote, the names from one written before it — and `applyLayout`
+ * is the single place that decides between them.
+ */
+export interface LayoutTarget {
+  /** `?y=` — 1-based workspace position. Wins over `workspace`. */
+  workspaceIndex?: number
+  /** `?x=` — 1-based screen position. Wins over `screen`. */
+  screenIndex?: number
+  /** Legacy `?w=` — a name, slug or id. */
+  workspace?: string
+  /** Legacy `?screen=`. */
+  screen?: string
+  /** `?widget=` — a title or id, on whichever screen the above selected. */
+  widget?: string
+}
+
+/** The canvas half of a parsed query, in the shape applyLayout takes. */
+function layoutTarget(state: DeepLinkState): LayoutTarget {
+  return {
+    workspaceIndex: state.workspaceIndex,
+    screenIndex: state.screenIndex,
+    workspace: state.workspace,
+    screen: state.screen,
+    widget: state.intents.widget
+  }
+}
+
 export function useDeepLinks() {
   const account = useAccount()
+  const reputation = useReputationPanel()
   const community = useCommunity()
   const marketplace = useMarketplacePanel()
+  const store = useStorePanel()
   const copilot = useCopilotPanel()
   const library = useWidgetLibrary()
   const bots = useBotsPanel()
@@ -101,11 +138,34 @@ export function useDeepLinks() {
           account.openPlansSection('packs')
           return
         }
+        // Legacy: Reputation and Store were Account tabs; they are panels now, so
+        // an old link opens the panel it named rather than the account sheet.
+        if (sub === 'reputation') {
+          account.accountOpen.value = false
+          reputation.openReputation()
+          return
+        }
+        if (sub === 'mine' || sub === 'store') {
+          account.accountOpen.value = false
+          store.openStore()
+          return
+        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true
       },
       readSub: () => account.accountTab.value
+    },
+
+    // `?reputation=history` opens the wall on the unlock log; a value this doesn't
+    // know just opens the panel where it was, rather than forcing it back to the wall.
+    reputation: {
+      isOpen: () => reputation.reputationOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (reputation.reputationOpen.value = false)
+        reputation.openReputation(isReputationTab(sub) ? sub : undefined)
+      },
+      readSub: () => reputation.reputationTab.value
     },
 
     // Open + tab only. The feed view and the focused post stay with CommunityPanel,
@@ -130,16 +190,28 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        // Legacy: Marketplace → Mine moved to Account → Store.
+        // Legacy: Marketplace → Mine went to Account → Store, which is its own
+        // panel now — so both old spellings land on the same place.
         if (sub === 'mine' || sub === 'store') {
           marketplace.marketplaceOpen.value = false
-          account.openAccountTab('store')
+          store.openStore()
           return
         }
         const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
         marketplace.openMarketplace(shelf || undefined)
       },
       readSub: () => marketplace.marketplaceKind.value
+    },
+
+    // `?store=purchases` opens the ledger on one of its shelves; a value this
+    // build doesn't know still opens the panel, on whatever shelf it was.
+    store: {
+      isOpen: () => store.storeOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (store.storeOpen.value = false)
+        store.openStore(isStoreTab(sub) ? sub : undefined)
+      },
+      readSub: () => store.storeTab.value
     },
 
     // `?bots=<id>` opens that bot in the builder; `?bots=mission` opens Mission
@@ -278,7 +350,7 @@ export function useDeepLinks() {
 
     applyIntents(wanted.intents)
 
-    return applyLayout(wanted.workspace, wanted.screen, wanted.intents.widget)
+    return applyLayout(layoutTarget(wanted))
   }
 
   /**
@@ -300,23 +372,35 @@ export function useDeepLinks() {
     }
   }
 
-  /** Point the canvas at `?w=…&screen=…`, optionally focusing one widget. Returns
-   *  true when the target is not (yet) in the list — the workspaces may still be
-   *  loading. */
-  function applyLayout(workspace?: string, screen?: string, widget?: string): boolean {
-    if (!workspace && !screen && !widget) return false
+  /**
+   * Point the canvas at `?x=…&y=…`, optionally focusing one widget. Returns true
+   * when the target is not (yet) in the list — the workspaces may still be loading.
+   *
+   * y before x, always: a screen position is relative to the workspace holding it,
+   * so resolving x against the workspace we are about to leave would land on the
+   * third screen of the wrong rail entry.
+   */
+  function applyLayout(target: LayoutTarget = {}): boolean {
+    const { workspaceIndex, screenIndex, workspace, screen, widget } = target
+    if (!workspaceIndex && !screenIndex && !workspace && !screen && !widget) return false
 
-    let target = dashboards.activeWorkspace.value
-    if (workspace) {
-      const found = resolveNamed(dashboards.workspaces.value, workspace)
+    let ws = dashboards.activeWorkspace.value
+    if (workspaceIndex || workspace) {
+      const list = dashboards.workspaces.value
+      const found = workspaceIndex
+        ? resolvePosition(list, workspaceIndex)
+        : resolveNamed(list, workspace!)
       if (!found) return true
       if (found.id !== dashboards.activeWorkspaceId.value) dashboards.setActiveWorkspace(found.id)
-      target = found
+      ws = found
     }
 
-    let board = target?.dashboards?.find((d) => d.id === dashboards.activeId.value) ?? null
-    if (screen) {
-      const found = resolveNamed(target?.dashboards ?? [], screen)
+    let board = ws?.dashboards?.find((d) => d.id === dashboards.activeId.value) ?? null
+    if (screenIndex || screen) {
+      const list = ws?.dashboards ?? []
+      const found = screenIndex
+        ? resolvePosition(list, screenIndex)
+        : resolveNamed(list, screen!)
       if (!found) return true
       // setActive writes THIS window's active screen for the active workspace, so it
       // has to run after the workspace swap above.
@@ -325,8 +409,9 @@ export function useDeepLinks() {
     }
 
     if (widget) {
-      // Widgets are matched by TITLE (via the shared name resolver) as well as id,
-      // so a hand-written `?widget=Chart` works like `?screen=Oanda` does.
+      // Widgets are matched by TITLE (via the shared name resolver) as well as id:
+      // there is no stable position to count them by — the canvas is a free grid,
+      // not a strip — so this one key stays a name.
       const boxes = (board?.widgets ?? []).map((w) => ({ id: w.id, name: w.title }))
       const found = resolveNamed(boxes, widget)
       if (!found) return true
@@ -354,11 +439,11 @@ export function useDeepLinks() {
       // The canvas is always showing SOMETHING, so these keys are always present on
       // the dashboard — which is what makes the address bar copyable at any moment
       // rather than only after you switch screens.
-      workspace: workspace ? nameParam(workspace.name) : null,
-      screen: screen ? nameParam(screen.name) : null,
+      workspaceIndex: workspace ? dashboards.activeWorkspaceIndex.value + 1 : null,
+      screenIndex: screen ? dashboards.activeIndex.value + 1 : null,
       market: marketplace.marketItemId.value,
       // Written only while a shared screen is the active one, so switching back to
-      // your own workspace drops the key and restores ?w=&screen=.
+      // your own workspace drops the key and restores the coordinate.
       collab: activeCollabSession(),
       // Only while the catalogue is actually open: a stale `?q=` on a closed panel
       // would be a search nobody is running.
@@ -447,11 +532,11 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     settle()
   } else {
     const { workspaces } = useDashboards()
-    const wanted = readDeepLink(route.query)
+    const wanted = layoutTarget(readDeepLink(route.query))
     stopHydrateWatch = watch(
       workspaces,
       () => {
-        const stillPending = links.applyLayout(wanted.workspace, wanted.screen, wanted.intents.widget)
+        const stillPending = links.applyLayout(wanted)
         if (!stillPending || Date.now() - startedAt > HYDRATE_GRACE_MS) settle()
       },
       { deep: true }

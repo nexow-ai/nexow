@@ -58,7 +58,7 @@ export default defineEventHandler(async (event): Promise<{ policy: SecurityPolic
 
   if (typeof body?.requireMfaForVault === 'boolean' && body.requireMfaForVault !== stored.requireMfaForVault) {
     if (body.requireMfaForVault && !entitledTo(tier, 'vaultMfa')) {
-      throw createError({ statusCode: 402, statusMessage: 'Vault step-up needs a Sponsor plan' })
+      throw createError({ statusCode: 402, statusMessage: 'Vault step-up needs the Elite plan' })
     }
     next.requireMfaForVault = body.requireMfaForVault
   }
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event): Promise<{ policy: SecurityPolic
     const requested = normalizeCountryList(body.allowedCountries)
     if (requested.join(',') !== stored.allowedCountries.join(',')) {
       if (requested.length && !entitledTo(tier, 'locationGuard')) {
-        throw createError({ statusCode: 402, statusMessage: 'The location guard needs a Sponsor plan' })
+        throw createError({ statusCode: 402, statusMessage: 'The location guard needs the Elite plan' })
       }
       // A list longer than the cap means the caller sent codes we silently dropped;
       // say so rather than storing a truncated guard.

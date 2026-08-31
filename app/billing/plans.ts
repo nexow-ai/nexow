@@ -46,8 +46,8 @@ export const YEARLY_MONTHS_PAID = 10
 
 /** USD subscription amounts (cents). Single source of truth for Stripe sync + UI. */
 export const SUBSCRIPTION_PRICING: Record<PaidPlanKey, { name: string; monthlyCents: number }> = {
-  supporter: { name: 'Nexow Supporter', monthlyCents: 999 },
-  sponsor: { name: 'Nexow Sponsor', monthlyCents: 6999 }
+  supporter: { name: 'Nexow Lite', monthlyCents: 999 },
+  sponsor: { name: 'Nexow Elite', monthlyCents: 6999 }
 }
 
 /** Stripe unit_amount for a plan+interval. */

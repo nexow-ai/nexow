@@ -47,8 +47,8 @@ export function useDockVisibility() {
 /** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
  *  their side panel and render on the dashboard route only, like the panels). */
 export const DOCK_PANEL_ITEMS = [
-  'account', 'community', 'marketplace', 'library', 'bots',
-  'agents', 'connectors', 'themes', 'settings'
+  'account', 'reputation', 'community', 'marketplace', 'store', 'library',
+  'bots', 'agents', 'connectors', 'themes', 'settings'
 ] as const
 
 /** Everything the dock can show, in pill order: Copilot, the optional panel
@@ -112,6 +112,9 @@ export function useDock() {
   // resize/media listeners are wired once at the app root).
   const viewportW = useState('nexow-panels-viewport-w', () => 0)
   const isSmallScreen = useState('nexow-panels-small-screen', () => false)
+  // The pill is fixed-positioned inside the zoomed root: its left/top px are
+  // scaled on the way to the screen, pointer coords are not (see useUiZoomFactor).
+  const uiZoom = useUiZoomFactor()
 
   /** 0 = docked left, 1 = docked right (default), anything between = free spot. */
   const pos = useState<number>(POS_KEY, () => 1)
@@ -152,7 +155,7 @@ export function useDock() {
 
     // The dock can paint before usePanelBehavior's onMounted viewport sync;
     // seed it so the pill doesn't flash at the left edge on boot.
-    if (viewportW.value === 0) viewportW.value = window.innerWidth
+    if (viewportW.value === 0) viewportW.value = Math.round(window.innerWidth / uiZoom.value)
   }
 
   // Unfolded pill width. The component measures its ITEM ROW (whose size is
@@ -276,7 +279,7 @@ export function useDock() {
 
   function onPointerMove(e: PointerEvent) {
     if (!dragging.value || travel.value <= 0) return
-    const nextLeft = startLeft + (e.clientX - startClientX)
+    const nextLeft = startLeft + (e.clientX - startClientX) / uiZoom.value
     pos.value = clamp01((nextLeft - EDGE_GAP) / travel.value)
   }
 

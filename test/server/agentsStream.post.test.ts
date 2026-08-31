@@ -139,11 +139,25 @@ describe('POST /api/agents/stream', () => {
   it('passes client tool defs through to the SDK request untouched', async () => {
     const tools = [
       { name: 'memory_read', description: 'd', input_schema: { type: 'object', properties: {} } },
-      { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }
+      { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
     ]
     bodyToReturn = { model: 'claude-sonnet-5', messages: [{ role: 'user', content: 'x' }], tools }
     await readNdjson(await handler(fakeEvent()))
     expect(sdkState.streamArgs?.tools).toEqual(tools)
+  })
+
+  it('fills in `allowed_callers: [direct]` on a bare web_search spec (stale bundle ⇒ Haiku 400 otherwise)', async () => {
+    const memoryRead = { name: 'memory_read', description: 'd', input_schema: { type: 'object', properties: {} } }
+    bodyToReturn = {
+      model: 'claude-sonnet-5',
+      messages: [{ role: 'user', content: 'x' }],
+      tools: [memoryRead, { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }]
+    }
+    await readNdjson(await handler(fakeEvent()))
+    expect(sdkState.streamArgs?.tools).toEqual([
+      memoryRead,
+      { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
+    ])
   })
 
   it('rejects with 500 when no API key is configured', async () => {

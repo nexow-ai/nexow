@@ -1,6 +1,9 @@
 {
   "common": {
     "close": "Cerrar",
+    "loading": "Cargando…",
+    "expandPanel": "Ampliar panel",
+    "collapsePanel": "Restaurar panel",
     "cancel": "Cancelar",
     "reportBug": "Reportar un error",
     "share": "Compartir",
@@ -8,6 +11,14 @@
     "save": "Guardar",
     "back": "Atrás",
     "copyLink": "Copiar enlace",
-    "linkCopied": "Enlace copiado"
+    "linkCopied": "Enlace copiado",
+    "tabLabels": {
+      "title": "Etiquetas de pestaña",
+      "auto": "Ajustar automáticamente",
+      "names": "Icono y nombre",
+      "titles": "Solo el nombre",
+      "icons": "Solo el icono",
+      "trim": "Recortar a {count} letras"
+    }
   }
 }

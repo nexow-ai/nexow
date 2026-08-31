@@ -29,6 +29,7 @@ export function useRecycleBin() {
   // In-memory per-widget stores keyed by id; cleared on removal so they don't retain
   // entries for widgets that no longer exist (SCALABILITY_FINDINGS #49, #50).
   const widgetView = useWidgetView()
+  const editorTabs = useWidgetEditorTab()
   const linkLogs = useLinkLogs()
 
   // Capture a widget's full IDB state into the recycle bin BEFORE archiveWidget
@@ -62,6 +63,7 @@ export function useRecycleBin() {
     }
     // Forget the removed widget's ephemeral view + generation state.
     widgetView.clear(widget.id)
+    editorTabs.clear(widget.id)
     clearWidgetGeneration(widget.id)
     clearWidgetDraft(widget.id)
     await archiveWidget(widget)

@@ -8,6 +8,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
+import { resetCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -119,6 +120,7 @@ beforeEach(() => {
   share.postOpen.value = false
   share.postRequest.value = null
   vi.clearAllMocks()
+  resetCanvasBoxLayer()
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
@@ -144,6 +146,21 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
   })
 }
 
+// The menu is teleported to <body>, and a section row (View, Zoom, Share…)
+// opens its children in a flyout that renders as a SIBLING of the menu panel —
+// so a document-wide button scan reaches both. `.at(-1)` skips any same-text
+// control the box itself renders earlier in the document.
+function menuRow(label: string) {
+  return [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.includes(label)).at(-1)
+}
+
+async function openMenuSection(label: string) {
+  const row = menuRow(label)
+  expect(row).toBeTruthy()
+  row!.click()
+  await nextTick()
+}
+
 describe('WidgetBox', () => {
   it('renders at the pixel geometry derived from fractions * canvas size', async () => {
     const wrapper = await mount()
@@ -154,6 +171,16 @@ describe('WidgetBox', () => {
     expect(style).toContain('top: 80px')
     expect(style).toContain('width: 300px')
     expect(style).toContain('height: 240px')
+    expect(style).toContain('z-index: 10')
+  })
+
+  it('raises above groups and joins when the widget goes fullscreen', async () => {
+    const wrapper = await mount()
+    const fullscreen = wrapper.find('button[aria-label="Full screen widget"]')
+    expect(fullscreen.exists()).toBe(true)
+    await fullscreen.trigger('click')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style') ?? '').toContain('z-index: 48')
   })
 
   it('shows the widget title', async () => {
@@ -184,8 +211,12 @@ describe('WidgetBox', () => {
     const wrapper = await mount()
     await wrapper.find('div.absolute').trigger('contextmenu')
     // The menu is teleported to <body>; assert against the document.
-    expect(document.body.textContent).toContain('Maximize')
     expect(document.body.textContent).toContain('Edit widget')
+    // Sizing rows live one level down, in the View section's flyout — the flat
+    // list had grown past twenty rows.
+    expect(menuRow('Maximize')).toBeUndefined()
+    await openMenuSection('View')
+    expect(menuRow('Maximize')).toBeTruthy()
   })
 
   it('minimizes from the header to half the current size', async () => {
@@ -303,6 +334,28 @@ describe('WidgetBox', () => {
     useWidgetView().set('w1', 'prompt')
     await nextTick()
     expect(wrapper.find('[aria-label="Rerender widget"]').attributes('disabled')).toBeDefined()
+    useWidgetView().set('w1', 'ui')
+  })
+
+  // The show-widget control is the way BACK to the running view. Painting it
+  // selected (primary/soft) while Chat / Wires / Code is already open made it
+  // look like both the widget and the editor tab were the current view.
+  it('does not paint the show-widget header button as selected in the editor', async () => {
+    const wrapper = await mount()
+    useWidgetView().set('w1', 'prompt')
+    await nextTick()
+
+    const buttons = wrapper.findAllComponents({ name: 'UButton' })
+    const show = buttons.find((b) => b.attributes('aria-label') === 'Show widget')
+    expect(show).toBeTruthy()
+    expect(show!.props('color')).toBe('neutral')
+    expect(show!.props('variant')).toBe('ghost')
+
+    const chat = buttons.find((b) => b.attributes('aria-label') === 'Chat')
+    expect(chat).toBeTruthy()
+    expect(chat!.props('color')).toBe('primary')
+    expect(chat!.props('variant')).toBe('soft')
+
     useWidgetView().set('w1', 'ui')
   })
 
@@ -447,9 +500,8 @@ describe('WidgetBox', () => {
 
     await wrapper.find('div.absolute').trigger('contextmenu')
     await nextTick()
-    const row = [...document.body.querySelectorAll('button')]
-      .filter((b) => b.textContent?.includes('Minimize')).at(-1)
-    expect(row?.hasAttribute('disabled')).toBe(true)
+    await openMenuSection('View')
+    expect(menuRow('Minimize')?.hasAttribute('disabled')).toBe(true)
   })
 
   it('a tile can be renamed in place', async () => {

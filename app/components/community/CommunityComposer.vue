@@ -11,6 +11,8 @@ import { linkArtifactDomain } from '~/utils/community/postLink'
 import { linkProviderLabel } from '~/utils/community/linkProviders'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 import type { LibraryEntry } from '~/widgets/db'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { appendEmojiPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
@@ -63,7 +65,7 @@ onUnmounted(() => clearTimeout(linkDebounce))
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
-const thumbnailStage = ref<{ captureCode: (code: string) => Promise<string | null> } | null>(null)
+const thumbnailStage = ref<{ captureCode: (source: string | readonly WidgetFile[]) => Promise<string | null> } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
 const collapsed = ref(true)
@@ -139,9 +141,10 @@ function pickWidget(entry: LibraryEntry) {
     setArtifactThumbnail(cached, entry.activeVersionId)
     return
   }
-  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code
-  if (code) {
-    void thumbnailStage.value?.captureCode?.(code)?.then((dataUrl) => {
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId)
+  if (active?.code) {
+    // The whole tree — a multi-file widget staged from its entry alone never renders.
+    void thumbnailStage.value?.captureCode?.(versionFiles(active))?.then((dataUrl) => {
       if (dataUrl) setArtifactThumbnail(dataUrl, entry.activeVersionId)
     })
   }
@@ -159,6 +162,10 @@ async function publish() {
 
 // Post button routes through the composer so the body dissolves on click, like
 // Cmd/Ctrl+Enter does. A media- or widget-only post has no text to dissolve.
+function onPickEmoji(value: string, kind: EmojiPickKind = 'emoji') {
+  body.value = appendEmojiPick(body.value, value, kind)
+}
+
 function onPost() {
   if (body.value.trim()) composer.value?.vanishAndSubmit()
   else void publish()
@@ -339,6 +346,11 @@ function expandComposer() {
     <div class="mt-1.5 flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
+        <AccountMessagesEmojiTrigger
+          side="top"
+          align="start"
+          @select="onPickEmoji"
+        />
         <UButton
           icon="i-lucide-paperclip"
           color="neutral"

@@ -13,7 +13,7 @@
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
-import { scannableCode } from '~/widgets/files'
+import { scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
@@ -246,8 +246,8 @@ const shareHost = useShareHost()
 const publishTarget = ref<LibraryEntry | null>(null)
 const publishOpen = ref(false)
 const thumbnailStage = ref<{
-  captureCode: (code: string) => Promise<string | null>
-  stage: (code: string) => Promise<{ thumbnail: string | null; verdict: SmokeVerdict }>
+  captureCode: (source: string | readonly WidgetFile[]) => Promise<string | null>
+  stage: (source: string | readonly WidgetFile[]) => Promise<{ thumbnail: string | null; verdict: SmokeVerdict }>
 } | null>(null)
 
 function openPublish(entry: LibraryEntry) {
@@ -288,7 +288,9 @@ function warnSmokeIssues(verdict: SmokeVerdict) {
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
-  const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId)
+  // Every file joined, for the SCAN — the venues a widget names live anywhere in it.
+  const code = scannableCode(active)
   const connectors = detectWidgetConnectors(code)
   // The catalogue picture: reuse the library row's own thumbnail when it has one
   // (most do — see LibraryRow), otherwise stage the widget off-screen just long
@@ -299,7 +301,8 @@ async function onPublish(meta: ShareMeta) {
   // library row already has a thumbnail — a publish is deliberate and rare, and a
   // few seconds of verification is cheaper than shipping a widget that freezes
   // every reader's app (which is exactly what shipped before this existed).
-  const staged = code ? await thumbnailStage.value?.stage?.(code) : null
+  // The TREE for the mount — a joined string is not a module the sandbox can run.
+  const staged = code ? await thumbnailStage.value?.stage?.(versionFiles(active)) : null
   const thumbnail = thumbnailFor(entry.id) ?? staged?.thumbnail ?? undefined
   if (staged?.verdict && !staged.verdict.ok) warnSmokeIssues(staged.verdict)
   // Projected to exactly what the author chose to publish — the head alone or the

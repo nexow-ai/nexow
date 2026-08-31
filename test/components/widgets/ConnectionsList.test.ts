@@ -37,9 +37,15 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const mount = (props: { venues?: VenueRow[], custom?: WidgetConnectionRows['custom'] } = {}) =>
+const mount = (
+  props: {
+    venues?: VenueRow[]
+    openApis?: { host: string, url: string }[]
+    custom?: WidgetConnectionRows['custom']
+  } = {}
+) =>
   mountSuspended(ConnectionsList, {
-    props: { venues: [], custom: null, ...props }
+    props: { venues: [], openApis: [], custom: null, ...props }
   })
 
 const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('li')
@@ -182,10 +188,43 @@ describe('ConnectionsList', () => {
     })
   })
 
+  // A keyless public endpoint is a real data source, and it is the ONLY thing behind
+  // widgets built on open data — which had nothing to show here at all before, since
+  // ctx.data.http() has no venue, no key and no connection row.
+  describe('a public API row', () => {
+    const api = [{ host: 'api.frankfurter.app', url: 'https://api.frankfurter.app/latest' }]
+
+    it('names the host and says no account is needed', async () => {
+      const wrapper = await mount({ openApis: api })
+
+      expect(wrapper.text()).toContain('api.frankfurter.app')
+      expect(wrapper.text()).toContain('Public API')
+    })
+
+    // The blocked row is an error and says so; this one works. Presenting them alike
+    // would repeat the mistake the blocked row exists to correct.
+    it('is not presented as a blocked call', async () => {
+      const wrapper = await mount({ openApis: api })
+
+      expect(wrapper.text()).not.toContain('Blocked network call')
+      expect(wrapper.find('.bg-error\\/10').exists()).toBe(false)
+    })
+  })
+
   // The popover is opened for one venue or for the merged "+N" remainder.
   it('renders every venue it was handed', async () => {
     const wrapper = await mount({
       venues: [venue(), venue({ venueId: 'kraken', name: 'Kraken' })],
+      custom: custom(['api.example.com'])
+    })
+
+    expect(rows(wrapper)).toHaveLength(3)
+  })
+
+  it('renders venues, public APIs and the blocked row together', async () => {
+    const wrapper = await mount({
+      venues: [venue()],
+      openApis: [{ host: 'api.frankfurter.app', url: 'https://api.frankfurter.app/latest' }],
       custom: custom(['api.example.com'])
     })
 

@@ -54,9 +54,11 @@ export type GatedFeature =
   | 'panelGlass'
   // Sponsor
   | 'customGradient'
+  | 'rgbMode'
   | 'auroraMotion'
   | 'widgetHover'
   | 'panelGlow'
+  | 'panelEdgeBeam'
   | 'profileGlow'
 
 export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
@@ -77,12 +79,16 @@ export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
   // ── Sponsor ────────────────────────────────────────────────────────────────
   // Build your own gradient accent (from → mid → to, at your own angle).
   customGradient: 'sponsor',
+  // Sweep the accent through the whole spectrum, like a live RGB LED strip.
+  rgbMode: 'sponsor',
   // Tune the aurora's strength and speed.
   auroraMotion: 'sponsor',
   // Widget hover behaviour (lift / accent glow).
   widgetHover: 'sponsor',
   // Accent bloom along the open panel's edge.
   panelGlow: 'sponsor',
+  // That edge lit, with a beam travelling down it.
+  panelEdgeBeam: 'sponsor',
   // Animated accent aura behind your public profile.
   profileGlow: 'sponsor'
 }

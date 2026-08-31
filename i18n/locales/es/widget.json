@@ -2,25 +2,49 @@
   "widget": {
     "restore": "Restaurar",
     "maximize": "Maximizar",
+    "fullscreen": "Pantalla completa",
     "minimize": "Minimizar",
     "collapseToTile": "Contraer a icono",
     "openTile": "Abrir widget",
     "resetMobileHeight": "Restablecer altura",
     "restoreWidget": "Restaurar widget",
     "maximizeWidget": "Maximizar widget",
+    "fullscreenWidget": "Widget a pantalla completa",
     "minimizeWidget": "Minimizar widget",
     "restoreGroup": "Restaurar grupo",
     "maximizeGroup": "Maximizar grupo",
+    "fullscreenGroup": "Grupo a pantalla completa",
     "minimizeGroup": "Minimizar grupo",
     "lockWidget": "Bloquear widget",
     "unlockWidget": "Desbloquear widget",
-    "removeWidget": "Eliminar widget",
+    "closeWidget": "Cerrar widget",
     "lockGroup": "Bloquear grupo",
     "unlockGroup": "Desbloquear grupo",
     "removeGroup": "Eliminar grupo",
     "ungroup": "Desagrupar",
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
+    "headerItems": {
+      "title": "Elementos de la cabecera",
+      "description": "Elige qué muestra esta barra. Se aplica a todos los widgets.",
+      "showAll": "Mostrar todo",
+      "empty": "Elementos de la cabecera — clic derecho para mostrar botones",
+      "siteIcon": "Icono del sitio",
+      "connections": "Conexiones",
+      "publicBadge": "Distintivo de widget público",
+      "publishLinks": "Enlaces publicados",
+      "usageBadge": "Distintivo de actividad",
+      "offScreenLinks": "Cables fuera de pantalla",
+      "editorTabs": "Pestañas del editor",
+      "capture": "Captura",
+      "publish": "Publicar",
+      "rerender": "Volver a renderizar",
+      "tile": "Contraer a icono",
+      "minimize": "Minimizar",
+      "maximize": "Maximizar",
+      "fullscreen": "Pantalla completa",
+      "close": "Cerrar / desbloquear"
+    },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",
     "rerenderWidget": "Volver a renderizar el widget",
@@ -28,6 +52,13 @@
     "moveTo": "Mover a…",
     "movedToScreen": "«{name}» movido a {screen} · {workspace}",
     "moveBlocked": "Esa pantalla está bloqueada; desbloquéala para mover widgets ahí.",
+    "menu": {
+      "combine": "Combinar…",
+      "view": "Vista",
+      "zoom": "Zoom",
+      "zoomAt": "Zoom ({pct}%)",
+      "share": "Compartir"
+    },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",
@@ -158,8 +189,8 @@
       "failed": "No se pudo cargar esta transmisión en vivo, ni siquiera mediante el servidor.",
       "retry": "Reintentar"
     },
-    "allowXScroll": "Permitir desplazamiento horizontal",
-    "allowYScroll": "Permitir desplazamiento vertical",
+    "allowXScroll": "Permitir desplazamiento horizontal X",
+    "allowYScroll": "Permitir desplazamiento vertical Y",
     "imageDropSignIn": "Inicia sesión para añadir imágenes al panel",
     "imageDropUnsupported": "Solo se pueden soltar archivos de imagen en el panel",
     "imageDropUploadError": "No se pudieron añadir una o más imágenes",
@@ -170,12 +201,12 @@
     "cleanDashboard": "Limpiar panel",
     "cleanDashboardConfirm": "¿Limpiar panel?",
     "cleanDashboardDescription": "Esto elimina los {count} widget(s) de «{name}». Esta acción no se puede deshacer.",
-    "removeDashboard": "Eliminar panel",
-    "removeDashboardConfirm": "¿Eliminar panel?",
-    "removeDashboardDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). Esta acción no se puede deshacer.",
+    "closeScreen": "Cerrar pantalla",
+    "closeScreenConfirm": "¿Cerrar pantalla?",
+    "closeScreenDescription": "«{name}» y su contenido se guardarán en tu Biblioteca y después se cerrarán.",
     "removeAll": "Eliminar todos",
-    "removeWidgetConfirm": "¿Eliminar widget?",
-    "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
+    "closeWidgetConfirm": "¿Cerrar widget?",
+    "closeWidgetDescription": "«{name}» se cerrará. Si tiene contenido, se guardará en tu Biblioteca para que puedas volver a añadirlo más tarde.",
     "widgetClosedToast": "«{name}» cerrado",
     "widgetClosedToastSaved": "Tu widget está guardado en tu Biblioteca",
     "untitledWidget": "Widget",
@@ -209,6 +240,7 @@
     "embedEditBuilder": "Crear con IA en su lugar",
     "describeThisWidget": "Describe este widget",
     "iframeTitle": "widget",
+    "booting": "Renderizando el widget…",
     "connections": {
       "title": "Conexiones",
       "empty": "Aún no se usa ninguna conexión de datos.",
@@ -218,7 +250,8 @@
       "custom": "Fuente personalizada",
       "customHint": "Este widget obtiene sus propios datos",
       "customBlocked": "Llamada de red bloqueada",
-      "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor."
+      "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor.",
+      "publicApi": "API pública (sin cuenta)"
     },
     "usageBadge": {
       "title": "Registra tu actividad",
@@ -310,6 +343,8 @@
       "versions": "Versiones ({count})",
       "versionRail": {
         "title": "Historial Git",
+        "collapse": "Contraer el historial Git",
+        "expand": "Expandir el historial Git",
         "select": "Cargar la versión {n}",
         "current": "Versión {n} — cargada ahora",
         "loaded": "Cargada",
@@ -329,7 +364,9 @@
           "community": "la comunidad",
           "library": "la biblioteca",
           "copy": "una copia"
-        }
+        },
+        "reading": "Versión {n} — mostrada en el editor",
+        "readingBadge": "Viendo"
       },
       "resizeComposer": "Redimensionar el campo de prompt",
       "resizeStage": "Redimensionar la vista de creación",
@@ -632,6 +669,23 @@
     "captureWidget": "Capturar widget",
     "captureWidgetAria": "Capturar este widget",
     "downloadImageHint": "Guarda un PNG de este widget.",
-    "sendImageToPostHint": "Abre el editor con la imagen adjunta."
+    "sendImageToPostHint": "Abre el editor con la imagen adjunta.",
+    "version": {
+      "readingOlder": "Mostrando v{n} — no es la última compilación",
+      "readingOlderUnknown": "Mostrando una compilación anterior",
+      "showLatest": "Última",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "discardBody": "El editor tiene cambios que nunca se guardaron. Abrir otra versión los reemplaza.",
+      "discardConfirm": "Descartar y abrir",
+      "discardCancel": "Seguir editando"
+    },
+    "versionRun": {
+      "title": "No tienes seleccionada la última versión",
+      "body": "El generador muestra {picked} y la compilación más reciente es {latest}. ¿Cuál debe ejecutar este widget?",
+      "runLatest": "Ejecutar la última",
+      "runPicked": "Ejecutar {version}",
+      "thatVersion": "esa versión",
+      "latestShort": "última"
+    }
   }
 }

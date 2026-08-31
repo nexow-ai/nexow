@@ -2,8 +2,11 @@
 // Header credits button: shows the live platform-credit balance and opens a popover
 // to top up via Stripe Checkout. Mirrors HeaderSyncButton's layout (title row, body,
 // primary action). Hidden until billing is configured and the balance has loaded.
-import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'
+// The plan chip names the current tier (Free · Lite · Elite) and, on anything below
+// the top rung, opens PlansUpgradeModal — the upgrade path out of a thin balance.
+import { CREDIT_PACKS, packCredits, packDiscount, normalizePlanKey, type CreditPack } from '~/billing/plans'
 import { formatTokens } from '~/codegen/usage'
+import { TIER_LOOKS } from '~/themes/tiers'
 import { useCredits } from '~/composables/account/useCredits'
 import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { notify } from '~/utils/notify'
@@ -20,17 +23,51 @@ watch(signedIn, (v) => {
 }, { immediate: true })
 
 const open = ref(false)
+const upgradeOpen = ref(false)
 watch(open, (v) => { if (v) credits.refresh() })
 
 const availableLabel = computed(() =>
   t('header.credits.tip', { n: formatTokens(credits.available.value) })
 )
 
-const planLabel = computed(() =>
-  t(`account.plans.items.${credits.plan.value}.name`)
-)
+const planKey = computed(() => normalizePlanKey(credits.plan.value))
+const planLabel = computed(() => t(`account.plans.items.${planKey.value}.name`))
+const planAccent = computed(() => TIER_LOOKS[planKey.value].accent)
 
-const lowBalance = computed(() => credits.available.value < 5_000)
+/** Everything below the top rung has somewhere to go; Elite and Partner don't. */
+const canUpgrade = computed(() => planKey.value === 'free' || planKey.value === 'supporter')
+
+function openUpgrade(): void {
+  if (!canUpgrade.value) return
+  open.value = false
+  upgradeOpen.value = true
+}
+
+/** Balance colour on the toolbar chip: critical <1k, low <5k, high >50k. */
+const LOW_CREDITS = 5_000
+const CRITICAL_CREDITS = 1_000
+const HIGH_CREDITS = 50_000
+
+type BalanceTone = 'critical' | 'low' | 'high' | 'normal'
+
+const balanceTone = computed<BalanceTone>(() => {
+  const n = credits.available.value
+  if (n < CRITICAL_CREDITS) return 'critical'
+  if (n < LOW_CREDITS) return 'low'
+  if (n > HIGH_CREDITS) return 'high'
+  return 'normal'
+})
+
+const lowBalance = computed(() => balanceTone.value === 'critical' || balanceTone.value === 'low')
+
+const buttonToneClass = computed(() => {
+  switch (balanceTone.value) {
+    case 'critical': return 'text-error'
+    case 'low': return 'text-warning'
+    case 'high': return 'text-success'
+    default: return 'text-dimmed'
+  }
+})
 
 const busy = ref<string | null>(null)
 
@@ -89,12 +126,23 @@ async function buy(pack: CreditPack): Promise<void> {
           size="xs"
           square
           :aria-label="availableLabel"
-          :class="['!p-0.5', open ? 'bg-elevated' : '', lowBalance ? 'text-warning' : 'text-dimmed']"
+          :class="['!p-0.5', open ? 'bg-elevated' : '', buttonToneClass]"
         />
+        <!-- Subtle ping when running low (orange) or critical (red). -->
         <span
           v-if="lowBalance"
-          class="pointer-events-none absolute right-1 top-1 size-1.5 rounded-full bg-warning"
-        />
+          class="pointer-events-none absolute right-0.5 top-0.5 flex size-1.5"
+          aria-hidden="true"
+        >
+          <span
+            class="credits-ping absolute inline-flex size-full rounded-full opacity-50"
+            :class="balanceTone === 'critical' ? 'bg-error' : 'bg-warning'"
+          />
+          <span
+            class="relative inline-flex size-1.5 rounded-full"
+            :class="balanceTone === 'critical' ? 'bg-error' : 'bg-warning'"
+          />
+        </span>
       </div>
     </UTooltip>
 
@@ -106,9 +154,22 @@ async function buy(pack: CreditPack): Promise<void> {
             <UIcon name="i-lucide-coins" class="size-3.5" />
             {{ t('header.credits.title') }}
           </span>
-          <span class="credits-plan rounded-full px-2 py-0.5 text-[10px] font-semibold">
-            {{ planLabel }}
-          </span>
+          <!-- Plan chip: names the tier, and opens the upgrade sheet below the top rung. -->
+          <UTooltip :text="canUpgrade ? t('header.credits.planTip') : planLabel">
+            <button
+              type="button"
+              class="credits-plan"
+              :class="[`credits-plan--${planKey}`, { 'credits-plan--action': canUpgrade }]"
+              :style="{ '--a': planAccent }"
+              :aria-label="canUpgrade ? t('header.credits.planTip') : planLabel"
+              :disabled="!canUpgrade"
+              @click="openUpgrade"
+            >
+              <ThemesTierMark :tier="planKey" :size="11" />
+              <span class="credits-plan-name">{{ planLabel }}</span>
+              <UIcon v-if="canUpgrade" name="i-lucide-chevron-up" class="size-3 opacity-70" />
+            </button>
+          </UTooltip>
         </div>
 
         <!-- Balance -->
@@ -132,7 +193,11 @@ async function buy(pack: CreditPack): Promise<void> {
           </div>
         </div>
 
-        <p v-if="lowBalance" class="flex items-start gap-1.5 text-[11px] text-warning">
+        <p
+          v-if="lowBalance"
+          class="flex items-start gap-1.5 text-[11px]"
+          :class="balanceTone === 'critical' ? 'text-error' : 'text-warning'"
+        >
           <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
           {{ t('header.credits.lowBalance') }}
         </p>
@@ -176,9 +241,21 @@ async function buy(pack: CreditPack): Promise<void> {
       </div>
     </template>
   </UPopover>
+
+  <AccountPlansUpgradeModal v-model:open="upgradeOpen" />
 </template>
 
 <style scoped>
+/* Softer / slower than Tailwind's animate-ping so the chip doesn't shout. */
+.credits-ping {
+  animation: credits-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes credits-ping {
+  75%, 100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
 .credits-balance {
   background:
     linear-gradient(180deg, color-mix(in oklch, var(--ui-primary) 6%, transparent), transparent 70%),
@@ -190,9 +267,43 @@ async function buy(pack: CreditPack): Promise<void> {
   border: 1px solid color-mix(in oklch, var(--ui-primary) 26%, transparent);
 }
 .credits-plan {
-  color: var(--ui-text-muted);
-  background: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
-  border: 1px solid color-mix(in oklch, var(--ui-border) 90%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  line-height: 1;
+  color: color-mix(in oklch, var(--a) 78%, var(--ui-text-highlighted));
+  background:
+    linear-gradient(160deg, color-mix(in oklch, var(--a) 16%, transparent), transparent 72%),
+    color-mix(in oklch, var(--ui-bg-elevated) 82%, transparent);
+  border: 1px solid color-mix(in oklch, var(--a) 38%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.credits-plan:disabled {
+  cursor: default;
+}
+.credits-plan-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+/* Below the top rung the chip is the upgrade affordance, so it breathes. */
+.credits-plan--action {
+  cursor: pointer;
+  animation: plan-chip-glow 2.8s ease-in-out infinite;
+}
+.credits-plan--action:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklch, var(--a) 65%, transparent);
+  box-shadow: 0 10px 22px -16px color-mix(in oklch, var(--a) 75%, transparent);
+}
+@keyframes plan-chip-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--a) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in oklch, var(--a) 22%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .credits-plan--action { animation: none; }
 }
 .pack {
   border-color: color-mix(in oklch, var(--ui-border) 88%, transparent);

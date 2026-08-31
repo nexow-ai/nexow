@@ -35,6 +35,9 @@
 //     server actually resolved. Sending `output_config.effort` or adaptive thinking to Haiku
 //     4.5 is a hard 400, so a stale client bundle must get a working (if unthinking)
 //     turn instead of a failed one.
+//     The same goes for the web_search SERVER tool: the _20260209 generation defaults
+//     to code-execution callers, which Haiku 4.5 rejects with a hard 400, so the relay
+//     fills in `allowed_callers: ['direct']` on a bare spec instead of forwarding it.
 //
 // Harness mirrors test/server/agentsStream.post.test.ts (this route's twin): Nitro
 // auto-imports shimmed onto globalThis, `useRuntimeConfig` mocked at `#app/nuxt`, and
@@ -536,12 +539,29 @@ describe('POST /api/copilot/stream — the request it builds', () => {
     const system = [{ type: 'text', text: 'You are Copilot.', cache_control: { type: 'ephemeral' } }]
     const tools = [
       { name: 'list_connections', description: 'd', input_schema: { type: 'object', properties: {} } },
-      { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }
+      { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
     ]
     bodyToReturn = { messages: [{ role: 'user', content: 'x' }], system, tools }
     await framesOf(await handler(fakeEvent()))
     expect(sentArgs().system).toEqual(system)
     expect(sentArgs().tools).toEqual(tools)
+  })
+
+  it('fills in `allowed_callers: [direct]` on a bare web_search spec — a stale bundle must not 400 Haiku', async () => {
+    // The _20260209 generation defaults to code-execution callers; Haiku 4.5 rejects
+    // that for the WHOLE request. The deployed client sends ['direct'], but a tab
+    // opened before that deploy still sends the bare spec — the relay repairs it.
+    const clientDef = { name: 'list_connections', description: 'd', input_schema: { type: 'object', properties: {} } }
+    bodyToReturn = {
+      model: 'claude-haiku-4-5',
+      messages: [{ role: 'user', content: 'x' }],
+      tools: [clientDef, { type: 'web_search_20260209', name: 'web_search', max_uses: 5 }]
+    }
+    await framesOf(await handler(fakeEvent()))
+    expect(sentArgs().tools).toEqual([
+      clientDef,
+      { type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] }
+    ])
   })
 
   it('omits `system` when it is null and `tools` when the array is empty or not an array', async () => {

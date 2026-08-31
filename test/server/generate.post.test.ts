@@ -375,6 +375,113 @@ describe('POST /api/widgets/generate', () => {
     expect(codeChannel(streamed)).toContain('Built your OANDA chart.')
   })
 
+  // The file tools edit a DRAFT the route seeds from the request. It used to seed from
+  // `previousCode`, which the chat client never sent — so every platform turn edited an
+  // empty index.js: read_file showed nothing, edit_file could never match, and a widget
+  // that already had lib/*.js committed a tree with them missing.
+  it('seeds the file-tool draft from previousFiles, so read_file sees the real widget', async () => {
+    const entry = "import { a } from './lib/a.js'\nexport async function render(ctx){ ctx.mount.textContent = a }"
+    bodyToReturn = {
+      messages: [{ role: 'user', content: 'rename a to b' }],
+      label: 'rename',
+      previousFiles: [{ path: 'index.js', code: entry }, { path: 'lib/a.js', code: 'export const a = 1' }]
+    }
+    const rounds: { messages: { role: string; content: unknown }[] }[] = []
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      rounds.push(args as (typeof rounds)[number])
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Looked.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 't1', name: 'read_file', input: { path: 'lib/a.js' } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'Looked.' }] }
+      }
+    })
+
+    await drain(await handler(fakeEvent()))
+
+    // The tool_result the model read back in round 2 carries the lib's real source.
+    const toolResults = rounds[1]!.messages[rounds[1]!.messages.length - 1]!
+    const text = JSON.stringify(toolResults.content)
+    expect(text).toContain('lib/a.js (1 lines)')
+    expect(text).toContain('export const a = 1')
+    expect(text).not.toContain('No file at')
+  })
+
+  // The deprecated write_widget alias writes the ENTRY file into the same draft. The wire
+  // record it produced carried the module alone, so a lib the model had just created
+  // with write_file vanished from the version the client committed — index.js then
+  // imported a file that was never stored.
+  it('write_widget after write_file puts the whole tree on the wire', async () => {
+    bodyToReturn = { messages: [{ role: 'user', content: 'a two-file widget' }], label: 'two files' }
+    const entry = "import { a } from './lib/a.js'\nexport async function render(ctx){ ctx.mount.textContent = a }"
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 2) cb('Built it.')
+          return this
+        },
+        finalMessage: async () => {
+          if (turn === 0) return { id: 'm0', content: [{ type: 'tool_use', id: 't1', name: 'write_file', input: { path: 'lib/a.js', content: 'export const a = 1' } }] }
+          if (turn === 1) return { id: 'm1', content: [{ type: 'tool_use', id: 't2', name: 'write_widget', input: { code: entry } }] }
+          return { id: 'm2', content: [{ type: 'text', text: 'Built it.' }] }
+        }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+    const widgets = records(streamed).filter((e) => e.t === 'widget') as { t: 'widget'; code: string; files?: { path: string }[] }[]
+    const last = widgets[widgets.length - 1]!
+    expect(last.code).toBe(entry)
+    expect(last.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
+  })
+
+  // The draft REFUSES an oversized module (the per-file / whole-tree caps). The alias used
+  // to answer "Widget saved. It is now rendering" anyway and put the refused module on the
+  // wire, so the model moved on and the client committed code the caps had just rejected.
+  it('reports a refused write_widget as refused, and puts nothing on the wire', async () => {
+    bodyToReturn = { messages: [{ role: 'user', content: 'make it huge' }], label: 'huge' }
+    const tooBig = `export async function render(ctx){ ctx.mount.textContent = '${'x'.repeat(100_001)}' }`
+    let round = 0
+    const toolResults: string[] = []
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      const messages = (args as { messages?: { role: string; content: unknown }[] }).messages ?? []
+      for (const m of messages) {
+        if (m.role !== 'user' || !Array.isArray(m.content)) continue
+        for (const block of m.content as { type?: string; content?: string }[]) {
+          if (block.type === 'tool_result' && typeof block.content === 'string') toolResults.push(block.content)
+        }
+      }
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('It was too big.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: tooBig } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'It was too big.' }] }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+
+    expect(toolResults.some((r) => r.includes('over the') && r.includes('limit'))).toBe(true)
+    expect(toolResults.some((r) => r.includes('Widget saved'))).toBe(false)
+    expect(records(streamed).filter((e) => e.t === 'widget')).toEqual([])
+  })
+
   it('drops the venue-doc tools when no docIndex is sent, keeping the doc-less two', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']

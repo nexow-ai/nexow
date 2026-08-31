@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import {
   PROBE_RESULT_MAX_CHARS,
   buildVerifierRepairPrompt,
+  unprobedTreeWarning,
   extractHttpCallUrls,
   formatProbeFailure,
   formatProbeResult,
@@ -199,11 +200,33 @@ describe('probeIssue', () => {
 })
 
 describe('buildVerifierRepairPrompt', () => {
-  it('lists every issue and demands a complete write_widget rewrite', () => {
+  it('lists every issue and points the fix at the file tools, not a whole-module rewrite', () => {
     const prompt = buildVerifierRepairPrompt(['endpoint A is dead', 'no render export'])
     expect(prompt).toContain('- endpoint A is dead')
     expect(prompt).toContain('- no render export')
-    expect(prompt).toContain('write_widget')
-    expect(prompt).toContain('COMPLETE')
+    // The alias re-sends the whole program and, on the live route, used to drop every
+    // other file of the tree — so the repair round must not be steered to it.
+    expect(prompt).not.toContain('write_widget')
+    expect(prompt).toContain('edit_file')
+    expect(prompt).toContain('write_file')
+  })
+})
+
+describe('unprobedTreeWarning (file-tool writes)', () => {
+  it('is empty when there is nothing unprobed or the turn was already warned', () => {
+    expect(unprobedTreeWarning([], false)).toBe('')
+    expect(unprobedTreeWarning(['https://api.example.com/v1'], true)).toBe('')
+  })
+
+  it('names the endpoints and never claims the widget was saved or re-rendered', () => {
+    const warn = unprobedTreeWarning(['https://api.example.com/v1', 'https://api.example.com/v2'], false)
+    expect(warn).toContain('2 endpoint(s)')
+    expect(warn).toContain('https://api.example.com/v1')
+    expect(warn).toContain('probe_url')
+    expect(warn).toContain('edit_file')
+    // The whole-module acknowledgement is wrong after an edit_file: nothing was saved
+    // yet, and "write_widget again" is the costliest possible fix.
+    expect(warn).not.toContain('Widget saved')
+    expect(warn).not.toContain('write_widget')
   })
 })

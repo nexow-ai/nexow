@@ -769,4 +769,66 @@ describe('LinksTabList — connections the widget actually uses', () => {
     await flushPromises()
     expect(wrapper.findAll('.wiring-row').filter((r) => r.text().includes('Binance'))).toHaveLength(1)
   })
+
+  // The runtime only records a venue once the widget has actually issued a request, so
+  // a widget nobody has let run reported nothing. The code names it either way.
+  it('lists a venue the version\'s code names before it has ever run', async () => {
+    const wrapper = await mount({ versionCode: "ctx.data.history({ provider: 'binance', symbol: 'BTCUSDT' })" })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Binance')
+  })
+})
+
+// PUBLIC APIS. ctx.data.http() needs no venue, no key and no connection row, so a
+// widget whose whole job is reading an open endpoint had NOTHING to show here: no
+// runtime usage, no attachment, no catalog entry. The tab said "nothing wired up yet"
+// about a widget that is nothing but wiring.
+describe('LinksTabList — public APIs the code reads', () => {
+  const HTTP_CODE = "const r = await ctx.data.http({ url: 'https://api.frankfurter.app/latest' })"
+
+  it('lists the host as a wire of its own', async () => {
+    const wrapper = await mount({ versionCode: HTTP_CODE })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Nothing wired up yet')
+    expect(wrapper.text()).toContain('api.frankfurter.app')
+    expect(wrapper.text()).toContain('Public API')
+  })
+
+  it('counts it toward the wiring total', async () => {
+    const wrapper = await mount({ versionCode: HTTP_CODE })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Wired to 1')
+  })
+
+  // Read-only for the same reason a used venue is, and one more: there is nothing to
+  // revoke. No key, no account — the wire IS the URL in the code.
+  it('offers no toggle or remove for it', async () => {
+    const wrapper = await mount({ versionCode: HTTP_CODE })
+    await flushPromises()
+
+    const row = wrapper.findAll('.wiring-row').find((r) => r.text().includes('api.frankfurter.app'))!
+    expect(row.exists()).toBe(true)
+    expect(row.findAll('button')).toHaveLength(0)
+    expect(row.findComponent({ name: 'USwitch' }).exists()).toBe(false)
+  })
+
+  // The wiring of v4 and the wiring of v9 are different facts. The tab is handed the
+  // SELECTED version's source, so moving the rail's reading head re-answers it.
+  it('re-answers when the selected version changes', async () => {
+    const wrapper = await mount({ versionCode: HTTP_CODE })
+    await flushPromises()
+    expect(wrapper.text()).toContain('api.frankfurter.app')
+
+    await wrapper.setProps({ versionCode: "await ctx.data.http({ url: 'https://api.open-meteo.com/v1/forecast' })" })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('api.frankfurter.app')
+    expect(wrapper.text()).toContain('api.open-meteo.com')
+  })
+
+  it('says nothing for a widget with no code yet', async () => {
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nothing wired up yet')
+  })
 })

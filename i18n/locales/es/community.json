@@ -2,8 +2,6 @@
   "community": {
     "title": "Comunidad",
     "close": "Cerrar comunidad",
-    "expand": "Expandir comunidad",
-    "collapse": "Contraer a la barra lateral",
     "link": {
       "playOn": "Reproducir esta publicación de {provider}",
       "close": "Cerrar reproductor",
@@ -27,6 +25,7 @@
       "rooms": "Salas",
       "you": "Tú",
       "dao": "DAO",
+      "search": "Buscar",
       "following": "Siguiendo",
       "friends": "Amigos",
       "marketplace": "Mercado",
@@ -571,10 +570,10 @@
       },
       "gif": {
         "open": "Añadir un GIF",
-        "searchPlaceholder": "Buscar GIFs…",
+        "searchPlaceholder": "Search KLIPY",
         "empty": "Sin resultados.",
         "error": "No se pudieron cargar los GIFs.",
-        "attribution": "GIFs vía Tenor"
+        "attribution": "vía KLIPY"
       },
       "media": {
         "tooLarge": "Ese archivo es demasiado grande.",

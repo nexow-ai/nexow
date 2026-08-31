@@ -309,8 +309,8 @@ describe('AccountSwitcher — plan and reputation', () => {
       account({ userId: 'u2', username: 'bob', displayName: null, planKey: 'supporter' })
     ]
     const wrapper = await mount()
-    expect(wrapper.find('[aria-label="Sponsor"]').exists()).toBe(true)
-    expect(wrapper.find('[aria-label="Supporter"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Elite"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Lite"]').exists()).toBe(true)
   })
 
   it('falls back to Free for a parked account that never cached a plan', async () => {

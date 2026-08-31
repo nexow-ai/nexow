@@ -31,6 +31,7 @@
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import { normalizeFiles, type WidgetFile } from '~/widgets/files'
 import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
@@ -69,8 +70,13 @@ export interface AssetWidget {
   fy: number
   fw: number
   fh: number
-  /** The published (active) code — a render(ctx) module. */
+  /** The published (active) code — a render(ctx) module. The ENTRY module when the
+   *  widget is a tree; see `files`. */
   code: string
+  /** The widget's file tree, present only when it has more than the entry file. The
+   *  same shape and rule as WidgetVersion.files — a screen that carried the entry alone
+   *  installed widgets whose imports pointed at files that never travelled. */
+  files?: WidgetFile[]
   /**
    * WHO this widget is, and everyone who has committed to it.
    *
@@ -555,6 +561,7 @@ function parseWidgets(value: unknown): AssetWidget[] {
       fw: num(raw.fw, 0.25),
       fh: num(raw.fh, 0.25),
       code: str(raw.code),
+      ...parseWidgetFiles(raw.files),
       ...(typeof raw.groupRef === 'string' && raw.groupRef ? { groupRef: raw.groupRef } : {}),
       ...(raw.locked === true ? { locked: true } : {}),
       ...(raw.headerHidden === true ? { headerHidden: true } : {}),
@@ -563,6 +570,20 @@ function parseWidgets(value: unknown): AssetWidget[] {
     })
   }
   return out
+}
+
+/** A validated tree, or nothing. Reader-controlled input (a payload someone else
+ *  published), so every path goes through isValidPath via normalizeFiles, and a tree
+ *  that collapses to one file is dropped rather than kept as a pointless key. */
+function parseWidgetFiles(value: unknown): { files?: WidgetFile[] } {
+  if (!Array.isArray(value)) return {}
+  const files = normalizeFiles(
+    value
+      .filter((f): f is { path: string; code: string } =>
+        isObject(f) && typeof f.path === 'string' && typeof f.code === 'string')
+      .map((f) => ({ path: f.path, code: f.code }))
+  )
+  return files.length > 1 ? { files } : {}
 }
 
 function parseGroups(value: unknown): AssetGroup[] {

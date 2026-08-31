@@ -7,7 +7,7 @@
 // to the profile actually having boards/dashboards. Account → Profile renders
 // exactly this set (plus editing and board creation for the owner); the
 // owner-only surfaces that used to live here (Inbox / Requests / Saved) moved
-// to Account → Inbox, and Reputation / badges live in Account → Reputation.
+// to Account → Inbox, and Reputation / badges live in the Reputation panel.
 //
 // Replies and likes used to be their own tabs; they now live inside Activity.
 

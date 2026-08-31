@@ -201,10 +201,30 @@ export function buildVerifierRepairPrompt(issues: string[]): string {
   return (
     'Automatic verification of the widget you just wrote found problems that WILL break it at runtime:\n' +
     issues.map((i) => `- ${i}`).join('\n') +
-    '\n\nFix ONLY these problems and call write_widget again with the COMPLETE corrected module — keep everything ' +
-    'else exactly as it is. If an endpoint is dead, work down the data-source ladder (another venue, a corrected ' +
+    '\n\nFix ONLY these problems — edit_file for a targeted change, write_file to replace a whole module — and keep ' +
+    'everything else exactly as it is. If an endpoint is dead, work down the data-source ladder (another venue, a corrected ' +
     'URL you can probe successfully, or clearly-labelled sample data) instead of shipping the broken URL. ' +
     'Reply with at most one short sentence about what you fixed.'
+  )
+}
+
+/**
+ * The unprobed-endpoint nudge appended to a FILE-TOOL result that changed the tree.
+ *
+ * Distinct from writeWidgetToolResult on purpose: that one opens with "Widget saved. It
+ * is now rendering" and closes with "write_widget again", which is exactly wrong after
+ * an edit_file — nothing was saved yet, and re-emitting the whole module through the
+ * deprecated alias is the costliest possible fix. Returns '' when there is nothing to
+ * say, so a caller can append it unconditionally.
+ */
+export function unprobedTreeWarning(unprobed: string[], alreadyWarned: boolean): string {
+  if (!unprobed.length || alreadyWarned) return ''
+  const list = unprobed.slice(0, 3).join(' , ')
+  return (
+    `WARNING: the widget now calls ${unprobed.length} endpoint(s) you never probed this turn: ${list}. ` +
+    'Unverified endpoints are the most common way a widget ships broken. Unless you are already CERTAIN ' +
+    'each one works and returns exactly the shape the code parses (you probed it in an earlier turn, or a ' +
+    'reference doc pins it down), call probe_url on them NOW and fix the call with edit_file if it is wrong.'
   )
 }
 
@@ -222,7 +242,7 @@ export function writeWidgetToolResult(unprobed: string[], alreadyWarned: boolean
     `${saved} WARNING: the code calls ${unprobed.length} endpoint(s) you never probed this turn: ${list}. ` +
     'Unverified endpoints are the most common way a widget ships broken. Unless you are already CERTAIN ' +
     'each one works and returns exactly the shape your code parses (you probed it in an earlier turn, or a ' +
-    'reference doc pins it down), call probe_url on them NOW and then write_widget again with any fixes. ' +
+    'reference doc pins it down), call probe_url on them NOW and fix the code (edit_file, or write_widget again) with what you learn. ' +
     'If they check out, just tell the user briefly what you built or changed.'
   )
 }

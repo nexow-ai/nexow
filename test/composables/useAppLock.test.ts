@@ -338,6 +338,65 @@ describe('auto-lock', () => {
     expect(a.lock.status.value).toBe('unlocked')
   })
 
+  it('a skip window holds the PIN off until the chosen date, including across a reload', async () => {
+    useIdleClock()
+    const a = await openTab()
+    a.lock.initAppLock()
+    await settle()
+    await a.lock.enable('1234')
+    await settle()
+    await a.lock.setAutoLock(60_000)
+    await settle()
+    await a.lock.lockNow()
+    await settle()
+    expect(a.lock.status.value).toBe('locked')
+
+    await a.lock.setSkipPreference(15 * 60_000)
+    expect((await a.lock.unlock('1234')).ok).toBe(true)
+    await settle()
+    expect(a.lock.status.value).toBe('unlocked')
+    expect(a.lock.skipUntil.value).toBeGreaterThan(Date.now())
+
+    // Idle auto-lock would have fired; the skip date wins.
+    await idle(90_000)
+    expect(a.lock.status.value).toBe('unlocked')
+
+    // A fresh tab against the same disk must not demand the PIN either.
+    const b = await openTab()
+    expect(b.gate.isAppLockHoldingBoot()).toBe(false)
+    b.lock.initAppLock()
+    await settle()
+    expect(b.lock.status.value).toBe('unlocked')
+
+    // Once the date lands, every tab locks.
+    await idle(15 * 60_000)
+    expect(a.lock.status.value).toBe('locked')
+    await settle()
+    expect(b.lock.status.value).toBe('locked')
+  })
+
+  it('an empty skip writes a null lock date so idle auto-lock returns', async () => {
+    useIdleClock()
+    const a = await openTab()
+    a.lock.initAppLock()
+    await settle()
+    await a.lock.enable('1234')
+    await settle()
+    await a.lock.setAutoLock(60_000)
+    await settle()
+    await a.lock.setSkipPreference(15 * 60_000)
+    await a.lock.lockNow()
+    await settle()
+
+    await a.lock.setSkipPreference(null)
+    expect((await a.lock.unlock('1234')).ok).toBe(true)
+    await settle()
+    expect(a.lock.skipUntil.value).toBeNull()
+
+    await idle(90_000)
+    expect(a.lock.status.value).toBe('locked')
+  })
+
   it("a busy sibling tab keeps an idle tab's clock alive", async () => {
     useIdleClock()
     const a = await openTab()

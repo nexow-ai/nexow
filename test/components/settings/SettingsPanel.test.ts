@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
 import { useSettings } from '~/composables/settings/useSettings'
+import { FIXED_SHORTCUTS, SHORTCUT_DEFS, SHORTCUT_GROUPS } from '~/composables/shortcuts/useShortcutConfig'
 
 // The tab bodies have their own suites; stub them so this suite covers the
 // panel's header, tab bar and open/close chrome.
@@ -52,6 +53,24 @@ describe('SettingsPanel', () => {
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
     await tabButton(wrapper, 'Security').trigger('click')
     expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(true)
+  })
+
+  it('lists every recordable and fixed shortcut on the Shortcuts tab', async () => {
+    const { settingsOpen, settingsTab } = useSettings()
+    settingsOpen.value = true
+    settingsTab.value = 'shortcuts'
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
+    const text = wrapper.text()
+
+    for (const def of SHORTCUT_DEFS) {
+      expect(text, def.id).toContain(def.label)
+    }
+    for (const fixed of FIXED_SHORTCUTS) {
+      expect(text, fixed.key).toContain(fixed.label)
+    }
+    for (const group of SHORTCUT_GROUPS) {
+      expect(text, group).toContain(group)
+    }
   })
 
   it('the close button collapses the panel', async () => {

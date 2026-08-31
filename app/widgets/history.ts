@@ -64,6 +64,34 @@ export function nextOrdinal(last: number, source?: number): number {
 }
 
 /**
+ * The ordinal each LOCAL version carries on the timeline — `v4` as the rail draws it.
+ *
+ * The rail numbers one line out of two sources: the inherited commits first (sorted by
+ * time, honouring any ordinal that travelled with them), then this copy's own versions,
+ * which never carry one and simply count on. Anything that quotes a version number
+ * outside the rail — the run prompt, the editor's version chip — has to arrive at the
+ * same answer, or two parts of the same panel would call the same commit by different
+ * names.
+ *
+ * @param history versions NEWEST-FIRST (the shape the rail is handed)
+ */
+export function versionOrdinals(
+  history: readonly WidgetVersion[],
+  ancestry: readonly PublicCommit[] = []
+): Map<string, number> {
+  let last = -1
+  for (const c of [...ancestry].sort((a, b) => a.createdAt - b.createdAt)) {
+    last = nextOrdinal(last, c.n)
+  }
+  const out = new Map<string, number>()
+  for (const v of [...history].reverse()) {
+    last = nextOrdinal(last)
+    out.set(v.id, last)
+  }
+  return out
+}
+
+/**
  * Number a chronological run of commits, preserving any ordinal that already travelled.
  *
  * An ordinal assigned upstream is the authoritative one: it was set while the commits

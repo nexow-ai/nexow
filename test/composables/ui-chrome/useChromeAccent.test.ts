@@ -10,11 +10,14 @@
 //     become collinear and lose its corner rather than wiggling half a pixel;
 //   * fusing panel tabs too close together to dip between (4px apart would draw a
 //     sharp V, not two tabs);
+//   * push mode's continuation — the rule carrying straight on across the panels'
+//     title bars, dipping DOWN around a hung tab where the header's dips up, and
+//     falling back to a subpath of its own when there is no header rule to join;
 //   * the half-pixel axes (`bottom - 0.5`, `left + 0.5`) that keep a 1px stroke on a
 //     bar's last row of pixels;
-//   * the beam's phase contract — the legs start a rule-length late so the light
-//     splits into all three panel borders the instant it leaves the rule, and the
-//     gap outruns a whole cycle so only one comet is ever on the line.
+//   * the beam's phase contract — the legs start where the rule reaches the stack so
+//     the light splits into the panel borders as it arrives, and the gap outruns a
+//     whole cycle so only one comet is ever on the line.
 //
 // The module is pure (no DOM, no Nuxt app), so this runs in the node environment.
 
@@ -27,7 +30,8 @@ import {
   useChromeAccentBeam,
   type AccentLeg,
   type ChromeGeo,
-  type HeaderTab
+  type HeaderTab,
+  type PanelTab
 } from '~/composables/ui-chrome/useChromeAccent'
 
 /** How many rounded corners the path actually turns. */
@@ -67,6 +71,12 @@ function geo(over: Partial<ChromeGeo> = {}): ChromeGeo {
 }
 
 const tab = (left: number, right: number, top = 8): HeaderTab => ({ left, right, top })
+const hung = (left: number, right: number, bottom = 88): PanelTab => ({ left, right, bottom })
+
+/** An open panel stack beside the app column, its title bars on the header's row. */
+function stack(over: Partial<NonNullable<ChromeGeo['panel']>> = {}): NonNullable<ChromeGeo['panel']> {
+  return { left: 1000, right: 1400, top: 0, bottom: 800, headerBottom: 48, docked: true, tabs: [], ...over }
+}
 
 describe('roundedPolyline', () => {
   it('strokes a two-point run as a plain line', () => {
@@ -216,8 +226,64 @@ describe('chromeAccentPath — tabs cut into the line', () => {
   })
 })
 
+describe('chromeAccentPath — the run across a docked panel stack', () => {
+  it('carries straight on over the title bars to the stack\'s trailing edge', () => {
+    const d = chromeAccentPath(geo({ panel: stack() }))
+    // One unbroken stroke from the rail's foot to the far edge of the last panel —
+    // and the app column's own corner drops out, because it is collinear now.
+    expect(subpathCount(d)).toBe(1)
+    expect(d).toBe('M55.5,800L55.5,53.5A6,6 0 0 1 61.5,47.5L1400,47.5')
+  })
+
+  it('stops at the app column while the stack is overlaid instead', () => {
+    // Floating under the header, the panels have no rule of the header's to
+    // continue: they stroke their own borders and only the comet carries on.
+    const d = chromeAccentPath(geo({ panel: stack({ docked: false }) }))
+    expect(d.endsWith('L1000,47.5')).toBe(true)
+  })
+
+  it('dips DOWN around a hung tab, where the header\'s tabs dip up', () => {
+    const d = chromeAccentPath(geo({ tabs: [tab(700, 760)], panel: stack({ tabs: [hung(1100, 1200)] }) }))
+    // The rail/header corner, the header tab's four, and the hung tab's four.
+    expect(arcCount(d)).toBe(9)
+    // The rule leaves its axis (47.5) in both directions: up over the header's tab,
+    // down under the panel's.
+    const ys = points(d).map(p => p.y)
+    expect(ys).toContain(8) // the header tab's top edge
+    expect(ys).toContain(88) // the hung tab's bottom edge
+    expect(d.endsWith('L1400,47.5')).toBe(true)
+  })
+
+  it('fuses hung tabs to the DEEPEST edge — the one dodge has to clear both', () => {
+    // Two panels' tabs closer than a dip's worth of room apart (radius 6 → 14px).
+    const d = chromeAccentPath(geo({ panel: stack({ tabs: [hung(1100, 1160, 88), hung(1164, 1220, 92)] }) }))
+    const pts = points(d)
+    expect(Math.max(...pts.map(p => p.y).filter(y => y < 800))).toBe(92)
+    expect(d).toContain('1100,')
+    expect(d).toContain('1220,')
+    expect(d).not.toContain('1160,')
+  })
+
+  it('draws the panels\' rule as its own subpath when no header rule sits on that row', () => {
+    // The header slid away under auto-hide (or there is none at all): the panels
+    // still hand the accent their border, it just cannot be one run with a line
+    // that is somewhere else.
+    const d = chromeAccentPath(geo({ headerBottom: null, panel: stack() }))
+    expect(subpathCount(d)).toBe(2)
+    expect(d).toContain('M55.5,800L55.5,0') // the rail, alone
+    expect(d).toContain('M1000,47.5L1400,47.5') // the panels, on their own rule
+  })
+
+  it('keeps them apart when the two rules are more than a pixel out', () => {
+    const d = chromeAccentPath(geo({ panel: stack({ headerBottom: 96 }) }))
+    expect(subpathCount(d)).toBe(2)
+    expect(d).toContain('L1000,47.5') // the header's rule still ends at the column
+    expect(d).toContain('M1000,95.5L1400,95.5')
+  })
+})
+
 describe('chromeAccentLegs — the light through an open panel stack', () => {
-  const panel = { left: 1000, right: 1400, top: 0, bottom: 800, headerBottom: 48 }
+  const panel = stack({ docked: false })
 
   it('has no legs while every panel is closed', () => {
     expect(chromeAccentLegs(geo())).toEqual([])
@@ -232,6 +298,13 @@ describe('chromeAccentLegs — the light through an open panel stack', () => {
     expect(legs[2]!.d).toBe('M1000.5,47.5L1400,47.5') // out along the title-bar rule
     // Straight lines, so the length rides along instead of a getTotalLength round-trip.
     expect(legs.map(l => Math.round(l.len))).toEqual([48, 753, 400])
+  })
+
+  it('drops the title-bar run once docked — the rule itself travels it', () => {
+    const legs = chromeAccentLegs(geo({ panel: stack() }))
+    expect(legs).toHaveLength(2)
+    // Only the stack's left border is left to split into, up and down.
+    expect(legs.map(l => l.d)).toEqual(['M1000.5,47.5L1000.5,0', 'M1000.5,47.5L1000.5,800'])
   })
 })
 
@@ -260,6 +333,21 @@ describe('useChromeAccentBeam', () => {
     const tail = parseFloat(vars.value['--beam-tail'])
     expect(gap).toBe(sweep + head + tail)
     expect(gap).toBeGreaterThan(sweep)
+  })
+
+  it('phases the legs to the junction when the rule runs on past it', () => {
+    // Docked, the rule carries on across the panels, so the legs branch off part way
+    // along rather than at the end — and the cycle outlasts whichever finishes last.
+    const { vars, legVars } = useChromeAccentBeam(ref(1400), ref([leg(400)]), ref(1000))
+    expect(legVars.value['--beam-from']).toBe('1000px')
+    // span = max(rule 1400, junction 1000 + leg 400) = 1400, + 832px of rest.
+    expect(vars.value['--beam-to']).toBe('-2232px')
+    expect(legVars.value['--beam-cycle']).toBe(vars.value['--beam-cycle'])
+  })
+
+  it('stretches the cycle when a leg outruns the end of the rule', () => {
+    const { vars } = useChromeAccentBeam(ref(1400), ref([leg(800)]), ref(1000))
+    expect(vars.value['--beam-to']).toBe(`-${1000 + 800 + 832}px`)
   })
 
   it('phases the legs a rule-length late so all three light up as the head leaves the rule', () => {

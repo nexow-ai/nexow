@@ -99,4 +99,11 @@ describe('parseBody', () => {
     expect(parseBody('🚀🌕')).toEqual({ jumbo: '🚀🌕', segments: [], images: [] })
     expect(parseBody('hey 🚀').jumbo).toBeNull()
   })
+
+  it('lifts Tenor/KLIPY hosts and SVG stickers as image previews', () => {
+    expect(parseBody('https://media.tenor.com/abc/tenor.gif').images).toEqual(['https://media.tenor.com/abc/tenor.gif'])
+    expect(parseBody('https://c.tenor.com/abc/aaa.webp').images).toEqual(['https://c.tenor.com/abc/aaa.webp'])
+    expect(parseBody('https://cdn.klipy.com/abc/clip.webp').images).toEqual(['https://cdn.klipy.com/abc/clip.webp'])
+    expect(parseBody('https://app.test/stickers/rocket.svg').images).toEqual(['https://app.test/stickers/rocket.svg'])
+  })
 })

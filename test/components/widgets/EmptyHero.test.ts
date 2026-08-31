@@ -107,7 +107,7 @@ describe('EmptyHero — Insert website', () => {
     await clickButton(wrapper, 'Insert website')
 
     expect(wrapper.find('input[type="url"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Supporter')
+    expect(wrapper.text()).toContain('Lite')
 
     await clickButton(wrapper, 'See plans')
     expect(account.openAccountTab).toHaveBeenCalledWith('plans')

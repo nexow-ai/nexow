@@ -24,7 +24,7 @@
 // composable layer pulls in the connections hub, the Copilot session registry and
 // the agent run controllers, none of which belong in the first-paint path.
 
-import { APP_LOCK_HINT_KEY } from '~/utils/security/deviceVault'
+import { readAppLockLockedHint } from '~/utils/security/deviceVault'
 
 let locked = readHint()
 /** When the hold ended (unix ms), 0 while holding or if it never held. Callers with
@@ -34,14 +34,9 @@ let releasedAt = 0
 let gate: { promise: Promise<void>; resolve: () => void } | null = null
 
 function readHint(): boolean {
-  if (!import.meta.client) return false
-  try {
-    return localStorage.getItem(APP_LOCK_HINT_KEY) === '1'
-  } catch {
-    // Private-mode storage failures only cost the pre-keyring answer: useAppLock's
-    // first refresh() corrects it a few milliseconds later.
-    return false
-  }
+  // Same first-paint answer the glass uses, including a live skip window
+  // (don't hold the boot for a PIN the user was told not to type).
+  return readAppLockLockedHint()
 }
 
 /** Is the boot being held behind the PIN glass right now? */

@@ -8,10 +8,11 @@
     "renameConfirm": "Guardar",
     "namePlaceholder": "Nombre del espacio",
     "iconLabel": "Letra del icono",
+    "pickEmoji": "Elegir emoji",
     "cancel": "Cancelar",
-    "remove": "Eliminar espacio de trabajo",
-    "removeTitle": "¿Eliminar espacio de trabajo?",
-    "removeDescription": "«{name}» se quitará del rail y se archivará en tu biblioteca, para que puedas abrirlo de nuevo más tarde.",
-    "removeConfirm": "Eliminar espacio de trabajo"
+    "close": "Cerrar espacio de trabajo",
+    "closeTitle": "¿Cerrar espacio de trabajo?",
+    "closeDescription": "«{name}» se cerrará. Si tiene contenido, se guardará en tu Biblioteca para que puedas abrirlo más tarde.",
+    "closeConfirm": "Cerrar espacio de trabajo"
   }
 }

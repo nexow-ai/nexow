@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, PALETTE_HEX, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { hexToChromaHue } from '~/utils/appearance/colorRamp'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -295,6 +296,37 @@ describe('buildAppearanceCss — structural knobs', () => {
 
     // Off by default: the panels keep their own `border-default`.
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('border-left-color')
+  })
+
+  it('lights the panel edge and animates a beam down it only when the toggle is on', () => {
+    const on = buildAppearanceCss({ ...defaultAppearance(), panelEdgeBeam: true }, 'light')
+    // Only the OPEN panels (the ones carrying `border-l`) get a lit edge.
+    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l{border-left-color:var(--ui-primary);}')
+    expect(on).toContain('html:root .chrome-panel-stack>aside.border-l::before{')
+    expect(on).toContain('animation:nexow-panel-beam')
+    // The comet's travel is the only animated layer; the halo restates 0 0.
+    expect(on).toContain('background-position:0 var(--nexow-panel-beam-from),0 0;')
+    // Motion is the whole point, so it has to be opt-out-able.
+    expect(on).toContain('@media (prefers-reduced-motion:reduce)')
+
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-panel-beam')
+  })
+
+  it('sweeps the accent hue when RGB mode is on, and stays quiet when off', () => {
+    const on = buildAppearanceCss({ ...defaultAppearance(), rgbMode: true }, 'light')
+    expect(on).toContain('--ui-color-primary-500:oklch(')
+    expect(on).toContain('var(--nexow-rgb-hue)')
+    expect(on).toContain('@property --nexow-rgb-hue')
+    expect(on).toContain('@keyframes nexow-rgb-hue')
+    expect(on).toContain('html.nexow-rgb-accent{animation:nexow-rgb-hue 36s linear infinite;}')
+    // Starts on the live accent (teal in light) so the switch does not jump to red.
+    const start = Math.round(hexToChromaHue(PALETTE_HEX.teal).h * 100) / 100
+    expect(on).toContain(`initial-value:${start}`)
+    expect(on).toContain(`--nexow-rgb-hue:${start + 360}`)
+    expect(on).toContain('--nexow-accent-gradient:linear-gradient(135deg,')
+    expect(on).toContain('html.nexow-gradient-accent')
+    expect(on).toContain('@media (prefers-reduced-motion:reduce)')
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('nexow-rgb-hue')
   })
 
   it('paints a hand-built gradient exactly like a named one', () => {

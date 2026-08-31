@@ -8,6 +8,9 @@
 //                 a glass overlay when the cursor reaches the left edge, exactly
 //                 like the header's auto-hide. Only meaningful while railOpen.
 //
+// Plus one measurement, `railWidth` (see below) — the rail is no longer a fixed
+// 24px once its squares can print a workspace name.
+//
 // Persistence mirrors useToolbar/useHeaderChrome: useState + a module-level guard
 // + a storage load on the client + watches that write back. `railOpen` ends in
 // `-open`, so backingStore routes it to per-window sessionStorage (each monitor keeps
@@ -17,11 +20,22 @@ import { backingStore } from '~/utils/persistence/windowScope'
 
 const OPEN_KEY = 'nexow-workspace-rail-open'
 const AUTOHIDE_KEY = 'nexow-workspace-rail-autohide'
+const WIDTH_KEY = 'nexow-workspace-rail-width'
 let _initialized = false
+
+/** The rail with letter-only squares: `--nexow-chrome-bar-size` (1.5rem), the
+ *  same token as the header's height, so the chrome corner reads square. */
+export const RAIL_BASE_W = 24
 
 export function useWorkspaceRail() {
   const railOpen = useState<boolean>(OPEN_KEY, () => true)
   const railAutoHide = useState<boolean>(AUTOHIDE_KEY, () => false)
+  // What the rail actually turned out to be. Not a pref and not persisted: the
+  // rail shrink-wraps its squares, which grow to fit a name when its tab-labels
+  // mode asks for one (see useWorkspaceTabLabels) — so the width is a measurement
+  // the rail reports, and the in-flow spacer, the header's brand column and the
+  // panel-layout math all follow it rather than the constant it used to be.
+  const railWidth = useState<number>(WIDTH_KEY, () => RAIL_BASE_W)
 
   if (import.meta.client && !_initialized) {
     _initialized = true
@@ -51,5 +65,13 @@ export function useWorkspaceRail() {
     railAutoHide.value = !railAutoHide.value
   }
 
-  return { railOpen, toggleRail, railAutoHide, toggleAutoHide }
+  /** Reported by the rail as it mounts and on every resize; back to the bare
+   *  chrome width when it unmounts (a viewport crossing into phone layout drops
+   *  the rail entirely, and a stale wide value would leave the header's brand
+   *  column holding a column no rail stands in). */
+  function reportRailWidth(px: number | null) {
+    railWidth.value = Math.max(RAIL_BASE_W, Math.round(px ?? RAIL_BASE_W))
+  }
+
+  return { railOpen, toggleRail, railAutoHide, toggleAutoHide, railWidth, reportRailWidth }
 }

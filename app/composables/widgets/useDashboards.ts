@@ -9,6 +9,7 @@ import {
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
+import { commitFields, type WidgetFile } from '~/widgets/files'
 import {
   adjacentSlotGeometry,
   BORDER_MERGE_PX,
@@ -91,8 +92,8 @@ export interface Widget {
   contentZoom?: number
   // Collapsed to an app-icon-sized square on the canvas: the body is unmounted
   // (so the sandbox stops working) and only an icon + title show. A single click
-  // restores it to `tileRestore` — its size before collapsing — NOT to full
-  // screen; maximizing stays a deliberate double-click on the header.
+  // restores it to `tileRestore` — its size before collapsing — NOT to
+  // maximize or full screen; those stay deliberate header actions.
   //
   // Persisted, unlike `maximized`: a tidied screen should still be tidy after a
   // reload.
@@ -180,6 +181,9 @@ export interface Dashboard {
   // durable tree (so the screen survives a reload and reaches their other
   // devices); a guest's node is ephemeral and never persisted.
   collabOwned?: boolean
+  // Optional 1–2 char / emoji label shown on the tab. When unset, the tab
+  // derives it from the name's first letter — same contract as Workspace.icon.
+  icon?: string
 }
 
 /**
@@ -485,7 +489,7 @@ function contentBlob(state: PersistedState): { schemaVersion?: number; workspace
         // widgets here too would create a second authority for the same screen
         // and a CAS race between two tables.
         .map((d) => (d.collabId
-          ? { id: d.id, name: d.name, collabId: d.collabId, collabOwned: true, widgets: [] }
+          ? { id: d.id, name: d.name, icon: d.icon, collabId: d.collabId, collabOwned: true, widgets: [] }
           : d))
     }))
   }
@@ -1172,6 +1176,20 @@ export function useDashboards() {
     d.name = trimmed
   }
 
+  /** Update a screen's name and/or tab icon. A blank name keeps the old one;
+   *  passing `icon` (including undefined) replaces the override, undefined clears
+   *  it back to the auto-derived initial. Mirrors updateWorkspace. */
+  function updateDashboard(id: string, patch: { name?: string; icon?: string }) {
+    const d = workspaces.value.flatMap((ws) => ws.dashboards).find((row) => row.id === id)
+    if (!d) return
+    const nextName = patch.name !== undefined && patch.name.trim() ? patch.name.trim() : d.name
+    const nextIcon = 'icon' in patch ? patch.icon?.trim() || undefined : d.icon
+    if (nextName === d.name && nextIcon === d.icon) return
+    snapshot()
+    d.name = nextName
+    d.icon = nextIcon
+  }
+
   /** Reorder screens by moving `fromId` to the slot currently held by `toId`. */
   function moveDashboard(fromId: string, toId: string) {
     if (fromId === toId) return
@@ -1618,7 +1636,10 @@ export function useDashboards() {
    */
   async function applyStarterCode(
     widgetId: string,
-    input: { code: string; prompt: string; title?: string },
+    /** `files` carries a multi-file source across (the Library tile can hand over a widget
+     *  the agent had split); without it the copy is index.js alone and fails on its first
+     *  relative import. Absent for the single-file starters, which stay exactly as they were. */
+    input: { code: string; prompt: string; title?: string; files?: WidgetFile[] },
     dashboardId?: string
   ): Promise<boolean> {
     const d = getDashboard(dashboardId)
@@ -1631,7 +1652,7 @@ export function useDashboards() {
     const version: WidgetVersion = {
       id: uid(),
       prompt: input.prompt,
-      code: input.code,
+      ...commitFields({ code: input.code, files: input.files }),
       createdAt: Date.now()
     }
     await createWidgetRecord(widgetId, [version], version.id)
@@ -2517,6 +2538,7 @@ export function useDashboards() {
     addDashboard,
     removeDashboard,
     renameDashboard,
+    updateDashboard,
     moveDashboard,
     addWidget,
     addImageWidget,

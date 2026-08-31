@@ -63,6 +63,10 @@ export default defineEventHandler(async (event) => {
   if (!path.startsWith('/api/')) return
   if (EXEMPT.some((prefix) => path.startsWith(prefix))) return
   if (!hasAuthCookie(event)) return
+  const probe = path.startsWith('/api/screens/collab')
+  const p0 = Date.now()
+  const pstep = (name: string) => { if (probe) console.log(`[collab-probe] mw:${name} +${Date.now() - p0}ms`) }
+  pstep('enter')
 
   let user: Awaited<ReturnType<typeof serverSupabaseUser>> | null = null
   let userId: string | null = null
@@ -74,6 +78,7 @@ export default defineEventHandler(async (event) => {
     // 401 on its own. Nothing to check here.
     return
   }
+  pstep('serverSupabaseUser')
   if (!userId) return
 
   const supabase = serviceRoleClient()
@@ -97,7 +102,9 @@ export default defineEventHandler(async (event) => {
 
   // The location guard runs second: an address the owner has explicitly blocked is
   // a more specific answer than "wrong country", and the message should say so.
+  pstep('cachedIpBlocks')
   const guard = await cachedSecurityPolicy(supabase, userId)
+  pstep('cachedSecurityPolicy')
   const allowed = guard?.policy.allowedCountries ?? []
   if (!allowed.length) return
 

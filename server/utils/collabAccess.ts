@@ -28,8 +28,8 @@ import { serviceRoleClient } from './supabaseService'
 
 const PLAN_NAME: Record<AppearanceTier, string> = {
   free: 'Free',
-  supporter: 'Supporter',
-  sponsor: 'Sponsor'
+  supporter: 'Lite',
+  sponsor: 'Elite'
 }
 
 const FEATURE_NAME: Record<CollabFeature, string> = {
@@ -60,7 +60,7 @@ export async function requireCollabTier(
     const required = collabTier(feature)
     throw createError({
       statusCode: 402,
-      statusMessage: `${sentenceCase(FEATURE_NAME[feature])} needs a ${PLAN_NAME[required]} plan`,
+      statusMessage: `${sentenceCase(FEATURE_NAME[feature])} needs the ${PLAN_NAME[required]} plan`,
       data: { error: 'plan_required', feature, requiredTier: required, tier }
     })
   }
@@ -92,7 +92,7 @@ export async function requireCollabSessionSlot(
   if ((count ?? 0) >= collabSessionLimit(tier)) {
     throw createError({
       statusCode: 402,
-      statusMessage: `${sentenceCase(FEATURE_NAME.multiSession)} needs a ${PLAN_NAME.sponsor} plan`,
+      statusMessage: `${sentenceCase(FEATURE_NAME.multiSession)} needs the ${PLAN_NAME.sponsor} plan`,
       data: { error: 'session_limit', limit: collabSessionLimit(tier), tier }
     })
   }

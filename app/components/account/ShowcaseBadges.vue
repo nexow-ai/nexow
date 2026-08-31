@@ -7,6 +7,7 @@ import {
   showcaseHexVariant,
   type ShowcaseBadgeView
 } from '~/utils/profile/showcaseBadges'
+import { badgeRewardTotal } from '~/utils/reputation'
 
 const props = defineProps<{
   /** Raw `profiles.showcase_badges` jsonb (or already-parsed array). */
@@ -33,6 +34,13 @@ function openBadge(badge: ShowcaseBadgeView) {
 function labelFor(badge: ShowcaseBadgeView): string {
   return t(`account.reputation.achievements.${badge.id}.title`)
 }
+
+/** Tooltip: the title plus what the badge has paid its owner. */
+function tooltipFor(badge: ShowcaseBadgeView): string {
+  const paid = badgeRewardTotal(badge.id, badge.tier)
+  if (paid <= 0) return labelFor(badge)
+  return `${labelFor(badge)} · ${t('account.reputation.reward.credits', { n: paid.toLocaleString() })}`
+}
 </script>
 
 <template>
@@ -49,7 +57,7 @@ function labelFor(badge: ShowcaseBadgeView): string {
       <UTooltip
         v-for="badge in items"
         :key="badge.id"
-        :text="labelFor(badge)"
+        :text="tooltipFor(badge)"
       >
         <button
           type="button"

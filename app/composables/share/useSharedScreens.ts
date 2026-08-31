@@ -14,6 +14,7 @@ import type { Database, Json } from '~/types/database.types'
 import type { SharedScreenRow, SharedScreenWidgetMeta, SharedWidgetMeta } from '~/types/sharedScreens'
 import { captureScreen } from '~/marketplace/capture'
 import { detectWidgetShareMode, screenSlug } from '~/utils/share/sharedScreens'
+import { scannableCode } from '~/widgets/files'
 import { PROVIDERS } from '~/connections'
 import { getThumbnail } from '~/widgets/db'
 import { publicShareOrigin } from '~/utils/profile/publicUrl'
@@ -73,7 +74,9 @@ export function useSharedScreens() {
     const thumbs = useWidgetThumbnails()
     const widgetMeta: SharedScreenWidgetMeta = {}
     await Promise.all(payload.widgets.map(async (w) => {
-      const { mode, keyedVenues } = detectWidgetShareMode(w.code, (id) => PROVIDERS[id]?.requiresKey)
+      // Scanned across the tree — see SharedWidgetTile: the mode this stamps is what the
+      // public page trusts, so it must see every file the widget actually runs.
+      const { mode, keyedVenues } = detectWidgetShareMode(scannableCode(w), (id) => PROVIDERS[id]?.requiresKey)
       const entry: SharedWidgetMeta = {
         mode,
         ...(keyedVenues.length ? { venues: keyedVenues } : {})

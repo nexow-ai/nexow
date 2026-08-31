@@ -7,7 +7,8 @@
 // view; marketplace adoptions ride the same import RPC as the feed's Add
 // button, so install_count keeps counting.
 import { addVersion, setWidgetMeta, type LibraryEntry, type WidgetMeta, type WidgetVersion } from '~/widgets/db'
-import { parseWidgetArtifact, resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
+import { parseWidgetArtifact, resolveActiveWidgetVersion } from '~/utils/community/widgetArtifact'
+import { entryCode, versionFiles } from '~/widgets/files'
 import type { Database, Json } from '~/types/database.types'
 
 const props = defineProps<{
@@ -58,8 +59,8 @@ const settledQuery = ref('')
 
 onMounted(() => { void loadLibrary() })
 
-function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null): string {
-  return (versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1])?.code ?? ''
+function activeVersionOf(versions: WidgetVersion[], activeVersionId: string | null): WidgetVersion | undefined {
+  return versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1]
 }
 
 function normalize(s: string): string {
@@ -147,9 +148,15 @@ onBeforeUnmount(() => {
   cancelClose()
 })
 
-/** Seed THIS widget from existing code + carry title/meta/thumbnail over. */
-async function adopt(code: string, title: string, meta: WidgetMeta | undefined, thumbFromId?: string) {
-  await addVersion(props.widgetId, { prompt: `Adopted from: ${title}`, code })
+/** Seed THIS widget from an existing version + carry title/meta/thumbnail over. The
+ *  whole tree is adopted — copying the entry alone left a multi-file source's
+ *  imports pointing at files that never came across. */
+async function adopt(version: WidgetVersion, title: string, meta: WidgetMeta | undefined, thumbFromId?: string) {
+  await addVersion(props.widgetId, {
+    prompt: `Adopted from: ${title}`,
+    code: entryCode(version),
+    files: versionFiles(version)
+  })
   if (meta) await setWidgetMeta(props.widgetId, meta)
   if (thumbFromId) await copyThumbnailTo(thumbFromId, props.widgetId)
   emit('adopted', title)
@@ -159,8 +166,8 @@ async function adoptEntry(entry: LibraryEntry) {
   if (adopting.value) return
   adopting.value = entry.id
   try {
-    const code = activeCodeOf(entry.versions, entry.activeVersionId)
-    if (code) await adopt(code, entry.title, entry.meta, entry.id)
+    const version = activeVersionOf(entry.versions, entry.activeVersionId)
+    if (version?.code) await adopt(version, entry.title, entry.meta, entry.id)
   } finally {
     adopting.value = null
   }
@@ -173,13 +180,13 @@ async function adoptMarket(match: MarketMatch) {
     // Same import path as the feed's Add button (bumps install_count).
     const { data, error } = await supabase.rpc('community_widget_import', { p_post_id: match.post_id })
     const artifact = parseWidgetArtifact(error ? (match.artifact as Json) : data)
-    const code = artifact ? resolveActiveWidgetCode(artifact) : null
-    if (!code || !artifact) return
+    const version = artifact ? resolveActiveWidgetVersion(artifact) : null
+    if (!version || !artifact) return
     const tags = (artifact.tags ?? []).filter((x): x is string => typeof x === 'string')
     const meta: WidgetMeta | undefined = artifact.description || tags.length
       ? { description: artifact.description ?? '', category: artifact.category || 'other', tags }
       : undefined
-    await adopt(code, artifact.title, meta)
+    await adopt(version, artifact.title, meta)
   } finally {
     adopting.value = null
   }

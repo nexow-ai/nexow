@@ -10,9 +10,10 @@
 //     the most recently opened panel(s) close until everything fits
 //
 // Open/close state itself still lives in the individual panel composables
-// (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
-// useSettings); this only coordinates them. Persistence reuses the idioms in
-// usePersistedState.ts and the map-persist pattern in usePanels.ts.
+// (useConnectionsPanel / useWidgetLibrary / useAccount / useReputationPanel /
+// useCommunity / useStorePanel / useSettings); this only coordinates them.
+// Persistence reuses the idioms in usePersistedState.ts and the map-persist
+// pattern in usePanels.ts.
 //
 // The coordination watches are wired once, into the effect scope of the FIRST caller
 // (module guards below never reset). That scope MUST outlive the whole session, so the
@@ -41,7 +42,6 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 // widths. Below this minimum the header can't collapse cleanly, so overlay is
 // auto-enabled until enough panels close or the viewport widens.
 const MIN_APP_COLUMN_W = 560
-const RAIL_DOCKED_W = 24 // --nexow-chrome-bar-size (1.5rem) — matches WorkspaceRail's in-flow spacer
 
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {
@@ -54,10 +54,16 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
   account: 320,
+  // Reputation leads with a level medallion over a two-column badge wall — the
+  // grid needs the same room the marketplace mosaic does to read as a grid.
+  reputation: 380,
   community: 320,
   // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
   // is the narrowest width where the grid reads as a grid.
   marketplace: 420,
+  // Store is a ledger of rows carrying a price, a wallet and a date — narrower
+  // than the catalogue, wider than a list.
+  store: 380,
   themes: 320,
   settings: 320
 }
@@ -77,8 +83,10 @@ export function usePanelBehavior() {
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
+  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
+  const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
 
@@ -90,8 +98,10 @@ export function usePanelBehavior() {
     agents: agentsOpen,
     copilot: copilotOpen,
     account: accountOpen,
+    reputation: reputationOpen,
     community: communityOpen,
     marketplace: marketplaceOpen,
+    store: storeOpen,
     themes: themesOpen,
     settings: settingsOpen
   }
@@ -173,8 +183,12 @@ export function usePanelBehavior() {
 
   // Auto-overlay when push mode would leave the header too narrow. Modeled like
   // the small-screen switcher: a persisted pref + a forced override + a lock.
+  // LAYOUT px, not window.innerWidth: panel columns, the rail inset and
+  // MIN_APP_COLUMN_W are all CSS px inside the zoomed root, so the viewport they
+  // are weighed against has to be measured in that space too (see useUiZoomFactor).
   const viewportW = useState('nexow-panels-viewport-w', () => 0)
-  const { railOpen, railAutoHide } = useWorkspaceRail()
+  const uiZoom = useUiZoomFactor()
+  const { railOpen, railAutoHide, railWidth } = useWorkspaceRail()
 
   const openPanelIds = computed(() =>
     PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
@@ -203,7 +217,9 @@ export function usePanelBehavior() {
   function dockedRailW() {
     // The rail is hidden entirely on phones (see AppWorkspace), so it claims no width.
     if (isSmallScreen.value) return 0
-    return railOpen.value && !railAutoHide.value ? RAIL_DOCKED_W : 0
+    // Measured, not a constant: the rail grows past its 24px of chrome when its
+    // squares are set to print workspace names (see useWorkspaceRail).
+    return railOpen.value && !railAutoHide.value ? railWidth.value : 0
   }
 
   function maxPanelsWidth(): number {
@@ -258,9 +274,12 @@ export function usePanelBehavior() {
   if (import.meta.client && !_overlayWired) {
     _overlayWired = true
 
-    const syncViewport = () => { viewportW.value = window.innerWidth }
+    const syncViewport = () => { viewportW.value = Math.round(window.innerWidth / uiZoom.value) }
     onMounted(syncViewport)
     window.addEventListener('resize', syncViewport)
+    // CSS zoom resizes the layout without resizing the window, so the resize
+    // listener never fires for it — re-run off the factor itself.
+    watch(uiZoom, syncViewport)
   }
 
   // Switcher coordination — wired once, globally.

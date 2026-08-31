@@ -535,7 +535,47 @@ html.dark .shiki span,
   padding-inline: 0.75rem;
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
-  border-bottom-color: var(--ui-border);
+  /* Stay on the gray ramp — `--ui-border` follows the theme and can pick up a
+     tinted / accented colour. */
+  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
+}
+
+/* A MAXIMIZED panel — the sheet the title bar's expand button opens.
+ *
+ * It is the panel's own inner column, lifted out of the strip with fixed
+ * positioning: the <aside> around it stays exactly where it was (keeping its
+ * width, so the app column never reflows behind the backdrop) and the panel is
+ * never remounted, which is what keeps its iframes, scroll positions and
+ * streaming chats alive across the toggle. See usePanelExpand.
+ *
+ * Full-bleed on every breakpoint — expand is a fullscreen takeover, not a
+ * centred card over the dashboard. PanelStack raises the stack's z-index
+ * while a panel is expanded and paints the backdrop just under it, so the
+ * numbers here are read inside the stack's own stacking context.
+ *
+ * No transform, deliberately: a transformed ancestor would become the containing
+ * block for every `position: fixed` child a panel owns (the drag-capture overlays,
+ * the panel-info card). */
+.chrome-panel-expanded,
+.chrome-panel-expanded--full {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  background-color: var(--ui-bg);
+}
+
+/* The maximized panel's backdrop. Fades itself in rather than riding a
+   <Transition>, so the panel stack's only element children stay the panels. */
+.chrome-panel-backdrop {
+  animation: chrome-panel-backdrop-in 200ms ease-out;
+}
+
+@keyframes chrome-panel-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Same accent language as the header's rule: the whole span glows primary, not
@@ -547,7 +587,7 @@ html.dark .shiki span,
 .chrome-tab-rule-glow {
   border-bottom-width: 1px;
   border-bottom-color: var(--ui-primary);
-  box-shadow: 0 1px 4px -1px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  box-shadow: var(--nexow-chrome-rule-glow);
 }
 
 /* Tab / segmented-control row below the panel title bar — matches header height. */
@@ -584,6 +624,9 @@ html.dark .shiki span,
     var(--nexow-chrome-radius),
     calc((var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset)) * 0.5)
   );
+  /* The halo under a lit rule. A token because a docked panel hands its rule to
+     the chrome accent and a maximized one takes it straight back. */
+  --nexow-chrome-rule-glow: 0 1px 4px -1px color-mix(in oklch, var(--ui-primary) 55%, transparent);
 }
 
 /* Resolves --nexow-chrome-radius to px for the SVG arcs; never painted. */
@@ -618,6 +661,13 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
+}
+
+/* The rule truncated at the panel stack — in the DOM to be measured (getTotalLength
+   needs real geometry), never on screen. */
+.chrome-accent__probe {
+  fill: none;
+  stroke: none;
 }
 
 .chrome-accent__beam {
@@ -655,6 +705,16 @@ html.dark .shiki span,
   .chrome-accent__beam {
     display: none;
   }
+}
+
+/* The panel edge beam (appearance pref `panelEdgeBeam`) — the same comet, but as a
+   background layer instead of an SVG path, so it can ride the open panel's left
+   border. Only the travel lives here; the lit edge itself is emitted by the
+   appearance layer, which also owns the two custom properties below. The second
+   position is the static halo layer, which must be restated to stay put. */
+@keyframes nexow-panel-beam {
+  from { background-position: 0 var(--nexow-panel-beam-from), 0 0; }
+  to { background-position: 0 var(--nexow-panel-beam-to), 0 0; }
 }
 
 .chrome-tab-screen {
@@ -730,7 +790,8 @@ html.dark .shiki span,
   transition: background-color 150ms ease;
 }
 
-/* Active tab above every neighbour — hovered or not. */
+/* Active tab above every neighbour — hovered or not. Same fill as a header
+   panel toggle so the tab reads as a notch of --ui-bg, not a hollow outline. */
 .chrome-tab-sub-shell--active {
   z-index: 1;
   background: var(--ui-bg);
@@ -757,25 +818,18 @@ html.dark .shiki span,
   pointer-events: none;
 }
 
-/* Hides the sub-header rule under the tab + fillet span (body/tab fill). */
+/* Hides the sub-header rule under the tab + fillet span so the dodge reads as
+   a break (the header accent's trick) rather than a bump on a still-lit line. */
 .chrome-tab-sub-stroke-cover {
   fill: var(--ui-bg);
 }
 
-/* Glow is a wider translucent stroke — not filter:drop-shadow. A filter on an
- * overflowing path was getting composited under later siblings' hover fills
- * even when this shell's z-index was higher. */
-.chrome-tab-sub-stroke-glow {
-  stroke: color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  stroke-width: 4;
-  stroke-linecap: butt;
-  stroke-linejoin: round;
-  opacity: 0.55;
-}
-
+/* Same 1px primary stroke as .chrome-accent__rule — the sub-header already
+   carries --nexow-chrome-rule-glow, so a wider bloom here just softened the
+   fillets into a different shape than the header's panel buttons. */
 .chrome-tab-sub-stroke-path {
   stroke: var(--ui-primary);
-  stroke-width: 1.25;
+  stroke-width: 1;
   stroke-linecap: butt;
   stroke-linejoin: round;
 }
@@ -800,6 +854,100 @@ html.dark .shiki span,
   background-color: transparent;
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+ * PUSH MODE — the chrome's rule runs on across the panels.
+ *
+ * Pushed, the open panel stack is a sibling of the app column: every panel's
+ * title bar stands on the header's own row, so its rule is the SAME horizontal
+ * line. The accent takes it over — one light from the rail to the far edge of
+ * the last panel — and the title bars hand it their border rather than drawing a
+ * second, dimmer one under it.
+ *
+ * A tab row flush under a title bar then hangs from that line instead of lighting
+ * a rule of its own: tabs to the top of their row, rounded on the bottom, and the
+ * accent dips DOWN around the selected one. It is the header's tab exactly, turned
+ * over — the chrome's open up into the bar, a panel's open down into the panel.
+ * The dodge belongs to the accent (which strokes above the stack), so the shell's
+ * own outline stands down here; a row that is NOT flush (Connections' search, Bots'
+ * fleet monitor, Agents' picker sit in between) has no line overhead to hang from
+ * and keeps the standing tabs it has always had.
+ *
+ * Overlay mode joins none of this: the stack floats under the header with no rule
+ * of the header's to continue, so every panel keeps its own borders.
+ * ───────────────────────────────────────────────────────────────────────── */
+.chrome-panel-stack--docked .chrome-panel-header {
+  /* No inset: a hung tab row starts ON the accent, the way the header's tab
+     row ends on it. The 1px gray border stays under the light. */
+  margin-bottom: 0;
+}
+
+.chrome-panel-stack--docked .chrome-panel-subheader--flush {
+  align-items: flex-start;
+  border-bottom-width: 0;
+  box-shadow: none;
+}
+
+.chrome-panel-stack--docked .chrome-panel-subheader--flush > *,
+.chrome-panel-stack--docked .chrome-panel-subheader--flush .chrome-tab-sub-row {
+  align-items: flex-start;
+}
+
+/* The tab, turned over: standing on the rule from below, rounded where it now ends.
+   The negative top margin is the same overlap a standing tab has at its foot — it
+   puts the tab's edge ON the rule's mid-line, so the dodge around it is the header's
+   own dodge reflected rather than a pixel deeper. */
+.chrome-panel-stack--docked .chrome-panel-subheader--flush .chrome-tab-sub-shell {
+  align-self: flex-start;
+  margin-top: calc(-1 * var(--nexow-chrome-inset));
+  margin-bottom: 0;
+  border-radius: 0 0 var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius);
+}
+
+.chrome-panel-stack--docked .chrome-panel-subheader--flush .chrome-tab-sub {
+  border-radius: 0 0 var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius);
+}
+
+/* The accent strokes this row's dodge, a layer above the stack. The shell's own
+   outline would draw a second one a pixel off — and its cover strip would rub out
+   a rule that is no longer there. */
+.chrome-panel-stack--docked .chrome-panel-subheader--flush .chrome-tab-sub-stroke {
+  display: none;
+}
+
+/* …except inside a MAXIMIZED panel. That one is a sheet over the whole app with
+   the accent behind its backdrop, so it takes every one of those borders back and
+   stands its tabs up the usual way. */
+.chrome-panel-expanded .chrome-panel-header {
+  margin-bottom: var(--nexow-chrome-inset);
+  border-bottom-width: 1px;
+}
+
+.chrome-panel-expanded .chrome-panel-subheader--flush {
+  align-items: flex-end;
+  border-bottom-width: 1px;
+  box-shadow: var(--nexow-chrome-rule-glow);
+}
+
+.chrome-panel-expanded .chrome-panel-subheader--flush > *,
+.chrome-panel-expanded .chrome-panel-subheader--flush .chrome-tab-sub-row {
+  align-items: flex-end;
+}
+
+.chrome-panel-expanded .chrome-panel-subheader--flush .chrome-tab-sub-shell {
+  align-self: flex-end;
+  margin-top: 0;
+  margin-bottom: calc(-1 * var(--nexow-chrome-inset));
+  border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
+}
+
+.chrome-panel-expanded .chrome-panel-subheader--flush .chrome-tab-sub {
+  border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
+}
+
+.chrome-panel-expanded .chrome-panel-subheader--flush .chrome-tab-sub-stroke {
+  display: block;
+}
+
 .chrome-tab-rail {
   position: relative;
   display: flex;
@@ -815,6 +963,36 @@ html.dark .shiki span,
 
 .chrome-tab-rail:hover:not(.chrome-tab-rail--active) {
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* A square set to print its workspace name (see WorkspaceRail's tab-labels menu).
+   The letter holds a column exactly as wide as the narrow rail and the name runs
+   on beside it, so turning names on slides titles in next to the letters instead
+   of moving the letters — and the rail, which shrink-wraps these squares, ends up
+   exactly as wide as the widest name it was asked to draw (capped, since the rail's
+   width is taken off the canvas). */
+.chrome-tab-rail--labeled {
+  justify-content: flex-start;
+  padding-right: 0.5rem;
+}
+
+.chrome-tab-rail__letter {
+  display: flex;
+  height: 100%;
+  width: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.chrome-tab-rail__name {
+  min-width: 0;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  text-transform: none;
 }
 
 /* Open along the right, into the workspace it selects. */

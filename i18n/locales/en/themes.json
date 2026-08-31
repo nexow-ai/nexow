@@ -205,11 +205,11 @@
         "heading": "Headings"
       },
       "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
-      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Supporter feature.",
+      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Lite feature.",
       "tier": {
         "free": "Free",
-        "supporter": "Supporter",
-        "sponsor": "Sponsor",
+        "supporter": "Lite",
+        "sponsor": "Elite",
         "partner": "Partner",
         "lockedHint": "Unlock with {tier}",
         "unlockedHint": "Included with your {tier} plan"
@@ -225,6 +225,10 @@
         "mid": "Middle",
         "to": "To",
         "angle": "Angle"
+      },
+      "rgbMode": {
+        "title": "RGB Mode",
+        "hint": "Slowly ease the accent through every colour, like a live LED strip"
       },
       "letterSpacingTitle": "Letter spacing",
       "letterSpacingHint": "Tracking across every label, title and paragraph.",
@@ -283,6 +287,8 @@
       "panelAccentBorderHint": "Draw the open panel’s left border in the accent colour instead of the neutral border.",
       "panelGlowTitle": "Edge glow",
       "panelGlowHint": "An accent bloom along the open panel’s edge.",
+      "panelEdgeBeamTitle": "Edge beam",
+      "panelEdgeBeamHint": "Turn the open panel’s left border into a lit line, with a beam travelling down it.",
       "profileGlowTitle": "Profile aura",
       "profileGlowHint": "A slow accent glow behind your public profile — visitors see it too.",
       "preview": {

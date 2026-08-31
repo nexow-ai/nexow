@@ -9,6 +9,7 @@ import {
   parsePublicHistory,
   publishableHistory,
   toPublicCommit,
+  versionOrdinals,
   type PublicCommit
 } from '~/widgets/history'
 
@@ -200,6 +201,38 @@ describe('public commit history', () => {
       expect(parsePublicHistory({ createdAt: 1 })).toEqual([])
       const huge = Array.from({ length: MAX_PUBLIC_HISTORY + 100 }, (_, i) => ({ createdAt: i + 1, origin: 'ai' }))
       expect(parsePublicHistory(huge)).toHaveLength(MAX_PUBLIC_HISTORY)
+    })
+  })
+
+  // `v4` has to mean the same commit everywhere it is quoted — the rail, the editor's
+  // "showing an older build" line, and the run prompt's buttons. They all number
+  // through this, so they cannot drift apart.
+  describe('versionOrdinals', () => {
+    it('numbers local versions from zero, newest-first input', () => {
+      const history = [version({ id: 'c', createdAt: 3 }), version({ id: 'b', createdAt: 2 }), version({ id: 'a', createdAt: 1 })]
+      expect([...versionOrdinals(history)]).toEqual([['a', 0], ['b', 1], ['c', 2]])
+    })
+
+    it('continues after the inherited commits, in time order', () => {
+      const ancestry: PublicCommit[] = [
+        { createdAt: 20, origin: 'ai' },
+        { createdAt: 10, origin: 'ai' }
+      ]
+      const history = [version({ id: 'b', createdAt: 40 }), version({ id: 'a', createdAt: 30 })]
+      expect([...versionOrdinals(history, ancestry)]).toEqual([['a', 2], ['b', 3]])
+    })
+
+    // An ordinal that TRAVELLED with a capped history is authoritative: renumbering by
+    // position would erase the gap the cap left and make two copies disagree about
+    // which commit `v200` is.
+    it('honours an ordinal carried on an inherited commit', () => {
+      const ancestry: PublicCommit[] = [{ createdAt: 10, origin: 'ai', n: 200 }]
+      const history = [version({ id: 'a', createdAt: 30 })]
+      expect(versionOrdinals(history, ancestry).get('a')).toBe(201)
+    })
+
+    it('is empty for a widget with no local versions', () => {
+      expect([...versionOrdinals([])]).toEqual([])
     })
   })
 })

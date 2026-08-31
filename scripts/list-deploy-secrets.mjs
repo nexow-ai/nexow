@@ -25,7 +25,7 @@
  *     instead, and are called out as such rather than given a secret command.
  *   - NODE_OPTIONS is a build-time flag, not app config — skipped entirely.
  *   - Everything else server-only under a `NUXT_*`/`NEXOW_*`/`STRIPE_*`/
- *     `VAPID_*`/`BROWSERBASE_*`/`TENOR_API_KEY`/`MAPTILER_API_KEY` name is a
+ *     `VAPID_*`/`BROWSERBASE_*`/`KLIPY_API_KEY`/`MAPTILER_API_KEY` name is a
  *     runtime secret candidate.
  */
 

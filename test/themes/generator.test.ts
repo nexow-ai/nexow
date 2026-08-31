@@ -70,6 +70,7 @@ describe('rollAppearance', () => {
       expect(['dots', 'none']).toContain(p.canvasPattern)
       expect(['rounded', 'horizontal', 'bars']).toContain(p.splashLoader)
       expect(p.canvasAurora).toBe(false)
+      expect(p.rgbMode).toBe(false)
       expect(['palette', 'custom']).toContain(p.themes.light.accent.type)
     }
   })

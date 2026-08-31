@@ -13,6 +13,7 @@ import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashbo
 import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
 
 const props = defineProps<{ widgetId: string; disabled?: boolean }>()
 
@@ -41,7 +42,7 @@ const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
 const busy = ref(false)
 const interactionsDisabled = computed(() => !!props.disabled || busy.value)
 
-async function runApply(input: { code: string; prompt: string; title?: string }) {
+async function runApply(input: { code: string; prompt: string; title?: string; files?: WidgetFile[] }) {
   if (interactionsDisabled.value) return
   busy.value = true
   try {
@@ -164,7 +165,14 @@ async function onPickLibraryWidget(entry: LibraryEntry) {
   if (interactionsDisabled.value) return
   const version = activeVersionOf(entry)
   if (!version?.code) return
-  await runApply({ code: version.code, prompt: version.prompt || entry.title, title: entry.title })
+  await runApply({
+    code: version.code,
+    // The whole tree: a library entry archived from a multi-file widget copies across
+    // intact instead of arriving as an index.js importing files that never came.
+    files: versionFiles(version),
+    prompt: version.prompt || entry.title,
+    title: entry.title
+  })
 }
 
 // ---- Embed tile: swaps the grid for a tiny inline URL form. ----

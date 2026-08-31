@@ -97,7 +97,7 @@ function mergeMainIntoDev() {
 }
 
 function cutDevRelease() {
-  // Honour `.releaserc.json` as-is (dev is a prerelease branch there). Do not
+  // Honour `.releaserc.cjs` as-is (dev is a prerelease branch there). Do not
   // pass `--branches` — that replaces the whole branch config and would make
   // `dev` look like a second stable release line again.
   const result = spawnSync('npx', ['semantic-release'], {

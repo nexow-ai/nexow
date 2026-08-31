@@ -132,6 +132,10 @@ export function useWidgetBridge(opts: {
   onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
   onEmbed: (media: EmbeddedMedia | null) => void
+  /** The document's render() settled (or threw into its error panel) — the host's
+   *  loading indicator can come down. Optional: a host that shows nothing while a
+   *  widget boots simply never asks. */
+  onBooted?: () => void
   /** Lineage override for hosts whose widgetId is synthetic (a marketplace or
    *  community preview mount): lets ctx.room resolve the published widget's
    *  live room without a local widget record. */
@@ -930,6 +934,7 @@ export function useWidgetBridge(opts: {
     keydown(m) {
       opts.onShortcutKey({
         key: String(m.key ?? ''),
+        code: String(m.code ?? ''),
         altKey: !!m.altKey,
         shiftKey: !!m.shiftKey,
         metaKey: !!m.metaKey,
@@ -1007,6 +1012,9 @@ export function useWidgetBridge(opts: {
             appOrigin: import.meta.client ? window.location.origin : ''
           })
         })
+    },
+    'boot:done'() {
+      opts.onBooted?.()
     },
     'bus:emit'(m) {
       // The widget broadcast a semantic event — route it through any Links.

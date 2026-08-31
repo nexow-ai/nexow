@@ -8,9 +8,10 @@
 //               floating dock (useMessagesPopup) and are untouched by this tab.
 //  - DAO:       Nexow DAO placeholder
 // The viewer's own profile lives in Account → Profile (legacy ?community=you
-// deep links still land there). People/post search lives in a popover off the
-// tab row (was the People tab); Messages and notifications live in the floating
-// dock popups. Per-action auth: reads are public, actions call openAuth.
+// deep links still land there). People/post search is a popover on the tab row
+// (was the People tab) and a real Search tab once the panel is expanded.
+// Messages and notifications live in the floating dock popups. Per-action
+// auth: reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
 import { publicPostPath } from '~/utils/community/postUrl'
@@ -20,15 +21,16 @@ import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useC
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
-type CommunityTab = 'discover' | 'chat' | 'dao'
+type CommunityTab = 'discover' | 'chat' | 'dao' | 'search'
 
-const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
+const { communityOpen, communityActiveTab, communityUrlTab, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
 const { openMessages } = useMessagesPopup()
 const { openNotifications } = useNotificationsPopup()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
 const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -73,7 +75,8 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 const tab = ref<CommunityTab>('discover')
-// People/post search popover anchored to the tab row (used to be a tab).
+// People/post search: a popover on the collapsed tab row, a real tab once
+// the sheet is expanded (used to be a dedicated People tab).
 const searchOpen = ref(false)
 // Everyone / friends / following, a toggle inside the feed (following used to
 // be a separate tab). Sticky while the panel lives; signed-out users only get
@@ -85,10 +88,10 @@ watch(tab, (next) => {
   closeProfilePeek()
 }, { immediate: true })
 
-// Immersive mode: the open panel covers the app area (viewport-fixed, above
-// sibling panels in the stack) and the tab surface centers in a readable column.
-// Push vs overlay chrome matches every other side panel (overlayActive only).
-const expanded = computed(() => communityOpen.value && communityExpanded.value)
+// Maximized (the shared title-bar control every panel now carries): this panel's
+// column is lifted into a fullscreen sheet — `.chrome-panel-expanded` plus
+// `--full` so Discover's mosaic can use the width instead of a reading column.
+const expanded = computed(() => communityOpen.value && isPanelExpanded('community'))
 const openingVisible = ref(false)
 let openingTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -150,9 +153,10 @@ const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
-// stopped being a tab too: those links land on Discover with the search popover
-// open. 'contacts' is what the friends scope was called before mutual follows
-// were named friends: links already out there still land where they meant to.
+// stopped being a standalone tab: those links land on the Search tab when the
+// sheet is expanded, or Discover with the search popover open when it isn't.
+// 'contacts' is what the friends scope was called before mutual follows were
+// named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
   // Legacy: Community → You moved to Account → Profile.
@@ -169,9 +173,13 @@ function applyRequestedTab(requested: string) {
   } else if (requested === 'contacts') {
     tab.value = 'discover'
     scope.value = 'friends'
-  } else if (requested === 'people') {
-    tab.value = 'discover'
-    searchOpen.value = true
+  } else if (requested === 'people' || requested === 'search') {
+    if (expanded.value) {
+      tab.value = 'search'
+    } else {
+      tab.value = 'discover'
+      searchOpen.value = true
+    }
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
   } else if (requested === 'messages') {
@@ -274,16 +282,35 @@ function onClearTag() {
   void feed.setTag(null)
 }
 
-const tabItems = computed(() => [
-  { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
-  {
-    value: 'chat' as const,
-    label: t('community.tabs.rooms'),
-    icon: 'i-lucide-message-circle',
-    chip: { show: chatRooms.unreadRoomCount.value > 0 }
-  },
-  { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
-])
+const tabItems = computed(() => {
+  const items: { value: CommunityTab, label: string, icon: string, chip?: { show: boolean } }[] = [
+    { value: 'discover', label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+    {
+      value: 'chat',
+      label: t('community.tabs.rooms'),
+      icon: 'i-lucide-message-circle',
+      chip: { show: chatRooms.unreadRoomCount.value > 0 }
+    },
+    { value: 'dao', label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
+  ]
+  if (expanded.value) {
+    items.push({ value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' })
+  }
+  return items
+})
+
+// Collapsed: search is a popover. Expanded: it is a tab. Carry an open
+// search across the toggle so the query isn't abandoned mid-type.
+watch(expanded, (isExpanded) => {
+  if (isExpanded) {
+    if (searchOpen.value) {
+      tab.value = 'search'
+      searchOpen.value = false
+    }
+    return
+  }
+  if (tab.value === 'search') tab.value = 'discover'
+})
 
 const emptyText = computed(() => {
   if (view.value === 'reels') return t('community.explore.reelsEmpty')
@@ -304,7 +331,8 @@ const emptyText = computed(() => {
 // Friends / Following run dry for exactly one reason: you don't follow anyone
 // (back) yet. Explaining the mutual-follow rule without offering a way to act on
 // it strands the viewer, so the empty state also opens the people search — the
-// same popover the tab row's magnifier drives. It stays out of the way when the
+// same surface the tab-row magnifier (or expanded Search tab) drives. It stays
+// out of the way when the
 // feed only *looks* empty: a hashtag/friend-tag filter narrowing it, or content
 // kinds hiding posts that did load. Independent of the view — list, mosaic and
 // Reels all empty out for the same reason.
@@ -320,6 +348,11 @@ const emptyActionLabel = computed(() => {
 const searchPopover = ref<{ showPeople: () => void } | null>(null)
 
 function onEmptyAction() {
+  if (expanded.value) {
+    tab.value = 'search'
+    void nextTick(() => searchPopover.value?.showPeople())
+    return
+  }
   searchPopover.value?.showPeople()
   searchOpen.value = true
 }
@@ -381,24 +414,22 @@ watch(
 
 <template>
   <aside
-    class="shrink-0 overflow-hidden"
+    class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      expanded ? 'fixed bottom-0 left-0 right-0 top-(--nexow-chrome-bar-size) z-[80] bg-default' : 'relative h-full',
-      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : '',
-      !expanded ? 'bg-default' : '',
-      communityOpen && !expanded ? 'border-l border-default' : '',
-      expanded ? 'border-t border-default' : '',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      communityOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
-      isResizing || expanded ? '' : 'transition-[width] duration-200 ease-out'
+      isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="expanded ? {} : { width: communityOpen ? widthFor('community') + 'px' : '0px' }"
+    :style="{ width: communityOpen ? widthFor('community') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
     <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'community'" />
     <UiPanelInfoMenu :panel-id="'community'" />
     <div
-      class="flex h-full flex-col"
-      :style="expanded ? { width: '100%' } : { width: widthFor('community') + 'px' }"
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded chrome-panel-expanded--full' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('community') + 'px' }"
     >
       <header class="chrome-panel-header">
         <button
@@ -411,15 +442,6 @@ watch(
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
         </button>
         <div class="flex items-center gap-1">
-          <UButton
-            :icon="communityExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="communityExpanded ? $t('community.collapse') : $t('community.expand')"
-            @click="communityExpanded = !communityExpanded"
-          />
           <UTooltip :text="$t('community.navigation.openFeedDiscover')">
             <UButton
               to="/community/feed"
@@ -444,6 +466,7 @@ watch(
               :aria-label="$t('community.navigation.openFullCommunity')"
             />
           </UTooltip>
+          <UiPanelExpandButton :panel-id="'community'" />
           <UButton
             icon="i-lucide-x"
             color="neutral"
@@ -456,18 +479,14 @@ watch(
         </div>
       </header>
 
-      <!-- Tabs + active tab body, centered into a readable column when expanded.
-           Each tab manages its own scrolling. -->
-      <div
-        class="flex min-h-0 w-full flex-1 flex-col"
-        :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
-      >
       <UiPanelTabs v-model="tab" :items="tabItems">
-        <template #trailing>
+        <template v-if="!expanded" #trailing>
           <CommunitySearchPopover ref="searchPopover" v-model:open="searchOpen" />
         </template>
       </UiPanelTabs>
 
+      <!-- Active tab body fills the sheet. Each tab manages its own scrolling. -->
+      <div class="flex min-h-0 w-full flex-1 flex-col">
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <!-- Profile peek: someone else's profile slid over the active tab, with
              the feed kept mounted behind. Back returns exactly where you were;
@@ -562,6 +581,7 @@ watch(
             />
             <CommunityExploreReelsView
               v-else-if="reelsActive"
+              class="mx-auto max-w-[28rem]"
               :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
@@ -617,6 +637,10 @@ watch(
           </div>
         </div>
 
+        <CommunitySearchPanel
+          v-else-if="tab === 'search'"
+          ref="searchPopover"
+        />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
         <CommunityDaoTab v-else />
         </div>

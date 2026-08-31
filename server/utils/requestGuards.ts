@@ -198,6 +198,12 @@ export const FIELD_CAPS = {
   // above — a build report's version is the same shape as a codegen turn's.
   reportMessage: 4_000,
   reportResponse: 20_000, // debug.response — the assistant's visible reply text
+  // Widget chat `previousFiles` — the file tree the route's file tools edit. Mirrors
+  // MAX_FILES / MAX_FILE_CHARS / MAX_TREE_CHARS in app/widgets/files.ts (this module
+  // stays import-free on purpose); a test pins the three pairs equal.
+  fileCount: 32,
+  file: 100_000,
+  filesTotal: 300_000,
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
   reportLogMessage: 2_000, // one log line's message
@@ -248,6 +254,8 @@ export function guardScope(path: string): GuardScope | null {
   // portal (auth-gated, user-initiated) get the modest `billing` budget.
   if (p.startsWith('/api/billing/webhook')) return null
   if (p.startsWith('/api/billing/')) return 'billing'
+  // Badge credit rewards: auth-gated, grants into the same ledger — same modest budget.
+  if (p.startsWith('/api/reputation/')) return 'billing'
   if (p.startsWith('/api/vault/')) return 'vault'
   if (p.startsWith('/api/devices/')) return 'device'
   if (p.startsWith('/api/security/')) return 'security'
@@ -333,8 +341,21 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
     capString('label', b.label, FIELD_CAPS.reportTitle),
     // Background-build job fields (durable widget builds).
     capString('widgetId', b.widgetId, 128),
-    capString('userText', b.userText, FIELD_CAPS.prompt)
+    capString('userText', b.userText, FIELD_CAPS.prompt),
+    capArray('previousFiles', b.previousFiles, FIELD_CAPS.fileCount)
   ]
+  if (Array.isArray(b.previousFiles)) {
+    let treeTotal = 0
+    for (const f of b.previousFiles) {
+      const file = asRecord(f)
+      checks.push(capString('previousFiles.path', file.path, 120))
+      checks.push(capString('previousFiles.code', file.code, FIELD_CAPS.file))
+      if (typeof file.code === 'string') treeTotal += file.code.length
+    }
+    if (treeTotal > FIELD_CAPS.filesTotal) {
+      checks.push({ statusCode: 413, message: `previousFiles exceeds the ${FIELD_CAPS.filesTotal}-character limit` })
+    }
+  }
   if (Array.isArray(b.messages)) {
     let mediaTotal = 0
     for (const m of b.messages) {
