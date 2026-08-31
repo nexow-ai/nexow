@@ -18,8 +18,17 @@ describe('parseBridgeMessage', () => {
       .toMatchObject({ type: 'boot:done' })
   })
 
+  it('accepts a perf:result metrics snapshot', () => {
+    expect(parseBridgeMessage({ __nexow: true, type: 'perf:result', reqId: 3, sample: { winMs: 1000 } }))
+      .toMatchObject({ type: 'perf:result', reqId: 3 })
+  })
+
   it('rejects eval:request, which only ever travels host to iframe', () => {
     expect(parseBridgeMessage({ __nexow: true, type: 'eval:request', reqId: 1, source: '1+1' })).toBeNull()
+  })
+
+  it('rejects perf:request, which only ever travels host to iframe', () => {
+    expect(parseBridgeMessage({ __nexow: true, type: 'perf:request', reqId: 1 })).toBeNull()
   })
 
   it('rejects an unknown type', () => {

@@ -503,7 +503,13 @@ export function hash(s: string): string {
 // changes exist for the same reason: an import map may only be registered before the
 // first module load is triggered, and a MODULE bridge has already triggered one by then
 // — Chrome tolerates a late map, Firefox does not. See ~/widgets/moduleGraph.
-export const SANDBOX_VERSION = 'sandbox-v29'
+// v30: runtime metrics. The rAF watchdog's timed() wrapper now ACCUMULATES frame cost
+// (it already measured it, then threw it away), a 500ms interval probes event-loop lag,
+// and a PerformanceObserver counts resource loads. The host pulls a snapshot-and-reset
+// delta via 'perf:request' → 'perf:result' (same request/response shape as capture) —
+// the Stats tab and its background history are built on these samples. Accumulating is
+// a few adds per frame; nothing is posted unless the host asks.
+export const SANDBOX_VERSION = 'sandbox-v30'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -698,6 +704,9 @@ let cleanups = [];
 // share of the main-thread cost of keeping non-active screens mounted. Parked
 // callbacks replay on 'data:resume', so loops pick back up where they left off.
 var setRafPaused = function(){};
+// Reassigned inside the rAF IIFE (same pattern as setRafPaused) so perfReply below can
+// read the accumulator without hanging it off the global object.
+var perfSnapshot = function(){ return null; };
 (function(){
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const nativeCancel = window.cancelAnimationFrame.bind(window);
@@ -725,12 +734,22 @@ var setRafPaused = function(){};
   const SLOW_FRAME_STREAK = 30;
   let slowStreak = 0;
   let perfWarned = false;
+  // Rolling frame-cost accumulator for the Stats tab: snapshot-and-reset on each
+  // 'perf:request', so a sample is a delta over exactly the window the host asked for.
+  const perf = { rafMs: 0, frames: 0, maxMs: 0, since: performance.now() };
+  perfSnapshot = function(){
+    const now = performance.now();
+    const s = { winMs: now - perf.since, rafMs: perf.rafMs, rafFrames: perf.frames, rafMaxMs: perf.maxMs, paused: rafPaused };
+    perf.rafMs = 0; perf.frames = 0; perf.maxMs = 0; perf.since = now;
+    return s;
+  };
   function timed(cb){
     return function(t){
       const started = performance.now();
       try { cb(t); }
       finally {
         const cost = performance.now() - started;
+        perf.rafMs += cost; perf.frames++; if (cost > perf.maxMs) perf.maxMs = cost;
         if (cost > SLOW_FRAME_MS) {
           slowStreak++;
           if (slowStreak >= SLOW_FRAME_STREAK && !perfWarned) {
@@ -806,6 +825,44 @@ window.addEventListener('securitypolicyviolation', (e) => {
   var hint = CSP_HINTS[directive] || '';
   sendLog('error', ['Blocked by the sandbox security policy (' + directive + '): ' + (e.blockedURI || 'inline') + hint]);
 });
+// Event-loop lag probe for the Stats tab. A widget that burns CPU outside rAF
+// (timers, promise chains, heavy handlers) delays this interval past its due time;
+// the average overshoot per tick is reported as loopLagMs. The main thread is SHARED
+// with the host page, so this is congestion the widget experiences, not work it is
+// proven to have caused — the UI labels it that way.
+var loopLag = { total: 0, n: 0 };
+(function(){
+  var LAG_EVERY_MS = 500;
+  var expected = performance.now() + LAG_EVERY_MS;
+  setInterval(function(){
+    var now = performance.now();
+    var over = now - expected;
+    loopLag.total += over > 0 ? over : 0;
+    loopLag.n++;
+    expected = now + LAG_EVERY_MS;
+  }, LAG_EVERY_MS);
+})();
+// Resource loads (proxied images / media / map tiles, CDN imports). transferSize
+// reads 0 from this opaque origin without timing-allow-origin, so only count and
+// duration are collected — bytes for the data RPCs are measured host-side instead.
+var resStats = { count: 0, ms: 0 };
+try {
+  new PerformanceObserver(function(list){
+    var entries = list.getEntries();
+    for (var i = 0; i < entries.length; i++){ resStats.count++; resStats.ms += entries[i].duration || 0; }
+  }).observe({ entryTypes: ['resource'] });
+} catch(e){}
+function perfReply(reqId){
+  var s = perfSnapshot() || {};
+  s.loopLagMs = loopLag.n ? loopLag.total / loopLag.n : 0; loopLag.total = 0; loopLag.n = 0;
+  // usedJSHeapSize is Chromium-only and RENDERER-WIDE (every widget shares the host
+  // page's renderer) — the host charts it as app-wide memory, never per-widget.
+  s.heapBytes = (performance.memory && performance.memory.usedJSHeapSize) || null;
+  s.domNodes = document.getElementsByTagName('*').length;
+  try { s.stateBytes = JSON.stringify(widgetState).length; } catch(err){ s.stateBytes = 0; }
+  s.resCount = resStats.count; s.resMs = resStats.ms; resStats.count = 0; resStats.ms = 0;
+  parent.postMessage({ __nexow:true, type:'perf:result', reqId: reqId, sample: s }, '*');
+}
 function request(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
@@ -1286,6 +1343,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; booted = true; boot(m); }
   else if (m.type === 'eval:request'){ runEval(m.reqId, m.source); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
+  else if (m.type === 'perf:request'){ perfReply(m.reqId); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ setRafPaused(true); }
   else if (m.type === 'data:resume'){ setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }

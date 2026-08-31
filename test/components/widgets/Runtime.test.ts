@@ -2,7 +2,9 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
+import { useWidgetStats } from '~/composables/widgets/useWidgetStats'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
+import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import { setPremiumTier } from '~/billing/entitlements'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
@@ -16,12 +18,19 @@ const resumeData = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
 const capture = vi.fn()
+// Rejects by default so the 5s background sampler stays inert in tests that
+// advance fake timers for other reasons — Runtime treats a failed probe as a
+// skipped tick. Sampler tests override with a resolved probe.
+// Typed to the probe shape, or the default rejection narrows the fn to
+// Promise<never> and mockResolvedValue({...}) fails vue-tsc with "not
+// assignable to parameter of type 'never'".
+const perfProbe = vi.fn<() => Promise<WidgetPerfProbe>>(() => Promise.reject(new Error('not running')))
 const authMock = vi.hoisted(() => ({
   isAuthenticated: { value: true },
   openAuth: vi.fn()
 }))
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, dispose }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, perfProbe, dispose }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
@@ -442,5 +451,54 @@ describe('WidgetRuntime', () => {
     // and removes the message listener).
     wrapper.unmount()
     expect(dispose).toHaveBeenCalled()
+  })
+
+  // The Stats tab's metrics sampler: background mounts pull a perf probe every 5s
+  // and feed the shared stats store; 'off' mounts (thumbnails, previews) never
+  // sample; a paused widget skips its ticks instead of recording flat zeros.
+  describe('stats sampler', () => {
+    it('pulls a probe on the background cadence and records the sample', async () => {
+      vi.useFakeTimers()
+      try {
+        perfProbe.mockClear()
+        perfProbe.mockResolvedValue({
+          winMs: 1000, rafMs: 250, rafFrames: 60, rafMaxMs: 12, loopLagMs: 2,
+          heapBytes: null, domNodes: 10, stateBytes: 0, resCount: 0, resMs: 0,
+          netReqs: 0, netInBytes: 0, netOutBytes: 0, netLatMs: null, paused: false
+        })
+        await mountSuspended(WidgetRuntime, { props: { code: 'x', widgetId: 'w-stats' } })
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(perfProbe).toHaveBeenCalledTimes(1)
+        expect(useWidgetStats().latestFor('w-stats')!.cpuPct).toBeCloseTo(25)
+      } finally {
+        vi.useRealTimers()
+        perfProbe.mockReset()
+        perfProbe.mockImplementation(() => Promise.reject(new Error('not running')))
+      }
+    })
+
+    it('never samples with stats="off"', async () => {
+      vi.useFakeTimers()
+      try {
+        perfProbe.mockClear()
+        await mountSuspended(WidgetRuntime, { props: { code: 'x', widgetId: 'w-off', stats: 'off' as const } })
+        await vi.advanceTimersByTimeAsync(15_000)
+        expect(perfProbe).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('skips ticks while the widget is paused off-screen', async () => {
+      vi.useFakeTimers()
+      try {
+        perfProbe.mockClear()
+        await mountSuspended(WidgetRuntime, { props: { code: 'x', widgetId: 'w-paused', paused: true } })
+        await vi.advanceTimersByTimeAsync(15_000)
+        expect(perfProbe).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 })

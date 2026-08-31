@@ -113,6 +113,7 @@ onBeforeUnmount(() => observer?.disconnect())
         :widget-id="widgetId"
         :zoom="widget.contentZoom"
         :paused="!visible"
+        stats="off"
       />
       <div v-else class="flex h-full items-center justify-center">
         <ThemesActiveLoader :size="22" :label="t('screens.share.viewer.loadingWidget')" />

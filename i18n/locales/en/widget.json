@@ -498,7 +498,41 @@
       "prompt": "Chat",
       "code": "Code",
       "links": "Wires",
-      "logs": "Terminal"
+      "logs": "Terminal",
+      "stats": "Stats"
+    },
+    "stats": {
+      "preview": "Live preview",
+      "paused": "Paused",
+      "notRunning": "Nothing to watch yet — build the widget in Chat first.",
+      "cpu": "CPU",
+      "cpuHint": "Time spent in this widget's own animation-frame code, as a share of each second. Work outside animation frames shows up as congestion instead.",
+      "fps": "fps",
+      "congestion": "congestion",
+      "memory": "Memory",
+      "memoryHint": "JS heap is app-wide (all widgets share one renderer) and Chromium-only; DOM nodes and state are this widget's own.",
+      "heapUnavailable": "Heap is not measurable in this browser",
+      "appWide": "app-wide",
+      "domNodesLabel": "DOM nodes",
+      "domNodes": "{n} DOM nodes",
+      "stateSize": "state {size}",
+      "network": "Network",
+      "networkHint": "Data-call traffic through the app's proxy: requests, payload bytes and latency. Asset loads are counted separately.",
+      "requests": "{n} req",
+      "assetLoads": "{n} assets",
+      "history": "History",
+      "historyEmpty": "No history yet — it accumulates while the widget runs.",
+      "pinHint": "Hover a chart, or tap to pin a moment — arrow keys step.",
+      "range": {
+        "1h": "1h",
+        "24h": "24h",
+        "7d": "7d"
+      },
+      "chartAria": {
+        "cpu": "CPU usage over time",
+        "memory": "Memory over time",
+        "network": "Network throughput over time"
+      }
     },
     "logs": {
       "all": "All {count}",

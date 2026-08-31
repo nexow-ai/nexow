@@ -95,6 +95,9 @@ const stubs = {
   // The Logs tab body is now LogsTab (list vs Terminal mode); the panel only
   // cares that `clear` still bubbles out of it.
   WidgetsLogsTab: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
+  // The Stats tab boots its own live-preview Runtime + reads IndexedDB history —
+  // none of that is under test here, only that the panel routes to it.
+  WidgetsStatsTab: { template: '<div class="stats-stub">stats</div>' },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
   // One commit rail, owned by the panel so Chat / Wires / Code share the same
   // instance. Stubbed so the assertions are about what the PANEL hands it and
@@ -130,7 +133,7 @@ function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
   throw new Error(`tab button "${label}" not found`)
 }
 
-async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'logs' | 'links') {
+async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'logs' | 'links' | 'stats') {
   const tabs = wrapper.findComponent({ name: 'UiSegmentedControl' })
   if (tabs.exists()) {
     await tabs.vm.$emit('update:modelValue', value)
@@ -286,7 +289,7 @@ describe('WidgetPromptPanel', () => {
     expect(wrapper.find('.rail-stub').element).toBe(railEl)
   })
 
-  it('hides the rail on the Logs tab without dropping it', async () => {
+  it('hides the rail on the Logs and Stats tabs without dropping it', async () => {
     withHistory()
     const wrapper = await mount()
     const railEl = wrapper.find('.rail-stub').element
@@ -296,9 +299,21 @@ describe('WidgetPromptPanel', () => {
     expect(hidden.exists()).toBe(true)
     expect((hidden.element as HTMLElement).style.display).toBe('none')
 
+    // Stats measures the RUNNING widget — a version reading head has no meaning there.
+    await selectTab(wrapper, 'stats')
+    expect((wrapper.find('.rail-stub').element as HTMLElement).style.display).toBe('none')
+
     await selectTab(wrapper, 'code')
     expect(wrapper.find('.rail-stub').element).toBe(railEl)
     expect((wrapper.find('.rail-stub').element as HTMLElement).style.display).not.toBe('none')
+  })
+
+  it('routes the Stats tab to its body', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'stats')
+    expect(wrapper.find('.stats-stub').exists()).toBe(true)
+    expect(wrapper.find('.log-clear').exists()).toBe(false)
   })
 
   // No transcript beside these tabs, so a node has nowhere to jump to: every click

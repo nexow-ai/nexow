@@ -50,6 +50,8 @@ import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMe
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
+import { roughByteSize } from '~/widgets/stats/size'
+import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -166,6 +168,7 @@ export function useWidgetBridge(opts: {
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
+  perfProbe(): Promise<WidgetPerfProbe>
   dispose(): void
 } {
   const isRepl = () => opts.mode?.() === 'repl'
@@ -744,6 +747,61 @@ export function useWidgetBridge(opts: {
     })
   }
 
+  // --- runtime metrics (Stats tab) ------------------------------------------
+  //
+  // Network is counted HERE, not in the sandbox: the CSP allows the widget no
+  // direct egress, so every byte of ctx.data traffic crosses this bridge as a
+  // data:request/response pair (plus data:tick for live streams). The sandbox
+  // half of a probe (frame cost, loop lag, DOM/state footprint) travels over
+  // 'perf:request' → 'perf:result'; both halves reset when a probe settles, so
+  // consecutive probes are non-overlapping deltas. Element loads (images/tiles)
+  // are counted sandbox-side — see resStats in sandbox.ts.
+  const netStats = { reqs: 0, inBytes: 0, outBytes: 0, latMs: 0, latN: 0 }
+  const netPending = new Map<number, number>() // reqId -> performance.now() at request
+  const pendingPerf = new Map<
+    number,
+    { resolve: (r: WidgetPerfProbe) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >()
+  let perfSeq = 0
+  // Short on purpose: a probe is answered synchronously by the sandbox's message
+  // handler; if it hasn't come back in 3s the frame is wedged or gone, and the
+  // sampler just skips the tick.
+  const PERF_TIMEOUT_MS = 3000
+
+  function settlePerf(reqId: number, fn: (p: NonNullable<ReturnType<typeof pendingPerf.get>>) => void) {
+    const p = pendingPerf.get(reqId)
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingPerf.delete(reqId)
+    fn(p)
+  }
+
+  function noteNetRequest(reqId: unknown, params: unknown): void {
+    if (typeof reqId !== 'number') return
+    netStats.reqs++
+    netStats.outBytes += roughByteSize(params)
+    // Bounded like pendingDataCalls: a request that never gets answered must not
+    // grow this map for the tab's lifetime.
+    if (netPending.size > 256) netPending.clear()
+    netPending.set(reqId, performance.now())
+  }
+
+  /** Pull one metrics delta from the live iframe (Stats tab sampler). */
+  function perfProbe(): Promise<WidgetPerfProbe> {
+    return new Promise<WidgetPerfProbe>((resolve, reject) => {
+      if (!opts.iframe()?.contentWindow) {
+        reject(new Error('Widget is not running'))
+        return
+      }
+      const reqId = ++perfSeq
+      const timer = setTimeout(() => {
+        settlePerf(reqId, (p) => p.reject(new Error('Perf probe timed out')))
+      }, PERF_TIMEOUT_MS)
+      pendingPerf.set(reqId, { resolve, reject, timer })
+      post({ type: 'perf:request', reqId })
+    })
+  }
+
   // Persisted runtime state: the widget posts the whole object on each setState;
   // we debounce the IndexedDB write so a flurry of updates collapses into one.
   let stateTimer: ReturnType<typeof setTimeout> | null = null
@@ -776,9 +834,21 @@ export function useWidgetBridge(opts: {
 
   function post(msg: Record<string, unknown>) {
     // One choke point for every data reply, which is what lets a call be recorded
-    // on SUCCESS without each branch of 'data:request' having to say so.
+    // on SUCCESS without each branch of 'data:request' having to say so — and, for
+    // the same reason, where reply bytes and latency are metered for the Stats tab.
     if (msg.type === 'data:response' && typeof msg.reqId === 'number') {
       settleDataCall(msg.reqId, msg.error === undefined)
+      const startedAt = netPending.get(msg.reqId)
+      if (startedAt !== undefined) {
+        netPending.delete(msg.reqId)
+        netStats.latMs += performance.now() - startedAt
+        netStats.latN++
+      }
+      if (msg.error === undefined) netStats.inBytes += roughByteSize(msg.result)
+    } else if (msg.type === 'data:tick' && msg.error === undefined) {
+      // Live streams never answer a reqId, but their candles are real inbound
+      // network volume — without this a subscription-only widget charts 0 bytes.
+      netStats.inBytes += roughByteSize(msg.candle)
     }
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
   }
@@ -1285,6 +1355,7 @@ export function useWidgetBridge(opts: {
         .catch((err) => post({ type: 'wallet:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'data:request'(m) {
+      noteNetRequest(m.reqId, m.params)
       if (m.method === 'history') {
         const params = m.params as DataParams
         connectionsReady()
@@ -1642,6 +1713,33 @@ export function useWidgetBridge(opts: {
           : 'object'
       }))
     },
+    'perf:result'(m) {
+      settlePerf(Number(m.reqId), (p) => {
+        const s = (m.sample && typeof m.sample === 'object' ? m.sample : {}) as Record<string, unknown>
+        const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+        p.resolve({
+          winMs: num(s.winMs),
+          rafMs: num(s.rafMs),
+          rafFrames: num(s.rafFrames),
+          rafMaxMs: num(s.rafMaxMs),
+          loopLagMs: num(s.loopLagMs),
+          heapBytes: typeof s.heapBytes === 'number' && Number.isFinite(s.heapBytes) && s.heapBytes > 0 ? s.heapBytes : null,
+          domNodes: num(s.domNodes),
+          stateBytes: num(s.stateBytes),
+          resCount: num(s.resCount),
+          resMs: num(s.resMs),
+          netReqs: netStats.reqs,
+          netInBytes: netStats.inBytes,
+          netOutBytes: netStats.outBytes,
+          netLatMs: netStats.latN > 0 ? netStats.latMs / netStats.latN : null,
+          paused: s.paused === true
+        })
+        // Reset with the sandbox half so both sides of the next probe cover the
+        // same window.
+        netStats.reqs = 0; netStats.inBytes = 0; netStats.outBytes = 0
+        netStats.latMs = 0; netStats.latN = 0
+      })
+    },
   }
 
   function onMessage(e: MessageEvent) {
@@ -1671,11 +1769,15 @@ export function useWidgetBridge(opts: {
     for (const reqId of [...pendingEvals.keys()]) {
       settleEval(reqId, (p) => p.reject(new Error('Terminal closed')))
     }
+    // And for a metrics probe: the sampler's .catch() treats this as a skipped tick.
+    for (const reqId of [...pendingPerf.keys()]) {
+      settlePerf(reqId, (p) => p.reject(new Error('Widget closed')))
+    }
     // Mirror of the 'ready' gate: a Terminal never registered, so it must not
     // unregister the widget's live entry on its way out.
     if (!isRepl()) bus.unregisterBridge(opts.widgetId())
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, evaluate, dispose }
+  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, evaluate, perfProbe, dispose }
 }

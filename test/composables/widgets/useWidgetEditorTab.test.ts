@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetEditorTab, WIDGET_EDITOR_TABS, WIDGET_EDITOR_TAB_META } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 describe('useWidgetEditorTab', () => {
@@ -55,5 +55,16 @@ describe('useWidgetEditorTab', () => {
     const b = useWidgetEditorTab()
     a.set('w1', 'links')
     expect(b.get('w1')).toBe('links')
+  })
+
+  it('stats is a first-class tab: last in the strip, with meta for the header buttons', () => {
+    expect(WIDGET_EDITOR_TABS[WIDGET_EDITOR_TABS.length - 1]).toBe('stats')
+    expect(WIDGET_EDITOR_TAB_META.stats).toMatchObject({ labelKey: 'widget.tabs.stats' })
+
+    const tabs = useWidgetEditorTab()
+    const view = useWidgetView()
+    tabs.open('a', 'stats')
+    expect(view.get('a')).toBe('prompt')
+    expect(tabs.get('a')).toBe('stats')
   })
 })

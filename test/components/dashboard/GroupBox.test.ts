@@ -115,6 +115,14 @@ describe('GroupBox', () => {
     expect(tabs.get('b')).toBe('code')
     expect(view.get('a')).toBe('prompt')
 
+    // Stats rides the same strip: a new id in WIDGET_EDITOR_TABS fans out too.
+    await wrapper.find('button[aria-label="Stats"]').trigger('click')
+    expect(tabs.get('a')).toBe('stats')
+    expect(tabs.get('b')).toBe('stats')
+    expect(view.get('a')).toBe('prompt')
+
+    await wrapper.find('button[aria-label="Code"]').trigger('click')
+
     // Clicking the tab everyone is already on returns them all to the widget.
     await wrapper.find('button[aria-label="Code"]').trigger('click')
     expect(view.get('a')).toBe('ui')
