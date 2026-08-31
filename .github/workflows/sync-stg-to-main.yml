@@ -23,7 +23,8 @@ jobs:
     name: Clone stg onto main
     if: >
       github.event_name == 'workflow_dispatch'
-      || !contains(github.event.head_commit.message, '[skip actions]')
+      || (github.ref == 'refs/heads/stg'
+          && !contains(github.event.head_commit.message, '[skip actions]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
