@@ -1315,13 +1315,14 @@ function nexowIsAppShortcut(e){
     return k==='z'||k==='d'||k==='l'||k===','||k==='arrowleft'||k==='arrowright'||k==='n'||k==='s';
   }
   if (e.altKey) return k==='f'||k==='b'||k==='d';
-  if (e.shiftKey) {
-    if (k==='l'||k==='h'||k==='w'||k==='u'||k==='o'||k==='s'||k==='t') return true;
-    // Canvas zoom (Shift +/−/0). Match e.code: Shift on Spanish + is asterisk.
-    return k==='='||k==='+'||k==='-'||k==='_'||k==='0'||k==='*'
-      || c==='Equal'||c==='Minus'||c==='Digit0'||c==='NumpadAdd'||c==='NumpadSubtract'||c==='Numpad0'
-      || c==='BracketRight'||c==='Slash';
-  }
+  // Canvas zoom (+/−/0), with or without Shift. Match e.code: Shift on
+  // Spanish plus is asterisk.
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && (
+    k==='='||k==='+'||k==='-'||k==='_'||k==='0'||k==='*'
+    || c==='Equal'||c==='Minus'||c==='Digit0'||c==='NumpadAdd'||c==='NumpadSubtract'||c==='Numpad0'
+    || c==='BracketRight'||c==='Slash'
+  )) return true;
+  if (e.shiftKey) return k==='l'||k==='h'||k==='w'||k==='u'||k==='o'||k==='s'||k==='t';
   if (k>='1' && k<='9') return true;
   return k==='n'||k==='e'||k==='l'||k==='k'||k==='s'||k==='f'||k==='h'||k==='t'||k==='p'||k==='b'||k==='o'||k==='g'||k==='i'||k==='a'||k==='r'||k==='c'||k==='m'||k==='backspace'||k==='escape';
 }

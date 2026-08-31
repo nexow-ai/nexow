@@ -22,7 +22,10 @@ localStorage.setItem('nexow-shortcut-overrides', JSON.stringify({
   'undo': 'meta_u',
   // A legacy binding for what is now browser-native F11. Restoring it would put
   // people back in the Ctrl+H trap, so the loader must purge it on sight.
-  'toggle-fullscreen': 'meta_h'
+  'toggle-fullscreen': 'meta_h',
+  // Canvas zoom tried =, then Alt, then Shift. Those trial defaults must not
+  // stick as overrides or the current +/−/0 chords never fire.
+  'canvas-zoom-in': 'shift_+'
 }))
 
 describe('useShortcutConfig — restore', () => {
@@ -31,6 +34,8 @@ describe('useShortcutConfig — restore', () => {
 
     expect(getCombo('undo')).toBe('meta_u')
     expect('toggle-fullscreen' in overrides.value).toBe(false)
+    expect(getCombo('canvas-zoom-in')).toBe('+')
+    expect('canvas-zoom-in' in overrides.value).toBe(false)
     // Purged from storage too, not just from memory.
     expect(JSON.parse(localStorage.getItem('nexow-shortcut-overrides')!))
       .toEqual({ undo: 'meta_u' })
@@ -191,11 +196,11 @@ describe('useShortcutConfig', () => {
       expect(kbdsFor('undo')).toEqual(['shift', '↑'])
     })
 
-    it('renders canvas zoom as Shift + / − / 0', () => {
+    it('renders canvas zoom as + / − / 0', () => {
       const { kbdsFor } = useShortcutConfig()
-      expect(kbdsFor('canvas-zoom-in')).toEqual(['shift', '+'])
-      expect(kbdsFor('canvas-zoom-out')).toEqual(['shift', '-'])
-      expect(kbdsFor('canvas-zoom-reset')).toEqual(['shift', '0'])
+      expect(kbdsFor('canvas-zoom-in')).toEqual(['+'])
+      expect(kbdsFor('canvas-zoom-out')).toEqual(['-'])
+      expect(kbdsFor('canvas-zoom-reset')).toEqual(['0'])
     })
   })
 })
@@ -238,34 +243,33 @@ describe('matchesEvent', () => {
     expect(matchesEvent('', ev({ key: '' }))).toBe(false)
   })
 
-  // Canvas zoom stores `+` so the menu reads "Shift +". The same physical
-  // button is `=` without Shift and `*` on Spanish; the numpad has its own codes.
-  it('treats +/= and −/_ as the same button, and requires Shift when the combo listed it', () => {
-    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: true }))).toBe(true)
-    expect(matchesEvent('shift_+', ev({ key: '=', shiftKey: true }))).toBe(true)
-    expect(matchesEvent('shift_+', ev({ key: 'Add', shiftKey: true, code: 'NumpadAdd' }))).toBe(true)
-    expect(matchesEvent('shift_+', ev({ key: '+' }))).toBe(false)
+  // Canvas zoom stores `+`. The same physical button is `=` without Shift
+  // (US) and `*` with Shift (Spanish); the numpad has its own codes.
+  it('treats +/= and −/_ as the same button, and treats Shift as optional for them', () => {
+    expect(matchesEvent('+', ev({ key: '+' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '=', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: 'Add', code: 'NumpadAdd' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '+', ctrlKey: true }))).toBe(false)
 
-    expect(matchesEvent('shift_-', ev({ key: '-', shiftKey: true }))).toBe(true)
-    expect(matchesEvent('shift_-', ev({ key: '_', shiftKey: true }))).toBe(true)
-    expect(matchesEvent('shift_-', ev({ key: 'Subtract', shiftKey: true, code: 'NumpadSubtract' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '-' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '_', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: 'Subtract', code: 'NumpadSubtract' }))).toBe(true)
 
-    expect(matchesEvent('shift_0', ev({ key: '0', shiftKey: true }))).toBe(true)
-    expect(matchesEvent('shift_0', ev({ key: '0', shiftKey: true, code: 'Numpad0' }))).toBe(true)
-    expect(matchesEvent('shift_0', ev({ key: '0' }))).toBe(false)
+    expect(matchesEvent('0', ev({ key: '0' }))).toBe(true)
+    expect(matchesEvent('0', ev({ key: '0', shiftKey: true, code: 'Numpad0' }))).toBe(true)
+    expect(matchesEvent('0', ev({ key: '0', altKey: true }))).toBe(false)
   })
 
-  // Spanish ISO: Shift + the + key produces `*` (code BracketRight); Shift + −
-  // produces `_` (code Slash). Matching key-only would miss the plus chord.
+  // Spanish ISO: the + key is BracketRight (`*` once Shift is held); − is Slash.
   it('matches canvas zoom by physical code when Shift rewrites e.key', () => {
-    expect(matchesEvent('shift_+', ev({ key: '*', shiftKey: true, code: 'BracketRight' }))).toBe(true)
-    expect(matchesEvent('shift_+', ev({ key: '*', shiftKey: true, code: 'Digit8' }))).toBe(false)
-    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: false, code: 'BracketRight' }))).toBe(false)
+    expect(matchesEvent('+', ev({ key: '*', shiftKey: true, code: 'BracketRight' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '*', shiftKey: true, code: 'Digit8' }))).toBe(false)
+    expect(matchesEvent('+', ev({ key: '+', code: 'BracketRight' }))).toBe(true)
 
-    expect(matchesEvent('shift_-', ev({ key: '_', shiftKey: true, code: 'Slash' }))).toBe(true)
-    expect(matchesEvent('shift_-', ev({ key: '-', shiftKey: true, code: 'Minus' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '_', shiftKey: true, code: 'Slash' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '-', code: 'Slash' }))).toBe(true)
 
-    expect(matchesEvent('shift_0', ev({ key: '=', shiftKey: true, code: 'Digit0' }))).toBe(true)
+    expect(matchesEvent('0', ev({ key: '=', shiftKey: true, code: 'Digit0' }))).toBe(true)
   })
 
   it('still requires Shift when the combo listed it, even on a twin key', () => {

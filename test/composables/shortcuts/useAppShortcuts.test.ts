@@ -330,22 +330,26 @@ describe('useAppShortcuts', () => {
       expect(useWidgetFocus().focusedWidgetId.value).toBeNull()
     })
 
-    it('zooms the canvas on Shift +/−/0, including the = twin', async () => {
+    it('zooms the canvas on +/−/0, including the shifted = twin', async () => {
       await mountShortcuts()
 
+      press({ key: '+' })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+
+      press({ key: '-' })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+
+      press({ key: '0' })
+      expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
+
+      dash.zoomCanvas.mockClear()
       press({ key: '=', shiftKey: true })
       expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
 
-      press({ key: '-', shiftKey: true })
-      expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
-
-      press({ key: '0', shiftKey: true })
-      expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
-
-      // Bare =/− must not steal typing or clash with page zoom.
+      // Ctrl± is page zoom, not the canvas.
       dash.zoomCanvas.mockClear()
-      press({ key: '=' })
-      press({ key: '-' })
+      press({ key: '+', ctrlKey: true })
+      press({ key: '-', ctrlKey: true })
       expect(dash.zoomCanvas).not.toHaveBeenCalled()
     })
 
@@ -711,22 +715,22 @@ describe('handleWidgetShortcutKey', () => {
   })
 
   // Focus lives inside the sandbox, so canvas zoom has to accept the same
-  // forwarded snapshot widget chords do — otherwise Shift +/− only work after
+  // forwarded snapshot widget chords do — otherwise +/− only work after
   // clicking empty canvas.
   it('zooms the canvas from a forwarded iframe key without stealing widget focus', () => {
     const handler = vi.fn()
     const focus = useWidgetFocus()
     focus.registerHandler('w9', handler)
 
-    expect(handleWidgetShortcutKey(key({ key: '=', shiftKey: true, keyCode: 187 }), 'w9')).toBe(true)
+    expect(handleWidgetShortcutKey(key({ key: '+', keyCode: 187 }), 'w9')).toBe(true)
     expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
     expect(focus.focusedWidgetId.value).toBeNull()
     expect(handler).not.toHaveBeenCalled()
 
-    handleWidgetShortcutKey(key({ key: '-', shiftKey: true, keyCode: 189 }), 'w9')
+    handleWidgetShortcutKey(key({ key: '-', keyCode: 189 }), 'w9')
     expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
 
-    handleWidgetShortcutKey(key({ key: '0', shiftKey: true, keyCode: 48 }), 'w9')
+    handleWidgetShortcutKey(key({ key: '0', keyCode: 48 }), 'w9')
     expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
 
     focus.unregisterHandler('w9')

@@ -29,13 +29,13 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
   { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
-  // Shift, not Ctrl: Ctrl +/−/0 is the app-wide page zoom (see useUiZoom).
-  // On US-like layouts `+` is already Shift+=, so the chord is the key people
-  // press for plus. matchesEvent treats +/= and −/_ as the same button, and
-  // matches the physical key when Shift produces `*` (Spanish +) or `_`.
-  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: 'shift_+' },
-  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: 'shift_-' },
-  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: 'shift_0' },
+  // The plus/minus/0 keys themselves — not Alt or Shift. Ctrl +/−/0 is page
+  // zoom (useUiZoom). On US layouts `+` is Shift+= (twins); on Spanish + and
+  // − are unshifted keys. matchesEvent also matches the physical code so
+  // Shift+plus (Spanish `*`) still fires.
+  { id: 'canvas-zoom-in', label: 'Zoom canvas in', group: 'Screens', defaultCombo: '+' },
+  { id: 'canvas-zoom-out', label: 'Zoom canvas out', group: 'Screens', defaultCombo: '-' },
+  { id: 'canvas-zoom-reset', label: 'Reset canvas zoom', group: 'Screens', defaultCombo: '0' },
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
@@ -109,6 +109,21 @@ export function useShortcutConfig() {
           // The old Ctrl+H fullscreen binding often left users stuck in header autohide.
           localStorage.setItem('nexow-reset-header-autohide', '1')
         }
+        // Canvas zoom defaults moved = → Alt → Shift → the +/−/0 keys. Drop
+        // those trial bindings so the current defaults actually take effect.
+        const staleZoom: Record<string, readonly string[]> = {
+          'canvas-zoom-in': ['=', 'alt_+', 'shift_+'],
+          'canvas-zoom-out': ['-', 'alt_-', 'shift_-'],
+          'canvas-zoom-reset': ['0', 'alt_0', 'shift_0']
+        }
+        let zoomDirty = false
+        for (const [id, olds] of Object.entries(staleZoom)) {
+          if (olds.includes(parsed[id] ?? '')) {
+            delete parsed[id]
+            zoomDirty = true
+          }
+        }
+        if (zoomDirty) localStorage.setItem('nexow-shortcut-overrides', JSON.stringify(parsed))
         overrides.value = parsed
       }
     }
@@ -196,9 +211,8 @@ function isMac(): boolean {
 }
 
 // Same physical buttons with and without Shift on US-like layouts. Zoom
-// shortcuts store the shifted glyph (`+`) so the menu reads "Shift +".
-// `e.code` is the fallback when Shift produces a different glyph (Spanish
-// + → `*`, US − → `_`) or when a rebound combo omitted Shift.
+// stores `+` so the menu reads "+"; Shift+= and Spanish + both fire.
+// `e.code` covers Shift+plus producing `*` (Spanish) and the numpad.
 const SHIFT_TWIN: Record<string, readonly string[]> = {
   '=': ['=', '+', '≠', '±'],
   '+': ['=', '+', '≠', '±'],
@@ -231,10 +245,10 @@ export function matchesEvent(combo: string, e: KeyboardEvent): boolean {
 
   const wantMeta = mods.has('meta')
   if (wantMeta !== (mac ? e.metaKey : e.ctrlKey)) return false
-  // `+` and `_` only exist as shifted twins of `=` and `-`. A combo that
-  // omitted Shift still matches the shifted press; a combo that asked for
-  // Shift still requires it.
-  if (key in SHIFT_TWIN) {
+  // `+` / `_` / `0` share a physical button with a shifted twin. A combo
+  // that omitted Shift still matches the shifted press; a combo that asked
+  // for Shift still requires it.
+  if (key in SHIFT_TWIN || key === '0') {
     if (mods.has('shift') && !e.shiftKey) return false
   }
   else if (mods.has('shift') !== e.shiftKey) {
