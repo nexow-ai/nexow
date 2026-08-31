@@ -14,6 +14,7 @@ import { useCommunityCompose } from '~/composables/community/useCommunityCompose
 import type { ShareMenuItem } from '~/composables/community/useShareMenu'
 import { buildChatRoomRows, dayKey } from '~/utils/community/chatRoomRows'
 import { publicRoomUrl } from '~/utils/community/roomUrl'
+import type { EmojiPickKind, EmojiPickMeta } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ room: ChatRoomSummary, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -135,16 +136,20 @@ async function onSend() {
   if (!await sendText(body)) draft.value = body
 }
 
-/** Emoji land in the draft; a sticker IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: 'emoji' | 'sticker') {
+/** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
+function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta) {
+  if (kind === 'gif') {
+    void onPickGif(value, { width: meta?.width ?? 0, height: meta?.height ?? 0 })
+    return
+  }
   if (kind === 'sticker') {
     void chat.send('sticker', { body: value }).then(({ error }) => {
       if (error) notify({ level: 'error', title: t(`community.chat.errors.${error}`) })
       else scrollToBottom()
     })
-  } else {
-    draft.value += value
+    return
   }
+  draft.value += value
 }
 
 async function onPickGif(url: string, meta: { width: number, height: number }) {
@@ -399,26 +404,12 @@ watch(() => chat.messages.value.length, () => {
         :aria-label="t('community.chat.thread.attach')"
         @click="onAttachClick"
       />
-      <CommunityChatGifPicker side="top" align="start" @select="onPickGif">
-        <UButton
-          icon="i-lucide-image-play"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          :aria-label="t('community.chat.gif.open')"
-        />
-      </CommunityChatGifPicker>
-      <AccountMessagesEmojiPicker side="top" align="start" @select="onPickCompose">
-        <UButton
-          icon="i-lucide-smile-plus"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          :aria-label="t('account.messages.emoji.open')"
-        />
-      </AccountMessagesEmojiPicker>
+      <AccountMessagesEmojiTrigger
+        side="top"
+        align="start"
+        size="sm"
+        @select="onPickCompose"
+      />
       <UTextarea
         v-model="draft"
         :rows="1"

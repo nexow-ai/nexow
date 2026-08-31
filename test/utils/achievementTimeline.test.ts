@@ -18,6 +18,18 @@ function notice(partial: Partial<NoticeEvent> & Pick<NoticeEvent, 'id' | 'at' | 
 }
 
 describe('achievementTimelineFromNotices', () => {
+  it('carries the credits an unlock paid, and only a positive number', () => {
+    const [paid, legacy, bogus] = achievementTimelineFromNotices([
+      notice({ id: 'a', at: 3000, title: 'paid', meta: { badge: 'pioneer', tier: 2, credits: 10_000 } }),
+      // Rows written before unlocks recorded what they paid.
+      notice({ id: 'b', at: 2000, title: 'legacy', meta: { badge: 'pioneer', tier: 1 } }),
+      notice({ id: 'c', at: 1000, title: 'bogus', meta: { badge: 'pioneer', tier: 1, credits: 0 } })
+    ])
+    expect(paid!.credits).toBe(10_000)
+    expect(legacy!.credits).toBeUndefined()
+    expect(bogus!.credits).toBeUndefined()
+  })
+
   it('keeps achievement rows with badge meta and sorts newest first', () => {
     const entries = achievementTimelineFromNotices([
       notice({

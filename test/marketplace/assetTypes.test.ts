@@ -392,3 +392,22 @@ describe('originFromOwnPost', () => {
     })
   })
 })
+
+// A screen widget's file tree is reader-controlled input that ends up as import-map keys
+// inside the installer's sandbox, so every path is validated on the way in.
+describe('parseScreenPayload — widget file trees', () => {
+  const entry = "import { a } from './lib/a.js'\nexport function render(){}"
+  const payload = (files: unknown) => parseScreenPayload({ title: 'Desk', widgets: [widget({ code: entry, files })], groups: [], links: [] })
+
+  it('keeps a valid tree, normalised entry-first', () => {
+    const parsed = payload([{ path: 'lib/a.js', code: 'export const a = 1' }, { path: 'index.js', code: entry }])
+    expect(parsed!.widgets[0]!.files?.map((f) => f.path)).toEqual(['index.js', 'lib/a.js'])
+  })
+
+  it('drops invalid paths and a tree that collapses to one file', () => {
+    const parsed = payload([{ path: 'index.js', code: entry }, { path: '../x.js', code: 'x' }, { path: '/abs.js', code: 'x' }, { path: 'a.exe', code: 'x' }])
+    expect(parsed!.widgets[0]).not.toHaveProperty('files')
+    expect(payload('nope')!.widgets[0]).not.toHaveProperty('files')
+    expect(payload([{ path: 'index.js' }])!.widgets[0]).not.toHaveProperty('files')
+  })
+})

@@ -48,7 +48,7 @@ describe('ThemesPreviewStage', () => {
   it('shows what RENDERS, not what is saved, and says so', async () => {
     const wrapper = await mountSuspended(PreviewStage)
     const { prefs } = useAppearance()
-    // A Sponsor pattern on a free account: the stage keeps painting dots (which
+    // An Elite pattern on a free account: the stage keeps painting dots (which
     // is the truth), and the ribbon explains why rather than leaving the picker
     // and the preview quietly disagreeing.
     prefs.value.canvasPattern = 'circuit'
@@ -58,7 +58,7 @@ describe('ThemesPreviewStage', () => {
     expect(wrapper.html()).not.toContain('canvas-pattern--circuit')
     const ribbon = wrapper.find('.over-reach')
     expect(ribbon.exists()).toBe(true)
-    expect(ribbon.text()).toContain('Sponsor')
+    expect(ribbon.text()).toContain('Elite')
   })
 
   it('carries no upsell once the plan covers the look', async () => {

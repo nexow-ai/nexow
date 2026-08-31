@@ -193,8 +193,8 @@ describe('useWidgetBridge', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'focus' }))
     expect(h.cb.onFocus).toHaveBeenCalled()
 
-    h.bridge.onMessage(h.evt({ __nexow: true, type: 'keydown', key: 'l', altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }))
-    expect(h.cb.onShortcutKey).toHaveBeenCalledWith(expect.objectContaining({ key: 'l' }))
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'keydown', key: ']', code: 'BracketRight', altKey: true, shiftKey: false, metaKey: false, ctrlKey: false }))
+    expect(h.cb.onShortcutKey).toHaveBeenCalledWith(expect.objectContaining({ key: ']', code: 'BracketRight', altKey: true }))
 
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'log', level: 'warn', message: 'hi' }))
     expect(h.cb.onLog).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: 'hi' }))
@@ -280,7 +280,7 @@ describe('useWidgetBridge', () => {
         __nexow: true,
         type: 'embed:response',
         reqId: 4,
-        error: expect.stringContaining('Supporter')
+        error: expect.stringContaining('Lite')
       }),
       '*'
     ))

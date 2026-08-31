@@ -86,6 +86,17 @@ describe('PanelTabs', () => {
     expect(tabs(natural.html())).toEqual(['All', 'Installed', 'Drafts'])
   })
 
+  // Push mode rules the panels' title bars with the chrome accent and hangs a flush
+  // row's tabs from that line. A row with something between it and the title bar has
+  // no line overhead, so it must say so and keep the rule it stands on.
+  it('marks itself flush under the title bar, unless told it is not', async () => {
+    const flush = await mountSuspended(PanelTabs, { props: { modelValue: null, items } })
+    expect(flush.find('.chrome-panel-subheader').classes()).toContain('chrome-panel-subheader--flush')
+
+    const below = await mountSuspended(PanelTabs, { props: { modelValue: null, items, flush: false } })
+    expect(below.find('.chrome-panel-subheader').classes()).not.toContain('chrome-panel-subheader--flush')
+  })
+
   it('renders trailing content beside the tabs', async () => {
     const wrapper = await mountSuspended(PanelTabs, {
       props: { modelValue: null, items },

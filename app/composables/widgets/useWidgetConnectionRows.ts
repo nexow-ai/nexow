@@ -1,12 +1,12 @@
-// Builds the display rows for a widget's connections popover by merging the two
-// detection sources: the venues the runtime bridge actually resolved to
-// (useWidgetConnections, accurate) and a static scan of the widget's active code
-// (scanWidgetCode) for venues named before a request runs plus any custom,
-// non-bridge fetch. Shared by the single-widget header button and the group
+// Builds the display rows for a widget's data sources by merging the two detection
+// sources: the venues the runtime bridge actually resolved to (useWidgetConnections,
+// accurate) and a static scan of the widget's code (scanWidgetCode) for venues named
+// before a request runs, the public APIs it reads through the keyless proxy, and any
+// custom, non-bridge fetch. Shared by the single-widget header button and the group
 // header (which shows one block per member). Kept out of useWidgetConnections so
 // the bridge's hot path doesn't pull in useConnections.
 import { getVenue, type CatalogVenue } from '~/connections/connectionCatalog'
-import { scanWidgetCode } from '~/connections/scanWidgetCode'
+import { scanWidgetCode, type ScannedOpenApi } from '~/connections/scanWidgetCode'
 import { PROVIDERS } from '~/connections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -26,6 +26,14 @@ export interface VenueRow {
 }
 export interface WidgetConnectionRows {
   venues: VenueRow[]
+  /**
+   * Public endpoints read through the keyless ctx.data.http()/ctx.data.asset() proxy.
+   *
+   * They have no venue, no key and no connection row, so nothing above could see them
+   * — a widget built entirely on open data looked, to every "what is this wired to?"
+   * surface, like a widget wired to nothing.
+   */
+  openApis: ScannedOpenApi[]
   custom: { hosts: string[] } | null
 }
 
@@ -62,7 +70,7 @@ export function useWidgetConnectionRows() {
       }
     })
 
-    return { venues, custom: scan.custom }
+    return { venues, openApis: scan.openApis, custom: scan.custom }
   }
 
   return { buildRows }

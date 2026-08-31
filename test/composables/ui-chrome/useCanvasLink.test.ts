@@ -1,11 +1,11 @@
 // useCanvasLink — the "Copy link" menu item on a screen, a workspace and a widget.
 //
 // What this protects:
-//  - the link is built from the NAMES it is handed, never read off the address bar.
-//    That is the whole reason copying from the workspace rail gives you a link to
-//    THAT workspace while you are looking at a different one;
-//  - it goes through the deep-link contract (`/?w=…&screen=…&widget=…`), absolute,
-//    so what lands on the clipboard is pasteable into a chat;
+//  - the link is built from the POSITIONS it is handed, never read off the address
+//    bar. That is the whole reason copying from the workspace rail gives you a link
+//    to THAT workspace while you are looking at a different one;
+//  - it goes through the deep-link contract (`/?x=…&y=…&widget=…`), absolute, so
+//    what lands on the clipboard is pasteable into a chat;
 //  - a clipboard that refuses (insecure origin, denied permission) still SHOWS the
 //    link — the source's comment calls out that failing silently is the bug here.
 
@@ -64,50 +64,50 @@ afterEach(() => {
 })
 
 describe('useCanvasLink', () => {
-  it('builds the link from the names it is given, not from the address bar', async () => {
+  it('builds the link from the positions it is given, not from the address bar', async () => {
     const { copyCanvasLink } = await mountCanvasLink()
     // The user is LOOKING at a different workspace/screen than the one they
     // right-clicked in the rail.
-    window.history.replaceState({}, '', '/?w=Crypto&screen=Elsewhere')
+    window.history.replaceState({}, '', '/?x=4&y=5')
 
-    await copyCanvasLink('Forex', 'Oanda')
+    await copyCanvasLink(2, 1)
 
     expect(writeText).toHaveBeenCalledTimes(1)
-    expect(writeText.mock.calls[0]![0]).toBe(`${window.location.origin}/?w=Forex&screen=Oanda`)
+    expect(writeText.mock.calls[0]![0]).toBe(`${window.location.origin}/?x=1&y=2`)
   })
 
   it('omits the screen and widget when there is nothing to point at', async () => {
     const { copyCanvasLink } = await mountCanvasLink()
 
-    await copyCanvasLink('My Desk')
-    // Spaces ride as '+', which is what URLSearchParams emits and reads better than
-    // %20 in a pasted link.
-    expect(writeText.mock.calls[0]![0]).toBe(`${window.location.origin}/?w=My+Desk`)
+    await copyCanvasLink(2)
+    expect(writeText.mock.calls[0]![0]).toBe(`${window.location.origin}/?y=2`)
 
-    await copyCanvasLink('My Desk', null, null)
-    expect(writeText.mock.calls[1]![0]).toBe(`${window.location.origin}/?w=My+Desk`)
+    await copyCanvasLink(2, null, null)
+    expect(writeText.mock.calls[1]![0]).toBe(`${window.location.origin}/?y=2`)
   })
 
   it('points at one widget when a title is given', async () => {
     const { copyCanvasLink } = await mountCanvasLink()
 
-    await copyCanvasLink('Forex', 'Oanda', 'EUR Chart')
+    await copyCanvasLink(2, 1, 'EUR Chart')
 
+    // Spaces ride as '+', which is what URLSearchParams emits and reads better than
+    // %20 in a pasted link.
     expect(writeText.mock.calls[0]![0])
-      .toBe(`${window.location.origin}/?w=Forex&screen=Oanda&widget=EUR+Chart`)
+      .toBe(`${window.location.origin}/?x=1&y=2&widget=EUR+Chart`)
   })
 
   it('confirms the copy with the link itself', async () => {
     const { copyCanvasLink } = await mountCanvasLink()
 
-    await copyCanvasLink('Forex', 'Oanda')
+    await copyCanvasLink(2, 1)
 
     expect(notified).toHaveBeenCalledTimes(1)
     const notice = lastNotice()
     expect(notice.level).toBe('success')
     expect(notice.title).toBe('Link copied')
     // The description carries the link so it is readable even from the toast.
-    expect(notice.description).toBe(`${window.location.origin}/?w=Forex&screen=Oanda`)
+    expect(notice.description).toBe(`${window.location.origin}/?x=1&y=2`)
   })
 
   it('still shows the link when the clipboard refuses', async () => {
@@ -116,11 +116,11 @@ describe('useCanvasLink', () => {
     writeText.mockRejectedValueOnce(new Error('NotAllowedError'))
     const { copyCanvasLink } = await mountCanvasLink()
 
-    await expect(copyCanvasLink('Forex', 'Oanda')).resolves.toBeUndefined()
+    await expect(copyCanvasLink(2, 1)).resolves.toBeUndefined()
 
     const notice = lastNotice()
     expect(notice.level).toBe('info')
-    expect(notice.description).toBe(`${window.location.origin}/?w=Forex&screen=Oanda`)
+    expect(notice.description).toBe(`${window.location.origin}/?x=1&y=2`)
   })
 
   it('survives a browser with no clipboard API at all', async () => {
@@ -131,7 +131,7 @@ describe('useCanvasLink', () => {
     })
     const { copyCanvasLink } = await mountCanvasLink()
 
-    await expect(copyCanvasLink('Forex', 'Oanda')).resolves.toBeUndefined()
+    await expect(copyCanvasLink(2, 1)).resolves.toBeUndefined()
 
     expect(lastNotice().level).toBe('info')
   })

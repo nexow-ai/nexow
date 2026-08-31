@@ -45,6 +45,17 @@ describe('useDashboards', () => {
     expect(d.name).toBe('My Screen')
   })
 
+  it('updateDashboard sets name and tab icon, and clears the icon override', () => {
+    const { addDashboard, updateDashboard } = useDashboards()
+    const d = addDashboard()
+    updateDashboard(d.id, { name: '  Tokyo  ', icon: '🗼' })
+    expect(d.name).toBe('Tokyo')
+    expect(d.icon).toBe('🗼')
+    updateDashboard(d.id, { icon: undefined })
+    expect(d.name).toBe('Tokyo')
+    expect(d.icon).toBeUndefined()
+  })
+
   it('addWidget pushes a widget with fractional geometry into the active screen', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

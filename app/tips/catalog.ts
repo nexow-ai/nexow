@@ -76,7 +76,7 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'backupRestore', icon: 'i-lucide-hard-drive-download', category: 'settings' },
   { id: 'libraryBulkSelect', icon: 'i-lucide-list-checks', category: 'library' },
   { id: 'reuseMatchingWidgets', icon: 'i-lucide-copy-plus', category: 'library' },
-  { id: 'editWidgetCode', icon: 'i-lucide-code', category: 'widgets' },
+  { id: 'editWidgetCode', icon: 'i-lucide-message-square', category: 'widgets' },
   { id: 'widgetLogsTab', icon: 'i-lucide-scroll-text', category: 'widgets' },
   { id: 'publishSavedLayout', icon: 'i-lucide-upload', category: 'marketplace' },
   { id: 'panelRightClickInfo', icon: 'i-lucide-info', category: 'panels' },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
 
@@ -10,17 +10,31 @@ import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
 // PromptChat.test.ts.
 
 // --- Controlled version state (backs the Code tab + tab-visibility gate) -------
+// `selectedVersion` is what the Code and Wires tabs render: the version the CHAT's
+// rail is pointing at, which is not necessarily the one the widget is running.
 const record = ref<any>(null)
 const activeVersion = ref<any>(null)
+const selectedVersion = ref<any>(null)
+const latestVersion = ref<any>(null)
 const isModified = vi.fn(() => false)
 const refresh = vi.fn(async () => '')
 const saveCode = vi.fn(async () => ({ savedVersion: true }))
 const updateCurrent = vi.fn(async () => ({ savedVersion: true }))
+const select = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetVersions', () => ({
   useWidgetVersions: vi.fn(() => ({
     record,
     activeVersion: computed(() => activeVersion.value),
+    selectedVersion: computed(() => selectedVersion.value ?? activeVersion.value),
+    latestVersion: computed(() => latestVersion.value ?? activeVersion.value),
+    isLatestSelected: computed(() => {
+      const latest = latestVersion.value ?? activeVersion.value
+      if (!latest) return true
+      return (selectedVersion.value ?? activeVersion.value)?.id === latest.id
+    }),
+    history: computed(() => (record.value?.versions ?? []).slice().reverse()),
+    select,
     isModified,
     refresh,
     saveCode,
@@ -28,6 +42,20 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
     // A compiled install may be run but not edited; the Code tab asks before it
     // offers a save action. Ordinary widgets are editable.
     readOnly: computed(() => false)
+  }))
+}))
+
+// The shared reading head. The panel re-reads its record when it moves, so the Code
+// tab follows a rail click made over in the Chat tab.
+const pickedId = ref<string | null>(null)
+vi.mock('~/composables/widgets/useWidgetVersionPick', () => ({
+  useWidgetVersionPick: vi.fn(() => ({
+    picks: ref({}),
+    get: () => (pickedId.value ? { versionId: pickedId.value } : null),
+    pickedId: () => pickedId.value,
+    pick: vi.fn(),
+    markAnswered: vi.fn(),
+    clear: vi.fn()
   }))
 }))
 
@@ -67,7 +95,25 @@ const stubs = {
   // The Logs tab body is now LogsTab (list vs Terminal mode); the panel only
   // cares that `clear` still bubbles out of it.
   WidgetsLogsTab: { template: '<button class="log-clear" @click="$emit(\'clear\')">clear</button>' },
-  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
+  // One commit rail, owned by the panel so Chat / Wires / Code share the same
+  // instance. Stubbed so the assertions are about what the PANEL hands it and
+  // what it does with a click — the rail's own drawing is covered in
+  // VersionRail.test.ts.
+  WidgetsVersionRail: {
+    props: ['history', 'ancestry', 'lineage', 'activeVersionId', 'selectedVersionId', 'jumpableIds'],
+    emits: ['select', 'jump'],
+    template: '<div class="rail-stub" :data-active="activeVersionId" :data-selected="selectedVersionId" :data-count="history.length" :data-jumpable="(jumpableIds || []).length">'
+      + '<button class="rail-pick" @click="$emit(\'select\', \'v9\')">v9</button>'
+      + '<button class="rail-same" @click="$emit(\'select\', selectedVersionId)">same</button>'
+      + '</div>',
+  },
+  // The discard guard, so the confirm can be answered without reaching into a portal.
+  UiConfirmModal: {
+    props: ['open'],
+    emits: ['confirm', 'update:open'],
+    template: '<div v-if="open" class="discard-modal"><button class="discard-yes" @click="$emit(\'confirm\')">discard</button></div>'
+  }
 }
 
 function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
@@ -98,6 +144,9 @@ async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'pro
 beforeEach(() => {
   record.value = null
   activeVersion.value = null
+  selectedVersion.value = null
+  latestVersion.value = null
+  pickedId.value = null
   vi.clearAllMocks()
   isModified.mockReturnValue(false)
 })
@@ -133,6 +182,181 @@ describe('WidgetPromptPanel', () => {
     await selectTab(wrapper, 'code')
     // Chat is gone once the Code tab is active.
     expect(wrapper.find('.chat-stub').exists()).toBe(false)
+  })
+
+  // ---- One reading head, three tabs -----------------------------------------
+  // The Chat rail's pick is shared state, so the Code and Wires tabs must render the
+  // version it names — not the one the widget happens to be running. Before this they
+  // each resolved "the current version" from their own copy of the record, so clicking
+  // v4 in the chat left the Code tab on v9 and the Wires tab on nothing at all.
+  it('renders the SELECTED version in the Code tab, not the running one', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'export function render(){ /* v9 */ }', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'export function render(){ /* v4 */ }', createdAt: 4 }
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+
+    const code = wrapper.findComponent({ name: 'CodeTab' })
+    expect(code.exists()).toBe(true)
+    expect((code.props('activeVersion') as { id: string }).id).toBe('v4')
+  })
+
+  it('hands the Wires tab the SELECTED version\'s source to scan', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'ctx.data.history({ provider: "binance" })', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'ctx.data.http({ url: "https://api.frankfurter.app/latest" })', createdAt: 4 }
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+
+    const links = wrapper.findComponent({ name: 'LinksTab' })
+    expect(links.exists()).toBe(true)
+    expect(links.props('versionCode')).toContain('api.frankfurter.app')
+  })
+
+  // Reading an older commit changes what EVERY tab below means, so it is said out
+  // loud — and the way back is on the same line.
+  it('flags an older selection and offers the way back to latest', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'y', createdAt: 4 }
+    record.value = { widgetId: 'w1', activeVersionId: 'v9', versions: [selectedVersion.value, activeVersion.value] }
+    const wrapper = await mount()
+
+    const note = wrapper.find('.version-note')
+    expect(note.exists()).toBe(true)
+    await note.find('button').trigger('click')
+    expect(select).toHaveBeenCalledWith(null)
+  })
+
+  it('says nothing when the selection IS the latest build', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    const wrapper = await mount()
+    expect(wrapper.find('.version-note').exists()).toBe(false)
+  })
+
+  // The panel's record is a per-instance copy: a pick naming a version this copy
+  // predates would fall back to the running one and the Code tab would never move.
+  it('re-reads the record when the shared reading head moves', async () => {
+    await mount()
+    refresh.mockClear()
+    pickedId.value = 'v4'
+    await nextTick()
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  // ---- The commit rail, beside Chat / Wires / Code --------------------------
+  // One instance, outside the tab transition. Switching those tabs must not tear
+  // the timeline down. Logs is the only editor tab that hides it.
+  function withHistory() {
+    activeVersion.value = { id: 'v9', prompt: 'latest', code: 'x', createdAt: 9 }
+    latestVersion.value = activeVersion.value
+    selectedVersion.value = { id: 'v4', prompt: 'older', code: 'y', createdAt: 4 }
+    record.value = {
+      widgetId: 'w1',
+      activeVersionId: 'v9',
+      versions: [selectedVersion.value, activeVersion.value],
+      ancestry: [{ createdAt: 1, origin: 'ai' }]
+    }
+  }
+
+  it('draws the commit rail on Chat, marking running vs. reading', async () => {
+    withHistory()
+    const wrapper = await mount()
+
+    const rail = wrapper.find('.rail-stub')
+    expect(rail.exists()).toBe(true)
+    expect(rail.attributes('data-active')).toBe('v9')
+    expect(rail.attributes('data-selected')).toBe('v4')
+    expect(rail.attributes('data-count')).toBe('2')
+  })
+
+  it('keeps the same rail mounted across Chat, Wires and Code', async () => {
+    withHistory()
+    const wrapper = await mount()
+    const railEl = wrapper.find('.rail-stub').element
+
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+
+    await selectTab(wrapper, 'links')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+
+    await selectTab(wrapper, 'prompt')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+  })
+
+  it('hides the rail on the Logs tab without dropping it', async () => {
+    withHistory()
+    const wrapper = await mount()
+    const railEl = wrapper.find('.rail-stub').element
+
+    await selectTab(wrapper, 'logs')
+    const hidden = wrapper.find('.rail-stub')
+    expect(hidden.exists()).toBe(true)
+    expect((hidden.element as HTMLElement).style.display).toBe('none')
+
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').element).toBe(railEl)
+    expect((wrapper.find('.rail-stub').element as HTMLElement).style.display).not.toBe('none')
+  })
+
+  // No transcript beside these tabs, so a node has nowhere to jump to: every click
+  // moves the reading head instead.
+  it('offers no jump targets outside the chat', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').attributes('data-jumpable')).toBe('0')
+  })
+
+  it('moves the reading head when a node is clicked there', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+    await wrapper.find('.rail-pick').trigger('click')
+    expect(select).toHaveBeenCalledWith('v9')
+  })
+
+  it('ignores a click on the version already being read', async () => {
+    withHistory()
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    await wrapper.find('.rail-same').trigger('click')
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('draws no rail before the first build', async () => {
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.rail-stub').exists()).toBe(false)
+  })
+
+  // Landing on another commit reloads the editor onto it. Unsaved source is the one
+  // thing on this panel that exists nowhere else, so it is never dropped in silence.
+  it('asks before a rail click throws away unsaved edits in the Code tab', async () => {
+    withHistory()
+    isModified.mockReturnValue(true)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'code')
+    await wrapper.find('.rail-pick').trigger('click')
+
+    expect(select).not.toHaveBeenCalled()
+    expect(wrapper.find('.discard-modal').exists()).toBe(true)
+
+    await wrapper.find('.discard-yes').trigger('click')
+    expect(select).toHaveBeenCalledWith('v9')
+  })
+
+  it('does not ask from the Wires tab — there is no draft to lose there', async () => {
+    withHistory()
+    isModified.mockReturnValue(true)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'links')
+    await wrapper.find('.rail-pick').trigger('click')
+
+    expect(wrapper.find('.discard-modal').exists()).toBe(false)
+    expect(select).toHaveBeenCalledWith('v9')
   })
 
   it('switching to the Logs tab renders the log panel and bubbles clear as clearLogs', async () => {

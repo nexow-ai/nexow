@@ -63,7 +63,41 @@ export interface AchievementDef {
   stat: keyof ReputationStats
   /** Bronze / silver / gold thresholds, strictly increasing. */
   tiers: readonly [number, number, number]
+  /** Credits paid per tier; defaults to TIER_REWARD_CREDITS (see badgeRewardCredits). */
+  rewards?: readonly [number, number, number]
 }
+
+// ---------------------------------------------------------------------------
+// Credit rewards. Points are a score; these are MONEY — credits paid into the
+// prepaid ledger (the same balance a widget build spends) the moment a tier or
+// medal is earned. Paid once per (badge, tier), and only after the server has
+// recomputed the stats itself (server/api/reputation/claim-rewards →
+// claim_badge_rewards in 0147): the client's view of its own badges is a
+// display, never a claim.
+//
+// Sized against the 100k signup grant. Every bronze a new account can reach in
+// its first hour adds up to about half of it; gold takes months of real
+// activity; the prestige medals are meant to be rare and pay like it. Friend
+// tags are the exception: a tag is a private label the owner applies for free
+// (the same reason they earn no points per unit), so their badges pay a token
+// amount — enough to be a reward, too little to be worth relabelling an
+// address book for.
+// ---------------------------------------------------------------------------
+
+/** Credits per tier (bronze / silver / gold) for a regular tiered badge. */
+export const TIER_REWARD_CREDITS: readonly [number, number, number] = [2_500, 10_000, 40_000]
+
+/** Credits per tier for a friend-tag badge (free to earn → token reward). */
+export const TAG_TIER_REWARD_CREDITS: readonly [number, number, number] = [500, 2_000, 5_000]
+
+/** Credits for a rare medal. */
+export const RARE_REWARD_CREDITS = 100_000
+
+/** Credits for a legendary medal. */
+export const LEGENDARY_REWARD_CREDITS = 250_000
+
+/** Credits for the tag-based rare medals (partner / love / rolodex). */
+export const TAG_PRESTIGE_REWARD_CREDITS = 5_000
 
 /**
  * Thresholds per friend tag, scaled to how many people that relationship
@@ -99,7 +133,8 @@ function friendTagAchievements(): AchievementDef[] {
       id: friendTagBadgeId(tag),
       icon: friendTagStyle(tag).icon,
       stat: friendTagStatKey(tag),
-      tiers
+      tiers,
+      rewards: TAG_TIER_REWARD_CREDITS
     }]
   })
 }
@@ -139,6 +174,8 @@ export interface PrestigeDef {
   stat: keyof ReputationStats
   /** Single hard threshold, past the gold tier on the same stat. */
   threshold: number
+  /** Credits paid on unlock; defaults to the family's schedule (see badgeRewardCredits). */
+  reward?: number
 }
 
 /** @deprecated Prefer PrestigeDef — kept as an alias for call sites. */
@@ -158,14 +195,14 @@ export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
   { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 },
   // A partner / love tag is one person, so each is one medal rather than a ladder.
-  { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1 },
-  { id: 'tagLove', icon: 'i-lucide-heart', stat: 'loveTags', threshold: 1 },
+  { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1, reward: TAG_PRESTIGE_REWARD_CREDITS },
+  { id: 'tagLove', icon: 'i-lucide-heart', stat: 'loveTags', threshold: 1, reward: TAG_PRESTIGE_REWARD_CREDITS },
   // Breadth across the tag set. The threshold is a LITERAL, not FRIEND_TAGS.length:
   // tying it to the registry would un-earn the medal for everyone the day a ninth
   // tag ships, and an earned badge must never be taken back.
   // An address-card glyph, deliberately: the badge is about keeping a filing
   // system, which is what a rolodex is — nothing to do with the friend relation.
-  { id: 'rolodex', icon: 'i-lucide-contact-round', stat: 'tagKindsUsed', threshold: 8 }
+  { id: 'rolodex', icon: 'i-lucide-contact-round', stat: 'tagKindsUsed', threshold: 8, reward: TAG_PRESTIGE_REWARD_CREDITS }
 ] as const
 
 // One-shot ultra prestige medals: no tiers, just an outrageous bar.
@@ -291,6 +328,12 @@ export interface TierUnlock {
   rare?: boolean
   /** Legendary medal (single-threshold; announce as "Legend"). */
   legendary?: boolean
+  /**
+   * Credits this unlock pays — every tier crossed since `seen`, summed, so a
+   * badge that jumps from locked straight to gold announces bronze + silver +
+   * gold together rather than gold alone.
+   */
+  credits: number
 }
 
 /**
@@ -306,15 +349,82 @@ export function diffTierUnlocks(seen: SeenTiers | null, summary: ReputationSumma
     .map((achievement) => ({
       id: achievement.id,
       icon: achievement.icon,
-      tier: achievement.tier as Exclude<AchievementTier, 0>
+      tier: achievement.tier as Exclude<AchievementTier, 0>,
+      credits: rewardBetween(achievement.id, seen[achievement.id] ?? 0, achievement.tier)
     }))
   const rare: TierUnlock[] = summary.rare
     .filter((medal) => medal.earned && !(seen[medal.id] ?? 0))
-    .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, rare: true }))
+    .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, rare: true, credits: badgeRewardCredits(medal.id, 3) }))
   const legendary: TierUnlock[] = summary.legendary
     .filter((medal) => medal.earned && !(seen[medal.id] ?? 0))
-    .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, legendary: true }))
+    .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, legendary: true, credits: badgeRewardCredits(medal.id, 3) }))
   return [...tiers, ...rare, ...legendary]
+}
+
+/** Credits a badge pays at one tier. Rare / legendary medals are tier 3. 0 when locked or unknown. */
+export function badgeRewardCredits(id: string, tier: AchievementTier): number {
+  if (tier <= 0) return 0
+  const achievement = ACHIEVEMENTS.find((def) => def.id === id)
+  if (achievement) return (achievement.rewards ?? TIER_REWARD_CREDITS)[tier - 1] ?? 0
+  const rare = RARE_ACHIEVEMENTS.find((def) => def.id === id)
+  if (rare) return rare.reward ?? RARE_REWARD_CREDITS
+  const legendary = LEGENDARY_ACHIEVEMENTS.find((def) => def.id === id)
+  if (legendary) return legendary.reward ?? LEGENDARY_REWARD_CREDITS
+  return 0
+}
+
+/** Credits for every tier in (from, to] — what a jump of several tiers pays at once. */
+function rewardBetween(id: string, from: AchievementTier, to: AchievementTier): number {
+  if (!ACHIEVEMENTS.some((def) => def.id === id)) return to > from ? badgeRewardCredits(id, to) : 0
+  let total = 0
+  for (let tier = from + 1; tier <= to; tier++) total += badgeRewardCredits(id, tier as AchievementTier)
+  return total
+}
+
+/**
+ * Everything a badge has paid by the time it wears `tier`: bronze + silver + gold
+ * for a gold ladder badge, the single medal price for a rare / legendary one.
+ * The number a tooltip or a showcase chip should quote for an earned badge.
+ */
+export function badgeRewardTotal(id: string, tier: AchievementTier): number {
+  return rewardBetween(id, 0, tier)
+}
+
+/** One (badge, tier) the ledger pays for. */
+export interface BadgeReward {
+  id: string
+  tier: Exclude<AchievementTier, 0>
+  credits: number
+  rare?: boolean
+  legendary?: boolean
+}
+
+/** The key a reward is paid under — the unit the server grants once. */
+export function badgeRewardKey(id: string, tier: number): string {
+  return `${id}:${tier}`
+}
+
+/**
+ * Every (badge, tier) the summary has earned, each with what it pays — the
+ * claimable set. A gold badge lists bronze, silver AND gold: each tier is its
+ * own reward, paid once, so an account that crossed three bars between two
+ * looks is owed three grants, not one.
+ */
+export function earnedBadgeRewards(summary: ReputationSummary): BadgeReward[] {
+  const out: BadgeReward[] = []
+  for (const achievement of summary.achievements) {
+    for (let tier = 1; tier <= achievement.tier; tier++) {
+      const t = tier as Exclude<AchievementTier, 0>
+      out.push({ id: achievement.id, tier: t, credits: badgeRewardCredits(achievement.id, t) })
+    }
+  }
+  for (const medal of summary.rare) {
+    if (medal.earned) out.push({ id: medal.id, tier: 3, credits: badgeRewardCredits(medal.id, 3), rare: true })
+  }
+  for (const medal of summary.legendary) {
+    if (medal.earned) out.push({ id: medal.id, tier: 3, credits: badgeRewardCredits(medal.id, 3), legendary: true })
+  }
+  return out.filter((reward) => reward.credits > 0)
 }
 
 /**

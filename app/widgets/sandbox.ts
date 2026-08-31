@@ -503,7 +503,7 @@ export function hash(s: string): string {
 // changes exist for the same reason: an import map may only be registered before the
 // first module load is triggered, and a MODULE bridge has already triggered one by then
 // — Chrome tolerates a late map, Firefox does not. See ~/widgets/moduleGraph.
-export const SANDBOX_VERSION = 'sandbox-v28'
+export const SANDBOX_VERSION = 'sandbox-v29'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1266,7 +1266,12 @@ async function boot(m){
   // A widget/link frame is NOT a terminal. Settling replArmed with null makes an
   // eval:request sent here answer with an error instead of hanging until the
   // host's timeout.
-  finally { armRepl(null); }
+  //
+  // 'boot:done' tells the host this document has something to show (or an error
+  // panel) so it can take its loading indicator down. Sent from the finally so a
+  // throwing render() ends the wait too — a stuck spinner over a red error panel
+  // reads as "still working" when nothing is.
+  finally { armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
@@ -1299,11 +1304,35 @@ window.addEventListener('message', (e) => {
 window.addEventListener('pointerdown', () => {
   parent.postMessage({ __nexow:true, type:'focus' }, '*');
 });
+// Default chords from SHORTCUT_DEFS + digit screen jumps. Must stay in the
+// iframe: preventDefault is too late once the event has been posted to the
+// parent. Copy/paste/select-all (C/V/X/A) are left for the widget.
+function nexowIsAppShortcut(e){
+  const k = (e.key || '').toLowerCase();
+  const c = e.code || '';
+  if (e.metaKey || e.ctrlKey) {
+    if (e.altKey && (k==='1'||k==='2'||k==='3'||k==='4'||k==='5'||k==='s')) return true;
+    return k==='z'||k==='d'||k==='l'||k===','||k==='arrowleft'||k==='arrowright'||k==='n'||k==='s';
+  }
+  if (e.altKey) return k==='f'||k==='b'||k==='d';
+  // Canvas zoom (+/−/0), with or without Shift. Match e.code: Shift on
+  // Spanish plus is asterisk.
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && (
+    k==='='||k==='+'||k==='-'||k==='_'||k==='0'||k==='*'
+    || c==='Equal'||c==='Minus'||c==='Digit0'||c==='NumpadAdd'||c==='NumpadSubtract'||c==='Numpad0'
+    || c==='BracketRight'||c==='Slash'
+  )) return true;
+  if (e.shiftKey) return k==='l'||k==='h'||k==='w'||k==='u'||k==='o'||k==='s'||k==='t';
+  if (k>='1' && k<='9') return true;
+  return k==='n'||k==='e'||k==='l'||k==='k'||k==='s'||k==='f'||k==='h'||k==='t'||k==='p'||k==='b'||k==='o'||k==='g'||k==='i'||k==='a'||k==='r'||k==='c'||k==='m'||k==='backspace'||k==='escape';
+}
 window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return;
-  parent.postMessage({ __nexow:true, type:'keydown', key: e.key, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
-  if (!e.metaKey && !e.ctrlKey && !e.altKey && ['e','f','h','l','backspace'].includes(e.key.toLowerCase())) e.preventDefault();
+  parent.postMessage({ __nexow:true, type:'keydown', key: e.key, code: e.code, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey }, '*');
+  // Swallow default app chords so they don't also type into the widget. Copy /
+  // paste / select-all stay with the widget (Ctrl/Cmd + C/V/X/A).
+  if (nexowIsAppShortcut(e)) e.preventDefault();
 });
 window.addEventListener('contextmenu', (e) => {
   e.preventDefault();

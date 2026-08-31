@@ -7,6 +7,7 @@ import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
@@ -14,11 +15,13 @@ import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useSiteLaunch } from '~/composables/widgets/useSiteLaunch'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
-import { getWidgetRecord } from '~/widgets/db'
+import { getWidgetRecord, setActiveVersion } from '~/widgets/db'
+import { versionOrdinals } from '~/widgets/history'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
-import { onStoreChange } from '~/utils/persistence/crossTab'
+import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -41,6 +44,7 @@ const emit = defineEmits<{
   toggleLock: []
   remove: []
   requestMaximize: []
+  requestFullscreen: []
   requestMinimize: []
   requestToggleTile: []
   focus: []
@@ -54,6 +58,7 @@ const recordingHere = computed(() => isRecordingWidget(props.widget.id))
 // View mode lives in shared state so the host header button / context menu and a
 // Group's fan-out toggle can all drive it without prop-drilling.
 const view = useWidgetView()
+const editorTabs = useWidgetEditorTab()
 const viewMode = computed(() => view.get(props.widget.id))
 
 const { saveWidgetToLibrary, libraryOpen } = useWidgetLibrary()
@@ -76,6 +81,9 @@ const {
 // The active generated code lives in IndexedDB (keyed by widget id).
 const code = useWidgetCode()
 const activeCode = code.activeCode
+// The whole tree goes to the runtime; `activeCode` (the entry alone) stays the input
+// of the embed/hero checks, which by design read only index.js.
+const activeFiles = code.activeFiles
 
 // MOUNT gate: false when this widget's WORKSPACE is off-screen — render a
 // placeholder instead of the heavy sandboxed iframe (SCALABILITY_FINDINGS #13). On
@@ -340,6 +348,86 @@ function openPromptFromWelcome() {
   emit('focus')
 }
 
+// ---- "You aren't on the latest version" ------------------------------------
+// The builder's version rail moves a READING head, not the running code (see
+// useWidgetVersionPick), so coming back here with the head parked on an older commit
+// leaves one open question: which build should this widget actually run? It is asked
+// once, right here, where the answer takes effect.
+//
+// Deliberately NOT built on useWidgetVersions: that composable pulls in the AI client,
+// the connection registry and a full copy of the version history, and this component is
+// mounted once per widget on the canvas. A pick only exists after someone has opened
+// the builder, so the record is read on demand — nothing at all happens for the widgets
+// nobody is editing.
+const versionPick = useWidgetVersionPick()
+const runPrompt = ref<{
+  pickedId: string
+  pickedN: number | null
+  latestId: string
+  latestN: number | null
+} | null>(null)
+
+async function evaluateRunPrompt(): Promise<void> {
+  const pick = versionPick.get(props.widget.id)
+  // Answered already, no pick, or the builder is on screen (the rail itself says which
+  // version is being read — asking there would be asking about nothing).
+  if (!pick || pick.answered || viewMode.value !== 'ui') {
+    runPrompt.value = null
+    return
+  }
+  const rec = await getWidgetRecord(props.widget.id)
+  const latest = rec?.versions.at(-1)
+  // Nothing to choose between: no history, the pick IS the newest, or the picked
+  // version has been pruned out from under it.
+  if (!rec || !latest || latest.id === pick.versionId) {
+    runPrompt.value = null
+    return
+  }
+  if (!rec.versions.some((v) => v.id === pick.versionId)) {
+    runPrompt.value = null
+    return
+  }
+  // Numbered by the same helper the rail uses, so "Run v4" names the node the user
+  // actually clicked rather than a position in a list that has since been trimmed.
+  const ordinals = versionOrdinals([...rec.versions].reverse(), rec.ancestry ?? [])
+  runPrompt.value = {
+    pickedId: pick.versionId,
+    pickedN: ordinals.get(pick.versionId) ?? null,
+    latestId: latest.id,
+    latestN: ordinals.get(latest.id) ?? null
+  }
+}
+
+watch(
+  () => [viewMode.value, versionPick.pickedId(props.widget.id), props.widget.id] as const,
+  () => { void evaluateRunPrompt() },
+  { immediate: true }
+)
+
+/** Make a version the running one and reload the mounted runtime onto it. */
+async function runVersion(versionId: string): Promise<void> {
+  runPrompt.value = null
+  await setActiveVersion(props.widget.id, versionId)
+  await loadCode()
+  // Other tabs have this widget mounted too; they reload from IndexedDB on this.
+  broadcastStoreChange('widgets', props.widget.id)
+}
+
+async function onRunLatest(): Promise<void> {
+  const id = runPrompt.value?.latestId
+  // Back to following the newest build — the builder's tabs follow it too.
+  versionPick.clear(props.widget.id)
+  if (id) await runVersion(id)
+}
+
+async function onRunPicked(): Promise<void> {
+  const id = runPrompt.value?.pickedId
+  // The pick STAYS (it is what the Code/Wires tabs are showing) but the question is
+  // settled, so returning here again doesn't re-litigate a decision already made.
+  versionPick.markAnswered(props.widget.id)
+  if (id) await runVersion(id)
+}
+
 // ---- Website widgets edit their URL, not their code ----
 // A widget the "Insert website" tile wrote is a fixed module around one URL, so
 // "Edit widget" on it means "show me a different site" — the builder would put a
@@ -430,7 +518,10 @@ const { registerHandler, unregisterHandler } = useWidgetFocus()
 function handleShortcutAction(action: import('~/composables/widgets/useWidgetFocus').WidgetAction) {
   switch (action) {
     case 'toggle-edit':
-      if (!props.isLocked) view.toggle(props.widget.id)
+      if (!props.isLocked) {
+        if (viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+        else editorTabs.open(props.widget.id, 'prompt')
+      }
       break
     case 'toggle-lock':
       if (!props.dashboardLocked) emit('toggleLock')
@@ -443,6 +534,9 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
       break
     case 'toggle-maximize':
       emit('requestMaximize')
+      break
+    case 'toggle-fullscreen':
+      emit('requestFullscreen')
       break
     case 'toggle-header':
       emit('toggleHeader')
@@ -457,7 +551,7 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
 // DashboardWidgetBoxHeader). The body used to claim it too — the iframe
 // forwarded every dblclick and the Builder panel had its own handler — which
 // meant a widget could never use double-click for its own UI, and a stray
-// double-click while reading one would throw it fullscreen.
+// double-click while reading one would throw it into maximize.
 
 onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
 onBeforeUnmount(() => unregisterHandler(props.widget.id))
@@ -499,6 +593,7 @@ watch(
       v-else-if="activeCode && widgetsActive"
       class="widget-body-panel"
       :code="activeCode"
+      :files="activeFiles"
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
@@ -536,6 +631,15 @@ watch(
          ResizeObserver and window listeners, and there is one of these per
          widget on the canvas. -->
     <CaptureCameraBubble v-if="recordingHere" />
+
+    <!-- Reading an older commit, now back on the running widget: which build? -->
+    <WidgetsVersionRunPrompt
+      v-if="runPrompt"
+      :latest-n="runPrompt.latestN"
+      :picked-n="runPrompt.pickedN"
+      @latest="onRunLatest"
+      @picked="onRunPicked"
+    />
 
     <WidgetsRepublishOverlay
       v-if="republishOpen && viewMode === 'ui'"

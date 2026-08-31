@@ -238,7 +238,7 @@ function linkTile(item: CommunityFeedItem) {
 <template>
   <!-- Mosaic -->
   <div class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
-    <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
+    <div v-if="loading && !items.length" class="explore-cols grid gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
 
@@ -259,7 +259,7 @@ function linkTile(item: CommunityFeedItem) {
     </div>
 
     <template v-else>
-      <div class="explore-grid grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
+      <div class="explore-grid explore-cols grid gap-0.5 p-0.5 [grid-auto-flow:dense]">
         <a
           v-for="(item, index) in items"
           :key="item.id"
@@ -472,6 +472,21 @@ function linkTile(item: CommunityFeedItem) {
                     >
                       {{ emoji }}
                     </button>
+                    <span class="mx-0.5 h-6 w-px bg-default" aria-hidden="true" />
+                    <AccountMessagesEmojiPicker
+                      :stickers="false"
+                      side="top"
+                      align="end"
+                      @select="(value: string) => { onTileReaction(item, value); reactionPickerFor = null }"
+                    >
+                      <button
+                        type="button"
+                        class="flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+                        :aria-label="t('account.profile.reactMore')"
+                      >
+                        <UIcon name="i-lucide-plus" class="size-4" />
+                      </button>
+                    </AccountMessagesEmojiPicker>
                   </div>
                 </template>
               </UPopover>
@@ -541,11 +556,31 @@ function linkTile(item: CommunityFeedItem) {
   container-type: inline-size;
 }
 
-/* One row = one column track: 3 columns inside 2px padding + 2 × 2px gaps
-   (0.5rem total), so every span combination keeps tile edges aligned and a
-   1×1 tile stays square. */
+/* Column count tracks the scroller (panel strip vs expanded sheet). A 1×1
+   tile stays square: one row = one column track after padding + (n-1) gaps. */
+.explore-cols {
+  --explore-cols: 3;
+  grid-template-columns: repeat(var(--explore-cols), minmax(0, 1fr));
+}
+
 .explore-grid {
-  grid-auto-rows: calc((100cqw - 0.5rem) / 3);
+  grid-auto-rows: calc((100cqw - 0.25rem - (var(--explore-cols) - 1) * 0.125rem) / var(--explore-cols));
+}
+
+@container (min-width: 28rem) {
+  .explore-cols { --explore-cols: 4; }
+}
+
+@container (min-width: 40rem) {
+  .explore-cols { --explore-cols: 5; }
+}
+
+@container (min-width: 56rem) {
+  .explore-cols { --explore-cols: 6; }
+}
+
+@container (min-width: 72rem) {
+  .explore-cols { --explore-cols: 7; }
 }
 
 .tile-resizing {

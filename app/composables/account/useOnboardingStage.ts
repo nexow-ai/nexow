@@ -14,10 +14,12 @@ export function useOnboardingStage() {
   const { botsOpen } = useBotsPanel()
   const { agentsOpen } = useAgentsPanel()
   const { marketplaceOpen } = useMarketplacePanel()
+  const { storeOpen } = useStorePanel()
   const { communityOpen } = useCommunity()
   const { themesOpen } = useThemesPanel()
   const { settingsOpen } = useSettings()
   const { accountOpen } = useAccount()
+  const { reputationOpen } = useReputationPanel()
 
   const panels: Record<PanelKey, Ref<boolean>> = {
     library: libraryOpen,
@@ -26,10 +28,12 @@ export function useOnboardingStage() {
     bots: botsOpen,
     agents: agentsOpen,
     marketplace: marketplaceOpen,
+    store: storeOpen,
     community: communityOpen,
     themes: themesOpen,
     settings: settingsOpen,
-    account: accountOpen
+    account: accountOpen,
+    reputation: reputationOpen
   }
 
   const keys = Object.keys(panels) as PanelKey[]

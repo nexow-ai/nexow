@@ -100,8 +100,8 @@ describe('DashboardCanvas', () => {
   })
 
   // Desktop: close is one click away from three places (header close, context
-  // menu, backspace), so the canvas removes immediately and toasts an undo.
-  it('removes a widget immediately on desktop and toasts an undo action', async () => {
+  // menu, backspace), so the canvas plays its short exit and toasts an undo.
+  it('animates a widget closed on desktop and toasts an undo action', async () => {
     const { addDashboard, dashboards } = useDashboards()
     const dashboard = addDashboard()
     dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
@@ -117,7 +117,8 @@ describe('DashboardCanvas', () => {
     wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
     await wrapper.vm.$nextTick()
 
-    expect(dashboard.widgets).toEqual([])
+    expect(wrapper.findComponent({ name: 'DashboardWidgetBox' }).props('closing')).toBe(true)
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
     expect(removeModal().props('open')).toBe(false)
     expect(toastAdd).toHaveBeenCalledTimes(1)
     const toast = toastAdd.mock.calls[0]![0] as {
@@ -146,8 +147,7 @@ describe('DashboardCanvas', () => {
     })
 
     wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
-    await wrapper.vm.$nextTick()
-    expect(dashboard.widgets).toEqual([])
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
     expect(canUndo.value).toBe(true)
 
     expect(await undo()).toBe(true)
@@ -179,9 +179,8 @@ describe('DashboardCanvas', () => {
     expect(toastAdd).not.toHaveBeenCalled()
 
     removeModal().vm.$emit('confirm')
-    await wrapper.vm.$nextTick()
+    await vi.waitFor(() => expect(dashboard.widgets).toEqual([]))
 
-    expect(dashboard.widgets).toEqual([])
     expect(removeModal().props('open')).toBe(false)
     // Phone confirm path does not toast — undo still works via the toolbar.
     expect(toastAdd).not.toHaveBeenCalled()
@@ -283,7 +282,7 @@ describe('DashboardCanvas', () => {
 
     // Open via the context-menu item (same path the UI uses).
     const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; onSelect?: () => void }>> }).menuItems
-    const removeItem = menuItems.flat().find((i) => i.label === 'Remove dashboard')
+    const removeItem = menuItems.flat().find((i) => i.label === 'Close screen')
     expect(removeItem).toBeTruthy()
     removeItem!.onSelect?.()
     await wrapper.vm.$nextTick()
@@ -293,7 +292,9 @@ describe('DashboardCanvas', () => {
     expect(dashboards.value.length).toBe(before)
 
     removeDashModal().vm.$emit('confirm')
-    await wrapper.vm.$nextTick()
+    await vi.waitFor(() => {
+      expect(dashboards.value.some((d) => d.id === dashboard.id)).toBe(false)
+    })
 
     expect(dashboards.value.length).toBe(before - 1)
     expect(dashboards.value.some((d) => d.id === dashboard.id)).toBe(false)
@@ -454,11 +455,17 @@ describe('DashboardCanvas', () => {
     it('scales the content layer and grows it to keep covering the viewport', async () => {
       const restore = stubCanvasSize(1440, 900)
       try {
-        const style = (await mountAt(0.8)).find('.no-callout').attributes('style') ?? ''
+        const wrapper = await mountAt(0.8)
+        const layer = wrapper.find('.no-callout')
+        const style = layer.attributes('style') ?? ''
         expect(style).toContain('scale(0.8)')
         // 100/0.8: the layer has to be 125% of the viewport for the scaled
         // result to still reach every edge, or the backdrop pulls away from them.
         expect(style).toContain('125%')
+        // The paper (dots / grid / …) lives on this same layer so zooming out
+        // makes the marks smaller and tighter, like the camera pulled back.
+        expect(layer.classes().some((c) => c.startsWith('canvas-pattern--'))).toBe(true)
+        expect(wrapper.find('.canvas-grid').classes().some((c) => c.startsWith('canvas-pattern--'))).toBe(false)
       } finally {
         restore()
       }
@@ -472,6 +479,27 @@ describe('DashboardCanvas', () => {
         // path must stay untransformed.
         const style = (await mountAt(undefined)).find('.no-callout').attributes('style') ?? ''
         expect(style).not.toContain('scale')
+      } finally {
+        restore()
+      }
+    })
+
+    it('takes keyboard focus when the empty canvas is pressed', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountAt(undefined)
+        const root = wrapper.find('[data-nexow-dashboard-canvas]')
+        expect(root.attributes('tabindex')).toBe('-1')
+        document.body.appendChild(wrapper.element as HTMLElement)
+        const iframe = document.createElement('iframe')
+        document.body.appendChild(iframe)
+        iframe.focus()
+        expect(document.activeElement).toBe(iframe)
+
+        await wrapper.find('.no-callout').trigger('pointerdown')
+        expect(document.activeElement).toBe(root.element)
+
+        iframe.remove()
       } finally {
         restore()
       }

@@ -8,6 +8,8 @@ import {
   SHORTCUT_GROUPS,
   FIXED_SHORTCUTS
 } from '~/composables/shortcuts/useShortcutConfig'
+import enSettings from '../../../i18n/locales/en/settings.json'
+import esSettings from '../../../i18n/locales/es/settings.json'
 
 // The keyboard map: a table of defaults plus a sparse override map, where an
 // override of '' means DELIBERATELY UNBOUND (distinct from "no override", which
@@ -20,7 +22,10 @@ localStorage.setItem('nexow-shortcut-overrides', JSON.stringify({
   'undo': 'meta_u',
   // A legacy binding for what is now browser-native F11. Restoring it would put
   // people back in the Ctrl+H trap, so the loader must purge it on sight.
-  'toggle-fullscreen': 'meta_h'
+  'toggle-fullscreen': 'meta_h',
+  // Canvas zoom tried =, then Alt, then Shift. Those trial defaults must not
+  // stick as overrides or the current +/−/0 chords never fire.
+  'canvas-zoom-in': 'shift_+'
 }))
 
 describe('useShortcutConfig — restore', () => {
@@ -29,6 +34,8 @@ describe('useShortcutConfig — restore', () => {
 
     expect(getCombo('undo')).toBe('meta_u')
     expect('toggle-fullscreen' in overrides.value).toBe(false)
+    expect(getCombo('canvas-zoom-in')).toBe('+')
+    expect('canvas-zoom-in' in overrides.value).toBe(false)
     // Purged from storage too, not just from memory.
     expect(JSON.parse(localStorage.getItem('nexow-shortcut-overrides')!))
       .toEqual({ undo: 'meta_u' })
@@ -188,6 +195,13 @@ describe('useShortcutConfig', () => {
       setCombo('undo', 'shift_arrowup')
       expect(kbdsFor('undo')).toEqual(['shift', '↑'])
     })
+
+    it('renders canvas zoom as + / − / 0', () => {
+      const { kbdsFor } = useShortcutConfig()
+      expect(kbdsFor('canvas-zoom-in')).toEqual(['+'])
+      expect(kbdsFor('canvas-zoom-out')).toEqual(['-'])
+      expect(kbdsFor('canvas-zoom-reset')).toEqual(['0'])
+    })
   })
 })
 
@@ -227,6 +241,40 @@ describe('matchesEvent', () => {
   it('never matches an empty combo', () => {
     expect(matchesEvent('', ev({ key: 'z' }))).toBe(false)
     expect(matchesEvent('', ev({ key: '' }))).toBe(false)
+  })
+
+  // Canvas zoom stores `+`. The same physical button is `=` without Shift
+  // (US) and `*` with Shift (Spanish); the numpad has its own codes.
+  it('treats +/= and −/_ as the same button, and treats Shift as optional for them', () => {
+    expect(matchesEvent('+', ev({ key: '+' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '=', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: 'Add', code: 'NumpadAdd' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '+', ctrlKey: true }))).toBe(false)
+
+    expect(matchesEvent('-', ev({ key: '-' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '_', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: 'Subtract', code: 'NumpadSubtract' }))).toBe(true)
+
+    expect(matchesEvent('0', ev({ key: '0' }))).toBe(true)
+    expect(matchesEvent('0', ev({ key: '0', shiftKey: true, code: 'Numpad0' }))).toBe(true)
+    expect(matchesEvent('0', ev({ key: '0', altKey: true }))).toBe(false)
+  })
+
+  // Spanish ISO: the + key is BracketRight (`*` once Shift is held); − is Slash.
+  it('matches canvas zoom by physical code when Shift rewrites e.key', () => {
+    expect(matchesEvent('+', ev({ key: '*', shiftKey: true, code: 'BracketRight' }))).toBe(true)
+    expect(matchesEvent('+', ev({ key: '*', shiftKey: true, code: 'Digit8' }))).toBe(false)
+    expect(matchesEvent('+', ev({ key: '+', code: 'BracketRight' }))).toBe(true)
+
+    expect(matchesEvent('-', ev({ key: '_', shiftKey: true, code: 'Slash' }))).toBe(true)
+    expect(matchesEvent('-', ev({ key: '-', code: 'Slash' }))).toBe(true)
+
+    expect(matchesEvent('0', ev({ key: '=', shiftKey: true, code: 'Digit0' }))).toBe(true)
+  })
+
+  it('still requires Shift when the combo listed it, even on a twin key', () => {
+    expect(matchesEvent('shift_+', ev({ key: '+', shiftKey: true }))).toBe(true)
+    expect(matchesEvent('shift_+', ev({ key: '=' }))).toBe(false)
   })
 })
 
@@ -283,5 +331,29 @@ describe('SHORTCUT_DEFS', () => {
   it('keeps fixed shortcuts out of the recordable table', () => {
     const ids = new Set(SHORTCUT_DEFS.map(d => d.id))
     for (const f of FIXED_SHORTCUTS) expect(ids.has(f.key)).toBe(false)
+  })
+})
+
+// Settings → Shortcuts looks up `settings.shortcuts.defs.<id>` / `.fixed.<key>`.
+// A missing leaf renders the raw path, so the catalog and the table must stay
+// in lockstep in every shipped locale.
+describe('shortcut catalog i18n', () => {
+  const locales = [
+    ['en', enSettings.settings.shortcuts],
+    ['es', esSettings.settings.shortcuts]
+  ] as const
+
+  it('has a translated label for every recordable and fixed shortcut', () => {
+    for (const [locale, shortcuts] of locales) {
+      for (const def of SHORTCUT_DEFS) {
+        expect(shortcuts.defs[def.id as keyof typeof shortcuts.defs], `${locale} defs.${def.id}`).toBeTruthy()
+      }
+      for (const fixed of FIXED_SHORTCUTS) {
+        expect(shortcuts.fixed[fixed.key as keyof typeof shortcuts.fixed], `${locale} fixed.${fixed.key}`).toBeTruthy()
+      }
+      for (const group of SHORTCUT_GROUPS) {
+        expect(shortcuts.groups[group], `${locale} groups.${group}`).toBeTruthy()
+      }
+    }
   })
 })

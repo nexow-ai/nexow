@@ -19,7 +19,7 @@
 // localStorage load on the client + a deep watch that writes back.
 
 import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } from '#imports'
-import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { rampFromHex, rampFromGradient, rgbHueRamp, hexToChromaHue, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
 import { premiumTier, meetsTier, type AppearanceTier } from '~/billing/entitlements'
@@ -243,6 +243,16 @@ export const PANEL_GLASS = {
 } as const
 export type PanelGlassKey = keyof typeof PANEL_GLASS
 
+/** The lit panel edge's travelling highlight: how far the light bleeds into the
+ *  panel, how tall the comet's head is as a share of the panel, the
+ *  background-positions it enters and leaves at (percentages, so the travel
+ *  scales with the panel's height), and how long one pass takes. The chrome
+ *  accent's comet in a column — see `@keyframes nexow-panel-beam`. */
+const PANEL_BEAM = { width: '12px', head: '34%', from: '-60%', to: '170%', cycle: '6s' } as const
+/** One full trip around the hue wheel. Long on purpose: the switch is meant
+ *  to ease from colour to colour, not flash through them. */
+const RGB_CYCLE = '36s'
+
 /** The widget box shell. `default` is the shipped translucent-elevated look;
  *  the rest re-paint `.widget-shell` from the apply layer. */
 export const WIDGET_SURFACES = {
@@ -298,7 +308,9 @@ export function requiredTier(p: AppearancePrefs): AppearanceTier {
     raise(AURORA_MOTION_TIER[p.auroraMotion])
   }
   if (p.panelGlow) raise(FEATURE_TIER.panelGlow)
+  if (p.panelEdgeBeam) raise(FEATURE_TIER.panelEdgeBeam)
   if (p.profileGlow) raise(FEATURE_TIER.profileGlow)
+  if (p.rgbMode) raise(FEATURE_TIER.rgbMode)
   for (const k of ['light', 'dark'] as const) {
     const a = p.themes[k].accent
     if (a.type === 'gradient') raise(FEATURE_TIER.gradientAccent)
@@ -361,7 +373,9 @@ export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): Appe
     widgetHover: gateEnum(p.widgetHover, WIDGET_HOVER_TIER, tier, d.widgetHover),
     panelGlass: gateEnum(p.panelGlass, PANEL_GLASS_TIER, tier, d.panelGlass),
     panelGlow: p.panelGlow && meetsTier(tier, FEATURE_TIER.panelGlow),
-    profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow)
+    panelEdgeBeam: p.panelEdgeBeam && meetsTier(tier, FEATURE_TIER.panelEdgeBeam),
+    profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow),
+    rgbMode: p.rgbMode && meetsTier(tier, FEATURE_TIER.rgbMode)
   }
 }
 
@@ -563,8 +577,13 @@ export interface AppearancePrefs {
   /** Stroke the open panels' left border in the accent instead of the neutral
    *  border color — the same hue the chrome accent rule is drawn in. */
   panelAccentBorder: boolean
+  /** Turn that same left border into a LIT line, with a beam travelling down it
+   *  the way the chrome accent's comet runs along the chrome rules. */
+  panelEdgeBeam: boolean
   /** Animated accent aura behind the public profile page. */
   profileGlow: boolean
+  /** Sweep the accent through the whole spectrum, like a live RGB LED strip. */
+  rgbMode: boolean
   splashLoader: SplashLoaderKey
   splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
   activePreset: string | null
@@ -610,7 +629,9 @@ export function defaultAppearance(): AppearancePrefs {
     panelGlass: 'off',
     panelGlow: false,
     panelAccentBorder: false,
+    panelEdgeBeam: false,
     profileGlow: false,
+    rgbMode: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
     activePreset: null
@@ -753,7 +774,9 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     panelGlass: inEnum<PanelGlassKey>(o.panelGlass, PANEL_GLASS, d.panelGlass),
     panelGlow: typeof o.panelGlow === 'boolean' ? o.panelGlow : d.panelGlow,
     panelAccentBorder: typeof o.panelAccentBorder === 'boolean' ? o.panelAccentBorder : d.panelAccentBorder,
+    panelEdgeBeam: typeof o.panelEdgeBeam === 'boolean' ? o.panelEdgeBeam : d.panelEdgeBeam,
     profileGlow: typeof o.profileGlow === 'boolean' ? o.profileGlow : d.profileGlow,
+    rgbMode: typeof o.rgbMode === 'boolean' ? o.rgbMode : d.rgbMode,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
@@ -828,7 +851,7 @@ export function __resetAppearanceApplyLayer() {
   }
   if (import.meta.client) {
     document.getElementById(STYLE_ID)?.remove()
-    document.documentElement.classList.remove('nexow-gradient-accent')
+    document.documentElement.classList.remove('nexow-gradient-accent', 'nexow-rgb-accent')
     delete document.documentElement.dataset.nexowGradient
   }
   _initialized = false
@@ -984,6 +1007,20 @@ function emitStructuralRules(p: AppearancePrefs): string[] {
   if (p.panelAccentBorder) {
     blocks.push('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')
   }
+  // That same edge, lit. The border draws the line (in the accent, so this also
+  // covers panelAccentBorder when both are on) and a pseudo-element carries the
+  // halo plus the comet, which a border alone can't do. Scoped to `.border-l` —
+  // the class the panels add only while OPEN — because a closed panel is 0px wide
+  // and has no edge for a light to sit on. The pseudo stays inside the panel's
+  // `overflow-hidden` clip box, hence a column bleeding inward rather than a
+  // box-shadow: an outward glow is panelGlow's job, and would be cut in half here.
+  // z-index 5 puts the light over the panel's content but under the resize grip
+  // (z-10), so the grip never disappears into it.
+  if (p.panelEdgeBeam) {
+    blocks.push('html:root .chrome-panel-stack>aside.border-l{border-left-color:var(--ui-primary);}')
+    blocks.push(`html:root .chrome-panel-stack>aside.border-l::before{content:"";position:absolute;z-index:5;top:0;bottom:0;left:0;width:${PANEL_BEAM.width};pointer-events:none;--nexow-panel-beam-from:${PANEL_BEAM.from};--nexow-panel-beam-to:${PANEL_BEAM.to};background-image:radial-gradient(7px 50% at 0 50%,color-mix(in oklch,var(--ui-primary) 30%,white),color-mix(in oklch,var(--ui-primary) 55%,transparent) 42%,transparent 100%),linear-gradient(to right,color-mix(in oklch,var(--ui-primary) 20%,transparent),transparent 5px);background-repeat:no-repeat;background-size:100% ${PANEL_BEAM.head},100% 100%;background-position:0 var(--nexow-panel-beam-from),0 0;animation:nexow-panel-beam ${PANEL_BEAM.cycle} linear infinite;}`)
+    blocks.push('@media (prefers-reduced-motion:reduce){html:root .chrome-panel-stack>aside.border-l::before{animation:none;}}')
+  }
   return blocks
 }
 
@@ -1013,6 +1050,44 @@ function syncGradientAccentClass(accent: Accent) {
   }
 }
 
+function syncRgbAccentClass(on: boolean) {
+  if (!import.meta.client) return
+  const el = document.documentElement
+  el.classList.toggle('nexow-rgb-accent', on)
+  // The RGB sweep paints through the same gradient chrome the named/custom
+  // accents use, so the buttons and rings travel with the hue.
+  if (on) el.classList.add('nexow-gradient-accent')
+}
+
+/** Hue-parameterised primary ramp + a three-stop rainbow that rides the same
+ *  animated `--nexow-rgb-hue`. Emitted only while RGB mode is on. */
+function emitRgbRampDecls(): string[] {
+  const ramp = rgbHueRamp()
+  const out: string[] = []
+  for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
+  const from = ramp[400]
+  const mid = ramp[500].replace('var(--nexow-rgb-hue)', 'calc(var(--nexow-rgb-hue) + 60)')
+  const to = ramp[600].replace('var(--nexow-rgb-hue)', 'calc(var(--nexow-rgb-hue) + 120)')
+  out.push(`--nexow-accent-from:${from};`)
+  out.push(`--nexow-accent-secondary:${to};`)
+  out.push(`--nexow-accent-gradient:linear-gradient(135deg,${from} 0%,${mid} 38%,${to} 100%);`)
+  return out
+}
+
+/** Hue the sweep starts on — the current accent, so flipping the switch does
+ *  not jump to red. The animation then walks a full +360° from there. */
+function rgbStartHue(accent: Accent): number {
+  return hexToChromaHue(resolveAccentHex(accent)).h
+}
+
+function emitRgbAccentRules(fromHue: number): string {
+  const start = Math.round(fromHue * 100) / 100
+  return `@property --nexow-rgb-hue{syntax:"<number>";inherits:true;initial-value:${start};}
+@keyframes nexow-rgb-hue{to{--nexow-rgb-hue:${start + 360};}}
+html.nexow-rgb-accent{animation:nexow-rgb-hue ${RGB_CYCLE} linear infinite;}
+@media (prefers-reduced-motion:reduce){html.nexow-rgb-accent{animation:none;}}`
+}
+
 /** CSS for the *currently active* theme. We only ever render the active mode's
  *  overrides; `html:root` / `html.dark` carry specificity (0,1,1) so they beat
  *  Nuxt UI's own `:root{}` / `.dark{}` regardless of injection order. */
@@ -1020,6 +1095,7 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   const globals = emitGlobals(p)
   const t = p.themes[activeKey]
   const themed = emitThemed(t)
+  if (p.rgbMode) themed.push(...emitRgbRampDecls())
   // Dark mode already derives --ui-bg from the neutral ramp (neutral-900), so the
   // Neutral choice shows there. Light mode pins --ui-bg to white, which makes a
   // non-default neutral look like it does nothing — derive the page background
@@ -1037,7 +1113,8 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   // so the whole set swaps on a mode flip like everything else here.
   blocks.push(...emitDomainRules(t))
   blocks.push(...emitStructuralRules(p))
-  if (accentGradientDef(t.accent)) blocks.push(emitGradientAccentRules())
+  if (p.rgbMode || accentGradientDef(t.accent)) blocks.push(emitGradientAccentRules())
+  if (p.rgbMode) blocks.push(emitRgbAccentRules(rgbStartHue(t.accent)))
   return blocks.join('\n')
 }
 
@@ -1051,6 +1128,7 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
   }
   el.textContent = buildAppearanceCss(p, activeKey)
   syncGradientAccentClass(p.themes[activeKey].accent)
+  syncRgbAccentClass(p.rgbMode)
   // The OS chrome of an installed PWA tracks the page surface this just painted.
   // Driven from here rather than its own watcher so it can never read a stale
   // color: the stylesheet is in the document by the time it samples --ui-bg.
@@ -1185,6 +1263,7 @@ export function useAppearance() {
         prefs.value.panelGlass = d.panelGlass
         prefs.value.panelGlow = d.panelGlow
         prefs.value.panelAccentBorder = d.panelAccentBorder
+        prefs.value.panelEdgeBeam = d.panelEdgeBeam
         break
       case 'canvasPattern':
         prefs.value.canvasPattern = d.canvasPattern

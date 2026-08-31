@@ -121,7 +121,15 @@ export interface VersionLike {
 /** THE read adapter. Every reader goes through this and sees only files. */
 export function versionFiles(v: VersionLike | null | undefined): WidgetFile[] {
   if (!v) return [{ path: ENTRY_PATH, code: '' }]
-  if (v.files?.length) return normalizeFiles(v.files)
+  if (v.files?.length) {
+    const files = normalizeFiles(v.files)
+    // normalizeFiles DROPS invalid paths, so a version whose `files` are all unusable
+    // (a tampered backup, a payload from before the SQL sanitizer knew this key) would
+    // otherwise read back as an EMPTY tree: entryCode and scannableCode return '', the
+    // dedupe key collapses, and the runtime is handed nothing to link. The legacy
+    // single-file shape is the honest answer there — `code` is always the entry.
+    if (files.length) return files
+  }
   return [{ path: ENTRY_PATH, code: v.code ?? '' }]
 }
 

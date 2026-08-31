@@ -47,7 +47,9 @@ export type ChatRow<T> =
 export const GROUP_GAP_MS = 5 * 60_000
 
 const URL_RE = /(https?:\/\/[^\s]+)/g
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?[^\s]*)?$/i
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|svg)(\?[^\s]*)?$/i
+const TENOR_HOST_RE = /^https?:\/\/(?:media\d*\.|c\.)?tenor\.com\//i
+const KLIPY_HOST_RE = /^https?:\/\/(?:[\w-]+\.)?klipy\.com\//i
 
 export function dayKey(iso: string): string {
   const d = new Date(iso)
@@ -67,7 +69,7 @@ export function parseBody(body: string): BubbleContent {
     if (start > last) segments.push({ type: 'text', value: body.slice(last, start) })
     // An image URL becomes the preview below and is dropped from the text —
     // showing both the raw link and the picture read as a duplicated message.
-    if (IMAGE_RE.test(url)) images.push(url)
+    if (IMAGE_RE.test(url) || TENOR_HOST_RE.test(url) || KLIPY_HOST_RE.test(url)) images.push(url)
     else segments.push({ type: 'link', value: url })
     last = start + url.length
   }

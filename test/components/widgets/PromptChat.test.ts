@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
@@ -18,6 +18,10 @@ const isFirstPrompt = ref(false)
 const send = vi.fn(async () => ({ builtVersion: false }))
 const refresh = vi.fn(async () => '')
 const restore = vi.fn(async () => {})
+// Moving the READING head. Distinct from restore(): the rail no longer swaps the code
+// a live widget is running just because you looked at an older commit.
+const select = vi.fn()
+const selectedVersion = ref<any>(null)
 const generateTitle = vi.fn(async () => 'BTC Candles')
 const stop = vi.fn()
 const retry = vi.fn(async () => ({ builtVersion: false }))
@@ -103,6 +107,8 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     isFirstPrompt,
     refresh,
     restore,
+    select,
+    selectedVersion: computed(() => selectedVersion.value ?? history.value.find((v) => v.id === record.value?.activeVersionId) ?? null),
     generateTitle,
     contextTokens,
     contextLimit,
@@ -140,6 +146,7 @@ const stubs = {
     emits: ['select', 'jump'],
     template: `<div class="version-rail-stub" :data-jumpable="(jumpableIds || []).join(',')">
       <button class="rail-select" @click="$emit('select', history[0].id)" />
+      <button class="rail-select-gone" @click="$emit('select', 'pruned-version')" />
       <button class="rail-jump" @click="$emit('jump', history[0].id)" />
     </div>`
   },
@@ -161,6 +168,7 @@ beforeEach(() => {
   error.value = null
   history.value = []
   record.value = null
+  selectedVersion.value = null
   isFirstPrompt.value = false
   contextTokens.value = 0
   contextRatio.value = 0
@@ -902,10 +910,27 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.version-rail-stub').exists()).toBe(true)
   })
 
-  // Picking a version LOADS its code and leaves the user in the conversation —
-  // browsing history shouldn't cost them their place in the thread.
-  it('restores the picked version without flipping to the widget view', async () => {
-    restore.mockResolvedValue(true as never)
+  it('hides its own rail when the host already draws the shared one', async () => {
+    history.value = [{ id: 'v1', prompt: 'chart', code: '', createdAt: 1 }]
+    const wrapper = await mount({ hideRail: true })
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
+  })
+
+  it('still publishes jumpable ids for the host-owned rail', async () => {
+    messages.value = [
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount({ hideRail: true })
+    expect(wrapper.emitted('update:jumpableIds')?.at(-1)?.[0]).toEqual(['v2'])
+  })
+
+  // Picking a version moves the builder's READING head — the Code and Wires tabs
+  // follow it — and leaves both the conversation and the RUNNING widget alone.
+  // It used to restore, so reading an older commit rebuilt a widget that may have been
+  // on screen in front of someone. What to run is asked once, on the way back to the
+  // Widget tab (WidgetsVersionRunPrompt).
+  it('shows the picked version in the builder without swapping what the widget runs', async () => {
     record.value = { activeVersionId: 'v2' }
     history.value = [
       { id: 'v2', prompt: 'newer', code: '', createdAt: 2 },
@@ -919,18 +944,22 @@ describe('WidgetsPromptChat', () => {
     await wrapper.find('.rail-select').trigger('click')
     await nextTick()
 
-    expect(restore).toHaveBeenCalledWith('v1')
+    expect(select).toHaveBeenCalledWith('v1')
+    expect(restore).not.toHaveBeenCalled()
   })
 
-  it('ignores a click on the version that is already loaded', async () => {
-    record.value = { activeVersionId: 'v1' }
-    history.value = [{ id: 'v1', prompt: 'only', code: '', createdAt: 1 }]
+  // Local history is pruned, so a rail node can outlive the version it points at.
+  // Parking the reading head on a version with no code would leave every tab showing
+  // the running one while the rail claimed otherwise.
+  it('refuses to move the reading head onto a version that is gone', async () => {
+    record.value = { activeVersionId: 'v2' }
+    history.value = [{ id: 'v2', prompt: 'newer', code: '', createdAt: 2 }]
     const wrapper = await mount()
 
-    await wrapper.find('.rail-select').trigger('click')
+    await wrapper.find('.rail-select-gone').trigger('click')
     await nextTick()
 
-    expect(restore).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
   })
 
   // ---- Jumping from the rail back into the conversation --------------------
@@ -974,10 +1003,10 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('v2')
   })
 
-  // The jump answers "show me this version" in the CONVERSATION. Loading the code is
-  // the other answer, and it belongs to the "Built …" chip on the message it lands
-  // you at — swapping the running widget out here would be an unasked-for side effect.
-  it('flashes the build message on a jump without loading the version', async () => {
+  // The jump answers "show me this version" in the CONVERSATION and moves the
+  // builder's reading head onto it. What it must NOT do is swap the code the widget
+  // is running — that belongs to the "Built …" chip on the message it lands you at.
+  it('flashes the build message on a jump without changing what the widget runs', async () => {
     record.value = { activeVersionId: 'v1' }
     messages.value = [
       { id: 'm1', role: 'user', content: 'chart' },
@@ -991,14 +1020,14 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
 
     expect(restore).not.toHaveBeenCalled()
+    expect(select).toHaveBeenCalledWith('v2')
     expect(wrapper.find('[data-message-id="m2"]').classes()).toContain('message-flash')
     expect(wrapper.find('[data-message-id="m1"]').classes()).not.toContain('message-flash')
   })
 
   // The rail only offers a jump it believes in, but the thread can change under it —
   // a version whose message has gone still has to do something useful.
-  it('falls back to loading the version when its build message is gone', async () => {
-    restore.mockResolvedValue(true as never)
+  it('falls back to showing the version when its build message is gone', async () => {
     record.value = { activeVersionId: 'v1' }
     messages.value = []
     history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
@@ -1007,7 +1036,8 @@ describe('WidgetsPromptChat', () => {
     await wrapper.find('.rail-jump').trigger('click')
     await nextTick()
 
-    expect(restore).toHaveBeenCalledWith('v2')
+    expect(select).toHaveBeenCalledWith('v2')
+    expect(restore).not.toHaveBeenCalled()
   })
 })
 

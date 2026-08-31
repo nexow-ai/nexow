@@ -29,8 +29,8 @@ import type { RemoteBrowserConfig } from './webEmbeds'
 
 const PLAN_NAME: Record<AppearanceTier, string> = {
   free: 'Free',
-  supporter: 'Supporter',
-  sponsor: 'Sponsor'
+  supporter: 'Lite',
+  sponsor: 'Elite'
 }
 
 /** How each rung is named to the caller. Lower-case for the mid-sentence 401,
@@ -63,7 +63,7 @@ export async function requireWebEmbedTier(
     const required = webEmbedTier(feature)
     throw createError({
       statusCode: 402,
-      statusMessage: `${sentenceCase(FEATURE_NAME[feature])} needs a ${PLAN_NAME[required]} plan`,
+      statusMessage: `${sentenceCase(FEATURE_NAME[feature])} needs the ${PLAN_NAME[required]} plan`,
       data: { error: 'plan_required', feature, requiredTier: required, tier }
     })
   }

@@ -124,6 +124,63 @@ export function toPxRects(widgets: FracGeom[], bounds: Bounds): Rect[] {
   }))
 }
 
+/** Open interval overlap, tolerant of sub-pixel touching. */
+function rangesOverlap(a0: number, a1: number, b0: number, b1: number, eps = 0.5): boolean {
+  return a0 < b1 - eps && a1 - eps > b0
+}
+
+function expandHorizontal(self: Rect, others: Rect[], canvas: Bounds, merge = BORDER_MERGE_PX): { x: number; w: number } {
+  let left = 0
+  let right = canvas.w
+  const selfRight = self.x + self.w
+  const selfBottom = self.y + self.h
+  for (const o of others) {
+    if (!rangesOverlap(self.y, selfBottom, o.y, o.y + o.h)) continue
+    const oRight = o.x + o.w
+    if (oRight <= self.x + 0.5) left = Math.max(left, oRight - merge)
+    else if (o.x >= selfRight - 0.5) right = Math.min(right, o.x + merge)
+  }
+  left = Math.min(Math.max(0, left), self.x)
+  right = Math.max(Math.min(canvas.w, right), selfRight)
+  return { x: left, w: right - left }
+}
+
+function expandVertical(self: Rect, others: Rect[], canvas: Bounds, merge = BORDER_MERGE_PX): { y: number; h: number } {
+  let top = 0
+  let bottom = canvas.h
+  const selfRight = self.x + self.w
+  const selfBottom = self.y + self.h
+  for (const o of others) {
+    if (!rangesOverlap(self.x, selfRight, o.x, o.x + o.w)) continue
+    const oBottom = o.y + o.h
+    if (oBottom <= self.y + 0.5) top = Math.max(top, oBottom - merge)
+    else if (o.y >= selfBottom - 0.5) bottom = Math.min(bottom, o.y + merge)
+  }
+  top = Math.min(Math.max(0, top), self.y)
+  bottom = Math.max(Math.min(canvas.h, bottom), selfBottom)
+  return { y: top, h: bottom - top }
+}
+
+/**
+ * Grow `self` until it touches a neighbour or the canvas edge — the rectangle
+ * Maximize fills. Horizontal-then-vertical and vertical-then-horizontal can
+ * land on different cells when a diagonal neighbour is in the way; the larger
+ * of the two wins. Never shrinks below the current rect.
+ */
+export function availableSpaceRect(self: Rect, others: Rect[], canvas: Bounds): Rect {
+  const h = expandHorizontal(self, others, canvas)
+  const afterH = { x: h.x, y: self.y, w: h.w, h: self.h }
+  const vFromH = expandVertical(afterH, others, canvas)
+  const hv = { x: h.x, y: vFromH.y, w: h.w, h: vFromH.h }
+
+  const v = expandVertical(self, others, canvas)
+  const afterV = { x: self.x, y: v.y, w: self.w, h: v.h }
+  const hFromV = expandHorizontal(afterV, others, canvas)
+  const vh = { x: hFromV.x, y: v.y, w: hFromV.w, h: v.h }
+
+  return hv.w * hv.h >= vh.w * vh.h ? hv : vh
+}
+
 /** Scan the canvas for the first pixel position where `size` fits without overlap. */
 export function findFreeSlot(rects: Rect[], size: { w: number; h: number }, bounds: Bounds) {
   const margin = 24

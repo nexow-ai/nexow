@@ -8,7 +8,8 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { detectWidgetShareMode } from '~/utils/share/sharedScreens'
 import { PROVIDERS } from '~/connections'
 import { getWidgetRecord } from '~/widgets/db'
-import { activeWidgetCode } from '~/marketplace/capture'
+import { activeWidgetVersion } from '~/marketplace/capture'
+import { scannableCode } from '~/widgets/files'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{
@@ -38,9 +39,10 @@ watch(
     modeCounts.value = null
     const counts = { live: 0, snapshot: 0, static: 0 }
     for (const w of props.dashboard.widgets) {
-      const code = activeWidgetCode(await getWidgetRecord(w.id))
-      if (!code.trim()) continue
-      counts[detectWidgetShareMode(code, (id) => PROVIDERS[id]?.requiresKey).mode]++
+      const version = activeWidgetVersion(await getWidgetRecord(w.id))
+      if (!version?.code.trim()) continue
+      // Across the tree, so this preview agrees with what the published page will decide.
+      counts[detectWidgetShareMode(scannableCode(version), (id) => PROVIDERS[id]?.requiresKey).mode]++
     }
     modeCounts.value = counts
   },

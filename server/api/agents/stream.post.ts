@@ -14,6 +14,7 @@ import { isAgentModel } from '../../../app/agents/contract'
 import { AGENT_RUN_MAX_TOKENS, DEFAULT_AGENT_RUN_MODEL } from '../../../app/agents/runContract'
 import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
+import { requireDirectCallers } from '../../utils/anthropicServerTools'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { failAiNdjsonStream } from '../../utils/aiStreamFrames'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
@@ -95,7 +96,10 @@ export default defineEventHandler(async (event) => {
           max_tokens: gate.cappedMaxTokens,
           ...(body?.system != null ? { system: body.system } : {}),
           messages,
-          ...(Array.isArray(body?.tools) && body.tools.length ? { tools: body.tools } : {})
+          // Server tools get `allowed_callers: ['direct']` filled in: the _20260209
+          // generation defaults to code-execution callers, which Haiku 4.5 rejects with
+          // a hard 400 — a stale client bundle must not take the turn down with it.
+          ...(Array.isArray(body?.tools) && body.tools.length ? { tools: requireDirectCallers(body.tools) } : {})
         } as Parameters<typeof client.messages.stream>[0]
         const stream = client.messages.stream(streamArgs, { signal: ac.signal })
 

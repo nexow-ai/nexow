@@ -462,8 +462,7 @@
       "comments": "{n} comentario | {n} comentarios"
     },
     "store": {
-      "heading": "Tu tienda",
-      "subheading": "Lo que vendes, lo que has comprado y las regalías de remakes.",
+      "close": "Cerrar tienda",
       "browse": "Ver el marketplace",
       "refresh": "Actualizar",
       "listings": "Publicaciones",
@@ -493,6 +492,8 @@
       "retry": "Reintentar",
       "searchListings": "Buscar en tus publicaciones…",
       "searchPurchases": "Buscar compras…",
+      "searchRoyalties": "Buscar regalías…",
+      "noMatches": "Nada coincide con eso.",
       "hiddenHint": "Oculto del marketplace — quien ya lo tenga lo conserva.",
       "published": "Publicado {time}",
       "bought": "Comprado {time}",

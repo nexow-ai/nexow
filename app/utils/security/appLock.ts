@@ -32,12 +32,17 @@
 
 import {
   APP_LOCK_HINT_KEY,
+  APP_LOCK_SKIP_HINT_KEY,
+  clearSessionUnlock,
   createPlainActiveKey,
   createWrappedActiveKey,
   deleteVaultKeys,
   getVaultMeta,
   listVaultKeyIds,
+  persistSessionUnlock,
   putVaultMeta,
+  readAppLockLockedHint,
+  setSkipUntilHint,
   tryUnlockVault,
   vaultLocked,
   type VaultLockMeta
@@ -53,12 +58,23 @@ export const APP_LOCK_PIN_RE = /^\d{4}$/
 /** The device-local "App Lock is on" hint. Defined by deviceVault (which seeds
  *  its synchronous locked flag from it) and re-exported here as the name the rest
  *  of the app uses. */
-export { APP_LOCK_HINT_KEY }
+export { APP_LOCK_HINT_KEY, APP_LOCK_SKIP_HINT_KEY }
 
 /** Auto-lock choices offered in Settings, in ms. 0 = never (manual only). */
 export const AUTO_LOCK_CHOICES = [0, 60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000] as const
 /** What turning App Lock on starts with. */
 export const DEFAULT_AUTO_LOCK_MS = 15 * 60_000
+
+/** "Don't ask again" durations on the lock-screen radio group, in ms. */
+export const SKIP_LOCK_CHOICES = [
+  15 * 60_000,
+  30 * 60_000,
+  60 * 60_000,
+  4 * 60 * 60_000,
+  24 * 60 * 60_000,
+  7 * 24 * 60 * 60_000
+] as const
+export type SkipLockMs = (typeof SKIP_LOCK_CHOICES)[number]
 
 /** Free attempts before the cooldown starts, then 15s doubling per failure,
  *  capped at 10 minutes. Persisted (vault meta) so a reload doesn't reset it. */
@@ -87,18 +103,25 @@ export interface AppLockState {
   failCount: number
   retryAt: number
   autoLockMs: number
+  /** Last-chosen skip duration (the radio group). null = none selected. */
+  skipMs: number | null
+  /** unix ms until which this device stays unlocked. null = no skip window. */
+  skipUntil: number | null
 }
 
 /** What the UI needs to render lock state, straight from the keyring. */
 export async function appLockState(): Promise<AppLockState> {
   const meta = await getVaultMeta()
   const enabled = !!meta.lock
+  const skipUntil = meta.lock?.skipUntil && meta.lock.skipUntil > Date.now() ? meta.lock.skipUntil : null
   return {
     enabled,
     locked: enabled && (await vaultLocked()),
     failCount: meta.lock?.failCount ?? 0,
     retryAt: meta.lock?.lockedUntil ?? 0,
-    autoLockMs: meta.lock?.autoLockMs ?? 0
+    autoLockMs: meta.lock?.autoLockMs ?? 0,
+    skipMs: meta.lock?.skipMs ?? null,
+    skipUntil
   }
 }
 
@@ -108,6 +131,52 @@ export async function setAutoLockMs(ms: number): Promise<void> {
   const meta = await getVaultMeta()
   if (!meta.lock) return
   await putVaultMeta({ ...meta, lock: { ...meta.lock, autoLockMs: Math.max(0, Math.floor(ms)) } })
+}
+
+/** Persist the lock-screen radio selection. Does not start a skip window —
+ *  that happens on the next successful unlock via applyUnlockSkip. */
+export async function setSkipLockMs(ms: number | null): Promise<void> {
+  const meta = await getVaultMeta()
+  if (!meta.lock) return
+  const skipMs = ms && ms > 0 ? Math.floor(ms) : null
+  await putVaultMeta({ ...meta, lock: { ...meta.lock, skipMs } })
+}
+
+/**
+ * After a successful PIN: start (or clear) the device-local skip window.
+ * A chosen duration writes skipUntil and parks a session key so this device
+ * does not ask again until that date. Empty/null clears skipUntil so the
+ * next lock follows the usual idle / manual rules.
+ */
+export async function applyUnlockSkip(ms: number | null): Promise<number | null> {
+  const meta = await getVaultMeta()
+  if (!meta.lock) return null
+  const skipMs = ms && ms > 0 ? Math.floor(ms) : null
+  const skipUntil = skipMs ? Date.now() + skipMs : null
+  await putVaultMeta({ ...meta, lock: { ...meta.lock, skipMs, skipUntil } })
+  if (skipUntil) {
+    try {
+      await persistSessionUnlock()
+    } catch (err) {
+      console.warn('[nexow] could not persist the skip-unlock key', err)
+    }
+    setSkipUntilHint(skipUntil)
+  } else {
+    await clearSessionUnlock()
+    setSkipUntilHint(null)
+  }
+  return skipUntil
+}
+
+/** End the skip window without touching the radio preference — Lock now,
+ *  expiry, or a rotation that voids the parked session key. */
+export async function clearUnlockSkip(): Promise<void> {
+  const meta = await getVaultMeta()
+  if (meta.lock && meta.lock.skipUntil) {
+    await putVaultMeta({ ...meta, lock: { ...meta.lock, skipUntil: null } })
+  }
+  await clearSessionUnlock()
+  setSkipUntilHint(null)
 }
 
 /**
@@ -223,11 +292,7 @@ export async function wipeAppLock(): Promise<void> {
 }
 
 export function readAppLockHint(): boolean {
-  try {
-    return localStorage.getItem(APP_LOCK_HINT_KEY) === '1'
-  } catch {
-    return false
-  }
+  return readAppLockLockedHint()
 }
 
 export function setAppLockHint(on: boolean): void {

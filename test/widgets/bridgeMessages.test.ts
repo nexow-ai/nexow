@@ -13,6 +13,11 @@ describe('parseBridgeMessage', () => {
       .toMatchObject({ type: 'eval:result', reqId: 1 })
   })
 
+  it('accepts the boot:done a sandbox sends when its widget has rendered', () => {
+    expect(parseBridgeMessage({ __nexow: true, type: 'boot:done' }))
+      .toMatchObject({ type: 'boot:done' })
+  })
+
   it('rejects eval:request, which only ever travels host to iframe', () => {
     expect(parseBridgeMessage({ __nexow: true, type: 'eval:request', reqId: 1, source: '1+1' })).toBeNull()
   })

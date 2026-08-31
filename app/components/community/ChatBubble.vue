@@ -95,7 +95,7 @@ const bubbleClass = computed(() => [
         <img
           :src="message.mediaUrl ?? undefined"
           alt=""
-          class="max-h-52 w-full bg-elevated/40 object-cover"
+          class="max-h-52 w-full bg-elevated/40 object-contain"
           loading="lazy"
           decoding="async"
           @load="emit('media-load')"

@@ -21,6 +21,7 @@ import {
   createWrappedActiveKey,
   lockVault,
   vaultLocked,
+  armVaultGateIfLocked,
   __resetDeviceVaultForTests,
   type SealedValue,
   type VaultMeta
@@ -32,6 +33,9 @@ import {
   attemptUnlock,
   wipeAppLock,
   appLockState,
+  applyUnlockSkip,
+  setSkipLockMs,
+  clearUnlockSkip,
   cooldownFor
 } from '~/utils/security/appLock'
 import { getSecret, setSecret } from '~/utils/persistence/settingsDb'
@@ -140,6 +144,53 @@ describe('deviceVault key registry + unlock gate', () => {
     expect(cooldownFor(6)).toBe(30_000)
     expect(cooldownFor(8)).toBe(120_000)
     expect(cooldownFor(50)).toBe(600_000)
+  })
+
+  it('a skip duration parks a session key so the next boot stays unlocked', async () => {
+    await createWrappedActiveKey('1234')
+    const sealed = await sealSecret('keep-open')
+    await applyUnlockSkip(60 * 60_000)
+
+    const st = await appLockState()
+    expect(st.skipMs).toBe(60 * 60_000)
+    expect(st.skipUntil).toBeGreaterThan(Date.now())
+    expect(st.locked).toBe(false)
+
+    // Simulate a reload: drop in-memory keys, keep the keyring.
+    __resetDeviceVaultForTests(TEST_ITERS)
+    expect(await armVaultGateIfLocked()).toBe(false)
+    expect(await vaultLocked()).toBe(false)
+    expect(await openSecret(sealed)).toBe('keep-open')
+  })
+
+  it('empty skip clears the next lock date and does not survive a reload', async () => {
+    await createWrappedActiveKey('1234')
+    await applyUnlockSkip(15 * 60_000)
+    expect((await appLockState()).skipUntil).toBeGreaterThan(Date.now())
+
+    await applyUnlockSkip(null)
+    expect(await appLockState()).toMatchObject({ skipMs: null, skipUntil: null })
+
+    __resetDeviceVaultForTests(TEST_ITERS)
+    expect(await armVaultGateIfLocked()).toBe(true)
+    expect(await vaultLocked()).toBe(true)
+  })
+
+  it('the radio preference persists without starting a skip window', async () => {
+    await createWrappedActiveKey('1234')
+    await lockVault()
+    await setSkipLockMs(24 * 60 * 60_000)
+    expect(await appLockState()).toMatchObject({ skipMs: 24 * 60 * 60_000, skipUntil: null, locked: true })
+  })
+
+  it('clearing the skip window drops the session key so Lock now stays locked', async () => {
+    await createWrappedActiveKey('1234')
+    await applyUnlockSkip(60 * 60_000)
+    await clearUnlockSkip()
+    await lockVault()
+    __resetDeviceVaultForTests(TEST_ITERS)
+    expect(await armVaultGateIfLocked()).toBe(true)
+    expect(await vaultLocked()).toBe(true)
   })
 
   it('an envelope under a destroyed key rejects instead of hanging', async () => {

@@ -138,8 +138,9 @@
         "toggle-tile": "Collapse / open tile",
         "minimize-widget": "Minimize widget",
         "toggle-maximize": "Maximize / restore",
+        "toggle-widget-fullscreen": "Full screen / restore",
         "toggle-header": "Toggle header",
-        "remove-widget": "Remove widget",
+        "remove-widget": "Close widget",
         "deselect-widget": "Deselect widget",
         "add-screen": "Add screen",
         "prev-screen": "Previous screen",
@@ -151,8 +152,10 @@
         "toggle-agents": "Agents",
         "toggle-copilot": "Copilot",
         "toggle-account": "Account",
+        "toggle-reputation": "Reputation",
         "toggle-community": "Community",
         "toggle-marketplace": "Marketplace",
+        "toggle-store": "Store",
         "toggle-themes": "Themes",
         "toggle-settings": "Settings",
         "copilot-new-chat": "New Copilot chat",
@@ -198,7 +201,7 @@
       "urlSync": {
         "title": "Address bar",
         "enabled": "Show my location in the URL",
-        "hint": "The address bar mirrors where you are (?w=…&screen=…, open panels), so it is always ready to copy and share.",
+        "hint": "The address bar mirrors where you are (?x=…&y=…, open panels), so it is always ready to copy and share.",
         "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
       "ai": {

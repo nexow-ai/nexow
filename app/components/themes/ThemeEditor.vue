@@ -311,6 +311,7 @@ function customized(section: ResettableSection): boolean {
       return p.panelGlass !== d.panelGlass
         || p.panelGlow !== d.panelGlow
         || p.panelAccentBorder !== d.panelAccentBorder
+        || p.panelEdgeBeam !== d.panelEdgeBeam
     case 'canvasPattern':
       return p.canvasPattern !== d.canvasPattern
         || p.canvasPatternScale !== d.canvasPatternScale
@@ -458,13 +459,15 @@ function customized(section: ResettableSection): boolean {
             <button
               type="button"
               class="h-7 w-full rounded-lg border transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              :class="isCustomGradient ? 'border-primary ring-1 ring-primary' : 'border-dashed border-default hover:border-accented'"
-              :style="isCustomGradient ? { background: customGradientCss } : undefined"
+              :class="prefs.rgbMode
+                ? 'rgb-mode-fill border-transparent'
+                : isCustomGradient ? 'border-primary ring-1 ring-primary' : 'border-dashed border-default hover:border-accented'"
+              :style="!prefs.rgbMode && isCustomGradient ? { background: customGradientCss } : undefined"
               :aria-pressed="isCustomGradient"
               :aria-label="t('themes.editor.customGradient.build')"
               @click="startCustomGradient()"
             >
-              <span v-if="!isCustomGradient" class="text-[10px] text-dimmed">
+              <span v-if="!isCustomGradient && !prefs.rgbMode" class="text-[10px] text-dimmed">
                 {{ t('themes.editor.customGradient.build') }}
               </span>
             </button>
@@ -506,6 +509,27 @@ function customized(section: ResettableSection): boolean {
                 />
               </div>
             </template>
+
+            <div class="flex items-start justify-between gap-3 border-t border-default/60 pt-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span
+                    class="rgb-led-strip"
+                    :class="{ 'rgb-led-strip--live': prefs.rgbMode }"
+                    aria-hidden="true"
+                  />
+                  <span class="text-xs text-muted">{{ t('themes.editor.rgbMode.title') }}</span>
+                </div>
+                <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.rgbMode.hint') }}</p>
+              </div>
+              <USwitch
+                :model-value="prefs.rgbMode"
+                size="sm"
+                class="mt-0.5 shrink-0"
+                :aria-label="t('themes.editor.rgbMode.title')"
+                @update:model-value="setGated('rgbMode', $event, 'rgbMode')"
+              />
+            </div>
           </div>
         </ThemesTierGate>
       </ThemesEditorSection>
@@ -894,6 +918,23 @@ function customized(section: ResettableSection): boolean {
             />
           </div>
         </ThemesTierGate>
+
+        <!-- That edge as a light, with the accent beam running down it. -->
+        <ThemesTierGate feature="panelEdgeBeam" class="mt-2">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs text-muted">{{ t('themes.editor.panelEdgeBeamTitle') }}</span>
+              <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.panelEdgeBeamHint') }}</p>
+            </div>
+            <USwitch
+              :model-value="prefs.panelEdgeBeam"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :aria-label="t('themes.editor.panelEdgeBeamTitle')"
+              @update:model-value="setGated('panelEdgeBeam', $event, 'panelEdgeBeam')"
+            />
+          </div>
+        </ThemesTierGate>
       </ThemesEditorSection>
     </div>
 
@@ -1044,7 +1085,41 @@ function customized(section: ResettableSection): boolean {
   transform: rotate(180deg) scale(0.92);
 }
 
+.rgb-led-strip,
+.rgb-mode-fill {
+  background: linear-gradient(
+    90deg,
+    #ef4444,
+    #f59e0b,
+    #eab308,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #a855f7,
+    #ec4899,
+    #ef4444
+  );
+  background-size: 300% 100%;
+}
+.rgb-led-strip {
+  display: inline-block;
+  width: 1.75rem;
+  height: 0.45rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background-position: 0% 50%;
+}
+.rgb-led-strip--live,
+.rgb-mode-fill {
+  animation: rgb-led-slide 18s linear infinite;
+}
+@keyframes rgb-led-slide {
+  to { background-position: 200% 50%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .surprise-btn :deep(span) { transition: none; transform: none; }
+  .rgb-led-strip--live,
+  .rgb-mode-fill { animation: none; }
 }
 </style>

@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.8.12-dev.1",
+  "version": "0.8.12-dev.2",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -68,6 +68,7 @@
     "@commitlint/cli": "^21.0.2",
     "@commitlint/config-conventional": "^21.0.2",
     "@iconify-json/lucide": "^1.2.116",
+    "@iconify-json/simple-icons": "^1.2.93",
     "@nuxt/fonts": "^0.14.0",
     "@nuxt/test-utils": "^4.0.3",
     "@semantic-release/changelog": "^6.0.3",

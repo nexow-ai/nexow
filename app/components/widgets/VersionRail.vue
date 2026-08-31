@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import { answerTokens, formatTokens } from '~/codegen/usage'
+import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { nextOrdinal, type PublicCommit } from '~/widgets/history'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
@@ -45,19 +46,40 @@ import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widge
 const props = withDefaults(
   defineProps<{
     history: WidgetVersion[]
+    /** The version the widget is RUNNING — marked "Loaded". */
     activeVersionId: string | null
+    /**
+     * The version the EDITOR is showing (useWidgetVersionPick), when it differs from
+     * the running one.
+     *
+     * The two used to be the same thing because clicking a node restored it, so looking
+     * at v4 rebuilt the widget on the canvas as a side effect. Now a click only moves
+     * the reading head — which means the rail has two marks to draw, not one: what is
+     * running, and what you are reading. Absent → they are the same node.
+     */
+    selectedVersionId?: string | null
     jumpableIds?: string[]
     /** Commits that predate this copy — metadata only, no code. */
     ancestry?: PublicCommit[]
     /** The widget's identity: its traceable id, where it began, what it forked from. */
     lineage?: WidgetLineage
   }>(),
-  { jumpableIds: () => [], ancestry: () => [], lineage: undefined }
+  { selectedVersionId: null, jumpableIds: () => [], ancestry: () => [], lineage: undefined }
 )
 
 const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+/** Shared across Chat / Wires / Code (and bots): collapsing is a chrome pref, not
+ *  a per-tab or per-widget fact. The rail stays mounted across those tabs, so the
+ *  column would already keep its width — persisting means it also survives leaving
+ *  the editor and coming back. */
+const collapsed = usePersistedBooleanState('nexow-version-rail-collapsed', false)
+
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+}
 
 /** Set lookup: history can be long and this is read once per node per render. */
 const jumpable = computed(() => new Set(props.jumpableIds))
@@ -172,10 +194,13 @@ const contributors = computed(() => lineageContributors(
 // answerable without hunting. Scrolls the TRACK only, never the page: this panel
 // lives inside a widget box on a canvas.
 const trackEl = ref<HTMLElement | null>(null)
-watch(() => props.activeVersionId, async () => {
+watch(() => [props.selectedVersionId, props.activeVersionId], async () => {
   await nextTick()
   const track = trackEl.value
-  const node = track?.querySelector<HTMLElement>('.version-node--active')
+  // The READING head first: it is the one the user just moved. Falls back to the
+  // running node, which is where the reading head is when nothing is picked.
+  const node = track?.querySelector<HTMLElement>('.version-node--selected')
+    ?? track?.querySelector<HTMLElement>('.version-node--active')
   if (!track || !node || typeof track.scrollTo !== 'function') return
   const offset = node.offsetTop - track.clientHeight / 2 + node.offsetHeight / 2
   track.scrollTo({ top: Math.max(0, offset), behavior: 'smooth' })
@@ -267,12 +292,20 @@ function isActive(node: RailNode): boolean {
   return !!node.version && node.version.id === props.activeVersionId
 }
 
+/** The node the editor tabs are showing. With no pick, that is the running one. */
+function isSelected(node: RailNode): boolean {
+  if (!node.version) return false
+  return node.version.id === (props.selectedVersionId ?? props.activeVersionId)
+}
+
 function labelFor(node: RailNode): string {
   const n = node.n
   if (!node.version) return t('widget.chat.versionRail.ancestor', { n })
   const base = isActive(node)
     ? t('widget.chat.versionRail.current', { n })
-    : t('widget.chat.versionRail.select', { n })
+    : isSelected(node)
+      ? t('widget.chat.versionRail.reading', { n })
+      : t('widget.chat.versionRail.select', { n })
   return jumpable.value.has(node.version.id)
     ? `${base} — ${t('widget.chat.versionRail.jumpHint')}`
     : base
@@ -280,17 +313,20 @@ function labelFor(node: RailNode): string {
 </script>
 
 <template>
-  <div class="version-rail">
+  <div class="version-rail" :class="{ 'version-rail--collapsed': collapsed }">
     <!-- The head answers "what IS this widget": its traceable id, who started it,
-         everyone who has committed to it, and how this copy got here. -->
-    <UPopover
-      mode="hover"
-      :open-delay="120"
-      :close-delay="80"
-      :content="{ side: 'left', align: 'start', sideOffset: 8 }"
-      :ui="{ content: 'w-64 p-0 overflow-hidden' }"
-    >
-      <div class="version-rail-head" :aria-label="t('widget.chat.versions', { count: nodes.length })">
+         everyone who has committed to it, and how this copy got here. The collapse
+         control sits AFTER the title so the label stays the thing you read first. -->
+    <div class="version-rail-head">
+      <div class="version-rail-heading">
+      <UPopover
+        mode="hover"
+        :open-delay="120"
+        :close-delay="80"
+        :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+        :ui="{ content: 'w-64 p-0 overflow-hidden' }"
+      >
+      <div class="version-rail-label" :aria-label="t('widget.chat.versions', { count: nodes.length })">
         <UIcon name="i-lucide-git-commit-vertical" class="size-3.5 shrink-0" />
         <span class="version-rail-title">{{ t('widget.chat.versionRail.title') }}</span>
       </div>
@@ -331,6 +367,21 @@ function labelFor(node: RailNode): string {
         </div>
       </template>
     </UPopover>
+      </div>
+
+      <button
+        type="button"
+        class="version-rail-toggle"
+        :aria-expanded="collapsed ? 'false' : 'true'"
+        :aria-label="collapsed ? t('widget.chat.versionRail.expand') : t('widget.chat.versionRail.collapse')"
+        @click.stop="toggleCollapsed"
+      >
+        <UIcon
+          :name="collapsed ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
+          class="size-3.5"
+        />
+      </button>
+    </div>
 
     <div ref="trackEl" class="version-rail-track">
       <!-- Hover card, not a tooltip: what identifies a commit is five facts and a
@@ -350,6 +401,7 @@ function labelFor(node: RailNode): string {
           class="version-node"
           :class="{
             'version-node--active': isActive(node),
+            'version-node--selected': isSelected(node) && !isActive(node),
             'version-node--first': i === 0,
             'version-node--last': i === nodes.length - 1,
             'version-node--ancestor': !node.version,
@@ -389,6 +441,11 @@ function labelFor(node: RailNode): string {
               <span class="version-card-id">{{ shortId(node) }}</span>
               <span v-if="isActive(node)" class="version-card-loaded">
                 {{ t('widget.chat.versionRail.loaded') }}
+              </span>
+              <!-- Reading, not running: the Code and Wires tabs are showing this
+                   commit while the widget on the canvas still runs another one. -->
+              <span v-else-if="isSelected(node)" class="version-card-reading">
+                {{ t('widget.chat.versionRail.readingBadge') }}
               </span>
             </div>
 
@@ -440,10 +497,11 @@ function labelFor(node: RailNode): string {
 
 <style scoped>
 .version-rail {
+  position: relative;
   display: flex;
-  /* Wide enough for `Aug 7 12:34 AM` on one line beside the dot. The rail earns the
-     extra room by answering "when, and by whom" without a hover. */
-  width: 7.5rem;
+  /* Title + collapse control on one line, still wide enough for `Aug 7 12:34 AM`
+     beside the dot. The extra quarter-rem is the button's reserved seat. */
+  width: 8.25rem;
   flex-shrink: 0;
   flex-direction: column;
   min-height: 0;
@@ -452,16 +510,51 @@ function labelFor(node: RailNode): string {
   /* Leave room for the active-dot halo (3px ring) — the track clips overflow-x,
      so padding must live inside that clip box, not only on this outer shell. */
   padding-left: 0.15rem;
+  transition: width 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.version-rail--collapsed {
+  width: 1.5rem;
+  overflow: hidden;
+  padding-left: 0;
 }
 
 .version-rail-head {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.15rem;
   /* Align with the node gutter + meta column below, not the rail's left edge. */
-  padding: 0.15rem 0 0 4px;
+  padding: 0.15rem 0.15rem 0 4px;
   color: var(--ui-text-dimmed);
+}
+
+.version-rail--collapsed .version-rail-head {
+  justify-content: center;
+  padding: 0.15rem 0 0;
+}
+
+/* The popover root is a block that wants the full row. Pin it so it cannot
+   cover the toggle — that is what made the button invisible. */
+.version-rail-heading {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.version-rail-heading :deep(> *) {
+  max-width: 100%;
+}
+
+.version-rail-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.version-rail--collapsed .version-rail-heading {
+  display: none;
 }
 
 .version-rail-title {
@@ -471,6 +564,32 @@ function labelFor(node: RailNode): string {
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.version-rail-toggle {
+  display: inline-flex;
+  z-index: 1;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.3rem;
+  background: color-mix(in oklch, var(--ui-text) 7%, transparent);
+  color: var(--ui-text-muted);
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.version-rail-toggle:hover {
+  background: color-mix(in oklch, var(--ui-text) 14%, transparent);
+  color: var(--ui-text-highlighted);
+}
+
+.version-rail-toggle:focus-visible {
+  outline: 1px solid color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  outline-offset: 1px;
 }
 
 /* A long-lived widget accumulates commits without limit, so the track scrolls. The
@@ -490,7 +609,15 @@ function labelFor(node: RailNode): string {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.2s ease;
+  opacity: 1;
+  transition:
+    scrollbar-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.version-rail--collapsed .version-rail-track {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .version-rail:hover .version-rail-track {
@@ -655,13 +782,28 @@ function labelFor(node: RailNode): string {
   opacity: 0.8;
 }
 
+/* The version the EDITOR is reading, while the widget runs another one. Drawn as a
+   hollow ring rather than a filled dot: the filled dot means "this is live", and two
+   filled marks on one rail would say the widget is running both. */
+.version-node--selected .version-node-dot {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ui-primary) 10%, transparent);
+}
+
+.version-node--selected .version-node-time {
+  color: var(--ui-primary);
+  opacity: 0.85;
+}
+
 /* A widget box can be dragged narrow, and a 7.5rem rail beside a 12rem conversation
    is the rail winning an argument it should lose. Below that, the stamp stacks and
    the handle retreats into the tooltip — nothing is lost, it is just one hover away.
    Keyed to the chat row (PromptChat marks it a container), because what matters is
    how much room the CONVERSATION has, which the rail's own fixed width can't say. */
 @container widget-chat (max-width: 22rem) {
-  .version-rail {
+  .version-rail:not(.version-rail--collapsed) {
     width: 4.5rem;
   }
 
@@ -689,7 +831,7 @@ function labelFor(node: RailNode): string {
    spine of numbered dots. Every fact it dropped is in the hover card, and the click
    target is unchanged. */
 @container widget-chat (max-width: 15rem) {
-  .version-rail {
+  .version-rail:not(.version-rail--collapsed) {
     width: 1.85rem;
     padding-left: 0.15rem;
   }
@@ -700,10 +842,19 @@ function labelFor(node: RailNode): string {
   }
 
   .version-rail-title,
+  .version-rail-heading,
   .version-node-meta,
   .version-node-jump,
   .version-node-forkmark {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .version-rail,
+  .version-rail-track,
+  .version-rail-toggle {
+    transition: none;
   }
 }
 
@@ -748,6 +899,19 @@ function labelFor(node: RailNode): string {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--ui-primary);
+}
+
+/* Reading, not running — the neutral twin of .version-card-loaded. */
+.version-card-reading {
+  margin-left: auto;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 16%, transparent);
+  padding: 0.05rem 0.35rem;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
 }
 
 /* The facts that don't need prose: when, who, what it cost. */

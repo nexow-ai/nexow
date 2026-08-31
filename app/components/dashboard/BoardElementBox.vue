@@ -173,10 +173,10 @@ const box = computed(() => {
   }
 })
 
-// Widgets paint at z 10 (resting) … 40 (raised); the annotation layer slots
-// under them at 5 or over them at 45 (still below the z-50 shields). A selected
-// element surfaces above the widgets whatever its layer, so its outline and
-// toolbar are never buried under an overlapping widget while being edited.
+// Canvas boxes (widgets, groups, joins) paint at z 10 (resting) … 48 (raised);
+// the annotation layer slots under them at 5 or over resting boxes at 45
+// (still below a raised overlay and the z-50 shields). A selected element
+// surfaces above resting widgets so its outline and toolbar stay visible.
 const zIndex = computed(() => (props.selected ? 46 : props.element.above ? 45 : 5))
 
 const ink = computed(() =>

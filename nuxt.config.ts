@@ -184,7 +184,7 @@ export default defineNuxtConfig({
         // Stop a text/plain or user-supplied upload being re-interpreted as HTML
         // or script because a sniffer liked the look of its bytes.
         'x-content-type-options': 'nosniff',
-        // Never leak a full path (which carries ids: ?w=, ?screen=, /r/<id>) to a
+        // Never leak a full path (which carries ids: ?market=, ?collab=, /r/<id>) to a
         // third-party host in a Referer.
         'referrer-policy': 'strict-origin-when-cross-origin'
       }
@@ -325,12 +325,12 @@ export default defineNuxtConfig({
     // than silently serving unauthenticated requests.
     googleMapsApiKey: '',
     mapDefaultStyle: 'streets-v2',
-    // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy
-    // (GIF/sticker search for the Community Chat tab). Override with
-    // NUXT_TENOR_API_KEY or TENOR_API_KEY. Never exposed to the browser — see
-    // server/utils/tenorAccess. When empty, the route fails closed (503)
+    // Platform-held KLIPY API key, behind the /api/community/chat/gifs proxy
+    // (GIF/sticker/meme search for the shared emoji picker). Override with
+    // NUXT_KLIPY_API_KEY or KLIPY_API_KEY. Never exposed to the browser — see
+    // server/utils/klipyAccess. When empty, the route fails closed (503)
     // rather than silently serving a broken picker.
-    tenorApiKey: '',
+    klipyApiKey: '',
     // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
     // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
     // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the
@@ -550,7 +550,7 @@ export default defineNuxtConfig({
       // Browser tab / window title. short_name in the PWA manifest is "x"; the
       // full chrome label is "X by Nexow". Pages that set their own title (docs,
       // community, profiles) override this for that route.
-      title: 'X by Nexow',
+      title: 'x by nexow',
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },

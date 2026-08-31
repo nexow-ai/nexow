@@ -43,8 +43,44 @@ describe('useWidgetCode', () => {
   })
 
   it('starts with empty defaults before any load', () => {
-    const { activeCode, activeVersionId } = useWidgetCode()
+    const { activeCode, activeFiles, activeVersionId } = useWidgetCode()
     expect(activeCode.value).toBe('')
+    expect(activeFiles.value).toEqual([])
     expect(activeVersionId.value).toBeNull()
+  })
+
+  // The runtime links the tree it is handed and nothing else — a multi-file version
+  // exposed as its entry alone fails on the first relative import ("index.js imports
+  // './lib/x.js' but there is no lib/x.js in this widget"). This is the read site that
+  // used to drop `files` on the floor.
+  it('exposes the whole file tree of a multi-file version, entry first', async () => {
+    mockGetActiveVersion.mockResolvedValue({
+      id: 'v-2',
+      prompt: 'split it',
+      code: "import { x } from './lib/x.js'\nexport function render(){}",
+      files: [
+        { path: 'lib/x.js', code: 'export const x = 1' },
+        { path: 'index.js', code: "import { x } from './lib/x.js'\nexport function render(){}" }
+      ],
+      createdAt: 2
+    })
+    const { activeCode, activeFiles, loadCode } = useWidgetCode()
+    await loadCode('w-2')
+    expect(activeCode.value).toContain('render')
+    expect(activeFiles.value.map((f) => f.path)).toEqual(['index.js', 'lib/x.js'])
+  })
+
+  it('reads a legacy single-file version as a one-entry tree', async () => {
+    mockGetActiveVersion.mockResolvedValue({ id: 'v-1', prompt: 'p', code: 'export function render(){}', createdAt: 1 })
+    const { activeFiles, loadCode } = useWidgetCode()
+    await loadCode('w-1')
+    expect(activeFiles.value).toEqual([{ path: 'index.js', code: 'export function render(){}' }])
+  })
+
+  it('clears the tree when there is no active version', async () => {
+    mockGetActiveVersion.mockResolvedValue(null)
+    const { activeFiles, loadCode } = useWidgetCode()
+    await loadCode('w-empty')
+    expect(activeFiles.value).toEqual([])
   })
 })

@@ -156,9 +156,23 @@ describe('useWidgetConnectionRows', () => {
     expect(clean.custom).toBeNull()
   })
 
+  // PUBLIC APIS. ctx.data.http() has no venue, no key and no connection row behind it,
+  // so before this a widget living entirely off open data produced no rows whatsoever
+  // — every "what is this wired to?" surface reported nothing.
+  it('carries the public API hosts the code reads through the keyless proxy', () => {
+    const rows = useWidgetConnectionRows().buildRows('w-open', `
+      const BASE = 'https://api.frankfurter.app'
+      const r = await ctx.data.http({ url: BASE + '/latest' })
+    `)
+    expect(rows.openApis.map((a) => a.host)).toEqual(['api.frankfurter.app'])
+    // It goes out through our own proxy, so it is not the blocked kind of fetch.
+    expect(rows.custom).toBeNull()
+    expect(rows.venues).toEqual([])
+  })
+
   it('a widget with no usage, no literals and no fetch produces no rows at all', () => {
     const rows = useWidgetConnectionRows().buildRows('w-empty', 'export async function render() {}')
-    expect(rows).toEqual({ venues: [], custom: null })
+    expect(rows).toEqual({ venues: [], openApis: [], custom: null })
   })
 
   it('keeps each widget rows separate', () => {

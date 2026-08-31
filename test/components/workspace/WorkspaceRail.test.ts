@@ -1,0 +1,187 @@
+// WorkspaceRail rename popover: the letter box is a 1–2 char icon AND the same
+// emoji catalogue the DM chat uses. The picker component is already covered;
+// this file only checks the wiring — the trigger lives in the letter box, a
+// pick writes the draft icon, and Save persists it on the workspace.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
+import WorkspaceRail from '~/components/workspace/WorkspaceRail.vue'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useScreenTabLabels, useWorkspaceTabLabels } from '~/composables/ui-chrome/useTabLabels'
+
+const pickerStub = {
+  props: ['stickers', 'side', 'align', 'open'],
+  emits: ['select', 'update:open'],
+  template: `<div :data-stickers="String(stickers)">
+    <slot />
+    <button type="button" class="test-pick-emoji" @click="$emit('select', '📈', 'emoji')">📈</button>
+  </div>`
+}
+
+function mount(): Promise<VueWrapper> {
+  return mountSuspended(WorkspaceRail, {
+    global: { stubs: { AccountMessagesEmojiPicker: pickerStub } }
+  }) as Promise<VueWrapper>
+}
+
+async function openEditor(wrapper: VueWrapper) {
+  const square = wrapper.find('button.chrome-tab-rail')
+  expect(square.exists()).toBe(true)
+  await square.trigger('dblclick')
+  await nextTick()
+
+  return vi.waitFor(() => {
+    const input = document.body.querySelector(
+      'input[aria-label="Icon letter"]'
+    ) as HTMLInputElement | null
+    if (!input) throw new Error('letter box not open')
+    return input
+  })
+}
+
+describe('WorkspaceRail letter box', () => {
+  it('offers the chat emoji picker inside the letter box and saves the pick', async () => {
+    const { workspaces, activeWorkspaceId } = useDashboards()
+    const wrapper = await mount()
+    const iconInput = await openEditor(wrapper)
+
+    const trigger = document.body.querySelector(
+      'button[aria-label="Pick emoji"]'
+    )
+    expect(trigger).not.toBeNull()
+
+    const pick = document.body.querySelector('.test-pick-emoji') as HTMLButtonElement | null
+    expect(pick).not.toBeNull()
+    pick!.click()
+    await nextTick()
+
+    expect(iconInput.value).toBe('📈')
+
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Save'
+    )
+    expect(save).toBeTruthy()
+    save!.click()
+    await nextTick()
+
+    const ws = workspaces.value.find((w) => w.id === activeWorkspaceId.value)
+    expect(ws?.icon).toBe('📈')
+  })
+
+  it('hides stickers — a rail icon is one glyph, not chat art', async () => {
+    const wrapper = await mount()
+    await openEditor(wrapper)
+
+    expect(document.body.querySelector('[data-stickers="false"]')).not.toBeNull()
+  })
+})
+
+// The same "Tab labels" flyout the screen tabs carry, over the rail's own pref:
+// the squares can print the workspace name beside the letter, and the rail then
+// widens to hold it. 'auto' (the default) is the narrow, letters-only rail.
+describe('WorkspaceRail tab labels', () => {
+  beforeEach(() => {
+    useWorkspaceTabLabels().mode.value = 'auto'
+    useWorkspaceTabLabels().trim.value = 'off'
+  })
+
+  // Menus teleport to <body>, and every rail still mounted from an earlier test
+  // answers the same shared open key — so scope to the newest backdrop.
+  function menuButton(label: string) {
+    const menus = document.body.querySelectorAll('div.fixed.inset-0.z-\\[100\\]')
+    const menu = menus[menus.length - 1]
+    return Array.from(menu?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === label
+    )
+  }
+
+  async function openLabelsFlyout(wrapper: VueWrapper) {
+    await wrapper.find('button.chrome-tab-rail').trigger('contextmenu')
+    menuButton('Tab labels')!.click()
+    await nextTick()
+  }
+
+  it('leaves the rail at letters only until a name mode is picked', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.chrome-tab-rail__name').exists()).toBe(false)
+
+    await openLabelsFlyout(wrapper)
+    menuButton('Icon and name')!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(useWorkspaceTabLabels().mode.value).toBe('names')
+    const square = wrapper.find('button.chrome-tab-rail')
+    expect(square.find('.chrome-tab-rail__letter').exists()).toBe(true)
+    expect(square.find('.chrome-tab-rail__name').text()).toBe('Workspace 1')
+  })
+
+  // The rail's 'auto' IS the letters-only rail, so a trim there would have
+  // nothing to cut — the rows say so rather than doing nothing when clicked.
+  it('offers the trims only once a name is drawn', async () => {
+    const wrapper = await mount()
+    await openLabelsFlyout(wrapper)
+    expect(menuButton('Trim to 4 letters')!.disabled).toBe(true)
+
+    menuButton('Icon and name')!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(menuButton('Trim to 4 letters')!.disabled).toBe(false)
+  })
+
+  it('drops the letter in the name-only mode', async () => {
+    const wrapper = await mount()
+    await openLabelsFlyout(wrapper)
+    menuButton('Name only')!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(useWorkspaceTabLabels().mode.value).toBe('titles')
+    const square = wrapper.find('button.chrome-tab-rail')
+    expect(square.find('.chrome-tab-rail__letter').exists()).toBe(false)
+    expect(square.find('.chrome-tab-rail__name').exists()).toBe(true)
+  })
+
+  it('cuts a drawn name to the chosen length, and the square still answers with the whole one', async () => {
+    const { workspaces, updateWorkspace } = useDashboards()
+    const target = workspaces.value[0]!
+    const original = target.name
+    updateWorkspace(target.id, { name: 'Quarterly revenue' })
+    useWorkspaceTabLabels().mode.value = 'names'
+
+    const wrapper = await mount()
+    const name = () => wrapper.find('button.chrome-tab-rail .chrome-tab-rail__name')
+    expect(name().text()).toBe('Quarterly revenue')
+
+    await openLabelsFlyout(wrapper)
+    menuButton('Trim to 4 letters')!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(useWorkspaceTabLabels().trim.value).toBe('4')
+    expect(name().text()).toBe('Quar…')
+    // The cut is cosmetic: the workspace keeps its name, and the square still
+    // announces it in full.
+    expect(workspaces.value.find(w => w.id === target.id)?.name).toBe('Quarterly revenue')
+    expect(wrapper.find('button.chrome-tab-rail').attributes('aria-label')).toBe('Quarterly revenue')
+
+    updateWorkspace(target.id, { name: original })
+  })
+
+  // Its own pref, not the screen strip's — the two live under opposite
+  // constraints, and one right-click should not reshape the other row.
+  it('keeps the screen tabs out of it', async () => {
+    useScreenTabLabels().mode.value = 'auto'
+
+    const wrapper = await mount()
+    await openLabelsFlyout(wrapper)
+    menuButton('Icon only')!.click()
+    await nextTick()
+
+    expect(useWorkspaceTabLabels().mode.value).toBe('icons')
+    expect(useScreenTabLabels().mode.value).toBe('auto')
+  })
+})

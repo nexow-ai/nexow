@@ -224,3 +224,21 @@ describe('commitFields — what a version actually stores', () => {
     expect(hashWidgetFiles(versionFiles(a))).toBe(hashWidgetFiles(versionFiles(b)))
   })
 })
+
+// normalizeFiles DROPS invalid paths, so a version whose `files` are ALL unusable would
+// otherwise read back as an empty tree: entryCode/scannableCode return '', the dedupe key
+// collapses and the runtime is handed nothing to link. `code` is always the entry, so the
+// legacy single-file shape is the honest answer there.
+describe('versionFiles never returns an empty tree', () => {
+  it('falls back to the legacy shape when every stored path is unusable', () => {
+    const v = { code: 'export function render(){}', files: [{ path: '../../etc/passwd.js', code: 'x' }, { path: '/abs.js', code: 'y' }] }
+    expect(versionFiles(v)).toEqual([{ path: 'index.js', code: 'export function render(){}' }])
+    expect(entryCode(v)).toBe('export function render(){}')
+    expect(scannableCode(v)).toBe('export function render(){}')
+  })
+
+  it('keeps the valid files when only SOME paths are unusable', () => {
+    const v = { code: 'entry', files: [{ path: 'index.js', code: 'entry' }, { path: '../x.js', code: 'bad' }, { path: 'lib/ok.js', code: 'ok' }] }
+    expect(versionFiles(v).map((f) => f.path)).toEqual(['index.js', 'lib/ok.js'])
+  })
+})

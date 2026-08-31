@@ -70,6 +70,45 @@ describe('scanWidgetCode', () => {
     const out = scanWidgetCode("fetch('https://esm.sh/pkg'); fetch('https://api.example.com')")
     expect(out.custom?.hosts).toEqual(['api.example.com'])
   })
+
+  // PUBLIC APIS. ctx.data.http() needs no venue, no key and no connection row, so a
+  // widget built entirely on open data used to report no data sources whatsoever —
+  // the Wires tab said "nothing wired up" about a widget that is nothing but wiring.
+  it('names the public API hosts read through ctx.data.http()', () => {
+    const out = scanWidgetCode(
+      "const BASE = 'https://api.frankfurter.app'\nconst r = await ctx.data.http({ url: `${BASE}/latest?from=${cur}` })"
+    )
+    expect(out.openApis.map((a) => a.host)).toEqual(['api.frankfurter.app'])
+    // Not a raw fetch — it goes through our own proxy, so it is not the blocked kind.
+    expect(out.custom).toBeNull()
+  })
+
+  it('covers ctx.data.asset() and lists each host once', () => {
+    const out = scanWidgetCode(
+      "await ctx.data.asset({ url: 'https://cdn.data.gov/a.csv' }); await ctx.data.asset({ url: 'https://cdn.data.gov/b.csv' })"
+    )
+    expect(out.openApis).toEqual([{ host: 'cdn.data.gov', url: 'https://cdn.data.gov/a.csv' }])
+  })
+
+  it('does not list a module CDN or an allowed asset host as a public API', () => {
+    const out = scanWidgetCode(
+      "import x from 'https://esm.sh/htm'\nel.src = 'https://fonts.gstatic.com/f.woff2'\nawait ctx.data.http({ url: 'https://api.example.com/v1' })"
+    )
+    expect(out.openApis.map((a) => a.host)).toEqual(['api.example.com'])
+  })
+
+  // The model routinely echoes the prompt's "never fetch X directly" rule back as a
+  // comment beside the correct code; a host it was warned OFF is not a data source.
+  it('ignores a URL that only appears in a comment', () => {
+    const out = scanWidgetCode(
+      "// never call https://tile.openstreetmap.org directly\nawait ctx.data.http({ url: 'https://api.example.com' })"
+    )
+    expect(out.openApis.map((a) => a.host)).toEqual(['api.example.com'])
+  })
+
+  it('lists nothing when the widget never calls the open proxy', () => {
+    expect(scanWidgetCode("const doc = 'https://api.example.com'").openApis).toEqual([])
+  })
 })
 
 describe('detectRawExternalImageSrc', () => {

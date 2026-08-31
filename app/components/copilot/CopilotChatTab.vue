@@ -604,6 +604,12 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
             <div class="flex items-center gap-1">
               <!-- Dictation, next to the attach button: both are ways to get
                    something INTO the turn that isn't typing. -->
+              <AccountMessagesEmojiTrigger
+                :stickers="false"
+                side="top"
+                align="start"
+                @select="(value) => appendDictated(value)"
+              />
               <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
               <UTooltip :text="$t('copilot.attach')">
                 <UButton

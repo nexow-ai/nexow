@@ -21,14 +21,14 @@ const slot = () => ({ default: () => h('button', { class: 'inner' }, 'pick me') 
 describe('ThemesTierGate', () => {
   beforeEach(() => setPremiumTier('free'))
 
-  it('locks a Supporter feature for a free account and says how to unlock it', async () => {
+  it('locks a Lite feature for a free account and says how to unlock it', async () => {
     const wrapper = await mountSuspended(TierGate, {
       props: { feature: 'canvasAurora' },
       slots: slot()
     })
     expect(wrapper.find('.tier-shield').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Supporter')
-    expect(wrapper.text()).toContain('Unlock with Supporter')
+    expect(wrapper.text()).toContain('Lite')
+    expect(wrapper.text()).toContain('Unlock with Lite')
     // The gated control is still rendered — a lock hides nothing.
     expect(wrapper.find('button.inner').exists()).toBe(true)
   })
@@ -40,20 +40,20 @@ describe('ThemesTierGate', () => {
       slots: slot()
     })
     expect(wrapper.find('.tier-shield').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Included with your Supporter plan')
+    expect(wrapper.text()).toContain('Included with your Lite plan')
   })
 
-  it('keeps a Sponsor feature locked for a Supporter', async () => {
+  it('keeps an Elite feature locked on Lite', async () => {
     setPremiumTier('supporter')
     const wrapper = await mountSuspended(TierGate, {
       props: { feature: 'widgetHover' },
       slots: slot()
     })
     expect(wrapper.find('.tier-shield').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Unlock with Sponsor')
+    expect(wrapper.text()).toContain('Unlock with Elite')
   })
 
-  it('treats Sponsor as a superset — a Supporter gate is owned, not locked', async () => {
+  it('treats Elite as a superset — a Lite gate is owned, not locked', async () => {
     setPremiumTier('sponsor')
     for (const feature of ['canvasAurora', 'widgetHover'] as const) {
       const wrapper = await mountSuspended(TierGate, { props: { feature }, slots: slot() })
@@ -62,15 +62,15 @@ describe('ThemesTierGate', () => {
   })
 
   it('names the tier from the registry, not from the caller', async () => {
-    // `elevation` is priced at Supporter; the gate must say so without being told.
+    // `elevation` is priced at Lite; the gate must say so without being told.
     const wrapper = await mountSuspended(TierGate, { props: { feature: 'elevation' }, slots: slot() })
-    expect(wrapper.text()).toContain('Supporter')
-    expect(wrapper.text()).not.toContain('Sponsor')
+    expect(wrapper.text()).toContain('Lite')
+    expect(wrapper.text()).not.toContain('Elite')
   })
 
   it('accepts an explicit tier for groups that aren’t one named feature', async () => {
     const wrapper = await mountSuspended(TierGate, { props: { tier: 'sponsor' }, slots: slot() })
-    expect(wrapper.text()).toContain('Sponsor')
+    expect(wrapper.text()).toContain('Elite')
   })
 })
 

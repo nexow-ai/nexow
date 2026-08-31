@@ -20,6 +20,10 @@ export type BridgeMessage =
   | { type: 'log'; level?: unknown; message?: unknown }
   | { type: 'error'; message?: unknown }
   | { type: 'ready' }
+  // The widget module's render() settled — successfully, or into showError(). Sent
+  // once per document, right after boot(), so the host can drop the loading
+  // indicator it put over a still-blank sandbox.
+  | { type: 'boot:done' }
   | { type: 'bus:emit'; topic: unknown; payload?: unknown }
   | { type: 'state:set'; state?: unknown }
   | { type: 'embed:request'; reqId: unknown; method: unknown; params?: unknown }
@@ -62,6 +66,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'log',
   'error',
   'ready',
+  'boot:done',
   'bus:emit',
   'state:set',
   'embed:request',

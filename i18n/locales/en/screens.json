@@ -2,15 +2,17 @@
   "screens": {
     "lock": "Lock dashboard",
     "unlock": "Unlock dashboard",
-    "remove": "Remove {name}",
+    "close": "Close {name}",
     "unlockNamed": "Unlock {name}",
     "addScreen": "Add screen",
     "rename": "Rename",
     "renameConfirm": "Save",
     "namePlaceholder": "Screen name",
+    "iconLabel": "Icon letter",
+    "pickEmoji": "Pick emoji",
     "moreScreens": "{count} more screens",
     "closeTitle": "Close screen?",
-    "closeDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
+    "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",
     "closeConfirm": "Close screen",
     "share": {
       "action": "Share publicly…",
@@ -54,6 +56,7 @@
         "snapshotHint": "Frozen data — captured when the owner last published this dashboard.",
         "snapshotHintVenues": "Frozen data from {venues} — captured when the owner last published this dashboard.",
         "noSnapshot": "This widget needs the owner's data connection.",
+        "loadingWidget": "Loading widget…",
         "legendLive": "{count} live",
         "legendSnapshot": "{count} frozen on {date}"
       }

@@ -1,4 +1,4 @@
-// Account → Store: seller/buyer ledger. Asserts the surfaces that used to be
+// The Store panel's body: the seller/buyer ledger. Asserts the surfaces that used to be
 // missing — earnings hero, royalty receipts, click-through to a listing, and
 // the load-error retry — so a bare spinner-and-rows regression can't land again.
 
@@ -100,9 +100,10 @@ async function mount() {
 }
 
 describe('MarketplaceMyListings', () => {
-  it('shows the store header and lifetime earnings on the listings tab', async () => {
+  it('shows lifetime earnings and the listing rows on the listings shelf', async () => {
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('Your store')
+    // The heading card is gone — StorePanel's own title bar says Store, and the
+    // shelves hang straight off it. What the shelf must still show is the money.
     expect(wrapper.text()).toContain('Lifetime earned')
     expect(wrapper.text()).toContain('BTC desk')
     expect(wrapper.text()).toContain('Listed')

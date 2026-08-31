@@ -31,6 +31,7 @@
         "dex": "On-chain trading venue using smart contracts, AMMs, or decentralized order books.",
         "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
         "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
+        "data_service": "Domain datasets published as an API — conflict, health, climate and similar research feeds.",
         "aggregator": "Unified API layer across multiple underlying venues or providers.",
         "prop_trading_firm": "Funded-trader or evaluation firm providing capital-backed or simulated market access (e.g. Apex, Topstep).",
         "database": "Connector for querying user-owned SQL, document, or vector data.",
@@ -52,7 +53,8 @@
         "observability": "Monitoring, metrics, error-tracking, and incident platforms read through their APIs.",
         "analytics": "Business-intelligence and product-analytics platforms queried for saved reports and metrics.",
         "payments": "Payments, banking, and money-movement platforms read for balances, transfers, and settlement.",
-        "wallet": "Crypto wallet tracked watch-only through its public address."
+        "wallet": "Crypto wallet tracked watch-only through its public address.",
+        "custom_api_service": "Any other HTTP API, described by the user rather than shipped in this catalog."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
