@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.12-dev.5](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.4...v0.8.12-dev.5) (2026-08-31)
+
+
+### Bug Fixes
+
+* **ci:** do not gate the stg→main clone on head_commit ([4bc3cb7](https://github.com/nexow-ai/nexow/commit/4bc3cb742f9f4ae7b3a0498aee26d7cbe6ddc141))
+
 ## [0.8.12-dev.4](https://github.com/nexow-ai/nexow/compare/v0.8.12-dev.3...v0.8.12-dev.4) (2026-08-31)
 
 

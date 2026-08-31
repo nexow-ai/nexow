@@ -21,10 +21,9 @@ concurrency:
 jobs:
   promote:
     name: Clone stg onto main
-    if: >
-      github.event_name == 'workflow_dispatch'
-      || (github.ref == 'refs/heads/stg'
-          && !contains(github.event.head_commit.message, '[skip actions]'))
+    # No job-level `if` on head_commit — GitHub evaluates it as null on some
+    # merge pushes and fails the workflow in 0s with no jobs. The script below
+    # already no-ops when this is not a merged dev → stg PR.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,9 +83,7 @@ jobs:
             unresolved="$(git diff --name-only --diff-filter=U)"
             echo "Promote merge conflicted in:"
             printf '%s\n' "$unresolved"
-            release_files='CHANGELOG.md
-package.json'
-            extra="$(printf '%s\n' "$unresolved" | grep -vxF -f <(printf '%s\n' "$release_files") || true)"
+            extra="$(printf '%s\n' "$unresolved" | grep -Ev '^(CHANGELOG\.md|package\.json)$' || true)"
             if [ -n "$extra" ]; then
               echo "::error::Promote has non-release conflicts — resolve by hand:" >&2
               printf '%s\n' "$extra" >&2
