@@ -166,6 +166,7 @@ onBeforeUnmount(() => {
       :paused="!visible || paused"
       :embeds-inert="!eager"
       :demo-data="demoData"
+      stats="off"
       :lineage-id="artifact.lineage?.id ?? null"
       :title="artifact.title"
     />

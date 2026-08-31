@@ -285,6 +285,11 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (keys.some((k) => k.startsWith('nexow-appearance'))) {
         useAppearance().reloadPrefsFromStorage()
       }
+      // A peer created/renamed/deleted a custom panel — its per-key records were
+      // just mirrored into localStorage; re-list them into the live registry.
+      if (keys.some((k) => k.startsWith('nexow-custom-panel-'))) {
+        useCustomPanels().reload()
+      }
       if (has('nexow-shortcut-overrides')) {
         useShortcutConfig().reloadFromStorage()
       }

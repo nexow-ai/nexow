@@ -60,7 +60,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
         { icon: AGENTS_ICON, labelKey: 'agents', value: '3' }
       ],
-      features: ['unlimited', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
+      features: ['unlimited', 'panels', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
     },
     {
       key: 'supporter',
@@ -74,7 +74,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
         { icon: AGENTS_ICON, labelKey: 'agents', value: '10' }
       ],
-      features: ['credits', 'limits', 'copilot', 'gradient', 'ui']
+      features: ['credits', 'limits', 'panels', 'copilot', 'gradient', 'ui']
     },
     {
       key: 'sponsor',
@@ -89,7 +89,7 @@ export function buildPlans(marginPct: number): PlanMeta[] {
         { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
         { icon: AGENTS_ICON, labelKey: 'agents', value: '100' }
       ],
-      features: ['credits', 'limits', 'builder', 'copilot', 'logo', 'ui']
+      features: ['credits', 'limits', 'panels', 'builder', 'copilot', 'logo', 'ui']
     },
     {
       key: 'partner',

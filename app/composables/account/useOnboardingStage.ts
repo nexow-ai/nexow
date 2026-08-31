@@ -20,6 +20,7 @@ export function useOnboardingStage() {
   const { settingsOpen } = useSettings()
   const { accountOpen } = useAccount()
   const { reputationOpen } = useReputationPanel()
+  const { monitorOpen } = useMonitorPanel()
 
   const panels: Record<PanelKey, Ref<boolean>> = {
     library: libraryOpen,
@@ -33,7 +34,8 @@ export function useOnboardingStage() {
     themes: themesOpen,
     settings: settingsOpen,
     account: accountOpen,
-    reputation: reputationOpen
+    reputation: reputationOpen,
+    monitor: monitorOpen
   }
 
   const keys = Object.keys(panels) as PanelKey[]

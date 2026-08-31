@@ -1,0 +1,47 @@
+{
+  "monitor": {
+    "title": "Monitor",
+    "close": "Close monitor",
+    "app": {
+      "title": "Application",
+      "live": "live",
+      "cpu": "Main thread",
+      "cpuHint": "Estimated main-thread load — the share of each second the UI thread was blocked. Browsers expose no real CPU meter, so short busy slices go uncounted.",
+      "estimate": "estimate",
+      "congestion": "congestion",
+      "fps": "FPS",
+      "memory": "Memory",
+      "domNodesLabel": "DOM nodes",
+      "memoryHint": "JavaScript heap of the whole app (Chromium only). Where the browser hides the heap, the DOM footprint is charted instead.",
+      "domNodes": "{n} DOM nodes",
+      "ofLimit": "{pct} of {limit}",
+      "network": "Network",
+      "networkHint": "Bytes received by the page, from resource timing. Cross-origin responses without Timing-Allow-Origin report zero bytes, so this is a floor — the request count is complete.",
+      "requests": "{n} requests",
+      "window": "last 2 min",
+      "chartAria": {
+        "cpu": "Main-thread load over the last two minutes",
+        "memory": "Memory use over the last two minutes",
+        "network": "Network throughput over the last two minutes"
+      }
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "running": "{n} running",
+      "total": "All widgets",
+      "cpuShare": "CPU",
+      "idle": "Widgets report while their screen is visible — switch to a screen with running widgets to see their consumption here."
+    },
+    "system": {
+      "title": "System",
+      "storage": "Storage",
+      "storageOf": "{used} of {quota}",
+      "device": "Device",
+      "cores": "{n} cores",
+      "deviceMemory": "{n} GB memory",
+      "connection": "Connection",
+      "session": "Session uptime",
+      "unavailable": "Not reported by this browser"
+    }
+  }
+}

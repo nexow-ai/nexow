@@ -90,6 +90,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'toggle-marketplace': 'i-lucide-store',
   'toggle-store': 'i-lucide-shopping-bag',
   'toggle-themes': 'i-lucide-swatch-book',
+  'toggle-monitor': 'i-lucide-activity',
   'toggle-settings': 'i-lucide-settings',
 
   'copilot-new-chat': 'i-lucide-plus',

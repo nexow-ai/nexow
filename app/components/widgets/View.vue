@@ -588,6 +588,7 @@ watch(
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"
       @link-consumed="linkTargetId = undefined"
+      @log="handleLog"
     />
     <WidgetsRuntime
       v-else-if="activeCode && widgetsActive"

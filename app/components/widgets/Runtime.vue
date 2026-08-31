@@ -42,6 +42,11 @@ const props = defineProps<{
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
   demoData?: import('~/widgets/demoData').WidgetDemoData | null
+  /** Metrics sampling for the Stats tab: 'bg' (default) pulls a perf probe every
+   *  5s so history accumulates while the widget runs on the canvas, 'live' every
+   *  1s (the Stats tab's preview), 'off' for thumbnail/community/share mounts —
+   *  ephemeral hosts whose synthetic widget ids would pollute the history. */
+  stats?: 'off' | 'bg' | 'live'
 }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
@@ -251,7 +256,30 @@ watch(
   { immediate: true }
 )
 
+// Metrics sampler (Stats tab). Pull-mode: the sandbox only accumulates counters;
+// each tick asks for a snapshot-and-reset delta. Skipped while paused — a parked
+// widget would sample flat zeros a row a minute for as long as its screen stays
+// off-view; the gap in the history says "not running", which is the truth.
+// A failed probe (booting, wedged, mid-rebuild) is a skipped tick, not an error.
+const statsStore = useWidgetStats()
+let statsTimer: ReturnType<typeof setInterval> | null = null
+function startStatsSampler() {
+  if (statsTimer) { clearInterval(statsTimer); statsTimer = null }
+  const mode = props.stats ?? 'bg'
+  if (mode === 'off' || !import.meta.client) return
+  const everyMs = mode === 'live' ? 1000 : 5000
+  statsTimer = setInterval(() => {
+    if (props.paused) return
+    bridge.perfProbe()
+      .then((probe) => statsStore.recordProbe(props.widgetId, probe))
+      .catch(() => {})
+  }, everyMs)
+}
+onMounted(startStatsSampler)
+watch(() => props.stats, startStatsSampler)
+
 onBeforeUnmount(() => {
+  if (statsTimer) clearInterval(statsTimer)
   if (themeTimer) clearTimeout(themeTimer)
   clearBootTimers()
   setWidgetEmbed(props.widgetId, null)

@@ -17,11 +17,14 @@
 // resolves through X's auto-import, so the source names are mocked explicitly.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mockComponent, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockComponent, mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import PanelStack from '~/components/ui/PanelStack.vue'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
+
+const { reloadNuxtApp } = vi.hoisted(() => ({ reloadNuxtApp: vi.fn() }))
+mockNuxtImport('reloadNuxtApp', () => reloadNuxtApp)
 
 /** Panel id → the component the stack renders for it. */
 const COMPONENT_FOR: Record<string, string> = {
@@ -36,6 +39,7 @@ const COMPONENT_FOR: Record<string, string> = {
   agents: 'agents-panel-stub',
   connectors: 'connections-panel-stub',
   themes: 'themes-panel-stub',
+  monitor: 'monitor-panel-stub',
   settings: 'settings-panel-stub'
 }
 
@@ -50,6 +54,7 @@ mockComponent('BotsPanel', { template: '<bots-panel-stub />' })
 mockComponent('AgentsPanel', { template: '<agents-panel-stub />' })
 mockComponent('ConnectionsPanel', { template: '<connections-panel-stub />' })
 mockComponent('ThemesPanel', { template: '<themes-panel-stub />' })
+mockComponent('MonitorPanel', { template: '<monitor-panel-stub />' })
 mockComponent('SettingsPanel', { template: '<settings-panel-stub />' })
 
 const mount = (overlay: boolean) =>
@@ -138,6 +143,34 @@ describe('PanelStack', () => {
 
     await wrapper.setProps({ overlay: false })
     expect([...root.element.children]).toEqual(instances)
+  })
+
+  // A dead Lazy* import (Nuxt restart 503, stale deploy hash) is sticky in the
+  // browser's module map — remounting the same URL never retries the network.
+  // PanelStack recovers by reloading the app once; open state is in sessionStorage
+  // so the panel the user wanted comes back with the reload.
+  it('reloads the app when a panel chunk fails to load', async () => {
+    reloadNuxtApp.mockClear()
+    await warmed()
+    vi.useFakeTimers()
+    try {
+      // Warm-up failure of a closed panel stays quiet; the reload fires when the
+      // user opens it (or when an already-open panel's chunk dies).
+      window.dispatchEvent(new ErrorEvent('error', {
+        error: new TypeError(
+          'Failed to fetch dynamically imported module: http://127.0.0.1:3000/_nuxt/components/marketplace/MarketplacePanel.vue'
+        )
+      }))
+      usePanelBehavior().setPanelOpen('marketplace', true)
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(reloadNuxtApp).toHaveBeenCalledWith({ force: true, persistState: true })
+    }
+    finally {
+      vi.useRealTimers()
+      try { sessionStorage.removeItem('nexow-panel-chunk-reload') }
+      catch { /* jsdom */ }
+    }
   })
 
   // Maximizing a panel is a REPOSITION (see usePanelExpand): the stack only owns
