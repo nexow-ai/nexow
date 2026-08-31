@@ -43,7 +43,7 @@ mockNuxtImport('useDashboards', () => () => ({
 mockNuxtImport('useWidgetEmbeds', () => () => ({ embeds: ref(h.embeds) }))
 mockNuxtImport('useWebEmbedAccess', () => () => ({
   allows: h.allows,
-  planName: () => 'Supporter',
+  planName: () => 'Lite',
   promptUpgrade: h.promptUpgrade
 }))
 mockNuxtImport('useSiteLaunchQuota', () => () => ({

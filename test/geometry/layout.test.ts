@@ -20,6 +20,8 @@ import {
   fillGaps,
   overlapEps,
   rectsOverlap,
+  availableSpaceRect,
+  BORDER_MERGE_PX,
   resizeScreenBounds,
   tileMembers,
   toPxRects,
@@ -84,6 +86,60 @@ describe('resizeScreenBounds', () => {
     expect(resizeScreenBounds(viewport, { allowX: true }).w).toBeGreaterThan(1000)
     expect(resizeScreenBounds(viewport, { allowY: true }).h).toBeGreaterThan(800)
     expect(resizeScreenBounds(viewport, { allowX: true }).h).toBe(800)
+  })
+})
+
+describe('availableSpaceRect', () => {
+  const canvas = { w: 1000, h: 800 }
+
+  it('fills the canvas when nothing else is in the way', () => {
+    expect(availableSpaceRect({ x: 100, y: 160, w: 400, h: 400 }, [], canvas))
+      .toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+  })
+
+  it('grows until it touches a neighbour on the same row, overlapping the seam', () => {
+    const self = { x: 40, y: 40, w: 200, h: 200 }
+    const neighbor = { x: 400, y: 20, w: 200, h: 240 }
+    const out = availableSpaceRect(self, [neighbor], canvas)
+    expect(out.x).toBe(0)
+    expect(out.w).toBe(400 + BORDER_MERGE_PX)
+    expect(out.y).toBe(0)
+    expect(out.h).toBe(800)
+  })
+
+  it('stops at a neighbour below in the same column', () => {
+    const self = { x: 40, y: 40, w: 200, h: 120 }
+    const below = { x: 20, y: 400, w: 240, h: 160 }
+    const out = availableSpaceRect(self, [below], canvas)
+    expect(out.x).toBe(0)
+    expect(out.w).toBe(1000)
+    expect(out.y).toBe(0)
+    expect(out.h).toBe(400 + BORDER_MERGE_PX)
+  })
+
+  it('fills the empty cell boxed in by four neighbours', () => {
+    const self = { x: 220, y: 180, w: 80, h: 80 }
+    const others = [
+      { x: 0, y: 160, w: 200, h: 200 },
+      { x: 400, y: 160, w: 200, h: 200 },
+      { x: 200, y: 0, w: 200, h: 140 },
+      { x: 200, y: 400, w: 200, h: 140 }
+    ]
+    const out = availableSpaceRect(self, others, canvas)
+    expect(out.x).toBe(200 - BORDER_MERGE_PX)
+    expect(out.y).toBe(140 - BORDER_MERGE_PX)
+    expect(out.x + out.w).toBe(400 + BORDER_MERGE_PX)
+    expect(out.y + out.h).toBe(400 + BORDER_MERGE_PX)
+  })
+
+  it('never shrinks below the current rect', () => {
+    const self = { x: 100, y: 100, w: 400, h: 400 }
+    const inside = { x: 120, y: 120, w: 40, h: 40 }
+    const out = availableSpaceRect(self, [inside], canvas)
+    expect(out.x).toBeLessThanOrEqual(self.x)
+    expect(out.y).toBeLessThanOrEqual(self.y)
+    expect(out.x + out.w).toBeGreaterThanOrEqual(self.x + self.w)
+    expect(out.y + out.h).toBeGreaterThanOrEqual(self.y + self.h)
   })
 })
 

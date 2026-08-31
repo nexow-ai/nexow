@@ -3,12 +3,21 @@
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
 // the active workspace square, carries on to the header, turns along the header's
 // bottom, dodges up over the active screen tab / open panel toggle and runs out to
-// the app column's trailing edge — one stroke, one comet. Side panels keep their
-// own borders and the rule stops at the app column; only the comet carries on —
-// chromeAccentBeamPath extends the line with the open panel stack's borders.
+// the app column's trailing edge — one stroke, one comet.
 // The tabs draw no border of their own: the rule *is* their border on the sides that
 // face the chrome, and the side facing the canvas is left open, so an active tab
 // reads as a notch cut into the line rather than a box parked beside it.
+//
+// PUSH MODE carries it further. There the open panel stack is a sibling of the app
+// column, so every panel's title bar sits on the header's own row and its rule is
+// the same horizontal line: the rule runs straight on across them to the far edge
+// of the last panel, and dips DOWN around the active tab of any tab row hung under
+// it. That dip is a header tab mirrored — the chrome's tabs open up into the bar,
+// a panel's open down into the panel — so one light serves the whole width instead
+// of every tab strip lighting a rule of its own.
+// OVERLAY floats the stack under the header instead, where there is no such line to
+// continue: the rule stops at the app column and only the comet carries on, split
+// into the stack's own borders by chromeAccentLegs.
 //
 // One path, one coordinate space, one overlay above the whole chrome — not a piece
 // inside each bar. Two reasons. The bars stack (the header paints over the rail), so
@@ -22,8 +31,13 @@
 
 export interface Pt { x: number, y: number }
 
-/** Anything the header's rule breaks around: the active screen tab, an open panel. */
+/** Anything the header's rule breaks around: the active screen tab, an open panel.
+ *  `top` is the edge the line runs along while it is up and around the tab. */
 export interface HeaderTab { left: number, right: number, top: number }
+
+/** The active tab of a panel tab row hung under the rule — the same break, dipped
+ *  the other way, so `bottom` is the edge the line runs along while it is down. */
+export interface PanelTab { left: number, right: number, bottom: number }
 
 export interface ChromeGeo {
   /** The overlay's own box — the full workspace row (app column + push panels). */
@@ -43,8 +57,20 @@ export interface ChromeGeo {
    *  tab per open panel at the trailing edge. */
   tabs: HeaderTab[]
   /** The open side-panel stack, plus where its title-bar rule sits; null when every
-   *  panel is closed. Only the beam travels it — the panels stroke their own borders. */
-  panel: { left: number, right: number, top: number, bottom: number, headerBottom: number } | null
+   *  panel is closed. Docked (push mode), that rule is the header's own line carried
+   *  on, so the rule runs across it, dipping around each hung tab. Overlaid, only the
+   *  beam travels the stack — the panels stroke their own borders. */
+  panel: {
+    left: number
+    right: number
+    top: number
+    bottom: number
+    headerBottom: number
+    /** Docked = the stack is beside the app column, on the header's row. */
+    docked: boolean
+    /** Active tabs of the rows hung under the title-bar rule, left to right. */
+    tabs: PanelTab[]
+  } | null
   radius: number
 }
 
@@ -102,25 +128,32 @@ export function roundedPolyline(points: Pt[], radius: number): string {
   return out.join('')
 }
 
+/** One break in the rule: the span it leaves its axis for, and the `edge` it runs
+ *  along while it is away — a header tab's top, a hung panel tab's bottom. */
+interface Dodge { left: number, right: number, edge: number }
+
 /**
- * Order the header's tabs and fuse any the rule can't fit between.
+ * Order the dodges along a rule and fuse any it can't fit between.
  *
  * Two open panel buttons sit 4px apart. Dipping all the way down to the rule and back
  * up inside 4px would draw a sharp V between them, not two tabs — so anything closer
  * than a dip's worth of room is fused into one tab spanning both. That reads as what
  * it is: a run of open panels sharing an edge. A closed button between two open ones
  * leaves enough room, so it splits them again.
+ *
+ * `furthest` is which edge a fused pair takes — the one further from the rule, so the
+ * single dodge clears both tabs. That is Math.min going up and Math.max going down.
  */
-function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
-  const sorted = [...tabs].sort((a, b) => a.left - b.left)
+function mergeDodges(dodges: Dodge[], radius: number, furthest: (a: number, b: number) => number): Dodge[] {
+  const sorted = [...dodges].sort((a, b) => a.left - b.left)
   const need = radius * 2 + 2 // the two fillets a dip needs, plus a pixel to read as one
-  const out: HeaderTab[] = []
+  const out: Dodge[] = []
 
   for (const t of sorted) {
     const prev = out[out.length - 1]
     if (prev && t.left - prev.right < need) {
       prev.right = Math.max(prev.right, t.right)
-      prev.top = Math.min(prev.top, t.top)
+      prev.edge = furthest(prev.edge, t.edge)
       continue
     }
     out.push({ ...t })
@@ -140,7 +173,7 @@ function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tabs, radius, appColumnWidth } = geo
+  const { rail, railDocked, headerBottom, square, tabs, radius, appColumnWidth, panel } = geo
   const colW = appColumnWidth
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
@@ -167,40 +200,72 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     // header, so the rule just spans the bar.
     headPts.push({ x: railDocked && ax != null ? ax : 0, y: ay })
 
-    for (const t of mergeTabs(tabs, radius)) {
+    const headerDodges = tabs.map(t => ({ left: t.left, right: t.right, edge: t.top }))
+    for (const t of mergeDodges(headerDodges, radius, Math.min)) {
       // Flush against the rail's edge = the tab's leading edge IS the rail's rule, so
       // the line climbs straight out of the rail into the tab with no corner at all.
       const left = ax != null && Math.abs(t.left - (ax + 0.5)) <= 1 ? ax : t.left
       headPts.push({ x: left, y: ay })
-      headPts.push({ x: left, y: t.top })
-      headPts.push({ x: t.right, y: t.top })
+      headPts.push({ x: left, y: t.edge })
+      headPts.push({ x: t.right, y: t.edge })
       headPts.push({ x: t.right, y: ay })
     }
 
     headPts.push({ x: colW, y: ay })
   }
 
-  // Docked, it is all one stroke; otherwise the two rules are separate subpaths (the
-  // dash pattern still runs through both, so the comet sweeps the rail and then the
-  // header just the same).
-  if (railDocked && railPts.length && headPts.length) {
-    return roundedPolyline([...railPts, ...headPts.slice(1)], radius)
+  // Push mode: the panels' title bars stand on the header's own row, so the rule
+  // runs on across them to the far edge of the stack, dipping DOWN around each tab
+  // hung under it — a header tab mirrored, opening into the panel instead of into
+  // the chrome. The panels hand it their border, so this run is drawn whether or
+  // not there is a header rule to join: within a pixel of the header's axis the two
+  // are pulled onto one line (the app column's corner then drops out as collinear),
+  // and otherwise — no header, or one slid away under auto-hide — the panels' rule
+  // is a subpath of its own rather than a jog off the header's.
+  const panelPts: Pt[] = []
+  let fused = false
+
+  if (panel?.docked) {
+    fused = ay != null && Math.abs(panel.headerBottom - 0.5 - ay) <= 1
+    const py = fused ? ay! : panel.headerBottom - 0.5
+
+    panelPts.push({ x: panel.left, y: py })
+    const panelDodges = panel.tabs.map(t => ({ left: t.left, right: t.right, edge: t.bottom }))
+    for (const t of mergeDodges(panelDodges, radius, Math.max)) {
+      panelPts.push({ x: t.left, y: py })
+      panelPts.push({ x: t.left, y: t.edge })
+      panelPts.push({ x: t.right, y: t.edge })
+      panelPts.push({ x: t.right, y: py })
+    }
+    panelPts.push({ x: panel.right, y: py })
+
+    if (fused) headPts.push(...panelPts)
   }
-  return [roundedPolyline(railPts, radius), roundedPolyline(headPts, radius)]
-    .filter(Boolean)
-    .join(' ')
+
+  // Docked, it is all one stroke; otherwise the rules are separate subpaths (the dash
+  // pattern still runs through them in order, so the comet sweeps the rail, then the
+  // header, then the panels just the same).
+  const runs = railDocked && railPts.length && headPts.length
+    ? [roundedPolyline([...railPts, ...headPts.slice(1)], radius)]
+    : [roundedPolyline(railPts, radius), roundedPolyline(headPts, radius)]
+
+  if (!fused) runs.push(roundedPolyline(panelPts, radius))
+
+  return runs.filter(Boolean).join(' ')
 }
 
 /**
- * The three legs that carry the light through an open panel stack's borders. The
- * panels stroke those borders themselves (plain --ui-border, not the accent), so
- * the static rule stops at the app column and only the beam travels on. All
- * three fan out from the junction where the header's rule meets the stack: up
- * the title bar's left edge to the top, down the body's left edge to the bottom,
- * and out along the title bar's rule to the trailing edge. Each leg is its own
- * path rather than a subpath of the rule — a dash walks subpaths one after
- * another, which would run the borders in sequence; separate paths phased a
- * rule-length late (see useChromeAccentBeam) light up all three at once.
+ * The legs that carry the light through an open panel stack's borders. The panels
+ * stroke those borders themselves (plain --ui-border, not the accent), so the
+ * static rule does not travel them — only the beam does. They fan out from the
+ * junction where the header's rule meets the stack: up the title bar's left edge
+ * to the top, down the body's left edge to the bottom, and — overlaid, where the
+ * rule stopped at the app column — out along the title bar's rule to the trailing
+ * edge. Docked, that third run is part of the rule itself, so the comet travels it
+ * rather than splitting into it. Each leg is its own path rather than a subpath of
+ * the rule — a dash walks subpaths one after another, which would run the borders
+ * in sequence; separate paths phased to the junction (see useChromeAccentBeam)
+ * light up together.
  *
  * `len` rides along because the legs are straight lines — no arcs, so no DOM
  * getTotalLength round-trip needed.
@@ -216,9 +281,9 @@ export function chromeAccentLegs(geo: ChromeGeo): AccentLeg[] {
 
   const runs: [Pt, Pt][] = [
     [{ x: px, y: py }, { x: px, y: panel.top }],
-    [{ x: px, y: py }, { x: px, y: panel.bottom }],
-    [{ x: px, y: py }, { x: panel.right, y: py }]
+    [{ x: px, y: py }, { x: px, y: panel.bottom }]
   ]
+  if (!panel.docked) runs.push([{ x: px, y: py }, { x: panel.right, y: py }])
   return runs.map(([a, b]) => ({
     d: roundedPolyline([a, b], geo.radius),
     len: Math.hypot(b.x - a.x, b.y - a.y)
@@ -234,24 +299,35 @@ export function chromeAccentLegs(geo: ChromeGeo): AccentLeg[] {
 // between passes. The gap outruns a whole cycle, so only ever one comet is on the
 // line.
 //
-// The panel legs run the same animation, just phased a rule-length late
-// (`--beam-from: length` instead of 0): a leg's dash head reaches its position 0
-// at the exact moment the main head's leading edge runs off the rule, so the
-// light crosses the junction and splits into the three borders simultaneously —
-// same speed, same clock, no per-leg timers to keep in step. The one thing that
-// must line up is the animations' start times, which is why ChromeAccent keys
-// the beam group on the leg count: legs appearing mid-cycle remount the whole
-// group, restarting every dash on the same frame.
+// The panel legs run the same animation, just phased by the distance to the
+// junction (`--beam-from: junction` instead of 0): a leg's dash head reaches its
+// position 0 at the exact moment the main head passes the junction, so the light
+// splits into the stack's borders as it arrives — same speed, same clock, no
+// per-leg timers to keep in step. Overlaid the junction IS the end of the rule;
+// docked the rule carries on across the panels past it, which is why the phase is
+// a number of its own rather than the rule's length. The one thing that must line
+// up is the animations' start times, which is why ChromeAccent keys the beam group
+// on the leg count: legs appearing mid-cycle remount the whole group, restarting
+// every dash on the same frame.
 
 const HEAD_PX = 14 // the bright leading dash
 const TAIL_PX = 78 // the glow trailing behind it
 const SPEED_PX_S = 320
 const REST_MS = 2600
 
-export function useChromeAccentBeam(length: Ref<number>, legs: Ref<AccentLeg[]>) {
-  // The legs run concurrently, so the cycle only has to outlast the longest one.
+export function useChromeAccentBeam(
+  length: Ref<number>,
+  legs: Ref<AccentLeg[]>,
+  /** Distance along the rule to the panel stack — where the legs branch off.
+   *  Defaults to the rule's end, which is where it is whenever the rule stops at
+   *  the app column. */
+  junction: Ref<number> = length
+) {
+  // The legs run concurrently, so the cycle only has to outlast the longest one —
+  // measured from the junction it leaves the rule at, not from the rule's end.
   const maxLeg = computed(() => legs.value.reduce((m, l) => Math.max(m, l.len), 0))
-  const sweep = computed(() => length.value + maxLeg.value + (SPEED_PX_S * REST_MS) / 1000)
+  const span = computed(() => Math.max(length.value, junction.value + maxLeg.value))
+  const sweep = computed(() => span.value + (SPEED_PX_S * REST_MS) / 1000)
   const cycleMs = computed(() => (sweep.value / SPEED_PX_S) * 1000)
   const enabled = computed(() => length.value > 0)
 
@@ -265,7 +341,7 @@ export function useChromeAccentBeam(length: Ref<number>, legs: Ref<AccentLeg[]>)
   })
 
   const vars = computed(() => varsFrom(0))
-  const legVars = computed(() => varsFrom(length.value))
+  const legVars = computed(() => varsFrom(junction.value))
 
   return { enabled, vars, legVars }
 }

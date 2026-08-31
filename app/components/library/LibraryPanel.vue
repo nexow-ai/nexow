@@ -12,6 +12,10 @@ import { notify } from '~/utils/notify'
 const { libraryOpen, loadLibrary, libraryTab, libraryTabRequest } = useWidgetLibrary()
 const { recoverOrphanWidgets } = useDashboards()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
+const { isPanelExpanded } = usePanelExpand()
+// Maximized: this panel's column is lifted into a fullscreen sheet over the app
+// (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
+const expanded = computed(() => libraryOpen.value && isPanelExpanded('library'))
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
 const { loadScreenLibrary } = useScreenLibrary()
@@ -70,7 +74,7 @@ watch(libraryOpen, (v) => {
   <aside
     class="relative h-full shrink-0 overflow-hidden"
     :class="[
-      overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
+      !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       libraryOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
@@ -78,23 +82,30 @@ watch(libraryOpen, (v) => {
     :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable" :panel-id="'library'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'library'" />
     <UiPanelInfoMenu :panel-id="'library'" />
-    <div class="flex h-full flex-col" :style="{ width: widthFor('library') + 'px' }">
+    <div
+      class="flex flex-col"
+      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
+      :style="expanded ? undefined : { width: widthFor('library') + 'px' }"
+    >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-box" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
         </div>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('library.close')"
-          @click="libraryOpen = false"
-        />
+        <div class="flex items-center gap-1">
+          <UiPanelExpandButton :panel-id="'library'" />
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('library.close')"
+            @click="libraryOpen = false"
+          />
+        </div>
       </header>
 
       <!-- Tabs -->

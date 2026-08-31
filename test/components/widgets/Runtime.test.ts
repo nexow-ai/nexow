@@ -156,7 +156,7 @@ describe('WidgetRuntime', () => {
 
   // A Sponsor owns the server rung, so a page that refuses to be framed is SHOWN
   // through it rather than parked behind a button whose only purpose was to be
-  // pressed. The metered remote browser is the rung that still waits to be asked.
+  // pressed. The remote browser stays idle while that cheaper rung is enough.
   it('serves a blocked web embed through the server service, unprompted', async () => {
     const restoreFetch = stubEmbedRoutes()
     const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
@@ -209,6 +209,62 @@ describe('WidgetRuntime', () => {
       await vi.waitFor(() => expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(true))
     } finally {
       restoreFetch()
+    }
+  })
+
+  it('opens the remote browser when the server preview fails, unprompted', async () => {
+    const g = globalThis as Record<string, unknown>
+    const previousFetch = g.fetch
+    g.fetch = vi.fn(async (url: string) => {
+      if (url === '/api/embeds/web/server') {
+        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
+      }
+      if (url === '/api/embeds/web/remote-browser') {
+        return {
+          ok: true,
+          json: async () => ({ viewerUrl: 'https://viewer.example.com/s/1', sessionId: 'sess-1' })
+        }
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          finalUrl: 'https://www.forexfactory.com/',
+          embeddable: false,
+          block: {
+            reason: 'frame-ancestors',
+            message: 'This site blocks browser embeds with its Content Security Policy.',
+            header: 'content-security-policy',
+            headerValue: "frame-ancestors 'self'"
+          }
+        })
+      }
+    })
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    try {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w1' }
+      })
+      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+      opts.onEmbed({
+        kind: 'iframe',
+        provider: 'web',
+        url: 'https://www.forexfactory.com/',
+        title: 'Forex Factory Calendar',
+        allow: 'fullscreen',
+        sandbox: 'allow-scripts allow-same-origin',
+        blocked: {
+          reason: 'frame-ancestors',
+          message: 'This site blocks browser embeds with its Content Security Policy.',
+          header: 'content-security-policy',
+          headerValue: "frame-ancestors 'self'"
+        }
+      } satisfies EmbeddedMedia)
+
+      await vi.waitFor(() => expect(wrapper.find('iframe[src="https://viewer.example.com/s/1"]').exists()).toBe(true))
+      expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+    } finally {
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
     }
   })
 
@@ -305,7 +361,7 @@ describe('WidgetRuntime', () => {
     } satisfies EmbeddedMedia)
     await nextTick()
 
-    expect(wrapper.text()).toContain('Unlock this with the Sponsor plan.')
+    expect(wrapper.text()).toContain('Unlock this with the Elite plan.')
     // The button is still there — a lock that leads somewhere, not a dead end.
     expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
@@ -330,6 +386,53 @@ describe('WidgetRuntime', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Start camera')).toBe(true)
     const players = wrapper.findAll('iframe')
     expect(players).toHaveLength(1)
+  })
+
+  // A sandbox paints nothing until the widget's render() has run, so the wait is
+  // covered by the loader the user picked for the boot splash instead of an empty
+  // box — and it is the SANDBOX that says when to stop ('boot:done' → onBooted).
+  describe('the boot loader', () => {
+    const mount = () => mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const loader = (w: Awaited<ReturnType<typeof mount>>) =>
+      w.findComponent({ name: 'ThemesActiveLoader' })
+
+    it('appears once the wait is long enough to be worth showing, then leaves on boot', async () => {
+      vi.useFakeTimers()
+      try {
+        const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+        const wrapper = await mount()
+        // A widget that paints in a frame or two must not flash a loader.
+        expect(loader(wrapper).exists()).toBe(false)
+
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+
+        const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // A boot that never reports back (hung on a top-level await, a message lost to a
+    // frame swap) must not leave the widget behind a loader for good.
+    it('gives up on its own when the sandbox never reports back', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount()
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+
+        await vi.advanceTimersByTimeAsync(11_000)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   it('mounts and unmounts without error for empty code', async () => {

@@ -16,9 +16,9 @@ import {
   detectTileTemplateThroughImageProxy,
   detectVectorMapLibraryUsage
 } from '../connections/scanWidgetCode'
-import { ENTRY_PATH, type WidgetFile } from '~/widgets/files'
+import { ENTRY_PATH, scannableCode, type WidgetFile } from '~/widgets/files'
 import { repoMap } from '~/codegen/repoDraft'
-import { linkWidgetFiles } from '~/widgets/moduleGraph'
+import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -966,14 +966,58 @@ export function hasNamedExport(code: string, name: string): boolean {
   )
 }
 
+/**
+ * Blank every STATIC import / export-from declaration, leaving the offsets of
+ * everything else intact.
+ *
+ * Uses the module-graph scanner rather than a regex: the old line-anchored regex only
+ * matched a single-line `import … from '…'`, so a multi-line `import {\n a,\n b\n} from
+ * './lib/x.js'`, an `export { a } from './x.js'` or an `export * from './x.js'` — all
+ * ordinary in a multi-file widget — reached `new Function()` untouched and were reported
+ * as "not valid JavaScript". That marked a working tree red and fed a bogus finding into
+ * the next turn. Dynamic `import('…')` stays: it is an expression and parses as script.
+ */
+const STATIC_IMPORT_HEAD = new RegExp(
+  // `import 'x'` — side effect.
+  '^import\\s*$'
+  // `import x, { a as b } from 'x'` / `import * as ns from 'x'`. The clause is restricted to
+  // what an import clause may actually contain, which is what keeps a run-on scan out: a
+  // `const from = 'y'` two statements below an `export` reaches the same scanner, and its
+  // head carries an `=` that no real clause has.
+  + "|^import\\s+[A-Za-z_$0-9{},*\\s]*\\bfrom\\s*$"
+  // `export * from 'x'` / `export * as ns from 'x'` / `export { a } from 'x'`.
+  + "|^export\\s*(?:\\*(?:\\s+as\\s+[A-Za-z_$][\\w$]*)?|\\{[^}]*\\})\\s*from\\s*$"
+)
+
+function stripStaticImports(code: string): string {
+  const refs = importsOf(code).filter((r) => !r.dynamic)
+  let out = code
+  for (let i = refs.length - 1; i >= 0; i--) {
+    const r = refs[i]!
+    // ONLY a real declaration is removed. importsOf reports the first string literal that
+    // follows an `import`/`export` keyword at brace depth 0, which for `export function
+    // render(ctx) { … }` is a literal in a LATER statement — deleting from the keyword to
+    // there would swallow the whole function and make valid code fail to parse. So the text
+    // between the keyword and the quote has to look like the declaration it claims to be.
+    const head = out.slice(r.statementStart, Math.max(r.statementStart, r.start - 1))
+    if (!STATIC_IMPORT_HEAD.test(head)) continue
+    // Past the closing quote, then an optional trailing `;` on the same line.
+    let end = r.end + 1
+    const tail = /^[ \t]*;?/.exec(out.slice(end))
+    if (tail) end += tail[0].length
+    out = out.slice(0, r.statementStart) + out.slice(end)
+  }
+  return out
+}
+
 function moduleSyntaxError(code: string): string | null {
   try {
     // Parse only, never execute. The generated code is an ES module, so normalize
     // the small export surface we support into script syntax first. Static CDN
-    // imports are outside the preferred contract but still valid modules; drop
-    // simple import declarations so this parser does not reject them outright.
-    const script = code
-      .replace(/^\s*import\s+[^;\n]+(?:;|\n)/gm, '')
+    // imports are outside the preferred contract but still valid modules, and
+    // cross-file imports are how a multi-file widget is wired; drop the
+    // declarations so this parser does not reject them outright.
+    const script = stripStaticImports(code)
       .replace(/\bexport\s+(async\s+function\s+)/g, '$1')
       .replace(/\bexport\s+(function\s+)/g, '$1')
       .replace(/\bexport\s+(class\s+)/g, '$1')
@@ -992,26 +1036,44 @@ function moduleSyntaxError(code: string): string | null {
 
 export function lintWidgetCode(code: string, providers?: GenProvider[], files?: readonly WidgetFile[]): string[] {
   const issues: string[] = []
-  // Cross-file imports, when this widget is a tree. The sandbox has NO resolver — every
-  // file becomes its own data: URL and relative specifiers are rewritten against an
-  // import map — so an unresolvable import is a hard boot failure, not a warning. Caught
-  // here it costs the verifier's one repair round; missed, it costs the user a widget
-  // that renders a red error panel.
-  if (files && files.length > 1) {
-    const linked = linkWidgetFiles(files)
+  // The tree this lint covers. Everything below reads `scanned` (every .js file joined)
+  // rather than the entry alone: a `fetch()` hidden in lib/net.js is exactly as broken as
+  // one in index.js, and a lint that only ever saw the entry told the model its widget was
+  // clean while the sandbox blocked it at runtime. Only the two ENTRY-specific checks —
+  // the render export and the link graph — keep their own inputs.
+  const tree = files?.length ? files : null
+  const scanned = tree ? scannableCode({ files: [...tree] }) : code
+  // Cross-file imports. The sandbox has NO resolver — every file becomes its own data: URL
+  // and relative specifiers are rewritten against an import map — so an unresolvable import
+  // is a hard boot failure, not a warning. Checked for a ONE-file tree too: an entry that
+  // imports './lib/x.js' before that module has been written is precisely the state the
+  // "there is no lib/x.js in this widget" report comes from, and skipping the check there
+  // let the one case that produces the error ship unflagged.
+  if (tree) {
+    const linked = linkWidgetFiles(tree)
     if (!linked.ok) issues.push(linked.error)
   }
   // The most common hard-fail the provider-only lint missed: code with no render
   // entry point. The sandbox throws "no render() export" at runtime; catch it here
   // so the single repair turn can fix it before the widget ever mounts (#38).
+  // Deliberately the ENTRY only — a render() in a helper file is not an entry point.
   if (code.trim() && !hasNamedExport(code, 'render')) {
     issues.push(
       'The widget has no `render` export. It must `export async function render(ctx) { … }` (or `export const render = (ctx) => { … }`).'
     )
   }
-  const syntaxError = code.trim() ? moduleSyntaxError(code) : null
-  if (syntaxError) {
-    issues.push(`The widget code is not valid JavaScript and fails to parse: ${syntaxError}.`)
+  // Parsed per FILE, not over the join: a syntax error has to be attributed to the module
+  // that carries it (the model has to know which file to reopen), and concatenating two
+  // modules can also invent an error that neither of them has.
+  for (const f of tree ?? [{ path: ENTRY_PATH, code }]) {
+    if (!f.path.endsWith('.js') || !f.code.trim()) continue
+    const err = moduleSyntaxError(f.code)
+    if (!err) continue
+    issues.push(
+      tree && tree.length > 1
+        ? `${f.path} is not valid JavaScript and fails to parse: ${err}.`
+        : `The widget code is not valid JavaScript and fails to parse: ${err}.`
+    )
   }
   // Direct network calls to a THIRD-PARTY host cannot work: the sandbox's connect-src
   // allows only the app's own origin and the module CDNs, so fetch / XHR / WebSocket /
@@ -1020,7 +1082,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // (nothing told it not to), the widget rendered blank or spun forever, and the linter
   // did not notice even though the exact detection regex already existed in
   // app/connections/scanWidgetCode.ts for the connections popover.
-  for (const api of detectDirectNetworkCalls(code)) {
+  for (const api of detectDirectNetworkCalls(scanned)) {
     issues.push(
       `The code calls ${api} against an external host, which cannot work: the widget sandbox may only fetch from this app's own `
       + 'origin (ctx.image/ctx.video/ctx.map URLs) or a module CDN — every other host is blocked. '
@@ -1035,7 +1097,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // the model reaches for a plain <img src="https://..."> (nothing told it not
   // to), the sandbox's img-src allowlist blocks it, and the image just renders
   // broken with no console error to notice.
-  if (detectRawExternalImageSrc(code)) {
+  if (detectRawExternalImageSrc(scanned)) {
     issues.push(
       'The code assigns an external image URL directly to a `src` (e.g. `<img src="https://...">` or `el.src = \'https://...\'`), '
       + 'which cannot work: the sandbox\'s img-src CSP only allows a short list of module-CDN hosts. '
@@ -1045,7 +1107,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // Same class of silent failure, for video: the model reaches for a plain
   // <video src="https://..."> (nothing told it not to), the sandbox's media-src
   // allowlist blocks it, and the video never plays with no console error to notice.
-  if (detectRawExternalVideoSrc(code)) {
+  if (detectRawExternalVideoSrc(scanned)) {
     issues.push(
       'The code assigns an external media URL directly to a `<video>`/`<audio>`/`<source>` `src` (or a `videoEl.src = \'https://...\'` assignment), '
       + 'which cannot work: the sandbox\'s media-src CSP only allows a short list of module-CDN hosts. '
@@ -1057,7 +1119,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // ctx.map.tileUrl() / a pre-fetched GeoJSON. This shipped a real blank-map bug —
   // Leaflet mounts and pans fine, but the tile <img> requests are silently
   // CSP-blocked, with nothing in the console pointing at why.
-  if (detectHardcodedMapAssetUrl(code)) {
+  if (detectHardcodedMapAssetUrl(scanned)) {
     issues.push(
       'The code hands a hard-coded http(s) URL straight to L.tileLayer(...) or registerMap(name, url), which cannot work: the '
       + "sandbox's img-src CSP has no allowance for third-party tile/asset hosts, so every tile or GeoJSON request is silently "
@@ -1069,7 +1131,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // A vector map library pointed at a THIRD-PARTY style/tile host. The library itself
   // works now (connect-src allows the app's own origin), but a foreign style URL is
   // still blocked and still renders a permanently blank map.
-  if (detectVectorMapLibraryUsage(code)) {
+  if (detectVectorMapLibraryUsage(scanned)) {
     issues.push(
       'The code points a MapLibre/Mapbox GL map at a third-party style or tile host (e.g. `mapbox://styles/...`, '
       + 'api.maptiler.com, demotiles.maplibre.org). That cannot work: the widget sandbox may only fetch from this app\'s own '
@@ -1082,7 +1144,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // The workaround a model invents when it knows ctx.image() bypasses img-src but has
   // not connected that ctx.map.tileUrl() exists. Shipped in a real build and produced
   // exactly the blank map it was invented to avoid.
-  if (detectTileTemplateThroughImageProxy(code)) {
+  if (detectTileTemplateThroughImageProxy(scanned)) {
     issues.push(
       'The code wraps a tile URL template in ctx.image() (e.g. `ctx.image(\'https://.../{z}/{x}/{y}.png\')`), which cannot work: '
       + 'ctx.image() percent-encodes its argument immediately, so the literal `{z}`/`{x}`/`{y}` tokens are baked into the proxy '
@@ -1093,7 +1155,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // `html` imported from preact/react instead of htm. The module never loads at all —
   // "does not provide an export named 'html'" — so the widget is a blank tile, and the
   // mistake is easy to make because htm's whole purpose is to be used WITH preact.
-  if (detectHtmlImportedFromPreact(code)) {
+  if (detectHtmlImportedFromPreact(scanned)) {
     issues.push(
       'The code imports `html` from preact/react, which does not export it — the module fails to load with '
       + '"does not provide an export named \'html\'" and the widget renders nothing. `html` is htm\'s tagged template: '
@@ -1107,7 +1169,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // permits the module CDNs and fonts.gstatic.com (the font FILES), never the
   // stylesheet host. The widget renders fine but logs a CSP violation as an ERROR,
   // which is a failing verdict at publish/smoke time for a purely cosmetic line.
-  if (detectBlockedStylesheetHost(code)) {
+  if (detectBlockedStylesheetHost(scanned)) {
     issues.push(
       'The code loads a stylesheet from a host the sandbox blocks (e.g. `fonts.googleapis.com`, or any `<link rel="stylesheet">` '
       + "outside the module CDNs): style-src allows only esm.sh / cdn.jsdelivr.net / unpkg.com / cdn.skypack.dev / ga.jspm.io / "
@@ -1120,7 +1182,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   // Leaflet without its stylesheet: mounts, pans and zooms perfectly while rendering
   // a blank box, because that stylesheet is what positions the tile layer. Cost a full
   // billed repair round in a real build, misdiagnosed as a tile problem.
-  if (detectLeafletWithoutStylesheet(code)) {
+  if (detectLeafletWithoutStylesheet(scanned)) {
     issues.push(
       'The code builds a Leaflet map but never loads leaflet.css. There is no bundler here to pull it in, and without it the '
       + 'map renders as a BLANK BOX even though it mounts, pans and zooms correctly — the stylesheet is what positions the tile '
@@ -1132,7 +1194,7 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   if (providers?.length) {
     const known = new Set(providers.map((p) => p.id.toLowerCase()))
     const referenced = new Set<string>()
-    for (const m of code.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
+    for (const m of scanned.matchAll(/provider\s*:\s*['"`]([\w-]+)['"`]/g)) {
       referenced.add(m[1]!.toLowerCase())
     }
     const unknown = [...referenced].filter((id) => !known.has(id))

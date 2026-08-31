@@ -221,3 +221,14 @@ describe('uniqueName', () => {
     expect(uniqueName('   ', [])).toBe('Screen')
   })
 })
+
+describe('buildScreen — file trees', () => {
+  it('carries a widget\'s files into its pending record', () => {
+    const entry = "import { a } from './lib/a.js'\nexport function render(){}"
+    const files = [{ path: 'index.js', code: entry }, { path: 'lib/a.js', code: 'export const a = 1' }]
+    const build = buildScreen(screen({
+      widgets: [{ ref: 'w1', title: 'Sun', fx: 0, fy: 0, fw: 0.5, fh: 0.5, code: entry, files }]
+    }), ids())
+    expect(build.records).toEqual([{ widgetId: 'id1', title: 'Sun', code: entry, files }])
+  })
+})

@@ -36,6 +36,10 @@
       "signIn": "Iniciar sesión"
     },
     "reputation": {
+      "close": "Cerrar reputación",
+      "refresh": "Actualizar",
+      "tabBadges": "Insignias",
+      "tabHistory": "Historial",
       "pointsLabel": "Reputación",
       "pts": "pts",
       "level": {
@@ -51,7 +55,7 @@
       "earnedCount": "{earned}/{total} conseguidas",
       "progressOf": "{value}/{next}",
       "retry": "Reintentar",
-      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad. Toca cualquier insignia para ver qué significa y cómo conseguirla.",
+      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad. Cada nivel de insignia añade créditos reales a tu saldo. Toca cualquier insignia para ver qué significa y cómo conseguirla.",
       "achievements": {
         "pioneer": {
           "title": "Pionero",
@@ -384,6 +388,19 @@
         "notEarnedYet": "Aún no conseguida",
         "expand": "Toca para ver qué significa y desde cuándo.",
         "collapse": "Toca para cerrar."
+      },
+      "reward": {
+        "credits": "+{n} créditos",
+        "section": "Recompensas en créditos",
+        "modalCaption": "Recompensa de insignia · añadida a tu saldo de créditos",
+        "earnedFromBadge": "+{n} créditos ganados",
+        "nextTier": "+{n} créditos en el siguiente nivel",
+        "pending": "Créditos pendientes: el servidor aún no ha verificado este nivel",
+        "earnedTotal": "{n} créditos ganados con insignias",
+        "claiming": "Añadiendo los créditos de tus insignias…",
+        "toastTitle": "Recompensas de insignias",
+        "toastBody": "+{n} créditos por {count} insignia | +{n} créditos por {count} insignias",
+        "viewCredits": "Ver créditos"
       }
     },
     "tabUsage": "Uso",
@@ -493,11 +510,23 @@
       "actionFailed": "Algo salió mal. Inténtalo de nuevo.",
       "react": "Reaccionar con {emoji}",
       "emoji": {
-        "open": "Emojis y stickers",
+        "open": "Emojis, stickers y GIFs",
         "more": "Más reacciones",
         "recent": "Recientes",
+        "searchPlaceholder": "Buscar emoji…",
+        "searchStickers": "Buscar stickers…",
+        "searchEmpty": "Ningún emoji coincide.",
         "stickers": "Stickers",
+        "mediaOpen": "Stickers y GIFs",
+        "animatedStickers": "Stickers animados",
+        "normalStickers": "Stickers normales",
+        "gifs": "GIFs",
+        "memes": "Memes",
+        "nexow": "Nexow",
+        "emojiArt": "Arte emoji",
         "sendSticker": "Enviar sticker {sticker}",
+        "sendGif": "Enviar GIF",
+        "sendMeme": "Enviar meme",
         "groups": {
           "smileys": "Caras",
           "gestures": "Gestos",
@@ -508,7 +537,8 @@
           "travel": "Viajes y lugares",
           "objects": "Objetos",
           "markets": "Mercados",
-          "symbols": "Símbolos"
+          "symbols": "Símbolos",
+          "flags": "Banderas"
         },
         "packs": {
           "reactions": "Reacciones",
@@ -652,9 +682,9 @@
           }
         },
         "supporter": {
-          "name": "Supporter",
+          "name": "Lite",
           "tagline": "Para creadores que quieren más margen.",
-          "cta": "Hazte Supporter",
+          "cta": "Pasar a Lite",
           "features": {
             "credits": "50.000 créditos cada mes",
             "limits": "Hasta 30 bots y 10 agentes",
@@ -664,9 +694,9 @@
           }
         },
         "sponsor": {
-          "name": "Sponsor",
+          "name": "Elite",
           "tagline": "Para usuarios avanzados que van en serio.",
-          "cta": "Hazte Sponsor",
+          "cta": "Pasar a Elite",
           "features": {
             "credits": "800.000 créditos cada mes",
             "limits": "Hasta 300 bots y 100 agentes",
@@ -1437,6 +1467,15 @@
       "disabledToast": "Bloqueo desactivado",
       "pad": {
         "backspace": "Borrar el último dígito"
+      },
+      "skip": {
+        "label": "No volver a pedir",
+        "m15": "15 min",
+        "m30": "30 min",
+        "h1": "1 hora",
+        "h4": "4 horas",
+        "d1": "1 día",
+        "w1": "1 semana"
       },
       "overlay": {
         "title": "Nexow está bloqueado",

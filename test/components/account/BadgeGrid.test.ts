@@ -1,4 +1,4 @@
-// The badge wall shared by Account → Reputation and Community → You. What it
+// The badge wall shared by the Reputation panel and Community → You. What it
 // promises: every family on screen with honest earned counts, a card that says
 // SINCE WHEN it was earned (and admits when the log is older than the badge),
 // an expand-in-place detail that explains what it means / why it matters / how
@@ -286,5 +286,46 @@ describe('AccountBadgeGrid — narrowing the wall', () => {
     await nextTick()
     expect(wrapper.text()).toContain('Storyteller')
     expect(wrapper.text()).toContain('Automator')
+  })
+})
+
+describe('credit rewards', () => {
+  it('prices the next tier on a locked face and every rung of the ladder', async () => {
+    const wrapper = await mount({ achievements: [achievement({ id: 'storyteller' })] })
+    await settle()
+
+    expect(wrapper.find('[data-testid="badge-next-reward"]').text()).toContain('+2,500 credits')
+
+    await face(wrapper, 'Storyteller')!.trigger('click')
+    await nextTick()
+    const rungs = wrapper.findAll('[data-testid="ladder-reward"]').map((el) => el.text().trim())
+    expect(rungs).toEqual(['+2,500 credits', '+10,000 credits', '+40,000 credits'])
+    // Nothing earned yet: the reward line only says what the next bar pays.
+    expect(wrapper.find('[data-testid="badge-reward-line"]').text()).toContain('+2,500 credits at the next tier')
+  })
+
+  it('tells a paid rung from one the ledger still owes when it knows the ledger', async () => {
+    const rewards = new Map([
+      ['storyteller:1', { id: 'storyteller', tier: 1, credits: 2500, at: NOW }]
+    ])
+    const wrapper = await mountSuspended(BadgeGrid, {
+      props: {
+        summary: summary({
+          achievements: [achievement({ id: 'storyteller', tier: 2, value: 10, nextThreshold: 50, progress: 0 })]
+        }),
+        rewards
+      }
+    })
+    await settle()
+    await face(wrapper, 'Storyteller')!.trigger('click')
+    await nextTick()
+
+    const rungs = wrapper.findAll('[data-testid="ladder-reward"]')
+    expect(rungs).toHaveLength(3)
+    expect(rungs[0]!.attributes('title')).toBeUndefined() // bronze: paid
+    expect(rungs[1]!.attributes('title')).toContain('pending') // silver: reached, not yet paid
+    expect(rungs[2]!.attributes('title')).toBeUndefined() // gold: not reached
+    // Earned-so-far counts only what the ledger actually paid.
+    expect(wrapper.find('[data-testid="badge-reward-line"]').text()).toContain('+2,500 credits earned')
   })
 })

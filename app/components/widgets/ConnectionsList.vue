@@ -1,12 +1,23 @@
 <script setup lang="ts">
-// Presentational list of one widget's connection rows (venue logo + name +
-// account status, plus and a BLOCKED-egress warning for non-bridge fetches). Rendered as
+// Presentational list of one widget's data sources (venue logo + name + account
+// status, the public API hosts it reads keylessly, and a BLOCKED-egress warning for
+// non-bridge fetches). Rendered as
 // the hover detail behind each header connection logo (WidgetConnectionsIcons) —
 // a single venue per popover, or the merged remainder behind the "+N" overflow.
 import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
+import type { ScannedOpenApi } from '~/connections/scanWidgetCode'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
-defineProps<{ venues: VenueRow[]; custom: WidgetConnectionRows['custom'] }>()
+withDefaults(
+  defineProps<{
+    venues: VenueRow[]
+    /** Public endpoints read through the keyless ctx.data.http()/asset() proxy — no
+     *  venue, no key, no account, so they carry only a host. */
+    openApis?: ScannedOpenApi[]
+    custom: WidgetConnectionRows['custom']
+  }>(),
+  { openApis: () => [] }
+)
 
 const { t } = useI18n({ useScope: 'global' })
 const { openVenueConnector } = useVenueConnectorLink()
@@ -64,6 +75,22 @@ const { openVenueConnector } = useVenueConnectorLink()
             class="shrink-0 rounded bg-elevated px-1 text-[9px] font-medium uppercase tracking-wide text-dimmed"
           >{{ c.env }}</span>
         </div>
+      </div>
+    </li>
+
+    <!-- A public API the widget reads through ctx.data.http(). Unlike the blocked row
+         below, this WORKS — it is the sanctioned way to read an endpoint the connector
+         registry does not cover — so it is presented as an ordinary data source whose
+         name happens to be a hostname. -->
+    <li v-for="api in openApis" :key="`api:${api.host}`" class="rounded-md p-1.5 bg-elevated/50">
+      <div class="flex items-center gap-2">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded bg-elevated">
+          <UIcon name="i-lucide-globe" class="size-3.5 text-muted" />
+        </span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ api.host }}</span>
+      </div>
+      <div class="mt-1 pl-8 text-[11px] text-dimmed">
+        {{ $t('widget.connections.publicApi') }}
       </div>
     </li>
 

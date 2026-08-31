@@ -1,0 +1,159 @@
+// @vitest-environment nuxt
+//
+// The widget header's own right-click menu — the one that shows and hides the
+// bar's pieces, mirroring the header panel strip's button menu.
+//
+// What matters here is the wiring, not the markup:
+//
+//  - the two chrome clusters CLAIM the right-click (capture + stop), so the menu
+//    opens instead of WidgetBox's widget menu, while the title between them
+//    still bubbles — that's what keeps the widget menu reachable from the bar;
+//  - a checkbox row actually removes the control from the bar, and the choice
+//    survives in storage (it is one app-wide setting, not per widget);
+//  - hide everything and a stub takes the cluster's place, because a hidden
+//    button can't be right-clicked and the user would otherwise be stuck.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
+import Header from '~/components/dashboard/DashboardWidgetBoxHeader.vue'
+import {
+  WIDGET_HEADER_ITEMS,
+  useWidgetHeaderItems
+} from '~/composables/widgets/useWidgetHeaderItems'
+import { useOverlayContextMenu } from '~/composables/ui-chrome/useOverlayContextMenu'
+import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
+
+const STORAGE_KEY = 'nexow-widget-header-hidden'
+
+let wrapper: VueWrapper | null = null
+/** Right-clicks that made it past the header — i.e. reached WidgetBox. */
+const hostContextMenu = vi.fn()
+
+async function mount(props: Record<string, unknown> = {}) {
+  const resolved = {
+    widgetId: 'w1',
+    title: 'W',
+    isLocked: false,
+    maximized: false,
+    isPrompt: false,
+    ...props
+  }
+  // Wrapped in a host that listens the way WidgetBox does, so "did this bubble?"
+  // is an assertion rather than a guess.
+  wrapper = await mountSuspended(defineComponent({
+    setup: () => () => h('div', { onContextmenu: hostContextMenu }, [h(Header, resolved)])
+  }))
+  return wrapper
+}
+
+/** The menu is teleported to <body>; `.at(-1)` skips a same-text control the
+ *  bar itself renders earlier in the document. */
+function menuRow(label: string) {
+  return [...document.body.querySelectorAll('button')]
+    .filter(b => b.textContent?.trim() === label)
+    .at(-1)
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  __resetPersistedStateBindingsForTests()
+  // useState survives between cases in one file — start every test on a full bar
+  // with no menu open.
+  useWidgetHeaderItems().showAll()
+  useOverlayContextMenu().close()
+  hostContextMenu.mockClear()
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
+})
+
+describe('DashboardWidgetBoxHeader chrome menu', () => {
+  it('right-clicking the controls opens the chrome menu instead of the widget menu', async () => {
+    await mount()
+
+    await wrapper!.find('[aria-label="Close widget"]').trigger('contextmenu')
+
+    expect(document.body.textContent).toContain('Header items')
+    expect(document.body.textContent).toContain('Connections')
+    // Claimed, not shared: WidgetBox must not also open its own menu.
+    expect(hostContextMenu).not.toHaveBeenCalled()
+  })
+
+  it('right-clicking the leading badge cluster opens the same menu', async () => {
+    await mount()
+
+    await wrapper!.find('div.contents').trigger('contextmenu')
+
+    expect(document.body.textContent).toContain('Header items')
+    expect(hostContextMenu).not.toHaveBeenCalled()
+  })
+
+  it('right-clicking the title still bubbles, so the widget menu survives', async () => {
+    await mount()
+
+    await wrapper!.find('span').trigger('contextmenu')
+
+    expect(hostContextMenu).toHaveBeenCalled()
+    expect(document.body.textContent).not.toContain('Header items')
+  })
+
+  it('unchecking a row drops that control from the bar and remembers it', async () => {
+    await mount()
+    expect(wrapper!.find('[aria-label="Rerender widget"]').exists()).toBe(true)
+
+    await wrapper!.find('[aria-label="Close widget"]').trigger('contextmenu')
+    menuRow('Rerender')!.click()
+    await nextTick()
+
+    expect(wrapper!.find('[aria-label="Rerender widget"]').exists()).toBe(false)
+    // One app-wide setting, so it has to outlive the widget that toggled it.
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({ rerender: true })
+  })
+
+  it('a checkbox row keeps the menu open so several can be flipped in one go', async () => {
+    await mount()
+
+    await wrapper!.find('[aria-label="Close widget"]').trigger('contextmenu')
+    menuRow('Rerender')!.click()
+    await nextTick()
+    menuRow('Publish')!.click()
+    await nextTick()
+
+    expect(wrapper!.find('[aria-label="Publish widget"]').exists()).toBe(false)
+    expect(document.body.textContent).toContain('Header items')
+  })
+
+  it('with every piece hidden a stub keeps the menu reachable', async () => {
+    const items = useWidgetHeaderItems()
+    for (const item of WIDGET_HEADER_ITEMS) items.toggle(item.id)
+    await mount()
+
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(false)
+    const stub = wrapper!.find('[aria-label="Header items — right-click to show buttons"]')
+    expect(stub.exists()).toBe(true)
+
+    // Left click too, not just right — at that point the stub is the only door.
+    await stub.trigger('click')
+    expect(menuRow('Show all')).toBeTruthy()
+
+    menuRow('Show all')!.click()
+    await nextTick()
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
+  })
+
+  it('keeps the stop-recording control out of the hidden set', async () => {
+    // `capture` hidden must not strip a take in progress of its stop button —
+    // that control is live state, not chrome.
+    const items = useWidgetHeaderItems()
+    items.toggle('capture')
+    await mount()
+
+    expect(items.isVisible('capture')).toBe(false)
+    // Idle: the camera is gone, and the bar still has its other controls.
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
+  })
+})

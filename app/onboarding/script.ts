@@ -129,10 +129,13 @@ export interface TourStop {
   ask?: readonly string[]
 }
 
-/** Panels the tour can drive — mirrors the boolean composables in ui-chrome. */
+/** Panels the tour can drive — mirrors the boolean composables in ui-chrome.
+ *  Not every one gets a stop: Reputation and Store are here so the stage can CLOSE
+ *  them, which is what keeps a stray open panel out of the walkthrough. */
 export type PanelKey =
   | 'library' | 'connectors' | 'copilot' | 'bots' | 'agents'
-  | 'marketplace' | 'community' | 'themes' | 'settings' | 'account'
+  | 'marketplace' | 'store' | 'community' | 'themes' | 'settings'
+  | 'account' | 'reputation'
 
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
 export function panelAnchor(id: PanelKey): string {

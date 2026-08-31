@@ -70,4 +70,10 @@ describe('catalogue', () => {
   it('exposes distinct quick reactions', () => {
     expect(new Set(QUICK_REACTIONS).size).toBe(QUICK_REACTIONS.length)
   })
+
+  it('lists one flag per ISO country, in the same order as the profile list', async () => {
+    const { COUNTRIES, countryFlagEmoji } = await import('~/utils/profile/country')
+    const flags = EMOJI_GROUPS.find((g) => g.id === 'flags')
+    expect(flags?.emojis).toEqual(COUNTRIES.map(([code]) => countryFlagEmoji(code)))
+  })
 })

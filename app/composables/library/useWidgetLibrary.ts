@@ -22,6 +22,7 @@ import {
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
+import { canonicalTree, versionFiles } from '~/widgets/files'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // Registers the cross-tab library subscriber only once, however many components
@@ -77,9 +78,13 @@ export function useWidgetLibrary() {
     })
   }
 
-  /** Active version's code in a version list (used to dedupe library snapshots). */
+  /** Identity of a version list's active version, used to dedupe library snapshots:
+   *  the WHOLE tree (canonicalTree), which is the bare source for a one-file widget —
+   *  so legacy keys are unchanged, and two trees differing only in lib/x.js no longer
+   *  merge onto one entry. */
   function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null): string | undefined {
-    return (versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1])?.code
+    const v = versions.find((x) => x.id === activeVersionId) ?? versions[versions.length - 1]
+    return v ? canonicalTree(versionFiles(v)) : undefined
   }
 
   /**
@@ -240,6 +245,12 @@ export function useWidgetLibrary() {
     return !!rec && !rec.versions.length && !!rec.chat?.length
   }
 
+  /** Whether closing creates a Library entry. Empty placeholder widgets do not. */
+  async function widgetHasContent(widgetId: string): Promise<boolean> {
+    const rec = await getWidgetRecord(widgetId)
+    return !!rec && (!!rec.versions.length || !!rec.chat?.length)
+  }
+
   async function renameLibrary(id: string, title: string) {
     const next = title.trim()
     if (!next) return
@@ -266,6 +277,7 @@ export function useWidgetLibrary() {
     saveWidgetToLibrary,
     archiveWidget,
     widgetIsDraft,
+    widgetHasContent,
     recoverOrphans,
     renameLibrary,
     removeFromLibrary

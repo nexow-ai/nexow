@@ -8,11 +8,13 @@ import {
   showcaseHexVariant,
   type ShowcaseBadge
 } from '~/utils/profile/showcaseBadges'
+import { badgeRewardTotal } from '~/utils/reputation'
+import { creditsLabel } from '~/billing/plans'
 
 const selected = defineModel<ShowcaseBadge[]>({ default: () => [] })
 
 const { t } = useI18n({ useScope: 'global' })
-const { openAccountTab } = useAccount()
+const { openReputation } = useReputationPanel()
 const auth = useAuth()
 const { summary, loading, load } = useReputation()
 
@@ -47,8 +49,17 @@ function labelFor(id: string) {
   return t(`account.reputation.achievements.${id}.title`)
 }
 
-function openReputation() {
-  openAccountTab('reputation')
+/** What a badge has paid its owner — the picker shows earned badges only, so
+ *  this is money already banked, not a promise. */
+function rewardFor(badge: ShowcaseBadge): number {
+  return badgeRewardTotal(badge.id, badge.tier)
+}
+
+/** Spoken form: the tiny visible chip is abbreviated, screen readers get the number. */
+function optionLabel(badge: ShowcaseBadge): string {
+  const paid = rewardFor(badge)
+  if (paid <= 0) return labelFor(badge.id)
+  return `${labelFor(badge.id)}. ${t('account.reputation.reward.credits', { n: paid.toLocaleString() })}`
 }
 </script>
 
@@ -74,7 +85,7 @@ function openReputation() {
         variant="soft"
         icon="i-lucide-award"
         :label="t('account.profile.showcase.openReputation')"
-        @click="openReputation"
+        @click="openReputation()"
       />
     </div>
 
@@ -112,7 +123,7 @@ function openReputation() {
             ? 'border-primary/50 bg-primary/10'
             : atCap ? 'border-transparent opacity-50' : 'border-transparent hover:bg-elevated'"
           :aria-selected="isSelected(badge.id)"
-          :aria-label="labelFor(badge.id)"
+          :aria-label="optionLabel(badge)"
           :disabled="atCap && !isSelected(badge.id)"
           @click="toggle(badge.id)"
         >
@@ -123,6 +134,15 @@ function openReputation() {
           />
           <span class="line-clamp-2 w-full text-[10px] leading-tight text-muted">
             {{ labelFor(badge.id) }}
+          </span>
+          <!-- Abbreviated on purpose: four of these share a row in a narrow panel. -->
+          <span
+            v-if="rewardFor(badge) > 0"
+            class="inline-flex items-center gap-0.5 text-[9px] font-semibold tabular-nums text-primary/80"
+            data-testid="picker-reward"
+          >
+            <UIcon name="i-lucide-coins" class="size-2.5 shrink-0" />
+            +{{ creditsLabel(rewardFor(badge)) }}
           </span>
         </button>
       </div>

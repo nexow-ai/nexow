@@ -3,7 +3,7 @@
 // summary exists (an empty chrome row above the profile is worse than no row), show
 // the score and the level medallion, say something when nothing has been earned
 // yet, and route two different taps to two different places — the strip chrome
-// opens Account → Reputation, an individual badge opens the detail modal for THAT
+// opens the Reputation panel, an individual badge opens the detail modal for THAT
 // badge. Prestige medals sort ahead of tiered badges so the rarest thing you own is
 // the first thing anyone sees.
 //
@@ -19,7 +19,6 @@ import { clearNoticeEvents, getNoticeEvents, putNoticeEvents } from '~/account/n
 import { __resetNoticeHistory } from '~/composables/ui-chrome/useNoticeHistory'
 import type { AchievementState, PrestigeState, ReputationSummary } from '~/utils/reputation'
 import type { BadgeModalItem } from '~/composables/account/useBadgeModal'
-import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
 
 const { refs, spies } = vi.hoisted(() => ({
   refs: {
@@ -28,7 +27,7 @@ const { refs, spies } = vi.hoisted(() => ({
   },
   spies: {
     load: vi.fn(async () => {}),
-    openAccountTab: vi.fn((_tab: AccountPanelTab) => {}),
+    openReputation: vi.fn(() => {}),
     showDetail: vi.fn((_item: BadgeModalItem) => {})
   }
 }))
@@ -46,8 +45,8 @@ mockNuxtImport('useReputation', () => () => ({
   load: spies.load
 }))
 
-mockNuxtImport('useAccount', () => () => ({
-  openAccountTab: (tab: AccountPanelTab) => spies.openAccountTab(tab)
+mockNuxtImport('useReputationPanel', () => () => ({
+  openReputation: () => spies.openReputation()
 }))
 
 mockNuxtImport('useBadgeModal', () => () => ({
@@ -163,7 +162,7 @@ describe('CommunityReputationStrip — the summary line', () => {
     expect(wrapper.findAll('.hex')).toHaveLength(1)
   })
 
-  it('opens Account → Reputation from the strip chrome', async () => {
+  it('opens the Reputation panel from the strip chrome', async () => {
     summaryRef.value = summary({ points: 10 })
     const wrapper = await mount()
     const buttons = wrapper.findAll('button')
@@ -171,15 +170,13 @@ describe('CommunityReputationStrip — the summary line', () => {
     expect(buttons).toHaveLength(2)
     await buttons[0]!.trigger('click')
     await buttons[1]!.trigger('click')
-    expect(spies.openAccountTab).toHaveBeenCalledTimes(2)
-    expect(spies.openAccountTab).toHaveBeenNthCalledWith(1, 'reputation')
-    expect(spies.openAccountTab).toHaveBeenNthCalledWith(2, 'reputation')
+    expect(spies.openReputation).toHaveBeenCalledTimes(2)
     expect(spies.showDetail).not.toHaveBeenCalled()
   })
 
   it('hands the chrome taps to the host when it hosts the wall itself', async () => {
-    // Community → You shows the badges section in-tab; jumping to the Account
-    // panel from there would be a worse answer than the one already on screen.
+    // Community → You shows the badges section in-tab; opening the Reputation
+    // panel over it would be a worse answer than the one already on screen.
     summaryRef.value = summary({ points: 10 })
     const wrapper = await mount({ inline: true })
     const buttons = wrapper.findAll('button')
@@ -187,7 +184,7 @@ describe('CommunityReputationStrip — the summary line', () => {
     await buttons[1]!.trigger('click')
 
     expect(wrapper.emitted('openWall')).toHaveLength(2)
-    expect(spies.openAccountTab).not.toHaveBeenCalled()
+    expect(spies.openReputation).not.toHaveBeenCalled()
     // With its own name: "Badges" is the tab it opens and "See all badges" is the
     // badge modal's way OUT of Community — neither can be reused here.
     expect(buttons[0]!.attributes('aria-label')).toBe('Open your badges')
@@ -236,7 +233,7 @@ describe('CommunityReputationStrip — the badge row', () => {
     expect(badge).toBeTruthy()
     await badge!.trigger('click')
 
-    expect(spies.openAccountTab).not.toHaveBeenCalled()
+    expect(spies.openReputation).not.toHaveBeenCalled()
     expect(spies.showDetail).toHaveBeenCalledTimes(1)
     expect(spies.showDetail).toHaveBeenCalledWith({
       id: 'storyteller',

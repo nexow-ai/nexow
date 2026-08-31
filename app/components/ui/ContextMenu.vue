@@ -50,16 +50,22 @@ function clamp(v: number, min: number, max: number) {
   return Math.min(Math.max(v, min), max)
 }
 
+// x/y come in as CURSOR coords (client px). The panel lives inside the zoomed
+// root, where offsetWidth and the left/top we write are layout px — so both the
+// anchor and the viewport are converted once, here (see useUiZoomFactor).
+const uiZoom = useUiZoomFactor()
+
 function place() {
   const el = panel.value
   if (!el) return
   const w = el.offsetWidth
   const h = el.offsetHeight
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const z = uiZoom.value
+  const vw = window.innerWidth / z
+  const vh = window.innerHeight / z
   pos.value = {
-    x: clamp(menuX.value, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
-    y: clamp(menuY.value - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
+    x: clamp(menuX.value / z, MARGIN, Math.max(MARGIN, vw - w - MARGIN)),
+    y: clamp(menuY.value / z - CURSOR_INSET, MARGIN, Math.max(MARGIN, vh - h - MARGIN))
   }
 }
 
@@ -69,7 +75,7 @@ watch(
     closeSub()
     if (!open) return
     // Paint at the cursor first so the element exists to measure, then correct.
-    pos.value = { x: menuX.value, y: menuY.value }
+    pos.value = { x: menuX.value / uiZoom.value, y: menuY.value / uiZoom.value }
     await nextTick()
     place()
   }
@@ -101,15 +107,18 @@ const openSubGroups = computed<ContextMenuItem[][]>(() => {
 
 async function openSubFor(key: string, row: HTMLElement) {
   openSubKey.value = key
-  const anchor = row.getBoundingClientRect()
+  // getBoundingClientRect is visual px; the flyout is placed in layout px.
+  const z = uiZoom.value
+  const box = row.getBoundingClientRect()
+  const anchor = { left: box.left / z, right: box.right / z, top: box.top / z }
   subPos.value = { x: anchor.right + 4, y: anchor.top - 4 }
   await nextTick()
   const el = subPanel.value
   if (!el) return
   const w = el.offsetWidth
   const h = el.offsetHeight
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const vw = window.innerWidth / z
+  const vh = window.innerHeight / z
   let x = anchor.right + 4
   if (x + w > vw - MARGIN) x = Math.max(MARGIN, anchor.left - w - 4)
   subPos.value = {
@@ -118,14 +127,39 @@ async function openSubFor(key: string, row: HTMLElement) {
   }
 }
 
+// Leaving a flyout's parent row for a plain row doesn't shut the flyout at once:
+// the pointer's path from the row to an item lower in the flyout runs diagonally
+// across the rows beneath it, and an instant close makes the flyout vanish
+// mid-way. A short grace covers that traverse; entering the flyout cancels it.
+const SUB_CLOSE_GRACE = 160
+let subCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelSubClose() {
+  if (subCloseTimer) clearTimeout(subCloseTimer)
+  subCloseTimer = null
+}
+
 function closeSub() {
+  cancelSubClose()
   openSubKey.value = null
+}
+
+function scheduleSubClose() {
+  if (!openSubKey.value || subCloseTimer) return
+  subCloseTimer = setTimeout(() => {
+    subCloseTimer = null
+    openSubKey.value = null
+  }, SUB_CLOSE_GRACE)
 }
 
 function onRowEnter(e: PointerEvent, item: ContextMenuItem, key: string) {
   if (item.disabled) return
-  if (childGroups(item).length) void openSubFor(key, e.currentTarget as HTMLElement)
-  else closeSub()
+  if (childGroups(item).length) {
+    cancelSubClose()
+    void openSubFor(key, e.currentTarget as HTMLElement)
+  } else {
+    scheduleSubClose()
+  }
 }
 
 function onRowClick(e: MouseEvent, item: ContextMenuItem, key: string) {
@@ -166,7 +200,10 @@ watch(
   }
 )
 
-onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
+onBeforeUnmount(() => {
+  cancelSubClose()
+  window.removeEventListener('keydown', onMenuKey)
+})
 </script>
 
 <template>
@@ -272,8 +309,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
       <div
         v-if="openSubGroups.length"
         ref="subPanel"
-        class="absolute z-10 max-h-[calc(100vh-16px)] min-w-36 overflow-y-auto overscroll-contain rounded-md bg-default p-1 shadow-lg ring ring-default"
+        class="absolute z-10 max-h-[calc(100vh-16px)] min-w-44 overflow-y-auto overscroll-contain rounded-md bg-default p-1 shadow-lg ring ring-default"
         :style="{ left: `${subPos.x}px`, top: `${subPos.y}px` }"
+        @pointerenter="cancelSubClose"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
@@ -303,12 +341,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
                 :class="sub.color === 'error' ? 'text-error' : 'text-dimmed'"
               />
               {{ sub.label }}
-              <UIcon
-                v-if="sub.type === 'checkbox'"
-                name="i-lucide-check"
-                class="ml-auto size-4 shrink-0 transition-opacity"
-                :class="sub.checked ? 'text-primary opacity-100' : 'opacity-0'"
-              />
+              <span
+                v-if="(sub as any).kbds?.length || sub.type === 'checkbox'"
+                class="ml-auto flex items-center gap-1.5 pl-3"
+              >
+                <span v-if="(sub as any).kbds?.length" class="flex items-center gap-0.5">
+                  <UKbd v-for="(key, ki) in (sub as any).kbds" :key="ki" :value="key" size="sm" />
+                </span>
+                <UIcon
+                  v-if="sub.type === 'checkbox'"
+                  name="i-lucide-check"
+                  class="size-4 shrink-0 transition-opacity"
+                  :class="sub.checked ? 'text-primary opacity-100' : 'opacity-0'"
+                />
+              </span>
             </button>
           </template>
         </template>

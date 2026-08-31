@@ -93,7 +93,13 @@ afterEach(async () => {
 
 async function mount() {
   return mountSuspended(HeaderCreditsButton, {
-    global: { stubs: { UPopover: PopoverStub } }
+    global: {
+      stubs: {
+        UPopover: PopoverStub,
+        // Keep the upgrade sheet out of this suite — it has its own tests.
+        AccountPlansUpgradeModal: true
+      }
+    }
   })
 }
 
@@ -105,7 +111,7 @@ describe('HeaderCreditsButton', () => {
       const wrapper = await mount()
 
       expect(wrapper.find('button').exists()).toBe(true)
-      expect(wrapper.text()).toContain('AI credits')
+      expect(wrapper.text()).toContain('Credits')
     })
 
     // A zero balance rendered before the fetch lands reads as "you have nothing".
@@ -139,7 +145,37 @@ describe('HeaderCreditsButton', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('120k')
-      expect(wrapper.text()).toContain('Supporter')
+      // `supporter` is the billing key; the tier is named Lite everywhere it shows.
+      expect(wrapper.text()).toContain('Lite')
+      expect(wrapper.text()).not.toContain('Supporter')
+    })
+
+    // The chip is the upgrade path out of a thin balance, so on any tier below the
+    // top rung it has to be reachable — not decoration.
+    it.each([
+      ['free', 'Free'],
+      ['supporter', 'Lite']
+    ])('makes the %s tier visible and actionable', async (plan, label) => {
+      state.plan.value = plan
+      const wrapper = await mount()
+
+      const chip = wrapper.find('button.credits-plan')
+      expect(chip.text()).toContain(label)
+      expect(chip.classes()).toContain(`credits-plan--${plan}`)
+      expect(chip.classes()).toContain('credits-plan--action')
+      expect(chip.attributes('disabled')).toBeUndefined()
+    })
+
+    // Nothing to sell someone already on the top rung.
+    it('names Sponsor as Elite and stops offering an upgrade', async () => {
+      state.plan.value = 'sponsor'
+      const wrapper = await mount()
+
+      const chip = wrapper.find('button.credits-plan')
+      expect(chip.text()).toContain('Elite')
+      expect(wrapper.text()).not.toContain('Sponsor')
+      expect(chip.classes()).not.toContain('credits-plan--action')
+      expect(chip.attributes('disabled')).toBeDefined()
     })
 
     // Held credits are reserved against a run in flight; without saying so the
@@ -167,20 +203,42 @@ describe('HeaderCreditsButton', () => {
   describe('running low', () => {
     // The warning is the whole point of putting this in the header: a run that
     // dies mid-generation for lack of credits is a bad way to find out.
-    it('warns and marks the button when the balance is nearly spent', async () => {
-      state.available.value = 900
+    it('turns orange and pings when the balance is running low', async () => {
+      state.available.value = 3_000
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Running low')
       expect(wrapper.find('button').classes()).toContain('text-warning')
       expect(wrapper.find('.bg-warning').exists()).toBe(true)
+      expect(wrapper.find('.credits-ping').exists()).toBe(true)
     })
 
-    it('stays quiet on a healthy balance', async () => {
+    it('turns red when the balance drops below 1k', async () => {
+      state.available.value = 900
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Running low')
+      expect(wrapper.find('button').classes()).toContain('text-error')
+      expect(wrapper.find('.bg-error').exists()).toBe(true)
+      expect(wrapper.find('button').classes()).not.toContain('text-warning')
+    })
+
+    it('turns green when the balance is plentiful', async () => {
+      state.available.value = 60_000
+      const wrapper = await mount()
+
+      expect(wrapper.text()).not.toContain('Running low')
+      expect(wrapper.find('button').classes()).toContain('text-success')
+      expect(wrapper.find('.credits-ping').exists()).toBe(false)
+    })
+
+    it('stays quiet on a mid-range balance', async () => {
+      state.available.value = 20_000
       const wrapper = await mount()
 
       expect(wrapper.text()).not.toContain('Running low')
       expect(wrapper.find('button').classes()).toContain('text-dimmed')
+      expect(wrapper.find('.credits-ping').exists()).toBe(false)
     })
   })
 

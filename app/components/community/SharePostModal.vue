@@ -10,6 +10,7 @@ import { originFromOwnPost } from '~/marketplace/assetTypes'
 import { stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
 import { bumpWidgetOriginTick } from '~/composables/widgets/useWidgetOriginTick'
 import { notify } from '~/utils/notify'
+import { appendEmojiPick } from '~/utils/community/emojiPick'
 
 const props = defineProps<{
   open: boolean
@@ -187,13 +188,21 @@ async function onPost() {
           </UDropdownMenu>
         </div>
 
-        <UTextarea
-          v-model="caption"
-          :rows="2"
-          autoresize
-          size="sm"
-          :placeholder="t('community.sharePost.captionPlaceholder')"
-        />
+        <div class="flex items-end gap-1.5">
+          <AccountMessagesEmojiTrigger
+            side="top"
+            align="start"
+            @select="(value, kind) => { caption = appendEmojiPick(caption, value, kind) }"
+          />
+          <UTextarea
+            v-model="caption"
+            :rows="2"
+            autoresize
+            size="sm"
+            class="min-w-0 flex-1"
+            :placeholder="t('community.sharePost.captionPlaceholder')"
+          />
+        </div>
 
         <p class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('community.sharePost.preview') }}

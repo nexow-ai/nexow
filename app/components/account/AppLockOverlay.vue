@@ -14,10 +14,31 @@
 // before the app's shortcut layers (they bind on document / window-bubble, which
 // run after window-capture) and routes digits into the pad.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { SKIP_LOCK_CHOICES } from '~/utils/security/appLock'
 
 const { t } = useI18n({ useScope: 'global' })
 const appLock = useAppLock()
 const auth = useAuth()
+
+const SKIP_LABEL: Record<(typeof SKIP_LOCK_CHOICES)[number], string> = {
+  [15 * 60_000]: 'm15',
+  [30 * 60_000]: 'm30',
+  [60 * 60_000]: 'h1',
+  [4 * 60 * 60_000]: 'h4',
+  [24 * 60 * 60_000]: 'd1',
+  [7 * 24 * 60 * 60_000]: 'w1'
+}
+
+const skipItems = computed(() =>
+  SKIP_LOCK_CHOICES.map((ms) => ({
+    ms,
+    label: t(`account.appLock.skip.${SKIP_LABEL[ms]}`)
+  }))
+)
+
+function toggleSkip(ms: number): void {
+  void appLock.setSkipPreference(appLock.skipMs.value === ms ? null : ms)
+}
 
 // The lock state is device-local and client-only, but app.vue also backs SSR'd
 // routes (public profiles) — rendering the glass on the client's FIRST pass there
@@ -209,6 +230,32 @@ async function wipeAndSignOut(): Promise<void> {
                 </button>
               </template>
             </AccountAppLockPinPad>
+
+            <!-- Persistent "don't ask again" window. Empty (none selected) writes
+                 skipUntil as null on the next unlock, so the usual idle lock returns. -->
+            <fieldset class="mt-6 w-full">
+              <legend class="mb-2 w-full text-center text-[11px] text-white/45">
+                {{ t('account.appLock.skip.label') }}
+              </legend>
+              <div class="grid grid-cols-3 gap-1.5" role="radiogroup" :aria-label="t('account.appLock.skip.label')">
+                <button
+                  v-for="opt in skipItems"
+                  :key="opt.ms"
+                  type="button"
+                  role="radio"
+                  :aria-checked="appLock.skipMs.value === opt.ms"
+                  class="rounded-full border px-2 py-1.5 text-[11px] tabular-nums transition-colors"
+                  :class="
+                    appLock.skipMs.value === opt.ms
+                      ? 'border-neutral-200/50 bg-neutral-200/15 text-white'
+                      : 'border-neutral-400/20 text-white/50 hover:border-neutral-300/35 hover:text-white/80'
+                  "
+                  @click="toggleSkip(opt.ms)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </fieldset>
           </div>
 
           <!-- forgot-PIN view: destructive reset, deliberately not an unlock -->

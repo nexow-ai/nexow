@@ -1,0 +1,62 @@
+// Which editor tab a widget's prompt panel is showing — Chat / Wires / Code /
+// Terminal. Lifted out of PromptPanel into shared state so the widget header
+// (and a group's fan-out) can open a specific tab without prop-drilling.
+// Ephemeral, like useWidgetView: a reload lands every widget on Chat.
+
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+
+export type WidgetEditorTab = 'prompt' | 'code' | 'logs' | 'links'
+
+export const WIDGET_EDITOR_TABS: readonly WidgetEditorTab[] = [
+  'prompt',
+  'links',
+  'code',
+  'logs'
+] as const
+
+/** Icons + i18n keys matching PromptPanel's tab strip. */
+export const WIDGET_EDITOR_TAB_META: Record<
+  WidgetEditorTab,
+  { icon: string, labelKey: string }
+> = {
+  prompt: { icon: 'i-lucide-message-square', labelKey: 'widget.tabs.prompt' },
+  links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
+  code: { icon: 'i-lucide-code', labelKey: 'widget.tabs.code' },
+  logs: { icon: 'i-lucide-terminal', labelKey: 'widget.tabs.logs' }
+}
+
+export function useWidgetEditorTab() {
+  // Keyed by widget id; absent = default 'prompt'. Reactive object (not a Map)
+  // so Vue tracks per-id reads/writes through useState's deep reactivity.
+  const tabs = useState<Record<string, WidgetEditorTab>>('nexow-widget-editor-tabs', () => ({}))
+  const view = useWidgetView()
+
+  function get(widgetId: string): WidgetEditorTab {
+    return tabs.value[widgetId] ?? 'prompt'
+  }
+
+  function set(widgetId: string, tab: WidgetEditorTab) {
+    tabs.value = { ...tabs.value, [widgetId]: tab }
+  }
+
+  /** Enter the editor on a tab. Clicking the already-open tab returns to the
+   *  running widget — same toggle feel as the old single edit button. */
+  function open(widgetId: string, tab: WidgetEditorTab) {
+    if (view.get(widgetId) === 'prompt' && get(widgetId) === tab) {
+      view.set(widgetId, 'ui')
+      return
+    }
+    set(widgetId, tab)
+    view.set(widgetId, 'prompt')
+  }
+
+  /** Forget a widget's tab (on unmount/removal) so the map can't grow unbounded. */
+  function clear(widgetId: string) {
+    if (!(widgetId in tabs.value)) return
+    const next = { ...tabs.value }
+    delete next[widgetId]
+    tabs.value = next
+  }
+
+  return { tabs, get, set, open, clear }
+}

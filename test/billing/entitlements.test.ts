@@ -117,6 +117,10 @@ describe('premium appearance classification', () => {
     const built = defaultAppearance()
     built.themes.dark.accent = { type: 'customGradient', from: '#112233', to: '#445566', mid: null, angle: 135 }
     expect(requiredTier(built)).toBe('sponsor')
+
+    const rgb = defaultAppearance()
+    rgb.rgbMode = true
+    expect(requiredTier(rgb)).toBe('sponsor')
   })
 })
 
@@ -228,6 +232,15 @@ describe('gatePremiumPrefs', () => {
     // …and the source is untouched either way.
     expect(p.themes.light.accent.type).toBe('customGradient')
   })
+
+  it('folds RGB mode off below Sponsor without touching the saved pref', () => {
+    const p = defaultAppearance()
+    p.rgbMode = true
+    expect(gatePremiumPrefs(p, 'free').rgbMode).toBe(false)
+    expect(gatePremiumPrefs(p, 'supporter').rgbMode).toBe(false)
+    expect(gatePremiumPrefs(p, 'sponsor')).toBe(p)
+    expect(p.rgbMode).toBe(true)
+  })
 })
 
 describe('sanitizePrefs — new structural fields', () => {
@@ -237,6 +250,7 @@ describe('sanitizePrefs — new structural fields', () => {
     expect(p.canvasPattern).toBe(d.canvasPattern)
     expect(p.canvasPatternScale).toBe(d.canvasPatternScale)
     expect(p.canvasAurora).toBe(false)
+    expect(p.rgbMode).toBe(false)
   })
 
   it('clamps unknown enum values instead of trusting them', () => {

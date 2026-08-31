@@ -4,6 +4,10 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
+import { versionOrdinals } from '~/widgets/history'
+import { scannableCode } from '~/widgets/files'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -44,10 +48,48 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 // shared editor state; `versions` here backs the Code tab (save / update / draft)
 // and the tab-visibility gate.
 const versions = useWidgetVersions(() => props.widgetId)
-const { activeVersion, generating, streamedCode } = versions
+const { activeVersion, selectedVersion, generating, streamedCode } = versions
 const view = useWidgetView()
 
-const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
+// ---- Which version these tabs are showing ----------------------------------
+// The Code and Wires tabs render the version the CHAT's rail is pointing at, not
+// whatever the widget happens to be running. The pick lives in shared state
+// (useWidgetVersionPick) rather than in each tab's own copy of the record, which is
+// what stopped the three tabs from disagreeing: the Code tab used to re-read the
+// record on entry and the Wires tab never read it at all, so clicking v4 in the chat
+// left them showing two different things.
+const scannedCode = computed(() => scannableCode(selectedVersion.value))
+
+/** `v4` as the rail draws it — same numbering, from the same helper, so the chip and
+ *  the rail can't disagree about which commit is which. */
+const selectedOrdinal = computed(() => {
+  const id = selectedVersion.value?.id
+  if (!id) return null
+  return versionOrdinals(versions.history.value, versions.record.value?.ancestry ?? []).get(id) ?? null
+})
+
+/** Reading an older commit: worth one line of chrome, because everything below it —
+ *  the source, the file tree, the wiring — is then about a build that is NOT the one
+ *  the widget would run. Absent (and free) in the normal case. */
+const readingOlder = computed(() => !!selectedVersion.value && !versions.isLatestSelected.value)
+
+// The rail moved while this panel was mounted. `selectedVersion` resolves the pick
+// against THIS instance's copy of the record, so a pick naming a version the copy
+// predates would silently fall back to the running one and the Code tab would never
+// move. Re-reading on the raw pick id is what closes that.
+const versionPick = useWidgetVersionPick()
+watch(
+  () => versionPick.pickedId(props.widgetId),
+  () => { void versions.refresh() }
+)
+
+// Shared with the widget header icons so Chat / Wires / Code / Terminal each
+// open the matching tab rather than a generic "edit" toggle.
+const editorTabs = useWidgetEditorTab()
+const tab = computed({
+  get: (): WidgetEditorTab => editorTabs.get(props.widgetId),
+  set: (value: WidgetEditorTab) => editorTabs.set(props.widgetId, value)
+})
 const codeDraft = ref('')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -97,13 +139,17 @@ const WIDGET_TAB = '__widget__'
 const tabItems = computed((): PromptTabItem[] => {
   const items: PromptTabItem[] = [
     { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
-    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' }
+    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
   ]
-  // Wires sits between Builder and Code: it is another way to SHAPE the widget,
-  // so it belongs beside the builder rather than after the source.
-  if (hasCode.value) items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  // Wires sits between Chat and Code: it is another way to SHAPE the widget,
+  // so it belongs beside the builder rather than after the source. Keep the
+  // tab visible when the header (or a link gesture) already opened it, even
+  // before the first build — otherwise the strip and the body disagree.
+  if (hasCode.value || tab.value === 'links') {
+    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  }
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
-  if (hasCode.value) {
+  if (hasCode.value || tab.value === 'logs') {
     items.push({
       value: 'logs',
       label: t('widget.tabs.logs'),
@@ -120,13 +166,70 @@ function onTabChange(value: string | null) {
     view.set(props.widgetId, 'ui')
     return
   }
-  tab.value = value as typeof tab.value
+  tab.value = value as WidgetEditorTab
 }
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
 // The editor has unsaved changes vs. the active version's stored code.
 const isModified = computed(() => versions.isModified(codeDraft.value))
+
+// ---- The commit rail, beside Chat / Wires / Code ---------------------------
+// One instance, outside the tab transition, so switching those three tabs never
+// tears the timeline down and remounts it. Logs is the only editor tab that does
+// not ask "which build is this" — the rail hides there (`v-show`) without dying.
+//
+// A jump lands on the chat message that built a version, so jump targets only
+// exist while the chat is mounted. The chat publishes them (and the walk-back)
+// through its exposed handle; everywhere else a node click just moves the reading
+// head. The widget on the canvas keeps running whatever it was running until the
+// run prompt (WidgetsVersionRunPrompt) asks.
+const chatRef = ref<{
+  jumpToVersion: (versionId: string) => void
+} | null>(null)
+const chatJumpableIds = ref<string[]>([])
+
+const railProps = computed(() => ({
+  history: versions.history.value,
+  ancestry: versions.record.value?.ancestry ?? [],
+  lineage: versions.record.value?.lineage,
+  activeVersionId: activeVersion.value?.id ?? null,
+  selectedVersionId: selectedVersion.value?.id ?? null,
+  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : []
+}))
+
+/** Nothing committed and nothing inherited: no line to draw. */
+const showRail = computed(() => railProps.value.history.length > 0 || railProps.value.ancestry.length > 0)
+
+/** A rail click held back by "discard your unsaved edits?". */
+const pendingVersionId = ref<string | null>(null)
+
+/**
+ * Move the reading head from the rail.
+ *
+ * Landing on another version reloads the editor onto it, which would throw away
+ * typed-but-unsaved source without a word — cheap to ignore when the rail lived over
+ * in the chat, not cheap at all now that it sits beside the editor. So the Code tab
+ * asks first, and only when there is actually something to lose.
+ */
+function onRailSelect(versionId: string) {
+  if (versionId === selectedVersion.value?.id) return
+  if (tab.value === 'code' && isModified.value) {
+    pendingVersionId.value = versionId
+    return
+  }
+  versions.select(versionId)
+}
+
+function onDiscardConfirmed() {
+  const id = pendingVersionId.value
+  pendingVersionId.value = null
+  if (id) versions.select(id)
+}
+
+function onRailJump(versionId: string) {
+  chatRef.value?.jumpToVersion(versionId)
+}
 
 // Keep the code draft aligned with the persisted version when opening the Code tab
 // or when codegen saves a new version from the Prompt tab (without clobbering edits).
@@ -138,8 +241,11 @@ watch(tab, async (current) => {
   }
 })
 
+// The version on show changed — a build landed, or the rail moved the reading head.
+// Either way the editor reloads onto it. Watching the SELECTED id (not the active
+// one) is what makes a rail click in the Chat tab reach the Code tab at all.
 watch(
-  () => activeVersion.value?.id,
+  () => selectedVersion.value?.id,
   async (id, prev) => {
     if (id && id !== prev) codeDraft.value = await versions.refresh()
   }
@@ -198,84 +304,158 @@ function onCancelCode() {
         />
       </div>
 
-      <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
-      <div class="relative min-h-0 flex-1 overflow-hidden">
-        <Transition name="widget-panel-tab" mode="out-in">
-          <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
-            <!-- Prompt tab -->
-            <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-              <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
-                   platform mode needs sign-in for credits. Offer both paths instead of a
-                   dead-end. -->
-              <WidgetsAiGateBanner v-if="needsAiGate" />
+      <!-- Reading an older commit. One line, only when it is true, and it carries the
+           way out — without it the Code tab shows source that does not match the widget
+           on the canvas and nothing on screen says so. -->
+      <div v-if="readingOlder" class="version-note shrink-0">
+        <UIcon name="i-lucide-history" class="size-3 shrink-0" />
+        <span class="min-w-0 flex-1 truncate">
+          {{ selectedOrdinal === null
+            ? t('widget.version.readingOlderUnknown')
+            : t('widget.version.readingOlder', { n: selectedOrdinal }) }}
+        </span>
+        <UButton
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          :label="t('widget.version.showLatest')"
+          @click="versions.select(null)"
+        />
+      </div>
 
-              <!-- Search before you create: while the first prompt is being typed
-                   (no code yet), matching widgets from the library/marketplace
-                   offer one-click reuse; the AI below stays the fallback. -->
-              <WidgetsExistingMatches
-                v-if="!hasCode"
-                :widget-id="widgetId"
-                :query="promptDraft"
-                @adopted="onAdopted"
-              />
+      <!-- Tab body + the shared commit rail. The rail is a SIBLING of the
+           transition so Chat / Wires / Code can cross-fade without taking the
+           timeline with them. -->
+      <div class="tab-row flex min-h-0 flex-1 gap-1 overflow-hidden">
+        <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          <Transition name="widget-panel-tab" mode="out-in">
+            <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
+              <!-- Prompt tab -->
+              <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+                <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
+                     platform mode needs sign-in for credits. Offer both paths instead of a
+                     dead-end. -->
+                <WidgetsAiGateBanner v-if="needsAiGate" />
 
-              <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
-                   activity, builds the widget via write_widget (each build = a new version).
-                   Disabled (thread stays visible) until the user has a key / session. -->
-              <WidgetsPromptChat
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :disabled="needsAiGate"
-                class="min-h-0 flex-1"
-                @rename="emit('rename', $event)"
-                @update:draft="promptDraft = $event"
-              />
+                <!-- Search before you create: while the first prompt is being typed
+                     (no code yet), matching widgets from the library/marketplace
+                     offer one-click reuse; the AI below stays the fallback. -->
+                <WidgetsExistingMatches
+                  v-if="!hasCode"
+                  :widget-id="widgetId"
+                  :query="promptDraft"
+                  @adopted="onAdopted"
+                />
+
+                <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+                     activity, builds the widget via write_widget (each build = a new version).
+                     Disabled (thread stays visible) until the user has a key / session.
+                     Its own rail is hidden — the panel owns the one instance that stays
+                     put across these tabs. -->
+                <WidgetsPromptChat
+                  ref="chatRef"
+                  hide-rail
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :disabled="needsAiGate"
+                  class="min-h-0 flex-1"
+                  @rename="emit('rename', $event)"
+                  @update:draft="promptDraft = $event"
+                  @update:jumpable-ids="chatJumpableIds = $event"
+                />
+              </div>
+
+              <!-- Code tab. The source on show belongs to a commit; the rail beside
+                   this row (not inside this pane) is how you change which one. -->
+              <div v-else-if="tab === 'code'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                <CodeTab
+                  v-model="codeDraft"
+                  :active-version="selectedVersion"
+                  :is-modified="isModified"
+                  :generating="generating"
+                  :streamed-code="streamedCode"
+                  :read-only="versions.readOnly.value"
+                  @save="onSaveCode"
+                  @update-current="onUpdateCurrent"
+                  @cancel="onCancelCode"
+                />
+              </div>
+
+              <!-- Links (Wires) tab — same reading head: the wiring shown is the
+                   wiring of the version the rail is pointing at. -->
+              <div v-else-if="tab === 'links'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                <LinksTab
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :prefill-target-id="linkTargetId"
+                  :version-code="scannedCode"
+                  @consumed="emit('linkConsumed')"
+                />
+              </div>
+
+              <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
+                   made the log taller than the panel and pushed the tabs off screen. -->
+              <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsLogsTab
+                  :entries="logs"
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  :version-id="selectedVersion?.id ?? null"
+                  @clear="emit('clearLogs')"
+                />
+              </div>
             </div>
+          </Transition>
+        </div>
 
-            <!-- Code tab -->
-            <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
-              <CodeTab
-                v-model="codeDraft"
-                :active-version="activeVersion"
-                :is-modified="isModified"
-                :generating="generating"
-                :streamed-code="streamedCode"
-                :read-only="versions.readOnly.value"
-                @save="onSaveCode"
-                @update-current="onUpdateCurrent"
-                @cancel="onCancelCode"
-              />
-            </div>
-
-            <!-- Links tab -->
-            <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
-              <LinksTab
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :prefill-target-id="linkTargetId"
-                @consumed="emit('linkConsumed')"
-              />
-            </div>
-
-            <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
-                 made the log taller than the panel and pushed the tabs off screen. -->
-            <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-              <WidgetsLogsTab
-                :entries="logs"
-                :widget-id="widgetId"
-                :widget-title="widgetTitle"
-                :version-id="activeVersion?.id ?? null"
-                @clear="emit('clearLogs')"
-              />
-            </div>
-          </div>
-        </Transition>
+        <WidgetsVersionRail
+          v-if="showRail"
+          v-show="tab !== 'logs'"
+          v-bind="railProps"
+          @select="onRailSelect"
+          @jump="onRailJump"
+        />
       </div>
     </div>
+
+    <!-- Opening another commit reloads the editor onto it. Say so before the draft
+         goes, rather than after. -->
+    <UiConfirmModal
+      :open="pendingVersionId !== null"
+      :title="t('widget.version.discardTitle')"
+      :description="t('widget.version.discardBody')"
+      :confirm-label="t('widget.version.discardConfirm')"
+      :cancel-label="t('widget.version.discardCancel')"
+      confirm-color="warning"
+      confirm-icon="i-lucide-history"
+      @update:open="(open: boolean) => { if (!open) pendingVersionId = null }"
+      @confirm="onDiscardConfirmed"
+    />
   </div>
 </template>
 
 <style scoped>
+.version-note {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in oklch, var(--ui-warning) 35%, transparent);
+  background: color-mix(in oklch, var(--ui-warning) 10%, transparent);
+  padding: 0.15rem 0.15rem 0.15rem 0.45rem;
+  font-size: 11px;
+  color: var(--ui-text-muted);
+}
+
+/* The tab body beside the rail. Named `widget-chat` on purpose: that is the container
+   WidgetsVersionRail's own responsive rules query, and what they are really asking is
+   "how much room does the content beside me have" — which is as true of the code
+   editor as it is of the conversation. Without a container of that name the rail would
+   keep its full 7.5rem in a box dragged down to a column. */
+.tab-row {
+  container: widget-chat / inline-size;
+}
+
 /* The panel is sized by the widget box around it, which the user drags — so its own
    chrome is keyed to how much room it actually got, not to the viewport. */
 .widget-panel {

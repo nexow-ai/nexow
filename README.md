@@ -524,12 +524,16 @@ you see is what a shared link reopens.
 /?marketplace                Marketplace panel
 /?connectors=binance         Connections, focused on Binance
 /?account=plans              Account → Plans
-/?w=Forex&screen=Oanda       workspace + screen
+/?x=1&y=2                    1st screen of the 2nd workspace
 /?market=<id>                one marketplace listing
 /?notifications              dock notifications
 ```
 
-They compose: `/?w=Forex&screen=Oanda&connectors=binance`. Settings → General
+The canvas is addressed as a coordinate — `y` counts down the workspace rail, `x`
+across that workspace's screen tabs, both 1-based — and the `?w=`/`?screen=` name
+form it replaced is still read.
+
+They compose: `/?x=1&y=2&connectors=binance`. Settings → General
 → Address bar controls whether the URL stays in sync as you navigate (or stays
 clean after a shared link is opened).
 

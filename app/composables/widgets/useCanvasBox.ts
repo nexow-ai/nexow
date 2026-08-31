@@ -1,7 +1,7 @@
 // Shared canvas-box scaffolding for WidgetBox and GroupBox (SCALABILITY_BACKLOG #20).
 // Both are a free-floating rectangle on the canvas with identical mechanics — pixel
-// geometry from fractional storage, an ephemeral maximize override, and the pointer
-// drag/resize engine — that had drifted as two near-identical copies. This wraps all
+// geometry from fractional storage, ephemeral maximize / fullscreen overlays, and the
+// pointer drag/resize engine — that had drifted as two near-identical copies. This wraps all
 // of it; each box only supplies its item + how its geometry changes are committed
 // (WidgetBox emits to its parent; GroupBox calls the store directly).
 //
@@ -10,12 +10,13 @@
 // root also transitions box-shadow, so a hover shadow change would fire a spurious
 // settle there — it instead forwards a clean geometry-settle from its header. Both
 // paths call the single `onSettled` returned here, so the script no longer diverges.
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { useWidgetDrag } from '~/composables/widgets/useWidgetDrag'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
-import { MIN_PX, TILE_PX, flowRefHeight } from '~/utils/dashboard/layout'
+import { useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
+import { MIN_PX, TILE_PX, availableSpaceRect, flowRefHeight } from '~/utils/dashboard/layout'
 
 interface FracGeom {
   fx: number
@@ -83,10 +84,18 @@ export function useCanvasBox(opts: {
 }): {
   px: Ref<PxRect>
   box: Ref<PxRect>
+  /** Ephemeral fill of the empty cell around this box, up to neighbouring widgets. */
   maximized: Ref<boolean>
+  /** Ephemeral fill of the whole canvas. Distinct from maximize. */
+  fullscreen: Ref<boolean>
+  /** True while either overlay is on (or still settling back). */
+  expanded: Ref<boolean>
   raised: Ref<boolean>
+  /** True while some other canvas box (widget, group, or join) is raised. */
+  othersRaised: Ref<boolean>
   toggleMaximize: () => void
-  /** Shrink the stored rect to the canvas minimum (exits maximize first). */
+  toggleFullscreen: () => void
+  /** Shrink the stored rect to the canvas minimum (exits overlays first). */
   minimize: () => void
   /** True when the stored size is already at (or under) the minimize target. */
   isMinimized: Ref<boolean>
@@ -113,33 +122,86 @@ export function useCanvasBox(opts: {
     }
   })
 
-  // Maximize is an ephemeral, host-side override: the box fills the canvas while its
-  // stored fractions stay untouched, so restoring returns the exact original rect.
+  // Overlays are ephemeral, host-side: the stored fractions stay untouched, so
+  // restoring returns the exact original rect. Maximize grows until it touches
+  // another box (or the canvas edge). Fullscreen fills the whole canvas.
   const maximized = ref(false)
-  // Stays true for the full maximize *and* minimize animation, so the box renders
+  const fullscreen = ref(false)
+  const expanded = computed(() => maximized.value || fullscreen.value)
+  // Stays true for the full overlay *and* restore animation, so the box renders
   // above its neighbours until it has settled back into its docked spot.
   const raised = ref(false)
+  const layer = useCanvasBoxLayer()
+  const othersRaised = computed(() => layer.othersRaised(opts.id()))
+  watch(raised, (on) => layer.markRaised(opts.id(), on), { immediate: true })
+  onUnmounted(() => layer.markRaised(opts.id(), false))
+
+  function dockedPx(): PxRect {
+    if (opts.reflow?.()) {
+      const r = opts.reflowRect?.()
+      if (r) return r
+    }
+    return px.value
+  }
+
+  function neighborRects(): PxRect[] {
+    const selfId = opts.id()
+    if (opts.reflow?.()) {
+      const out: PxRect[] = []
+      for (const [id, r] of opts.reflowRects?.() ?? new Map()) {
+        if (id !== selfId) out.push(r)
+      }
+      return out
+    }
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    return opts.siblings()
+      .filter((s) => s.id !== selfId)
+      .map((s) => ({
+        x: s.fx * cw,
+        y: s.fy * ch,
+        w: s.fw * cw,
+        h: s.fh * ch
+      }))
+  }
+
+  function availablePx(): PxRect {
+    return availableSpaceRect(dockedPx(), neighborRects(), {
+      w: opts.canvasW(),
+      h: opts.canvasH()
+    })
+  }
+
+  function canvasPx(): PxRect {
+    return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+  }
 
   function toggleMaximize() {
     if (maximized.value) {
       // Restore: keep `raised` until the shrink animation ends (see onSettled).
       maximized.value = false
     } else {
+      fullscreen.value = false
       raised.value = true
       maximized.value = true
     }
   }
 
-  // Size the user currently sees (flow rect while reflowing, else stored px).
-  function visiblePx(wasMaximized = false): PxRect {
-    if (wasMaximized) {
-      return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+  function toggleFullscreen() {
+    if (fullscreen.value) {
+      fullscreen.value = false
+    } else {
+      maximized.value = false
+      raised.value = true
+      fullscreen.value = true
     }
-    if (opts.reflow?.()) {
-      const r = opts.reflowRect?.()
-      if (r) return r
-    }
-    return px.value
+  }
+
+  // Size the user currently sees (overlay, flow rect while reflowing, else stored).
+  function visiblePx(wasFullscreen = false, wasMaximized = false): PxRect {
+    if (wasFullscreen) return canvasPx()
+    if (wasMaximized) return availablePx()
+    return dockedPx()
   }
 
   // Already as small as minimize will go (ignore sub-pixel noise). While
@@ -164,10 +226,12 @@ export function useCanvasBox(opts: {
     const ch = opts.canvasH()
     if (!cw || !ch) return
 
+    const wasFullscreen = fullscreen.value
     const wasMaximized = maximized.value
+    if (wasFullscreen) fullscreen.value = false
     if (wasMaximized) maximized.value = false
 
-    const current = visiblePx(wasMaximized)
+    const current = visiblePx(wasFullscreen, wasMaximized)
     if (opts.reflow?.() ? current.h <= MIN_PX.h + 0.5 : current.w <= MIN_PX.w + 0.5 && current.h <= MIN_PX.h + 0.5) return
 
     const nextW = Math.max(MIN_PX.w, Math.round(current.w / 2))
@@ -190,8 +254,8 @@ export function useCanvasBox(opts: {
    * unmounts, the sandbox stops, and the box becomes a fixed square. So it's
    * persisted (see Widget.tiled), while maximize stays ephemeral.
    *
-   * Opening restores the previous rect rather than maximizing — the whole point
-   * is a tidy canvas you can dip into, not a fullscreen takeover.
+   * Opening restores the previous rect rather than maximizing or going
+   * fullscreen — the whole point is a tidy canvas you can dip into.
    */
   function toggleTile() {
     if (opts.locked()) return
@@ -214,9 +278,10 @@ export function useCanvasBox(opts: {
       return
     }
 
-    // Leaving maximize first, so the remembered rect is the docked one rather
-    // than the full canvas.
+    // Leaving overlays first, so the remembered rect is the docked one rather
+    // than the filled or full-canvas one.
     if (maximized.value) maximized.value = false
+    if (fullscreen.value) fullscreen.value = false
     raised.value = true
 
     opts.onUpdate({
@@ -229,18 +294,15 @@ export function useCanvasBox(opts: {
 
   // Geometry transition finished — drop the elevation once fully restored.
   function onSettled() {
-    if (!maximized.value) raised.value = false
+    if (!expanded.value) raised.value = false
   }
 
-  // Where the box actually renders — full canvas when maximized, the flow-layout
-  // rect while the canvas is reflowing, else its stored fractional geometry.
+  // Where the box actually renders — overlays first, then the flow-layout rect
+  // while the canvas is reflowing, else its stored fractional geometry.
   const box = computed<PxRect>(() => {
-    if (maximized.value) return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
-    if (opts.reflow?.()) {
-      const r = opts.reflowRect?.()
-      if (r) return r
-    }
-    return px.value
+    if (fullscreen.value) return canvasPx()
+    if (maximized.value) return availablePx()
+    return dockedPx()
   })
 
   // Pointer drag/resize (free movement + swap/make-room drops, and the cascade
@@ -251,7 +313,7 @@ export function useCanvasBox(opts: {
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
     siblings: opts.siblings,
-    blocked: () => opts.locked() || maximized.value,
+    blocked: () => opts.locked() || expanded.value,
     reflow: () => !!opts.reflow?.(),
     reflowRect: () => opts.reflowRect?.() ?? null,
     reflowRects: () => opts.reflowRects?.() ?? new Map(),
@@ -278,8 +340,12 @@ export function useCanvasBox(opts: {
     px,
     box,
     maximized,
+    fullscreen,
+    expanded,
     raised,
+    othersRaised,
     toggleMaximize,
+    toggleFullscreen,
     minimize,
     isMinimized,
     toggleTile,

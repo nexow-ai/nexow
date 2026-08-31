@@ -21,6 +21,7 @@ import {
   validateCopilotReportBody,
   validateCopilotLikeBody
 } from '~~/server/utils/requestGuards'
+import { MAX_FILES, MAX_FILE_CHARS, MAX_TREE_CHARS } from '~/widgets/files'
 
 describe('guardScope', () => {
   it('maps codegen routes to the codegen scope', () => {
@@ -64,6 +65,10 @@ describe('guardScope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
     expect(guardScope('/api/newsletter')).toBe('community')
 
+  })
+  it('maps the badge reward claim to the billing budget — it grants into the same ledger', () => {
+    expect(guardScope('/api/reputation/claim-rewards')).toBe('billing')
+    expect(guardScope('/api/reputation/claim-rewards?x=1')).toBe('billing')
   })
   it('maps auth routes to the auth scope', () => {
     expect(guardScope('/api/auth/exists')).toBe('auth')
@@ -401,5 +406,45 @@ describe('validateCopilotLikeBody', () => {
   it('caps each id field independently', () => {
     expect(validateCopilotLikeBody({ conversationId: 'x'.repeat(129), messageId: 'm1' })!.message).toContain('conversationId')
     expect(validateCopilotLikeBody({ conversationId: 'c1', messageId: 'x'.repeat(129) })!.message).toContain('messageId')
+  })
+})
+
+// `previousFiles` is the widget's file tree, sent so the route's file tools edit the REAL
+// widget (seeded from nothing, every edit_file failed and an existing multi-file widget
+// lost its libs). It is bounded by the same three numbers the client enforces.
+describe('validateWidgetChatBody — previousFiles (the widget file tree)', () => {
+  const messages = [{ role: 'user', content: 'split the helpers out' }]
+  const file = (path: string, code = 'export const x = 1') => ({ path, code })
+
+  it('pins the caps to the tree limits in app/widgets/files.ts', () => {
+    expect(FIELD_CAPS.fileCount).toBe(MAX_FILES)
+    expect(FIELD_CAPS.file).toBe(MAX_FILE_CHARS)
+    expect(FIELD_CAPS.filesTotal).toBe(MAX_TREE_CHARS)
+  })
+
+  it('passes a normal tree', () => {
+    expect(validateWidgetChatBody({ messages, previousFiles: [file('index.js'), file('lib/x.js')] })).toBeNull()
+  })
+
+  it('rejects too many files with 413', () => {
+    const previousFiles = Array.from({ length: FIELD_CAPS.fileCount + 1 }, (_, i) => file(`lib/f${i}.js`))
+    expect(validateWidgetChatBody({ messages, previousFiles })).toMatchObject({ statusCode: 413 })
+  })
+
+  it('rejects one oversized file and an oversized path', () => {
+    const big = validateWidgetChatBody({ messages, previousFiles: [file('index.js', 'x'.repeat(FIELD_CAPS.file + 1))] })
+    expect(big).toMatchObject({ statusCode: 413 })
+    expect(big!.message).toContain('previousFiles.code')
+    const path = validateWidgetChatBody({ messages, previousFiles: [file(`${'a'.repeat(121)}.js`)] })
+    expect(path).toMatchObject({ statusCode: 413 })
+    expect(path!.message).toContain('previousFiles.path')
+  })
+
+  it('rejects a tree whose files together exceed the tree cap', () => {
+    // Four files each under the per-file cap, together over the tree cap.
+    const previousFiles = Array.from({ length: 4 }, (_, i) => file(`lib/f${i}.js`, 'x'.repeat(FIELD_CAPS.file - 1)))
+    const v = validateWidgetChatBody({ messages, previousFiles })
+    expect(v).toMatchObject({ statusCode: 413 })
+    expect(v!.message).toContain('previousFiles')
   })
 })

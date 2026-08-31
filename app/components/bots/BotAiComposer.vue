@@ -106,8 +106,16 @@ defineExpose({
       />
 
       <div class="flex items-center justify-between gap-2 border-t border-default/80 bg-default/40 px-2.5 py-2">
-        <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('bots.promptSubmitHint') }}</span>
-        <span class="text-[10px] text-dimmed sm:hidden">⌘↵</span>
+        <div class="flex min-w-0 items-center gap-1">
+          <AccountMessagesEmojiTrigger
+            :stickers="false"
+            side="top"
+            align="start"
+            @select="(value) => emit('update:modelValue', modelValue + value)"
+          />
+          <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('bots.promptSubmitHint') }}</span>
+          <span class="text-[10px] text-dimmed sm:hidden">⌘↵</span>
+        </div>
         <!-- Deliberately NOT the primary solid button: generating only fills the
              form — the one primary CTA of the Build flow is the form's Deploy. -->
         <UButton

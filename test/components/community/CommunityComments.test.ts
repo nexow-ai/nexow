@@ -189,6 +189,11 @@ describe('CommunityComments', () => {
   })
 
   describe('sending', () => {
+    it('offers the same emoji picker the chat uses', async () => {
+      const wrapper = await mount()
+      expect(wrapper.find('button[aria-label="Emoji, stickers & GIFs"]').exists()).toBe(true)
+    })
+
     it('cannot send an empty or whitespace-only draft', async () => {
       const wrapper = await mount()
       const send = wrapper.findAllComponents({ name: 'UButton' })

@@ -93,6 +93,115 @@ describe('WidgetContextMenu', () => {
     expect(document.body.querySelector('div.fixed.inset-0')).toBeNull()
   })
 
+  // Rows with `children` are section flyouts (one level deep): they open on
+  // hover/click instead of running an action, and render as a sibling of the
+  // panel so the panel's overflow clipping can't cut them off.
+  describe('section flyouts', () => {
+    function flyout(): HTMLElement | null {
+      const backdrop = document.body.querySelector('div.fixed.inset-0.z-\\[100\\]')
+      return (backdrop?.querySelector('div.absolute.z-10') as HTMLElement | null) ?? null
+    }
+
+    function sectionItems() {
+      const zoomIn = vi.fn()
+      const maximize = vi.fn()
+      const items: ContextMenuItem[][] = [
+        [
+          { label: 'Edit', icon: 'i-lucide-pencil', onSelect: vi.fn() },
+          {
+            label: 'View',
+            icon: 'i-lucide-app-window',
+            children: [
+              [{ label: 'Maximize', icon: 'i-lucide-maximize-2', kbds: ['meta', 'M'], onSelect: maximize }],
+              [{ label: 'Zoom in', icon: 'i-lucide-zoom-in', keepOpen: true, onSelect: zoomIn } as ContextMenuItem]
+            ]
+          }
+        ]
+      ]
+      return { items, zoomIn, maximize }
+    }
+
+    function flyoutButton(label: string): HTMLButtonElement {
+      const button = [...(flyout()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.includes(label))
+      if (!button) throw new Error(`flyout row "${label}" missing`)
+      return button as HTMLButtonElement
+    }
+
+    it('keeps a section\'s children out of the panel until the row is clicked', async () => {
+      const { items } = sectionItems()
+      const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+      expect(menuRoot().textContent).toContain('View')
+      expect(document.body.textContent).not.toContain('Maximize')
+      expect(flyout()).toBeNull()
+
+      ;(menuButtons()[1] as HTMLButtonElement).click()
+      await wrapper.vm.$nextTick()
+      // Opening a section is not an action: the menu stays up.
+      expect(wrapper.emitted('close')).toBeFalsy()
+      expect(flyout()?.textContent).toContain('Maximize')
+      expect(flyout()?.textContent).toContain('Zoom in')
+
+      // Clicking the row again folds it back.
+      ;(menuButtons()[1] as HTMLButtonElement).click()
+      await wrapper.vm.$nextTick()
+      expect(flyout()).toBeNull()
+    })
+
+    it('runs a flyout row and closes — unless the row is keepOpen', async () => {
+      const { items, zoomIn, maximize } = sectionItems()
+      const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+      ;(menuButtons()[1] as HTMLButtonElement).click()
+      await wrapper.vm.$nextTick()
+
+      // Steppers (zoom +/-) stay up so they can be clicked repeatedly…
+      flyoutButton('Zoom in').click()
+      await wrapper.vm.$nextTick()
+      expect(zoomIn).toHaveBeenCalledTimes(1)
+      expect(wrapper.emitted('close')).toBeFalsy()
+      expect(flyout()).toBeTruthy()
+
+      // …while an ordinary action dismisses the whole menu.
+      flyoutButton('Maximize').click()
+      await wrapper.vm.$nextTick()
+      expect(maximize).toHaveBeenCalledTimes(1)
+      expect(wrapper.emitted('close')).toBeTruthy()
+    })
+
+    // The pointer's path from a section row to a lower flyout item runs
+    // diagonally over the rows beneath it; an instant close on entering one of
+    // those made the flyout vanish mid-way.
+    it('gives the pointer a grace period to cross a plain row into the flyout', async () => {
+      const { items } = sectionItems()
+      const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+      vi.useFakeTimers()
+      try {
+        const [edit, view] = [...menuButtons()] as HTMLButtonElement[]
+        view!.dispatchEvent(new Event('pointerenter'))
+        await wrapper.vm.$nextTick()
+        expect(flyout()).toBeTruthy()
+
+        // Crossing a plain row: still open…
+        edit!.dispatchEvent(new Event('pointerenter'))
+        await wrapper.vm.$nextTick()
+        expect(flyout()).toBeTruthy()
+
+        // …and landing in the flyout in time cancels the pending close for good.
+        flyout()!.dispatchEvent(new Event('pointerenter'))
+        vi.advanceTimersByTime(1000)
+        await wrapper.vm.$nextTick()
+        expect(flyout()).toBeTruthy()
+
+        // Wandering off onto the plain row and staying there closes it.
+        edit!.dispatchEvent(new Event('pointerenter'))
+        vi.advanceTimersByTime(1000)
+        await wrapper.vm.$nextTick()
+        expect(flyout()).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('renders a report-a-bug footer that opens the shared modal', async () => {
     const { useReportBugModal } = await import('~/composables/ui-chrome/useReportBugModal')
     const { open } = useReportBugModal()

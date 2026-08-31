@@ -2,13 +2,14 @@ import { useAuth } from '~/composables/account/useAuth'
 import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-users'
-// Real tabs are 'discover' | 'chat' | 'dao'. The rest are accepted for
-// backward compat (old deep links / callers) and routed by CommunityPanel /
-// openCommunityTab: 'you' → Account → Profile, 'following' → Discover in
-// following scope, 'people' → Discover with the search popover open,
+// Real tabs are 'discover' | 'chat' | 'dao', plus 'search' when the panel is
+// expanded. The rest are accepted for backward compat (old deep links /
+// callers) and routed by CommunityPanel / openCommunityTab: 'you' → Account →
+// Profile, 'following' → Discover in following scope, 'people'/'search' → the
+// Search tab when expanded or the search popover when collapsed,
 // 'messages'/'inbox' → the floating dock popups (1:1/group DMs — distinct
 // from the 'chat' tab's community rooms).
-export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'search' | 'messages' | 'inbox'
 /** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
 export type YouSection = ProfileSection
 
@@ -27,9 +28,6 @@ export function useCommunity() {
   // owns the value (only it knows the scope); the deep-link engine owns the URL, so
   // there is exactly one writer per key.
   const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')
-  // Immersive mode: the open panel stretches over the whole app area instead of
-  // the sidebar column so the media feed gets room to breathe.
-  const communityExpanded = usePersistedBooleanState('nexow-community-expanded')
   // Bumped when a widget (or similar) stages content for the composer — CommunityPanel
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
@@ -67,7 +65,6 @@ export function useCommunity() {
 
   function closeCommunity() {
     communityOpen.value = false
-    communityExpanded.value = false
     profilePeekHandle.value = null
   }
 
@@ -129,7 +126,6 @@ export function useCommunity() {
     communityOpen,
     communityActiveTab,
     communityUrlTab,
-    communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),
     profileNavigation,

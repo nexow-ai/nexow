@@ -36,6 +36,10 @@
       "signIn": "Sign in"
     },
     "reputation": {
+      "close": "Close reputation",
+      "refresh": "Refresh",
+      "tabBadges": "Badges",
+      "tabHistory": "History",
       "pointsLabel": "Reputation",
       "pts": "pts",
       "level": {
@@ -51,7 +55,7 @@
       "earnedCount": "{earned}/{total} earned",
       "progressOf": "{value}/{next}",
       "retry": "Retry",
-      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community. Tap any badge to learn what it means and how to earn it.",
+      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community. Every badge tier pays real credits into your balance. Tap any badge to learn what it means and how to earn it.",
       "achievements": {
         "pioneer": {
           "title": "Pioneer",
@@ -384,6 +388,19 @@
         "notEarnedYet": "Not earned yet",
         "expand": "Tap to read what it means and since when.",
         "collapse": "Tap to close."
+      },
+      "reward": {
+        "credits": "+{n} credits",
+        "section": "Credit rewards",
+        "modalCaption": "Badge reward · added to your credit balance",
+        "earnedFromBadge": "+{n} credits earned",
+        "nextTier": "+{n} credits at the next tier",
+        "pending": "Credits pending — the server has not verified this tier yet",
+        "earnedTotal": "{n} credits earned from badges",
+        "claiming": "Adding your badge credits…",
+        "toastTitle": "Badge rewards",
+        "toastBody": "+{n} credits for {count} badge | +{n} credits for {count} badges",
+        "viewCredits": "See credits"
       }
     },
     "tabUsage": "Usage",
@@ -493,11 +510,23 @@
       "actionFailed": "Something went wrong. Please try again.",
       "react": "React with {emoji}",
       "emoji": {
-        "open": "Emoji & stickers",
+        "open": "Emoji, stickers & GIFs",
         "more": "More reactions",
         "recent": "Recent",
+        "searchPlaceholder": "Search emoji…",
+        "searchStickers": "Search stickers…",
+        "searchEmpty": "No matching emoji.",
         "stickers": "Stickers",
+        "mediaOpen": "Stickers & GIFs",
+        "animatedStickers": "Animated stickers",
+        "normalStickers": "Normal stickers",
+        "gifs": "GIFs",
+        "memes": "Memes",
+        "nexow": "Nexow",
+        "emojiArt": "Emoji art",
         "sendSticker": "Send sticker {sticker}",
+        "sendGif": "Send GIF",
+        "sendMeme": "Send meme",
         "groups": {
           "smileys": "Smileys",
           "gestures": "Gestures",
@@ -508,7 +537,8 @@
           "travel": "Travel & places",
           "objects": "Objects",
           "markets": "Markets",
-          "symbols": "Symbols"
+          "symbols": "Symbols",
+          "flags": "Flags"
         },
         "packs": {
           "reactions": "Reactions",
@@ -652,9 +682,9 @@
           }
         },
         "supporter": {
-          "name": "Supporter",
+          "name": "Lite",
           "tagline": "For makers who want more room.",
-          "cta": "Become a Supporter",
+          "cta": "Get Lite",
           "features": {
             "credits": "50,000 credits every month",
             "limits": "Up to 30 bots & 10 agents",
@@ -664,9 +694,9 @@
           }
         },
         "sponsor": {
-          "name": "Sponsor",
+          "name": "Elite",
           "tagline": "For power users going pro.",
-          "cta": "Become a Sponsor",
+          "cta": "Get Elite",
           "features": {
             "credits": "800,000 credits every month",
             "limits": "Up to 300 bots & 100 agents",
@@ -1437,6 +1467,15 @@
       "disabledToast": "App Lock is off",
       "pad": {
         "backspace": "Delete last digit"
+      },
+      "skip": {
+        "label": "Don't ask again",
+        "m15": "15 min",
+        "m30": "30 min",
+        "h1": "1 hour",
+        "h4": "4 hours",
+        "d1": "1 day",
+        "w1": "1 week"
       },
       "overlay": {
         "title": "Nexow is locked",

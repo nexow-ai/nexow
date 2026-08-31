@@ -4,6 +4,7 @@
 // own comments for one hour, and delete them anytime.
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
+import { appendEmojiPick } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ postId: string }>()
 
@@ -209,7 +210,14 @@ async function onEdit(comment: CommunityComment, body: string) {
         @keydown="onDraftKeydown"
       />
       <div class="flex items-center justify-between gap-2 px-2.5 pb-2">
-        <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
+        <div class="flex min-w-0 items-center gap-1">
+          <AccountMessagesEmojiTrigger
+            side="top"
+            align="start"
+            @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
+          />
+          <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
+        </div>
         <div class="flex shrink-0 items-center gap-2">
           <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('community.comments.sendHint') }}</span>
           <UButton

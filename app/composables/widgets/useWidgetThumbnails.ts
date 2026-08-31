@@ -12,6 +12,7 @@ import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThu
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { canonicalTree, versionFiles } from '~/widgets/files'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -68,9 +69,11 @@ function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
 // How long a just-updated preview stays "fresh" (pulses in the panel rows).
 const FRESH_MS = 2600
 
-/** A version list's active code (mirrors the library's dedup key). */
+/** A version list's active tree identity (mirrors the library's dedup key — the bare
+ *  source for a one-file widget, the canonical tree otherwise). */
 function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null): string | undefined {
-  return (versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1])?.code
+  const v = versions.find((x) => x.id === activeVersionId) ?? versions[versions.length - 1]
+  return v ? canonicalTree(versionFiles(v)) : undefined
 }
 
 export function useWidgetThumbnails() {

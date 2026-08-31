@@ -240,7 +240,14 @@ function stepLabel(e: AgentRunEvent): string {
         :disabled="streaming"
         @vanish="submit"
       />
-      <div class="flex items-end gap-1.5 justify-end">
+      <div class="flex items-end justify-between gap-1.5">
+        <AccountMessagesEmojiTrigger
+          :stickers="false"
+          side="top"
+          align="start"
+          @select="(value) => { input += value }"
+        />
+        <div class="flex items-end gap-1.5">
         <UButton
           v-if="streaming"
           icon="i-lucide-square"
@@ -261,6 +268,7 @@ function stepLabel(e: AgentRunEvent): string {
           :aria-label="$t('agents.run.send')"
           @click="composer?.vanishAndSubmit()"
         />
+        </div>
       </div>
     </div>
   </div>

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, afterEach, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, nextTick, type Ref, type ComputedRef } from 'vue'
 
@@ -329,5 +329,32 @@ describe('usePanelBehavior phone view', () => {
     // enforcePanelFit is a no-op on phones, so opening the panel must not stamp a
     // 390px override into the persisted per-panel widths map.
     expect(useState<Record<string, number>>('nexow-panels-width').value.library).toBeUndefined()
+  })
+})
+
+// The chrome that positions itself in px off `viewportW` (the toolbar tray, the
+// dock pill) lives inside the CSS-zoomed root, so the tracked width has to be in
+// the same LAYOUT px as the panel columns it is weighed against — window.innerWidth
+// is not, and CSS zoom fires no resize event to correct it.
+describe('usePanelBehavior viewport width under UI zoom', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
+    useState('nexow-ui-zoom').value = 1
+  })
+
+  afterEach(() => {
+    useState('nexow-ui-zoom').value = 1
+  })
+
+  it('tracks the zoomed layout width, not the raw window width', async () => {
+    await mountPanels(1200)
+
+    useState('nexow-ui-zoom').value = 1.5
+    await nextTick()
+    expect(useState('nexow-panels-viewport-w').value).toBe(800)
+
+    useState('nexow-ui-zoom').value = 0.5
+    await nextTick()
+    expect(useState('nexow-panels-viewport-w').value).toBe(2400)
   })
 })

@@ -2,10 +2,15 @@
 // The group container's drag-handle header. In a tabs Join the header IS the
 // editable widget tab strip (click to switch, double-click to rename); a frozen
 // Group or mosaic shows one named header. Plus the fan-out controls (layout
-// toggle, edit-all-prompts, maximize, lock/remove). Pure chrome — every action
+// toggle, editor tabs, maximize, lock/remove). Pure chrome — every action
 // bubbles to GroupBox, which owns the group state.
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import {
+  WIDGET_EDITOR_TABS,
+  WIDGET_EDITOR_TAB_META,
+  type WidgetEditorTab
+} from '~/composables/widgets/useWidgetEditorTab'
 
 const { kbdsFor } = useShortcutConfig()
 
@@ -15,9 +20,12 @@ defineProps<{
   activeMemberId?: string
   isLocked: boolean
   maximized: boolean
+  fullscreen?: boolean
   minimized?: boolean
   isJoin: boolean
   allPrompt: boolean
+  /** Shared editor tab when every member is open on the same one; null otherwise. */
+  allEditorTab: WidgetEditorTab | null
   dashboardLocked?: boolean
 }>()
 
@@ -28,13 +36,21 @@ const emit = defineEmits<{
   renameMember: [payload: { id: string, title: string }]
   setActiveTab: [id: string]
   setLayout: [layout: 'tabs' | 'mosaic']
-  toggleAllPrompt: []
+  openEditorTab: [tab: WidgetEditorTab]
+  showAllWidgets: []
   minimize: []
   toggleMaximize: []
+  toggleFullscreen: []
   rerender: []
   remove: []
   toggleLock: []
 }>()
+
+const editorTabButtons = WIDGET_EDITOR_TABS.map((id) => ({
+  id,
+  icon: WIDGET_EDITOR_TAB_META[id].icon,
+  labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
+}))
 
 // Mirrors the free widget header: one turn of the icon as the receipt that every
 // member's sandbox was re-booted.
@@ -60,7 +76,7 @@ onBeforeUnmount(() => {
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // Only claim the touch when the box can actually be dragged — see the same
       // note in DashboardWidgetBoxHeader.
-      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
+      isLocked || maximized || fullscreen ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @transitionend.self="emit('settled')"
@@ -102,6 +118,36 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
+      <template v-if="!isLocked">
+        <UTooltip v-if="allPrompt" :text="$t('widget.showWidgets')">
+          <UButton
+            icon="i-lucide-layout-dashboard"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.showAllWidgets')"
+            @pointerdown.stop
+            @click="emit('showAllWidgets')"
+          />
+        </UTooltip>
+        <UTooltip
+          v-for="tabBtn in editorTabButtons"
+          :key="tabBtn.id"
+          :text="$t(tabBtn.labelKey)"
+        >
+          <UButton
+            :icon="tabBtn.icon"
+            :color="allEditorTab === tabBtn.id ? 'primary' : 'neutral'"
+            :variant="allEditorTab === tabBtn.id ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            :aria-label="$t(tabBtn.labelKey)"
+            @pointerdown.stop
+            @click="emit('openEditorTab', tabBtn.id)"
+          />
+        </UTooltip>
+      </template>
       <!-- Re-boot every member's sandbox with its current code. -->
       <UTooltip :text="$t('widget.rerenderGroup')">
         <UButton
@@ -129,18 +175,6 @@ onBeforeUnmount(() => {
           @click="emit('setLayout', group.layout === 'mosaic' ? 'tabs' : 'mosaic')"
         />
       </UTooltip>
-      <UTooltip v-if="!isLocked" :text="allPrompt ? $t('widget.showWidgets') : $t('widget.editWidgets')">
-        <UButton
-          :icon="allPrompt ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="allPrompt ? $t('widget.showAllWidgets') : $t('widget.editAllPrompts')"
-          @pointerdown.stop
-          @click="emit('toggleAllPrompt')"
-        />
-      </UTooltip>
       <UTooltip v-if="!isLocked" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">
         <UButton
           icon="i-lucide-minimize-2"
@@ -148,7 +182,7 @@ onBeforeUnmount(() => {
           variant="ghost"
           size="xs"
           square
-          :disabled="!maximized && !!minimized"
+          :disabled="!maximized && !fullscreen && !!minimized"
           :aria-label="$t('widget.minimizeGroup')"
           @pointerdown.stop
           @click="emit('minimize')"
@@ -164,6 +198,18 @@ onBeforeUnmount(() => {
           :aria-label="maximized ? $t('widget.restoreGroup') : $t('widget.maximizeGroup')"
           @pointerdown.stop
           @click="emit('toggleMaximize')"
+        />
+      </UTooltip>
+      <UTooltip :text="fullscreen ? $t('widget.restore') : $t('widget.fullscreen')" :kbds="kbdsFor('toggle-widget-fullscreen')">
+        <UButton
+          :icon="fullscreen ? 'i-lucide-shrink' : 'i-lucide-maximize'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="fullscreen ? $t('widget.restoreGroup') : $t('widget.fullscreenGroup')"
+          @pointerdown.stop
+          @click="emit('toggleFullscreen')"
         />
       </UTooltip>
       <UTooltip v-if="!isLocked || (group.locked && !dashboardLocked)" :text="group.locked ? $t('widget.unlockGroup') : $t('widget.removeGroup')">

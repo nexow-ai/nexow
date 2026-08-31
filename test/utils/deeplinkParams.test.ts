@@ -22,9 +22,12 @@ import {
   marketLink,
   marketSearchLink,
   nameParam,
+  parsePosition,
+  positionParam,
   queryValue,
   readDeepLink,
   resolveNamed,
+  resolvePosition,
   sameQuery,
   screenLink,
   slugify,
@@ -44,9 +47,9 @@ describe('reading a link', () => {
   })
 
   it('composes several surfaces in one link', () => {
-    const state = readDeepLink({ w: 'Forex', screen: 'Oanda', connectors: 'binance', notifications: '' })
-    expect(state.workspace).toBe('Forex')
-    expect(state.screen).toBe('Oanda')
+    const state = readDeepLink({ x: '1', y: '2', connectors: 'binance', notifications: '' })
+    expect(state.screenIndex).toBe(1)
+    expect(state.workspaceIndex).toBe(2)
     expect(state.surfaces.connectors).toBe('binance')
     expect(state.surfaces.notifications).toBe('')
   })
@@ -131,16 +134,16 @@ describe('writing a link', () => {
     expect(next.community).toBe('you')
   })
 
-  it('drops empty workspace/screen/market rather than writing blanks', () => {
-    const next = writeDeepLink({ w: 'Forex', market: 'x' }, { surfaces: {}, workspace: '', market: null })
-    expect(next.w).toBeUndefined()
+  it('drops an empty position or listing rather than writing blanks', () => {
+    const next = writeDeepLink({ y: '2', market: 'abc' }, { surfaces: {}, workspaceIndex: null, market: null })
+    expect(next.y).toBeUndefined()
     expect(next.market).toBeUndefined()
   })
 
   it('compares queries by content, not identity', () => {
-    expect(sameQuery({ w: 'Forex', screen: 'Oanda' }, { screen: 'Oanda', w: 'Forex' })).toBe(true)
-    expect(sameQuery({ w: 'Forex' }, { w: 'Forex', screen: 'Oanda' })).toBe(false)
-    expect(sameQuery({ w: 'Forex' }, { w: 'Crypto' })).toBe(false)
+    expect(sameQuery({ x: '1', y: '2' }, { y: '2', x: '1' })).toBe(true)
+    expect(sameQuery({ y: '2' }, { x: '1', y: '2' })).toBe(false)
+    expect(sameQuery({ y: '2' }, { y: '3' })).toBe(false)
   })
 })
 
@@ -161,12 +164,12 @@ describe('intents', () => {
 
   it('is always stripped by the writer', () => {
     const next = writeDeepLink(
-      { widget: 'Chart', tag: 'defi', signup: '', signin: '', w: 'Forex' },
+      { widget: 'Chart', tag: 'defi', signup: '', signin: '', y: '2' },
       { surfaces: {} }
     )
     for (const key of INTENT_KEYS) expect(next[key]).toBeUndefined()
     // …without taking the state keys with it.
-    expect(next.w).toBe('Forex')
+    expect(next.y).toBe('2')
   })
 
   it('separates intents from surfaces', () => {
@@ -194,7 +197,95 @@ describe('the catalogue search', () => {
   })
 })
 
-// A live session is a PLACE, so `?collab=` behaves like `?w=` and not like
+// The canvas as a coordinate: `/?x=1&y=2` is the first screen of the second
+// workspace. Two digits instead of two names that have to be spelled, cased and
+// percent-encoded correctly — and nothing in the address bar saying what someone
+// called their workspaces. The name form it replaced still has to READ, though:
+// links live in year-old chat threads.
+describe('the canvas coordinate', () => {
+  it('reads x as the screen and y as the workspace, both 1-based', () => {
+    const state = readDeepLink({ x: '1', y: '2' })
+    expect(state.screenIndex).toBe(1)
+    expect(state.workspaceIndex).toBe(2)
+  })
+
+  it('reports an absent coordinate as absent', () => {
+    const state = readDeepLink({})
+    expect(state.screenIndex).toBeUndefined()
+    expect(state.workspaceIndex).toBeUndefined()
+  })
+
+  // A coordinate that is not a position is not a position: better to ignore the key
+  // and show what is already there than to guess at "?y=first" or "?y=-1".
+  it('ignores a value that is not a position', () => {
+    for (const value of ['0', '-1', '1.5', 'Forex', '', '1000', '01e2']) {
+      expect(parsePosition(value)).toBeUndefined()
+    }
+    expect(parsePosition('1')).toBe(1)
+    expect(parsePosition('999')).toBe(999)
+    expect(parsePosition(['2', '3'])).toBe(2)
+  })
+
+  it('writes a position and drops one there is nothing to point at', () => {
+    expect(positionParam(3)).toBe('3')
+    expect(positionParam(0)).toBeNull()
+    expect(positionParam(2.5)).toBeNull()
+    expect(positionParam(null)).toBeNull()
+    expect(positionParam(undefined)).toBeNull()
+  })
+
+  it('resolves a position against a list, and answers null past its end', () => {
+    const list = ['first', 'second']
+    expect(resolvePosition(list, 1)).toBe('first')
+    expect(resolvePosition(list, 2)).toBe('second')
+    // Not "the last one": a list that has not hydrated this far yet is a link still
+    // waiting, and the engine retries it.
+    expect(resolvePosition(list, 3)).toBeNull()
+    expect(resolvePosition(list, 0)).toBeNull()
+    expect(resolvePosition([], 1)).toBeNull()
+  })
+
+  it('round-trips through the writer, x before y', () => {
+    const next = writeDeepLink({}, { surfaces: {}, screenIndex: 1, workspaceIndex: 2 })
+    expect(next.x).toBe('1')
+    expect(next.y).toBe('2')
+    expect(Object.keys(next)).toEqual(['x', 'y'])
+  })
+
+  it('leaves a coordinate alone when the caller says nothing about it', () => {
+    const next = writeDeepLink({ x: '1', y: '2' }, { surfaces: { marketplace: '' } })
+    expect(next.x).toBe('1')
+    expect(next.y).toBe('2')
+  })
+
+  describe('the name form it replaced', () => {
+    it('still reads ?w= and ?screen=', () => {
+      const state = readDeepLink({ w: 'Forex', screen: 'Oanda' })
+      expect(state.workspace).toBe('Forex')
+      expect(state.screen).toBe('Oanda')
+    })
+
+    it('loses to the coordinate when a link somehow carries both', () => {
+      const state = readDeepLink({ w: 'Forex', screen: 'Oanda', x: '3', y: '4' })
+      expect(state.screenIndex).toBe(3)
+      expect(state.workspaceIndex).toBe(4)
+      // Both are still reported; applyLayout is the one place that picks.
+      expect(state.workspace).toBe('Forex')
+    })
+
+    // Same rule as the legacy `?panel=` pair: once anything is written, the names
+    // would be a second, drifting copy of the same place.
+    it('is rewritten away by the writer', () => {
+      const next = writeDeepLink({ w: 'Forex', screen: 'Oanda' }, { surfaces: {}, screenIndex: 1, workspaceIndex: 2 })
+      expect(next.w).toBeUndefined()
+      expect(next.screen).toBeUndefined()
+      expect(next.x).toBe('1')
+      expect(next.y).toBe('2')
+    })
+  })
+})
+
+// A live session is a PLACE, so `?collab=` behaves like `?x=` and not like
 // `?widget=`: it round-trips, it survives a rewrite, and it is never fired-and-
 // forgotten. Getting that classification wrong would strip the key on the first
 // state change and drop the guest back onto their own workspace mid-session.
@@ -231,8 +322,8 @@ describe('live collaboration links', () => {
     // every other key names state the app can re-derive, but a scrubbed session id
     // is unrecoverable — a refresh would drop the guest out of the live session.
     expect(DEEP_LINK_KEYS).toContain(COLLAB_KEY)
-    expect(stripDeepLink({ collab: 'sess-1', w: 'Forex', utm_source: 'x' }))
-      .toEqual({ collab: 'sess-1', utm_source: 'x' })
+    expect(stripDeepLink({ collab: 'sess-1', y: '2', utm_source: 'nl' }))
+      .toEqual({ collab: 'sess-1', utm_source: 'nl' })
   })
 
   it('builds a link an owner can paste', () => {
@@ -299,13 +390,22 @@ describe('building links to share', () => {
     expect(absoluteMarketLink('abc-123', 'https://x.nexow.ai/')).toBe('https://x.nexow.ai/?market=abc-123')
   })
 
-  it('builds a workspace + screen link', () => {
-    expect(screenLink('Forex', 'Oanda')).toBe('/?w=Forex&screen=Oanda')
-    expect(screenLink('Forex')).toBe('/?w=Forex')
+  it('builds a workspace + screen link as a coordinate', () => {
+    expect(screenLink(2, 1)).toBe('/?x=1&y=2')
+    // A workspace on its own — "that square, wherever I left it".
+    expect(screenLink(2)).toBe('/?y=2')
+    // …and a screen on its own, which is what a link between screens of the
+    // workspace you are already in should say.
+    expect(screenLink(null, 3)).toBe('/?x=3')
   })
 
   it('builds a link down to one widget', () => {
-    expect(screenLink('Forex', 'Oanda', 'BTC Chart')).toBe('/?w=Forex&screen=Oanda&widget=BTC+Chart')
+    expect(screenLink(2, 1, 'BTC Chart')).toBe('/?x=1&y=2&widget=BTC+Chart')
+  })
+
+  it('points at the dashboard rather than at nothing when it has no position', () => {
+    expect(screenLink(0)).toBe('/')
+    expect(screenLink(null, null)).toBe('/')
   })
 
   it('builds a surface link, focused or bare', () => {
@@ -315,19 +415,21 @@ describe('building links to share', () => {
 
   // Round trip: what the builders emit is what the reader understands.
   it('round-trips through the reader', () => {
-    const link = new URL(screenLink('Crypto Desk', 'Oanda'), 'https://x.nexow.ai')
+    const link = new URL(screenLink(2, 1), 'https://x.nexow.ai')
     const query = Object.fromEntries(link.searchParams.entries())
     const state = readDeepLink(query)
-    expect(state.workspace).toBe('Crypto Desk')
-    expect(state.screen).toBe('Oanda')
+    expect(state.workspaceIndex).toBe(2)
+    expect(state.screenIndex).toBe(1)
   })
 })
 
 // What the writer pushes when URL sync is turned off in Settings: every owned key
 // gone, everything foreign untouched.
 describe('stripping a link', () => {
-  it('removes every key the module owns, including the legacy pair and intents', () => {
+  it('removes every key the module owns, including the legacy pairs and intents', () => {
     const next = stripDeepLink({
+      x: '1',
+      y: '2',
       w: 'Forex',
       screen: 'Oanda',
       marketplace: 'widget',
@@ -341,10 +443,10 @@ describe('stripping a link', () => {
   })
 
   it('leaves parameters it does not own strictly alone', () => {
-    const next = stripDeepLink({ w: 'Forex', code: 'oauth-abc', utm_source: 'newsletter' })
+    const next = stripDeepLink({ y: '2', code: 'oauth-abc', utm_source: 'newsletter' })
     expect(next.code).toBe('oauth-abc')
     expect(next.utm_source).toBe('newsletter')
-    expect('w' in next).toBe(false)
+    expect('y' in next).toBe(false)
   })
 
   it('does nothing to a query that is already clean', () => {

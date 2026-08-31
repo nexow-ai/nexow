@@ -15,8 +15,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, defineComponent, nextTick } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
-import { useAppShortcuts, handleWidgetShortcutKey, type ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
-import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import { useAppShortcuts, handleWidgetShortcutKey, tryDispatchShortcut, type ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
+import { SHORTCUT_DEFS, useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
@@ -41,7 +41,9 @@ const dash = {
   activeId: ref<string | null>('s2'),
   goTo: vi.fn<(i: number) => void>(),
   undo: vi.fn(),
-  redo: vi.fn()
+  redo: vi.fn(),
+  zoomCanvas: vi.fn(),
+  resetCanvasZoom: vi.fn()
 }
 const copilot = { newChat: vi.fn() }
 const copilotPrefs = {
@@ -78,7 +80,7 @@ mockNuxtImport('useWorkspaceRail', () => () => ({
 mockNuxtImport('useAppLock', () => () => ({ lockNow: chrome.lockNow }))
 mockNuxtImport('useBotsMissionControl', () => () => ({ mcOpen }))
 
-/** Every panel flag onKeyDown consults, so a test can close all of them. */
+/** Every overlay flag tryDispatchShortcut consults, so a test can close all of them. */
 function panelFlags() {
   return [
     useConnectionsPanel().connectionsOpen,
@@ -87,11 +89,115 @@ function panelFlags() {
     useAgentsPanel().agentsOpen,
     useCopilotPanel().copilotOpen,
     useAccount().accountOpen,
+    useReputationPanel().reputationOpen,
     communityOpen,
     useMarketplacePanel().marketplaceOpen,
+    useStorePanel().storeOpen,
     useThemesPanel().themesOpen,
     useSettings().settingsOpen
   ]
+}
+
+/** Inverse of eventToCombo for this environment (meta → ctrl). */
+function comboToPress(combo: string): KeyboardEventInit {
+  const parts = combo.toLowerCase().split('_')
+  const keyPart = parts.pop()!
+  const keys: Record<string, string> = {
+    arrowleft: 'ArrowLeft',
+    arrowright: 'ArrowRight',
+    arrowup: 'ArrowUp',
+    arrowdown: 'ArrowDown',
+    backspace: 'Backspace',
+    escape: 'Escape'
+  }
+  return {
+    key: keys[keyPart] ?? keyPart,
+    ctrlKey: parts.includes('meta'),
+    shiftKey: parts.includes('shift'),
+    altKey: parts.includes('alt')
+  }
+}
+
+function forwardedFromCombo(combo: string): ForwardedShortcutKey {
+  const init = comboToPress(combo)
+  return {
+    key: String(init.key),
+    code: '',
+    altKey: !!init.altKey,
+    shiftKey: !!init.shiftKey,
+    metaKey: false,
+    ctrlKey: !!init.ctrlKey,
+    isComposing: false,
+    keyCode: 0
+  }
+}
+
+/** One assertion per SHORTCUT_DEFS id — a new shortcut without a case fails the suite. */
+function assertShortcutFired(
+  id: string,
+  widgetHandler: ReturnType<typeof vi.fn>,
+  before?: { tray: boolean, crt: boolean }
+) {
+  switch (id) {
+    case 'undo': expect(dash.undo, id).toHaveBeenCalledTimes(1); break
+    case 'redo': expect(dash.redo, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-color-mode': expect(chrome.toggleMode, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-lock': expect(dash.toggleLock, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-header-autohide': expect(chrome.toggleHeaderAutoHide, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-workspace-autohide': expect(chrome.toggleWorkspaceAutoHide, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-toolbar': {
+      const { trayVisible } = useToolbar()
+      expect(trayVisible.value, id).toBe(!before!.tray)
+      trayVisible.value = before!.tray
+      break
+    }
+    case 'lock-app': expect(chrome.lockNow, id).toHaveBeenCalledTimes(1); break
+    case 'add-widget': expect(dash.addWidget, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-edit': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-edit'); break
+    case 'toggle-widget-lock': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-lock'); break
+    case 'toggle-tile': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-tile'); break
+    case 'minimize-widget': expect(widgetHandler, id).toHaveBeenCalledWith('minimize'); break
+    case 'toggle-maximize': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-maximize'); break
+    case 'toggle-widget-fullscreen': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-fullscreen'); break
+    case 'toggle-header': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-header'); break
+    case 'remove-widget': expect(widgetHandler, id).toHaveBeenCalledWith('remove'); break
+    case 'deselect-widget': expect(useWidgetFocus().focusedWidgetId.value, id).toBeNull(); break
+    case 'add-screen': expect(dash.addDashboard, id).toHaveBeenCalledTimes(1); break
+    case 'prev-screen': expect(dash.goTo, id).toHaveBeenCalledWith(0); break
+    case 'next-screen': expect(dash.goTo, id).toHaveBeenCalledWith(2); break
+    case 'canvas-zoom-in': expect(dash.zoomCanvas, id).toHaveBeenCalledWith(1); break
+    case 'canvas-zoom-out': expect(dash.zoomCanvas, id).toHaveBeenCalledWith(-1); break
+    case 'canvas-zoom-reset': expect(dash.resetCanvasZoom, id).toHaveBeenCalledTimes(1); break
+    case 'toggle-connectors': expect(useConnectionsPanel().connectionsOpen.value, id).toBe(true); break
+    case 'toggle-library': expect(useWidgetLibrary().libraryOpen.value, id).toBe(true); break
+    case 'toggle-bots': expect(useBotsPanel().botsOpen.value, id).toBe(true); break
+    case 'toggle-mission-control': expect(mcOpen.value, id).toBe(true); break
+    case 'toggle-agents': expect(useAgentsPanel().agentsOpen.value, id).toBe(true); break
+    case 'toggle-copilot': expect(useCopilotPanel().copilotOpen.value, id).toBe(true); break
+    case 'copilot-new-chat': expect(copilot.newChat, id).toHaveBeenCalledTimes(1); break
+    case 'copilot-toggle-controls': expect(copilotPrefs.toggleControlsOpen, id).toHaveBeenCalledTimes(1); break
+    case 'copilot-toggle-connectors': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('connectorsEnabled'); break
+    case 'copilot-toggle-widgets': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('widgetsEnabled'); break
+    case 'copilot-toggle-web': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('webSearch'); break
+    case 'copilot-toggle-trading': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('tradingEnabled'); break
+    case 'copilot-toggle-crt': {
+      expect(useCopilotPanel().copilotCrt.value, id).toBe(!before!.crt)
+      useCopilotPanel().copilotCrt.value = before!.crt
+      break
+    }
+    case 'copilot-reasoning-fast': expect(copilotPrefs.setReasoning, id).toHaveBeenCalledWith('fast'); break
+    case 'copilot-reasoning-balanced': expect(copilotPrefs.setReasoning, id).toHaveBeenCalledWith('balanced'); break
+    case 'copilot-reasoning-deep': expect(copilotPrefs.setReasoning, id).toHaveBeenCalledWith('deep'); break
+    case 'toggle-account': expect(useAccount().accountOpen.value, id).toBe(true); break
+    case 'toggle-reputation': expect(useReputationPanel().reputationOpen.value, id).toBe(true); break
+    case 'toggle-community': expect(communityOpen.value, id).toBe(true); break
+    case 'toggle-marketplace': expect(useMarketplacePanel().marketplaceOpen.value, id).toBe(true); break
+    case 'toggle-store': expect(useStorePanel().storeOpen.value, id).toBe(true); break
+    case 'toggle-themes': expect(useThemesPanel().themesOpen.value, id).toBe(true); break
+    case 'toggle-settings': expect(useSettings().settingsOpen.value, id).toBe(true); break
+    default:
+      throw new Error(`assertShortcutFired has no case for ${id}`)
+  }
 }
 
 const Host = defineComponent({
@@ -199,11 +305,12 @@ describe('useAppShortcuts', () => {
       press({ key: 'k' })
       press({ key: 's' })
       press({ key: 'f' })
+      press({ key: 'f', shiftKey: true })
       press({ key: 'h' })
       press({ key: 'Backspace' })
 
       expect(handler.mock.calls.map(c => c[0])).toEqual([
-        'toggle-edit', 'toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-header', 'remove'
+        'toggle-edit', 'toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'
       ])
 
       press({ key: 'Escape' })
@@ -221,6 +328,29 @@ describe('useAppShortcuts', () => {
       await nextTick()
 
       expect(useWidgetFocus().focusedWidgetId.value).toBeNull()
+    })
+
+    it('zooms the canvas on +/−/0, including the shifted = twin', async () => {
+      await mountShortcuts()
+
+      press({ key: '+' })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+
+      press({ key: '-' })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+
+      press({ key: '0' })
+      expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
+
+      dash.zoomCanvas.mockClear()
+      press({ key: '=', shiftKey: true })
+      expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+
+      // Ctrl± is page zoom, not the canvas.
+      dash.zoomCanvas.mockClear()
+      press({ key: '+', ctrlKey: true })
+      press({ key: '-', ctrlKey: true })
+      expect(dash.zoomCanvas).not.toHaveBeenCalled()
     })
 
     it('stops at the ends of the screen list', async () => {
@@ -473,6 +603,36 @@ describe('useAppShortcuts', () => {
       expect(copilotPrefs.toggle).toHaveBeenCalledWith('tradingEnabled')
     })
   })
+
+  describe('every recordable shortcut', () => {
+    it('fires the bound action on its default combo', async () => {
+      await mountShortcuts()
+      const handler = vi.fn()
+      const focus = useWidgetFocus()
+      focus.registerHandler('w1', handler)
+
+      for (const def of SHORTCUT_DEFS) {
+        vi.clearAllMocks()
+        handler.mockClear()
+        for (const flag of panelFlags()) flag.value = false
+        mcOpen.value = false
+        dash.activeIndex.value = 1
+        focus.focusedWidgetId.value = 'w1'
+        copilotPrefs.prefs.value = { connectorsEnabled: true, widgetsEnabled: true, webSearch: false, tradingEnabled: false }
+        if (def.id.startsWith('copilot-')) useCopilotPanel().copilotOpen.value = true
+
+        const before = {
+          tray: useToolbar().trayVisible.value,
+          crt: useCopilotPanel().copilotCrt.value
+        }
+        const e = press(comboToPress(def.defaultCombo))
+        expect(e.defaultPrevented, def.id).toBe(true)
+        assertShortcutFired(def.id, handler, before)
+      }
+
+      focus.unregisterHandler('w1')
+    })
+  })
 })
 
 // Sandboxed widget iframes own their own document, so the parent's keydown
@@ -481,6 +641,7 @@ describe('useAppShortcuts', () => {
 describe('handleWidgetShortcutKey', () => {
   const key = (over: Partial<ForwardedShortcutKey> = {}): ForwardedShortcutKey => ({
     key: 'e',
+    code: 'KeyE',
     altKey: false,
     shiftKey: false,
     metaKey: false,
@@ -516,11 +677,12 @@ describe('handleWidgetShortcutKey', () => {
     handleWidgetShortcutKey(key({ key: 'k', keyCode: 75 }), 'w9')
     handleWidgetShortcutKey(key({ key: 's', keyCode: 83 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'f', keyCode: 70 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'f', keyCode: 70, shiftKey: true }), 'w9')
     handleWidgetShortcutKey(key({ key: 'h', keyCode: 72 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8 }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))
-      .toEqual(['toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-header', 'remove'])
+      .toEqual(['toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
     focus.unregisterHandler('w9')
   })
 
@@ -550,5 +712,82 @@ describe('handleWidgetShortcutKey', () => {
   it('declines an unbound action', () => {
     useShortcutConfig().setCombo('toggle-edit', '')
     expect(handleWidgetShortcutKey(key(), 'w9')).toBe(false)
+  })
+
+  // Focus lives inside the sandbox, so canvas zoom has to accept the same
+  // forwarded snapshot widget chords do — otherwise +/− only work after
+  // clicking empty canvas.
+  it('zooms the canvas from a forwarded iframe key without stealing widget focus', () => {
+    const handler = vi.fn()
+    const focus = useWidgetFocus()
+    focus.registerHandler('w9', handler)
+
+    expect(handleWidgetShortcutKey(key({ key: '+', keyCode: 187 }), 'w9')).toBe(true)
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+    expect(focus.focusedWidgetId.value).toBeNull()
+    expect(handler).not.toHaveBeenCalled()
+
+    handleWidgetShortcutKey(key({ key: '-', keyCode: 189 }), 'w9')
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+
+    handleWidgetShortcutKey(key({ key: '0', keyCode: 48 }), 'w9')
+    expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
+
+    focus.unregisterHandler('w9')
+  })
+
+  // Spanish ISO: Shift + the + key produces `*` (code BracketRight).
+  it('zooms from a forwarded iframe key whose Shift-rewritten glyph is not +/−', () => {
+    expect(handleWidgetShortcutKey(key({ key: '*', shiftKey: true, code: 'BracketRight' }), 'w9')).toBe(true)
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
+
+    expect(handleWidgetShortcutKey(key({ key: '_', shiftKey: true, code: 'Slash' }), 'w9')).toBe(true)
+    expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
+  })
+
+  it('dispatches every recordable shortcut from a forwarded iframe key', () => {
+    const handler = vi.fn()
+    const focus = useWidgetFocus()
+    focus.registerHandler('w9', handler)
+
+    for (const def of SHORTCUT_DEFS) {
+      vi.clearAllMocks()
+      handler.mockClear()
+      for (const flag of panelFlags()) flag.value = false
+      mcOpen.value = false
+      dash.activeIndex.value = 1
+      focus.focusedWidgetId.value = def.id.startsWith('toggle-') && def.group === 'Widgets' ? null : 'w9'
+      if (def.id.startsWith('copilot-')) useCopilotPanel().copilotOpen.value = true
+      if (def.id === 'deselect-widget') focus.focusedWidgetId.value = 'w9'
+
+      const before = {
+        tray: useToolbar().trayVisible.value,
+        crt: useCopilotPanel().copilotCrt.value
+      }
+      expect(handleWidgetShortcutKey(forwardedFromCombo(def.defaultCombo), 'w9'), def.id).toBe(true)
+      assertShortcutFired(def.id, handler, before)
+    }
+
+    focus.unregisterHandler('w9')
+  })
+
+  it('keeps panel toggles alive from an iframe while another panel is open', () => {
+    useSettings().settingsOpen.value = true
+    expect(handleWidgetShortcutKey(key({ key: 'p', code: 'KeyP', keyCode: 80 }), 'w9')).toBe(true)
+    expect(useConnectionsPanel().connectionsOpen.value).toBe(true)
+  })
+
+  it('jumps to a screen by number from a forwarded iframe key', () => {
+    expect(handleWidgetShortcutKey(key({ key: '3', code: 'Digit3', keyCode: 51 }), 'w9')).toBe(true)
+    expect(dash.goTo).toHaveBeenCalledWith(2)
+  })
+
+  it('suppresses canvas shortcuts while Mission Control is open', () => {
+    mcOpen.value = true
+    expect(tryDispatchShortcut(key({ key: 'n', code: 'KeyN' }))).toBe(false)
+    expect(dash.addWidget).not.toHaveBeenCalled()
+
+    expect(tryDispatchShortcut(key({ key: 'O', shiftKey: true, code: 'KeyO' }))).toBe(true)
+    expect(mcOpen.value).toBe(false)
   })
 })

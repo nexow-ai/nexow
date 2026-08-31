@@ -17,6 +17,7 @@ import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { buildChatRows, dayKey } from '~/utils/community/chatRows'
+import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -136,9 +137,9 @@ async function onSend() {
   if (!await sendBody(body)) draft.value = body
 }
 
-/** Emoji land in the draft; a sticker IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: 'emoji' | 'sticker') {
-  if (kind === 'sticker') void sendBody(value)
+/** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
+function onPickCompose(value: string, kind: EmojiPickKind) {
+  if (isImmediateSendPick(kind)) void sendBody(value)
   else draft.value += value
 }
 
@@ -394,16 +395,12 @@ onBeforeUnmount(stopRealtime)
         {{ t('account.messages.needsMutual', { name: peerName() }) }}
       </p>
       <div v-else class="flex items-end gap-1.5">
-        <AccountMessagesEmojiPicker side="top" align="start" @select="onPickCompose">
-          <UButton
-            icon="i-lucide-smile-plus"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            square
-            :aria-label="t('account.messages.emoji.open')"
-          />
-        </AccountMessagesEmojiPicker>
+        <AccountMessagesEmojiTrigger
+          side="top"
+          align="start"
+          size="sm"
+          @select="onPickCompose"
+        />
         <UTextarea
           v-model="draft"
           :rows="1"

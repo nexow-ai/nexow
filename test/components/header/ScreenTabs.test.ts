@@ -3,8 +3,16 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { trimTabName, useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
 
-const { shareLiveScreen } = vi.hoisted(() => ({ shareLiveScreen: vi.fn() }))
+const { shareLiveScreen, phone } = vi.hoisted(() => ({
+  shareLiveScreen: vi.fn(),
+  phone: {
+    isPhone: { value: false },
+    orientation: { value: 'landscape' as const },
+    viewportRevision: { value: 0 }
+  }
+}))
 mockNuxtImport('useShareHost', () => () => ({
   shareLiveScreen,
   shareLiveWorkspace: vi.fn(),
@@ -15,12 +23,126 @@ mockNuxtImport('useShareHost', () => () => ({
   request: { value: null },
   originIsMine: () => false
 }))
+mockNuxtImport('usePhoneLayout', () => () => phone)
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory
 // IndexedDB and no localStorage, the store boots to Screen 1–3 in Workspace 1.
 describe('ScreenTabs', () => {
   beforeEach(() => {
     shareLiveScreen.mockReset()
+    phone.isPhone.value = false
+    useScreenTabLabels().mode.value = 'auto'
+    useScreenTabLabels().trim.value = 'off'
+  })
+
+  it('hides the screen title on a phone and keeps the letter', async () => {
+    phone.isPhone.value = true
+    const wrapper = await mountSuspended(ScreenTabs)
+    expect(wrapper.find('span.block.truncate').exists()).toBe(false)
+    expect(wrapper.text()).toMatch(/S/)
+  })
+
+  // Every tab's menu carries the strip-wide label mode (the strip has no chrome
+  // of its own to right-click). The rows are exclusive checkboxes, so a pick
+  // keeps the menu open and the strip is seen changing under it.
+  describe('tab labels mode', () => {
+    // Menus teleport to <body>, and every strip still mounted from an earlier
+    // test answers the same shared open key — so scope to the newest backdrop,
+    // the one this test's own mount appended last.
+    function menuButton(label: string) {
+      const menus = document.body.querySelectorAll('div.fixed.inset-0.z-\\[100\\]')
+      const menu = menus[menus.length - 1]
+      return Array.from(menu?.querySelectorAll('button') ?? []).find((b) => b.textContent?.trim() === label)
+    }
+
+    it('switches the strip between icons only and names from the tab menu', async () => {
+      const wrapper = await mountSuspended(ScreenTabs)
+      expect(wrapper.find('span.block.truncate').exists()).toBe(true)
+
+      await wrapper.findAll('div[draggable="true"]')[0]!.trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+      expect(menuButton('Fit automatically')).toBeTruthy()
+      expect(menuButton('Icon and name')).toBeTruthy()
+
+      menuButton('Icon only')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('icons')
+      // Applied from the very first (unmeasured) frame — a strip persisted as
+      // icons-only must not flash its titles before the header measures.
+      expect(wrapper.find('span.block.truncate').exists()).toBe(false)
+      expect(wrapper.text()).toMatch(/S/)
+      // The pick is a checkbox: the menu and its flyout stay up.
+      expect(menuButton('Icon and name')).toBeTruthy()
+
+      menuButton('Icon and name')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('names')
+      expect(wrapper.find('span.block.truncate').exists()).toBe(true)
+    })
+
+    // The third shape: a tab can also be the name WITHOUT the letter/emoji box,
+    // which is the one combination the older two-way choice couldn't express.
+    it('drops the letter in name-only mode', async () => {
+      const wrapper = await mountSuspended(ScreenTabs)
+      // Scoped to a live tab: the hidden measuring mirrors carry letter spans
+      // of their own, and the compact one keeps its letter in every mode.
+      const firstTab = () => wrapper.findAll('div[draggable="true"]')[0]!
+      expect(firstTab().find('span.uppercase').exists()).toBe(true)
+
+      await firstTab().trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+
+      menuButton('Name only')!.click()
+      await nextTick()
+      await nextTick()
+      expect(useScreenTabLabels().mode.value).toBe('titles')
+      expect(firstTab().find('span.uppercase').exists()).toBe(false)
+      expect(firstTab().find('span.block.truncate').exists()).toBe(true)
+    })
+
+    // Shortening is not a fifth shape: it rides along with whichever of them
+    // draws a title, so it is a toggle of its own in the same flyout.
+    it('cuts long names to a fixed length while the tab still answers with the whole one', async () => {
+      const { dashboards, updateDashboard } = useDashboards()
+      const target = dashboards.value[0]!
+      const original = target.name
+      updateDashboard(target.id, { name: 'Quarterly revenue' })
+
+      const wrapper = await mountSuspended(ScreenTabs)
+      const firstTab = () => wrapper.findAll('div[draggable="true"]')[0]!
+      expect(firstTab().text()).toContain('Quarterly revenue')
+
+      await firstTab().trigger('contextmenu')
+      menuButton('Tab labels')!.click()
+      await nextTick()
+      menuButton('Trim to 8 letters')!.click()
+      await nextTick()
+      await nextTick()
+
+      expect(useScreenTabLabels().trim.value).toBe('8')
+      expect(firstTab().text()).toContain('Quarterl…')
+      expect(firstTab().text()).not.toContain('Quarterly revenue')
+      // The cut is cosmetic — the screen keeps its name, and the tab still
+      // announces it in full.
+      expect(dashboards.value.find(d => d.id === target.id)?.name).toBe('Quarterly revenue')
+      expect(firstTab().find('div[aria-label]').attributes('aria-label')).toBe('Quarterly revenue')
+
+      updateDashboard(target.id, { name: original })
+    })
+
+    it('cuts at either length, leaves short names alone and never splits an emoji', () => {
+      expect(trimTabName('Screen 1', '8')).toBe('Screen 1')
+      expect(trimTabName('Screen 1', '4')).toBe('Scre…')
+      expect(trimTabName('Quarterly revenue', 'off')).toBe('Quarterly revenue')
+      expect(trimTabName('Sales 2026 🚀 review', '8')).toBe('Sales 20…')
+      // The cut lands exactly on the rocket, which spans two UTF-16 units: a
+      // plain slice(0, 4) would keep half of it and print a replacement box.
+      expect(trimTabName('Q1 🚀 revenue', '4')).toBe('Q1 🚀…')
+    })
   })
 
   it('renders a tab per dashboard and shows its name', async () => {
@@ -44,6 +166,55 @@ describe('ScreenTabs', () => {
     expect(dashboards.value.length).toBe(before + 1)
   })
 
+  it('offers the chat emoji picker on the rename popover', async () => {
+    const wrapper = await mountSuspended(ScreenTabs)
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    await vi.waitFor(() => {
+      const el = document.body.querySelector('button[aria-label="Pick emoji"]')
+      if (!el) throw new Error('emoji picker missing from screen rename')
+      return el
+    })
+  })
+
+  it('saves a picked emoji on the screen icon, not in the name', async () => {
+    const pickerStub = {
+      props: ['stickers', 'side', 'align', 'open'],
+      emits: ['select', 'update:open'],
+      template: `<div :data-stickers="String(stickers)">
+        <slot />
+        <button type="button" class="test-pick-emoji" @click="$emit('select', '🗼', 'emoji')">🗼</button>
+      </div>`
+    }
+    const { dashboards } = useDashboards()
+    const firstId = dashboards.value[0]!.id
+    const wrapper = await mountSuspended(ScreenTabs, {
+      global: { stubs: { AccountMessagesEmojiPicker: pickerStub } }
+    })
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    const pick = await vi.waitFor(() => {
+      const el = document.body.querySelector('.test-pick-emoji') as HTMLButtonElement | null
+      if (!el) throw new Error('emoji pick stub missing')
+      return el
+    })
+    pick.click()
+    await nextTick()
+
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Save'
+    )
+    expect(save).toBeTruthy()
+    save!.click()
+    await nextTick()
+
+    const saved = dashboards.value.find((d) => d.id === firstId)
+    expect(saved?.icon).toBe('🗼')
+    expect(saved?.name).not.toContain('🗼')
+  })
+
   it('renames a dashboard via the rename popover', async () => {
     const { dashboards } = useDashboards()
     const wrapper = await mountSuspended(ScreenTabs)
@@ -54,7 +225,9 @@ describe('ScreenTabs', () => {
     await nextTick()
 
     const input = await vi.waitFor(() => {
-      const el = document.body.querySelector('input[type="text"]') as HTMLInputElement | null
+      const el = document.body.querySelector(
+        'input[placeholder="Screen name"]'
+      ) as HTMLInputElement | null
       if (!el) throw new Error('rename input not open')
       return el
     })
@@ -83,7 +256,9 @@ describe('ScreenTabs', () => {
     renameBtn!.click()
     await nextTick()
 
-    const input = document.body.querySelector('input[type="text"]') as HTMLInputElement
+    const input = document.body.querySelector(
+      'input[placeholder="Screen name"]'
+    ) as HTMLInputElement
     expect(input).toBeTruthy()
     input.value = 'From menu'
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -94,9 +269,52 @@ describe('ScreenTabs', () => {
     expect(dashboards.value.find((d) => d.id === target.id)?.name).toBe('From menu')
   })
 
+  it('shows a close button only on empty screens', async () => {
+    const { dashboards, addWidget, addBoardElement } = useDashboards()
+    const withWidget = dashboards.value[0]!
+    const withBoard = dashboards.value[1]!
+    const empty = dashboards.value[2]!
+    addWidget(withWidget.id)
+    addBoardElement({ kind: 'note' }, withBoard.id)
+
+    const wrapper = await mountSuspended(ScreenTabs)
+
+    const closeEmpty = wrapper.find(`button[aria-label="Close ${empty.name}"]`)
+    expect(closeEmpty.exists()).toBe(true)
+    expect(wrapper.find(`button[aria-label="Close ${withWidget.name}"]`).exists()).toBe(false)
+    expect(wrapper.find(`button[aria-label="Close ${withBoard.name}"]`).exists()).toBe(false)
+  })
+
+  it('closes an empty screen immediately from the tab X', async () => {
+    const { dashboards } = useDashboards()
+    const empty = dashboards.value[dashboards.value.length - 1]!
+    const id = empty.id
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    const closeBtn = wrapper.find(`button[aria-label="Close ${empty.name}"]`)
+    expect(closeBtn.exists()).toBe(true)
+    await closeBtn.trigger('click')
+
+    await vi.waitFor(() => {
+      expect(dashboards.value.some((d) => d.id === id)).toBe(false)
+    })
+    expect(document.body.textContent).not.toContain('Close screen?')
+  })
+
+  it('hides the tab X when only one screen remains', async () => {
+    const { dashboards, removeDashboard } = useDashboards()
+    while (dashboards.value.length > 1) {
+      removeDashboard(dashboards.value[dashboards.value.length - 1]!.id)
+    }
+    const last = dashboards.value[0]!
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    expect(wrapper.find(`button[aria-label="Close ${last.name}"]`).exists()).toBe(false)
+  })
+
   it('opens the confirm modal when removing (via the tab menu) a screen that holds widgets', async () => {
     const { dashboards, addDashboard, addWidget } = useDashboards()
-    // Need >1 screen so the menu's Remove item is enabled, and a widget so
+    // Need >1 screen so the menu's Close item is enabled, and a widget so
     // removal triggers the confirmation flow instead of an immediate delete.
     addDashboard()
     const target = dashboards.value[dashboards.value.length - 1]!
@@ -110,9 +328,9 @@ describe('ScreenTabs', () => {
     await tabs[tabs.length - 1]!.trigger('contextmenu')
 
     // The teleported menu renders each item as a button labelled with its text;
-    // click the "Remove <name>" one to request removal.
+    // click the "Close <name>" one to request closure.
     const removeBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes(`Remove ${target.name}`)
+      b.textContent?.includes(`Close ${target.name}`)
     )
     expect(removeBtn).toBeTruthy()
     removeBtn!.click()

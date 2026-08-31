@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   CAPABILITIES,
   FINANCE_VENUE_TYPES,
+  SERVICE_VENUE_TYPES,
+  SOCIAL_VENUE_TYPES,
+  VENUE_TYPES,
+  VENUE_TYPE_ICONS,
   filterCatalog,
   getCatalog,
   getVenue,
@@ -458,5 +464,66 @@ describe('connectionCatalog', () => {
       expect(FINANCE_VENUE_TYPES.some((vt) => vt.id === 'payments')).toBe(true)
       expect(filterCatalog({ tab: 'data' }).every((v) => v.kind === 'db')).toBe(true)
     })
+  })
+})
+
+// Venue types are addressed by DYNAMIC i18n keys (`venueTypeLabelKey(id)` builds
+// `connections.catalog.venueTypes.${id}`), so the locale-parity suite — which
+// scans for literal `t('…')` calls — cannot see them. A venue declaring a type
+// nobody registered therefore reaches the UI as the raw key path, which is how
+// ACLED shipped reading "connections.catalog.venueTypes.data_service".
+describe('venue type registration', () => {
+  const KNOWN = new Set(VENUE_TYPES.map((vt) => vt.id))
+
+  it('registers every type the venue catalog actually uses', () => {
+    for (const venue of getCatalog()) {
+      expect(KNOWN, `${venue.id} declares venue_type "${venue.venue_type}"`).toContain(venue.venue_type)
+    }
+  })
+
+  it('labels and describes every type in both locales', () => {
+    for (const locale of ['en', 'es'] as const) {
+      // Read from disk: importing a locale JSON in a test yields an AST, not data.
+      const messages = JSON.parse(
+        readFileSync(join(process.cwd(), `i18n/locales/${locale}/connections.json`), 'utf8')
+      ) as { connections: { catalog: {
+        venueTypes: Record<string, string>
+        descriptions: { venueTypes: Record<string, string> }
+      } } }
+      const { venueTypes, descriptions } = messages.connections.catalog
+      for (const id of KNOWN) {
+        expect(venueTypes[id], `${locale}: missing label for "${id}"`).toBeTruthy()
+        expect(descriptions.venueTypes[id], `${locale}: missing description for "${id}"`).toBeTruthy()
+      }
+    }
+  })
+
+  it('gives every type a facet-chip icon', () => {
+    for (const id of KNOWN) expect(VENUE_TYPE_ICONS[id], `"${id}" has no icon`).toBeTruthy()
+  })
+
+  it('puts every type on a tab, so the provider filter can reach it', () => {
+    // A type in no tab's facet set is invisible to the Provider-type filter
+    // everywhere — the venue is still listed, but nothing narrows to it.
+    const placed = new Set([
+      ...FINANCE_VENUE_TYPES.map((vt) => vt.id),
+      ...SOCIAL_VENUE_TYPES.map((vt) => vt.id),
+      ...SERVICE_VENUE_TYPES.map((vt) => vt.id),
+      // The Data and Wallets tabs filter by kind rather than by a type facet.
+      'database',
+      'spreadsheet',
+      'analytics',
+      'wallet'
+    ])
+    for (const id of KNOWN) expect(placed, `"${id}" belongs to no tab`).toContain(id)
+  })
+
+  it('gives every service venue a capability facet', () => {
+    // deriveCapabilities switches on venue_type; an unhandled one falls through to
+    // [], and the venue drops out of every capability filter without a word.
+    for (const venue of getCatalog()) {
+      if (venue.kind !== 'service') continue
+      expect(venue.capabilities.length, `${venue.id} has no capability`).toBeGreaterThan(0)
+    }
   })
 })

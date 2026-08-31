@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { rampFromHex, rampFromGradient, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/appearance/colorRamp'
+import { rampFromHex, rampFromGradient, rgbHueRamp, RGB_CHROMA, neutralRampFromHex, paletteRamp, hexToChromaHue, isHex, SHADES } from '~/utils/appearance/colorRamp'
 
 describe('paletteRamp', () => {
   it('maps every shade to the Tailwind color variable', () => {
@@ -76,6 +76,17 @@ describe('neutralRampFromHex', () => {
     const hue = (v: string) => Number(v.split(' ')[2]!.replace(')', ''))
     for (const s of SHADES) expect(hue(ramp[s])).toBeCloseTo(h, 1)
     expect(JSON.stringify(neutralRampFromHex('nope'))).not.toContain('NaN')
+  })
+})
+
+describe('rgbHueRamp', () => {
+  it('binds every stop to the animated hue variable', () => {
+    const ramp = rgbHueRamp()
+    expect(Object.keys(ramp).map(Number)).toEqual([...SHADES])
+    for (const s of SHADES) {
+      expect(ramp[s]).toMatch(/^oklch\([\d.]+ [\d.]+ var\(--nexow-rgb-hue\)\)$/)
+    }
+    expect(ramp[500]).toBe(`oklch(0.637 ${RGB_CHROMA} var(--nexow-rgb-hue))`)
   })
 })
 

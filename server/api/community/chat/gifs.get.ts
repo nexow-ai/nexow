@@ -1,16 +1,16 @@
-// GIF/sticker search proxy for the Community Chat tab: forwards to Tenor with
-// a platform-held key appended server-side, so the key never reaches the
-// browser. See ../../../utils/tenorAccess for the SSRF/quota reasoning (fixed
+// GIF/sticker/meme search proxy for the shared emoji picker: forwards to KLIPY
+// with a platform-held key appended server-side, so the key never reaches the
+// browser. See ../../../utils/klipyAccess for the quota reasoning (fixed
 // upstream host + platform key ⇒ not an SSRF boundary, a cost/quota one).
 import { serverSupabaseUser } from '#supabase/server'
 import {
-  TenorError,
-  buildTenorFeaturedUrl,
-  buildTenorSearchUrl,
-  parseTenorQuery,
-  tenorProviderConfig,
-  toTenorSearchResponse
-} from '../../../utils/tenorAccess'
+  KlipyError,
+  buildKlipyFeaturedUrl,
+  buildKlipySearchUrl,
+  parseKlipyQuery,
+  klipyProviderConfig,
+  toKlipySearchResponse
+} from '../../../utils/klipyAccess'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../utils/rateLimit'
 import { readBoolEnv } from '../../../utils/runtimeEnv'
 
@@ -24,13 +24,13 @@ export default defineEventHandler(async (event) => {
 
   let query
   try {
-    query = parseTenorQuery(getQuery(event))
+    query = parseKlipyQuery(getQuery(event))
   } catch (err) {
-    if (err instanceof TenorError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+    if (err instanceof KlipyError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     throw err
   }
 
-  const { apiKey } = tenorProviderConfig(event)
+  const { apiKey } = klipyProviderConfig(event)
   if (!apiKey) {
     throw createError({ statusCode: 503, statusMessage: 'GIF search is not configured on this deployment' })
   }
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
   }
 
-  const upstreamUrl = query.q ? buildTenorSearchUrl(query, apiKey) : buildTenorFeaturedUrl(query, apiKey)
+  const upstreamUrl = query.q ? buildKlipySearchUrl(query, apiKey) : buildKlipyFeaturedUrl(query, apiKey)
   let upstream: Response
   try {
     upstream = await fetch(upstreamUrl)
@@ -63,5 +63,5 @@ export default defineEventHandler(async (event) => {
 
   const payload = await upstream.json()
   setResponseHeader(event, 'cache-control', 'public, max-age=120')
-  return toTenorSearchResponse(payload)
+  return toKlipySearchResponse(payload)
 })

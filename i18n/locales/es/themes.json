@@ -205,11 +205,11 @@
         "heading": "Títulos"
       },
       "logoHint": "Cuenta muestra tu foto de perfil en la esquina: haz clic para cambiar de cuenta.",
-      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Supporter.",
+      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Lite.",
       "tier": {
         "free": "Gratis",
-        "supporter": "Supporter",
-        "sponsor": "Sponsor",
+        "supporter": "Lite",
+        "sponsor": "Elite",
         "partner": "Partner",
         "lockedHint": "Desbloquéalo con {tier}",
         "unlockedHint": "Incluido en tu plan {tier}"
@@ -225,6 +225,10 @@
         "mid": "Centro",
         "to": "Hasta",
         "angle": "Ángulo"
+      },
+      "rgbMode": {
+        "title": "Modo RGB",
+        "hint": "El acento cambia despacio por todos los colores, como una tira LED"
       },
       "letterSpacingTitle": "Espaciado entre letras",
       "letterSpacingHint": "El tracking de cada etiqueta, título y párrafo.",
@@ -283,6 +287,8 @@
       "panelAccentBorderHint": "Pinta el borde izquierdo del panel abierto con el color de acento en lugar del borde neutro.",
       "panelGlowTitle": "Brillo del borde",
       "panelGlowHint": "Un halo de color en el borde del panel abierto.",
+      "panelEdgeBeamTitle": "Haz en el borde",
+      "panelEdgeBeamHint": "Convierte el borde izquierdo del panel abierto en una línea encendida, con un haz que la recorre.",
       "profileGlowTitle": "Aura del perfil",
       "profileGlowHint": "Un resplandor lento de color tras tu perfil público; también lo ven las visitas.",
       "preview": {

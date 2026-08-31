@@ -1527,6 +1527,33 @@ export interface Database {
         }
         Relationships: []
       }
+      badge_rewards: {
+        Row: {
+          user_id: string
+          badge_id: string
+          tier: number
+          credits: number
+          lot_id: string | null
+          granted_at: string
+        }
+        Insert: {
+          user_id: string
+          badge_id: string
+          tier: number
+          credits: number
+          lot_id?: string | null
+          granted_at?: string
+        }
+        Update: {
+          user_id?: string
+          badge_id?: string
+          tier?: number
+          credits?: number
+          lot_id?: string | null
+          granted_at?: string
+        }
+        Relationships: []
+      }
       billing_transactions: {
         Row: {
           id: string
@@ -3398,6 +3425,14 @@ export interface Database {
       }
       release_hold: {
         Args: { p_hold_id: string }
+        Returns: number
+      }
+      claim_badge_rewards: {
+        Args: { p_user_id: string; p_rewards: Json }
+        Returns: { badge_id: string; tier: number; credits: number; granted: boolean; lot_id: string | null }[]
+      }
+      reputation_widgets_built: {
+        Args: { p_user_id: string }
         Returns: number
       }
       grant_credits: {

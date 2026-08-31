@@ -82,6 +82,7 @@ const mount = (props: Record<string, unknown> = {}) =>
 
 const runtime = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'WidgetsRuntime' })
 const badge = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'ShareDataBadge' })
+const loader = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'ThemesActiveLoader' })
 const io = () => FakeIntersectionObserver.instances.at(-1)
 
 describe('SharedWidgetTile', () => {
@@ -142,7 +143,7 @@ describe('SharedWidgetTile', () => {
     it('waits until it is near the viewport before mounting', async () => {
       const wrapper = await mount({ meta: meta() })
       expect(runtime(wrapper).exists()).toBe(false)
-      expect(wrapper.find('.animate-spin').exists()).toBe(true)
+      expect(loader(wrapper).exists()).toBe(true)
 
       io()!.fire(true)
       await wrapper.vm.$nextTick()
@@ -210,13 +211,13 @@ describe('SharedWidgetTile', () => {
     })
 
     // A widget with no code has nothing to run.
-    it('spins rather than mounting an empty runtime', async () => {
+    it('keeps the loader up rather than mounting an empty runtime', async () => {
       const wrapper = await mount({ widget: widget({ code: '' }), meta: meta() })
       io()!.fire(true)
       await wrapper.vm.$nextTick()
 
       expect(runtime(wrapper).exists()).toBe(false)
-      expect(wrapper.find('.animate-spin').exists()).toBe(true)
+      expect(loader(wrapper).exists()).toBe(true)
     })
   })
 

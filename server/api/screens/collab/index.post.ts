@@ -43,13 +43,20 @@ function errorKey(message: string | undefined): string {
 }
 
 export default defineEventHandler(async (event) => {
+  const t0 = Date.now()
+  const step = (name: string) => console.log(`[collab-probe] ${name} +${Date.now() - t0}ms`)
+  step('enter')
   const user = await serverSupabaseUser(event)
+  step('serverSupabaseUser')
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to collaborate' })
 
   const { userId, tier } = await requireCollabTier(event, 'host')
+  step(`requireCollabTier tier=${tier}`)
   await requireCollabSessionSlot(event, userId, tier)
+  step('requireCollabSessionSlot')
 
   const body = await readBody<Body>(event)
+  step('readBody')
   const dashboardId = (body?.dashboardId ?? '').trim()
   const workspaceId = (body?.workspaceId ?? '').trim()
   if (!dashboardId || !workspaceId) {
@@ -64,6 +71,7 @@ export default defineEventHandler(async (event) => {
     p_title: (body?.title ?? '').slice(0, 120),
     p_allow_edit: body?.allowEdit !== false
   })
+  step(`create_collab_session id=${String(sessionId)} err=${error?.message ?? 'none'}`)
   if (error || !sessionId) {
     const key = errorKey(error?.message)
     throw createError({
@@ -92,9 +100,11 @@ export default defineEventHandler(async (event) => {
       p_session: sessionId,
       p_profile: profileId
     })
+    step(`add_collab_member ${profileId} err=${addError?.message ?? 'none'}`)
     if (addError) failed.push({ id: profileId, error: errorKey(addError.message) })
     else invited.push(profileId)
   }
 
+  step(`done invited=${invited.length} failed=${failed.length}`)
   return { id: sessionId, invited, failed }
 })

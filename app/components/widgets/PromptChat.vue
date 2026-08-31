@@ -15,6 +15,7 @@ import {
 } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { getVenue } from '~/connections/connectionCatalog'
 import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
@@ -33,11 +34,21 @@ const props = withDefaults(
     widgetTitle: string
     /** No AI key/credits yet — keep the thread visible but disable the composer. */
     disabled?: boolean
+    /**
+     * The editor panel owns one rail that stays mounted across Chat / Wires / Code.
+     * When this chat is hosted there, hide the copy that would otherwise sit inside
+     * the conversation column and remount on every tab switch.
+     */
+    hideRail?: boolean
   }>(),
-  { disabled: false }
+  { disabled: false, hideRail: false }
 )
 
-const emit = defineEmits<{ rename: [title: string]; 'update:draft': [value: string] }>()
+const emit = defineEmits<{
+  rename: [title: string]
+  'update:draft': [value: string]
+  'update:jumpableIds': [ids: string[]]
+}>()
 
 import { notify } from '~/utils/notify'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
@@ -52,6 +63,9 @@ const attachments = useWidgetChatAttachments(() => props.widgetId)
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const view = useWidgetView()
+// The reading head shared with the Wires/Code tabs — this panel only needs to settle
+// it when the user explicitly asks to RUN a version from the transcript.
+const versionPick = useWidgetVersionPick()
 
 // Shared + durable per widget (see useWidgetDraft): a plain local ref meant that toggling to
 // the running-widget view — which unmounts this panel — or reloading threw away whatever the
@@ -96,6 +110,9 @@ watch(
 watch(busy, (on) => { if (on) scrollToBottom() })
 
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
+// The version the BUILDER is reading — moved by a rail click, shared with the Wires
+// and Code tabs (useWidgetVersionPick). Distinct from the one the widget is running.
+const selectedVersionId = computed(() => chat.selectedVersion.value?.id ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
 // community-added widget has a past that no local version can represent — without
@@ -138,6 +155,8 @@ const buildMessageByVersion = computed(() => {
 const jumpableVersionIds = computed(() => (
   ownsChat.value ? [...buildMessageByVersion.value.keys()] : []
 ))
+
+watch(jumpableVersionIds, (ids) => emit('update:jumpableIds', ids), { immediate: true })
 
 /** Briefly ringed after a jump, so the eye lands on the right bubble. */
 const flashMessageId = ref<string | null>(null)
@@ -401,6 +420,11 @@ async function onRetry() {
 
 // Render a version: restore it as the active version (if it isn't already), then
 // flip to the running-widget view so the user SEES the code of that commit.
+//
+// This is the one control that means "RUN this one" — the rail beside it only moves
+// the reading head. So it also settles the reading head on the same commit and marks
+// the choice as made, which is what keeps the run prompt (WidgetsVersionRunPrompt)
+// from asking about a version the user just deliberately asked to run.
 async function onShowVersion(versionId?: string) {
   if (!versionId) return
   if (versionId !== activeVersionId.value) {
@@ -413,6 +437,8 @@ async function onShowVersion(versionId?: string) {
       return
     }
   }
+  chat.select(versionId)
+  versionPick.markAnswered(props.widgetId)
   view.set(props.widgetId, 'ui')
 }
 
@@ -450,33 +476,52 @@ async function scrollToVersionMessage(versionId: string): Promise<boolean> {
 }
 
 /**
- * Rail click on a version THIS thread built: walk the transcript back to the turn
- * that produced it.
+ * Rail click on a version THIS thread built: move the reading head onto it AND walk
+ * the transcript back to the turn that produced it.
  *
- * Deliberately does not also load the code. "Show me this version" has two honest
- * answers and they belong to different controls: the rail answers it in the
- * conversation, and the "Built …" chip on the message it lands you at answers it in
- * the widget. Doing both would silently swap the running widget out from under a
- * user who only wanted to reread what they asked for.
+ * It used to scroll and nothing else, because doing both meant restoring — silently
+ * swapping the running widget out from under someone who only wanted to reread what
+ * they asked for. Moving the reading head costs nothing of the sort: the widget keeps
+ * running what it was running, and the Code and Wires tabs now show the commit whose
+ * conversation you are looking at, which is the whole point of landing there.
  *
- * Falls back to loading when the message turns out to be gone — the rail only
- * offers the jump when it can be honoured, but the thread can change under it.
+ * The "Built …" chip on the message you land at is still the control that RUNS it.
  */
 async function onJumpToVersion(versionId: string) {
-  if (!(await scrollToVersionMessage(versionId))) await onLoadVersion(versionId)
+  onLoadVersion(versionId)
+  await scrollToVersionMessage(versionId)
 }
 
-/** Timeline rail click on any other version — installed from the marketplace,
- *  committed by someone else, or one whose turn has left the thread: load that
- *  version's code (make it the widget's active version) WITHOUT leaving the
- *  conversation. The inline "Widget updated" chip remains the affordance that jumps
- *  to the RENDERED widget. */
-async function onLoadVersion(versionId: string) {
-  if (versionId === activeVersionId.value) return
+/**
+ * Timeline rail click on any other version — installed from the marketplace, committed
+ * by someone else, or one whose turn has left the thread: SHOW that version in the
+ * builder (Chat rail, Wires tab, Code tab all follow it) without leaving the
+ * conversation.
+ *
+ * It used to restore — i.e. swap the code the widget on the canvas was running — so
+ * reading v4's source rebuilt a live widget as a side effect, and the Wires and Code
+ * tabs each answered "which version?" from their own copy of the record. The pick is
+ * now shared state and purely a reading position; the decision of what to RUN is asked
+ * once, on the way back to the Widget tab (WidgetsVersionRunPrompt).
+ */
+function onLoadVersion(versionId: string) {
   // Local history is pruned, so a rail node can outlive the version it points at.
-  const restored = await chat.restore(versionId)
-  if (!restored) notify({ level: 'warn', title: t('widget.chat.versionGone') })
+  if (!history.value.some((v) => v.id === versionId)) {
+    notify({ level: 'warn', title: t('widget.chat.versionGone') })
+    return
+  }
+  chat.select(versionId)
 }
+
+// The panel-owned rail (PromptPanel) needs the jump targets and the walk-back
+// without remounting its own copy of this timeline. Vue unwraps the computed
+// on the instance; a getter keeps the array shape either way.
+defineExpose({
+  get jumpableVersionIds() {
+    return jumpableVersionIds.value
+  },
+  jumpToVersion: onJumpToVersion
+})
 
 // ── git-style version chip helpers ──
 /** A short commit-like id from the version UUID (dashes stripped, first 7 chars). */
@@ -1619,6 +1664,12 @@ async function likeBuild(m: WidgetChatMessage) {
                        recognition; describing a widget out loud beats typing it on a
                        phone by a wide margin. First control dropped when the box is
                        too narrow to hold the row on one line — see .composer-voice. -->
+                  <AccountMessagesEmojiTrigger
+                    :stickers="false"
+                    side="top"
+                    align="start"
+                    @select="(value) => appendDictated(value)"
+                  />
                   <span class="composer-voice inline-flex">
                     <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
                   </span>
@@ -1683,13 +1734,15 @@ async function likeBuild(m: WidgetChatMessage) {
       <!-- Version timeline: every build as a node on a rail, newest at the top, each
            stamped with when it landed and who committed it. Clicking one scrolls back
            to the message that built it when this thread is the one that did, and
-           otherwise loads that version's code without leaving the chat. -->
+           otherwise loads that version's code without leaving the chat.
+           Hidden when the host (PromptPanel) already draws the one shared rail. -->
       <WidgetsVersionRail
-        v-if="history.length || ancestry.length"
+        v-if="!hideRail && (history.length || ancestry.length)"
         :history="history"
         :ancestry="ancestry"
         :lineage="lineage"
         :active-version-id="activeVersionId"
+        :selected-version-id="selectedVersionId"
         :jumpable-ids="jumpableVersionIds"
         @select="onLoadVersion"
         @jump="onJumpToVersion"

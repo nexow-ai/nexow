@@ -8,10 +8,11 @@
     "renameConfirm": "Save",
     "namePlaceholder": "Workspace name",
     "iconLabel": "Icon letter",
+    "pickEmoji": "Pick emoji",
     "cancel": "Cancel",
-    "remove": "Remove workspace",
-    "removeTitle": "Remove workspace?",
-    "removeDescription": "“{name}” will be removed from your rail and archived in your library, so you can open it again later.",
-    "removeConfirm": "Remove workspace"
+    "close": "Close workspace",
+    "closeTitle": "Close workspace?",
+    "closeDescription": "“{name}” will close. If it has content, it will be saved in your Library so you can open it again later.",
+    "closeConfirm": "Close workspace"
   }
 }

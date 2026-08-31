@@ -372,6 +372,9 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     if (v.venue_type === 'geo_service') return ['open_data']
     if (v.venue_type === 'open_data') return ['open_data']
     if (v.venue_type === 'knowledge_service') return ['open_data']
+    // A research dataset behind a key (ACLED) is still an open-data source to a
+    // filter: same facet as the keyless ones, or it carries no capability at all.
+    if (v.venue_type === 'data_service') return ['open_data']
     if (v.venue_type === 'news_service') return ['news']
     if (v.venue_type === 'observability') return ['observability']
     // Reuses 'open_data': from the catalog's point of view, a user-configured
@@ -496,8 +499,10 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   dex: 'i-lucide-link-2',
   prediction_exchange: 'i-lucide-target',
   data_provider: 'i-lucide-line-chart',
+  data_service: 'i-lucide-flask-conical',
   aggregator: 'i-lucide-network',
   database: 'i-lucide-database',
+  spreadsheet: 'i-lucide-sheet',
   analytics: 'i-lucide-bar-chart-3',
   payments: 'i-lucide-credit-card',
   messaging: 'i-lucide-send',
@@ -515,6 +520,7 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   knowledge_service: 'i-lucide-book-open',
   news_service: 'i-lucide-newspaper',
   observability: 'i-lucide-activity',
+  custom_api_service: 'i-lucide-plug',
   wallet: 'i-lucide-wallet'
 }
 
@@ -525,11 +531,13 @@ const VENUE_TYPE_ORDER = [
   'dex',
   'prediction_exchange',
   'data_provider',
+  'data_service',
   'aggregator',
   'prop_trading_firm',
   'payments',
   'wallet',
   'database',
+  'spreadsheet',
   'analytics',
   'messaging',
   'social_network',
@@ -545,7 +553,8 @@ const VENUE_TYPE_ORDER = [
   'open_data',
   'knowledge_service',
   'news_service',
-  'observability'
+  'observability',
+  'custom_api_service'
 ] as const
 
 export interface InstrumentType {
@@ -950,12 +959,16 @@ const SERVICE_VENUE_TYPE_IDS = new Set([
   'open_data',
   'knowledge_service',
   'news_service',
-  'observability'
+  'observability',
+  // Both are `kind: 'service'` venues (ACLED, Custom API). A venue type missing
+  // from its tab's set is unreachable by the Provider-type filter there.
+  'data_service',
+  'custom_api_service'
 ])
 
 /** Provider types that belong to the Data tab — user-owned stores plus the BI /
  *  product-analytics platforms queried the same way. */
-const DATA_VENUE_TYPE_IDS = new Set(['database', 'analytics'])
+const DATA_VENUE_TYPE_IDS = new Set(['database', 'spreadsheet', 'analytics'])
 
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(

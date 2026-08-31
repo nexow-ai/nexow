@@ -10,13 +10,15 @@
 //   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
+//   /?reputation=history         open Reputation on the unlock log
+//   /?store=purchases            open Store on the Purchases shelf
 //   /?notifications              open the dock's notifications bubble
-//   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
+//   /?x=1&y=2                    show the 1st screen of the 2nd workspace
 //   /?market=<asset-id>          open one marketplace listing
 //
 // Bare keys rather than `?panel=connectors&venue=binance` because these links are
 // typed and pasted by people: `?connectors=binance` reads as what it does, several
-// of them compose without a grammar (`/?w=Forex&marketplace=screen`), and a link
+// of them compose without a grammar (`/?x=1&y=2&marketplace=screen`), and a link
 // that arrives with a key this build doesn't know is simply ignored rather than
 // hijacking the one key everything shared.
 //
@@ -35,8 +37,10 @@ export type DeepLinkQuery = Record<string, string | (string | null)[] | null | u
  */
 export const PANEL_KEYS = [
   'account',
+  'reputation',
   'community',
   'marketplace',
+  'store',
   'copilot',
   'library',
   'bots',
@@ -59,19 +63,38 @@ export const SURFACE_KEYS = [...PANEL_KEYS, ...POPUP_KEYS] as const
 
 export type SurfaceKey = (typeof SURFACE_KEYS)[number]
 
-/** Which workspace is showing (name, slug or id). */
-export const WORKSPACE_KEY = 'w'
-/** Which screen inside it (name, slug, id or 1-based position). */
-export const SCREEN_KEY = 'screen'
+/**
+ * WHERE ON THE CANVAS, as a coordinate pair: `/?x=1&y=2` is the first screen of
+ * the second workspace.
+ *
+ * The canvas is a grid — workspaces run down the rail, screens run across the tab
+ * strip — so a position names a place in it with two digits instead of two names
+ * that have to be spelled, cased, accented and percent-encoded correctly. It also
+ * stops the address bar from broadcasting what someone called their workspaces.
+ *
+ * The trade is that a coordinate follows the GRID, not the thing: reorder the rail
+ * and an old link lands on whatever moved into that slot. Names had the opposite
+ * failure (a rename broke the link and it resolved to nothing), and for the case
+ * these links actually serve — your own layout, on your other device, minutes or
+ * days later — landing on the right slot is the better bet.
+ */
+export const SCREEN_POS_KEY = 'x'
+export const WORKSPACE_POS_KEY = 'y'
+
+/** The name-based form these coordinates replaced: `/?w=Forex&screen=Oanda`. Still
+ *  read (a link in a year-old chat has to keep working) and never written — the
+ *  writer rewrites it into `?x=`/`?y=`, like it does the legacy `?panel=` pair. */
+export const LEGACY_WORKSPACE_KEY = 'w'
+export const LEGACY_SCREEN_KEY = 'screen'
 /** One marketplace listing, by asset id. */
 export const MARKET_KEY = 'market'
 /**
  * One live collaborative screen, by session id.
  *
- * A PLACE, not an intent: it names where you are, so it round-trips like `?w=`
- * rather than being acted on once and stripped. It carries no `?w=`/`?screen=`
- * of its own because a shared screen lives in the synthetic "Shared" workspace,
- * which the guest does not own and cannot name.
+ * A PLACE, not an intent: it names where you are, so it round-trips like `?x=`
+ * rather than being acted on once and stripped. It carries no coordinate of its
+ * own because a shared screen lives in the synthetic "Shared" workspace, whose
+ * position in the guest's rail says nothing about which session they are in.
  *
  * The value is an opaque session id, never a name — two people can both have a
  * screen called "Oanda", and the link has to reach exactly one session. It is
@@ -114,8 +137,10 @@ export const LEGACY_TAB_KEY = 'tab'
 export const DEEP_LINK_KEYS: readonly string[] = [
   ...SURFACE_KEYS,
   ...INTENT_KEYS,
-  WORKSPACE_KEY,
-  SCREEN_KEY,
+  SCREEN_POS_KEY,
+  WORKSPACE_POS_KEY,
+  LEGACY_WORKSPACE_KEY,
+  LEGACY_SCREEN_KEY,
   MARKET_KEY,
   COLLAB_KEY,
   SEARCH_KEY,
@@ -174,11 +199,45 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-/** What a name looks like in the URL. Names go in READABLE (`?w=Forex`) — the
- *  router percent-encodes what it must — and matching is done by slug, so the
- *  pretty form and the slug form are both accepted on the way back in. */
+/** What a name looks like in the URL. Names go in READABLE (`?widget=BTC Chart`)
+ *  — the router percent-encodes what it must — and matching is done by slug, so
+ *  the pretty form and the slug form are both accepted on the way back in. */
 export function nameParam(name: string): string {
   return (name ?? '').trim()
+}
+
+// ---------------------------------------------------------------------------------
+// Positions in URLs
+// ---------------------------------------------------------------------------------
+
+/**
+ * A coordinate read off the URL, or `undefined` when the value is not one.
+ *
+ * 1-based, because `?x=1` is the first screen — the URL counts the way the tab
+ * strip does, not the way the array does. Capped at three digits: nobody has a
+ * thousand screens, and it keeps a stray `?y=99999999` from being taken seriously
+ * enough to hold the boot reader open waiting for it to hydrate.
+ */
+export function parsePosition(raw: unknown): number | undefined {
+  const value = queryValue(raw).trim()
+  if (!/^\d{1,3}$/.test(value)) return undefined
+  const position = Number(value)
+  return position >= 1 ? position : undefined
+}
+
+/** What a position looks like in the URL, or null when there is nothing to point
+ *  at (an empty workspace, a caller with no index to give). */
+export function positionParam(position?: number | null): string | null {
+  if (position === null || position === undefined) return null
+  if (!Number.isInteger(position) || position < 1) return null
+  return String(position)
+}
+
+/** The entry at a 1-based position, or null — including for a list that has not
+ *  hydrated far enough to have one yet, which the caller retries. */
+export function resolvePosition<T>(list: readonly T[], position?: number | null): T | null {
+  if (positionParam(position) === null) return null
+  return list[(position as number) - 1] ?? null
 }
 
 export interface NamedEntry {
@@ -187,14 +246,16 @@ export interface NamedEntry {
 }
 
 /**
- * Resolve one entry from a URL value, in the order a human would expect:
+ * Resolve one entry from a NAME-shaped URL value — `?widget=`, and the legacy
+ * `?w=`/`?screen=` pair — in the order a human would expect:
  *
- *   1. an exact id            (`?screen=8f3c…` — what a copied link carries)
+ *   1. an exact id            (`?widget=8f3c…` — what a copied link carried)
  *   2. a name/slug match      (`?w=Forex`, `?w=forex`, `?w=my-desk`)
  *   3. a 1-based position     (`?screen=2` — the second screen)
  *
  * Names win over positions so a screen literally called "2" is still reachable by
- * name; positions exist because they are what someone types by hand.
+ * name. Which is exactly the ambiguity `?x=`/`?y=` do not have, and the reason
+ * they are resolved by position only rather than through this function.
  */
 export function resolveNamed<T extends NamedEntry>(list: readonly T[], wanted: string): T | null {
   const raw = (wanted ?? '').trim()
@@ -226,7 +287,13 @@ export function resolveNamed<T extends NamedEntry>(list: readonly T[], wanted: s
 export interface DeepLinkState {
   /** Surface key → its sub-state (empty string for a bare `?marketplace`). */
   surfaces: Partial<Record<SurfaceKey, string>>
+  /** `?y=` — 1-based position of the workspace in the rail. */
+  workspaceIndex?: number
+  /** `?x=` — 1-based position of the screen in that workspace's tab strip. */
+  screenIndex?: number
+  /** Legacy `?w=` — a workspace name, slug or id. Loses to `?y=`. */
   workspace?: string
+  /** Legacy `?screen=`. Loses to `?x=`. */
   screen?: string
   market?: string
   collab?: string
@@ -241,7 +308,8 @@ export interface DeepLinkState {
  * The legacy `?panel=<id>[&tab=<tab>]` form folds into the same result, so old
  * links keep working and the rest of the app only ever sees one shape. A link
  * carrying both wins with the bare key, which is the newer, more specific thing
- * the sender typed.
+ * the sender typed. `?w=`/`?screen=` come back alongside the coordinate for the
+ * same reason, and lose to it on the same rule.
  */
 export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
   const surfaces: Partial<Record<SurfaceKey, string>> = {}
@@ -260,8 +328,10 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     if (hasKey(query, key)) intents[key] = queryValue(query[key]).trim()
   }
 
-  const workspace = hasKey(query, WORKSPACE_KEY) ? queryValue(query[WORKSPACE_KEY]).trim() : ''
-  const screen = hasKey(query, SCREEN_KEY) ? queryValue(query[SCREEN_KEY]).trim() : ''
+  const workspaceIndex = parsePosition(query[WORKSPACE_POS_KEY])
+  const screenIndex = parsePosition(query[SCREEN_POS_KEY])
+  const workspace = hasKey(query, LEGACY_WORKSPACE_KEY) ? queryValue(query[LEGACY_WORKSPACE_KEY]).trim() : ''
+  const screen = hasKey(query, LEGACY_SCREEN_KEY) ? queryValue(query[LEGACY_SCREEN_KEY]).trim() : ''
   const market = hasKey(query, MARKET_KEY) ? queryValue(query[MARKET_KEY]).trim() : ''
   const collab = hasKey(query, COLLAB_KEY) ? queryValue(query[COLLAB_KEY]).trim() : ''
   const search = hasKey(query, SEARCH_KEY) ? queryValue(query[SEARCH_KEY]).trim() : ''
@@ -269,6 +339,8 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
   return {
     surfaces,
     intents,
+    ...(workspaceIndex ? { workspaceIndex } : {}),
+    ...(screenIndex ? { screenIndex } : {}),
     ...(workspace ? { workspace } : {}),
     ...(screen ? { screen } : {}),
     ...(market ? { market } : {}),
@@ -285,8 +357,9 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
  *  `null` is closed; to `''` is open with no sub-state; to a string is open there. */
 export interface DeepLinkWrite {
   surfaces: Partial<Record<SurfaceKey, string | null>>
-  workspace?: string | null
-  screen?: string | null
+  /** 1-based positions. `null` (or an empty canvas) drops the key. */
+  workspaceIndex?: number | null
+  screenIndex?: number | null
   market?: string | null
   collab?: string | null
   search?: string | null
@@ -298,9 +371,10 @@ export interface DeepLinkWrite {
  *
  * Keys the caller says nothing about are left exactly as they are: the sync engine
  * hands over only the surfaces it actually owns, so a panel whose composable isn't
- * mounted in some context can never have its key silently deleted. The legacy
- * `?panel=` pair is dropped once anything is written, because keeping it would
- * leave the same panel encoded twice and the two could then disagree.
+ * mounted in some context can never have its key silently deleted. The two legacy
+ * pairs — `?panel=`/`?tab=` and `?w=`/`?screen=` — are dropped once anything is
+ * written, because keeping them would leave the same place encoded twice and the
+ * two copies could then disagree.
  */
 export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepLinkQuery {
   const next: DeepLinkQuery = { ...query }
@@ -310,9 +384,14 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
     else next[key] = value
   }
 
+  // `undefined` still has to survive as "the caller said nothing", so it cannot go
+  // through positionParam — which answers null for anything unwritable.
+  const position = (value?: number | null) => (value === undefined ? undefined : positionParam(value))
+
+  // x before y: a coordinate reads `?x=1&y=2`, in that order, wherever it appears.
   const scalars: [string, string | null | undefined][] = [
-    [WORKSPACE_KEY, state.workspace],
-    [SCREEN_KEY, state.screen],
+    [SCREEN_POS_KEY, position(state.screenIndex)],
+    [WORKSPACE_POS_KEY, position(state.workspaceIndex)],
     [MARKET_KEY, state.market],
     [COLLAB_KEY, state.collab],
     [SEARCH_KEY, state.search]
@@ -328,10 +407,12 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   // place.
   for (const key of INTENT_KEYS) delete next[key]
 
-  // The bare keys are now authoritative; leaving the legacy pair would encode the
-  // same panel twice.
+  // The bare keys and the coordinate are now authoritative; leaving either legacy
+  // pair would encode the same panel — or the same place — twice.
   delete next[LEGACY_PANEL_KEY]
   delete next[LEGACY_TAB_KEY]
+  delete next[LEGACY_WORKSPACE_KEY]
+  delete next[LEGACY_SCREEN_KEY]
 
   return next
 }
@@ -395,20 +476,30 @@ export function absoluteCollabLink(sessionId: string, origin: string): string {
   return `${(origin ?? '').replace(/\/+$/, '')}${collabLink(sessionId)}`
 }
 
-/** `/?w=Forex&screen=Oanda` — a link to one screen of one workspace, optionally
- *  focused on one widget (`&widget=Chart`). */
+/**
+ * `/?x=1&y=2` — a link to one screen of one workspace, by position, optionally
+ * focused on one widget (`&widget=Chart`).
+ *
+ * Both coordinates are 1-based. The screen is optional (`/?y=2` is "that
+ * workspace, wherever I left it"), and so, deliberately, is the workspace: a
+ * bare `/?x=3` is the third screen of whatever workspace is showing, which is
+ * what a link between screens of one workspace should say.
+ */
 export function screenLink(
-  workspaceName: string,
-  screenName?: string | null,
+  workspacePosition?: number | null,
+  screenPosition?: number | null,
   widget?: string | null
 ): string {
   const params = new URLSearchParams()
-  params.set(WORKSPACE_KEY, nameParam(workspaceName))
-  if (screenName) params.set(SCREEN_KEY, nameParam(screenName))
-  if (widget) params.set('widget', nameParam(widget))
+  const screen = positionParam(screenPosition)
+  const workspace = positionParam(workspacePosition)
+  if (screen) params.set(SCREEN_POS_KEY, screen)
+  if (workspace) params.set(WORKSPACE_POS_KEY, workspace)
   // URLSearchParams encodes spaces as '+', which is correct in a query string and
   // reads better than %20 in a link someone is going to paste into a chat.
-  return `/?${params.toString()}`
+  if (widget) params.set('widget', nameParam(widget))
+  const query = params.toString()
+  return query ? `/?${query}` : '/'
 }
 
 /** `/?connectors=binance`, `/?account=plans`, `/?marketplace` — a link to a
