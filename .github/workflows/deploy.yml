@@ -44,6 +44,16 @@ jobs:
       - name: Build (Cloudflare Workers)
         run: bun run build
 
+      - name: Verify Cloudflare credentials
+        run: |
+          set -euo pipefail
+          if ! bunx wrangler whoami >/tmp/cf-whoami.txt; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing, expired, or lacks Workers permissions. Create an account API token (Workers Scripts Edit + Cloudflare Pages Edit + Account Settings Read) and set it as the CLOUDFLARE_API_TOKEN repo secret."
+            cat /tmp/cf-whoami.txt >&2 || true
+            exit 1
+          fi
+          cat /tmp/cf-whoami.txt
+
       - name: Deploy Worker for branch
         env:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
