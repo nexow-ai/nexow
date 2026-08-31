@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: read
+  actions: write # dispatch Deploy + Release; GITHUB_TOKEN pushes do not trigger them
 
 concurrency:
   group: sync-stg-to-main
@@ -97,3 +98,7 @@ jobs:
             git commit --no-edit
           fi
           git push origin main
+          # Pushes that use GITHUB_TOKEN do not start other workflows. Kick
+          # production deploy and the main release explicitly.
+          gh workflow run Deploy --ref main -f environment=main
+          gh workflow run Release --ref main || echo "Release dispatch skipped (workflow_dispatch not on main yet)"
