@@ -21,10 +21,9 @@ concurrency:
 jobs:
   promote:
     name: Clone stg onto main
-    if: >
-      github.event_name == 'workflow_dispatch'
-      || (github.ref == 'refs/heads/stg'
-          && !contains(github.event.head_commit.message, '[skip actions]'))
+    # No job-level `if` on head_commit — GitHub evaluates it as null on some
+    # merge pushes and fails the workflow in 0s with no jobs. The script below
+    # already no-ops when this is not a merged dev → stg PR.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
