@@ -19,14 +19,23 @@ const { toggle } = usePanels()
 const { openSettings } = useSettings()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 
-const def = computed(() => PANEL_ACTIONS.find(a => a.id === props.panelId) ?? null)
+// Custom panels aren't in PANEL_ACTIONS — resolve them from their own registry
+// so the info card carries the user's title instead of rendering empty.
+const { defFor: customPanelDef } = useCustomPanels()
+
+const def = computed(() =>
+  PANEL_ACTIONS.find(a => a.id === props.panelId)
+  ?? (customPanelDef(props.panelId)
+    ? { id: props.panelId, labelKey: 'customPanel', icon: customPanelDef(props.panelId)!.icon, label: customPanelDef(props.panelId)!.title }
+    : null)
+)
 
 const header = computed(() => {
   const d = def.value
   if (!d) return undefined
   return {
     icon: d.icon,
-    title: t(`header.${d.labelKey}`),
+    title: d.label ?? t(`header.${d.labelKey}`),
     description: t(`header.descriptions.${d.labelKey}`)
   }
 })

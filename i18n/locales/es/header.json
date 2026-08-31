@@ -20,6 +20,7 @@
     "store": "Tienda",
     "monitor": "Monitor",
     "settings": "Ajustes",
+    "customPanel": "Panel personalizado",
     "moreActions": "Más acciones",
     "panels": "Paneles",
     "panelButtons": {
@@ -40,7 +41,8 @@
       "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
       "store": "Tu lado del mercado: lo que has publicado y ganado, lo que has comprado y las regalías de las versiones de otros.",
       "monitor": "Consumo en tiempo real de la aplicación y tu panel — carga del hilo principal, memoria, red y la parte de cada widget en ejecución.",
-      "settings": "Apariencia, idioma, atajos de teclado y privacidad."
+      "settings": "Apariencia, idioma, atajos de teclado y privacidad.",
+      "customPanel": "Un widget que promoviste a panel propio — una bifurcación con todo su historial, viviendo en la barra de paneles."
     },
     "info": {
       "close": "Cerrar panel",

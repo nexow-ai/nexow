@@ -35,6 +35,7 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
 const { isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder } = usePanels()
+const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = useCustomPanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
@@ -168,6 +169,20 @@ function panelButton(id: string): PanelDesc | null {
         toggle: () => { settingsOpen.value = !settingsOpen.value }
       }
   }
+  // User-created custom panels: the label is the user's own title (no i18n key
+  // can know it) and there is no shortcut — combos are a finite resource.
+  const custom = customPanelDef(id)
+  if (custom) {
+    const openRef = customPanelOpenRef(custom.id)
+    return {
+      id,
+      icon: custom.icon,
+      label: custom.title,
+      kbds: [],
+      isOpen: () => openRef.value,
+      toggle: () => { openRef.value = !openRef.value }
+    }
+  }
   return null
 }
 
@@ -220,7 +235,7 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
       : [])
   ],
   orderedPanels.value.map(a => ({
-    label: t(`header.${a.labelKey}`),
+    label: a.label ?? t(`header.${a.labelKey}`),
     icon: a.icon,
     type: 'checkbox' as const,
     checked: isVisible(a.id),

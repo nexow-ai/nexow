@@ -37,6 +37,9 @@ defineProps<{
 
 const { isPanelOpen } = usePanelBehavior()
 const { expandedPanelId, collapsePanel } = usePanelExpand()
+// User-created custom panels: rendered after the static catalogue through ONE
+// shared component (so there is one async chunk for all of them, not one per id).
+const { panels: customPanels } = useCustomPanels()
 
 // A panel maximized into a sheet (title-bar expand button). The stack owns the
 // two pieces that can't live inside one panel: the shared backdrop, and the
@@ -88,14 +91,21 @@ function whenIdle(cb: () => void): void {
 const warm = ref(false)
 onMounted(() => whenIdle(() => { warm.value = true }))
 
+/** Every panel id the stack can host — the static catalogue plus the user's
+ *  custom panels, in template order. */
+const allPanelIds = computed(() => [
+  ...PANEL_ACTIONS.map(a => a.id),
+  ...customPanels.value.map(p => p.id)
+])
+
 /** Panels that opened before the warm-up did. Sticky: a panel opened and closed
  *  again inside that window must not be torn down and rebuilt at idle. */
 const opened = reactive<Record<string, boolean>>({})
 watch(
-  () => PANEL_ACTIONS.map(a => isPanelOpen(a.id)),
+  () => allPanelIds.value.map(id => isPanelOpen(id)),
   (states) => {
     if (warm.value) return
-    PANEL_ACTIONS.forEach((a, i) => { if (states[i]) opened[a.id] = true })
+    allPanelIds.value.forEach((id, i) => { if (states[i]) opened[id] = true })
   },
   { immediate: true }
 )
@@ -157,6 +167,13 @@ function noteChunkError(raw: unknown) {
     // quiet — opening that panel later triggers the same reload path.
     if (isPanelOpen(a.id) || opened[a.id]) scheduleChunkReload()
   }
+  // Every custom panel shares one chunk, so its death marks them all.
+  if (msg.includes('CustomPanel')) {
+    for (const p of customPanels.value) {
+      deadChunks[p.id] = true
+      if (isPanelOpen(p.id) || opened[p.id]) scheduleChunkReload()
+    }
+  }
 }
 
 const onChunkWindowError = (ev: ErrorEvent) => noteChunkError(ev.error ?? ev.message)
@@ -181,10 +198,10 @@ onBeforeUnmount(() => {
 // Opening a panel whose chunk already died: don't wait for the debounced warm-up
 // reload — the user just asked for it. Same capped reloadNuxtApp path.
 watch(
-  () => PANEL_ACTIONS.map(a => isPanelOpen(a.id)),
+  () => allPanelIds.value.map(id => isPanelOpen(id)),
   (states, prev) => {
-    PANEL_ACTIONS.forEach((a, i) => {
-      if (states[i] && !prev?.[i] && deadChunks[a.id]) scheduleChunkReload()
+    allPanelIds.value.forEach((id, i) => {
+      if (states[i] && !prev?.[i] && deadChunks[id]) scheduleChunkReload()
     })
   }
 )
@@ -240,5 +257,11 @@ watch(
     <LazyThemesPanel v-if="mounts('themes')" />
     <LazyMonitorPanel v-if="mounts('monitor')" />
     <LazySettingsPanel v-if="mounts('settings')" />
+    <!-- User-created custom panels, after the catalogue. One component for all of
+         them; each panel's heavy part (the widget runtime) is v-if'd on its open
+         flag inside, so the warm-up mounts only the cheap closed shells. -->
+    <template v-for="p in customPanels" :key="p.id">
+      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" />
+    </template>
   </div>
 </template>

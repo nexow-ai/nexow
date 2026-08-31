@@ -18,6 +18,9 @@ export interface PanelActionDef {
   /** i18n key under `header.<labelKey>` — the button's name in the menu. */
   labelKey: string
   icon: string
+  /** Literal name overriding the i18n key — custom panels carry the user's own
+   *  widget title, which no locale file can know. */
+  label?: string
 }
 
 // Order here is the order the buttons appear in the strip, the show/hide menu, and
@@ -93,6 +96,12 @@ export function usePanels() {
     }, { deep: true })
   }
 
+  // User-created custom panels ride the same strip/menu/stack machinery as the
+  // static catalogue. PANEL_ACTIONS itself stays static ON PURPOSE — the deep-link
+  // key set, shortcut defs and their coverage tests are pinned to it.
+  const { panelDefs: customPanelDefs } = useCustomPanels()
+  const allPanelDefs = computed<PanelActionDef[]>(() => [...PANEL_ACTIONS, ...customPanelDefs.value])
+
   function isVisible(id: string): boolean {
     return !hidden.value[id]
   }
@@ -107,8 +116,9 @@ export function usePanels() {
   /** Every action def in strip order: the saved order first (ids that left the
    *  catalogue are dropped), then any panel shipped since, in its built-in spot. */
   const orderedPanels = computed<PanelActionDef[]>(() => {
-    if (!order.value.length) return PANEL_ACTIONS
-    const byId = new Map(PANEL_ACTIONS.map(a => [a.id, a]))
+    const defs = allPanelDefs.value
+    if (!order.value.length) return defs
+    const byId = new Map(defs.map(a => [a.id, a]))
     const seen = new Set<string>()
     const out: PanelActionDef[] = []
     for (const id of order.value) {
@@ -118,7 +128,7 @@ export function usePanels() {
         out.push(def)
       }
     }
-    for (const a of PANEL_ACTIONS) if (!seen.has(a.id)) out.push(a)
+    for (const a of defs) if (!seen.has(a.id)) out.push(a)
     return out
   })
 
@@ -146,5 +156,5 @@ export function usePanels() {
     order.value = []
   }
 
-  return { hidden, isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder }
+  return { hidden, isVisible, toggle, allPanelDefs, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder }
 }

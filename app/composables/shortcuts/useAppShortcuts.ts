@@ -161,7 +161,8 @@ function isOverlayOpen(): boolean {
   const { themesOpen } = useThemesPanel()
   const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
-  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value
+  const { anyOpen: customPanelOpen } = useCustomPanels()
+  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {
