@@ -83,9 +83,7 @@ jobs:
             unresolved="$(git diff --name-only --diff-filter=U)"
             echo "Promote merge conflicted in:"
             printf '%s\n' "$unresolved"
-            release_files='CHANGELOG.md
-package.json'
-            extra="$(printf '%s\n' "$unresolved" | grep -vxF -f <(printf '%s\n' "$release_files") || true)"
+            extra="$(printf '%s\n' "$unresolved" | grep -Ev '^(CHANGELOG\.md|package\.json)$' || true)"
             if [ -n "$extra" ]; then
               echo "::error::Promote has non-release conflicts — resolve by hand:" >&2
               printf '%s\n' "$extra" >&2
