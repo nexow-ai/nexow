@@ -511,6 +511,7 @@
       "widget": "Widget",
       "prompt": "Chat",
       "code": "Code",
+      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats"
@@ -734,6 +735,29 @@
       "runPicked": "Run {version}",
       "thatVersion": "that version",
       "latestShort": "latest"
+    },
+    "api": {
+      "live": "Live",
+      "notPublished": "Not published",
+      "unpublishedChanges": "Unpublished changes",
+      "publish": "Publish API",
+      "republish": "Republish",
+      "takeOffline": "Take offline",
+      "tryIt": "Try it",
+      "publishToCall": "Publish this API to call it.",
+      "cancel": "Cancel",
+      "emptyTitle": "This widget doesn't expose an API yet.",
+      "emptyHint": "Ask in Chat — \"add an endpoint that returns the last 100 candles\" — and it will appear here.",
+      "invalidTitle": "This API can't be published yet",
+      "usesYourKey": "Runs on your connection. Callers see the data, never your keys.",
+      "confirmTitle": "Publish this API?",
+      "confirmNothing": "This API reads nothing private and stores nothing.",
+      "confirmPublish": "Publish",
+      "tier": {
+        "public": "Anyone",
+        "user": "Signed in",
+        "owner": "Only you"
+      }
     }
   }
 }

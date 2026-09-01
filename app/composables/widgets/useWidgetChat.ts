@@ -55,7 +55,7 @@ import {
   publicApiPinNote,
   type PublicApi
 } from '~/connections/publicApiDirectory'
-import { getVersionLogs, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
+import { getVersionLogs, setWidgetApiSpec, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { sanitizeTree } from '~/codegen/sanitize'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
@@ -835,7 +835,11 @@ export function useWidgetChat(widgetId: () => string) {
         fast: prefs.value.reasoningLevel === 'fast',
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
-        onText: (full) => patch(asstId, { content: full })
+        onText: (full) => patch(asstId, { content: full }),
+        // The model declared the widget's HTTP API. Saved as a DRAFT — declaring
+        // an API never publishes it; the author does that from the API tab,
+        // where the consequences of spending their own credentials are stated.
+        onApiSpec: (spec) => { void setWidgetApiSpec(widgetId(), spec) }
       })
       // NOTHING came back — no prose, no code. That is not an answer, it is a turn that
       // never happened, and settling it as a normal one is what made the builder "just

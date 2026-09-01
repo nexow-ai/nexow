@@ -152,6 +152,11 @@ const tabItems = computed((): PromptTabItem[] => {
     items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
   }
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  // API sits right after Code: it is the other thing this widget IS to the
+  // outside world, and it only exists once there is a build to expose.
+  if (hasCode.value || tab.value === 'api') {
+    items.push({ value: 'api', label: t('widget.tabs.api'), icon: 'i-lucide-webhook' })
+  }
   if (hasCode.value || tab.value === 'logs') {
     items.push({
       value: 'logs',
@@ -413,6 +418,15 @@ function onCancelCode() {
                 />
               </div>
 
+              <!-- API tab: the widget's own HTTP surface. Reads the widget
+                   record and the published spec; it needs no running frame. -->
+              <div v-else-if="tab === 'api'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsApiTab
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                />
+              </div>
+
               <!-- Stats tab: live resource monitor. Runs the widget itself as a
                    small preview (the canvas iframe is unmounted while this panel
                    is open — there would be nothing to measure otherwise). -->
@@ -429,7 +443,7 @@ function onCancelCode() {
 
         <WidgetsVersionRail
           v-if="showRail"
-          v-show="tab !== 'logs' && tab !== 'stats'"
+          v-show="tab !== 'logs' && tab !== 'stats' && tab !== 'api'"
           v-bind="railProps"
           @select="onRailSelect"
           @jump="onRailJump"

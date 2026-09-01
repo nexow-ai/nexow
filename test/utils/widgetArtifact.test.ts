@@ -161,4 +161,60 @@ describe('widgetArtifact', () => {
     const forged = { ...traceable, lineage: { createdAt: 1 } as never }
     expect(libraryInputFromArtifact(feedWidgetArtifact(forged)!).lineage).toBeUndefined()
   })
+
+  // ---- the declared API round trip ---------------------------------------
+  //
+  // A hybrid widget is code AND the endpoints it serves, so publishing only the code
+  // hands over half a widget: the installed copy's API tab was empty, and the spec its
+  // author had spent a conversation writing existed nowhere the new holder could see.
+  //
+  // What travels is the SHAPE. It is a draft on arrival and serves nobody: an endpoint
+  // goes live only when planApiPublish writes rows for whoever publishes it, under
+  // their username and against their own connections.
+  //
+  // The PUBLISH half of this story lives in test/widgets/apiSharing.test.ts, together
+  // with the lineage rules that decide whose endpoints a copy reaches. What is pinned
+  // here is the import contract this file owns: what libraryInputFromArtifact hands to
+  // saveToLibrary and deployWidgetArtifact.
+  const withApi: WidgetArtifact = {
+    ...traceable,
+    api: {
+      version: 1,
+      slug: 'fx',
+      title: 'FX quotes',
+      controllers: [
+        {
+          name: 'quotes',
+          endpoints: [
+            {
+              name: 'latest',
+              method: 'GET',
+              auth: 'public',
+              steps: [
+                // The id of a row in ALICE'S vault. It is the one thing that must not travel.
+                { op: 'venue', as: 'c', venue: 'oanda', method: 'history', connection: 'alice-vault-row' },
+                { op: 'transform', as: 'out', from: { $ref: 'steps.0' }, pipeline: [{ op: 'limit', count: 10 }] }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+
+  it('installs the API as an unbound draft', () => {
+    const input = libraryInputFromArtifact(feedWidgetArtifact(withApi)!)
+    const steps = input.api?.controllers[0]!.endpoints[0]!.steps
+
+    expect(input.api?.controllers[0]!.endpoints[0]!.name).toBe('latest')
+    // Stripped again on the way in. A draft pre-bound to a stranger's vault rows would
+    // meet its new owner as "that oanda connection is not one of yours" against ids
+    // they never picked; arriving unbound, the publish dialog asks them to choose.
+    expect(steps?.[0]).not.toHaveProperty('connection')
+  })
+
+  it('carries no api key when the widget declares none', () => {
+    expect(feedWidgetArtifact(traceable)!).not.toHaveProperty('api')
+    expect(libraryInputFromArtifact(feedWidgetArtifact(traceable)!)).not.toHaveProperty('api')
+  })
 })

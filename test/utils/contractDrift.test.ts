@@ -36,7 +36,10 @@ const REQUIRED_CTX_METHODS = [
   'onResume',
   'onCleanup',
   'image',
-  'usage'
+  'usage',
+  // ctx.api: a widget calling a published widget API. Documented in the prompt
+  // and built in the srcdoc — the pair this guard exists to keep in step.
+  'api'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {

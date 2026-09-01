@@ -509,7 +509,13 @@ export function hash(s: string): string {
 // delta via 'perf:request' → 'perf:result' (same request/response shape as capture) —
 // the Stats tab and its background history are built on these samples. Accumulating is
 // a few adds per frame; nothing is posted unless the host asks.
-export const SANDBOX_VERSION = 'sandbox-v30'
+// v31: ctx.api — a widget can call a published widget API (its own or another
+// author's) through the host, which makes the request with the viewer's real
+// session. The sandbox cannot do this itself: with no allow-same-origin its
+// requests reach us as `Origin: null` with no cookies, so every authenticated
+// tier would refuse them. Widget code passes PARTS, never a URL, so this can
+// never be aimed at an app route.
+export const SANDBOX_VERSION = 'sandbox-v31'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -916,6 +922,33 @@ const usage = {
   record: (data) => usageRequest('record', data),
   list: (opts) => usageRequest('list', opts || {})
 };
+// ctx.api — calling a widget's published HTTP API (its own, or someone else's).
+//
+// This document has no useful network of its own against our origin: it carries
+// no allow-same-origin, so a fetch() to us arrives with a null Origin and NO
+// cookies, and every authenticated tier would refuse it. The HOST makes the
+// call, with the viewer's real session, and hands back the result.
+//
+// The widget names PARTS (user / widget / controller / endpoint), never a URL:
+// the host builds the address itself, so widget code cannot point this at
+// /api/vault or any other app route and have it called with the viewer's
+// credentials.
+function apiRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'api:request', reqId, method, params }, '*');
+  });
+}
+const api = {
+  // ctx.api.get('alice/btc-tracker/quotes/latest', { symbol: 'EUR_USD' })
+  get: (path, params) => apiRequest('get', { path, params: params || {} }),
+  post: (path, body) => apiRequest('post', { path, body: body || {} }),
+  // This widget's OWN api: 'quotes/latest' — the host resolves who and which.
+  self: (path, params) => apiRequest('self', { path, params: params || {} }),
+  selfPost: (path, body) => apiRequest('selfPost', { path, body: body || {} }),
+  // What this widget publishes, so code can adapt instead of guessing.
+  info: () => apiRequest('info', {})
+};
 // ctx.room — the shared live board of a PUBLIC widget. Same postMessage-RPC
 // shape as usage above; the host resolves every call against the widget's
 // lineage id and the viewer's audience standing — this document never sees
@@ -1258,7 +1291,7 @@ function buildWidgetCtx(user){
   const root = document.getElementById('root');
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1347,7 +1380,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ setRafPaused(true); }
   else if (m.type === 'data:resume'){ setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with

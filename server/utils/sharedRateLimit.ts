@@ -31,7 +31,25 @@ import { hitRateLimit, pruneRateLimit, type RateLimitResult, type RateLimitState
  *  that happens to be the same uuid. */
 export const RATE_BUCKET = {
   /** Spending a two-factor recovery code, per account. */
-  mfaRecover: 'mfa-recover'
+  mfaRecover: 'mfa-recover',
+  /**
+   * Writing through a widget API POST endpoint, per caller.
+   *
+   * Shared rather than in-process because this budget IS the security control:
+   * a public POST endpoint is the only way an anonymous stranger can make us
+   * store a row, and a per-isolate counter would multiply that allowance by the
+   * number of instances the moment the deployment scales out — silently, with
+   * the number in the docs simply no longer true.
+   */
+  widgetApiWrite: 'widget-api-write',
+  /**
+   * Executing a widget API endpoint that spends the OWNER'S credential, per
+   * endpoint. The cache and its refresh lease already bound cacheable reads;
+   * this bounds the uncacheable ones (ttl 0, or a per-caller `mine` query) so a
+   * stranger cannot turn an author's broker quota into a denial-of-service
+   * against that author.
+   */
+  widgetApiOwnerRead: 'widget-api-owner-read'
 } as const
 
 export type RateBucket = (typeof RATE_BUCKET)[keyof typeof RATE_BUCKET]

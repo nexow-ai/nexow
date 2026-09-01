@@ -175,6 +175,32 @@ commit, see forks and marketplace lineage (“remake of @someone’s v3”).
 
 You can also open the generated source, inspect logs, and hand-edit.
 
+### Its own API
+
+After the Code tab, a widget has an **API** tab: a Swagger-style console over the
+endpoints it publishes under your profile.
+
+```
+GET  /alice/api/widgets/btc-tracker/quotes/latest?symbol=EUR_USD
+POST /alice/api/widgets/btc-tracker/notes/add
+```
+
+Each endpoint is `public` (anyone), `user` (any Nexow account) or `owner` (only
+you). Handlers are declarative step pipelines, not code — so what an endpoint can
+reach is decidable by reading it.
+
+The point is what a `public` endpoint can safely serve: it runs server-side with
+**your** stored connection, so someone who has no account at your broker or
+database can read the slice you published, and never sees your keys. POST
+endpoints let a widget receive data instead of only displaying it, and `ctx.api`
+lets one widget call another's endpoints.
+
+Installing a widget keeps its lineage, so an installed copy reads the author's
+live endpoints. Forking mints a new one, so a fork gets no reach into the
+original author's credentials.
+
+Details: [`docs/widget-apis.md`](docs/widget-apis.md).
+
 ### Live on the canvas
 
 - Per-widget zoom, download as image, send image or data to Copilot or to a
