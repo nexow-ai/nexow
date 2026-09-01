@@ -213,7 +213,12 @@ anyone else. Stripped client-side as a convenience and again in
 0106-0112 exist precisely because those are not believed.
 
 A **compiled** publication (source withheld) carries no API at all: an endpoint
-list describes what the code does in enough detail to reimplement it.
+list describes what the code does in enough detail to reimplement it. The
+tempting halfway house — ship the contract, drop the handlers — argues those URLs
+are already callable, but that only holds for a spec the author actually
+published, and neither the client nor `sanitize_widget_api` can tell a live
+contract from a draft nobody has ever served. The one case they cannot
+distinguish is the one that would leak, so the spec is dropped whole.
 
 ## Bounds
 

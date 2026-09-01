@@ -364,7 +364,13 @@ export function publishWidgetArtifact(
     // does NOT carry the API itself: an installed copy keeps this lineage and so
     // resolves the AUTHOR'S live endpoints, while publishing this draft under a
     // new holder's own username is a separate, explicit act.
-    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
+    //
+    // Withheld entirely by a COMPILED publish, gated here exactly as `chat` is:
+    // an endpoint list is authored design, and it says what the widget does in
+    // enough detail to reimplement it. sanitize_widget_api (0149) enforces the
+    // same rule server-side — this is the convenience half, so the dialog's
+    // preview shows what will actually leave.
+    ...(artifact.api && !effective.compiled ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),

@@ -20,7 +20,9 @@
 import { describe, it, expect } from 'vitest'
 import { stripApiConnections } from '~/widgets/apiPublish'
 import { copiedLineage, forkedLineage, newLineage } from '~/widgets/lineage'
-import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { feedWidgetArtifact, publishWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { applyLibraryHistoryPatch } from '~/widgets/db/libraryMerge'
+import type { LibraryEntry } from '~/widgets/db'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
@@ -113,6 +115,22 @@ describe('a shared artifact carries the spec but not the credentials', () => {
     const shared = feedWidgetArtifact(artifact({ api: undefined }))
     expect(shared).not.toHaveProperty('api')
   })
+
+  // A compiled publication withholds the source, and a spec is authored design of the
+  // same kind — an endpoint list says what the widget does in enough detail to
+  // reimplement it. Enforced again by sanitize_widget_api (0149); this is the half
+  // that keeps the publish dialog's preview honest about what will leave.
+  it('a COMPILED publish carries no API at all', () => {
+    const compiled = publishWidgetArtifact(artifact(), { versions: 'latest', chat: false, compiled: true })
+    expect(compiled).not.toHaveProperty('api')
+    expect(JSON.stringify(compiled)).not.toContain('oanda')
+  })
+
+  it('a normal publish still carries it', () => {
+    const published = publishWidgetArtifact(artifact(), { versions: 'latest', chat: false })
+    expect(published?.api?.controllers[0]!.endpoints[0]!.name).toBe('latest')
+    expect(JSON.stringify(published)).not.toContain('conn-of-alice')
+  })
 })
 
 describe('lineage decides whose API an installed copy reaches', () => {
@@ -138,5 +156,68 @@ describe('lineage decides whose API an installed copy reaches', () => {
     const forked = forkedLineage(origin, 'lin-bob', 3, { authorId: 'bob', authorUsername: 'bob' }, { atVersion: 0 })
     expect(forked.originAuthorUsername).toBe('alice')
     expect(forked.forkedFrom?.authorUsername).toBe('bob')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Closing a widget must not lose its API.
+//
+// Archiving dedupes on active code, and a dedupe MERGES (see libraryMerge.ts —
+// this is the same trap that once destroyed a widget's conversation on the
+// ordinary act of closing it). The spec follows `versions` rather than `meta`:
+// adopted when the entry has none, or when the incoming one declares strictly
+// more endpoints. Otherwise the entry a close lands on — written after the last
+// build — would silently outrank a spec its author wrote afterwards.
+// ---------------------------------------------------------------------------
+
+describe('archiving folds the API into the library entry', () => {
+  const entry = (api?: WidgetApiSpec): LibraryEntry => ({
+    id: 'e1',
+    title: 'FX',
+    versions: [{ id: 'v1', code: 'x', createdAt: 1, prompt: '' }],
+    activeVersionId: 'v1',
+    createdAt: 1,
+    updatedAt: 1,
+    ...(api ? { api } : {})
+  })
+
+  const withEndpoints = (n: number): WidgetApiSpec => ({
+    version: 1,
+    controllers: [{
+      name: 'quotes',
+      endpoints: Array.from({ length: n }, (_, i) => ({
+        name: `e${i}`, method: 'GET' as const, auth: 'public' as const,
+        steps: [{ op: 'transform' as const, as: 'o', from: { ok: true }, pipeline: [] }]
+      }))
+    }]
+  })
+
+  it('adopts the spec when the entry has none', () => {
+    const merged = applyLibraryHistoryPatch(entry(), { api: withEndpoints(1) })
+    expect(merged?.api?.controllers[0]!.endpoints).toHaveLength(1)
+  })
+
+  it('adopts a spec that declares more endpoints than the entry already had', () => {
+    const merged = applyLibraryHistoryPatch(entry(withEndpoints(1)), { api: withEndpoints(3) })
+    expect(merged?.api?.controllers[0]!.endpoints).toHaveLength(3)
+  })
+
+  it('a smaller spec never truncates the one already archived', () => {
+    const merged = applyLibraryHistoryPatch(entry(withEndpoints(3)), { api: withEndpoints(1) })
+    // Null means "nothing to write" — the entry keeps its three endpoints and neither
+    // backend replicates a no-op.
+    expect(merged).toBeNull()
+  })
+
+  it('counts endpoints across every controller, not just the first', () => {
+    const split: WidgetApiSpec = {
+      version: 1,
+      controllers: [
+        { name: 'a', endpoints: withEndpoints(1).controllers[0]!.endpoints },
+        { name: 'b', endpoints: withEndpoints(1).controllers[0]!.endpoints }
+      ]
+    }
+    // Two endpoints in total beats one, even though no single controller does.
+    expect(applyLibraryHistoryPatch(entry(withEndpoints(1)), { api: split })?.api).toEqual(split)
   })
 })
