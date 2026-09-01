@@ -224,7 +224,9 @@ as $$
         'respond', nullif(left(coalesce(b.endpoint ->> 'respond', ''), 64), ''),
         'ttlSeconds', case
           when jsonb_typeof(b.endpoint -> 'ttlSeconds') = 'number'
-            then least(greatest((b.endpoint ->> 'ttlSeconds')::bigint, 0), 86400)
+            -- Via numeric: jsonb allows 1.5 here, and casting that text straight to
+            -- bigint raises inside an immutable function the publish trigger calls.
+            then least(greatest((b.endpoint ->> 'ttlSeconds')::numeric::bigint, 0), 86400)
           else null
         end,
         'params', b.params,
