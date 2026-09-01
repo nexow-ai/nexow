@@ -511,6 +511,7 @@
       "widget": "Widget",
       "prompt": "Chat",
       "code": "Código",
+      "api": "API",
       "links": "Cables",
       "logs": "Terminal",
       "stats": "Estadísticas"
@@ -734,6 +735,29 @@
       "runPicked": "Ejecutar {version}",
       "thatVersion": "esa versión",
       "latestShort": "última"
+    },
+    "api": {
+      "live": "Activa",
+      "notPublished": "Sin publicar",
+      "unpublishedChanges": "Cambios sin publicar",
+      "publish": "Publicar API",
+      "republish": "Volver a publicar",
+      "takeOffline": "Desactivar",
+      "tryIt": "Probar",
+      "publishToCall": "Publica esta API para poder llamarla.",
+      "cancel": "Cancelar",
+      "emptyTitle": "Este widget aún no expone una API.",
+      "emptyHint": "Pídelo en el chat — «añade un endpoint que devuelva las últimas 100 velas» — y aparecerá aquí.",
+      "invalidTitle": "Esta API todavía no se puede publicar",
+      "usesYourKey": "Se ejecuta con tu conexión. Quien la llame ve los datos, nunca tus claves.",
+      "confirmTitle": "¿Publicar esta API?",
+      "confirmNothing": "Esta API no lee nada privado ni guarda nada.",
+      "confirmPublish": "Publicar",
+      "tier": {
+        "public": "Cualquiera",
+        "user": "Con cuenta",
+        "owner": "Solo tú"
+      }
     }
   }
 }

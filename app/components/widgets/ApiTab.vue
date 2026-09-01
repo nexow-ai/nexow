@@ -1,0 +1,354 @@
+<script setup lang="ts">
+// The API tab — a widget's own HTTP surface, as a console the author can read
+// and exercise.
+//
+// Swagger-shaped on purpose: a list of controllers, each expanding into
+// endpoints, each showing its verb, its URL, who may call it, what it takes and
+// what it answers — plus a "Try it" that fires the REAL request at the REAL URL,
+// so what the console proves is the deployed endpoint rather than a simulation.
+//
+// The tab is READ-MOSTLY. Endpoints are authored in Chat ("add an endpoint that
+// returns the last 100 candles"), because a step pipeline is a poor thing to
+// hand-write in a form and a good thing to describe in a sentence. What this tab
+// owns is the consequential half: seeing what is exposed, seeing who can reach
+// it, publishing, and taking it down.
+//
+// Two states it must never confuse, because the difference is who can see the
+// data: the DRAFT spec on the widget record, and what is actually LIVE. The
+// header says which is which, and every URL shown is a URL that really resolves.
+import { computed, onMounted, ref } from 'vue'
+import { API_AUTH_TIERS, type FlatApiEndpoint } from '~/widgets/apiSpec'
+import type { PublishConnection } from '~/widgets/apiPublish'
+
+const props = defineProps<{
+  widgetId: string
+  widgetTitle: string
+}>()
+
+const { t } = useI18n({ useScope: 'global' })
+const api = useWidgetApi(() => props.widgetId)
+const connections = useConnections()
+
+onMounted(() => api.load())
+
+/** The author's connections, in the shape the publish planner needs.
+ *  `defaultConnectionForVenue` decides ties, so an author with two OANDA keys
+ *  is not asked which one every time — see resolveStepConnection. */
+const publishConnections = computed<PublishConnection[]>(() =>
+  Object.values(connections.connections.value).map((c) => ({
+    id: c.id,
+    venueId: c.venueId,
+    label: c.label,
+    isDefault: connections.defaultConnectionForVenue(c.venueId)?.id === c.id
+  }))
+)
+
+/** Endpoints grouped back into controllers for display. The flat list is the
+ *  canonical order (URL order); this only regroups it. */
+const controllers = computed(() => {
+  const groups = new Map<string, FlatApiEndpoint[]>()
+  for (const flat of api.endpoints.value) {
+    const list = groups.get(flat.controller) ?? []
+    list.push(flat)
+    groups.set(flat.controller, list)
+  }
+  return [...groups.entries()].map(([name, list]) => ({ name, endpoints: list }))
+})
+
+const hasApi = computed(() => api.endpoints.value.length > 0)
+
+// ---- Try it ----------------------------------------------------------------
+
+const openPath = ref<string | null>(null)
+const inputs = ref<Record<string, Record<string, string>>>({})
+const results = ref<Record<string, { status: number, body: unknown, ms: number } | { error: string }>>({})
+const running = ref<string | null>(null)
+
+function toggle(path: string): void {
+  openPath.value = openPath.value === path ? null : path
+}
+
+function inputFor(path: string): Record<string, string> {
+  if (!inputs.value[path]) inputs.value[path] = {}
+  return inputs.value[path]!
+}
+
+async function run(flat: FlatApiEndpoint): Promise<void> {
+  const path = flat.path
+  running.value = path
+  try {
+    results.value[path] = await api.tryIt(
+      flat.controller, flat.endpoint.name, flat.endpoint.method, inputFor(path)
+    )
+  } catch (e) {
+    results.value[path] = { error: (e as Error)?.message ?? 'Request failed' }
+  } finally {
+    running.value = null
+  }
+}
+
+function pretty(value: unknown): string {
+  try {
+    return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+/** A curl line the author can paste. Only ever shown for a LIVE endpoint, since
+ *  an unpublished one has no URL that resolves. */
+function curlFor(flat: FlatApiEndpoint): string | null {
+  const url = api.urlFor(flat.controller, flat.endpoint.name, true)
+  if (!url) return null
+  const auth = flat.auth === 'public' ? '' : ` \\\n  -H 'authorization: Bearer nxw_…'`
+  if (flat.endpoint.method === 'GET') return `curl '${url}'${auth}`
+  return `curl -X POST '${url}'${auth} \\\n  -H 'content-type: application/json' \\\n  -d '{}'`
+}
+
+// ---- Publish ---------------------------------------------------------------
+
+const confirming = ref(false)
+const publishIssues = ref<string[]>([])
+
+const consequences = computed(() => api.preview(publishConnections.value).consequences)
+
+async function doPublish(): Promise<void> {
+  const out = await api.publish(publishConnections.value)
+  if (out.ok) {
+    confirming.value = false
+    publishIssues.value = []
+    return
+  }
+  publishIssues.value = out.issues.map((i) => (i.at ? `${i.at}: ${i.message}` : i.message))
+}
+
+function tierLabel(tier: string): string {
+  return API_AUTH_TIERS.includes(tier as never)
+    ? t(`widget.api.tier.${tier}`)
+    : tier
+}
+
+function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
+  if (tier === 'public') return 'success'
+  if (tier === 'user') return 'warning'
+  return 'neutral'
+}
+</script>
+
+<template>
+  <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
+    <!-- Header: what is live, and the one consequential action. -->
+    <div class="flex flex-wrap items-center gap-2">
+      <UBadge
+        :color="api.live.value.enabled ? 'success' : 'neutral'"
+        variant="subtle"
+        :label="api.live.value.enabled ? t('widget.api.live') : t('widget.api.notPublished')"
+      />
+      <span v-if="api.live.value.enabled && api.live.value.slug" class="font-mono text-xs opacity-70">
+        /{{ api.live.value.ownerUsername }}/api/widgets/{{ api.live.value.slug }}
+      </span>
+      <UBadge
+        v-if="api.unpublished.value && hasApi"
+        color="warning"
+        variant="subtle"
+        :label="t('widget.api.unpublishedChanges')"
+      />
+      <div class="ml-auto flex items-center gap-2">
+        <UButton
+          v-if="api.live.value.enabled"
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          :label="t('widget.api.takeOffline')"
+          @click="api.disable()"
+        />
+        <UButton
+          v-if="hasApi"
+          size="xs"
+          color="primary"
+          :loading="api.publishing.value"
+          :disabled="!api.valid.value"
+          :label="api.live.value.enabled ? t('widget.api.republish') : t('widget.api.publish')"
+          @click="confirming = true"
+        />
+      </div>
+    </div>
+
+    <!-- Empty state: says how to get one, because endpoints are authored in Chat. -->
+    <div
+      v-if="!hasApi && !api.issues.value.length"
+      class="flex flex-1 flex-col items-center justify-center gap-2 text-center opacity-70"
+    >
+      <UIcon name="i-lucide-webhook" class="size-8" />
+      <p class="max-w-sm">{{ t('widget.api.emptyTitle') }}</p>
+      <p class="max-w-sm text-xs">{{ t('widget.api.emptyHint') }}</p>
+    </div>
+
+    <!-- Spec problems. Shown inline while editing rather than only at publish. -->
+    <UAlert
+      v-if="api.issues.value.length"
+      color="error"
+      variant="subtle"
+      :title="t('widget.api.invalidTitle')"
+    >
+      <template #description>
+        <ul class="list-disc space-y-0.5 pl-4 text-xs">
+          <li v-for="(issue, i) in api.issues.value" :key="i">
+            <span v-if="issue.at" class="font-mono opacity-70">{{ issue.at }}</span>
+            {{ issue.message }}
+          </li>
+        </ul>
+      </template>
+    </UAlert>
+
+    <!-- The console. -->
+    <div v-for="controller in controllers" :key="controller.name" class="space-y-1">
+      <h3 class="font-mono text-xs uppercase tracking-wide opacity-60">{{ controller.name }}</h3>
+
+      <div
+        v-for="flat in controller.endpoints"
+        :key="flat.path"
+        class="overflow-hidden rounded-md border border-default"
+      >
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-elevated"
+          :aria-expanded="openPath === flat.path"
+          @click="toggle(flat.path)"
+        >
+          <UBadge
+            size="sm"
+            variant="subtle"
+            :color="flat.endpoint.method === 'GET' ? 'info' : 'warning'"
+            :label="flat.endpoint.method"
+          />
+          <span class="font-mono text-xs">{{ flat.endpoint.name }}</span>
+          <span class="truncate text-xs opacity-60">{{ flat.endpoint.summary }}</span>
+          <UBadge
+            class="ml-auto"
+            size="sm"
+            variant="subtle"
+            :color="tierColor(flat.auth)"
+            :label="tierLabel(flat.auth)"
+          />
+        </button>
+
+        <div v-if="openPath === flat.path" class="space-y-2 border-t border-default px-2 py-2">
+          <p v-if="flat.endpoint.description" class="text-xs opacity-80">
+            {{ flat.endpoint.description }}
+          </p>
+
+          <!-- What it reads, stated plainly: this is the author's key being spent. -->
+          <p
+            v-if="flat.endpoint.steps.some((s) => s.op === 'venue')"
+            class="text-xs opacity-70"
+          >
+            {{ t('widget.api.usesYourKey') }}
+          </p>
+
+          <!-- Parameters. -->
+          <div v-if="flat.endpoint.params?.length" class="space-y-1">
+            <div
+              v-for="param in flat.endpoint.params"
+              :key="param.name"
+              class="flex items-center gap-2"
+            >
+              <label :for="`${flat.path}-${param.name}`" class="w-28 shrink-0 font-mono text-xs">
+                {{ param.name }}<span v-if="param.required" class="text-error">*</span>
+              </label>
+              <USelect
+                v-if="param.enum?.length"
+                :id="`${flat.path}-${param.name}`"
+                v-model="inputFor(flat.path)[param.name]"
+                size="xs"
+                class="flex-1"
+                :items="param.enum.map(String)"
+              />
+              <UInput
+                v-else
+                :id="`${flat.path}-${param.name}`"
+                v-model="inputFor(flat.path)[param.name]"
+                size="xs"
+                class="flex-1"
+                :placeholder="param.type"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              :loading="running === flat.path"
+              :disabled="!api.live.value.enabled"
+              :label="t('widget.api.tryIt')"
+              @click="run(flat)"
+            />
+            <span v-if="!api.live.value.enabled" class="text-xs opacity-60">
+              {{ t('widget.api.publishToCall') }}
+            </span>
+          </div>
+
+          <pre
+            v-if="curlFor(flat)"
+            class="overflow-x-auto rounded bg-elevated p-2 font-mono text-[11px] leading-snug"
+          >{{ curlFor(flat) }}</pre>
+
+          <div v-if="results[flat.path]" class="space-y-1">
+            <div v-if="'error' in results[flat.path]!" class="text-xs text-error">
+              {{ (results[flat.path] as { error: string }).error }}
+            </div>
+            <template v-else>
+              <div class="flex items-center gap-2 text-xs">
+                <UBadge
+                  size="sm"
+                  variant="subtle"
+                  :color="(results[flat.path] as { status: number }).status < 400 ? 'success' : 'error'"
+                  :label="String((results[flat.path] as { status: number }).status)"
+                />
+                <span class="opacity-60">{{ (results[flat.path] as { ms: number }).ms }}ms</span>
+              </div>
+              <pre
+                class="max-h-64 overflow-auto rounded bg-elevated p-2 font-mono text-[11px] leading-snug"
+              >{{ pretty((results[flat.path] as { body: unknown }).body) }}</pre>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Publish confirmation. States consequences, not settings. -->
+    <UModal v-model:open="confirming" :title="t('widget.api.confirmTitle')">
+      <template #body>
+        <div class="space-y-3 text-sm">
+          <ul v-if="consequences.length" class="list-disc space-y-1 pl-4">
+            <li v-for="(line, i) in consequences" :key="i">{{ line }}</li>
+          </ul>
+          <p v-else class="opacity-70">{{ t('widget.api.confirmNothing') }}</p>
+          <ul v-if="publishIssues.length" class="list-disc space-y-1 pl-4 text-xs text-error">
+            <li v-for="(line, i) in publishIssues" :key="i">{{ line }}</li>
+          </ul>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            size="sm"
+            variant="ghost"
+            color="neutral"
+            :label="t('widget.api.cancel')"
+            @click="confirming = false"
+          />
+          <UButton
+            size="sm"
+            color="primary"
+            :loading="api.publishing.value"
+            :label="t('widget.api.confirmPublish')"
+            @click="doPublish"
+          />
+        </div>
+      </template>
+    </UModal>
+  </div>
+</template>
