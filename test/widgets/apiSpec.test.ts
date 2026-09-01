@@ -29,6 +29,7 @@ import {
   MAX_CONTROLLERS,
   MAX_ENUM_VALUES,
   MAX_QUERY_ROWS,
+  isCallerDependent,
   type WidgetApiSpec,
   type WidgetApiEndpoint
 } from '~/widgets/apiSpec'
@@ -444,5 +445,185 @@ describe('validateApiSpec is total', () => {
   it('reports EVERY issue, not just the first', () => {
     const raw = spec([endpoint({ name: 'BAD', auth: 'nope' as never, steps: [] })])
     expect(validateApiSpec(raw).issues.length).toBeGreaterThan(2)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SECURITY REGRESSIONS
+//
+// Each of these was a live hole in an earlier draft of this module, found by
+// reading the code rather than by a failing test. They are written as the
+// EXPLOIT, not as the rule, so that a future relaxation of the rule fails here
+// with the attack spelled out rather than with "expected true to be false".
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('SECURITY: a venue step cannot be steered by the caller', () => {
+  it('refuses anonymous arbitrary SQL against the author\'s database', () => {
+    // curl '…/db/run?sql=SELECT * FROM customers' — public tier, author's key.
+    const raw = spec([
+      endpoint({
+        name: 'run',
+        auth: 'public',
+        params: [{ name: 'sql', type: 'string', required: true }],
+        steps: [{
+          op: 'venue', as: 'rows', method: 'query', venue: 'clickhouse',
+          params: { sql: { $ref: 'input.sql' } }
+        }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(false)
+    // `sql` is an OPAQUE param: it may not come from the request at all.
+    expect(messages(raw)).toMatch(/must be a fixed value/)
+  })
+
+  it('refuses an arbitrary REST path against the author\'s broker', () => {
+    // ?path=/v3/accounts/<id>/transactions — venueGet's `path` is a SCALAR, so
+    // the refusal here is the missing enum rather than opacity.
+    const raw = spec([
+      endpoint({
+        name: 'proxy',
+        auth: 'public',
+        params: [{ name: 'path', type: 'string', required: true }],
+        steps: [{
+          op: 'venue', as: 'out', method: 'venueGet', venue: 'oanda',
+          params: { path: { $ref: 'input.path' } }
+        }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(false)
+    expect(messages(raw)).toMatch(/must list the values it accepts/)
+  })
+
+  it('ALLOWS the same path when the author enumerates what they publish', () => {
+    const raw = spec([
+      endpoint({
+        name: 'proxy',
+        auth: 'public',
+        params: [{ name: 'path', type: 'string', required: true, enum: ['/v3/instruments'] }],
+        steps: [{
+          op: 'venue', as: 'out', method: 'venueGet', venue: 'oanda',
+          params: { path: { $ref: 'input.path' } }
+        }]
+      })
+    ])
+    expect(messages(raw)).toBe('')
+    expect(validateApiSpec(raw).ok).toBe(true)
+  })
+
+  it('refuses laundering an unenumerated value through an earlier step', () => {
+    const raw = spec([
+      endpoint({
+        name: 'launder',
+        auth: 'public',
+        params: [{ name: 'sym', type: 'string', required: true }],
+        steps: [
+          { op: 'transform', as: 'mid', from: { s: { $ref: 'input.sym' } }, pipeline: [] },
+          {
+            op: 'venue', as: 'out', method: 'history', venue: 'oanda',
+            params: { symbol: { $ref: 'steps.mid.s' } }
+          }
+        ]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(false)
+    expect(messages(raw)).toMatch(/may only come from a declared parameter/)
+  })
+
+  it('refuses a param the venue method does not declare', () => {
+    const raw = spec([
+      endpoint({
+        steps: [{
+          op: 'venue', as: 'out', method: 'history', venue: 'oanda',
+          params: { accountId: 'someone-elses' }
+        }]
+      })
+    ])
+    expect(messages(raw)).toMatch(/is not a parameter of history/)
+  })
+
+  it('always allows a literal — it is the author\'s own constant', () => {
+    const raw = spec([
+      endpoint({
+        steps: [{
+          op: 'venue', as: 'rows', method: 'query', venue: 'clickhouse',
+          params: { sql: 'SELECT 1' }
+        }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(true)
+  })
+})
+
+describe('SECURITY: an http step cannot become an open proxy', () => {
+  it('refuses a url taken from the request', () => {
+    // ?url=https://victim.example/admin on Nexow's egress IP.
+    const raw = spec([
+      endpoint({
+        params: [{ name: 'target', type: 'string' }],
+        steps: [{ op: 'http', as: 'out', url: { $ref: 'input.target' } as never }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(false)
+    expect(messages(raw)).toMatch(/must be a fixed https address/)
+  })
+
+  it('refuses a non-https literal', () => {
+    for (const url of ['http://x.example', 'file:///etc/passwd', 'not a url', '']) {
+      const raw = spec([endpoint({ steps: [{ op: 'http', as: 'o', url }] })])
+      expect(validateApiSpec(raw).ok).toBe(false)
+    }
+  })
+
+  it('allows a fixed host with caller-supplied QUERY values', () => {
+    // The author fixes where it goes; the caller only parameterizes it.
+    const raw = spec([
+      endpoint({
+        params: [{ name: 'city', type: 'string' }],
+        steps: [{
+          op: 'http', as: 'out',
+          url: 'https://api.open-meteo.com/v1/forecast',
+          query: { city: { $ref: 'input.city' } }
+        }]
+      })
+    ])
+    expect(messages(raw)).toBe('')
+    expect(validateApiSpec(raw).ok).toBe(true)
+  })
+})
+
+describe('SECURITY: a per-caller answer cannot be cached', () => {
+  it('detects `mine` and a caller ref as caller-dependent', () => {
+    expect(isCallerDependent([{ op: 'records.query', as: 'r', collection: 'n', mine: true }])).toBe(true)
+    expect(isCallerDependent([
+      { op: 'transform', as: 't', from: { who: { $ref: 'caller.id' } }, pipeline: [] }
+    ])).toBe(true)
+    expect(isCallerDependent([
+      { op: 'transform', as: 't', from: { a: 1 }, pipeline: [] }
+    ])).toBe(false)
+  })
+
+  it('refuses to publish a cached endpoint that reads the caller\'s own rows', () => {
+    // Alice's rows land under the empty param key; Bob passes the same tier gate
+    // and is served them within the ttl.
+    const raw = spec([
+      endpoint({
+        auth: 'user',
+        ttlSeconds: 300,
+        steps: [{ op: 'records.query', as: 'rows', collection: 'submissions', mine: true }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(false)
+    expect(messages(raw)).toMatch(/cannot be cached/)
+  })
+
+  it('allows the same endpoint uncached', () => {
+    const raw = spec([
+      endpoint({
+        auth: 'user',
+        ttlSeconds: 0,
+        steps: [{ op: 'records.query', as: 'rows', collection: 'submissions', mine: true }]
+      })
+    ])
+    expect(validateApiSpec(raw).ok).toBe(true)
   })
 })

@@ -32,7 +32,10 @@ function spec(over: Partial<WidgetApiSpec> = {}): WidgetApiSpec {
         method: 'GET',
         auth: 'public',
         ttlSeconds: 300,
-        params: [{ name: 'symbol', type: 'string', required: true }],
+        // Enumerated because it reaches a venue step on the author's key — see
+        // checkVenueParams in apiSpec.ts. An unenumerated value here would be an
+        // arbitrary read against the author's broker.
+        params: [{ name: 'symbol', type: 'string', required: true, enum: ['EUR_USD', 'GBP_USD'] }],
         steps: [
           {
             op: 'venue',
@@ -174,6 +177,30 @@ describe('planApiPublish', () => {
     const plan = planApiPublish(raw, [])
     expect(plan.ok).toBe(true)
     expect(plan.venues).toEqual([])
+  })
+})
+
+describe('the venue-param rule reaches the publish path', () => {
+  it('refuses to plan a publish whose venue param is not enumerated', () => {
+    const raw = spec()
+    raw.controllers[0]!.endpoints[0]!.params = [{ name: 'symbol', type: 'string', required: true }]
+    const plan = planApiPublish(raw, [OANDA])
+    expect(plan.ok).toBe(false)
+    expect(plan.issues.map((i) => i.message).join(' ')).toMatch(/must list the values it accepts/)
+  })
+
+  it('refuses a venue param taken from an earlier step rather than a declared input', () => {
+    const raw = spec()
+    raw.controllers[0]!.endpoints[0]!.steps = [
+      { op: 'transform', as: 'pick', from: { s: 'EUR_USD' }, pipeline: [] },
+      {
+        op: 'venue', as: 'candles', method: 'history', venue: 'oanda',
+        params: { symbol: { $ref: 'steps.pick.s' } }
+      }
+    ]
+    const plan = planApiPublish(raw, [OANDA])
+    expect(plan.ok).toBe(false)
+    expect(plan.issues.map((i) => i.message).join(' ')).toMatch(/may only come from a declared parameter/)
   })
 })
 
