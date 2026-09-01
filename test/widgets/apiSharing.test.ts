@@ -60,6 +60,12 @@ function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
   } as WidgetArtifact
 }
 
+// publishWidgetArtifact takes the LOCAL record (its `chat` is the live thread), while
+// `artifact()` above builds the wire shape. Neither fixture carries a conversation, so
+// the two differ only in the type of a key that is never set.
+type PublishInput = Omit<WidgetArtifact, 'chat'>
+const source = (over: Partial<WidgetArtifact> = {}): PublishInput => artifact(over)
+
 describe('stripApiConnections', () => {
   it('removes the connection id from every venue step', () => {
     const stripped = stripApiConnections(SPEC)
@@ -121,13 +127,13 @@ describe('a shared artifact carries the spec but not the credentials', () => {
   // reimplement it. Enforced again by sanitize_widget_api (0149); this is the half
   // that keeps the publish dialog's preview honest about what will leave.
   it('a COMPILED publish carries no API at all', () => {
-    const compiled = publishWidgetArtifact(artifact(), { versions: 'latest', chat: false, compiled: true })
+    const compiled = publishWidgetArtifact(source(), { versions: 'latest', chat: false, compiled: true })
     expect(compiled).not.toHaveProperty('api')
     expect(JSON.stringify(compiled)).not.toContain('oanda')
   })
 
   it('a normal publish still carries it', () => {
-    const published = publishWidgetArtifact(artifact(), { versions: 'latest', chat: false })
+    const published = publishWidgetArtifact(source(), { versions: 'latest', chat: false })
     expect(published?.api?.controllers[0]!.endpoints[0]!.name).toBe('latest')
     expect(JSON.stringify(published)).not.toContain('conn-of-alice')
   })
