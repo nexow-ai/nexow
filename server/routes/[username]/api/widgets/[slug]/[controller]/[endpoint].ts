@@ -86,6 +86,11 @@ const MAX_BODY_BYTES = 32 * 1024
 
 /** A lease older than this is assumed dead (the request holding it crashed). */
 const LEASE_SECONDS = 60
+/** Cached responses one endpoint may retain. An endpoint with a free-text
+ *  parameter has unboundedly many distinct inputs, so without a cap the cache is
+ *  a write-amplifier a single caller can drive. The lease RPC trims the least
+ *  recently fetched rows past this. */
+const MAX_CACHE_ROWS_PER_ENDPOINT = 500
 /** How long a failed execution is served before we try again. Short: a broken
  *  endpoint must not become an amplifier, nor outlive its outage. */
 const ERROR_TTL_SECONDS = 30
@@ -471,7 +476,8 @@ async function serveCached(
       p_endpoint_id: endpoint.endpointId,
       p_param_key: key,
       p_ttl_seconds: effectiveTtl,
-      p_lease_seconds: LEASE_SECONDS
+      p_lease_seconds: LEASE_SECONDS,
+      p_max_rows: MAX_CACHE_ROWS_PER_ENDPOINT
     })
     if (claimed === true) {
       try {

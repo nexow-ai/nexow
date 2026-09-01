@@ -782,7 +782,8 @@ create or replace function public.take_widget_api_lease(
   p_endpoint_id   uuid,
   p_param_key     text,
   p_ttl_seconds   integer,
-  p_lease_seconds integer default 60
+  p_lease_seconds integer default 60,
+  p_max_rows      integer default 500
 )
 returns boolean
 language plpgsql
@@ -791,7 +792,37 @@ set search_path = public
 as $$
 declare
   v_claimed boolean := false;
+  v_rows    integer;
 begin
+  -- BOUND THE CACHE. One row per (endpoint, distinct inputs), and an endpoint
+  -- with an un-enumerated string parameter has unboundedly many distinct
+  -- inputs: a single caller at the route's own per-IP ceiling can mint ~170k
+  -- rows a day, each holding up to 1 MB of whatever the upstream returned.
+  -- Nothing else in this schema evicts them.
+  --
+  -- Evicting the LEAST RECENTLY FETCHED rather than the least hit: hit_count
+  -- rewards whatever was popular once and would pin a stale row forever, while
+  -- an endpoint's live traffic is exactly the set that keeps being refreshed.
+  -- Trimmed only when a row is about to be ADDED, which is the only moment the
+  -- table can grow, and in one bounded statement so this stays cheap on the
+  -- request path (the prune_rate_limits precedent, migration 0100).
+  if not exists (
+    select 1 from public.widget_api_cache c
+     where c.endpoint_id = p_endpoint_id and c.param_key = p_param_key
+  ) then
+    select count(*) into v_rows
+      from public.widget_api_cache c where c.endpoint_id = p_endpoint_id;
+    if v_rows >= greatest(p_max_rows, 1) then
+      delete from public.widget_api_cache c
+       where c.ctid in (
+         select c2.ctid from public.widget_api_cache c2
+          where c2.endpoint_id = p_endpoint_id
+          order by coalesce(c2.fetched_at, 'epoch'::timestamptz) asc
+          limit greatest(1, (v_rows - p_max_rows) + 1)
+       );
+    end if;
+  end if;
+
   insert into public.widget_api_cache as c (endpoint_id, param_key, refreshing_at)
   values (p_endpoint_id, p_param_key, now())
   on conflict (endpoint_id, param_key) do update
@@ -806,9 +837,9 @@ begin
 end;
 $$;
 
-revoke all on function public.take_widget_api_lease(uuid, text, integer, integer)
+revoke all on function public.take_widget_api_lease(uuid, text, integer, integer, integer)
   from public, anon, authenticated;
-grant execute on function public.take_widget_api_lease(uuid, text, integer, integer) to service_role;
+grant execute on function public.take_widget_api_lease(uuid, text, integer, integer, integer) to service_role;
 
 /**
  * Write one record, enforcing the storage ceiling atomically.
