@@ -191,6 +191,37 @@ export function planApiPublish(
 }
 
 /**
+ * Strip everything private from a spec before it travels.
+ *
+ * Only one thing qualifies today, and it is the important one: `connection` on a
+ * venue step names a row in the AUTHOR'S vault. It is meaningless to anyone else
+ * holding the widget, and publishing an internal id for no benefit is exactly
+ * what dataSignature.ts refuses to do when it keeps connectionId out of a feed
+ * URL.
+ *
+ * Applied on the way OUT (share/publish an artifact). Nothing on the way in
+ * needs to trust it: an installed copy's endpoint rows are written from the new
+ * holder's own publish plan, so a forged `connection` in an incoming payload is
+ * discarded by planApiPublish rather than believed.
+ */
+export function stripApiConnections(spec: WidgetApiSpec): WidgetApiSpec {
+  return {
+    ...spec,
+    controllers: (spec.controllers ?? []).map((controller) => ({
+      ...controller,
+      endpoints: (controller.endpoints ?? []).map((endpoint) => ({
+        ...endpoint,
+        steps: (endpoint.steps ?? []).map((step) => {
+          if (step.op !== 'venue' || step.connection === undefined) return step
+          const { connection: _dropped, ...rest } = step
+          return rest as WidgetApiStep
+        })
+      }))
+    }))
+  }
+}
+
+/**
  * What the author is agreeing to, in one sentence each.
  *
  * Publishing an API is the most consequential button in the widget workbench —

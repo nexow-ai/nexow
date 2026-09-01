@@ -24,6 +24,7 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import * as collab from '~/sync/collabDb'
 import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
 import { flushCollabOutbox } from '~/sync/collabOutbox'
@@ -437,6 +438,17 @@ export interface WidgetRecord {
    * worked. Head-only and capped, like `venues`.
    */
   dataCalls?: WidgetDataCall[]
+  /**
+   * The widget's declared HTTP API (app/widgets/apiSpec.ts) — its controllers and
+   * endpoints, as authored here or by the AI builder.
+   *
+   * Widget-level rather than per-version, like `dataCalls` and for the same
+   * reason: the published API is a CONTRACT with whoever is calling it, and
+   * moving the version rail's reading head must not silently change what a
+   * stranger's URL returns. Publishing is what makes a spec live; editing it
+   * here only changes the draft.
+   */
+  api?: WidgetApiSpec
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -966,6 +978,23 @@ export async function setWidgetVenues(widgetId: string, venues: string[]): Promi
   const record: WidgetRecord = existing
     ? { ...existing, venues: list.length ? list : undefined }
     : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { venues: list } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace the widget's declared API spec (see WidgetRecord.api). Follows the
+ *  dual-backend dispatch every writer here uses: a collab widget's state lives in
+ *  the session, a cloud one in user_docs, and only the local case touches IDB. */
+export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | null): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetApiSpec(_collab(widgetId)!, widgetId, spec)
+  if (isCloudMode()) return cloud.setWidgetApiSpec(widgetId, spec)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const next = spec && spec.controllers?.length ? spec : undefined
+  const record: WidgetRecord = existing
+    ? { ...existing, api: next }
+    : { widgetId, versions: [], activeVersionId: null, ...(next ? { api: next } : {}) }
   await tx.store.put(record)
   await tx.done
 }

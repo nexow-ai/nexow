@@ -37,6 +37,7 @@ import type {
   WorkspaceLibraryEntry
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
@@ -195,6 +196,16 @@ export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall
   enqueueDoc('widget', widgetId, {
     ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
     dataCalls: list.length ? list : undefined
+  } satisfies WidgetRecord)
+}
+
+/** Replace the widget's declared API spec. Head-only, like dataCalls. */
+export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    api: spec && spec.controllers?.length ? spec : undefined
   } satisfies WidgetRecord)
 }
 

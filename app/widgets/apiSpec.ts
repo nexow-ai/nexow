@@ -165,8 +165,18 @@ export type WidgetApiAudience = (typeof API_AUDIENCES)[number]
 // Values: literals and refs. Rule 2 lives here.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A JSON value a spec may carry inline. */
-export type ApiLiteral = string | number | boolean | null | ApiLiteral[] | { [k: string]: ApiLiteral }
+/**
+ * A JSON value a spec may carry inline.
+ *
+ * Deliberately NOT recursive (`… | ApiLiteral[] | { [k: string]: ApiLiteral }`).
+ * WidgetRecord embeds a spec, and a self-referential type at that depth made
+ * TypeScript give up structurally comparing widget records at all —
+ * `useWidgetVersions.ts` failed with "Type instantiation is excessively deep".
+ * Nested shape is checked at RUNTIME by validateApiSpec (checkValue walks every
+ * level and bounds the depth), which is the real gate; the static type only has
+ * to say "JSON-ish".
+ */
+export type ApiLiteral = string | number | boolean | null | readonly unknown[] | { readonly [k: string]: unknown }
 
 /**
  * A reference into the request context, by dotted path.

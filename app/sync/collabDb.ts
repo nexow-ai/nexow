@@ -16,6 +16,7 @@
 // a wake hook. The RPC refuses independently (`readOnlyShare`), so this is about
 // not making a read-only screen feel broken, not about security.
 
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type {
   WidgetChatMessage,
   WidgetDataItem,
@@ -240,6 +241,18 @@ export async function setWidgetDataCalls(
   if (refused(widgetId, 'setWidgetDataCalls')) return
   const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
   patchHead(sessionId, widgetId, { dataCalls: list.length ? list : undefined })
+}
+
+/** Replace the widget's declared API spec on a collaborative session's copy.
+ *  Head-only, like dataCalls — `refused` still gates it, so a guest cannot
+ *  redeclare the host widget's API. */
+export async function setWidgetApiSpec(
+  sessionId: string,
+  widgetId: string,
+  spec: WidgetApiSpec | null
+): Promise<void> {
+  if (refused(widgetId, 'setWidgetApiSpec')) return
+  patchHead(sessionId, widgetId, { api: spec && spec.controllers?.length ? spec : undefined })
 }
 
 export async function setWidgetDraft(sessionId: string, widgetId: string, draft: string): Promise<void> {
