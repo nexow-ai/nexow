@@ -71,6 +71,8 @@
 
 import {
   isPublishableDataMethod,
+  opaqueParamsFor,
+  scalarParamsFor,
   type PublishableDataMethod
 } from '~/widgets/dataSignature'
 
@@ -343,15 +345,31 @@ export interface ApiVenueStep {
   params?: Record<string, ApiValue>
 }
 
-/** Fetch a public https endpoint through the same SSRF boundary ctx.data.http()
- *  uses. Keyless by definition: no header a spec sets can carry a credential
- *  (openHttp's ALLOWED_HEADERS drops everything else), and the app's own origin
- *  is refused by the executor so an endpoint cannot call an endpoint. */
+/**
+ * Fetch a public https endpoint through the same SSRF boundary ctx.data.http()
+ * uses.
+ *
+ * `url` IS A LITERAL, and that is the whole security property of this step.
+ * Making it an ApiValue — so an author could write `{ $ref: 'input.target' }` —
+ * turns a tier-`public` endpoint into a fully generic open proxy on Nexow's
+ * egress IP: traffic laundering, third-party IP-ban evasion, and our address in
+ * somebody else's abuse report. parseOpenHttpUrl blocks loopback and the private
+ * ranges, and the executor blocks our own origin; neither blocks "any host on
+ * the internet", because for ctx.data.http() — which runs in the caller's own
+ * browser session, at their own request — that was never the threat.
+ *
+ * The author fixes the HOST and PATH; only `query` varies, so a caller can
+ * parameterize the request without choosing where it goes.
+ */
 export interface ApiHttpStep {
   op: 'http'
   as: string
-  url: ApiValue
+  /** Absolute https URL. A literal — never a ref. */
+  url: string
+  /** Appended to the URL's query string. Values may be refs; keys may not. */
+  query?: Record<string, ApiValue>
   method?: 'GET' | 'POST'
+  /** Sent to the host the author fixed above, so this may vary freely. */
   body?: ApiValue
   headers?: Record<string, ApiValue>
   cacheSeconds?: number
@@ -645,6 +663,94 @@ function checkPipeline(pipeline: unknown, at: string, issues: ApiSpecIssue[]): v
 }
 
 /**
+ * What a venue step may pass to the owner's credential.
+ *
+ * THIS IS THE MOST IMPORTANT RULE IN THIS FILE. A venue step spends the
+ * author's key on a stranger's request, so the request must not be able to
+ * choose WHAT is asked — only which of a set of questions the author already
+ * approved. Three refusals do that:
+ *
+ *   1. ONLY THE METHOD'S OWN PARAMS. A key the method does not declare is
+ *      refused rather than forwarded, so a spec cannot smuggle an argument past
+ *      the adapter's expected surface.
+ *
+ *   2. OPAQUE PARAMS MUST BE LITERALS. `sql`, `vector`, `filter`, `params`,
+ *      `ids`, `spreadsheet` are the ones that cannot be enumerated — a SQL
+ *      string has no finite value set. dataSignature.ts already refuses to put
+ *      them in a URL for feeds; here they may not come from the request at all.
+ *      Without this, `params: { sql: { $ref: 'input.sql' } }` on a public GET is
+ *      `curl '…/db/run?sql=SELECT * FROM customers'` against the author's
+ *      database, on the author's credential, by anyone.
+ *
+ *   3. A SCALAR PARAM FROM THE REQUEST MUST BE ENUMERATED. `venueGet`'s `path`
+ *      is a scalar; unenumerated it is an authenticated arbitrary-path client
+ *      against the author's broker (`?path=/v3/accounts/<id>/transactions`).
+ *      Requiring an enum is the same instrument 0132 uses — the author widens a
+ *      recorded call into the set of calls they are willing to publish, and
+ *      nothing outside that set is reachable.
+ *
+ * Refs to `steps.*`, `caller.*` and `now` are refused in a venue param too: a
+ * step's output can carry request data (an http body, a stored record), so
+ * allowing it would launder rule 3 through one indirection.
+ */
+function checkVenueParams(
+  method: PublishableDataMethod,
+  params: Record<string, unknown>,
+  at: string,
+  issues: ApiSpecIssue[],
+  declaredParams: Map<string, WidgetApiParam>
+): void {
+  const scalars = new Set(scalarParamsFor(method))
+  const opaque = new Set(opaqueParamsFor(method))
+
+  for (const [key, value] of Object.entries(params)) {
+    const loc = `${at}.${key}`
+    if (!scalars.has(key) && !opaque.has(key)) {
+      issues.push({ at: loc, message: `'${key}' is not a parameter of ${method}` })
+      continue
+    }
+
+    if (!isRef(value)) {
+      // A literal is always fine: it is the author's own constant.
+      checkValue(value, loc, issues)
+      continue
+    }
+
+    const path = parseRefPath(value.$ref)
+    if (!path) {
+      issues.push({ at: loc, message: `'${value.$ref}' is not a valid reference` })
+      continue
+    }
+    if (opaque.has(key)) {
+      issues.push({
+        at: loc,
+        message: `'${key}' must be a fixed value — it cannot be taken from the request`
+      })
+      continue
+    }
+    if (path[0] !== 'input') {
+      issues.push({
+        at: loc,
+        message: `'${key}' may only come from a declared parameter, not from ${path[0]}`
+      })
+      continue
+    }
+    const name = path[1]
+    const declared = name ? declaredParams.get(name) : undefined
+    if (!declared) {
+      issues.push({ at: loc, message: `'${value.$ref}' names an undeclared parameter` })
+      continue
+    }
+    if (!declared.enum?.length) {
+      issues.push({
+        at: loc,
+        message: `'${name}' reaches a data provider using your key, so it must list the values it accepts`
+      })
+    }
+  }
+}
+
+/**
  * Validate one step, and report which binding name it introduces.
  *
  * `bound` is the set of step names already in scope — a ref to a LATER step is
@@ -657,7 +763,8 @@ function checkStep(
   at: string,
   issues: ApiSpecIssue[],
   bound: Set<string>,
-  endpointAuth: WidgetApiAuth
+  endpointAuth: WidgetApiAuth,
+  declaredParams: Map<string, WidgetApiParam>
 ): string | null {
   if (!isPlainObject(raw)) {
     issues.push({ at, message: 'step must be an object' })
@@ -707,7 +814,10 @@ function checkStep(
 
   switch (op as ApiStepOp) {
     case 'venue': {
-      if (typeof raw.method !== 'string' || !isPublishableDataMethod(raw.method)) {
+      const method = typeof raw.method === 'string' && isPublishableDataMethod(raw.method)
+        ? raw.method
+        : null
+      if (!method) {
         issues.push({
           at,
           message: `'${String(raw.method)}' cannot be published — only reads that are safe to share may back an endpoint`
@@ -719,21 +829,37 @@ function checkStep(
       if (raw.connection !== undefined && (typeof raw.connection !== 'string' || !raw.connection.trim())) {
         issues.push({ at, message: 'connection must be a connection id' })
       }
-      if (raw.params !== undefined) {
+      if (raw.params !== undefined && method) {
         if (!isPlainObject(raw.params)) {
           issues.push({ at: `${at}.params`, message: 'params must be an object' })
         } else {
-          for (const [k, v] of Object.entries(raw.params)) {
-            checkValue(v, `${at}.params.${k}`, issues)
-            checkBackwardRefs(v, `${at}.params.${k}`)
-          }
+          checkVenueParams(method, raw.params, `${at}.params`, issues, declaredParams)
         }
       }
       break
     }
     case 'http': {
-      checkValue(raw.url, `${at}.url`, issues)
-      checkBackwardRefs(raw.url, `${at}.url`)
+      // A LITERAL. See ApiHttpStep — a ref here is an open proxy.
+      if (typeof raw.url !== 'string' || !raw.url.trim()) {
+        issues.push({ at: `${at}.url`, message: 'http url must be a fixed https address, not a reference' })
+      } else if (!/^https:\/\/[^\s]+$/i.test(raw.url)) {
+        issues.push({ at: `${at}.url`, message: 'http url must be an absolute https address' })
+      } else if (raw.url.length > MAX_LITERAL_CHARS) {
+        issues.push({ at: `${at}.url`, message: 'http url is too long' })
+      }
+      if (raw.query !== undefined) {
+        if (!isPlainObject(raw.query)) {
+          issues.push({ at: `${at}.query`, message: 'query must be an object' })
+        } else {
+          for (const [k, v] of Object.entries(raw.query)) {
+            if (!FIELD_RE.test(k)) {
+              issues.push({ at: `${at}.query.${k}`, message: 'query keys must be plain names' })
+            }
+            checkValue(v, `${at}.query.${k}`, issues)
+            checkBackwardRefs(v, `${at}.query.${k}`)
+          }
+        }
+      }
       if (raw.method !== undefined && raw.method !== 'GET' && raw.method !== 'POST') {
         issues.push({ at, message: "http method must be 'GET' or 'POST'" })
       }
@@ -829,8 +955,12 @@ function checkStep(
   return as
 }
 
-function checkParams(raw: unknown, at: string, issues: ApiSpecIssue[]): Set<string> {
-  const names = new Set<string>()
+function checkParams(
+  raw: unknown,
+  at: string,
+  issues: ApiSpecIssue[]
+): Map<string, WidgetApiParam> {
+  const names = new Map<string, WidgetApiParam>()
   if (raw === undefined) return names
   if (!Array.isArray(raw)) {
     issues.push({ at, message: 'params must be a list' })
@@ -852,7 +982,7 @@ function checkParams(raw: unknown, at: string, issues: ApiSpecIssue[]): Set<stri
     if (names.has(p.name)) {
       issues.push({ at: loc, message: `duplicate parameter '${p.name}'` })
     }
-    names.add(p.name)
+    names.set(p.name, p as unknown as WidgetApiParam)
     if (typeof p.type !== 'string' || !(API_PARAM_TYPES as readonly string[]).includes(p.type)) {
       issues.push({ at: loc, message: `unknown parameter type '${String(p.type)}'` })
     }
@@ -949,7 +1079,7 @@ function checkEndpoint(
   const bound = new Set<string>()
   let writes = false
   raw.steps.forEach((step, i) => {
-    const name = checkStep(step, `${at}.steps.${i}`, issues, bound, auth)
+    const name = checkStep(step, `${at}.steps.${i}`, issues, bound, auth, paramNames)
     if (name) bound.add(name)
     if (isPlainObject(step) && (step.op === 'records.put' || step.op === 'records.delete')) writes = true
   })
@@ -958,6 +1088,16 @@ function checkEndpoint(
   // prefetch will fire. HTTP semantics are load-bearing here, not decorative.
   if (raw.method === 'GET' && writes) {
     issues.push({ at, message: 'a GET endpoint cannot write records — declare it as POST' })
+  }
+
+  // A per-caller answer cannot go in a cache keyed on parameters alone. See
+  // isCallerDependent — this is the publish-time half of that refusal.
+  if (typeof raw.ttlSeconds === 'number' && raw.ttlSeconds > 0
+    && isCallerDependent(raw.steps as WidgetApiStep[])) {
+    issues.push({
+      at,
+      message: 'this endpoint answers differently for each caller, so it cannot be cached — set ttlSeconds to 0'
+    })
   }
 
   if (raw.respond !== undefined) {
@@ -1058,6 +1198,35 @@ export function validateApiSpec(raw: unknown): ApiSpecValidation {
 // Derived views. Used by the console, the publish path and the docs generator,
 // so "what endpoints does this widget have" has one answer.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Does this endpoint's answer depend on WHO is asking?
+ *
+ * True when any step reads `caller.*`, or queries records with `mine`. Such an
+ * endpoint must never be served from the shared cache, because the cache is
+ * keyed on the declared inputs and nothing else: Alice calls a `user`-tier GET
+ * with `mine: true` and no params, her rows land under the empty param key, and
+ * Bob — a different signed-in user who passes the same tier gate — is handed
+ * them within the ttl. No crafted request, no mistake by the author.
+ *
+ * Enforced two ways, deliberately. validateApiSpec refuses to publish such an
+ * endpoint with a ttl at all, so the author is told at publish time; and the
+ * route checks this again before reaching for the cache, so a row written by an
+ * older build — or by any future writer that skips validation — still cannot
+ * leak.
+ */
+export function isCallerDependent(steps: readonly WidgetApiStep[]): boolean {
+  const readsCaller = (value: unknown): boolean => {
+    if (isRef(value)) return parseRefPath(value.$ref)?.[0] === 'caller'
+    if (Array.isArray(value)) return value.some(readsCaller)
+    if (value && typeof value === 'object') return Object.values(value).some(readsCaller)
+    return false
+  }
+  return steps.some((step) => {
+    if (step.op === 'records.query' && step.mine) return true
+    return readsCaller(step)
+  })
+}
 
 /** One endpoint flattened with its controller, in URL order. */
 export interface FlatApiEndpoint {

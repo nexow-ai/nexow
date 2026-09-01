@@ -247,18 +247,34 @@ async function runVenue(step: ApiVenueStep, ctx: ApiRequestContext, deps: Execut
 }
 
 async function runHttp(step: ApiHttpStep, ctx: ApiRequestContext, deps: ExecuteDeps): Promise<unknown> {
-  const raw = resolveValue(step.url, ctx, `${step.as}.url`)
-  if (typeof raw !== 'string' || !raw.trim()) {
+  // step.url is a LITERAL by the spec's type and by validateApiSpec — the host
+  // and path are the author's, never the caller's. Re-checked here because this
+  // function takes a plain object and a caller that skipped validation must not
+  // be able to hand it a reference.
+  if (typeof step.url !== 'string' || !step.url.trim()) {
     throw new ApiExecError('This endpoint asked for a url it does not have', 502)
   }
 
   let url: URL
   try {
-    url = parseOpenHttpUrl(raw)
+    url = parseOpenHttpUrl(step.url)
   } catch (err) {
     // parseOpenHttpUrl's messages are written for a widget author and say what
     // is wrong with the URL, not what is behind it — safe to pass on.
     throw new ApiExecError(err instanceof OpenHttpError ? err.message : 'That url cannot be fetched', 400)
+  }
+
+  // Only the QUERY may vary with the request. Appended through URLSearchParams
+  // rather than string-joined, so a value containing `&`, `#` or `?` becomes one
+  // encoded parameter instead of extra ones — the difference between a caller
+  // supplying a value and a caller editing the request.
+  for (const [key, raw] of Object.entries(step.query ?? {})) {
+    const value = resolveValue(raw, ctx, `${step.as}.query.${key}`)
+    if (value === null || value === undefined) continue
+    if (typeof value === 'object') {
+      throw new ApiExecError(`'${key}' cannot be sent as a query value`, 400)
+    }
+    url.searchParams.set(key, String(value))
   }
 
   // Property 2. openHttpFetch blocks loopback and the private ranges; it does
@@ -387,8 +403,18 @@ async function runPut(step: ApiRecordsPutStep, ctx: ApiRequestContext, deps: Exe
   // Key: the author's, or one we mint. A minted key is random rather than
   // sequential so an appended record is not guessable and a caller cannot
   // enumerate other people's submissions by counting.
+  //
+  // AN ANONYMOUS WRITE MAY NOT CHOOSE ITS KEY. Without this, a public POST whose
+  // key comes from the request lets any stranger overwrite any row written by
+  // any other stranger — a leaderboard or a waitlist rewritten one key at a
+  // time, with `created_by` still null so nothing distinguishes the vandal from
+  // the original writer. An anonymous caller always appends; only a caller we
+  // can attribute a row to may address one.
   let key: string
   if (step.id !== undefined) {
+    if (!deps.callerId) {
+      throw new ApiExecError('Sign in to write to a named record', 401)
+    }
     const resolved = resolveValue(step.id, ctx, `${step.as}.id`)
     if (resolved === null || resolved === undefined || typeof resolved === 'object') {
       throw new ApiExecError('This endpoint tried to store a record without a usable key', 400)
