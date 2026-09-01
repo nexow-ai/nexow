@@ -98,6 +98,32 @@ create table if not exists public.widget_apis (
 create unique index if not exists widget_apis_owner_slug_idx
   on public.widget_apis (owner_id, slug);
 
+-- Postgres forbids subqueries in CHECK (SQLSTATE 0A000), so the SQL half of the
+-- dual whitelist cannot live inline. An IMMUTABLE function is the documented
+-- way to keep the same predicate: it is still a constraint, still evaluated on
+-- every write, and still the place a new step kind has to be named.
+create schema if not exists private;
+revoke all on schema private from public;
+
+create or replace function private.widget_api_steps_are_valid(p_steps jsonb)
+returns boolean
+language sql
+immutable
+as $$
+  select case
+    when jsonb_typeof(p_steps) <> 'array' then false
+    when jsonb_array_length(p_steps) not between 1 and 12 then false
+    else not exists (
+      select 1
+      from jsonb_array_elements(p_steps) as s
+      where jsonb_typeof(s) <> 'object'
+         or coalesce(s ->> 'op', '') not in (
+           'venue', 'http', 'records.query', 'records.put', 'records.delete', 'transform'
+         )
+    )
+  end;
+$$;
+
 create table if not exists public.widget_api_endpoints (
   id            uuid primary key default gen_random_uuid(),
   lineage_id    text not null references public.widget_apis (lineage_id) on delete cascade,
@@ -156,20 +182,10 @@ create table if not exists public.widget_api_endpoints (
   -- The SQL half of the dual whitelist. The TS half is STEP_OPS in
   -- app/widgets/apiSpec.ts; a step kind added to one without the other is
   -- either dead or a hole. `steps` must be a non-empty array of objects whose
-  -- `op` is one of the six.
+  -- `op` is one of the six. The predicate lives in
+  -- private.widget_api_steps_are_valid because CHECK cannot contain a subquery.
   constraint widget_api_endpoints_steps_shape
-    check (
-      jsonb_typeof(steps) = 'array'
-      and jsonb_array_length(steps) between 1 and 12
-      and not exists (
-        select 1
-        from jsonb_array_elements(steps) as s
-        where jsonb_typeof(s) <> 'object'
-           or coalesce(s ->> 'op', '') not in (
-             'venue', 'http', 'records.query', 'records.put', 'records.delete', 'transform'
-           )
-      )
-    ),
+    check (private.widget_api_steps_are_valid(steps)),
   constraint widget_api_endpoints_params_size
     check (pg_column_size(params) <= 8192),
   constraint widget_api_endpoints_steps_size
