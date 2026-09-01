@@ -37,11 +37,15 @@
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import type { WidgetApiParam, WidgetApiStep } from '~/widgets/apiSpec'
+import { isCallerDependent } from '~/widgets/apiSpec'
 import { authUserId } from '../../../../../../utils/authUserId'
 import { isServableUsername, normalizeUsername, isSlug } from '../../../../../../utils/profileNamespace'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../../../../utils/rateLimit'
 import { hitSharedRateLimit, RATE_BUCKET } from '../../../../../../utils/sharedRateLimit'
 import { readBoolEnv } from '../../../../../../utils/runtimeEnv'
+import { clientIp } from '../../../../../../utils/deviceGeo'
+import { findBlockingRule } from '../../../../../../utils/ipBlocks'
+import { cachedIpBlocks } from '../../../../../../utils/ipBlockCache'
 import {
   ApiRequestError,
   buildInput,
@@ -253,6 +257,34 @@ export default defineEventHandler(async (event) => {
 
     const isOwner = !!callerId && callerId === endpoint.ownerId
 
+    // ---- 6b. The account-level deny list. --------------------------------
+    // server/middleware/1.ipblock.ts returns early on any path not starting
+    // `/api/`, so it never sees this route — and this route is a brand-new write
+    // surface. Without re-checking here, an address its owner blocked precisely
+    // because they did not recognise the session on it walks straight in.
+    //
+    // Only for an identified caller: an account's deny list is about ITS
+    // sessions, not about who may read something it published — the same
+    // distinction the middleware draws when it exempts the public-profile
+    // readers. Fails OPEN, as the middleware does: a database hiccup must not
+    // 403 every widget API on the platform.
+    if (callerId) {
+      try {
+        const blocks = await cachedIpBlocks(supabase, callerId)
+        const blocking = blocks?.length ? findBlockingRule(clientIp(event), blocks) : null
+        if (blocking) {
+          throw createError({
+            statusCode: 403,
+            statusMessage: 'This IP address is blocked for your account',
+            data: { blocked: true, reason: 'ip', rule: blocking.ip }
+          })
+        }
+      } catch (err) {
+        if (err && typeof err === 'object' && 'statusCode' in err) throw err
+        // Unreadable list: let it through, as the middleware does.
+      }
+    }
+
     // ---- 7. Validate the inputs — still before any credential. ------------
     let input: Record<string, string | number | boolean>
     try {
@@ -317,7 +349,13 @@ export default defineEventHandler(async (event) => {
     let fetchedAt: string | null = null
     let stale = false
 
-    if (method === 'GET' && endpoint.ttlSeconds > 0) {
+    // The cache is keyed on the declared inputs and nothing else, so an endpoint
+    // whose answer depends on WHO asked must never touch it: Alice's `mine` rows
+    // would be handed to Bob, who passed the same tier gate. validateApiSpec
+    // refuses to publish that combination, and this is the second half of the
+    // same refusal — a row written by an older build cannot leak either.
+    const perCaller = isCallerDependent(endpoint.steps)
+    if (method === 'GET' && endpoint.ttlSeconds > 0 && !perCaller) {
       const served = await serveCached(db, endpoint, key, now, () =>
         executeSteps(endpoint.steps, ctx, deps, endpoint.respond ?? undefined))
       payload = served.payload
@@ -347,7 +385,7 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(
       event,
       'cache-control',
-      anonymousPublicRead && endpoint.ttlSeconds > 0
+      anonymousPublicRead && endpoint.ttlSeconds > 0 && !perCaller
         ? `public, max-age=${endpoint.ttlSeconds}, stale-while-revalidate=${endpoint.ttlSeconds}`
         : 'private, no-store'
     )

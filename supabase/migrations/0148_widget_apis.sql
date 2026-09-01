@@ -837,16 +837,41 @@ set search_path = public
 as $$
 declare
   v_existing boolean;
+  v_owner_of uuid;
   v_count    integer;
+  v_widget_owner uuid;
 begin
   if jsonb_typeof(p_data) <> 'object' then
     raise exception 'record data must be an object' using errcode = '22023';
   end if;
 
-  select exists (
-    select 1 from public.widget_api_records r
-     where r.lineage_id = p_lineage and r.collection = p_collection and r.key = p_key
-  ) into v_existing;
+  select true, r.created_by into v_existing, v_owner_of
+    from public.widget_api_records r
+   where r.lineage_id = p_lineage and r.collection = p_collection and r.key = p_key;
+  v_existing := coalesce(v_existing, false);
+
+  -- WHO MAY OVERWRITE AN EXISTING ROW. Only the account that wrote it, or the
+  -- widget's owner. Without this the upsert arm updates unconditionally, and a
+  -- public POST endpoint whose key comes from the request lets anyone rewrite
+  -- anyone else's entry — a leaderboard or a waitlist edited one key at a time,
+  -- with created_by still naming the original writer.
+  --
+  -- This is deliberately UNLIKE widget_room_items (0127), where any audience
+  -- member may write any key: that is a shared board two people play on
+  -- together, and its writers are always authenticated members of a known
+  -- audience. Here a writer can be an anonymous stranger.
+  --
+  -- An anonymous row (created_by null) is unreachable by anyone but the widget
+  -- owner, because the executor refuses to let an anonymous caller name a key at
+  -- all — so such rows only ever have server-minted uuid keys.
+  if v_existing then
+    select a.owner_id into v_widget_owner
+      from public.widget_apis a where a.lineage_id = p_lineage;
+    if not (v_owner_of is not distinct from p_by and p_by is not null)
+       and (p_by is null or p_by is distinct from v_widget_owner) then
+      raise exception 'that record belongs to someone else' using errcode = '42501';
+    end if;
+  end if;
 
   if not v_existing then
     -- Lock the quota row so the count we read is the count we write against.
@@ -871,7 +896,11 @@ begin
   values (p_lineage, p_collection, p_key, p_data, p_by)
   on conflict (lineage_id, collection, key) do update
     set data = excluded.data,
-        updated_at = now();
+        updated_at = now()
+    -- created_by is NOT updated: the row keeps its original author even when the
+    -- widget's owner edits it, so provenance records who wrote the data rather
+    -- than who last touched it.
+    where r.lineage_id = p_lineage;
 
   if not v_existing then
     update public.widget_api_quota
