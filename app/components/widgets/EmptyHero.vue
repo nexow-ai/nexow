@@ -11,6 +11,7 @@ import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
 import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
+import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
@@ -227,25 +228,9 @@ function onEmbedKeydown(e: KeyboardEvent) {
   }
 }
 
-const GLOW_COLORS = [
-  '#ec4899', // pink
-  '#ef4444', // red
-  '#22c55e', // green
-  '#3b82f6', // blue
-  '#84cc16', // lime
-  '#a855f7', // violet
-  '#22d3ee', // cyan
-  '#f97316', // orange
-  '#eab308', // yellow
-] as const
-
-function pickRandom<T>(items: readonly T[]): T {
-  return items[Math.floor(Math.random() * items.length)]!
-}
-
-function randomBetween(min: number, max: number): number {
-  return min + Math.random() * (max - min)
-}
+// The accent pool + random helpers moved to ~/utils/dashboard/chartScenes — the
+// same library that now rolls the animated chart scene rendered behind the orbs.
+const GLOW_COLORS = SCENE_COLORS
 
 function randomDrift(max: number) {
   return {
@@ -296,6 +281,10 @@ const ctaGradient = {
     class="empty-hero relative flex h-full w-full flex-col items-center gap-3 overflow-x-hidden px-4 py-4 text-center"
     :class="showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto'"
   >
+    <!-- One roll from the background-scene library: an animated 2D/3D chart
+         behind the orbs, so every blank widget looks like a different living
+         dashboard. Muted hard so the starter actions stay the loudest thing. -->
+    <CommonAmbientChartScene style="opacity: 0.3" />
     <span
       v-for="(ball, index) in glowBalls"
       :key="index"

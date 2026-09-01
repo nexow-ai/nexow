@@ -15,6 +15,7 @@ const PANEL_TOGGLES = new Set([
   'toggle-marketplace',
   'toggle-store',
   'toggle-themes',
+  'toggle-monitor',
   'toggle-settings'
 ])
 
@@ -72,6 +73,7 @@ function useShortcutActions(): Record<string, () => void> {
   const { marketplaceOpen } = useMarketplacePanel()
   const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
+  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
   const { focusedWidgetId, dispatchAction } = useWidgetFocus()
   const { toggleMode } = useAppearance()
@@ -139,6 +141,7 @@ function useShortcutActions(): Record<string, () => void> {
     'toggle-marketplace': () => { marketplaceOpen.value = !marketplaceOpen.value },
     'toggle-store': () => { storeOpen.value = !storeOpen.value },
     'toggle-themes': () => { themesOpen.value = !themesOpen.value },
+    'toggle-monitor': () => { monitorOpen.value = !monitorOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
   }
 }
@@ -156,8 +159,10 @@ function isOverlayOpen(): boolean {
   const { marketplaceOpen } = useMarketplacePanel()
   const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
+  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
-  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || settingsOpen.value
+  const { anyOpen: customPanelOpen } = useCustomPanels()
+  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {

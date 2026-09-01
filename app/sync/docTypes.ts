@@ -291,13 +291,17 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-ui-zoom'
 ])
 
-/** Per-venue browser-direct flags ('nexow:<key>-direct') and per-theme records
- *  ('nexow-appearance-theme-<id>', see themeStore.ts) also replicate as settings
- *  docs — non-secret prefs a user expects to follow their account. */
+/** Per-venue browser-direct flags ('nexow:<key>-direct'), per-theme records
+ *  ('nexow-appearance-theme-<id>', see themeStore.ts) and per-custom-panel
+ *  records ('nexow-custom-panel-<uuid>', see ~/panels/customPanelStore.ts) also
+ *  replicate as settings docs — non-secret prefs a user expects to follow their
+ *  account. (The panel's widget itself rides the widget collections; the record
+ *  here is just its identity card.) */
 export function isSettingsDocKey(key: string): boolean {
   return (
     SETTINGS_DOC_KEYS.has(key)
     || key.startsWith('nexow-appearance-theme-')
+    || key.startsWith('nexow-custom-panel-')
     || (key.startsWith('nexow:') && key.endsWith('-direct'))
   )
 }

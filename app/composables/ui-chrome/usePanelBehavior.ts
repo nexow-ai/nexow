@@ -24,6 +24,7 @@
 // silently breaking "one panel at a time." Other components may still call this for their
 // own layout reads — app.vue just has to get there first.
 import { PANEL_ACTIONS } from './usePanels'
+import { isCustomPanelId } from '~/panels/customPanelStore'
 import { backingStore } from '~/utils/persistence/windowScope'
 
 // Panel column widths are per-window layout (see windowScope.ts) → backingStore routes
@@ -65,6 +66,9 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // than the catalogue, wider than a list.
   store: 380,
   themes: 320,
+  // Monitor stacks three chart cards plus readout rows — same room Reputation's
+  // grid gets, so the sparklines aren't slivers.
+  monitor: 380,
   settings: 320
 }
 
@@ -88,7 +92,13 @@ export function usePanelBehavior() {
   const { marketplaceOpen } = useMarketplacePanel()
   const { storeOpen } = useStorePanel()
   const { themesOpen } = useThemesPanel()
+  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
+
+  // User-created custom panels: no per-id composables — their open state is one
+  // per-window map (see useCustomPanels). isPanelOpen/setPanelOpen below dispatch
+  // on the id prefix so every consumer stays id-agnostic.
+  const customPanels = useCustomPanels()
 
   // id → its open ref (same ids as PANEL_ACTIONS).
   const openById: Record<string, Ref<boolean>> = {
@@ -103,6 +113,7 @@ export function usePanelBehavior() {
     marketplace: marketplaceOpen,
     store: storeOpen,
     themes: themesOpen,
+    monitor: monitorOpen,
     settings: settingsOpen
   }
 
@@ -135,17 +146,20 @@ export function usePanelBehavior() {
 
   // Open/close a panel by id (used by the panel-info right-click card's "Close").
   function setPanelOpen(id: string, value: boolean) {
+    if (isCustomPanelId(id)) return customPanels.setOpen(id, value)
     const openRef = openById[id]
     if (openRef) openRef.value = value
   }
 
   function isPanelOpen(id: string): boolean {
+    if (isCustomPanelId(id)) return customPanels.isOpen(id)
     return !!openById[id]?.value
   }
 
   /** Stored/default column width — never the phone full-viewport override. */
   function storedWidth(id: string): number {
-    return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? 320
+    // Custom panels host a live widget — give them Copilot's room, not a list's.
+    return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? (isCustomPanelId(id) ? 380 : 320)
   }
 
   function widthFor(id: string): number {
@@ -160,6 +174,7 @@ export function usePanelBehavior() {
     const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(px)))
     const next: Record<string, number> = { ...widths.value }
     for (const a of PANEL_ACTIONS) next[a.id] = clamped
+    for (const p of customPanels.panels.value) next[p.id] = clamped
     widths.value = next
   }
 
@@ -190,9 +205,10 @@ export function usePanelBehavior() {
   const uiZoom = useUiZoomFactor()
   const { railOpen, railAutoHide, railWidth } = useWorkspaceRail()
 
-  const openPanelIds = computed(() =>
-    PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
-  )
+  const openPanelIds = computed(() => [
+    ...PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value),
+    ...customPanels.panels.value.map(p => p.id).filter(id => customPanels.isOpen(id))
+  ])
   const openPanelsWidth = computed(() =>
     openPanelIds.value.reduce((sum, id) => sum + widthFor(id), 0)
   )
@@ -265,8 +281,8 @@ export function usePanelBehavior() {
     const evictOrder = [...openOrder.value].reverse().filter(id => id !== keepId)
     for (const id of evictOrder) {
       if (total <= maxW) break
-      if (!openById[id]?.value) continue
-      openById[id]!.value = false
+      if (!isPanelOpen(id)) continue
+      setPanelOpen(id, false)
       total -= widthFor(id)
     }
   }
@@ -297,6 +313,9 @@ export function usePanelBehavior() {
       for (const id of Object.keys(openById)) {
         if (id !== keepId && openById[id]!.value) openById[id]!.value = false
       }
+      for (const p of customPanels.panels.value) {
+        if (p.id !== keepId && customPanels.isOpen(p.id)) customPanels.setOpen(p.id, false)
+      }
     }
 
     // A panel opening while the switcher is active closes the others. This watch
@@ -307,11 +326,21 @@ export function usePanelBehavior() {
       })
     }
 
+    // Custom panels have no per-id refs — one watch over the shared map spots any
+    // of them opening, whenever it was created (a panel born mid-session needs no
+    // late wiring).
+    watch(() => ({ ...customPanels.openMap.value }), (now, before) => {
+      if (!switcherActive.value) return
+      for (const id of Object.keys(now)) {
+        if (now[id] && !before?.[id]) closeOthers(id)
+      }
+    })
+
     // The switcher becoming active — toggled on, or a shrink to a small screen —
     // with several already open keeps the last (strip order).
     watch(switcherActive, (on) => {
       if (!on) return
-      const openIds = PANEL_ACTIONS.map(a => a.id).filter(id => openById[id]?.value)
+      const openIds = openPanelIds.value
       if (openIds.length > 1) closeOthers(openIds[openIds.length - 1]!)
     })
   }
@@ -331,6 +360,21 @@ export function usePanelBehavior() {
         }
       })
     }
+
+    // The custom-panel twin of the loop above, diffed off the shared open map.
+    watch(() => ({ ...customPanels.openMap.value }), (now, before) => {
+      for (const id of new Set([...Object.keys(before ?? {}), ...Object.keys(now)])) {
+        const open = !!now[id]
+        const wasOpen = !!before?.[id]
+        if (open && !wasOpen) {
+          openOrder.value = [...openOrder.value.filter(x => x !== id), id]
+          enforcePanelFit(id)
+        }
+        else if (!open && wasOpen) {
+          openOrder.value = openOrder.value.filter(x => x !== id)
+        }
+      }
+    })
 
     watch([viewportW, overlayActive, () => railOpen.value, () => railAutoHide.value], () => {
       enforcePanelFit()

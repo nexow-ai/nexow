@@ -1266,6 +1266,9 @@ async function confirmRemoveWidget() {
         v-if="!props.dashboard.widgets.length && !boardElements.length"
         class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4"
       >
+        <!-- A roll from the background-scene library (animated 2D/3D chart) so
+             a blank screen previews the kind of thing it's waiting to hold. -->
+        <CommonAmbientChartScene style="opacity: 0.35" />
         <DashboardAddPalette
           class="pointer-events-auto"
           :hint="$t('widget.screenEmpty')"

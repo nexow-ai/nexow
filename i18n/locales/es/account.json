@@ -673,6 +673,7 @@
           "cta": "Empieza gratis",
           "features": {
             "unlimited": "Pantallas, espacios y widgets ilimitados",
+            "panels": "1 panel personalizado de widget",
             "connections": "Conexiones de navegador ilimitadas",
             "sync": "Sincronización de dispositivos ilimitada",
             "credits": "100.000 créditos al registrarte · compra más cuando quieras",
@@ -688,6 +689,7 @@
           "features": {
             "credits": "50.000 créditos cada mes",
             "limits": "Hasta 30 bots y 10 agentes",
+            "panels": "4 paneles personalizados de widgets",
             "copilot": "Un Copilot por espacio",
             "gradient": "Segundo color de acento (degradado)",
             "ui": "Opciones de UI y apariencia exclusivas"
@@ -700,6 +702,7 @@
           "features": {
             "credits": "800.000 créditos cada mes",
             "limits": "Hasta 300 bots y 100 agentes",
+            "panels": "12 paneles personalizados de widgets",
             "builder": "Conexiones a medida (Connector Builder)",
             "copilot": "Un Copilot por pantalla",
             "logo": "Sube tu propio logo",

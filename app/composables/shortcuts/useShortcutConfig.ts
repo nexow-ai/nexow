@@ -51,6 +51,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-marketplace', label: 'Marketplace', group: 'Panels', defaultCombo: 'm' },
   { id: 'toggle-store', label: 'Store', group: 'Panels', defaultCombo: 'shift_s' },
   { id: 'toggle-themes', label: 'Themes', group: 'Panels', defaultCombo: 'shift_t' },
+  { id: 'toggle-monitor', label: 'Monitor', group: 'Panels', defaultCombo: 'shift_m' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
 
   { id: 'copilot-new-chat', label: 'New Copilot chat', group: 'Copilot', defaultCombo: 'meta_shift_n' },

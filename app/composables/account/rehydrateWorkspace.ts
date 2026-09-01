@@ -193,8 +193,13 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-account-open')
   reloadPersistedBooleanState('nexow-reputation-open')
   reloadPersistedBooleanState('nexow-store-open')
+  reloadPersistedBooleanState('nexow-monitor-open')
   reloadPersistedBooleanState('nexow-community-open')
   reloadPersistedBooleanState('nexow-settings-open')
+  // Custom panels: re-read the new account's registry (per-key localStorage
+  // records) and drop this window's open map (its sessionStorage key was wiped
+  // by clearWindowScopedSession above).
+  useCustomPanels().reload()
   reloadPersistedNullableStringState('nexow-copilot-active')
   // Onboarding is per-ACCOUNT (see useOnboarding.ts), not per-device — without this
   // an in-place account switch (e.g. finishAdd's add-account boot) kept showing the

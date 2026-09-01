@@ -562,7 +562,11 @@ const DB_NAME = 'nexow-widgets'
 //   v12    added the attachments store (+ widgetId index): lightweight, non-versioned
 //          declarations that a widget is wired to a data Connection, Bot, or Agent (see
 //          app/widgets/db/attachmentDb.ts). Distinct from links: no glue code, no history.
-const DB_VERSION = 12
+//   v13    added the stats store (+ widgetId and ts indexes): per-minute widget runtime
+//          metrics (CPU/memory/network) for the Stats tab — device-local, 7-day
+//          retention, deliberately NEVER cloud-replicated and NOT part of the backup
+//          dump (telemetry, not content) — see app/widgets/db/statsDb.ts.
+const DB_VERSION = 13
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -606,6 +610,11 @@ const NOTICE_STORE = 'notices'
 // so cascade-deleting a widget's attachments happens against the same connection, same
 // as links.
 const ATTACHMENT_STORE = 'attachments'
+// Per-minute widget runtime metrics (CPU/memory/network rollups for the Stats tab),
+// keyed `${widgetId}:${minuteTs}` and indexed by widgetId (hydrate + cascade delete)
+// and ts (the 7-day retention sweep) — see statsDb.ts. DEVICE-LOCAL IN BOTH MODES,
+// like logs: observability, not account content.
+const STATS_STORE = 'stats'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
 // The chat plain-data sanitizers live in ./plainChat for the same reason, and are now
@@ -694,6 +703,18 @@ export function getDb(): Promise<IDBPDatabase> {
           : database.createObjectStore(ATTACHMENT_STORE, { keyPath: 'id' })
         if (!attachmentStore.indexNames.contains('widgetId')) {
           attachmentStore.createIndex('widgetId', 'widgetId')
+        }
+        // v13: per-minute runtime metrics. widgetId for per-widget reads + cascade
+        // delete, ts for the age-based retention sweep (the first time-windowed
+        // prune in this DB — count caps alone can't express "last 7 days").
+        const statsStore = database.objectStoreNames.contains(STATS_STORE)
+          ? tx.objectStore(STATS_STORE)
+          : database.createObjectStore(STATS_STORE, { keyPath: 'id' })
+        if (!statsStore.indexNames.contains('widgetId')) {
+          statsStore.createIndex('widgetId', 'widgetId')
+        }
+        if (!statsStore.indexNames.contains('ts')) {
+          statsStore.createIndex('ts', 'ts')
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -1016,7 +1037,7 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   // instead of scanning the whole links store. Done inline (rather than importing
   // linkDb) to keep this the single DB-schema owner and avoid a module cycle.
   const tx = database.transaction(
-    [STORE, LOG_STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, THUMBNAIL_STORE, ATTACHMENT_STORE],
+    [STORE, LOG_STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, THUMBNAIL_STORE, ATTACHMENT_STORE, STATS_STORE],
     'readwrite'
   )
   const record = (await tx.objectStore(STORE).get(widgetId)) as WidgetRecord | undefined
@@ -1040,6 +1061,12 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   const attachmentStore = tx.objectStore(ATTACHMENT_STORE)
   for (const id of await attachmentStore.index('widgetId').getAllKeys(widgetId)) {
     await attachmentStore.delete(id)
+  }
+  // Drop the widget's metrics rollups (via the widgetId index) — telemetry must
+  // not outlive the widget it measured.
+  const statsStore = tx.objectStore(STATS_STORE)
+  for (const id of await statsStore.index('widgetId').getAllKeys(widgetId)) {
+    await statsStore.delete(id)
   }
   await tx.done
 }
@@ -1628,6 +1655,9 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
+// STATS_STORE is deliberately absent: metrics are device telemetry, not content —
+// a backup restored onto another machine should not carry this machine's CPU
+// charts. Orphans a restore leaves behind age out via statsDb's 7-day sweep.
 const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE, ATTACHMENT_STORE] as const
 
 export interface WidgetDbDump {
