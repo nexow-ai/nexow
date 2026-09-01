@@ -31,7 +31,8 @@ import {
   type PublishableDataMethod,
   type ScalarParam
 } from '~/widgets/dataSignature'
-import { decryptSecret } from './secretBox'
+import { callVenueRead, VenueReadError } from './venueRead'
+import { decryptOwnerConnection, OwnerConnectionError } from './ownerConnection'
 
 /** How long a failed refresh is served before we try upstream again. Short: a
  *  broken venue must not become an amplifier, but must not outlive its outage. */
@@ -111,65 +112,40 @@ export function matchParams(
   return out
 }
 
-/** The owner's connection, decrypted for this call only. Mirrors toRuntimeConn
- *  (app/connections/connectionTypes.ts) so the adapter sees exactly what it would
- *  in the author's browser. */
+/**
+ * The owner's connection, decrypted for this call only.
+ *
+ * The decryption itself lives in ./ownerConnection, shared with the widget API
+ * executor (0148) so there is exactly one place where a credential is opened for
+ * a request its owner did not make. This wrapper only restates the failure as a
+ * FeedError, so the route's error handling still sees a single error type.
+ */
 export async function openOwnerConnection(
   supabase: SupabaseClient<Database>,
   ownerId: string,
   connectionId: string,
   event: H3Event
 ): Promise<ProviderConnection> {
-  const { data, error } = await (supabase as unknown as {
-    from: (t: string) => {
-      select: (c: string) => {
-        eq: (a: string, b: string) => {
-          eq: (a: string, b: string) => { maybeSingle: () => Promise<{ data: { ciphertext: string; iv: string } | null; error: unknown }> }
-        }
-      }
-    }
-  })
-    .from('user_secrets')
-    .select('ciphertext, iv')
-    .eq('user_id', ownerId)
-    .eq('name', `connection:${connectionId}`)
-    .maybeSingle()
-
-  if (error || !data) {
-    // The author is in privacy mode, revoked the connection, or never had a cloud
-    // vault row. Not the caller's business, and not a 500 — the feed is simply not
-    // serving.
-    throw new FeedError(503, 'This data is temporarily unavailable')
-  }
-
-  let raw: string
   try {
-    raw = await decryptSecret(data.ciphertext, data.iv, event)
-  } catch {
-    // Rotated NUXT_SECRETS_KEY / wrong deployment. Same trap openCloudConnection
-    // documents; say nothing useful to the caller, log for the operator.
-    console.error('[nexow] widget data feed: credential could not be decrypted', { ownerId, connectionId })
-    throw new FeedError(503, 'This data is temporarily unavailable')
+    return await decryptOwnerConnection(supabase, ownerId, connectionId, event)
+  } catch (err) {
+    if (err instanceof OwnerConnectionError) throw new FeedError(err.statusCode, err.message)
+    throw err
   }
-
-  let credentials: Record<string, string> = {}
-  try {
-    credentials = JSON.parse(raw) as Record<string, string>
-  } catch {
-    throw new FeedError(503, 'This data is temporarily unavailable')
-  }
-
-  const { apiKey, ...extra } = credentials
-  const meta: Record<string, string> = { ...extra }
-  return { providerId: '', apiKey: apiKey ?? '', meta }
 }
 
 /**
  * Call the venue through its real adapter.
  *
- * The method allow-list is re-checked here even though the DB CHECK constraint
- * already enforces it: this function takes a plain string, and a future caller
- * that skips the constraint must not reach a provider method by name.
+ * The method-to-capability mapping lives in ./venueRead, shared with the widget
+ * API executor (0148) so a new ctx.data method cannot be wired up in one and
+ * forgotten in the other. The allow-list check stays here too: this function
+ * takes a plain string, and a caller that skipped the DB constraint must not
+ * reach a provider method by name.
+ *
+ * A venue-level refusal is re-thrown as a FeedError so the route's error
+ * handling sees one error type — and, as before, an unimplemented capability
+ * and an outage are the same 503 to the caller.
  */
 export async function executeEndpoint(
   endpoint: EndpointRow,
@@ -177,44 +153,18 @@ export async function executeEndpoint(
   conn: ProviderConnection
 ): Promise<unknown> {
   if (!isPublishableDataMethod(endpoint.method)) throw notFound()
-  const { PROVIDERS } = await import('~/connections')
-  const provider = PROVIDERS[endpoint.venue_id]
-  if (!provider) throw new FeedError(503, 'This data is temporarily unavailable')
 
   const params = {
     ...endpoint.opaque,
-    ...scalars,
-    provider: endpoint.venue_id
+    ...scalars
   } as Record<string, unknown>
 
-  const runtime: ProviderConnection = { ...conn, providerId: endpoint.venue_id }
-
-  // Map the ctx.data method onto the MarketProvider capability that backs it —
-  // the same routing useWidgetBridge does, minus everything that writes.
-  const call = (() => {
-    switch (endpoint.method as PublishableDataMethod) {
-      case 'history': return () => provider.fetchHistory(params as never, runtime)
-      case 'query': return provider.query && (() => provider.query!(params as never, runtime))
-      case 'sheet': return provider.fetchSheet && (() => provider.fetchSheet!(params as never, runtime))
-      case 'sheetTabs': return provider.listSheetTabs && (() => provider.listSheetTabs!(params as never, runtime))
-      // listCollections is the one publishable method that takes no params — it
-      // lists what the connection can see, so there is nothing to vary.
-      case 'collections': return provider.listCollections && (() => provider.listCollections!(runtime))
-      case 'collection': return provider.getCollection && (() => provider.getCollection!(params as never, runtime))
-      case 'search': return provider.vectorSearch && (() => provider.vectorSearch!(params as never, runtime))
-      case 'retrieve': return provider.vectorRetrieve && (() => provider.vectorRetrieve!(params as never, runtime))
-      case 'scroll': return provider.vectorScroll && (() => provider.vectorScroll!(params as never, runtime))
-      case 'count': return provider.vectorCount && (() => provider.vectorCount!(params as never, runtime))
-      case 'feed': return provider.fetchFeed && (() => provider.fetchFeed!(params as never, runtime))
-      case 'optionsChain': return provider.fetchOptionsChain && (() => provider.fetchOptionsChain!(params as never, runtime))
-      case 'economy': return provider.fetchEconomic && (() => provider.fetchEconomic!(params as never, runtime))
-      case 'venueGet': return provider.restGet && (() => provider.restGet!(params as never, runtime))
-      case 'customApi': return provider.restCustomApi && (() => provider.restCustomApi!(params as never, runtime))
-    }
-  })()
-
-  if (!call) throw new FeedError(503, 'This data is temporarily unavailable')
-  return await call()
+  try {
+    return await callVenueRead(endpoint.method, endpoint.venue_id, params, conn)
+  } catch (err) {
+    if (err instanceof VenueReadError) throw new FeedError(err.statusCode, err.message)
+    throw err
+  }
 }
 
 export interface CacheRow {
