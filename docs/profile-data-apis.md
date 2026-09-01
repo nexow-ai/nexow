@@ -3,6 +3,12 @@
 Publishing a widget's **keyed** reads as audience-scoped GET endpoints under the
 author's own profile, so a viewer without that connection can still run the widget.
 
+> **This is the GET-only predecessor of [widget APIs](./widget-apis.md).** It is
+> unchanged and still what an installed widget falls back to when the viewer has
+> no connection of their own. Widget APIs generalize it: named controllers, a
+> write path, and three auth tiers. Reach for this when a widget's OBSERVED reads
+> should be shareable; reach for that when an author wants to design an API.
+
 ## The problem
 
 A widget built on a keyed connection is unusable by anyone else. `useWidgetBridge`
@@ -149,5 +155,5 @@ serves the stale row. A crashed holder is reclaimed after 60s. Errors are cached
 Tests: `test/widgets/dataSignature.test.ts`, `test/widgets/dataFeedPublish.test.ts`,
 `test/server/widgetDataFeed.test.ts`.
 
-Related: [widget-traceability](./widget-traceability.md),
+Related: [widget APIs](./widget-apis.md), [widget-traceability](./widget-traceability.md),
 [connectors](./connectors.md), [marketplace-payments](./marketplace-payments.md).
