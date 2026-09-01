@@ -73,16 +73,20 @@
 -- this function. An endpoint that trips any bound is dropped; a spec left with no
 -- endpoints is null, and carries no key at all.
 --
--- COMPILED PUBLISHES CARRY THE CONTRACT, NOT THE HANDLERS
+-- A COMPILED PUBLISH CARRIES NO API AT ALL
 --
--- An author who publishes `compiled` is withholding their source. The steps of a
--- handler are authored logic of exactly that kind, so shipping them under a compiled
--- scope would hand over, in a second window, precisely what the first one closed.
--- The endpoint LIST is not source: those URLs are already callable by anyone the
--- tier admits, so what the spec says about them is public knowledge. A compiled
--- payload therefore carries the contract — controllers, endpoints, methods, tiers,
--- params — with every handler omitted. The copy shows what the widget exposes and
--- can republish none of it, which is what "compiled" already means for its code.
+-- An author who publishes `compiled` is withholding their source, and a spec is
+-- authored design of exactly that kind: the endpoint list alone says what the widget
+-- does in enough detail to reimplement it.
+--
+-- The tempting halfway house — carry the contract, drop the handlers — argues that
+-- those URLs are already callable, so naming them reveals nothing. That argument
+-- holds only for a spec that has actually been PUBLISHED, and this function cannot
+-- tell the difference: a widget's `api` is a draft until planApiPublish writes rows
+-- for it, and a draft's contract is private design that no stranger could otherwise
+-- discover. Since the one case the code cannot distinguish is the one where the
+-- halfway house leaks, `compiled` drops the spec whole. It is also the rule
+-- docs/widget-apis.md states, and the two must not disagree.
 --
 -- SCOPE. Widget artifacts only. `sanitize_asset_widget` — a widget PLACED on a
 -- published screen or workspace — is untouched: that payload is a placement (geometry
@@ -91,7 +95,7 @@
 -- no spec today, and this migration does not change that.
 -- ---------------------------------------------------------------------------------
 
-create or replace function public.sanitize_widget_api(p_api jsonb, p_contract_only boolean default false)
+create or replace function public.sanitize_widget_api(p_api jsonb)
 returns jsonb
 language sql
 immutable
@@ -146,7 +150,6 @@ as $$
     from endpoints e
     cross join lateral (
       select case
-        when p_contract_only then null
         when jsonb_typeof(e.endpoint -> 'steps') <> 'array' then null
         else (
           select case
@@ -200,9 +203,8 @@ as $$
     ) p
     where e.in_controller <= 12
       and e.overall <= 32
-      -- The handler survived, or was never asked for. A non-compiled endpoint whose
-      -- steps tripped a bound is dropped here, whole.
-      and (p_contract_only or s.steps is not null)
+      -- An endpoint whose steps tripped a bound is dropped here, whole.
+      and s.steps is not null
   ),
   shaped as (
     select
@@ -279,8 +281,8 @@ as $$
   end;
 $$;
 
-comment on function public.sanitize_widget_api(jsonb, boolean) is
-  'A published widget artifact''s declared API, as a DRAFT: structure rebuilt and bounded to app/widgets/apiSpec.ts''s limits, every venue step''s `connection` removed, handlers omitted entirely when p_contract_only (a compiled publish). Never a live API — only planApiPublish writes endpoint rows.';
+comment on function public.sanitize_widget_api(jsonb) is
+  'A published widget artifact''s declared API, as a DRAFT: structure rebuilt and bounded to app/widgets/apiSpec.ts''s limits, with every venue step''s `connection` removed. Never a live API — only planApiPublish writes endpoint rows. A compiled publish carries no spec at all; that gate is in sanitize_widget_artifact.';
 
 -- ---------------------------------------------------------------------------------
 -- The artifact sanitizer carries it.
@@ -288,9 +290,60 @@ comment on function public.sanitize_widget_api(jsonb, boolean) is
 -- Body redefined verbatim from 0146 (which was 0133's plus `files`) with one thing
 -- added: the `api` key, merged at the end beside `chat`. Nothing else about this
 -- function changes — it is reproduced in full because that is the only way to
--- change a `create or replace` body, and a diff against 0146 should show exactly
--- the block below and nothing more.
+-- change a `create or replace` body.
+--
+-- LANGUAGE sql resolves callees at CREATE time. This project's remote has 0146
+-- recorded as applied but public.sanitize_widget_files is absent (SQLSTATE 42883
+-- on the first apply of this file). Restate the helper verbatim from 0146 so the
+-- body below can compile; CREATE OR REPLACE is a no-op when it is already there.
 -- ---------------------------------------------------------------------------------
+
+create or replace function public.sanitize_widget_files(p_files jsonb)
+returns jsonb
+language sql
+immutable
+as $$
+  select case
+    when p_files is null or jsonb_typeof(p_files) <> 'array' then null
+    else (
+      select case
+        when count(*) < 2 then null
+        when count(*) > 32 then null
+        when max(length(f.code)) > 100000 then null
+        when coalesce(sum(length(f.code)), 0) > 300000 then null
+        when not bool_or(f.path = 'index.js') then null
+        else jsonb_agg(jsonb_build_object('path', f.path, 'code', f.code) order by f.ord)
+      end
+      from (
+        select distinct on (c.path) c.path, c.code, c.ord
+        from (
+          select
+            e.value ->> 'path' as path,
+            e.value ->> 'code' as code,
+            e.ord as ord
+          from jsonb_array_elements(p_files) with ordinality as e(value, ord)
+          where jsonb_typeof(e.value) = 'object'
+            and jsonb_typeof(e.value -> 'path') = 'string'
+            and jsonb_typeof(e.value -> 'code') = 'string'
+            and length(e.value ->> 'path') between 1 and 120
+            and (e.value ->> 'path') ~ '^[A-Za-z0-9._/-]+$'
+            and (e.value ->> 'path') !~ '^/'
+            and (e.value ->> 'path') !~ '/$'
+            and (e.value ->> 'path') !~ '//'
+            and (e.value ->> 'path') !~ '(^|/)\.\.?(/|$)'
+            and array_length(string_to_array(e.value ->> 'path', '/'), 1) <= 5
+            and (e.value ->> 'path') ~ '\.(js|json|css|md)$'
+          order by e.ord
+          limit 200
+        ) c
+        order by c.path, c.ord desc
+      ) f
+    )
+  end;
+$$;
+
+comment on function public.sanitize_widget_files(jsonb) is
+  'A published widget version''s file tree, rebuilt field-by-field under the same path/size rules as app/widgets/files.ts. Null for anything that is not a real (2+ file) tree.';
 
 create or replace function public.sanitize_widget_artifact(p_artifact jsonb)
 returns jsonb
@@ -468,18 +521,13 @@ as $$
     -- key appears on the millions of rows that have never had one, and re-running
     -- the sanitizer over an already-sanitized payload is still a fixed point.
     --
-    -- `compiled` is passed through as "contract only": the endpoint list travels,
-    -- every handler is omitted. See the header on why the two halves of a spec sit
-    -- on opposite sides of a source-withholding choice.
+    -- Gated on `compiled` exactly as `chat` is, and for the same reason: both are
+    -- authored work an author who withheld their source did not agree to hand over.
+    -- See the header.
     || case
-      when public.sanitize_widget_api(
-        p_artifact -> 'api',
-        coalesce(p_artifact #> '{scope,compiled}', 'false'::jsonb) = 'true'::jsonb
-      ) is not null
-        then jsonb_build_object('api', public.sanitize_widget_api(
-          p_artifact -> 'api',
-          coalesce(p_artifact #> '{scope,compiled}', 'false'::jsonb) = 'true'::jsonb
-        ))
+      when coalesce(p_artifact #> '{scope,compiled}', 'false'::jsonb) <> 'true'::jsonb
+        and public.sanitize_widget_api(p_artifact -> 'api') is not null
+        then jsonb_build_object('api', public.sanitize_widget_api(p_artifact -> 'api'))
       else '{}'::jsonb
     end
   end;
