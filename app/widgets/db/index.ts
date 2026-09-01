@@ -496,6 +496,19 @@ export interface LibraryEntry {
   lineage?: WidgetLineage
   /** Commits that predate this copy (see ~/widgets/history). */
   ancestry?: PublicCommit[]
+  /**
+   * The archived widget's declared API (see WidgetRecord.api), as a DRAFT.
+   *
+   * Widget-level state, so it belongs to the snapshot the same way `meta` does:
+   * without it, closing a widget and redeploying it silently discarded the whole
+   * spec its author had written — and an installed widget arrived with its API
+   * tab empty, contradicting the payload that carried one.
+   *
+   * An entry NEVER serves: publishing is what makes a spec live, and it binds to
+   * whoever publishes. Redeploying two copies of one entry yields two drafts, not
+   * two live APIs.
+   */
+  api?: WidgetApiSpec
 }
 
 /** A library entry that holds a conversation but no built version yet — archived
@@ -1297,6 +1310,8 @@ export async function saveToLibrary(input: {
    *  into an anonymous new one. */
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
+  /** The declared API spec to archive alongside the code — see LibraryEntry.api. */
+  api?: WidgetApiSpec
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -1313,7 +1328,8 @@ export async function saveToLibrary(input: {
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {}),
     ...(input.lineage ? { lineage: input.lineage } : {}),
-    ...(input.ancestry?.length ? { ancestry: input.ancestry } : {})
+    ...(input.ancestry?.length ? { ancestry: input.ancestry } : {}),
+    ...(input.api ? { api: input.api } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
@@ -1639,10 +1655,16 @@ export async function createWidgetRecord(
   ancestry?: PublicCommit[],
   /** Provenance to carry onto the copy (marketplace install / feed import / library
    *  deploy of a stamped entry) — see WidgetRecord.origin. */
-  origin?: AssetOrigin
+  origin?: AssetOrigin,
+  /** The source's declared API, carried onto the copy as a DRAFT — see
+   *  WidgetRecord.api. Copied for the same reason `meta` is: it describes the code,
+   *  and the code IS copied. It is not a live API and cannot become one here; the
+   *  copy's holder publishes it under their own name, with their own connections,
+   *  or never. */
+  api?: WidgetApiSpec
 ): Promise<void> {
-  if (_collab(newWidgetId)) return collab.createWidgetRecord(_collab(newWidgetId)!, newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
+  if (_collab(newWidgetId)) return collab.createWidgetRecord(_collab(newWidgetId)!, newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
   // versions that fall out are demoted to ancestry rather than dropped, so a copy
   // cannot launder away the people who built what it copied.
@@ -1672,7 +1694,8 @@ export async function createWidgetRecord(
       authorUsername: cloned[0]?.provenance?.authorUsername
     }),
     ...(ancestry?.length ? { ancestry } : {}),
-    ...(origin ? { origin } : {})
+    ...(origin ? { origin } : {}),
+    ...(api ? { api } : {})
   }
   await (await db()).put(STORE, record)
 }

@@ -1,4 +1,5 @@
 import { stripApiConnections } from '~/widgets/apiPublish'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type {
   PublishedChatMessage,
   WidgetArtifact,
@@ -84,6 +85,7 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
   chat?: WidgetChatMessage[]
+  api?: WidgetApiSpec
 } {
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
@@ -101,7 +103,15 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
     ...(meta ? { meta } : {}),
     ...(artifact.lineage ? { lineage: parseLineage(artifact.lineage) } : {}),
     ...(ancestry.length ? { ancestry } : {}),
-    ...(chat.length ? { chat } : {})
+    ...(chat.length ? { chat } : {}),
+    // The author's declared API arrives as the new holder's DRAFT: visible in the
+    // API tab, publishable under their own username, live for nobody until they
+    // say so. Stripped again on the way IN — not because the payload is trusted
+    // (planApiPublish refuses a connection that is not the caller's own), but
+    // because a draft pre-bound to a stranger's vault rows would greet its new
+    // owner with "that connection is not one of yours" against ids they never
+    // chose. Arriving unbound, the publish dialog asks them to pick instead.
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {})
   }
 }
 

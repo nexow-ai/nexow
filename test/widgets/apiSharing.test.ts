@@ -1,0 +1,142 @@
+// @vitest-environment node
+//
+// Sharing a HYBRID widget — one that carries a declared HTTP API — through the
+// marketplace and the community feed.
+//
+// The whole feature rests on one identity decision, and this is where it is
+// pinned down: a widget API is keyed on LINEAGE.
+//
+//   INSTALL keeps the lineage, so an installed copy resolves the AUTHOR'S live
+//   endpoints. That is the point of the feature — someone with no OANDA key of
+//   their own reads the author's published slice.
+//
+//   FORK mints a new lineage, so a fork resolves NOTHING. Also the point: a fork
+//   is a different widget, and it must not inherit reach into the original
+//   author's credentials just because it inherited their code.
+//
+// And one privacy decision: the spec that travels must not name the author's
+// vault rows.
+
+import { describe, it, expect } from 'vitest'
+import { stripApiConnections } from '~/widgets/apiPublish'
+import { copiedLineage, forkedLineage, newLineage } from '~/widgets/lineage'
+import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import type { WidgetArtifact } from '~/types/profileFeed'
+
+const SPEC: WidgetApiSpec = {
+  version: 1,
+  controllers: [{
+    name: 'quotes',
+    endpoints: [{
+      name: 'latest',
+      method: 'GET',
+      auth: 'public',
+      params: [{ name: 'symbol', type: 'string', required: true, enum: ['EUR_USD'] }],
+      steps: [
+        {
+          op: 'venue', as: 'c', method: 'history', venue: 'oanda',
+          // The author's vault row. Must not travel.
+          connection: 'conn-of-alice',
+          params: { symbol: { $ref: 'input.symbol' } }
+        },
+        { op: 'transform', as: 'out', from: { $ref: 'steps.c' }, pipeline: [{ op: 'limit', count: 10 }] }
+      ]
+    }]
+  }]
+}
+
+function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
+  return {
+    kind: 'widget',
+    title: 'Quotes',
+    activeVersionId: 'v1',
+    versions: [{ id: 'v1', prompt: 'p', code: 'export function render(){}', createdAt: 1 }],
+    api: SPEC,
+    lineage: newLineage('lin-alice', 1, { authorId: 'alice', authorUsername: 'alice' }),
+    ...over
+  } as WidgetArtifact
+}
+
+describe('stripApiConnections', () => {
+  it('removes the connection id from every venue step', () => {
+    const stripped = stripApiConnections(SPEC)
+    const step = stripped.controllers[0]!.endpoints[0]!.steps[0] as { connection?: string }
+    expect(step).not.toHaveProperty('connection')
+  })
+
+  it('changes nothing else — the shape is what makes the widget useful', () => {
+    const stripped = stripApiConnections(SPEC)
+    const endpoint = stripped.controllers[0]!.endpoints[0]!
+    expect(endpoint.name).toBe('latest')
+    expect(endpoint.auth).toBe('public')
+    expect(endpoint.params).toEqual(SPEC.controllers[0]!.endpoints[0]!.params)
+    expect(endpoint.steps).toHaveLength(2)
+    expect(endpoint.steps[1]).toEqual(SPEC.controllers[0]!.endpoints[0]!.steps[1])
+  })
+
+  it('does not mutate the spec it was given', () => {
+    stripApiConnections(SPEC)
+    const original = SPEC.controllers[0]!.endpoints[0]!.steps[0] as { connection?: string }
+    expect(original.connection).toBe('conn-of-alice')
+  })
+
+  it('is total over a spec with no venue steps', () => {
+    const plain: WidgetApiSpec = {
+      version: 1,
+      controllers: [{
+        name: 'meta',
+        endpoints: [{
+          name: 'ping', method: 'GET', auth: 'public',
+          steps: [{ op: 'transform', as: 'o', from: { ok: true }, pipeline: [] }]
+        }]
+      }]
+    }
+    expect(stripApiConnections(plain)).toEqual(plain)
+    expect(stripApiConnections({ version: 1, controllers: [] })).toEqual({ version: 1, controllers: [] })
+  })
+})
+
+describe('a shared artifact carries the spec but not the credentials', () => {
+  it('publishes the API shape', () => {
+    const shared = feedWidgetArtifact(artifact())
+    expect(shared?.api).toBeDefined()
+    expect(shared!.api!.controllers[0]!.endpoints[0]!.name).toBe('latest')
+  })
+
+  it('NEVER publishes a connection id', () => {
+    const shared = feedWidgetArtifact(artifact())
+    expect(JSON.stringify(shared)).not.toContain('conn-of-alice')
+  })
+
+  it('omits the key entirely for a widget with no API', () => {
+    const shared = feedWidgetArtifact(artifact({ api: undefined }))
+    expect(shared).not.toHaveProperty('api')
+  })
+})
+
+describe('lineage decides whose API an installed copy reaches', () => {
+  const origin = newLineage('lin-alice', 1, { authorId: 'alice', authorUsername: 'alice' })
+
+  it('an INSTALL keeps the lineage, so it resolves the author\'s endpoints', () => {
+    const installed = copiedLineage(origin, { source: 'marketplace', at: 2, authorId: 'bob' })
+    expect(installed.id).toBe(origin.id)
+    // This is what makes a keyed widget usable by someone with no key.
+    expect(installed.originAuthorUsername).toBe('alice')
+  })
+
+  it('a FORK mints a new lineage, so it resolves NOTHING', () => {
+    const forked = forkedLineage(origin, 'lin-bob', 3, { authorId: 'bob' }, { atVersion: 0 })
+    expect(forked.id).not.toBe(origin.id)
+    expect(forked.forkedFrom?.lineageId).toBe(origin.id)
+    // The safety property: inheriting the code must not inherit reach into
+    // Alice's broker. Bob's fork has to publish its own API, on his own keys.
+    expect(forked.id).toBe('lin-bob')
+  })
+
+  it('a fork still remembers where it came from, for attribution', () => {
+    const forked = forkedLineage(origin, 'lin-bob', 3, { authorId: 'bob', authorUsername: 'bob' }, { atVersion: 0 })
+    expect(forked.originAuthorUsername).toBe('alice')
+    expect(forked.forkedFrom?.authorUsername).toBe('bob')
+  })
+})

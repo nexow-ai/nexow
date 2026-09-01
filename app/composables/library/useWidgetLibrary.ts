@@ -22,6 +22,7 @@ import {
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { canonicalTree, versionFiles } from '~/widgets/files'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -108,7 +109,12 @@ export function useWidgetLibrary() {
     ancestry?: PublicCommit[],
     /** Provenance carried from the live record (marketplace install / feed import),
      *  so republishing the archived entry continues the lineage. */
-    origin?: AssetOrigin
+    origin?: AssetOrigin,
+    /** The widget's declared API (see LibraryEntry.api). Archiving must carry it for
+     *  the same reason it carries `lineage`: closing a widget and putting it back is
+     *  a round trip, and a round trip that silently emptied the API tab would destroy
+     *  a spec its author had spent a conversation writing. */
+    api?: WidgetApiSpec
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client) return null
     // A conversation with no build yet is still worth archiving (a DRAFT) — it is
@@ -124,7 +130,7 @@ export function useWidgetLibrary() {
       ? null
       : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
     if (!entry) {
-      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin })
+      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api })
     } else {
       // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
       // that is all it has in common. It is routinely the entry written after the last
@@ -133,7 +139,7 @@ export function useWidgetLibrary() {
       // Returning the match unchanged therefore destroyed the conversation on the ordinary
       // act of closing a widget. Folding is additive: nothing already on the entry is
       // overwritten (see applyLibraryHistoryPatch).
-      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry })
+      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry, api })
     }
     library.value = await getLibrary()
     broadcastStoreChange('library')
@@ -152,7 +158,7 @@ export function useWidgetLibrary() {
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api)
   }
 
   /**
@@ -177,7 +183,8 @@ export function useWidgetLibrary() {
         rec.chat,
         rec.lineage,
         rec.ancestry,
-        rec.origin
+        rec.origin,
+        rec.api
       )
       if (entry) await copyThumbnail(widget.id, entry.id)
     }

@@ -32,6 +32,7 @@ import {
 import { CANVAS_ZOOM_DEFAULT, clampCanvasZoom, steppedCanvasZoom } from '~/utils/dashboard/zoom'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -1794,13 +1795,17 @@ export function useDashboards() {
     ancestry?: PublicCommit[],
     /** Provenance of the copied code (marketplace install / feed import) — carried on
      *  the live record so a later archive + republish keeps the lineage. */
-    origin?: AssetOrigin
+    origin?: AssetOrigin,
+    /** The source's declared API, carried onto the copy as a DRAFT (see
+     *  WidgetRecord.api). A copy is the same widget somewhere else, so it arrives
+     *  with the spec its author wrote — publishing it is the holder's own act. */
+    api?: WidgetApiSpec
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
     // Resuming a draft: the conversation IS the payload, so write it explicitly.
     // View.vue then finds a chat with no code and opens the thread rather than the
     // welcome hero, so the user picks the build up where they left off.
@@ -1845,7 +1850,8 @@ export function useDashboards() {
       entry.meta,
       entry.lineage,
       entry.ancestry,
-      entry.origin
+      entry.origin,
+      entry.api
     )
   }
 
@@ -1867,6 +1873,10 @@ export function useDashboards() {
       ancestry?: PublicCommit[]
       /** The build conversation, when the author published one with it. */
       chat?: WidgetChatMessage[]
+      /** The author's declared API, arriving as this copy's DRAFT (see
+       *  LibraryEntry.api): visible in its API tab, live for nobody until the new
+       *  holder publishes it under their own username. */
+      api?: WidgetApiSpec
     },
     at?: { x: number; y: number },
     /** How this copy arrived, stamped onto the carried lineage. */
@@ -1883,7 +1893,8 @@ export function useDashboards() {
       artifact.meta,
       artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
       artifact.ancestry,
-      origin
+      origin,
+      artifact.api
     )
   }
 

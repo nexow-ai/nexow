@@ -269,7 +269,9 @@ export async function createWidgetRecord(
   meta?: WidgetMeta,
   lineage?: WidgetLineage,
   ancestry?: PublicCommit[],
-  origin?: AssetOrigin
+  origin?: AssetOrigin,
+  /** The source's declared API, carried as a DRAFT — see the IndexedDB twin. */
+  api?: WidgetApiSpec
 ): Promise<void> {
   if (refused(newWidgetId, 'createWidgetRecord')) return
   const codec = codecFor(sessionId)
@@ -293,7 +295,8 @@ export async function createWidgetRecord(
           authorUsername: cloned[0]?.provenance?.authorUsername
         }),
     ...(ancestry?.length ? { ancestry: clone(ancestry) } : {}),
-    ...(origin ? { origin: clone(origin) } : {})
+    ...(origin ? { origin: clone(origin) } : {}),
+    ...(api ? { api: clone(api) } : {})
   }
   put(sessionId, 'widget', rec.widgetId, codec.headOnly(rec))
   for (const v of rec.versions) codec.putVersionDoc(rec.widgetId, v)
