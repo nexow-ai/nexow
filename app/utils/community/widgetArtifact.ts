@@ -1,3 +1,4 @@
+import { stripApiConnections } from '~/widgets/apiPublish'
 import type {
   PublishedChatMessage,
   WidgetArtifact,
@@ -190,6 +191,12 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
     // author's connectors see the widget alive instead of "Connect OANDA".
     ...(demoForVersions(active) ?? {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    // The declared API travels as a DRAFT, stripped of the author's connection
+    // ids — those name rows in their vault and mean nothing to anyone else. It
+    // does NOT carry the API itself: an installed copy keeps this lineage and so
+    // resolves the AUTHOR'S live endpoints, while publishing this draft under a
+    // new holder's own username is a separate, explicit act.
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
@@ -342,6 +349,12 @@ export function publishWidgetArtifact(
     ...(demoForVersions(active) ?? {}),
     ...(chat.length ? { chat } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    // The declared API travels as a DRAFT, stripped of the author's connection
+    // ids — those name rows in their vault and mean nothing to anyone else. It
+    // does NOT carry the API itself: an installed copy keeps this lineage and so
+    // resolves the AUTHOR'S live endpoints, while publishing this draft under a
+    // new holder's own username is a separate, explicit act.
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
