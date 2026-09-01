@@ -135,7 +135,7 @@ export interface TourStop {
 export type PanelKey =
   | 'library' | 'connectors' | 'copilot' | 'bots' | 'agents'
   | 'marketplace' | 'store' | 'community' | 'themes' | 'settings'
-  | 'account' | 'reputation'
+  | 'account' | 'reputation' | 'monitor'
 
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
 export function panelAnchor(id: PanelKey): string {

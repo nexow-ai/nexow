@@ -114,6 +114,7 @@ export function useDeepLinks() {
   const agents = useAgentsPanel()
   const connections = useConnectionsPanel()
   const themes = useThemesPanel()
+  const monitor = useMonitorPanel()
   const settings = useSettings()
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
@@ -293,6 +294,14 @@ export function useDeepLinks() {
         themes.themesOpen.value = true
       },
       readSub: () => appearance.editingThemeId.value || ''
+    },
+
+    // `?monitor` — the whole address: the panel is one scroller of live
+    // sections, so there is no sub-state to encode.
+    monitor: {
+      isOpen: () => monitor.monitorOpen.value,
+      setOpen: (open) => { monitor.monitorOpen.value = open },
+      readSub: () => ''
     },
 
     settings: {

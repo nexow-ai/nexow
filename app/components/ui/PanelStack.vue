@@ -21,6 +21,14 @@
 // This is a boot ORDERING change, not a v-if on open state. Once a panel is mounted
 // it stays mounted, so the invariant above — and every scroll position and graph
 // behind it — is exactly as it was.
+//
+// CHUNK LOAD FAILURES. A Nuxt restart (`.nuxt/dist` wiped mid-session) or a stale
+// deploy hash makes `import('./MarketplacePanel.vue')` 503. The browser caches that
+// rejected module promise, so remounting the same Lazy* URL never hits the network
+// again — the open flag still flips (URL gains `?marketplace=…`) but no `<aside>`
+// appears. The only reliable recovery is reloading the app once the server is back;
+// open state lives in sessionStorage, so the panel the user wanted comes back with
+// the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 
 defineProps<{
@@ -29,6 +37,9 @@ defineProps<{
 
 const { isPanelOpen } = usePanelBehavior()
 const { expandedPanelId, collapsePanel } = usePanelExpand()
+// User-created custom panels: rendered after the static catalogue through ONE
+// shared component (so there is one async chunk for all of them, not one per id).
+const { panels: customPanels } = useCustomPanels()
 
 // A panel maximized into a sheet (title-bar expand button). The stack owns the
 // two pieces that can't live inside one panel: the shared backdrop, and the
@@ -80,19 +91,120 @@ function whenIdle(cb: () => void): void {
 const warm = ref(false)
 onMounted(() => whenIdle(() => { warm.value = true }))
 
+/** Every panel id the stack can host — the static catalogue plus the user's
+ *  custom panels, in template order. */
+const allPanelIds = computed(() => [
+  ...PANEL_ACTIONS.map(a => a.id),
+  ...customPanels.value.map(p => p.id)
+])
+
 /** Panels that opened before the warm-up did. Sticky: a panel opened and closed
  *  again inside that window must not be torn down and rebuilt at idle. */
 const opened = reactive<Record<string, boolean>>({})
 watch(
-  () => PANEL_ACTIONS.map(a => isPanelOpen(a.id)),
+  () => allPanelIds.value.map(id => isPanelOpen(id)),
   (states) => {
     if (warm.value) return
-    PANEL_ACTIONS.forEach((a, i) => { if (states[i]) opened[a.id] = true })
+    allPanelIds.value.forEach((id, i) => { if (states[i]) opened[id] = true })
   },
   { immediate: true }
 )
 
 const mounts = (id: string) => warm.value || opened[id] === true
+
+/** Filename fragment each panel's async chunk URL contains. */
+const CHUNK_MARK: Record<string, string> = {
+  library: 'LibraryPanel',
+  bots: 'BotsPanel',
+  agents: 'AgentsPanel',
+  copilot: 'CopilotPanel',
+  account: 'AccountPanel',
+  reputation: 'ReputationPanel',
+  community: 'CommunityPanel',
+  marketplace: 'MarketplacePanel',
+  store: 'marketplace/StorePanel',
+  connectors: 'ConnectionsPanel',
+  themes: 'ThemesPanel',
+  monitor: 'MonitorPanel',
+  settings: 'SettingsPanel'
+}
+
+const RELOAD_KEY = 'nexow-panel-chunk-reload'
+const RELOAD_CAP = 2
+/** Wait for a Nuxt restart / deploy to finish serving before reloading. */
+const RELOAD_DEBOUNCE_MS = 2_000
+
+let reloadTimer: ReturnType<typeof setTimeout> | null = null
+const deadChunks = reactive<Record<string, boolean>>({})
+
+function scheduleChunkReload() {
+  if (!import.meta.client) return
+  if (reloadTimer) return
+  let count = 0
+  try { count = Number(sessionStorage.getItem(RELOAD_KEY) || 0) }
+  catch { /* private mode */ }
+  if (count >= RELOAD_CAP) return
+
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null
+    try { sessionStorage.setItem(RELOAD_KEY, String(count + 1)) }
+    catch { /* private mode */ }
+    reloadNuxtApp({ force: true, persistState: true })
+  }, RELOAD_DEBOUNCE_MS)
+}
+
+function noteChunkError(raw: unknown) {
+  const msg = raw instanceof Error ? raw.message : String(raw ?? '')
+  if (!/Failed to fetch dynamically imported module|error loading dynamically imported module|Loading chunk \d+ failed/i.test(msg)) {
+    return
+  }
+  for (const a of PANEL_ACTIONS) {
+    const mark = CHUNK_MARK[a.id]
+    if (!(mark && msg.includes(mark))) continue
+    deadChunks[a.id] = true
+    // Only reload immediately when the dead chunk is one the user can already
+    // see (persisted open / deep link). Warm-up failures of closed panels stay
+    // quiet — opening that panel later triggers the same reload path.
+    if (isPanelOpen(a.id) || opened[a.id]) scheduleChunkReload()
+  }
+  // Every custom panel shares one chunk, so its death marks them all.
+  if (msg.includes('CustomPanel')) {
+    for (const p of customPanels.value) {
+      deadChunks[p.id] = true
+      if (isPanelOpen(p.id) || opened[p.id]) scheduleChunkReload()
+    }
+  }
+}
+
+const onChunkWindowError = (ev: ErrorEvent) => noteChunkError(ev.error ?? ev.message)
+const onChunkRejection = (ev: PromiseRejectionEvent) => noteChunkError(ev.reason)
+
+onMounted(() => {
+  window.addEventListener('error', onChunkWindowError)
+  window.addEventListener('unhandledrejection', onChunkRejection)
+  // A successful stretch without another failure clears the reload budget so a
+  // later mid-session restart can still recover.
+  window.setTimeout(() => {
+    try { sessionStorage.removeItem(RELOAD_KEY) }
+    catch { /* private mode */ }
+  }, 30_000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('error', onChunkWindowError)
+  window.removeEventListener('unhandledrejection', onChunkRejection)
+  if (reloadTimer) clearTimeout(reloadTimer)
+})
+
+// Opening a panel whose chunk already died: don't wait for the debounced warm-up
+// reload — the user just asked for it. Same capped reloadNuxtApp path.
+watch(
+  () => allPanelIds.value.map(id => isPanelOpen(id)),
+  (states, prev) => {
+    allPanelIds.value.forEach((id, i) => {
+      if (states[i] && !prev?.[i] && deadChunks[id]) scheduleChunkReload()
+    })
+  }
+)
 </script>
 
 <template>
@@ -143,6 +255,13 @@ const mounts = (id: string) => warm.value || opened[id] === true
     <LazyMarketplaceStorePanel v-if="mounts('store')" />
     <LazyConnectionsPanel v-if="mounts('connectors')" />
     <LazyThemesPanel v-if="mounts('themes')" />
+    <LazyMonitorPanel v-if="mounts('monitor')" />
     <LazySettingsPanel v-if="mounts('settings')" />
+    <!-- User-created custom panels, after the catalogue. One component for all of
+         them; each panel's heavy part (the widget runtime) is v-if'd on its open
+         flag inside, so the warm-up mounts only the cheap closed shells. -->
+    <template v-for="p in customPanels" :key="p.id">
+      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" />
+    </template>
   </div>
 </template>

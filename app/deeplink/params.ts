@@ -47,6 +47,7 @@ export const PANEL_KEYS = [
   'agents',
   'connectors',
   'themes',
+  'monitor',
   'settings'
 ] as const
 

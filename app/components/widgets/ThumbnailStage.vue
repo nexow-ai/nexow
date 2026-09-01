@@ -74,6 +74,6 @@ defineExpose({ captureCode, stage, smokeTest })
     aria-hidden="true"
     class="pointer-events-none fixed left-0 top-0 h-[360px] w-[480px] -translate-x-full opacity-0"
   >
-    <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" @log="onLog" />
+    <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
   </div>
 </template>

@@ -94,6 +94,7 @@ function panelFlags() {
     useMarketplacePanel().marketplaceOpen,
     useStorePanel().storeOpen,
     useThemesPanel().themesOpen,
+    useMonitorPanel().monitorOpen,
     useSettings().settingsOpen
   ]
 }
@@ -194,6 +195,7 @@ function assertShortcutFired(
     case 'toggle-marketplace': expect(useMarketplacePanel().marketplaceOpen.value, id).toBe(true); break
     case 'toggle-store': expect(useStorePanel().storeOpen.value, id).toBe(true); break
     case 'toggle-themes': expect(useThemesPanel().themesOpen.value, id).toBe(true); break
+    case 'toggle-monitor': expect(useMonitorPanel().monitorOpen.value, id).toBe(true); break
     case 'toggle-settings': expect(useSettings().settingsOpen.value, id).toBe(true); break
     default:
       throw new Error(`assertShortcutFired has no case for ${id}`)

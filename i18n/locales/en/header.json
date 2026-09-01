@@ -18,7 +18,9 @@
     "community": "Community",
     "marketplace": "Marketplace",
     "store": "Store",
+    "monitor": "Monitor",
     "settings": "Settings",
+    "customPanel": "Custom panel",
     "moreActions": "More actions",
     "panels": "Panels",
     "panelButtons": {
@@ -38,7 +40,9 @@
       "community": "Explore and share dashboards and widgets from the community.",
       "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
       "store": "Your side of the marketplace: what you have listed and earned, what you have bought, and royalties from remakes.",
-      "settings": "Appearance, language, keyboard shortcuts and privacy."
+      "monitor": "Real-time consumption of the app and your dashboard — main-thread load, memory, network, and each running widget's share.",
+      "settings": "Appearance, language, keyboard shortcuts and privacy.",
+      "customPanel": "A widget you promoted to its own panel — a fork with its full history, living in the panel strip."
     },
     "info": {
       "close": "Close panel",

@@ -59,6 +59,20 @@
       "zoomAt": "Zoom ({pct}%)",
       "share": "Compartir"
     },
+    "toPanel": {
+      "menu": "Convertir en panel",
+      "empty": "Construye el widget primero — un widget vacío no puede convertirse en panel.",
+      "error": "No se pudo crear el panel; inténtalo de nuevo.",
+      "lockedTitle": "Tus huecos de panel están llenos",
+      "lockedBody": "Paneles personalizados incluidos en tu plan: {count}. Mejora tu plan para tener más.",
+      "seePlans": "Ver planes",
+      "loading": "Cargando widget…",
+      "missing": "No se pudo cargar el widget de este panel.",
+      "close": "Cerrar panel",
+      "deleteTitle": "¿Quitar este panel?",
+      "deleteBody": "«{title}» y su historial bifurcado se eliminarán. El widget del que se creó sigue en su pantalla.",
+      "deleteConfirm": "Quitar panel"
+    },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",
@@ -498,7 +512,41 @@
       "prompt": "Chat",
       "code": "Código",
       "links": "Cables",
-      "logs": "Terminal"
+      "logs": "Terminal",
+      "stats": "Estadísticas"
+    },
+    "stats": {
+      "preview": "Vista en vivo",
+      "paused": "En pausa",
+      "notRunning": "Aún no hay nada que observar — genera el widget en el Chat primero.",
+      "cpu": "CPU",
+      "cpuHint": "Tiempo dedicado al código de animación propio de este widget, como fracción de cada segundo. El trabajo fuera de los frames de animación aparece como congestión.",
+      "fps": "fps",
+      "congestion": "congestión",
+      "memory": "Memoria",
+      "memoryHint": "El heap de JS es global de la app (todos los widgets comparten un renderer) y solo en Chromium; los nodos DOM y el estado sí son de este widget.",
+      "heapUnavailable": "El heap no se puede medir en este navegador",
+      "appWide": "toda la app",
+      "domNodesLabel": "Nodos DOM",
+      "domNodes": "{n} nodos DOM",
+      "stateSize": "estado {size}",
+      "network": "Red",
+      "networkHint": "Tráfico de datos a través del proxy de la app: peticiones, bytes y latencia. Las cargas de recursos se cuentan aparte.",
+      "requests": "{n} pet.",
+      "assetLoads": "{n} recursos",
+      "history": "Historial",
+      "historyEmpty": "Aún no hay historial — se acumula mientras el widget está en marcha.",
+      "pinHint": "Pasa el cursor por un gráfico, o toca para fijar un momento — las flechas avanzan.",
+      "range": {
+        "1h": "1h",
+        "24h": "24h",
+        "7d": "7d"
+      },
+      "chartAria": {
+        "cpu": "Uso de CPU a lo largo del tiempo",
+        "memory": "Memoria a lo largo del tiempo",
+        "network": "Tráfico de red a lo largo del tiempo"
+      }
     },
     "logs": {
       "all": "Todos {count}",

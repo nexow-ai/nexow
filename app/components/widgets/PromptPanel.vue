@@ -30,6 +30,9 @@ const emit = defineEmits<{
   rename: [title: string]
   clearLogs: []
   linkConsumed: []
+  // The Stats tab runs the widget as a live preview; its console output flows up
+  // here so View.vue's handleLog persists it exactly like the canvas runtime's.
+  log: [WidgetLogEntry]
 }>()
 
 const { ensureLoaded } = useConnections()
@@ -156,6 +159,11 @@ const tabItems = computed((): PromptTabItem[] => {
       icon: 'i-lucide-terminal',
       chip: { show: logErrorCount.value > 0, color: 'error' }
     })
+  }
+  // Stats watches the RUNNING widget, so like Terminal it only appears once
+  // there is a version to run.
+  if (hasCode.value || tab.value === 'stats') {
+    items.push({ value: 'stats', label: t('widget.tabs.stats'), icon: 'i-lucide-activity' })
   }
   return items
 })
@@ -395,7 +403,7 @@ function onCancelCode() {
 
               <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
                    made the log taller than the panel and pushed the tabs off screen. -->
-              <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+              <div v-else-if="tab === 'logs'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
                 <WidgetsLogsTab
                   :entries="logs"
                   :widget-id="widgetId"
@@ -404,13 +412,24 @@ function onCancelCode() {
                   @clear="emit('clearLogs')"
                 />
               </div>
+
+              <!-- Stats tab: live resource monitor. Runs the widget itself as a
+                   small preview (the canvas iframe is unmounted while this panel
+                   is open — there would be nothing to measure otherwise). -->
+              <div v-else class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                <WidgetsStatsTab
+                  :widget-id="widgetId"
+                  :widget-title="widgetTitle"
+                  @log="emit('log', $event)"
+                />
+              </div>
             </div>
           </Transition>
         </div>
 
         <WidgetsVersionRail
           v-if="showRail"
-          v-show="tab !== 'logs'"
+          v-show="tab !== 'logs' && tab !== 'stats'"
           v-bind="railProps"
           @select="onRailSelect"
           @jump="onRailJump"

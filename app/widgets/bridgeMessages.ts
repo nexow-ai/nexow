@@ -55,6 +55,11 @@ export type BridgeMessage =
   // cycle, 50 MB array) is either not structured-cloneable or not something to
   // deep-copy into the host heap. `ok:false` means it threw.
   | { type: 'eval:result'; reqId: unknown; ok?: unknown; kind?: unknown; value?: unknown }
+  // Reply to a host 'perf:request': a snapshot-and-reset delta of the sandbox's
+  // self-measured runtime metrics (frame cost, loop lag, DOM/state footprint) —
+  // the Stats tab's raw material. Host-side network counters are merged in by the
+  // bridge; the sandbox never sees those.
+  | { type: 'perf:result'; reqId: unknown; sample?: unknown }
 
 export type BridgeMessageType = BridgeMessage['type']
 
@@ -80,7 +85,8 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'data:subscribe',
   'data:unsubscribe',
   'capture:result',
-  'eval:result'
+  'eval:result',
+  'perf:result'
 ])
 
 /**
