@@ -29,6 +29,10 @@ export interface ToolDef {
 
 /** The single retrieval tool: pull one venue reference doc on demand. The paths it
  *  accepts are the ones injected into the prompt under "Available reference docs". */
+// Armed per-call rather than listed in WIDGET_CHAT_TOOLS — see apiSpecTool.
+import { WRITE_API_SPEC_TOOL, applyApiSpecTool } from '~/codegen/apiSpecTool'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
+
 export const WIDGET_DOC_TOOLS: ToolDef[] = [
   {
     name: 'get_venue_doc',
@@ -428,6 +432,14 @@ export interface WidgetToolLoopOptions {
   onThinking?: (delta: string) => void
   /** A coarse phase transition (thinking / reading-docs / writing / repairing). */
   onPhase?: (phase: ActivityLoopPhase) => void
+  /**
+   * The model declared the widget's HTTP API (write_api_spec).
+   *
+   * Providing this is what ARMS the tool: a build that cannot persist a spec must
+   * not advertise the ability to write one, or the model spends a round on
+   * something that is then silently dropped. See ~/codegen/apiSpecTool.
+   */
+  onApiSpec?: (spec: WidgetApiSpec) => void
   /** A tool call is about to run (before executeTool). `agent` attributes it to a
    *  concurrent lane ('verifier'); absent = the main builder. */
   onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
@@ -605,7 +617,10 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   // new array when there ARE server tools, so the common (docs/chat) path keeps the
   // caller's exact tools reference. `searchesEmitted` de-dups web_search results so a
   // belt-and-suspenders end-of-turn scan can't double-report a mid-turn search.
-  const tools = opts.serverTools?.length ? [...opts.serverTools, ...opts.tools] : opts.tools
+  // write_api_spec is offered ONLY when the caller passed onApiSpec, so an
+  // executor that cannot persist a spec never invites the model to write one.
+  const clientTools = opts.onApiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
+  const tools = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
   const searchesEmitted = new Set<string>()
 
   // ── Verifier bookkeeping ──────────────────────────────────────────────────
@@ -691,6 +706,15 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     if (name === 'probe_url' && typeof input.url === 'string') probed.push(input.url)
     if (name === 'write_widget' && typeof input.code === 'string' && input.code.trim()) writtenCode = input.code
     opts.onToolStart?.({ name, input })
+    // Handled HERE, not in any executor's dispatcher: all four executors share
+    // this loop, so arming it once arms it everywhere and none of them can
+    // answer "Unknown tool: write_api_spec" (see ~/codegen/apiSpecTool).
+    if (name === 'write_api_spec' && opts.onApiSpec) {
+      const outcome = applyApiSpecTool(input)
+      if (outcome.spec) opts.onApiSpec(outcome.spec)
+      opts.onToolEnd?.({ name, input })
+      return { type: 'tool_result' as const, tool_use_id: tu.id, content: outcome.message }
+    }
     let out: string
     try {
       out = await opts.executeTool(name, input)

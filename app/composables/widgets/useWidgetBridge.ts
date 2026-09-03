@@ -1193,6 +1193,123 @@ export function useWidgetBridge(opts: {
         .then((result) => post({ type: 'usage:response', reqId, result }))
         .catch((err) => post({ type: 'usage:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
+    'api:request'(m) {
+      // ctx.api — call a published widget API with the VIEWER's session.
+      //
+      // The sandbox cannot make this call itself: with no allow-same-origin its
+      // requests reach us as `Origin: null` carrying no cookies, so every
+      // authenticated tier refuses them. So the host makes it here.
+      //
+      // THE SECURITY PROPERTY: widget code sends PATH PARTS, never a URL. This
+      // handler builds the address from four validated segments under
+      // /<username>/api/widgets/, so a widget cannot aim the viewer's session at
+      // /api/vault/list, at another app route, or at a third-party host. Anything
+      // that does not parse into exactly those parts is refused before a fetch.
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>
+
+      Promise.resolve()
+        .then(async (): Promise<unknown> => {
+          if (method === 'info') {
+            const record = await getWidgetRecord(opts.widgetId())
+            const lineageId = record?.lineage?.id
+            if (!lineageId) return { enabled: false, endpoints: [] }
+            const { data } = await (supabase.rpc as unknown as (
+              fn: string, args: Record<string, unknown>
+            ) => PromiseLike<{ data: unknown }>)('widget_api_info', { p_lineage: lineageId })
+            return data ?? { enabled: false, endpoints: [] }
+          }
+
+          const isSelf = method === 'self' || method === 'selfPost'
+          const isPost = method === 'post' || method === 'selfPost'
+          if (!isSelf && method !== 'get' && method !== 'post') {
+            throw new Error(`ctx.api: unknown method '${method}'`)
+          }
+
+          const raw = String(params.path ?? '').trim().replace(/^\/+|\/+$/g, '')
+          const parts = raw.split('/').filter(Boolean)
+
+          // A self call names 'controller/endpoint'; a foreign one names
+          // 'user/widget/controller/endpoint'. Any other shape is refused.
+          let segments: string[]
+          if (isSelf) {
+            if (parts.length !== 2) {
+              throw new Error("ctx.api.self: path must be '<controller>/<endpoint>'")
+            }
+            const record = await getWidgetRecord(opts.widgetId())
+            const lineageId = record?.lineage?.id
+            if (!lineageId) throw new Error('ctx.api.self: this widget has no published API')
+            const { data } = await (supabase.rpc as unknown as (
+              fn: string, args: Record<string, unknown>
+            ) => PromiseLike<{ data: unknown }>)('widget_api_info', { p_lineage: lineageId })
+            const info = data as { enabled?: boolean; slug?: string; ownerUsername?: string } | null
+            if (!info?.enabled || !info.slug || !info.ownerUsername) {
+              throw new Error('ctx.api.self: this widget has no published API')
+            }
+            segments = [info.ownerUsername, info.slug, parts[0]!, parts[1]!]
+          } else {
+            if (parts.length !== 4) {
+              throw new Error("ctx.api: path must be '<user>/<widget>/<controller>/<endpoint>'")
+            }
+            segments = parts
+          }
+
+          // Every segment re-validated against the shapes the route itself
+          // accepts. A segment carrying '..', a slash or an encoded one cannot
+          // survive this, so the built path cannot escape the namespace.
+          const USERNAME = /^[a-z0-9_]{3,24}$/
+          const SLUG = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/
+          const [user, widget, controller, endpoint] = segments as [string, string, string, string]
+          if (!USERNAME.test(user.toLowerCase())) throw new Error('ctx.api: bad username in path')
+          for (const seg of [widget, controller, endpoint]) {
+            if (!SLUG.test(seg.toLowerCase())) throw new Error('ctx.api: bad path segment')
+          }
+
+          const url = `/${user.toLowerCase()}/api/widgets/${widget.toLowerCase()}`
+            + `/${controller.toLowerCase()}/${endpoint.toLowerCase()}`
+
+          const body = params.body && typeof params.body === 'object' ? params.body : {}
+          const query = params.params && typeof params.params === 'object'
+            ? (params.params as Record<string, unknown>)
+            : {}
+
+          const search = new URLSearchParams()
+          for (const [k, v] of Object.entries(query)) {
+            if (v === undefined || v === null || typeof v === 'object') continue
+            search.set(k, String(v))
+          }
+          const qs = search.toString()
+
+          // Same-origin, so the viewer's session cookie rides along — which is
+          // the whole reason this goes through the host. A public endpoint works
+          // signed out too; the route decides.
+          const res = await fetch(isPost || qs === '' ? url : `${url}?${qs}`, {
+            method: isPost ? 'POST' : 'GET',
+            ...(isPost
+              ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+              : {})
+          })
+          const text = await res.text()
+          let parsed: unknown = text
+          try {
+            parsed = JSON.parse(text)
+          } catch {
+            // Not JSON — an error page. Handed back as text rather than thrown,
+            // so widget code can render what the API actually said.
+          }
+          if (!res.ok) {
+            const message = (parsed && typeof parsed === 'object'
+              && 'statusMessage' in (parsed as Record<string, unknown>))
+              ? String((parsed as Record<string, unknown>).statusMessage)
+              : `Request failed (${res.status})`
+            throw new Error(message)
+          }
+          return parsed
+        })
+        .then((result) => post({ type: 'api:response', reqId, result }))
+        .catch((err) => post({ type: 'api:response', reqId, error: String((err as Error)?.message ?? err) }))
+    },
     'room:request'(m) {
       // ctx.room — the shared live board of a PUBLIC widget, keyed to its
       // LINEAGE (like ctx.usage). Contract: every expected no-op (no lineage,

@@ -512,6 +512,9 @@ async function test() {
     <!-- Backup & restore -->
     <SettingsBackup />
 
+    <!-- Official community profiles -->
+    <SettingsSocials />
+
     <!-- Report a bug + version / Beta -->
     <SettingsAbout />
   </div>

@@ -17,6 +17,7 @@ import type { LibraryEntry, WidgetChatMessage, WidgetMeta, WidgetVersion } from 
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { MAX_CHAT_MESSAGES, pruneVersions } from './prune'
 import { mergeChatThreads } from './plainChat'
 
@@ -29,6 +30,14 @@ export interface LibraryHistoryPatch {
   origin?: AssetOrigin
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
+  api?: WidgetApiSpec
+}
+
+/** Endpoints a spec declares, across all its controllers — the only measure of "more
+ *  API" that survives a merge decision. Counted here rather than imported from
+ *  apiSpec.ts so this module stays dependency-free for both storage backends. */
+function endpointCount(spec: WidgetApiSpec | undefined): number {
+  return (spec?.controllers ?? []).reduce((n, c) => n + (c.endpoints?.length ?? 0), 0)
 }
 
 /**
@@ -62,6 +71,17 @@ export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHist
   if (patch.origin && !entry.origin) { next.origin = patch.origin; changed = true }
   if (patch.lineage && !entry.lineage) { next.lineage = patch.lineage; changed = true }
   if (patch.ancestry?.length && !entry.ancestry?.length) { next.ancestry = patch.ancestry; changed = true }
+  // The API spec follows `versions`, not `meta`: adopted when the entry has none, or
+  // when the incoming one declares strictly MORE endpoints. Fill-if-absent alone was
+  // not enough — the entry a close dedupes onto is the one written after the last
+  // build, so a spec the author hand-edited in the API tab afterwards would be
+  // dropped at exactly the moment its record is deleted, which is the chat bug this
+  // file exists to fix wearing a different hat. Strictly-more keeps that from
+  // becoming a licence to clobber: a copy carrying a smaller spec cannot truncate an
+  // entry that already has a bigger one. An in-place edit that adds no endpoint still
+  // loses to the archived copy, and that is the deliberate limit of a rule that has
+  // no way to tell "newer" from "different".
+  if (patch.api && endpointCount(patch.api) > endpointCount(entry.api)) { next.api = patch.api; changed = true }
 
   if (!changed) return null
   next.updatedAt = Date.now()

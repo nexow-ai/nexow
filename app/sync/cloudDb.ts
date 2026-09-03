@@ -37,6 +37,7 @@ import type {
   WorkspaceLibraryEntry
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
@@ -198,6 +199,16 @@ export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall
   } satisfies WidgetRecord)
 }
 
+/** Replace the widget's declared API spec. Head-only, like dataCalls. */
+export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    api: spec && spec.controllers?.length ? spec : undefined
+  } satisfies WidgetRecord)
+}
+
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
   decomposeLegacy(widgetId)
@@ -263,7 +274,9 @@ export async function createWidgetRecord(
   lineage?: WidgetLineage,
   /** Commits that predate this copy — metadata only (see ~/widgets/history). */
   ancestry?: PublicCommit[],
-  origin?: AssetOrigin
+  origin?: AssetOrigin,
+  /** The source's declared API, carried as a DRAFT — see the IndexedDB twin. */
+  api?: WidgetApiSpec
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -288,7 +301,8 @@ export async function createWidgetRecord(
           authorUsername: cloned[0]?.provenance?.authorUsername
         }),
     ...(ancestry?.length ? { ancestry: clone(ancestry) } : {}),
-    ...(origin ? { origin: clone(origin) } : {})
+    ...(origin ? { origin: clone(origin) } : {}),
+    ...(api ? { api: clone(api) } : {})
   })
 }
 
@@ -392,6 +406,8 @@ export async function saveToLibrary(input: {
   /** Identity + inherited commits — see the IndexedDB twin. */
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
+  /** The declared API spec to archive alongside the code — see LibraryEntry.api. */
+  api?: WidgetApiSpec
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -405,7 +421,8 @@ export async function saveToLibrary(input: {
     ...(input.origin ? { origin: clone(input.origin) } : {}),
     ...(input.chat?.length ? { chat: clone(input.chat) } : {}),
     ...(input.lineage ? { lineage: clone(input.lineage) } : {}),
-    ...(input.ancestry?.length ? { ancestry: clone(input.ancestry) } : {})
+    ...(input.ancestry?.length ? { ancestry: clone(input.ancestry) } : {}),
+    ...(input.api ? { api: clone(input.api) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry

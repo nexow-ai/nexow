@@ -9,6 +9,7 @@
 // Both branches converge on the same contract: stream text deltas to `onText`
 // (with the full buffer so far) and resolve with the final raw text.
 
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import type { WidgetFile } from '~/widgets/files'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
@@ -77,6 +78,9 @@ export interface StreamOptions {
   /** A concurrent build agent (the verifier) changed state. Wired identically in
    *  both modes: loop callback (private) or decoded `agent` activity records. */
   onAgent?: (ev: AgentActivity) => void
+  /** The model declared the widget's HTTP API. Passing this is what arms the
+   *  write_api_spec tool (see ~/codegen/apiSpecTool). */
+  onApiSpec?: (spec: WidgetApiSpec) => void
   /** The tool loop's verifier (see widgetToolLoop). Private mode runs it in-browser;
    *  platform mode wires its own server-side (this field never leaves the client). */
   /** See runWidgetToolLoop's `verify`: lint (tree-aware), repair budget, and the
@@ -165,6 +169,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onToolStart: opts.onToolStart,
         onToolEnd: opts.onToolEnd,
         onAgent: opts.onAgent,
+        onApiSpec: opts.onApiSpec,
         verify: opts.verify,
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,

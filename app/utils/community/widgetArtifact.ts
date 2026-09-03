@@ -1,3 +1,5 @@
+import { stripApiConnections } from '~/widgets/apiPublish'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type {
   PublishedChatMessage,
   WidgetArtifact,
@@ -83,6 +85,7 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
   chat?: WidgetChatMessage[]
+  api?: WidgetApiSpec
 } {
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
@@ -100,7 +103,15 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
     ...(meta ? { meta } : {}),
     ...(artifact.lineage ? { lineage: parseLineage(artifact.lineage) } : {}),
     ...(ancestry.length ? { ancestry } : {}),
-    ...(chat.length ? { chat } : {})
+    ...(chat.length ? { chat } : {}),
+    // The author's declared API arrives as the new holder's DRAFT: visible in the
+    // API tab, publishable under their own username, live for nobody until they
+    // say so. Stripped again on the way IN — not because the payload is trusted
+    // (planApiPublish refuses a connection that is not the caller's own), but
+    // because a draft pre-bound to a stranger's vault rows would greet its new
+    // owner with "that connection is not one of yours" against ids they never
+    // chose. Arriving unbound, the publish dialog asks them to pick instead.
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {})
   }
 }
 
@@ -190,6 +201,12 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
     // author's connectors see the widget alive instead of "Connect OANDA".
     ...(demoForVersions(active) ?? {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    // The declared API travels as a DRAFT, stripped of the author's connection
+    // ids — those name rows in their vault and mean nothing to anyone else. It
+    // does NOT carry the API itself: an installed copy keeps this lineage and so
+    // resolves the AUTHOR'S live endpoints, while publishing this draft under a
+    // new holder's own username is a separate, explicit act.
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
@@ -342,6 +359,18 @@ export function publishWidgetArtifact(
     ...(demoForVersions(active) ?? {}),
     ...(chat.length ? { chat } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    // The declared API travels as a DRAFT, stripped of the author's connection
+    // ids — those name rows in their vault and mean nothing to anyone else. It
+    // does NOT carry the API itself: an installed copy keeps this lineage and so
+    // resolves the AUTHOR'S live endpoints, while publishing this draft under a
+    // new holder's own username is a separate, explicit act.
+    //
+    // Withheld entirely by a COMPILED publish, gated here exactly as `chat` is:
+    // an endpoint list is authored design, and it says what the widget does in
+    // enough detail to reimplement it. sanitize_widget_api (0149) enforces the
+    // same rule server-side — this is the convenience half, so the dialog's
+    // preview shows what will actually leave.
+    ...(artifact.api && !effective.compiled ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
