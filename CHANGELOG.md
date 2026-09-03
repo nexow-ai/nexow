@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.10.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.10.1-dev.1...v0.10.1-dev.2) (2026-09-03)
+
+
+### Features
+
+* **settings:** add official social profiles to the General panel ([6100902](https://github.com/nexow-ai/nexow/commit/61009024433081f568c46b3709bf2c1979483b75))
+
 ## [0.10.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.10.0...v0.10.1-dev.1) (2026-09-01)
 
 
