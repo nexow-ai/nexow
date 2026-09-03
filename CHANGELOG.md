@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.11.0](https://github.com/nexow-ai/nexow/compare/v0.10.0...v0.11.0) (2026-09-03)
+
+
+### Bug Fixes
+
+* **db:** cap widget API cache rows per endpoint ([04946af](https://github.com/nexow-ai/nexow/commit/04946af468d7daf473d71d30dd3ed1af4103cfd8))
+* **db:** cast ttlSeconds via numeric so a float cannot abort publish ([0d8bed4](https://github.com/nexow-ai/nexow/commit/0d8bed49d6c5ba34e961c060ddc033e15d6010b5))
+* **db:** move widget API steps whitelist out of CHECK subquery ([d0d2783](https://github.com/nexow-ai/nexow/commit/d0d2783e7381bb52ec3a5f0bcd25b2578e0329c4))
+* **db:** restate sanitize_widget_files so 0149 can compile ([2f48b26](https://github.com/nexow-ai/nexow/commit/2f48b267492ef40892be0e0168ab1d0b33e0986f))
+* **widgets:** pin http hosts and enumerate keyed venue params ([34ea8ce](https://github.com/nexow-ai/nexow/commit/34ea8ce502f6bcb6d8a232d8f970a73f97a3e18f))
+* **widgets:** skip per-caller cache and honour account IP blocks ([900e62d](https://github.com/nexow-ai/nexow/commit/900e62d1c35e8d5bf2cd230f3d9b2266635bc34f))
+* **widgets:** withhold the API spec from compiled publishes ([3bd7110](https://github.com/nexow-ai/nexow/commit/3bd7110609cdab577c41f642d0996940e82044f1))
+
+
+### Features
+
+* **codegen:** add write_api_spec for declaring widget APIs ([e22e417](https://github.com/nexow-ai/nexow/commit/e22e417500c6a06bf0e7ed0149cec64464834a61))
+* **db:** add widget API tables, records, tokens, and publish RPCs ([b2020ab](https://github.com/nexow-ai/nexow/commit/b2020ab92a385eb63e5841cc3537f625cba5e8a3))
+* **db:** sanitize traveling API specs and omit handlers when compiled ([69be218](https://github.com/nexow-ai/nexow/commit/69be218463dd6413fecb67bb4fd79987ea311560))
+* **db:** whitelist widget API specs through artifact sanitizers ([1baaacb](https://github.com/nexow-ai/nexow/commit/1baaacb7200b18b1fab1c99e2c71ec71792ac1a3))
+* **settings:** add official social profiles to the General panel ([6100902](https://github.com/nexow-ai/nexow/commit/61009024433081f568c46b3709bf2c1979483b75))
+* **widgets:** add a declarative API spec and validator ([bff015b](https://github.com/nexow-ai/nexow/commit/bff015be36604c174323114c47a8d16283b506da))
+* **widgets:** add the API tab to publish and try endpoints ([17210c5](https://github.com/nexow-ai/nexow/commit/17210c577444a62fa35481be14a1019c47694c48))
+* **widgets:** authenticate API callers and bound write rate ([566cc94](https://github.com/nexow-ai/nexow/commit/566cc94f5bcc50aac0a67cc8fe8ccd4b471a4362))
+* **widgets:** carry a stripped API spec on shared artifacts ([80f28d4](https://github.com/nexow-ai/nexow/commit/80f28d420f31fda3a244d0985de2635ff8e648b7))
+* **widgets:** carry API specs through copy, archive, and install ([24c3076](https://github.com/nexow-ai/nexow/commit/24c30761f367adf635b4607c9f2efa0f5274e9cf))
+* **widgets:** evaluate and execute published API steps ([135de92](https://github.com/nexow-ai/nexow/commit/135de9266966dc6df9919dbf8db5d8d2c215409b))
+* **widgets:** expose ctx.api through the sandbox host ([66ab634](https://github.com/nexow-ai/nexow/commit/66ab634678c76d2641d4ba400fa834b65da1973a))
+* **widgets:** freeze venue connections at API publish ([c8c5c52](https://github.com/nexow-ai/nexow/commit/c8c5c52feddc2d285239213033ca71c8a90488b5))
+* **widgets:** persist API specs on the widget record ([f83bb8b](https://github.com/nexow-ai/nexow/commit/f83bb8b0fe996d5b0bae730664a76d3d7dd164d6))
+* **widgets:** serve published widget APIs over HTTP ([7f23af0](https://github.com/nexow-ai/nexow/commit/7f23af0a6ecda6b5c5f98df0f59bc4b65b5e264f))
+
 ## [0.10.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.10.1-dev.1...v0.10.1-dev.2) (2026-09-03)
 
 
