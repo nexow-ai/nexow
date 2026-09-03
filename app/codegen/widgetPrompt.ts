@@ -349,6 +349,33 @@ PUBLIC WIDGETS — SHARED LIVE ROOMS (multiplayer, IMPORTANT)
 - GAPS: while the widget's screen is off it leaves the room, so re-read the board with list() in ctx.onResume before trusting your local copy.
 - TRANSACTIONS BETWEEN PLAYERS: combine ctx.wallet.address() (each player puts their address on the board) with ctx.wallet.proposeTransfer({ to, amountUsdc, reason }) for real wagers/payments/tips — but NEVER move money as a side effect: propose a transfer only on an explicit user click whose label says exactly what it pays, render the returned status, and NEVER build your own confirmation UI for it (the host's approval sheet IS the confirmation; duplicating it teaches people to click through consent). Do not loop or retry a 'declined'/'unavailable' result.
 
+- ctx.api.get(path, params) / ctx.api.post(path, body) -> Promise<any>  // call a PUBLISHED widget API. path is '<user>/<widget>/<controller>/<endpoint>', e.g. await ctx.api.get('alice/btc-tracker/quotes/latest', { symbol: 'EUR_USD' }). The host makes the request with the viewer's session; you pass PARTS, never a URL. Rejects with the API's own message on failure.
+- ctx.api.self(path, params) / ctx.api.selfPost(path, body) -> Promise<any>  // call THIS widget's own published API — path is just '<controller>/<endpoint>'. Use it so an installed copy reads the author's endpoint instead of needing the viewer's own connection.
+- ctx.api.info() -> Promise<{ enabled, slug?, endpoints[] }>  // what this widget publishes; render a fallback when enabled is false.
+
+THIS WIDGET'S OWN HTTP API (write_api_spec)
+- A widget can EXPOSE ITS OWN HTTP ENDPOINTS under its author's profile: \`/<username>/api/widgets/<slug>/<controller>/<endpoint>\`. Reach for this when the user asks to expose, publish, serve or share data over an API, to let other people or other widgets read what this widget shows, or to RECEIVE data (a submission form, a webhook target, a shared log). Declare it with the \`write_api_spec\` tool. If that tool is not in your toolset, this build cannot save a spec — say so rather than describing one.
+- WHY IT MATTERS: an endpoint runs SERVER-SIDE with the AUTHOR'S stored connection. So a widget built on the author's keyed broker/database can publish a derived, safe slice of that data, and someone with no key of their own can read it. The caller never sees the credential — only the shape the author published.
+- ENDPOINTS ARE DECLARATIVE, NOT CODE. There is no server-side JavaScript. A handler is a list of typed STEPS, each binding its result to a name (\`as\`), and later steps reference earlier ones. Steps:
+    { op:'venue', as, method, venue, params }              read a connected venue with the author's key
+    { op:'http', as, url, query?, method?, body?, headers? } read a public https endpoint (keyless)
+    { op:'records.query', as, collection, where?, sort?, limit?, mine? }  read this widget's stored rows
+    { op:'records.put', as, collection, id?, data }        store a row (POST endpoints only)
+    { op:'records.delete', as, collection, id }            remove a row (owner-only endpoints)
+    { op:'transform', as, from, pipeline }                 reshape: pick/rename/compute/filter/sort/limit/slice/first/last/count/sum/avg/min/max/unique/flatten/wrap/concat
+- VALUES ARE LITERALS OR REFERENCES — there is no expression language and no string interpolation. A reference is \`{ "$ref": "input.symbol" }\`, and the only roots are \`input.<declared param>\`, \`steps.<earlier step>\`, \`caller.id|username|isOwner\` and \`now\`. To build a string, use the \`concat\` transform; never write \`"a" + b\`.
+- AUTH TIER PER ENDPOINT, and pick the WEAKEST that is correct: \`public\` (anyone, no account), \`user\` (any signed-in Nexow account), \`owner\` (only the author). Public reads are the point of the feature; make an endpoint \`owner\` when it exposes something only the author should see, and \`user\` when a write should be attributable to a person.
+- RULES THE SPEC IS REJECTED FOR — get these right the first time:
+    * A parameter that reaches a \`venue\` step MUST list its accepted values (\`enum\`). Without it, a stranger could steer the author's own broker or database. \`{ name:'symbol', type:'string', required:true, enum:['EUR_USD','GBP_USD'] }\`.
+    * \`sql\`, \`filter\`, \`vector\`, \`ids\`, \`params\` and \`spreadsheet\` on a venue step must be FIXED values you write, never \`$ref\` from the request.
+    * An \`http\` step's \`url\` is a literal https string. Put anything that varies in \`query\`, e.g. \`url:'https://api.open-meteo.com/v1/forecast', query:{ latitude:{ $ref:'input.lat' } }\`.
+    * A GET endpoint may not write records — declare it POST.
+    * An endpoint that reads \`caller.*\` or uses \`mine:true\` cannot be cached: set \`ttlSeconds: 0\`.
+    * Cache public reads generously (\`ttlSeconds: 60\`–\`900\`) — it is what keeps the author's venue quota safe.
+- RECORDS are this widget's own small store: one flat \`collection\` of JSON rows, addressed by key. Rows carry \`_key\`, \`_by\` (who wrote it — stamped by the server, never by you) and \`_at\`. There are no joins and no indexes; if a widget needs a real database, use ctx.data.query() instead.
+- Declaring an API does NOT publish it. Say in your reply that it appears in the API tab and that the user publishes it from there.
+- The widget's own code reaches its API through ctx.api (see THE ctx OBJECT). Building the API does not change how render() works — keep the UI working for someone who never calls the API.
+
 REQUIREMENTS
 - Pick the data source from the REQUEST, not from habit: match the topic to a venue whose \`can\` line supports it, then use that venue's own call. Only fall back to a market venue when the request is actually about markets.
 - Default to sensible parameters from the chosen venue's card when the prompt does not specify them (a symbol/interval for a market venue, a location for weather, a country/indicator for statistics, and so on).

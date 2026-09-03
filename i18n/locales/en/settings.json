@@ -256,6 +256,10 @@
         "replaceConfirm": "Replace & restore",
         "noRecoveryRoom": "There isn’t room to save an undo copy of your current data, so the backup was not restored. Free up some storage and try again."
       },
+      "socials": {
+        "title": "Nexow on the web",
+        "hint": "Official profiles. Each opens in a new tab."
+      },
       "about": {
         "beta": "Beta"
       },

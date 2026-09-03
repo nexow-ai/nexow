@@ -2,6 +2,7 @@
 // (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
 // straight to Anthropic with the user's own key (private mode).
 
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { Ref } from 'vue'
 import {
   WIDGET_CONTRACT_PROMPT,
@@ -325,6 +326,9 @@ export function useWidgetAI(widgetId: string) {
      *  has already persisted instead of appending a duplicate version and charging twice. */
     turnId?: string
     onText?: (full: string) => void
+    /** Persist a spec the model declared with write_api_spec. Passing it is what
+     *  ARMS the tool — see ~/codegen/apiSpecTool for why it is opt-in. */
+    onApiSpec?: (spec: WidgetApiSpec) => void
     /** The widget's current file tree. BYOK seeds its file-tool draft from this, and
      *  platform mode sends it as `previousFiles` on the body so the route seeds the same
      *  draft server-side. Both must start from the same tree or the two modes would edit
@@ -514,6 +518,7 @@ export function useWidgetAI(widgetId: string) {
         },
         // Concurrent agent lanes (the verifier) for the builder tab.
         onAgent: applyAgent,
+        onApiSpec: input.onApiSpec,
         // The verifier: lints the written module (provider-aware in BYOK mode) and
         // probes its unverified endpoints while the model writes its prose, then
         // spends one automatic in-turn repair round on anything it found.

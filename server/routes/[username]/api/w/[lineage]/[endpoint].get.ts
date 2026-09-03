@@ -26,6 +26,7 @@
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { authUserId } from '../../../../../utils/authUserId'
+import { isServableUsername, normalizeUsername, SLUG_RE } from '../../../../../utils/profileNamespace'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../../../utils/rateLimit'
 import { readBoolEnv } from '../../../../../utils/runtimeEnv'
 import {
@@ -42,14 +43,7 @@ import {
   type FeedRow
 } from '../../../../../utils/widgetDataFeed'
 
-const USERNAME_RE = /^[a-z0-9_]{3,24}$/
 const LINEAGE_RE = /^[A-Za-z0-9_-]{1,64}$/
-const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/
-
-// Usernames that can never own a feed, because the path would be ambiguous with
-// an app route. There is no reserved-username list in the repo, so this route
-// states its own.
-const RESERVED = new Set(['api', 'p', 'r', 'docs', 'share', 'community', 'oauth', '_nuxt', '__nuxt'])
 
 // Per-IP budget. This route is NOT covered by the shared guard (see the header),
 // so it keeps its own — coarse, in-memory, per-isolate on Workers.
@@ -59,10 +53,10 @@ const rateStore = new Map<string, RateLimitState>()
 
 export default defineEventHandler(async (event) => {
   // ---- 1. Validate the path before any I/O. -------------------------------
-  const username = String(getRouterParam(event, 'username') ?? '').replace(/^@/, '').trim().toLowerCase()
+  const username = normalizeUsername(getRouterParam(event, 'username'))
   const lineage = String(getRouterParam(event, 'lineage') ?? '').trim()
   const slug = String(getRouterParam(event, 'endpoint') ?? '').trim().toLowerCase()
-  if (!USERNAME_RE.test(username) || RESERVED.has(username)) throw notFound()
+  if (!isServableUsername(username)) throw notFound()
   if (!LINEAGE_RE.test(lineage) || !SLUG_RE.test(slug)) throw notFound()
 
   // ---- 2. Rate limit. ----------------------------------------------------

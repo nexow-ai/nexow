@@ -1,3 +1,4 @@
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { ProfilePrivateColumn } from '~/account/profileColumns'
 import type { Database } from '~/types/database.types'
 import type { WidgetVersion } from '~/widgets/db'
@@ -89,6 +90,24 @@ export interface WidgetArtifact {
   rootId?: string
   locked?: boolean
   priceUsdc?: number
+  /**
+   * The widget's declared HTTP API (app/widgets/apiSpec.ts), as a DRAFT.
+   *
+   * It travels so a hybrid widget arrives whole — someone who installs it can
+   * see what it exposes, and can publish their OWN version of it under their own
+   * username with their own connections. What travels is only the shape.
+   *
+   * `connection` is STRIPPED from every venue step before publishing (see
+   * stripApiConnections in ~/widgets/apiPublish): those ids name rows in the
+   * author's vault, they are meaningless to anyone else, and the endpoint rows
+   * that actually serve are written server-side from the author's own plan —
+   * never from anything that travelled.
+   *
+   * Carrying the spec does NOT carry the API. An installed copy resolves the
+   * AUTHOR's live endpoints through its inherited lineage id; publishing this
+   * draft is a separate, explicit act by whoever now holds it.
+   */
+  api?: WidgetApiSpec
 }
 
 /**

@@ -37,6 +37,7 @@ describe('SettingsGeneral', () => {
     const wrapper = await mountSuspended(SettingsGeneral)
     expect(wrapper.text()).toContain('Language')
     expect(wrapper.text()).toContain('AI provider')
+    expect(wrapper.text()).toContain('Nexow on the web')
     expect(wrapper.find('input[type="password"]').exists()).toBe(true)
   })
 

@@ -16,6 +16,7 @@
 // a wake hook. The RPC refuses independently (`readOnlyShare`), so this is about
 // not making a read-only screen feel broken, not about security.
 
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type {
   WidgetChatMessage,
   WidgetDataItem,
@@ -242,6 +243,18 @@ export async function setWidgetDataCalls(
   patchHead(sessionId, widgetId, { dataCalls: list.length ? list : undefined })
 }
 
+/** Replace the widget's declared API spec on a collaborative session's copy.
+ *  Head-only, like dataCalls — `refused` still gates it, so a guest cannot
+ *  redeclare the host widget's API. */
+export async function setWidgetApiSpec(
+  sessionId: string,
+  widgetId: string,
+  spec: WidgetApiSpec | null
+): Promise<void> {
+  if (refused(widgetId, 'setWidgetApiSpec')) return
+  patchHead(sessionId, widgetId, { api: spec && spec.controllers?.length ? spec : undefined })
+}
+
 export async function setWidgetDraft(sessionId: string, widgetId: string, draft: string): Promise<void> {
   if (refused(widgetId, 'setWidgetDraft')) return
   const text = draft.slice(0, MAX_DRAFT_CHARS)
@@ -256,7 +269,9 @@ export async function createWidgetRecord(
   meta?: WidgetMeta,
   lineage?: WidgetLineage,
   ancestry?: PublicCommit[],
-  origin?: AssetOrigin
+  origin?: AssetOrigin,
+  /** The source's declared API, carried as a DRAFT — see the IndexedDB twin. */
+  api?: WidgetApiSpec
 ): Promise<void> {
   if (refused(newWidgetId, 'createWidgetRecord')) return
   const codec = codecFor(sessionId)
@@ -280,7 +295,8 @@ export async function createWidgetRecord(
           authorUsername: cloned[0]?.provenance?.authorUsername
         }),
     ...(ancestry?.length ? { ancestry: clone(ancestry) } : {}),
-    ...(origin ? { origin: clone(origin) } : {})
+    ...(origin ? { origin: clone(origin) } : {}),
+    ...(api ? { api: clone(api) } : {})
   }
   put(sessionId, 'widget', rec.widgetId, codec.headOnly(rec))
   for (const v of rec.versions) codec.putVersionDoc(rec.widgetId, v)
