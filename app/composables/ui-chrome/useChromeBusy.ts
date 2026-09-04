@@ -31,13 +31,25 @@ const BUSY_ATTR = 'data-nexow-busy'
  *  layout settling and any transition the gesture started, short enough that it reads
  *  as "the glow came back" rather than "the glow is broken". */
 const TAIL_MS = 400
-/** No gesture lasts this long. Passing it means the bookkeeping was lost. */
+/**
+ * No gesture goes this long WITHOUT AN EVENT. Passing it means the bookkeeping was lost.
+ *
+ * Measured from the last event, not the first — a ceiling anchored to the start of the
+ * gesture expires DURING long ones, which is precisely when this feature is meant to be
+ * working: a careful widget arrange that takes fifteen seconds would have un-quieted at
+ * ten and animated through the rest of the drag, and a long typing burst would blink the
+ * glow back every ten seconds.
+ */
 const MAX_QUIET_MS = 10_000
+/** A held pointer refreshes the deadline as it moves — but at most this often. The
+ *  whole point of this module is not to do per-frame work on the gesture path. */
+const REFRESH_THROTTLE_MS = 1_000
 
 const _busy = ref(false)
 const _pointers = new Set<number>()
 let _tail: ReturnType<typeof setTimeout> | null = null
 let _ceiling: ReturnType<typeof setTimeout> | null = null
+let _lastRefresh = 0
 
 function apply(busy: boolean): void {
   if (_busy.value === busy) return
@@ -62,13 +74,31 @@ function wake(): void {
   apply(false)
 }
 
+/** Push the "we have lost track" deadline out. Every event does this. */
+function refreshDeadline(): void {
+  if (_ceiling) clearTimeout(_ceiling)
+  _ceiling = setTimeout(wake, MAX_QUIET_MS)
+  _lastRefresh = Date.now()
+}
+
 /** Something is happening. `pointerId` holds the quiet open until its release. */
 export function markChromeBusy(pointerId?: number): void {
   if (_tail) { clearTimeout(_tail); _tail = null }
   if (pointerId !== undefined) _pointers.add(pointerId)
   apply(true)
-  if (!_ceiling) _ceiling = setTimeout(wake, MAX_QUIET_MS)
+  refreshDeadline()
   if (pointerId === undefined) armTail()
+}
+
+/**
+ * A held pointer moved. Only refreshes the deadline — never ADDS an id, or a bare hover
+ * (a pointermove with nothing pressed) would quiet the chrome and then wait forever for
+ * a pointerup that is never coming.
+ */
+export function refreshChromeBusy(pointerId: number): void {
+  if (!_pointers.has(pointerId)) return
+  if (Date.now() - _lastRefresh < REFRESH_THROTTLE_MS) return
+  refreshDeadline()
 }
 
 /** A pointer went up, or a discrete input (wheel/key) has had its moment. */
@@ -101,11 +131,13 @@ export function installChromeBusyListeners(): () => void {
   const opts = { capture: true, passive: true } as const
   const down = (e: PointerEvent) => markChromeBusy(e.pointerId)
   const up = (e: PointerEvent) => releaseChromeBusy(e.pointerId)
+  const move = (e: PointerEvent) => refreshChromeBusy(e.pointerId)
   // Discrete inputs have no down/up pair: mark, and let the tail expire.
   const discrete = () => markChromeBusy()
   const onHidden = () => { if (document.hidden) wake() }
 
   window.addEventListener('pointerdown', down, opts)
+  window.addEventListener('pointermove', move, opts)
   window.addEventListener('pointerup', up, opts)
   window.addEventListener('pointercancel', up, opts)
   window.addEventListener('wheel', discrete, opts)
@@ -115,6 +147,7 @@ export function installChromeBusyListeners(): () => void {
 
   return () => {
     window.removeEventListener('pointerdown', down, opts)
+    window.removeEventListener('pointermove', move, opts)
     window.removeEventListener('pointerup', up, opts)
     window.removeEventListener('pointercancel', up, opts)
     window.removeEventListener('wheel', discrete, opts)

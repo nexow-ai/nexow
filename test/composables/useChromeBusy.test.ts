@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   markChromeBusy,
   releaseChromeBusy,
+  refreshChromeBusy,
   useChromeBusy,
   installChromeBusyListeners,
   __resetChromeBusy
@@ -58,6 +59,48 @@ describe('chrome busy gate', () => {
     markChromeBusy(7)
     releaseChromeBusy(7)
     await vi.advanceTimersByTimeAsync(500)
+    expect(busy()).toBe(false)
+  })
+
+  // The converse of the recovery cases below, and the one that actually matters: a
+  // gesture still in progress must not un-quiet under it. The ceiling used to be
+  // anchored to the FIRST event, so a long drag animated through its own back half.
+  it('stays quiet through a gesture longer than the ceiling', async () => {
+    markChromeBusy(1)
+    for (let i = 0; i < 20; i++) {
+      await vi.advanceTimersByTimeAsync(1_100)
+      refreshChromeBusy(1) // the pointer is still down and still moving
+    }
+    expect(busy()).toBe(true)
+
+    releaseChromeBusy(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(busy()).toBe(false)
+  })
+
+  // Typing cadence, not one key per second: the gap has to stay under TAIL_MS or the
+  // chrome is *supposed* to come back between keys. What must not happen is the CEILING
+  // expiring mid-burst — it used to, every 10s, blinking the glow back while typing.
+  it('keeps a sustained typing burst quiet past the ceiling', async () => {
+    for (let i = 0; i < 100; i++) { // 100 keys x 150ms = 15s, well past MAX_QUIET_MS
+      markChromeBusy()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(busy(), `keystroke ${i}`).toBe(true)
+    }
+    await vi.advanceTimersByTimeAsync(500)
+    expect(busy()).toBe(false)
+  })
+
+  it('comes back between keys typed slower than the tail', async () => {
+    markChromeBusy()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(busy()).toBe(false)
+  })
+
+  // A pointermove with nothing pressed must not quiet anything: there would be no
+  // pointerup to end it.
+  it('ignores a hover — refresh never adds a pointer', async () => {
+    refreshChromeBusy(99)
     expect(busy()).toBe(false)
   })
 
