@@ -403,15 +403,18 @@ watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = nul
 watch(frameKey, () => {
   setEmbeddedMedia(null)
   bridge.clearSubs()
-  // A rebuild is another boot: the replacement document is blank until it paints.
+  // A rebuild is another boot: the replacement document is blank until it paints, and
+  // it has asked for nothing yet.
   // Not re-queued — a rebuild is either the user's own edit or a theme flip on a
   // widget already on screen, and making either wait behind a queue would read as the
   // app ignoring them. The grant is sticky for the life of this runtime.
-  // A rebuild is a new document: it has painted nothing and asked for nothing yet, and
-  // the still that covered the FIRST boot is not a picture of what is about to appear.
   booted = false
-  shownPoster.value = null
   clearHandoverTimers()
+  // A rebuild AFTER the hand-over is asking "what does it look like now", and the
+  // still that covered the first boot is not a picture of what is about to appear.
+  // A rebuild DURING it (the code doc landing late, colour mode resolving) has nothing
+  // to contradict yet — the widget has still never shown itself, so the still stays.
+  if (!covering.value) shownPoster.value = null
   if (mounted.value) startBootLoader()
 })
 
