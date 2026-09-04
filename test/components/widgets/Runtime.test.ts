@@ -25,12 +25,16 @@ const capture = vi.fn()
 // Promise<never> and mockResolvedValue({...}) fails vue-tsc with "not
 // assignable to parameter of type 'never'".
 const perfProbe = vi.fn<() => Promise<WidgetPerfProbe>>(() => Promise.reject(new Error('not running')))
+// "Is this widget still waiting on something to draw?" — the boot poster's hand-over
+// reads it. False by default so every case that is not about the poster behaves like a
+// widget with nothing outstanding.
+const awaitingContent = vi.fn(() => false)
 const authMock = vi.hoisted(() => ({
   isAuthenticated: { value: true },
   openAuth: vi.fn()
 }))
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, perfProbe, dispose }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, perfProbe, dispose, awaitingContent }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
@@ -51,6 +55,7 @@ describe('WidgetRuntime', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = true
     authMock.openAuth.mockClear()
+    awaitingContent.mockReturnValue(false)
     // The paid rungs of the web-embed ladder (server preview, remote browser) are
     // Sponsor. Most cases here are about the EMBED, not the paywall, so start
     // entitled; the tests that are about the paywall set their own tier.
@@ -438,6 +443,144 @@ describe('WidgetRuntime', () => {
 
         await vi.advanceTimersByTimeAsync(11_000)
         expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  // A widget box is blank from the moment the canvas mounts until its sandbox has
+  // parsed a document, imported a module graph and run render(). With a stored preview
+  // the box stands the widget's own last render in for it — under the same theme loader
+  // — and hands over when the widget actually has something to show.
+  describe('the boot poster', () => {
+    const POSTER = 'data:image/jpeg;base64,AAAA'
+    const mount = (props: Record<string, unknown> = {}) => mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1', poster: POSTER, ...props }
+    })
+    const still = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-widget-poster] img')
+    const loader = (w: Awaited<ReturnType<typeof mount>>) =>
+      w.findComponent({ name: 'ThemesActiveLoader' })
+    const bootedOpts = async () => {
+      const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+      return vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    }
+
+    // The whole point: no 140ms hole at the front. The still and the loader are both
+    // there in the first frame, so a canvas comes up looking like itself.
+    it('shows the still and the loader together from the first frame', async () => {
+      const wrapper = await mount()
+      expect(still(wrapper).attributes('src')).toBe(POSTER)
+      expect(loader(wrapper).exists()).toBe(true)
+    })
+
+    it('hands over once the widget has painted and is waiting on nothing', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount()
+        const opts = await bootedOpts()
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(still(wrapper).exists()).toBe(false)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // 'boot:done' only means render() returned — for a widget that draws from a feed
+    // that is the EMPTY chart. Dissolving there would hand a full-looking still over to
+    // a blank widget, which is the opposite of what the poster is for.
+    it('keeps the still up past first paint while the widget is still waiting on data', async () => {
+      vi.useFakeTimers()
+      try {
+        awaitingContent.mockReturnValue(true)
+        const wrapper = await mount()
+        const opts = await bootedOpts()
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(still(wrapper).exists()).toBe(true)
+
+        // The data lands: the widget draws it, then the still leaves.
+        awaitingContent.mockReturnValue(false)
+        opts.onContent!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(still(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // ...but a feed that never answers must not park the box behind a picture.
+    it('hands over anyway when the data never arrives', async () => {
+      vi.useFakeTimers()
+      try {
+        awaitingContent.mockReturnValue(true)
+        const wrapper = await mount()
+        const opts = await bootedOpts()
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(2_000)
+        expect(still(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // A widget hidden behind a stale picture of itself, with no loader and no error, is
+    // worse than the blank box the poster replaced.
+    it('takes the still down with the loader when the sandbox never reports back', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount()
+        expect(still(wrapper).exists()).toBe(true)
+        await vi.advanceTimersByTimeAsync(11_000)
+        expect(still(wrapper).exists()).toBe(false)
+        expect(loader(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // Nobody is looking at an off-view screen, and one decoded bitmap per widget per
+    // screen is the cost of pretending otherwise.
+    it('renders no still for a parked widget', async () => {
+      const wrapper = await mount({ paused: true })
+      expect(still(wrapper).exists()).toBe(false)
+      expect(loader(wrapper).exists()).toBe(true)
+    })
+
+    // The previews are a deferred sync collection, so one can land seconds late.
+    it('refuses a still that arrives after the widget painted', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount({ poster: null })
+        const opts = await bootedOpts()
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+
+        await wrapper.setProps({ poster: POSTER })
+        await vi.advanceTimersByTimeAsync(400)
+        expect(still(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // A rebuild asks "what does it look like NOW"; a still of the code (or the theme)
+    // it just left is the wrong answer.
+    it('shows the loader but not the still when the document is rebuilt', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount()
+        const opts = await bootedOpts()
+        opts.onBooted!()
+        await vi.advanceTimersByTimeAsync(400)
+        expect(still(wrapper).exists()).toBe(false)
+
+        await wrapper.setProps({ code: 'export function render(){ /* v2 */ }' })
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+        expect(still(wrapper).exists()).toBe(false)
       } finally {
         vi.useRealTimers()
       }
