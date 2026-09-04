@@ -257,36 +257,22 @@ describe('split boot hydration', () => {
     expect(watermark()).toBe(t(5))
   })
 
-  // The account's biggest payload is its widget history — every build of every widget,
-  // forever. The first frame needs ONE version per widget: the one it is about to run.
-  it('boots with each widget\'s ACTIVE version only, and the rest arrive behind it', async () => {
+  // Fetching active versions by id was tried and withdrawn: PostgREST `in.(…)` of
+  // `<uuid>:<uuid>` ids is refused or truncated at the edge, and a miss is an empty
+  // box. Versions and chats therefore come down with the boot pull again.
+  it('boots with widget versions and chats, not only the active one', async () => {
     serverRows.push(rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v2' }, t(1)))
     serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(2)))
     serverRows.push(rec('widget-version', 'w1:v2', { widgetId: 'w1', version: { id: 'v2', code: 'live' } }, t(3)))
     serverRows.push(rec('widget-chat', 'w1:m1', { widgetId: 'w1', seq: 0, message: { id: 'm1' } }, t(4)))
+    serverRows.push(rec('thumbnail', 'w1', { id: 'w1', dataUrl: 'data:image/jpeg;base64,x' }, t(5)))
 
     await hydrateFromCloud()
 
-    // The running code is here...
     expect(cacheHas('widget-version', 'w1:v2')).toBe(true)
-    // ...and nothing else is.
-    expect(cacheHas('widget-version', 'w1:v1')).toBe(false)
-    expect(cacheHas('widget-chat', 'w1:m1')).toBe(false)
-
-    await hydrateDeferredCollections()
-
     expect(cacheHas('widget-version', 'w1:v1')).toBe(true)
     expect(cacheHas('widget-chat', 'w1:m1')).toBe(true)
-  })
-
-  it('skips the targeted fetch for a legacy head that still carries its versions inline', async () => {
-    serverRows.push(
-      rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v1', versions: [{ id: 'v1', code: 'inline' }] }, t(1))
-    )
-    await hydrateFromCloud()
-    // One paged select for the bulk pull; no by-id round trip, because the code is
-    // already on the head.
-    expect(selectCount).toBe(1)
+    expect(cacheHas('thumbnail', 'w1')).toBe(false)
   })
 
   it('only runs once per account', async () => {

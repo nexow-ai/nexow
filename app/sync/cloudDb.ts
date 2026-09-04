@@ -99,38 +99,21 @@ const {
 // problems this split solves.
 // ---------------------------------------------------------------------------------
 
-/**
- * WHY THESE AWAIT.
- *
- * 'widget-version' and 'widget-chat' are pulled AFTER the boot (see
- * DEFERRED_HYDRATION_COLLECTIONS — they are the account's biggest payload and the
- * first frame reads one version per widget, which hydrateActiveVersions fetches by
- * id). For the seconds that pull is in flight the cache holds a widget's head and its
- * running code but not its history, and a caller that reads "all of it" during that
- * window would get a truthful-looking, WRONG answer: a one-entry version rail, an
- * empty thread — or, for the mutating paths, a delete that misses the children it was
- * supposed to tombstone and leaves rows that resurrect the widget.
- *
- * So every entry point whose answer depends on the whole picture waits for it. They
- * are all already async, all user-initiated, and after the first pull the wait is a
- * resolved promise. The one deliberate exception is getActiveVersion below — the
- * canvas mount path, which by construction needs only the doc already in hand.
- */
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
-  await whenDeferredHydrated()
   return clone(assembleRecord(widgetId))
 }
 
 /** Every widget id this account has a record for — see the IndexedDB twin for why. */
 export async function getAllWidgetIds(): Promise<string[]> {
-  await whenDeferredHydrated()
   return allWidgetIds()
 }
 
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   // Deliberately NOT assembleRecord: this is the mount path's read, and building a
-  // widget's whole version history + chat thread to pick one version is what made a
-  // screenful of widgets cost O(everything the account has ever generated).
+  // widget's whole version history AND chat thread just to pick one version is what
+  // made a screenful of widgets cost O(everything the account has ever generated).
+  // activeVersionOf keeps assembleRecord for the cases that need it (a missing or
+  // stale head, a legacy inline row), so the answer is identical either way.
   return clone(activeVersionOf(widgetId) ?? null)
 }
 
@@ -138,7 +121,6 @@ export async function addVersion(
   widgetId: string,
   input: AddVersionInput
 ): Promise<WidgetVersion> {
-  await whenDeferredHydrated()
   // Same helper as the IndexedDB writer: the three drivers must produce byte-identical
   // versions, or a widget's content hash would depend on which backend committed it.
   const stored = commitFields(input)
@@ -181,7 +163,6 @@ export async function addVersion(
 }
 
 export async function updateVersionCode(widgetId: string, versionId: string, code: string): Promise<void> {
-  await whenDeferredHydrated()
   decomposeLegacy(widgetId)
   const docId = widgetChildId(widgetId, versionId)
   const existing = cacheGet<WidgetVersionDoc>('widget-version', docId)
@@ -195,7 +176,6 @@ export async function updateVersionCode(widgetId: string, versionId: string, cod
 }
 
 export async function setActiveVersion(widgetId: string, versionId: string): Promise<void> {
-  await whenDeferredHydrated()
   decomposeLegacy(widgetId)
   const rec = assembleRecord(widgetId)
   if (!rec || !rec.versions.some((v) => v.id === versionId)) return
@@ -207,7 +187,6 @@ export async function setWidgetChat(
   chat: WidgetChatMessage[],
   opts?: { replace?: boolean }
 ): Promise<void> {
-  await whenDeferredHydrated()
   codec.setChat(widgetId, chat, opts)
 }
 
@@ -274,7 +253,6 @@ export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOri
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
-  await whenDeferredHydrated()
   const record = assembleRecord(widgetId)
   // Tombstone the whole cascade together — the queue drains in one upsert batch, so
   // the removal applies atomically (mirrors the original single IDB transaction).
@@ -342,7 +320,6 @@ export async function createWidgetRecord(
 }
 
 export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
-  await whenDeferredHydrated()
   const record = assembleRecord(widgetId)
   if (!record) return null
   const state = cacheGet<WidgetStateRecord>('state', widgetId)
@@ -874,6 +851,9 @@ export async function clearNoticeEvents(): Promise<void> {
 // ---------------------------------------------------------------------------------
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
+  // A bundle carries usage, notices and thumbnails, which are pulled after the boot
+  // (DEFERRED_HYDRATION_COLLECTIONS) — exporting before they land would write a
+  // truthful-looking backup with those three silently empty.
   await whenDeferredHydrated()
   return {
     // ASSEMBLED records, not raw heads: a bundle is the portable, backend-independent

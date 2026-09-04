@@ -28,7 +28,7 @@ import { ref, type Ref } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
+import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
 import {
   cacheApplyRow,
   cacheEntries,
@@ -346,103 +346,33 @@ async function rereadDeferred(): Promise<void> {
  * time-to-canvas. Each has a registered collection applier (or loads on open), so
  * landing them a moment later refreshes their UI exactly like a remote change does.
  *
- * 'widget-version' and 'widget-chat' are here too, and they are the biggest of the
- * lot: versions are append-only, and pruneVersions' 50-cap almost never fires because
- * every commit extends the active parent chain, so a long-lived account carries every
- * build of every widget it has ever had — megabytes of source the first frame has no
- * use for. The first frame needs exactly ONE version per widget (the active one), and
- * hydrateActiveVersions below fetches precisely those by id.
+ * NOT deferrable, and the attempt is worth recording. 'widget-version' and
+ * 'widget-chat' ARE the biggest payload, and the first frame needs only one version
+ * per widget — so a 2026-09-04 pass deferred them and fetched the active versions by
+ * id instead. That fetch cannot be made reliable: the doc ids are `<uuid>:<uuid>`, so
+ * a PostgREST `in.(…)` list of them runs to several KB of URL and is refused or
+ * truncated by the edge well before the page size is reached. A widget whose active
+ * version did not come back renders an EMPTY BOX, and the failure is per-chunk and
+ * silent. Deferring them also needs a fallback for every head with no activeVersionId
+ * (assembleRecord's newest-version path), which by construction has nothing to fall
+ * back to while the versions are absent.
  *
- * Deferring them has one hazard, and it is handled rather than avoided: a widget's ids
- * are derived from its child docs (docStore's allWidgetIds), so deleting a widget while
- * its children were missing from the cache would tombstone the head and leave orphan
- * rows that the next assemble RESURRECTS it from. Every cloudDb entry point that needs
- * the whole picture — delete, the full record read, recycle snapshot, export, the
- * version mutators — therefore awaits `whenDeferredHydrated()` first. They are all
- * already async, and all of them are user-initiated actions that cannot happen in the
- * fraction of a boot this window lasts.
- *
- * NOT deferrable: 'state'/'widget-data' are read as the runtime mounts, so deferring
- * them boots widgets with empty state.
+ * If this is attempted again it needs a server-side surface — a view or an RPC that
+ * returns "the active version of every widget for this user" in one round trip —
+ * not a client-built id list. 'state'/'widget-data' are read as the runtime mounts,
+ * so deferring those boots widgets with empty state.
  */
 export const DEFERRED_HYDRATION_COLLECTIONS: readonly DocCollection[] = [
   'thumbnail',
   'usage',
   'notice',
-  'copilot',
-  'widget-version',
-  'widget-chat'
+  'copilot'
 ]
-
-/** Doc ids per `.in()` query — keeps the PostgREST URL well inside any gateway's
- *  limit while still fetching a big account's active versions in a few round trips. */
-const BY_ID_CHUNK = 100
-/** Chunks in flight at once. */
-const BY_ID_PARALLEL = 4
-
-/**
- * Pull ONE collection's docs by explicit id — the targeted half of the split boot.
- *
- * Returns whatever came back; a failed chunk is dropped rather than thrown, because
- * a missing active version degrades to "this widget renders when the deferred pull
- * lands a moment later", which is strictly better than failing the whole boot.
- */
-async function fetchDocsByIds(
-  client: SupabaseClient,
-  uid: string,
-  collection: DocCollection,
-  docIds: string[]
-): Promise<DocRow[]> {
-  const chunks: string[][] = []
-  for (let i = 0; i < docIds.length; i += BY_ID_CHUNK) chunks.push(docIds.slice(i, i + BY_ID_CHUNK))
-  const out: DocRow[] = []
-  for (let i = 0; i < chunks.length; i += BY_ID_PARALLEL) {
-    const batch = await Promise.all(
-      chunks.slice(i, i + BY_ID_PARALLEL).map(async (ids) => {
-        const { data, error } = await client
-          .from('user_docs')
-          .select('collection, doc_id, data, deleted, origin, updated_at')
-          .eq('user_id', uid)
-          .eq('collection', collection)
-          .in('doc_id', ids)
-        if (error || !data) return [] as DocRow[]
-        return data.map(rowFromRecord)
-      })
-    )
-    for (const rows of batch) out.push(...rows)
-  }
-  return out
-}
-
-/**
- * The one child doc per widget the first frame actually reads: its ACTIVE version,
- * which is the code the runtime is about to execute.
- *
- * Called with the heads already in the cache (they come down in the bulk pull), so the
- * ids are known without another round trip. Legacy heads that still carry their
- * versions inline are skipped — their code is already here.
- */
-async function hydrateActiveVersions(client: SupabaseClient, uid: string): Promise<number> {
-  const wanted: string[] = []
-  for (const [widgetId, head] of cacheEntries<{ activeVersionId?: string | null; versions?: unknown[] }>('widget')) {
-    if (!head?.activeVersionId || head.versions?.length) continue
-    wanted.push(widgetChildId(widgetId, head.activeVersionId))
-  }
-  if (!wanted.length) return 0
-  const rows = await fetchDocsByIds(client, uid, 'widget-version', wanted)
-  for (const row of rows) cacheApplyRow(row)
-  return rows.length
-}
 
 /** How many docs a hydration pulled, for the boot trace. */
 export interface HydrationStats {
   rows: number
-  /** Of those, the widget versions fetched by id (one per widget) rather than in the
-   *  paged pull — the measurement that says whether the split is paying off. */
-  activeVersions: number
 }
-
-let _lastActiveVersionRows = 0
 
 /**
  * Boot hydration: pull the docs the app needs to mount, clean-replace the cache,
@@ -466,11 +396,6 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // Tombstones matter for the watermark but not the working set — cacheApplyRow
   // handles both.
   cacheReplaceAll(rows)
-  // Then the single child doc per widget the canvas is about to run. Deliberately
-  // AFTER cacheReplaceAll (which clears the cache) and before 'ready': a widget whose
-  // active version has not landed renders an empty box.
-  const activeVersions = await hydrateActiveVersions(client, uid)
-  _lastActiveVersionRows = activeVersions
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
@@ -486,7 +411,7 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // a hydration that threw leaves the gate open, so a boot that failed can never leave
   // a caller waiting on a pull that is not going to be started.
   armDeferredHydration()
-  return { rows: rows.length + activeVersions, activeVersions: _lastActiveVersionRows }
+  return { rows: rows.length }
 }
 
 /**

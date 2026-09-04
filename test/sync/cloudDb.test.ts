@@ -693,27 +693,21 @@ describe('setWidgetChat merge/replace semantics', () => {
   })
 })
 
-// The boot pull holds a widget's history back (DEFERRED_HYDRATION_COLLECTIONS) and
-// fetches only the version each widget is RUNNING. For the length of that pull, "not
-// in the cache" does not mean "does not exist" — and the two halves of the store's API
-// answer that differently on purpose.
-describe('reads during the deferred half of a boot', () => {
+// Versions and chats come down with the boot again. The remaining deferred
+// collections (thumbnails, usage, notices, copilot) must not stall the canvas
+// mount path, which only needs the version already in hand.
+describe('getActiveVersion during the deferred half of a boot', () => {
   afterEach(() => {
     __resetHydrationGate()
     setDeferredHydrator(async () => {})
   })
 
-  /** A widget whose head + ACTIVE version have landed, but whose history has not. */
-  function seedPartiallyHydratedWidget() {
+  it('answers from the version in hand, without waiting', async () => {
     cacheSet('widget', 'w-split', { widgetId: 'w-split', versions: [], activeVersionId: 'v2' })
     cacheSet('widget-version', 'w-split:v2', {
       widgetId: 'w-split',
       version: { id: 'v2', prompt: 'p2', code: 'live', createdAt: 2 }
     })
-  }
-
-  it('getActiveVersion answers from the version in hand, without waiting', async () => {
-    seedPartiallyHydratedWidget()
     let pulled = false
     armDeferredHydration()
     setDeferredHydrator(async () => { pulled = true })
@@ -721,41 +715,6 @@ describe('reads during the deferred half of a boot', () => {
     const v = await getActiveVersion('w-split')
 
     expect(v?.code).toBe('live')
-    // The canvas mount path must never queue behind a network pull.
     expect(pulled).toBe(false)
-  })
-
-  it('getWidgetRecord waits for the rest of the history first', async () => {
-    seedPartiallyHydratedWidget()
-    armDeferredHydration()
-    setDeferredHydrator(async () => {
-      cacheSet('widget-version', 'w-split:v1', {
-        widgetId: 'w-split',
-        version: { id: 'v1', prompt: 'p1', code: 'old', createdAt: 1 }
-      })
-    })
-
-    const rec = await getWidgetRecord('w-split')
-
-    expect(rec?.versions.map((v) => v.id)).toEqual(['v1', 'v2'])
-    expect(rec?.activeVersionId).toBe('v2')
-  })
-
-  it('a delete waits too, so it cannot leave orphan children that resurrect the widget', async () => {
-    seedPartiallyHydratedWidget()
-    armDeferredHydration()
-    setDeferredHydrator(async () => {
-      cacheSet('widget-version', 'w-split:v1', {
-        widgetId: 'w-split',
-        version: { id: 'v1', prompt: 'p1', code: 'old', createdAt: 1 }
-      })
-    })
-
-    await deleteWidgetRecord('w-split')
-
-    // Both versions tombstoned, not just the one the boot had loaded.
-    expect(hasPendingWrite('widget-version', 'w-split:v1')).toBe(true)
-    expect(hasPendingWrite('widget-version', 'w-split:v2')).toBe(true)
-    expect(hasPendingWrite('widget', 'w-split')).toBe(true)
   })
 })
