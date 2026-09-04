@@ -7,6 +7,7 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
+import { rememberPoster, resetPosters } from '~/widgets/posters'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -54,6 +55,7 @@ beforeEach(() => {
   activeFiles.value = []
   dbState.record = null
   dbState.ran = []
+  resetPosters()
   useWidgetVersionPick().clear('run1')
   useWidgetVersionPick().clear('run2')
   useWidgetVersionPick().clear('run3')
@@ -320,5 +322,56 @@ describe('WidgetView — version run prompt', () => {
 
     expect(wrapper.find('[data-version-run-prompt]').exists()).toBe(false)
     useWidgetView().set('run1', 'ui')
+  })
+
+  // The still a booting widget stands behind comes from the device's warm copy of the
+  // account's previews, which the boot primes before the canvas mounts. The box's only
+  // job is to hand it to the runtime.
+  describe('the boot poster', () => {
+    it('hands the widget its own stored still to the runtime', async () => {
+      activeCode.value = 'export function render(){}'
+      rememberPoster('post1', 'data:image/jpeg;base64,AAAA')
+      const wrapper = await mount({ widget: { ...widget, id: 'post1' } })
+      await flushPromises()
+
+      const runtime = wrapper.findComponent({ name: 'WidgetsRuntime' })
+      expect(runtime.exists()).toBe(true)
+      expect(runtime.props('poster')).toBe('data:image/jpeg;base64,AAAA')
+    })
+
+    it('passes nothing for a widget that has never been captured', async () => {
+      activeCode.value = 'export function render(){}'
+      const wrapper = await mount({ widget: { ...widget, id: 'post2' } })
+      await flushPromises()
+
+      expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).props('poster')).toBeNull()
+    })
+
+    // The read of a widget's code is what tells an empty box apart from an unread one.
+    // With a still to show, the box shows THAT rather than announcing itself as empty.
+    it('covers the box with the still while the code is still being read', async () => {
+      activeCode.value = ''
+      let release: () => void = () => {}
+      loadCode.mockImplementationOnce(() => new Promise((r) => { release = () => r(null) }))
+      rememberPoster('post3', 'data:image/jpeg;base64,BBBB')
+      const wrapper = await mount({ widget: { ...widget, id: 'post3' } })
+      await flushPromises()
+
+      expect(wrapper.find('[data-widget-poster] img').attributes('src')).toBe('data:image/jpeg;base64,BBBB')
+      expect(wrapper.text()).not.toContain('Build anything you imagine!')
+
+      release()
+      await flushPromises()
+      // Read, and genuinely empty: the hero is the right answer after all.
+      expect(wrapper.text()).toContain('Build anything you imagine!')
+    })
+
+    // Without a still there is nothing better to show than the hero, so the pre-read
+    // window must behave exactly as it did before this existed.
+    it('leaves the empty hero alone when there is no still', async () => {
+      activeCode.value = ''
+      const wrapper = await mount({ widget: { ...widget, id: 'post4' } })
+      expect(wrapper.text()).toContain('Build anything you imagine!')
+    })
   })
 })

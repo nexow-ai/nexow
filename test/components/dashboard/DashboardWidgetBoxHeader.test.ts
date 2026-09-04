@@ -145,6 +145,18 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
   })
 
+  it('collapses the hover actions at rest so the title can use the bar', async () => {
+    const wrapper = await mount({ title: 'A very long widget title' })
+    const cluster = wrapper.find('.header-hover-actions')
+    expect(cluster.exists()).toBe(true)
+    // `display: none` — not opacity / max-width. Those still counted in the
+    // parent's min-content and left "M.." in a header that was mostly empty.
+    expect(cluster.classes()).toContain('hidden')
+    expect(cluster.classes()).toContain('group-hover:flex')
+    expect(wrapper.get('span').text()).toBe('A very long widget title')
+    expect(wrapper.get('span').classes()).toContain('truncate')
+  })
+
   it('keeps the stop-recording control out of the hidden set', async () => {
     // `capture` hidden must not strip a take in progress of its stop button —
     // that control is live state, not chrome.

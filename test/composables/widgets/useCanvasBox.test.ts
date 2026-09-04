@@ -25,6 +25,7 @@ interface BoxCfg {
   reflow: boolean
   reflowRect: { x: number; y: number; w: number; h: number } | null
   siblings: Widget[]
+  chromeBottom: number
 }
 
 beforeEach(() => resetCanvasBoxLayer())
@@ -40,6 +41,7 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
     reflow: false,
     reflowRect: null,
     siblings: [],
+    chromeBottom: 0,
     ...overrides
   })
   const spies = {
@@ -55,6 +57,7 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
   let layer!: ReturnType<typeof useCanvasBoxLayer>
   await mountSuspended({
     setup() {
+      useState('nexow-canvas-chrome-bottom').value = cfg.chromeBottom
       layer = useCanvasBoxLayer()
       api = useCanvasBox({
         id: () => cfg.id,
@@ -157,6 +160,26 @@ describe('useCanvasBox — maximize', () => {
     expect(api().box.value.h).toBe(800)
   })
 
+  it('grows down the free column instead of walking through a seam-joined left neighbour', async () => {
+    // Same layout as the reported bug: chat between two row-mates (1px merge
+    // seam on each side), empty canvas under it. Maximize must fill that
+    // column, not slide left over the neighbour.
+    const { api } = await mountBox({
+      item: { fx: 0.36, fy: 0.05, fw: 0.5, fh: 0.4 },
+      siblings: [
+        { id: 'box-1', fx: 0.36, fy: 0.05, fw: 0.5, fh: 0.4, title: 'Chat' },
+        { id: 'left', fx: 0, fy: 0.05, fw: 0.361, fh: 0.475, title: 'Left' },
+        { id: 'right', fx: 0.859, fy: 0.05, fw: 0.141, fh: 0.5, title: 'Right' }
+      ]
+    })
+    api().toggleMaximize()
+    const box = api().box.value
+    expect(box.x).toBeCloseTo(360)
+    expect(box.w).toBeCloseTo(500)
+    expect(box.y).toBe(0)
+    expect(box.h).toBe(800)
+  })
+
   it('stays elevated for the whole shrink animation, then drops on settle', async () => {
     // Dropping `raised` the instant maximize is toggled off would send the box
     // behind its neighbours mid-flight, so the animation reads as a glitch.
@@ -247,6 +270,17 @@ describe('useCanvasBox — fullscreen', () => {
     const { api } = await mountBox({ reflow: true, reflowRect: { x: 0, y: 0, w: 380, h: 240 } })
     api().toggleFullscreen()
     expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+  })
+
+  it('stops above the floating bottom chrome (dock / window-floor toolbar)', async () => {
+    const { api } = await mountBox({ chromeBottom: 80 })
+    api().toggleFullscreen()
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 720 })
+
+    api().toggleFullscreen()
+    api().toggleMaximize()
+    // Alone on the canvas, maximize uses the same overlay bounds.
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 720 })
   })
 })
 

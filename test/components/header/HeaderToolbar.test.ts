@@ -4,6 +4,7 @@ import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import HeaderToolbar from '~/components/header/HeaderToolbar.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 
 // The toolbar's color-mode action goes through useAppearance's toggleMode, which
 // reads `colorMode.value` and writes `colorMode.preference`. The real
@@ -63,6 +64,39 @@ describe('HeaderToolbar', () => {
     // but the toggle is what the keyboard/AT path reaches).
     await button().trigger('click')
     expect(quick.visible.value).toBe(false)
+  })
+
+  it('refreshes every widget on the active screen', async () => {
+    const { addDashboard, addWidget, setActive, setCanvasSize } = useDashboards()
+    const { rev } = useWidgetRerender()
+    setCanvasSize(1440, 800)
+    const screen = addDashboard()
+    setActive(screen.id)
+    const first = addWidget(screen.id)!
+    const second = addWidget(screen.id)!
+    const beforeFirst = rev(first)
+    const beforeSecond = rev(second)
+
+    const wrapper = await mountSuspended(HeaderToolbar)
+    const button = () => wrapper.find('button[aria-label="Refresh all"]')
+    expect(button().exists()).toBe(true)
+    expect(button().attributes('disabled')).toBeUndefined()
+
+    await button().trigger('click')
+    expect(rev(first)).toBe(beforeFirst + 1)
+    expect(rev(second)).toBe(beforeSecond + 1)
+  })
+
+  it('disables refresh-all when the screen has no widgets', async () => {
+    const { addDashboard, setActive, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const screen = addDashboard()
+    setActive(screen.id)
+
+    const wrapper = await mountSuspended(HeaderToolbar)
+    const button = wrapper.find('button[aria-label="Refresh all"]')
+    expect(button.exists()).toBe(true)
+    expect(button.attributes('disabled')).toBeDefined()
   })
 
   it('exposes a color-mode toggle button that flips the preference', async () => {

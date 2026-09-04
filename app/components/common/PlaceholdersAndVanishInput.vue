@@ -6,7 +6,7 @@
 // laid exactly over the field (same font, colour, padding, line-height, scroll offset),
 // hide the real text, then shred that copy. The copy has to match the real thing
 // exactly — any drift in font or position shows up as a visible jump at submit.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 interface Particle {
   x: number
@@ -54,26 +54,45 @@ function stopRotation() {
   rotation = null
 }
 
-function onVisibilityChange() {
-  if (document.visibilityState === 'visible') startRotation()
+/**
+ * ONE authority over whether the placeholder rotates: is this composer actually on
+ * screen?
+ *
+ * This component is mounted in FIVE always-mounted panels (Copilot, Community compose,
+ * the two Bots composers, the Agents run chat). A closed side panel stays MOUNTED at
+ * `width: 0` (see ui/PanelStack), so each one sat there running a 3s timer and a Vue
+ * re-render forever, for text clipped to nothing. `content-visibility` on the dormant
+ * panel makes the PAINT free but cannot touch a JS timer — this is what stops the timer.
+ *
+ * Deliberately a single predicate rather than the three entry points this used to have
+ * (mount, tab visibility, a placeholders prop change), because each of the other two
+ * restarted the timer unconditionally and so re-armed it permanently behind a closed
+ * panel:
+ *   * the old `visibilitychange` handler restarted on every tab return — one alt-tab
+ *     round trip undid the gate, and nothing re-stopped it because `onScreen` had not
+ *     CHANGED. It was also redundant: useInViewport already ANDs document visibility
+ *     into its answer, so it is a strictly worse copy of half of this.
+ *   * the placeholders watch restarted on every prop change, and BotChat passes
+ *     `:placeholders="busy ? [] : placeholders"` — which flips every time a background
+ *     bot goes busy or idle, precisely while its panel is closed.
+ */
+const rootEl = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(rootEl)
+watch(onScreen, (visible) => {
+  if (visible) startRotation()
   else stopRotation()
-}
+}, { immediate: true })
 
-onMounted(() => {
-  startRotation()
-  document.addEventListener('visibilitychange', onVisibilityChange)
-})
+onBeforeUnmount(stopRotation)
 
-onBeforeUnmount(() => {
-  stopRotation()
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
-
+// A new set of placeholders restarts the cycle from the top — but only if anyone is
+// looking. Resetting the index is free and keeps the next open showing the first one.
 watch(
   () => props.placeholders,
   () => {
     currentPlaceholder.value = 0
-    startRotation()
+    if (onScreen.value) startRotation()
+    else stopRotation()
   }
 )
 
@@ -270,7 +289,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative w-full" :class="multiline ? 'flex min-h-0 flex-1 flex-col' : ''">
+  <div ref="rootEl" class="relative w-full" :class="multiline ? 'flex min-h-0 flex-1 flex-col' : ''">
     <!-- The painted copy of the text, laid exactly over the field. Sits above the real
          field so particles aren't clipped by it; pointer-events-none keeps it inert. -->
     <canvas

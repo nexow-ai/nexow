@@ -65,7 +65,16 @@ function useShortcutActions(): Record<string, () => void> {
   const { mcOpen } = useBotsMissionControl()
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen, copilotCrt } = useCopilotPanel()
-  const { newChat } = useCopilot()
+  // useCopilot pulls the whole assistant graph behind it (its tool deps reach the
+  // widget chat, the codegen client and the venue catalogue). This module is set up
+  // by the workspace on every boot, so a static call would put all of that in the
+  // entry bundle for one keyboard shortcut. Loaded when the shortcut is pressed —
+  // which can only happen with the panel already open, so the chunk is already here.
+  const nuxtApp = useNuxtApp()
+  async function newCopilotChat(): Promise<void> {
+    const { useCopilot } = await import('~/composables/copilot/useCopilot')
+    await nuxtApp.runWithContext(() => useCopilot().newChat())
+  }
   const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, toggleControlsOpen } = useCopilotPrefs()
   const { accountOpen } = useAccount()
   const { reputationOpen } = useReputationPanel()
@@ -123,7 +132,7 @@ function useShortcutActions(): Record<string, () => void> {
     'toggle-mission-control': () => { mcOpen.value = !mcOpen.value },
     'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
     'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
-    'copilot-new-chat': () => { if (copilotOpen.value) newChat() },
+    'copilot-new-chat': () => { if (copilotOpen.value) void newCopilotChat() },
     'copilot-toggle-controls': () => { if (copilotOpen.value) toggleControlsOpen() },
     'copilot-toggle-connectors': () => { if (copilotOpen.value) toggleCopilotPref('connectorsEnabled') },
     'copilot-toggle-widgets': () => { if (copilotOpen.value) toggleCopilotPref('widgetsEnabled') },

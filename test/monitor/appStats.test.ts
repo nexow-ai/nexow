@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The Monitor panel's app-level probe: a snapshot-and-reset delta, like the
 // widget perf probe it mirrors. These tests run against whatever the test DOM
 // actually provides (happy-dom has no PerformanceObserver), which is exactly
@@ -28,6 +29,10 @@ describe('createAppStatsProbe', () => {
       if (sample.fps !== null) expect(sample.fps).toBeGreaterThanOrEqual(0)
       expect(sample.netReqs).toBeGreaterThanOrEqual(0)
       expect(sample.netInBytes).toBeGreaterThanOrEqual(0)
+      expect(sample.netFetchReqs).toBeGreaterThanOrEqual(0)
+      expect(sample.netScriptReqs).toBeGreaterThanOrEqual(0)
+      expect(sample.netAssetReqs).toBeGreaterThanOrEqual(0)
+      expect(sample.netCacheHits).toBeGreaterThanOrEqual(0)
       expect(typeof sample.hidden).toBe('boolean')
 
       // Counters are deltas: an immediate second read covers a near-zero window

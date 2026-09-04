@@ -31,8 +31,10 @@ import { useWidgetConnectionRows } from '~/composables/widgets/useWidgetConnecti
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
-import type { LinksRadialNode } from './radialTypes'
+import type { LinksRadialEdge, LinksRadialNode } from './radialTypes'
+import { WIRING_CENTER_ID } from '~/utils/links/wiringGraph'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 
 const props = defineProps<{
   widgetId: string
@@ -52,14 +54,17 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 
-// The "What are Wires?" card. Shown until dismissed, then reachable again from
-// the "?" it leaves behind. Device-local, like the other panel preferences.
-const introOpen = usePersistedBooleanState('nexow-wires-intro', true)
+// The "What are Wires?" card. Collapsed by default — once you know what a
+// wire is, ~170px of onboarding is just fold standing in front of the list.
+// The "?" it leaves behind opens it again. Device-local, like the other
+// panel preferences; anyone who already dismissed/opened it keeps that.
+const introOpen = usePersistedBooleanState('nexow-wires-intro', false)
 const links = useLinks()
 const attachmentsStore = useWidgetAttachments()
 const widgetConn = useWidgetConnections()
 const inventory = useLinkInventory(() => props.widgetId)
 const { titleFor } = inventory
+const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
 
 /** Gates the "this bot no longer exists" verdict below: before the bots/agents stores
  *  have answered, EVERY attachment looks dangling. */
@@ -91,7 +96,7 @@ onMounted(async () => {
   // The attachments store is a useState singleton that nothing else populates — without
   // this load() every attachment (and the radial map's picture of them) silently
   // disappeared on a reload while the rows sat safely in the database.
-  await Promise.all([attachmentsStore.load(), inventory.load()])
+  await Promise.all([attachmentsStore.load(), inventory.load(), loadThumbnails()])
   inventoryReady.value = true
   void healLabels()
   // Seeds the venue list persisted on the widget head, so connections the widget
@@ -299,7 +304,10 @@ const usedConnections = computed(() => {
         venueId: v.venueId,
         label: card?.label ?? v.name,
         icon: card?.icon ?? KIND_ICON.connection,
-        accent: card?.accent
+        accent: card?.accent,
+        logoUrl: card?.logoUrl,
+        logoFit: card?.logoFit,
+        detail: t('links.usedByCode')
       }
     })
 })
@@ -388,22 +396,86 @@ function onPlannedAttach(plan: LinkPlanAttach) {
   query.value = ''
 }
 
-// --- The live map: enabled links + attachments + venues in use, as radial nodes.
+// --- The live map: enabled links + attachments + venues in use, as graph nodes.
 // Used connections have no enabled flag — the widget's code calls them, so they are
-// always live.
+// always live. Each node carries the real mark (venue logo, widget thumbnail) so
+// the picture is of THIS wiring, not a generic plug-and-cube.
 const radialNodes = computed<LinksRadialNode[]>(() => [
-  ...myLinks.value.filter((l) => l.enabled).map((l) => ({ id: l.id, kind: 'widget' as const, label: other(l).title })),
+  ...myLinks.value.filter((l) => l.enabled).map((l) => {
+    const peer = other(l)
+    return {
+      id: l.id,
+      kind: 'widget' as const,
+      label: peer.title,
+      widgetId: peer.id,
+      imageUrl: thumbnailFor(peer.id),
+      detail: arrow(l)
+    }
+  }),
   ...myAttachments.value
     .filter((a) => a.row.enabled)
-    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent })),
+    .map((a) => {
+      const card = inventory.sourceFor(a.row.kind, a.row.targetId)
+      return {
+        id: a.row.id,
+        kind: a.row.kind,
+        label: a.label,
+        accent: a.accent,
+        icon: a.icon,
+        logoUrl: card?.logoUrl,
+        logoFit: card?.logoFit,
+        detail: t(KIND_LABEL_KEY[a.row.kind])
+      }
+    }),
   ...usedConnections.value.map((u) => ({
-    id: `used:${u.venueId}`, kind: 'connection' as const, label: u.label, accent: u.accent
+    id: `used:${u.venueId}`,
+    kind: 'connection' as const,
+    label: u.label,
+    accent: u.accent,
+    logoUrl: u.logoUrl,
+    logoFit: u.logoFit,
+    detail: u.detail
   })),
   // A public endpoint is drawn like any other source: the map answers "what feeds this
   // widget", and leaving the keyless half out made a widget built entirely on open data
   // look unfed.
-  ...usedApis.value.map((a) => ({ id: `api:${a.host}`, kind: 'connection' as const, label: a.host }))
+  ...usedApis.value.map((a) => ({
+    id: `api:${a.host}`,
+    kind: 'connection' as const,
+    label: a.host,
+    icon: 'i-lucide-globe',
+    detail: t('links.kindPublicApi')
+  }))
 ])
+
+/** Hub spokes for every live node, plus chords between two neighbours that are
+ *  also wired to each other — that is what makes a triangle of widgets look like
+ *  a triangle instead of three anonymous spokes. */
+const radialEdges = computed<LinksRadialEdge[]>(() => {
+  const spokes: LinksRadialEdge[] = radialNodes.value.map((n) => ({
+    from: WIRING_CENTER_ID,
+    to: n.id,
+    bidirectional: n.kind === 'widget'
+      ? myLinks.value.find((l) => l.id === n.id)?.bidirectional
+      : undefined
+  }))
+  const neighborByWidget = new Map<string, string>()
+  for (const l of myLinks.value) {
+    if (!l.enabled) continue
+    neighborByWidget.set(other(l).id, l.id)
+  }
+  const chords: LinksRadialEdge[] = []
+  for (const l of links.links.value) {
+    if (!l.enabled) continue
+    const a = neighborByWidget.get(l.sourceWidgetId)
+    const b = neighborByWidget.get(l.targetWidgetId)
+    if (!a || !b || a === b) continue
+    chords.push({ from: a, to: b, bidirectional: l.bidirectional })
+  }
+  return [...spokes, ...chords]
+})
+
+const centerImage = computed(() => thumbnailFor(props.widgetId))
 
 const wiringCount = computed(() =>
   myLinks.value.length + myAttachments.value.length + usedConnections.value.length + usedApis.value.length
@@ -622,7 +694,14 @@ function needsSetup(link: Link): boolean {
            art. In a normally-sized widget box that cost the whole fold: opening Wires
            showed a diagram and a text box, and the wiring list and the picker both
            started below the visible area. -->
-      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1 mt-3" />
+      <LinksRadialArt
+        v-if="hasWiring && roomy"
+        :nodes="radialNodes"
+        :edges="radialEdges"
+        :center-image="centerImage"
+        :center-label="widgetTitle"
+        class="mb-1 mt-3"
+      />
       <p
         class="text-center text-[11px] font-medium text-muted"
         :class="hasWiring && roomy ? '' : 'mt-2'"

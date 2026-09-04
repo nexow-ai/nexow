@@ -3,7 +3,6 @@ import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'v
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { claimAutoRepair } from '~/widgets/autoRepair'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -22,6 +21,7 @@ import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { posterFor } from '~/widgets/posters'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -160,6 +160,12 @@ function handleLog(entry: WidgetLogEntry): void {
   if (!versionId || !message) return
   if (!claimAutoRepair(props.widget.id, versionId)) return
   void nuxtApp.runWithContext(async () => {
+    // Imported HERE, not at the top of the file: useWidgetChat reaches the codegen
+    // client and the builder prompt, and this component is mounted once per widget on
+    // the canvas — a static edge puts all of it in the boot bundle to service a repair
+    // turn that most widgets never need. runWithContext already wraps this, so the
+    // composable still has its Nuxt context after the await.
+    const { useWidgetChat } = await import('~/composables/widgets/useWidgetChat')
     const scope = effectScope(true)
     try {
       const chat = scope.run(() => useWidgetChat(() => props.widget.id))
@@ -170,10 +176,27 @@ function handleLog(entry: WidgetLogEntry): void {
   }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
 }
 
+/** The widget's own last rendered still, for the boot poster. Read from the device's
+ *  warm copy, which the boot primes before the app is declared ready — so it is already
+ *  in memory when this box mounts, whereas the account's previews are a DEFERRED sync
+ *  collection and are still on the network at this point. See ~/widgets/posters. */
+const poster = computed(() => posterFor(props.widget.id) ?? null)
+
+// TRUE once this widget's code has actually been read. Until then `activeCode` is the
+// empty string, which is indistinguishable from "this widget has no code" — so a box
+// with a widget in it would announce itself as empty on the way to rendering. Only
+// consulted where there is a still to show instead (see the template): without one the
+// hero is still the best guess, and a widget with no stored preview usually is empty.
+const codeLoaded = ref(false)
+
 async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
   await flushLogs()
   const vid = await code.loadCode(props.widget.id)
+  // The widget's own code is known HERE — before the log hydration below, which nothing
+  // on screen waits for. Gating the box on that too would hold a widget with no code
+  // behind its cover for an IndexedDB read it has no reason to care about.
+  codeLoaded.value = true
   // Hydrate the most recent logs for this version so a refresh keeps history;
   // the running iframe appends new lines on top.
   await hydrateFor(vid)
@@ -234,7 +257,12 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 // After loading the code, restore a codeless widget's in-progress conversation
 // (if any) so it never boots into the welcome hero mid-build.
 async function loadCodeAndRestoreView() {
-  await loadCode()
+  codeLoaded.value = false
+  try {
+    await loadCode()
+  } finally {
+    codeLoaded.value = true
+  }
   await maybeRestoreConversation()
 }
 onMounted(loadCodeAndRestoreView)
@@ -246,15 +274,28 @@ watch(() => props.widget.id, loadCodeAndRestoreView)
 // has no stored preview once mounted, capture one after its first paint
 // (captureThumbnailFor waits for a capturable runtime and gives up quietly on
 // empty prompt-only widgets).
+//
+// ONLY once the stored previews have actually arrived. Thumbnails are a deferred
+// hydration collection, so for the first seconds of every cloud boot the map is empty
+// — and this check read that as "no preview exists". The result was a rasterization
+// per widget, then an upload per widget, on every single boot of every account that
+// already had all of them. Waiting is free: nothing on screen is gated on a preview.
+//
+// And only for the screen the user is looking at. Capturing a widget on a screen that
+// is parked off-view means rasterizing a paused, possibly not-yet-painted widget — a
+// blank preview at the cost of a freeze.
 onMounted(() => {
   if (!import.meta.client) return
-  if (thumbnails.thumbnailFor(props.widget.id)) {
-    // Already captured — but a library entry sharing this widget's code may
-    // still be preview-less (deployed before propagation existed): fill it.
-    void thumbnails.propagateThumbnail(props.widget.id)
-    return
-  }
-  void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+  void thumbnails.ensureThumbnailsLoaded().then(() => {
+    if (thumbnails.thumbnailFor(props.widget.id)) {
+      // Already captured — but a library entry sharing this widget's code may
+      // still be preview-less (deployed before propagation existed): fill it.
+      void thumbnails.propagateThumbnail(props.widget.id)
+      return
+    }
+    if (!widgetVisible.value) return
+    void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+  })
 })
 
 // A generation completing is independent of the prompt panel's lifecycle: if the
@@ -334,6 +375,11 @@ const PORTALLED_SURFACE =
   '[data-reka-popper-content-wrapper], [data-dismissable-layer], [role="dialog"], [role="menu"], [role="listbox"]'
 
 function onDocumentPointerDown(e: PointerEvent) {
+  // Cheapest checks first. This runs on EVERY pointerdown anywhere on the page, once
+  // per widget on the canvas — so anything below it is multiplied by how many widgets
+  // the user has. The DOM queries in particular used to run unconditionally, which
+  // made a single click cost a querySelector + a closest() per widget.
+  if (viewMode.value !== 'prompt') return
   if (linkPick.sourceId.value || selection.selecting.value) return
   const target = e.target
   if (!(target instanceof Node)) return
@@ -463,9 +509,17 @@ async function onEmptyHeroApplied() {
   void refreshLibraryAndPreview()
 }
 
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocumentPointerDown)
-})
+// Only listen while this widget is actually in the state the handler exists for. A
+// canvas of widgets otherwise holds one document-level listener each, permanently, for
+// a condition almost none of them are ever in.
+let pointerBound = false
+function bindPointerWatch(bind: boolean) {
+  if (bind === pointerBound || !import.meta.client) return
+  pointerBound = bind
+  if (bind) document.addEventListener('pointerdown', onDocumentPointerDown)
+  else document.removeEventListener('pointerdown', onDocumentPointerDown)
+}
+watch(viewMode, (mode) => bindPointerWatch(mode === 'prompt'), { immediate: true })
 watch(
   () => generation.revision.value,
   async () => {
@@ -506,7 +560,7 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  bindPointerWatch(false)
   maybeRestoreWelcome()
   unbindCrossTab?.()
   unbindCrossTab = null
@@ -566,8 +620,14 @@ watch(
 
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
-  <div class="relative min-h-0 flex-1" :data-widget-body="widget.id">
-    <WidgetsEmbedEditor
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id">
+    <!-- Lazy, all four: these are the EDITOR surfaces, and this component is mounted
+         once per widget on the canvas. Un-prefixed, Nuxt links the whole builder — the
+         chat, the code editor, the version rail and the codegen client behind them —
+         into the boot bundle of every session, including the overwhelming majority
+         that never open it. They are already gated on the view mode, so the chunk
+         arrives with the editor the user just asked for. -->
+    <LazyWidgetsEmbedEditor
       v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
       :widget-id="widget.id"
@@ -577,7 +637,7 @@ watch(
       @open-builder="openBuilderFromEmbed"
       @rename="emit('update', { title: $event })"
     />
-    <WidgetsPromptPanel
+    <LazyWidgetsPromptPanel
       v-else-if="viewMode === 'prompt' && !isLocked"
       class="widget-body-panel"
       :widget-id="widget.id"
@@ -598,6 +658,7 @@ watch(
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
+      :poster="poster"
       :title="widget.title"
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
@@ -613,6 +674,16 @@ watch(
     >
       <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
     </div>
+    <!-- Still reading this widget's code, and we know what it looked like last time.
+         Pixel-identical to the cover the runtime raises a moment later, so the hand-off
+         between the two is invisible — and it keeps the welcome hero (which means "this
+         widget is empty") off the screen of a widget that is merely unread.
+         Gated on HAVING a still: without one there is nothing better to show than the
+         hero, and a widget with no stored preview is usually one with nothing in it.
+         Gated on being ON SCREEN for the same reason the runtime's own poster is —
+         every workspace's every screen's every widget renders a body, and one decoded
+         bitmap per widget in the ACCOUNT is not a thing to put on a boot. -->
+    <WidgetsBootPoster v-else-if="!codeLoaded && poster && widgetVisible" :poster="poster" decorative />
     <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
          inside a click-through wrapper button — nested buttons are invalid and a
          tile click would bubble straight into the prompt composer. -->
@@ -631,10 +702,10 @@ watch(
          ends up in the video. Mounted only during a take: it owns a
          ResizeObserver and window listeners, and there is one of these per
          widget on the canvas. -->
-    <CaptureCameraBubble v-if="recordingHere" />
+    <LazyCaptureCameraBubble v-if="recordingHere" />
 
     <!-- Reading an older commit, now back on the running widget: which build? -->
-    <WidgetsVersionRunPrompt
+    <LazyWidgetsVersionRunPrompt
       v-if="runPrompt"
       :latest-n="runPrompt.latestN"
       :picked-n="runPrompt.pickedN"
@@ -642,7 +713,7 @@ watch(
       @picked="onRunPicked"
     />
 
-    <WidgetsRepublishOverlay
+    <LazyWidgetsRepublishOverlay
       v-if="republishOpen && viewMode === 'ui'"
       :has-marketplace="republishHasMarketplace"
       :has-community="republishHasCommunity"
@@ -655,6 +726,9 @@ watch(
 
 <style scoped>
 .widget-body-panel {
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
   animation: widget-body-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

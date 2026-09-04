@@ -29,6 +29,7 @@ export interface LinkSourceCard {
   status: LinkSourceStatus
   icon: string
   logoUrl?: string
+  logoFit?: 'cover' | 'contain'
   /** An agent's own accent hex. */
   accent?: string
 }
@@ -99,7 +100,8 @@ export function useLinkInventory(widgetId: () => string) {
             ? ('keyless' as const)
             : ('needsKey' as const),
         icon: KIND_ICON.connection,
-        logoUrl: v.logoUrl ?? undefined
+        logoUrl: v.logoUrl ?? undefined,
+        logoFit: v.logoFit
       }))
       .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.label.localeCompare(b.label))
   )

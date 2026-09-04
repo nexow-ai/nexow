@@ -71,6 +71,9 @@ yarn.lock
 
 .tmp
 
+# Perf-audit profiles, reports, and signed-in Chrome user-data (scripts/perf-audit.mjs)
+.perf
+
 # Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp
 # Created when the CLI is run from the wrong cwd — not part of the repo.

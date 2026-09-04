@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { __resetPersistedStateBindingsForTests, reloadPersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
@@ -53,6 +54,12 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
 }))
 // The hub's inventory reaches into connections/bots/agents (Supabase, IndexedDB) —
 // none of which this file is about. One peer widget is enough for the routing tests.
+vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
+  useWidgetThumbnails: () => ({
+    thumbnailFor: () => undefined,
+    loadThumbnails: vi.fn(async () => {})
+  })
+}))
 vi.mock('~/composables/links/useLinkInventory', () => ({
   useLinkInventory: () => ({
     widgets: ref([{ id: 'w2', title: 'W2', scope: 'screen', dashboardId: 'd1', workspaceId: 'ws1' }]),
@@ -87,6 +94,9 @@ function mount(props: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  __resetPersistedStateBindingsForTests()
+  try { localStorage.removeItem('nexow-wires-intro') } catch {}
+  reloadPersistedBooleanState('nexow-wires-intro', false)
   linksArr.value = []
   vi.clearAllMocks()
 })
@@ -96,8 +106,8 @@ describe('LinksTab', () => {
     const wrapper = await mount()
     expect(wrapper.text()).toContain('Widgets')
     expect(wrapper.text()).toContain('Connections')
-    expect(wrapper.text()).toContain('What are Wires?')
-    expect(wrapper.text()).toContain('carries events between two widgets')
+    expect(wrapper.find('button[aria-label="What are wires?"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('carries events between two widgets')
     // List view has no prompt textarea.
     expect(wrapper.find('textarea').exists()).toBe(false)
   })

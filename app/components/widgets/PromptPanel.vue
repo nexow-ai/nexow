@@ -303,13 +303,15 @@ function onCancelCode() {
        answer its own container query, so the chrome that shrinks has to be inside
        it), the inner one is the panel. -->
   <div class="widget-panel h-full min-h-0">
-    <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
+    <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
-           hover state or a `hasCode` gate. -->
-      <div class="flex shrink-0 items-center gap-1">
+           hover state or a `hasCode` gate. The track is a pill (same radius as
+           the chips inside it) with the accent stroke all the way around. -->
+      <div class="widget-editor-tabs flex shrink-0 items-center gap-1">
         <UiSegmentedControl
           fill
+          pill
           class="min-w-0 flex-1"
           :model-value="tab"
           :items="tabItems"
@@ -344,7 +346,7 @@ function onCancelCode() {
           <Transition name="widget-panel-tab" mode="out-in">
             <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
               <!-- Prompt tab -->
-              <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+              <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                 <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
                      platform mode needs sign-in for credits. Offer both paths instead of a
                      dead-end. -->
@@ -468,6 +470,14 @@ function onCancelCode() {
 </template>
 
 <style scoped>
+.widget-editor-tabs {
+  overflow: hidden;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-primary);
+  box-shadow: var(--nexow-chrome-rule-glow);
+  padding: 0.125rem 0.25rem;
+}
+
 .version-note {
   display: flex;
   align-items: center;

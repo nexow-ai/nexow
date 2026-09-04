@@ -841,7 +841,8 @@ describe('WidgetsPromptChat', () => {
     // Caught in the running app: dragged narrow, the toolbar wraps its controls onto
     // two or three lines and becomes taller than the whole panel. The composer sized
     // itself from that (toolbar + a line of text) and hung out through the bottom of
-    // the widget, send button and all.
+    // the widget, send button and all. Chrome (column gap + resize pad) is reserved
+    // too — a composer that "fit" 116 − 48 still sat a gap below the fold.
     it('never grows past the panel, even when the toolbar alone is taller than it', async () => {
       const proto = HTMLElement.prototype as unknown as Record<string, unknown>
       const originalOffset = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')
@@ -849,12 +850,24 @@ describe('WidgetsPromptChat', () => {
       const restore = withPanelHeight(116)
       try {
         const wrapper = await mount()
-        // 116 − 48 for the thread. NOT 148 (the wrapped toolbar plus a line of text).
-        expect(heightOf(wrapper)).toBe(68)
+        // 116 − 48 thread − 10 chrome (short-panel gap + handle). NOT 148 (toolbar + text).
+        expect(heightOf(wrapper)).toBe(58)
       } finally {
         restore()
         if (originalOffset) Object.defineProperty(proto, 'offsetHeight', originalOffset)
         else delete proto.offsetHeight
+      }
+    })
+
+    it('lets a short column scroll to the composer instead of clipping it', async () => {
+      const restore = withPanelHeight(90)
+      try {
+        const wrapper = await mount()
+        expect(wrapper.find('.chat-col').classes()).toContain('overflow-y-auto')
+        // 90 − 10 chrome. The thread collapses rather than pushing the send row off-box.
+        expect(heightOf(wrapper)).toBeLessThanOrEqual(80)
+      } finally {
+        restore()
       }
     })
 

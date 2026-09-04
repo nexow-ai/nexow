@@ -8,11 +8,69 @@
 // Plain module, no I/O, no Vue: reactivity stays in the stores that consume the
 // seam (they already re-read after a broadcastStoreChange ping).
 
-import type { DocCollection, DocRow } from '~/sync/docTypes'
+import { widgetIdOfChild, type DocCollection, type DocRow } from '~/sync/docTypes'
 
 const _docs = new Map<DocCollection, Map<string, unknown>>()
 /** updatedAt of the newest row ever applied (ISO) — the catch-up watermark. */
 let _watermark = ''
+
+/**
+ * OWNER INDEX for the widget child collections.
+ *
+ * `widget-version` and `widget-chat` are append-only and unbounded in practice (see
+ * pruneVersions — the 50-cap almost never fires because every commit extends the
+ * active parent chain). An account that has been used for a while holds thousands of
+ * them in ONE bucket.
+ *
+ * The codec's `childEntries` used to answer "this widget's children" by materializing
+ * the whole bucket (`[...map.entries()]`) and prefix-filtering it. That is O(all
+ * children) per call — and it is called on EVERY widget mount (loadCode →
+ * getActiveVersion → assembleRecord reads both buckets), so a screen of N widgets did
+ * O(N × total children) work plus N array allocations of everything the account has
+ * ever generated, on the main thread, during boot.
+ *
+ * This index makes it O(that widget's children). It is maintained in the three places
+ * a bucket changes (set / delete / replace-all) and is only built for the child
+ * collections — every other collection is flat and small.
+ */
+const CHILD_COLLECTIONS: readonly DocCollection[] = ['widget-version', 'widget-chat', 'widget-data']
+const _childIndex = new Map<DocCollection, Map<string, Set<string>>>()
+
+function isChildCollection(collection: DocCollection): boolean {
+  return CHILD_COLLECTIONS.includes(collection)
+}
+
+function indexBucket(collection: DocCollection): Map<string, Set<string>> {
+  let b = _childIndex.get(collection)
+  if (!b) {
+    b = new Map()
+    _childIndex.set(collection, b)
+  }
+  return b
+}
+
+function indexAdd(collection: DocCollection, docId: string): void {
+  if (!isChildCollection(collection)) return
+  const owner = widgetIdOfChild(docId)
+  if (!owner) return
+  const b = indexBucket(collection)
+  let ids = b.get(owner)
+  if (!ids) {
+    ids = new Set()
+    b.set(owner, ids)
+  }
+  ids.add(docId)
+}
+
+function indexRemove(collection: DocCollection, docId: string): void {
+  if (!isChildCollection(collection)) return
+  const owner = widgetIdOfChild(docId)
+  if (!owner) return
+  const ids = _childIndex.get(collection)?.get(owner)
+  if (!ids) return
+  ids.delete(docId)
+  if (!ids.size) _childIndex.get(collection)?.delete(owner)
+}
 
 function bucket(collection: DocCollection): Map<string, unknown> {
   let b = _docs.get(collection)
@@ -35,16 +93,51 @@ export function cacheEntries<T = unknown>(collection: DocCollection): [string, T
   return [...(_docs.get(collection)?.entries() ?? [])] as [string, T][]
 }
 
+/**
+ * The entries of ONE widget's children in `collection`, without touching the rest of
+ * the bucket. Falls back to a scan for collections that carry no owner index, so a
+ * caller never has to know which collections are indexed.
+ */
+export function cacheChildEntries<T = unknown>(
+  collection: DocCollection,
+  widgetId: string
+): [string, T][] {
+  const b = _docs.get(collection)
+  if (!b) return []
+  const ids = _childIndex.get(collection)?.get(widgetId)
+  if (!ids) {
+    if (isChildCollection(collection)) return []
+    const prefix = `${widgetId}:`
+    const out: [string, T][] = []
+    for (const [docId, data] of b) if (docId.startsWith(prefix)) out.push([docId, data as T])
+    return out
+  }
+  const out: [string, T][] = []
+  for (const docId of ids) {
+    const data = b.get(docId)
+    if (data !== undefined) out.push([docId, data as T])
+  }
+  return out
+}
+
+/** Every widget id that owns at least one doc in a child collection — O(owners),
+ *  where the naive form is O(all children). */
+export function cacheChildOwners(collection: DocCollection): string[] {
+  return [...(_childIndex.get(collection)?.keys() ?? [])]
+}
+
 export function cacheHas(collection: DocCollection, docId: string): boolean {
   return _docs.get(collection)?.has(docId) ?? false
 }
 
 export function cacheSet(collection: DocCollection, docId: string, data: unknown): void {
   bucket(collection).set(docId, data)
+  indexAdd(collection, docId)
 }
 
 export function cacheDelete(collection: DocCollection, docId: string): void {
   _docs.get(collection)?.delete(docId)
+  indexRemove(collection, docId)
 }
 
 /** Apply one replicated row (hydration or realtime): tombstones delete, live rows
@@ -58,6 +151,7 @@ export function cacheApplyRow(row: DocRow): void {
 /** Clean-replace the whole working set (boot hydration / account switch). */
 export function cacheReplaceAll(rows: DocRow[]): void {
   _docs.clear()
+  _childIndex.clear()
   _watermark = ''
   for (const row of rows) cacheApplyRow(row)
 }
@@ -65,6 +159,7 @@ export function cacheReplaceAll(rows: DocRow[]): void {
 /** Drop everything (logout wipe / teardown). */
 export function cacheClear(): void {
   _docs.clear()
+  _childIndex.clear()
   _watermark = ''
 }
 

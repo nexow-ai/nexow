@@ -180,21 +180,22 @@ onBeforeUnmount(() => {
         <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
       </div>
       <UiEditableLabel
+        class="min-w-0 flex-1"
         :model-value="title"
         :editable="!isLocked"
-        label-class="truncate text-xs font-medium text-highlighted"
+        label-class="block min-w-0 truncate text-xs font-medium text-highlighted"
         input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
         @update:model-value="emit('rename', $event)"
       />
     </div>
 
     <!-- Trailing controls. The off-screen wire pill leads them and stays
-         visible at rest (it's a status mark, not chrome); the rest fade in
-         on hover so the header stays quiet when you're not using it.
-
+         visible at rest (it's a status mark, not chrome). Hover actions are
+         `display: none` until needed — max-width: 0 still left them in the
+         parent's min-content, which is what kept "M.." in an empty bar.
          Right-click anywhere in here opens the chrome menu; strip the cluster
          bare and the stub at the end of it keeps that target alive. -->
-    <div class="flex items-center gap-1" @contextmenu.capture.prevent.stop="onChromeContextMenu">
+    <div class="flex min-w-0 items-center gap-1" @contextmenu.capture.prevent.stop="onChromeContextMenu">
       <UPopover
         v-if="offScreenLinks?.length && shows('offScreenLinks')"
         v-model:open="offScreenMenuOpen"
@@ -240,13 +241,15 @@ onBeforeUnmount(() => {
         @share-image="emit('shareImage')"
       />
 
-      <div class="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+      <div
+        class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
+      >
         <!-- Editor tabs first (Chat / Wires / Code / Terminal), then capture →
              publish → re-boot → collapse / minimize / maximize / close.
 
-             `shrink-0` on this row, not on the title: the bar is a fixed h-7 with
-             no room to spare, and squeezing the buttons is how a long title used
-             to clip them. -->
+             `hidden` (not opacity / max-width) so the row is out of the flex
+             min-content at rest and the title can use the bar. Shown on hover,
+             keyboard focus, or a coarse/touch pointer. -->
         <template v-if="!isLocked && shows('editorTabs')">
           <UTooltip
             v-if="isPrompt"

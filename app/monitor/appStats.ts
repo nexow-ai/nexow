@@ -35,6 +35,14 @@ export interface AppStatsSample {
   /** Bytes received. 0 for cross-origin responses without Timing-Allow-Origin,
    *  so this is a floor, not a total — the request count is always complete. */
   netInBytes: number
+  /** Subset of netReqs whose initiator was fetch / XHR / beacon. */
+  netFetchReqs: number
+  /** Subset whose initiator was a script. */
+  netScriptReqs: number
+  /** Subset whose initiator was img / css / link / media. */
+  netAssetReqs: number
+  /** Resources served from cache (transferSize 0 with a non-zero body). */
+  netCacheHits: number
   /** Sampled while the tab was hidden (rAF parked, timers throttled). */
   hidden: boolean
 }
@@ -66,6 +74,10 @@ export function createAppStatsProbe(): AppStatsProbe {
   let lagN = 0
   let netReqs = 0
   let netInBytes = 0
+  let netFetchReqs = 0
+  let netScriptReqs = 0
+  let netAssetReqs = 0
+  let netCacheHits = 0
 
   const observers: PerformanceObserver[] = []
 
@@ -87,6 +99,12 @@ export function createAppStatsProbe(): AppStatsProbe {
           const r = entry as PerformanceResourceTiming
           netReqs++
           netInBytes += r.transferSize || r.encodedBodySize || 0
+          const kind = r.initiatorType || ''
+          if (kind === 'fetch' || kind === 'xmlhttprequest' || kind === 'beacon') netFetchReqs++
+          else if (kind === 'script') netScriptReqs++
+          else if (kind === 'img' || kind === 'image' || kind === 'css' || kind === 'link' || kind === 'video' || kind === 'audio' || kind === 'icon') netAssetReqs++
+          // Disk/memory cache: a body arrived but nothing crossed the network.
+          if (r.transferSize === 0 && (r.encodedBodySize > 0 || r.decodedBodySize > 0)) netCacheHits++
         }
       })
       obs.observe({ type: 'resource' })
@@ -148,6 +166,10 @@ export function createAppStatsProbe(): AppStatsProbe {
       domNodes: document.getElementsByTagName('*').length,
       netReqs,
       netInBytes,
+      netFetchReqs,
+      netScriptReqs,
+      netAssetReqs,
+      netCacheHits,
       hidden: document.hidden
     }
 
@@ -159,6 +181,10 @@ export function createAppStatsProbe(): AppStatsProbe {
     lagN = 0
     netReqs = 0
     netInBytes = 0
+    netFetchReqs = 0
+    netScriptReqs = 0
+    netAssetReqs = 0
+    netCacheHits = 0
 
     return sample
   }
