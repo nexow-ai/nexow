@@ -347,6 +347,11 @@ const PORTALLED_SURFACE =
   '[data-reka-popper-content-wrapper], [data-dismissable-layer], [role="dialog"], [role="menu"], [role="listbox"]'
 
 function onDocumentPointerDown(e: PointerEvent) {
+  // Cheapest checks first. This runs on EVERY pointerdown anywhere on the page, once
+  // per widget on the canvas — so anything below it is multiplied by how many widgets
+  // the user has. The DOM queries in particular used to run unconditionally, which
+  // made a single click cost a querySelector + a closest() per widget.
+  if (viewMode.value !== 'prompt') return
   if (linkPick.sourceId.value || selection.selecting.value) return
   const target = e.target
   if (!(target instanceof Node)) return
@@ -476,9 +481,17 @@ async function onEmptyHeroApplied() {
   void refreshLibraryAndPreview()
 }
 
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocumentPointerDown)
-})
+// Only listen while this widget is actually in the state the handler exists for. A
+// canvas of widgets otherwise holds one document-level listener each, permanently, for
+// a condition almost none of them are ever in.
+let pointerBound = false
+function bindPointerWatch(bind: boolean) {
+  if (bind === pointerBound || !import.meta.client) return
+  pointerBound = bind
+  if (bind) document.addEventListener('pointerdown', onDocumentPointerDown)
+  else document.removeEventListener('pointerdown', onDocumentPointerDown)
+}
+watch(viewMode, (mode) => bindPointerWatch(mode === 'prompt'), { immediate: true })
 watch(
   () => generation.revision.value,
   async () => {
@@ -519,7 +532,7 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  bindPointerWatch(false)
   maybeRestoreWelcome()
   unbindCrossTab?.()
   unbindCrossTab = null
@@ -579,7 +592,7 @@ watch(
 
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
-  <div class="relative min-h-0 flex-1" :data-widget-body="widget.id">
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id">
     <WidgetsEmbedEditor
       v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
@@ -668,6 +681,9 @@ watch(
 
 <style scoped>
 .widget-body-panel {
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
   animation: widget-body-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
