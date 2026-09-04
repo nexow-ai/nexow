@@ -2,6 +2,85 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.12.0](https://github.com/nexow-ai/nexow/compare/v0.11.0...v0.12.0) (2026-09-04)
+
+
+### Bug Fixes
+
+* **boot:** prime posters before local-mode ready ([cba537e](https://github.com/nexow-ai/nexow/commit/cba537e98dfebfb0f176ea1d16854e3364cd3a0b))
+* **chrome:** refresh the quiet ceiling from the last event ([a0f62d2](https://github.com/nexow-ai/nexow/commit/a0f62d2230578da412ef114319b347efaed7022a))
+* **collab:** clear the presence clock with null to match its type ([7c2b729](https://github.com/nexow-ai/nexow/commit/7c2b729e793304e92a12b4e16cfc84cee57ae625))
+* **copilot:** keep the placeholder timer off while the composer is clipped ([5b5a6fc](https://github.com/nexow-ai/nexow/commit/5b5a6fc877f4faf74c3c28f49a05e52799445cb1))
+* **sync:** pull widget versions and chats with the boot again ([4eff688](https://github.com/nexow-ai/nexow/commit/4eff688103cafd2944a25ae916847b2efb35565a))
+* **sync:** wait for deferred docs before a privacy-mode bundle ([08c2d68](https://github.com/nexow-ai/nexow/commit/08c2d6845ebd8a6c443199b7eb098d3ae8c1e274))
+* **ui:** collapse header hover actions so titles can use the bar ([d3f61c2](https://github.com/nexow-ai/nexow/commit/d3f61c2d4e7074ad8d1a7bd4d2b0ff447d16ff04))
+* **ui:** ignore zero canvas size readings ([4211eee](https://github.com/nexow-ai/nexow/commit/4211eeecc7458d4a1c5343a3d9460f201c667955))
+* **ui:** stop Maximize walking through a seam-joined neighbour ([ff90de4](https://github.com/nexow-ai/nexow/commit/ff90de4617f423a8a51a5500df559e7359ad8fa2))
+* **widgets:** announce the boot cover once and veil it behind the loader ([589d0ea](https://github.com/nexow-ai/nexow/commit/589d0ea77f6287109c05ea9aa68660639c10fc11))
+* **widgets:** bound poster priming and adopt only after hydration ([f2c6957](https://github.com/nexow-ai/nexow/commit/f2c6957789be16e745e7dee05c56148ae30ffded))
+* **widgets:** declare awaitingContent on the bridge return type ([f39ba83](https://github.com/nexow-ai/nexow/commit/f39ba83af68fc886d79ebf737cb5d1318c96b7b2))
+* **widgets:** derive stats-probe phase from the widget id ([0a3a08f](https://github.com/nexow-ai/nexow/commit/0a3a08f086c34761b9effcb627969b35612dcfa2))
+* **widgets:** drop a parked widget's decoded still mid-boot ([93fb010](https://github.com/nexow-ai/nexow/commit/93fb01030162e0f0184a877e582ff07d1c178202))
+* **widgets:** keep the first-boot still through a mid-handover rebuild ([7e89140](https://github.com/nexow-ai/nexow/commit/7e89140241e01a2d787be1ce3d7309f3e39c709b))
+* **widgets:** key mount-queue slots per request, not per widget ([7105c4f](https://github.com/nexow-ai/nexow/commit/7105c4f29970c5db06d38bf2a9ed1d55666b9596))
+* **widgets:** only cover an unread box when a still exists ([3225f04](https://github.com/nexow-ai/nexow/commit/3225f04a28ffb0bd51ceee43462803302f035945))
+* **widgets:** persist a still the map already holds but the device does not ([d8e2db1](https://github.com/nexow-ai/nexow/commit/d8e2db1de6216f4a6bdf6ba81bcbd9c15fd88830))
+* **widgets:** register capture only after the sandbox is granted ([d28ab87](https://github.com/nexow-ai/nexow/commit/d28ab8706aa8ca3116158427bf011d88eb0139a6))
+* **widgets:** skip unread posters on off-screen boxes ([0036e9a](https://github.com/nexow-ai/nexow/commit/0036e9a25f3e5f2e018c193f137b09e74301eeab))
+
+
+### Features
+
+* **connections:** expose history-hub cache stats ([b0fdfa7](https://github.com/nexow-ai/nexow/commit/b0fdfa709b3676085d17f34e9a048dd5a0484ede))
+* **header:** add a refresh-all toolbar action ([c50c505](https://github.com/nexow-ai/nexow/commit/c50c505ed644643791abae28d657c075f180ca5c))
+* **i18n:** copy for monitor perf, inventory, and breakdown ([3f802ed](https://github.com/nexow-ai/nexow/commit/3f802ed29293e19b41c42b652da2e0d1fc148d88))
+* **links:** draw wiring as a concentric graph with real marks ([64ec2c8](https://github.com/nexow-ai/nexow/commit/64ec2c8e1ca004aa74e6c8a356f8d741bf3c4b0d))
+* **monitor:** add a focusable hint chip for metric copy ([1629226](https://github.com/nexow-ai/nexow/commit/1629226c612299e2450a55971a11c1e1253bd723))
+* **monitor:** classify host network by initiator ([40d8fa7](https://github.com/nexow-ai/nexow/commit/40d8fa752b2157bc6501ada69533dd712c2a2130))
+* **monitor:** extract shared percentile helpers ([342ee2c](https://github.com/nexow-ai/nexow/commit/342ee2cb193ac20d8542dbd22b73e213f62e4359))
+* **monitor:** inventory widgets by screen and workspace ([0042b12](https://github.com/nexow-ai/nexow/commit/0042b126c5c9d354a9a610bf6bf13779bfadbf1d))
+* **monitor:** present a compact tile grid for derived stats ([fec061b](https://github.com/nexow-ai/nexow/commit/fec061b92f3888c58ad3f48d6c2384832d4902dd))
+* **monitor:** present a shared breakdown list ([00e2efe](https://github.com/nexow-ai/nexow/commit/00e2efefe796cff2c31508c08ca0237d99aeed58))
+* **monitor:** record ctx.data traffic per connector ([61527bf](https://github.com/nexow-ai/nexow/commit/61527bf543453028cf9f805b1a9efaa254610722))
+* **monitor:** show perf tails and a tabbed breakdown ([e43ede1](https://github.com/nexow-ai/nexow/commit/e43ede124c5f3d6f751e7f351e95ad9c0a843a4f))
+* **monitor:** summarize the app stats window ([2d9a92e](https://github.com/nexow-ai/nexow/commit/2d9a92efd5dd2cdda1c6583e4685ad05176a55d5))
+* **perf:** add a Chrome DevTools cold-load audit ([6e4862b](https://github.com/nexow-ai/nexow/commit/6e4862b8ceba5f5b3acacea277c03393150dbfcb))
+* **perf:** pause ambient chart scenes when nobody is looking ([21769ce](https://github.com/nexow-ai/nexow/commit/21769cee2bdd47edd934505a4a9969576df551ed))
+* **perf:** report compressed sizes of the production build ([e0dc53d](https://github.com/nexow-ai/nexow/commit/e0dc53d0d90c17a8a0d20c0c3f9758f1761af6bb))
+* **perf:** share an idle scheduler and stagger panel warmup ([00f1004](https://github.com/nexow-ai/nexow/commit/00f10044a79275636ea98386931209938a3059a6))
+* **ui:** draw the chrome accent rule under widget panel tabs ([8b7d95f](https://github.com/nexow-ai/nexow/commit/8b7d95f61376675b4d42f8e5ebccfb212fc08f31))
+* **ui:** keep fullscreen widgets above the dock ([781314f](https://github.com/nexow-ai/nexow/commit/781314f137cb8fbeacbed705f2f35e62e3509072))
+* **ui:** pill editor tabs and keep the composer inside the box ([75dda33](https://github.com/nexow-ai/nexow/commit/75dda33343777acba5211dd9e8c6f068aa140efa))
+* **widgets:** admit sandbox iframes through a mount queue ([bf78219](https://github.com/nexow-ai/nexow/commit/bf78219dc26fe86a0abc7824b4be0675ee90d9f7))
+* **widgets:** cover a booting box with its last still ([04c5f3d](https://github.com/nexow-ai/nexow/commit/04c5f3dbbe7307c128289159a2bc8c052a69ebab))
+* **widgets:** keep a device cache of last-rendered stills ([13835e1](https://github.com/nexow-ai/nexow/commit/13835e12aaba97ea1fce19ff63cccf2c7601b105))
+* **widgets:** let the author ask in Chat from the unpublished API list ([f7f1a41](https://github.com/nexow-ai/nexow/commit/f7f1a417dccf68270aaaddee1105b1761ca48fd7))
+* **widgets:** scope posters by account and cache only what a box asked for ([d092570](https://github.com/nexow-ai/nexow/commit/d092570d4487310d238c0e6dbd7098eaf3b6386c))
+* **widgets:** turn the unpublished API tab into a publish onboarding ([48155bb](https://github.com/nexow-ai/nexow/commit/48155bb1a42a9a42a5c6741a4afbf5818b3d635b))
+
+
+### Performance Improvements
+
+* **boot:** lazy-load share dialogs from the workspace host ([d24c595](https://github.com/nexow-ai/nexow/commit/d24c595d768693714d61b32bf93bbcdec26fed1d))
+* **boot:** lazy-load widget editor surfaces from the canvas body ([df6aa96](https://github.com/nexow-ai/nexow/commit/df6aa960ea9a6c3337e6b29a2fcb9368e854305d))
+* **boot:** load the copilot graph only when it is used ([021eabc](https://github.com/nexow-ai/nexow/commit/021eabca0a9a1a54d3bf88302bc704ea2b95a6ae))
+* **canvas:** reuse an empty off-screen-links array across widgets ([fc909ea](https://github.com/nexow-ai/nexow/commit/fc909ea651671de6e5ce6fc75a26d4789e60f9d3))
+* **chrome:** ignore panel-body mutations when measuring the accent rule ([83cb807](https://github.com/nexow-ai/nexow/commit/83cb8072284ab3a6286db9fef8969212037ebed0))
+* **chrome:** pause ambient scenes via the busy flag ([01065a4](https://github.com/nexow-ai/nexow/commit/01065a47033b242027b3fe7a41abf259ae6ac6fa))
+* **chrome:** pause decorative animations during user gestures ([99e76c9](https://github.com/nexow-ai/nexow/commit/99e76c957dfa8eca83b9787718a448dcb1b31a19))
+* **chrome:** skip rendering closed side-panel subtrees ([026e176](https://github.com/nexow-ai/nexow/commit/026e176c2ed5524ecabe5fb1ec98e8609f8d6a54))
+* **chrome:** treat a zero-area intersection as off-screen ([800e63e](https://github.com/nexow-ai/nexow/commit/800e63e8ab1ab17475a7b9a43e8429df33b96599))
+* **collab:** tick the presence clock only while a session is live ([a1ee82f](https://github.com/nexow-ai/nexow/commit/a1ee82f1765a7453ba50ade02f21da243a41b361))
+* **connections:** build the venue catalog on first use ([4b5a803](https://github.com/nexow-ai/nexow/commit/4b5a80378d61af83490eb297c0ff5253e717d619))
+* **copilot:** stop placeholder rotation while the composer is clipped ([d60981a](https://github.com/nexow-ai/nexow/commit/d60981a1242f6612557a1d83400ffedb99b88968))
+* **copilot:** tick the composer clock only while the panel is open ([6e860e5](https://github.com/nexow-ai/nexow/commit/6e860e59fa18f893d114a193b78bb7c6e8c6ec02))
+* **sync:** defer version and chat docs until after first paint ([a5c271f](https://github.com/nexow-ai/nexow/commit/a5c271f01ba280dff0ce87da9d2a5676d4e91792))
+* **sync:** index child docs so widget mounts skip full history ([4ec6e09](https://github.com/nexow-ai/nexow/commit/4ec6e09632ce256a0c26b0536db358724dc66b33))
+* **ui:** remeasure screen tabs only when their shape changes ([0a45aec](https://github.com/nexow-ai/nexow/commit/0a45aec3fb02be3933e53af3c8e8dd950caa1593))
+* **ui:** start panel warmup after boot, then one per short gap ([5b5315b](https://github.com/nexow-ai/nexow/commit/5b5315b703a91866ec87726dac20737f69743131))
+* **widgets:** listen for prompt dismiss only while the editor is open ([bcaf9c3](https://github.com/nexow-ai/nexow/commit/bcaf9c3b9ae69664872e93f44d9651b85e7af365))
+* **widgets:** wait for stored thumbnails before recapturing ([591097a](https://github.com/nexow-ai/nexow/commit/591097acbe6253fc64e735c9d1fa0d85158c5870))
+
 ## [0.11.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.11.1-dev.1...v0.11.1-dev.2) (2026-09-04)
 
 
