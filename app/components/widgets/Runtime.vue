@@ -370,12 +370,16 @@ const captureEntry = {
   // this app never paints, and which therefore always read as white).
   background: () => theme.value.colors.background
 }
-onMounted(() => capture.register(props.widgetId, captureEntry))
+// Registered when the runtime is actually GRANTED its turn, not when the component
+// mounts: `isCapturable` is what the thumbnail pipeline waits on, and a widget still
+// queued has no iframe to rasterize — announcing it as capturable made the backfill
+// fire against a null contentWindow, burn its one retry and store nothing.
+watch(mounted, (on) => { if (on) capture.register(props.widgetId, captureEntry) })
 watch(
   () => props.widgetId,
   (id, old) => {
     capture.unregister(old, captureEntry)
-    capture.register(id, captureEntry)
+    if (mounted.value) capture.register(id, captureEntry)
     // The embed belongs to the widget, not to this component instance.
     setWidgetEmbed(old, null)
     setWidgetEmbed(id, embeddedMedia.value)
