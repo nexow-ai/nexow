@@ -1,0 +1,151 @@
+// THE WIDGET RENDER QUEUE.
+//
+// Every widget on a screen is a sandboxed iframe: a ~50KB srcdoc the browser has to
+// parse, a fresh JS realm to spin up, the widget's own module graph to import (often
+// from a CDN), and then its first render. That is tens of milliseconds of main-thread
+// work each, and until now a screen with twelve widgets started twelve of them in the
+// same tick — so the browser spent the first seconds after boot in one unbroken block
+// of script, the boot loader stuttered, and nothing on the page responded to a click.
+// The total work is the same either way; doing it all at once is what makes it FEEL
+// broken.
+//
+// So runtimes are admitted a few at a time. A widget asks for a slot, renders a
+// placeholder until it gets one, and gives the slot back as soon as its sandbox reports
+// that it has painted ('boot:done' → `settleWidgetMount`). The next widget starts then,
+// not before — which spreads the same work across frames and leaves gaps for input,
+// scrolling and the compositor.
+//
+// FAIRNESS. Slots are granted in priority order, so the widgets on the screen you are
+// actually looking at go first; the mounted-but-off-screen screens of the same
+// workspace (kept warm by useWidgetMountWarmup) queue behind them.
+//
+// LIVENESS is the thing to get right — a widget that never gets a slot is a permanently
+// blank box, which is far worse than a slow one:
+//   * a grant is STICKY. Once a widget is admitted it keeps its runtime for the life of
+//     that host, so nothing is ever taken back mid-session.
+//   * every held slot has a hard deadline. A sandbox that never reports (a boot hung on
+//     a top-level await, a CDN that never answers, a frame swapped mid-handshake)
+//     releases its slot on a timer instead of parking the queue forever.
+//   * the queue always drains: releasing runs the next grant on an idle slice with its
+//     own deadline, so a tab that never goes idle still makes progress.
+import { whenIdle, deviceConcurrency } from '~/utils/idle'
+
+/** How long a widget may hold a slot without reporting that it painted. */
+const BOOT_HOLD_MS = 1_500
+/** Ceiling on the gap between one widget settling and the next being admitted. */
+const NEXT_SLICE_MS = 120
+
+interface Waiter {
+  key: string
+  priority: () => number
+  grant: () => void
+}
+
+let _limit = 0
+const _waiting: Waiter[] = []
+const _holding = new Map<string, ReturnType<typeof setTimeout>>()
+let _draining = false
+let _cancelDrain: (() => void) | null = null
+
+function limit(): number {
+  if (!_limit) _limit = deviceConcurrency()
+  return _limit
+}
+
+/** Grant as many slots as the budget allows, highest priority first. */
+function pump(): void {
+  while (_holding.size < limit() && _waiting.length) {
+    let bestAt = 0
+    for (let i = 1; i < _waiting.length; i++) {
+      if (_waiting[i]!.priority() < _waiting[bestAt]!.priority()) bestAt = i
+    }
+    const next = _waiting.splice(bestAt, 1)[0]!
+    _holding.set(
+      next.key,
+      setTimeout(() => release(next.key), BOOT_HOLD_MS)
+    )
+    next.grant()
+  }
+}
+
+/** Schedule a pump on the next idle slice (capped), coalescing repeated calls. */
+function scheduleDrain(): void {
+  if (_draining || !_waiting.length) return
+  _draining = true
+  _cancelDrain = whenIdle(() => {
+    _draining = false
+    _cancelDrain = null
+    pump()
+  }, NEXT_SLICE_MS)
+}
+
+function release(key: string): void {
+  const timer = _holding.get(key)
+  if (timer === undefined) return
+  clearTimeout(timer)
+  _holding.delete(key)
+  scheduleDrain()
+}
+
+/**
+ * Ask for a mount slot.
+ *
+ * `grant` is called (once) when this widget may mount its runtime — synchronously and
+ * immediately when the queue is not saturated, so a screen with a couple of widgets
+ * behaves exactly as it did before the queue existed. Returns a cancel fn for the
+ * host's unmount: it withdraws an ungranted request and gives back a granted slot.
+ */
+export function requestWidgetMount(
+  key: string,
+  grant: () => void,
+  priority: () => number = () => 0
+): () => void {
+  if (typeof window === 'undefined') {
+    // SSR / unit tests with no scheduler: never withhold a render.
+    grant()
+    return () => {}
+  }
+  let granted = false
+  const waiter: Waiter = {
+    key,
+    priority,
+    grant: () => {
+      granted = true
+      grant()
+    }
+  }
+  _waiting.push(waiter)
+  pump()
+  return () => {
+    if (granted) {
+      release(key)
+      return
+    }
+    const at = _waiting.indexOf(waiter)
+    if (at >= 0) _waiting.splice(at, 1)
+  }
+}
+
+/**
+ * "This widget has painted." Called when its sandbox reports boot:done — the signal
+ * that the expensive part is over and the next widget can start.
+ */
+export function settleWidgetMount(key: string): void {
+  release(key)
+}
+
+/** How many widgets are waiting for a slot (diagnostics / tests). */
+export function pendingWidgetMounts(): number {
+  return _waiting.length
+}
+
+/** Test hook: empty the queue and forget the device budget between cases. */
+export function __resetWidgetMountQueue(overrideLimit?: number): void {
+  for (const timer of _holding.values()) clearTimeout(timer)
+  _holding.clear()
+  _waiting.length = 0
+  _cancelDrain?.()
+  _cancelDrain = null
+  _draining = false
+  _limit = overrideLimit ?? 0
+}

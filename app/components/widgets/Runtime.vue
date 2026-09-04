@@ -4,6 +4,7 @@ import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
@@ -146,11 +147,17 @@ function clearBootTimers() {
   if (bootMaxTimer) { clearTimeout(bootMaxTimer); bootMaxTimer = null }
 }
 
-function startBootLoader() {
+function startBootLoader(opts?: { immediate?: boolean }) {
   clearBootTimers()
-  // A widget that paints within a frame or two would otherwise flash a loader that
-  // is gone before it can be read as one.
-  bootDelayTimer = setTimeout(() => { bootDelayTimer = null; bootLoader.value = true }, BOOT_LOADER_DELAY_MS)
+  if (opts?.immediate) {
+    // Already covered (this runtime waited its turn in the render queue): dropping
+    // the loader for the delay window and putting it straight back would flash.
+    bootLoader.value = true
+  } else {
+    // A widget that paints within a frame or two would otherwise flash a loader that
+    // is gone before it can be read as one.
+    bootDelayTimer = setTimeout(() => { bootDelayTimer = null; bootLoader.value = true }, BOOT_LOADER_DELAY_MS)
+  }
   // A document that never reports back (a boot hung on a top-level await, a message
   // lost to a frame swap) must not leave the widget behind a loader forever.
   bootMaxTimer = setTimeout(() => { bootMaxTimer = null; bootLoader.value = false }, BOOT_LOADER_MAX_MS)
@@ -161,7 +168,43 @@ function endBootLoader() {
   bootLoader.value = false
 }
 
-onMounted(startBootLoader)
+// ---- the render queue -------------------------------------------------------
+//
+// Building this iframe is one of the most expensive things the app does — a document,
+// a JS realm, the widget's imports, its first render — and a screen mounts a lot of
+// them at once. `mounted` is this runtime's turn: until the shared queue grants it, the
+// box shows the same boot loader a booting sandbox shows, and the browser is left free
+// to finish the widgets ahead of it (see ~/widgets/mountQueue).
+//
+// Gated here rather than in the canvas host so EVERY host gets it — the marketplace
+// mosaic, a public post's feed and the thumbnail stage mount runtimes too, and those
+// are exactly the surfaces that mount a dozen at a time.
+const mounted = ref(false)
+let cancelMountSlot: (() => void) | null = null
+
+// Paused (its screen is off-view) means nobody is looking at this one yet: it queues
+// behind the widgets on the screen that is actually up.
+const mountPriority = () => (props.paused ? 1 : 0)
+
+onMounted(() => {
+  // `requestWidgetMount` grants synchronously when the queue has room, which is the
+  // common case (a screen with a couple of widgets) — that path must behave exactly as
+  // it did before the queue existed, loader delay included.
+  let immediate = false
+  cancelMountSlot = requestWidgetMount(props.widgetId, () => {
+    mounted.value = true
+    // The loader covers the gap between the element appearing and the widget's first
+    // paint — starting it before the turn comes would burn its 10s cap on the wait.
+    startBootLoader({ immediate })
+  }, mountPriority)
+  immediate = true
+})
+
+/** Hand the slot back the moment this sandbox says it has painted. */
+function onSandboxBooted() {
+  endBootLoader()
+  settleWidgetMount(props.widgetId)
+}
 
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its
@@ -177,7 +220,7 @@ const bridge = useWidgetBridge({
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
-  onBooted: endBootLoader,
+  onBooted: onSandboxBooted,
   lineageId: () => props.lineageId ?? null,
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
@@ -240,7 +283,10 @@ watch(frameKey, () => {
   setEmbeddedMedia(null)
   bridge.clearSubs()
   // A rebuild is another boot: the replacement document is blank until it paints.
-  startBootLoader()
+  // Not re-queued — a rebuild is either the user's own edit or a theme flip on a
+  // widget already on screen, and making either wait behind a queue would read as the
+  // app ignoring them. The grant is sticky for the life of this runtime.
+  if (mounted.value) startBootLoader()
 })
 
 // Off-screen (its screen isn't the visible one): keep the iframe mounted but pause
@@ -263,24 +309,42 @@ watch(
 // A failed probe (booting, wedged, mid-rebuild) is a skipped tick, not an error.
 const statsStore = useWidgetStats()
 let statsTimer: ReturnType<typeof setInterval> | null = null
+let statsPhase: ReturnType<typeof setTimeout> | null = null
 function startStatsSampler() {
   if (statsTimer) { clearInterval(statsTimer); statsTimer = null }
+  if (statsPhase) { clearTimeout(statsPhase); statsPhase = null }
   const mode = props.stats ?? 'bg'
   if (mode === 'off' || !import.meta.client) return
   const everyMs = mode === 'live' ? 1000 : 5000
-  statsTimer = setInterval(() => {
-    if (props.paused) return
+  const tick = () => {
+    // A parked widget samples nothing (the gap in the history says "not running"),
+    // and neither does a backgrounded tab: every probe is a postMessage round trip
+    // into a sandbox the user cannot see, and there is one of these per widget.
+    if (props.paused || !mounted.value) return
+    if (typeof document !== 'undefined' && document.hidden) return
     bridge.perfProbe()
       .then((probe) => statsStore.recordProbe(props.widgetId, probe))
       .catch(() => {})
-  }, everyMs)
+  }
+  // Spread the phase: N widgets started in the same tick used to probe in the same
+  // tick forever after, turning background telemetry into a periodic stall that scales
+  // with how many widgets are on the screen.
+  statsPhase = setTimeout(() => {
+    statsPhase = null
+    statsTimer = setInterval(tick, everyMs)
+  }, Math.floor(Math.random() * everyMs))
 }
 onMounted(startStatsSampler)
 watch(() => props.stats, startStatsSampler)
 
 onBeforeUnmount(() => {
   if (statsTimer) clearInterval(statsTimer)
+  if (statsPhase) clearTimeout(statsPhase)
   if (themeTimer) clearTimeout(themeTimer)
+  // Give the slot back (or withdraw the request) so a widget closed mid-boot doesn't
+  // hold the queue for the rest of its deadline.
+  cancelMountSlot?.()
+  cancelMountSlot = null
   clearBootTimers()
   setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
@@ -293,6 +357,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="relative h-full w-full overflow-hidden bg-default">
     <iframe
+      v-if="mounted"
       :key="frameKey"
       ref="iframeEl"
       :srcdoc="sandboxSrcdoc()"
@@ -303,11 +368,12 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
-    <!-- Booting: the sandbox is mounted but blank until render() settles, so the
-         theme's own loader stands in for the widget rather than an empty box. -->
+    <!-- Booting — or still queued behind the widgets ahead of it: either way the box
+         is blank until render() settles, so the theme's own loader stands in for the
+         widget rather than an empty box. -->
     <Transition name="widget-boot">
       <div
-        v-if="bootLoader && !embeddedMedia"
+        v-if="(bootLoader || !mounted) && !embeddedMedia"
         class="pointer-events-none absolute inset-0 grid place-items-center bg-default"
       >
         <ThemesActiveLoader :size="26" :label="$t('widget.booting')" />
