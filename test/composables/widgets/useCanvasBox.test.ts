@@ -160,6 +160,26 @@ describe('useCanvasBox — maximize', () => {
     expect(api().box.value.h).toBe(800)
   })
 
+  it('grows down the free column instead of walking through a seam-joined left neighbour', async () => {
+    // Same layout as the reported bug: chat between two row-mates (1px merge
+    // seam on each side), empty canvas under it. Maximize must fill that
+    // column, not slide left over the neighbour.
+    const { api } = await mountBox({
+      item: { fx: 0.36, fy: 0.05, fw: 0.5, fh: 0.4 },
+      siblings: [
+        { id: 'box-1', fx: 0.36, fy: 0.05, fw: 0.5, fh: 0.4, title: 'Chat' },
+        { id: 'left', fx: 0, fy: 0.05, fw: 0.361, fh: 0.475, title: 'Left' },
+        { id: 'right', fx: 0.859, fy: 0.05, fw: 0.141, fh: 0.5, title: 'Right' }
+      ]
+    })
+    api().toggleMaximize()
+    const box = api().box.value
+    expect(box.x).toBeCloseTo(360)
+    expect(box.w).toBeCloseTo(500)
+    expect(box.y).toBe(0)
+    expect(box.h).toBe(800)
+  })
+
   it('stays elevated for the whole shrink animation, then drops on settle', async () => {
     // Dropping `raised` the instant maximize is toggled off would send the box
     // behind its neighbours mid-flight, so the animation reads as a glitch.

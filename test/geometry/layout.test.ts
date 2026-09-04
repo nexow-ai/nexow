@@ -141,6 +141,49 @@ describe('availableSpaceRect', () => {
     expect(out.x + out.w).toBeGreaterThanOrEqual(self.x + self.w)
     expect(out.y + out.h).toBeGreaterThanOrEqual(self.y + self.h)
   })
+
+  it('does not walk through a row-mate joined by the border-merge seam', () => {
+    // Drag magnet stores neighbours overlapping by 1px. That sliver used to fail
+    // the "strictly to the left/right" test, so Maximize grew through the
+    // neighbour and painted over it.
+    const self = { x: 360, y: 40, w: 500, h: 320 }
+    const left = { x: 0, y: 40, w: 361, h: 380 }
+    const right = { x: 859, y: 40, w: 141, h: 400 }
+    const out = availableSpaceRect(self, [left, right], canvas)
+    expect(out.x).toBe(left.x + left.w - BORDER_MERGE_PX)
+    expect(out.x + out.w).toBe(right.x + BORDER_MERGE_PX)
+    expect(out.y).toBe(0)
+    expect(out.h).toBe(800)
+    expect(overlapEps({ id: 'self', ...out }, { id: 'left', ...left }, BORDER_MERGE_PX + 0.5)).toBe(false)
+    expect(overlapEps({ id: 'self', ...out }, { id: 'right', ...right }, BORDER_MERGE_PX + 0.5)).toBe(false)
+  })
+
+  it('fills the free column below instead of overlaying a left neighbour', () => {
+    // The reported maximize case: a chat box between two row-mates, with empty
+    // canvas under it and a leftover widget sitting only in the left column.
+    // Grow top→bottom in the chat's column; do not slide left over the neighbour.
+    const self = { x: 360, y: 40, w: 500, h: 320 }
+    const left = { x: 0, y: 40, w: 361, h: 380 }
+    const right = { x: 859, y: 40, w: 141, h: 400 }
+    const bottom = { x: 0, y: 560, w: 340, h: 180 }
+    const out = availableSpaceRect(self, [left, right, bottom], canvas)
+    expect(out.x).toBeGreaterThanOrEqual(self.x - 0.5)
+    expect(out.w).toBeLessThanOrEqual(self.w + BORDER_MERGE_PX + 0.5)
+    expect(out.y).toBe(0)
+    expect(out.h).toBe(800)
+    expect(overlapEps({ id: 'self', ...out }, { id: 'left', ...left }, BORDER_MERGE_PX + 0.5)).toBe(false)
+    expect(overlapEps({ id: 'self', ...out }, { id: 'bottom', ...bottom }, BORDER_MERGE_PX + 0.5)).toBe(false)
+  })
+
+  it('does not grow further through a neighbour that already overlaps the box', () => {
+    const self = { x: 280, y: 40, w: 400, h: 300 }
+    const left = { x: 0, y: 20, w: 360, h: 360 }
+    const out = availableSpaceRect(self, [left], canvas)
+    expect(out.x).toBe(self.x)
+    expect(out.x + out.w).toBe(1000)
+    expect(out.y).toBe(self.y)
+    expect(out.h).toBe(self.h)
+  })
 })
 
 describe('fillGaps', () => {
