@@ -49,7 +49,7 @@ function observer(): IntersectionObserver | null {
       // A sliver counts: a widget peeking in at the edge of a scrolled canvas is
       // visible to the user, and the margin starts work just before it arrives.
       //
-      // `threshold: 0` is LOad-BEARING for the rect check above, and the reason is a
+      // `threshold: 0` is LOAD-BEARING for the rect check above, and the reason is a
       // narrow one. A clipped-to-zero element has intersectionRatio 0, so its threshold
       // index is 0; when the clip lifts (its panel opens) the ratio rises above 0 and
       // the index becomes 1. That CHANGE is what makes the observer fire again and hand
