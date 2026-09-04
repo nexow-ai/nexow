@@ -59,6 +59,20 @@ function onVisibilityChange() {
   else stopRotation()
 }
 
+// ...and the same for a panel nobody has opened. A closed side panel stays MOUNTED at
+// `width: 0` (see ui/PanelStack), so this composer sits inside the Copilot tab rotating
+// a placeholder every 3s — a timer and a Vue re-render, forever, for text clipped to
+// nothing. `content-visibility` on the dormant panel makes the paint free but cannot
+// touch a JS timer; this is what stops the timer. useInViewport already answers exactly
+// this question (its rect check treats clipped-to-zero as not visible), so it is reused
+// rather than wiring a second dormancy signal.
+const rootEl = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(rootEl)
+watch(onScreen, (visible) => {
+  if (visible) startRotation()
+  else stopRotation()
+})
+
 onMounted(() => {
   startRotation()
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -270,7 +284,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="relative w-full" :class="multiline ? 'flex min-h-0 flex-1 flex-col' : ''">
+  <div ref="rootEl" class="relative w-full" :class="multiline ? 'flex min-h-0 flex-1 flex-col' : ''">
     <!-- The painted copy of the text, laid exactly over the field. Sits above the real
          field so particles aren't clipped by it; pointer-events-none keeps it inert. -->
     <canvas
