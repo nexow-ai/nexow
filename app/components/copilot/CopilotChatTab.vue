@@ -18,7 +18,7 @@ const copilot = useCopilot()
 const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, contextTokens, contextRatio, activeId } = copilot
 const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
-const { copilotCrt } = useCopilotPanel()
+const { copilotCrt, copilotOpen } = useCopilotPanel()
 const { t, locale } = useI18n({ useScope: 'global' })
 
 const input = ref('')
@@ -391,10 +391,18 @@ function controlsLeave(el: Element) {
 const now = ref(Date.now())
 let clockTimer: ReturnType<typeof setInterval> | undefined
 
+// The clock only feeds a readout in the composer header, so it ticks only while the
+// panel is actually OPEN. This tab is mounted from boot — PanelStack keeps every panel
+// mounted for the session and warms Copilot second — so an unconditional 1 Hz timer
+// re-rendered the whole chat tab every second for users who never opened it.
+watch(copilotOpen, (open) => {
+  if (clockTimer) { clearInterval(clockTimer); clockTimer = undefined }
+  if (!open) return
+  now.value = Date.now()
+  clockTimer = setInterval(() => { now.value = Date.now() }, 1000)
+}, { immediate: true })
+
 onMounted(() => {
-  clockTimer = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
   // A skill picked from the Skills tab hands its prompt here — this tab remounts
   // fresh every time copilotTab switches back to 'chat' (keyed Transition in
   // CopilotPanel.vue), so reading it on mount is enough; no watcher needed.
@@ -407,13 +415,14 @@ onBeforeUnmount(() => {
   stopComposerResize()
 })
 
-const localClock = computed(() =>
-  new Intl.DateTimeFormat(locale.value, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  }).format(now.value)
-)
+// Built once per locale, not once per tick: constructing an Intl.DateTimeFormat is the
+// expensive half (locale negotiation), and this ran every second forever.
+const clockFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit'
+}))
+const localClock = computed(() => clockFormat.value.format(now.value))
 
 const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
