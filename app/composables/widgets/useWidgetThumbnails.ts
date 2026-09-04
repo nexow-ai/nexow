@@ -34,11 +34,6 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const THUMB_MIN_PIXEL_RATIO = 0.2
 const THUMB_MAX_PIXEL_RATIO = 0.5
 
-/** Yield to the browser so the capture never runs during a busy frame. */
-function whenIdle(): Promise<void> {
-  return whenIdleAsync(1000)
-}
-
 /**
  * ONE CAPTURE AT A TIME, app-wide.
  *
@@ -137,18 +132,20 @@ export function useWidgetThumbnails() {
   async function loadThumbnails() {
     if (!import.meta.client) return
     const all = await getAllThumbnails()
-    const map = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
-    thumbnails.value = map
-    // The account's previews are now known — hand them to the boot posters, which
-    // keeps this device's warm copy in step (including previews deleted on another
-    // device) so the NEXT boot can paint every box before the network answers.
-    adoptPosters(map)
+    thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
   }
 
   /** Await the stored previews once per session — see `_loadedOnce`. */
   function ensureThumbnailsLoaded(): Promise<void> {
     if (!import.meta.client) return Promise.resolve()
-    _loadedOnce ??= whenDeferredHydrated().then(loadThumbnails)
+    // Adoption hangs off THIS entry point, not off loadThumbnails, because this is the
+    // only one that waits for hydration. The panel-opening callers read the map
+    // whenever they happen to open — early in a cloud boot that is an empty cache, and
+    // handing that to the boot posters would wipe the device's warm copy on the way to
+    // discovering the account still has all of them.
+    _loadedOnce ??= whenDeferredHydrated()
+      .then(loadThumbnails)
+      .then(() => adoptPosters(thumbnails.value))
     return _loadedOnce
   }
 
@@ -256,7 +253,8 @@ export function useWidgetThumbnails() {
     // the first capture can hit a not-yet-ready contentWindow.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await whenIdle()
+        // Yield to the browser so the capture never runs during a busy frame.
+        await whenIdleAsync(1000)
         const shot = await serializeCapture(() =>
           capture.snapshotWidget({ id: widgetId }, { pixelRatio })
         )
@@ -290,8 +288,14 @@ export function useWidgetThumbnails() {
   }
 }
 
-/** Test hook: forget the memoized load between cases. */
-export function __resetThumbnailLoad(): void {
+/**
+ * Forget the memoized load — the incoming account has its own previews, and its own
+ * deferred pull to wait for. Called on an account switch (rehydrateWorkspace) and
+ * between test cases; without it a widget mounting under the new account would read
+ * the OLD account's "already loaded" and backfill-capture a preview it already has.
+ */
+export function resetThumbnailLoad(): void {
   _loadedOnce = null
   _captureChain = Promise.resolve()
 }
+

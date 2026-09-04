@@ -54,6 +54,19 @@ export function primePosters(): Promise<void> {
   return _primed
 }
 
+/**
+ * Fill the map, but never hold a boot on it.
+ *
+ * Every caller is a boot path, and none of them needs the answer to continue — a
+ * poster that lands late simply appears in whichever boxes are still covered. So the
+ * ceiling lives HERE rather than at each call site: an IndexedDB that is slow, wedged,
+ * or mid-upgrade in another tab costs a quarter second and then the app goes on
+ * without posters, instead of holding the splash for as long as the read takes.
+ */
+export function primePostersSoon(ms = 250): Promise<void> {
+  return Promise.race([primePosters(), new Promise<void>((resolve) => setTimeout(resolve, ms))])
+}
+
 /** A preview became known (captured, copied, or synced down) — show it now and keep
  *  it for the next boot. */
 export function rememberPoster(id: string, dataUrl: string): void {

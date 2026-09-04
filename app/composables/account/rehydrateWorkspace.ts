@@ -8,9 +8,10 @@ import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
+import { resetThumbnailLoad } from '~/composables/widgets/useWidgetThumbnails'
 import { emptyAnswers, isOnboardingAnswers } from '~/onboarding/script'
 import { revokeCaptureFrame, type ScreenCaptureFrame } from '~/composables/ui-chrome/useScreenCapture'
-import { primePosters, resetPosters } from '~/widgets/posters'
+import { primePostersSoon, resetPosters } from '~/widgets/posters'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -236,12 +237,17 @@ export async function rehydrateWorkspace(): Promise<void> {
   // makes the next primePosters() a no-op. The device cache itself is left alone —
   // switching back stays warm; a device WIPE is what clears it.
   resetPosters()
+  // The incoming account has its own previews AND its own deferred pull to wait for,
+  // so drop the "previews are loaded" memo before re-reading them.
+  resetThumbnailLoad()
   await Promise.all([
     useWidgetLibrary().loadLibrary(),
     useGroupLibrary().loadGroupLibrary(),
     useLinks().load(),
     useWidgetThumbnails().loadThumbnails(),
-    primePosters()
+    // Bounded, like the plugin's own prime: an account switch reaches this BEFORE the
+    // plugin's call, so an unbounded read here would be the one that holds the splash.
+    primePostersSoon()
   ])
 
   await clearTransientUiState()
