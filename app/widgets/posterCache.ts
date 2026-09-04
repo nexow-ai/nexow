@@ -25,25 +25,40 @@
 //   * it is bounded and evicted oldest-first, because previews are base64 JPEGs and
 //     an account's preview set (widgets AND library entries) has no ceiling.
 //
-// Keys are the same id space as the previews themselves — a widget id or a library
-// entry id, both crypto.randomUUID(). Two accounts on one browser can therefore never
-// read each other's rows: a poster is only ever fetched by an id the caller already
-// holds. The rows are still wiped by "sign out & remove from this device"
-// (wipeLocalData deletes this database by name), because pictures of the account's
-// dashboards are exactly what that action is about.
+// Rows are SCOPED BY ACCOUNT. Ids alone would nearly do — a widget id is a uuid, so
+// one account can never ask for another's — but "nearly" is not the contract. "Remove
+// this account from this device" has to be able to take the pictures with it, and a
+// switch has to be able to stop holding the outgoing account's stills in memory;
+// neither is expressible without knowing whose a row is. So each row carries the uid
+// that wrote it, reads are filtered by it, and there is a per-uid clear.
+//
+// The whole database is also dropped by "sign out & remove from this device"
+// (wipeLocalData deletes it by name) — pictures of the account's dashboards are
+// exactly what that action is about.
 import { openDB, type IDBPDatabase } from 'idb'
-import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 
 export const POSTER_DB_NAME = 'nexow-posters'
 const DB_VERSION = 1
 const STORE = 'posters'
 
-/** Rows kept on the device. A 480px-long-edge JPEG at q0.82 is tens of KB, so this
- *  bounds the cache to a few MB — comfortably more than any one canvas needs, and
- *  far below the point where a `getAll` on boot would be felt. */
-export const POSTER_CACHE_MAX = 240
+/**
+ * Rows kept on the device, across all accounts on this browser.
+ *
+ * This is really a BOOT BUDGET, not a storage one. The read runs before the app is
+ * declared ready and its deserialize is main-thread work no timeout can preempt, so
+ * the cap is what bounds it. Measured in Chrome against real previews: 96 rows is
+ * ~1.9MB and ~45ms, 240 rows is ~4.8MB and ~160ms, roughly linear. 120 keeps the
+ * worst case around a frame or two while still covering far more widgets than any
+ * canvas has — and the set is topped up from the account's own previews every boot,
+ * so an evicted row comes back the moment it is looked at again.
+ */
+export const POSTER_CACHE_MAX = 120
 
 export interface PosterRow {
+  /** `${uid}:${id}` — the store key, so two accounts on one browser never collide. */
+  key: string
+  /** The account that wrote it. Indexed, so a removal can take exactly its own rows. */
+  uid: string
   /** Widget id or library-entry id — the same key the preview is stored under. */
   id: string
   /** The downscaled JPEG data URL. */
@@ -52,6 +67,8 @@ export interface PosterRow {
   updatedAt: number
 }
 
+const rowKey = (uid: string, id: string) => `${uid}:${id}`
+
 let dbPromise: Promise<IDBPDatabase> | null = null
 
 function db(): Promise<IDBPDatabase> {
@@ -59,10 +76,12 @@ function db(): Promise<IDBPDatabase> {
     dbPromise = openDB(POSTER_DB_NAME, DB_VERSION, {
       upgrade(database) {
         if (!database.objectStoreNames.contains(STORE)) {
-          const store = database.createObjectStore(STORE, { keyPath: 'id' })
+          const store = database.createObjectStore(STORE, { keyPath: 'key' })
           // Eviction walks oldest-first; without the index it would have to read
           // every row (every base64 preview) to find the ones to drop.
           store.createIndex('updatedAt', 'updatedAt')
+          // Read and clear per account without touching anyone else's rows.
+          store.createIndex('uid', 'uid')
         }
       },
       blocking() {
@@ -83,16 +102,21 @@ function db(): Promise<IDBPDatabase> {
 }
 
 /**
- * Every poster this device holds, as `id → dataUrl`.
+ * This account's posters, as `id → dataUrl`.
  *
- * One `getAll` on a bounded store, read once per boot before the canvas mounts. Any
- * failure (no IndexedDB, a blocked open, a private window) answers "none", which is
- * precisely today's behaviour.
+ * One index read on a bounded store, done once per boot before the canvas mounts. It
+ * is main-thread work that the boot's own timeout cannot preempt (a getAll's
+ * deserialize runs inside the request's task), which is what POSTER_CACHE_MAX is
+ * really sizing: measured in Chrome, 96 rows of real previews is ~1.9MB and ~45ms,
+ * and it scales about linearly.
+ *
+ * Any failure (no IndexedDB, a blocked open, a private window) answers "none", which
+ * is precisely the behaviour before posters existed.
  */
-export async function readPosterCache(): Promise<Record<string, string>> {
-  if (!import.meta.client) return {}
+export async function readPosterCache(uid: string): Promise<Record<string, string>> {
+  if (!import.meta.client || !uid) return {}
   try {
-    const rows = (await (await db()).getAll(STORE)) as PosterRow[]
+    const rows = (await (await db()).getAllFromIndex(STORE, 'uid', uid)) as PosterRow[]
     const out: Record<string, string> = {}
     for (const row of rows) {
       if (row?.id && typeof row.dataUrl === 'string') out[row.id] = row.dataUrl
@@ -120,12 +144,14 @@ async function evict(database: IDBPDatabase): Promise<void> {
 }
 
 /**
- * Remember these previews for the next boot. Rows already holding the same image are
- * skipped, so folding in the account's whole preview set after the deferred pull is a
- * handful of writes rather than one per preview per boot.
+ * Remember these previews for the next boot.
+ *
+ * Pass ONLY what changed. Callers already know — they hold the in-memory map this is a
+ * copy of — and having them diff is what keeps a boot from re-reading (and re-stamping)
+ * every cached row just to discover it is unchanged.
  */
-export async function writePosterCache(entries: Record<string, string>): Promise<void> {
-  if (!import.meta.client) return
+export async function writePosterCache(uid: string, entries: Record<string, string>): Promise<void> {
+  if (!import.meta.client || !uid) return
   const ids = Object.keys(entries)
   if (!ids.length) return
   try {
@@ -136,23 +162,37 @@ export async function writePosterCache(entries: Record<string, string>): Promise
     for (const id of ids) {
       const dataUrl = entries[id]
       if (!dataUrl) continue
-      const existing = (await tx.store.get(id)) as PosterRow | undefined
-      if (existing?.dataUrl === dataUrl) continue
-      await tx.store.put({ id, dataUrl, updatedAt: now } satisfies PosterRow)
+      await tx.store.put({ key: rowKey(uid, id), uid, id, dataUrl, updatedAt: now } satisfies PosterRow)
       wrote++
     }
     await tx.done
-    if (wrote) await safeIdbWrite(evict(database), 'the widget preview cache')
+    // Eviction is housekeeping on a cache of copies: a failure costs one boot's
+    // posters, so it must never reach the user through safeIdbWrite's toast.
+    if (wrote) void evict(database).catch(() => {})
   } catch {
     // Best-effort: a poster that isn't cached just isn't shown next boot.
   }
 }
 
 /** Forget one preview — the account no longer has it. */
-export async function dropPosterCache(id: string): Promise<void> {
-  if (!import.meta.client) return
+export async function dropPosterCache(uid: string, id: string): Promise<void> {
+  if (!import.meta.client || !uid) return
   try {
-    await (await db()).delete(STORE, id)
+    await (await db()).delete(STORE, rowKey(uid, id))
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Forget one ACCOUNT's previews — "remove this account from this device" means the
+ *  pictures of its dashboards go too, and that flow never reaches wipeLocalData. */
+export async function clearPosterCacheFor(uid: string): Promise<void> {
+  if (!import.meta.client || !uid) return
+  try {
+    const database = await db()
+    const tx = database.transaction(STORE, 'readwrite')
+    for (const key of await tx.store.index('uid').getAllKeys(uid)) await tx.store.delete(key)
+    await tx.done
   } catch {
     /* best-effort */
   }

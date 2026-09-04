@@ -63,6 +63,7 @@ import {
 } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
 import { normalizePlanKey } from '~/billing/plans'
+import { clearPosterCacheFor } from '~/widgets/posterCache'
 
 /**
  * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
@@ -785,6 +786,11 @@ async function removeAccount(userId: string): Promise<void> {
   await ensureLoaded()
   const isActive = userId === currentUserId()
   await deleteAccount(userId)
+  // The boot posters are the one durable on-device copy of a cloud account's content
+  // (the doc cache is memory-only), and this flow never reaches wipeLocalData — so
+  // without this, "remove from this device" would leave rendered pictures of the
+  // removed account's dashboards behind.
+  await clearPosterCacheFor(userId)
   await refresh()
 
   if (!isActive) return
