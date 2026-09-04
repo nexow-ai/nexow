@@ -7,6 +7,7 @@
  *   node scripts/perf-audit.mjs --url http://localhost:3001 --label prod
  *   node scripts/perf-audit.mjs --runs 5 --throttle mid
  *   node scripts/perf-audit.mjs --compare .perf/dev.json .perf/prod.json
+ *   node scripts/perf-audit.mjs --bundle .output/public         # what production ships
  *
  * MEASURING THE REAL APP, NOT THE SIGN-IN PAGE. The dashboard is behind an auth wall,
  * so a clean profile only ever measures the shell. The bundle still downloads and boots
@@ -35,7 +36,8 @@
  * runs are summarised by MEDIAN, because a single load on a dev machine is noise.
  */
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, stat } from 'node:fs/promises'
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -81,8 +83,66 @@ const THROTTLE = {
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/snap/bin/chromium']
   .find((p) => existsSync(p))
 
+
+// ---------------------------------------------------------------------------
+// What production actually ships.
+//
+// Measured off the build output rather than off a local preview server, because
+// whether THIS machine happens to serve gzip says nothing about what Cloudflare
+// will send. Compressed sizes are computed here, so the number holds regardless.
+// ---------------------------------------------------------------------------
+async function walk(dir) {
+  const out = []
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name)
+    if (e.isDirectory()) out.push(...await walk(p))
+    else out.push(p)
+  }
+  return out
+}
+
+async function bundleReport(root) {
+  const files = (await walk(root)).filter((f) => /\.(js|css)$/.test(f))
+  if (!files.length) {
+    console.error(`no .js/.css under ${root} — build first (npx nuxt build)`)
+    process.exit(1)
+  }
+  const rows = []
+  for (const f of files) {
+    const buf = await readFile(f)
+    const { size } = await stat(f)
+    rows.push({
+      file: f.slice(root.length + 1),
+      raw: size,
+      gzip: gzipSync(buf, { level: 9 }).length,
+      brotli: brotliCompressSync(buf, {
+        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 }
+      }).length
+    })
+  }
+  rows.sort((a, b) => b.gzip - a.gzip)
+  const sum = (k) => rows.reduce((a, r) => a + r[k], 0)
+  const kb = (n) => `${Math.round(n / 1024)} KB`
+
+  const L = ['', `  BUILD OUTPUT  —  ${root}`, `  ${rows.length} js/css files`, '']
+  L.push('  LARGEST BY COMPRESSED SIZE')
+  L.push('     ' + 'file'.padEnd(42) + 'raw'.padStart(10) + 'gzip'.padStart(10) + 'brotli'.padStart(10))
+  L.push('  ' + '─'.repeat(74))
+  for (const r of rows.slice(0, 12)) {
+    L.push(`     ${r.file.slice(-42).padEnd(42)}${kb(r.raw).padStart(10)}${kb(r.gzip).padStart(10)}${kb(r.brotli).padStart(10)}`)
+  }
+  L.push('  ' + '─'.repeat(74))
+  L.push(`     ${'TOTAL'.padEnd(42)}${kb(sum('raw')).padStart(10)}${kb(sum('gzip')).padStart(10)}${kb(sum('brotli')).padStart(10)}`)
+  L.push('')
+  L.push('  The entry chunk is what a first visit must download, parse and execute')
+  L.push('  before anything renders — on this route the document is an empty shell')
+  L.push('  (ssr: false), so that cost IS the time to first paint.')
+  L.push('')
+  return { rows, total: { raw: sum('raw'), gzip: sum('gzip'), brotli: sum('brotli') }, text: L.join('\n') }
+}
+
 function parseArgs(argv) {
-  const a = { url: 'http://localhost:3000', label: '', runs: 3, throttle: 'none', out: '.perf', compare: null, settle: 12000, profile: null, login: false }
+  const a = { url: 'http://localhost:3000', label: '', runs: 3, throttle: 'none', out: '.perf', compare: null, settle: 12000, profile: null, login: false, bundle: null }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
     if (k === '--url') a.url = argv[++i]
@@ -91,6 +151,7 @@ function parseArgs(argv) {
     else if (k === '--throttle') a.throttle = argv[++i]
     else if (k === '--out') a.out = argv[++i]
     else if (k === '--settle') a.settle = Number(argv[++i])
+    else if (k === '--bundle') a.bundle = argv[++i]
     else if (k === '--profile') a.profile = argv[++i]
     else if (k === '--login') a.login = true
     else if (k === '--compare') a.compare = argv.slice(i + 1)
@@ -427,6 +488,14 @@ async function main() {
       process.exit(1)
     }
     console.log(compare(a, b))
+    return
+  }
+
+  if (args.bundle) {
+    const b = await bundleReport(args.bundle)
+    console.log(b.text)
+    await mkdir(args.out, { recursive: true })
+    await writeFile(join(args.out, 'bundle.json'), JSON.stringify(b, null, 2))
     return
   }
 
