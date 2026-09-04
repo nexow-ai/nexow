@@ -176,12 +176,36 @@ function groupBy(
   return out
 }
 
-export function groupByScreen(rows: WidgetPerfRow[]): GroupPerfRow[] {
-  return groupBy(rows, (r) => r.screenId, (r) => r.screenName)
+function emptyGroup(id: string, title: string, widgetCount: number): GroupPerfRow {
+  return {
+    id, title, widgetCount, running: 0, parked: 0,
+    cpuPct: 0, netRate: 0, netReqs: 0, latAvg: null
+  }
 }
 
-export function groupByWorkspace(rows: WidgetPerfRow[]): GroupPerfRow[] {
-  return groupBy(rows, (r) => r.workspaceId, (r) => r.workspaceName)
+/** One row per screen in the tree — empty screens still appear, with zeros. */
+export function groupByScreen(rows: WidgetPerfRow[], workspaces: WorkspaceLike[]): GroupPerfRow[] {
+  const filled = new Map(groupBy(rows, (r) => r.screenId, (r) => r.screenName).map((r) => [r.id, r]))
+  const out: GroupPerfRow[] = []
+  const seen = new Set<string>()
+  for (const ws of workspaces) {
+    for (const screen of ws.dashboards ?? []) {
+      if (seen.has(screen.id)) continue
+      seen.add(screen.id)
+      out.push(filled.get(screen.id) ?? emptyGroup(screen.id, screen.name, screen.widgets?.length ?? 0))
+    }
+  }
+  out.sort((a, b) => b.cpuPct - a.cpuPct || a.title.localeCompare(b.title))
+  return out
+}
+
+/** One row per workspace in the tree — empty workspaces still appear. */
+export function groupByWorkspace(rows: WidgetPerfRow[], workspaces: WorkspaceLike[]): GroupPerfRow[] {
+  const filled = new Map(groupBy(rows, (r) => r.workspaceId, (r) => r.workspaceName).map((r) => [r.id, r]))
+  return workspaces.map((ws) => {
+    const widgets = (ws.dashboards ?? []).reduce((n, d) => n + (d.widgets?.length ?? 0), 0)
+    return filled.get(ws.id) ?? emptyGroup(ws.id, ws.name, widgets)
+  }).sort((a, b) => b.cpuPct - a.cpuPct || a.title.localeCompare(b.title))
 }
 
 export interface InventoryCounts {
