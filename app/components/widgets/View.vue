@@ -171,6 +171,19 @@ function handleLog(entry: WidgetLogEntry): void {
   }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
 }
 
+/** The widget's own last rendered still, for the boot poster. Read from the device's
+ *  warm copy, which the boot primes before the app is declared ready — so it is already
+ *  in memory when this box mounts, whereas the account's previews are a DEFERRED sync
+ *  collection and are still on the network at this point. See ~/widgets/posters. */
+const poster = computed(() => posterFor(props.widget.id) ?? null)
+
+// TRUE once this widget's code has actually been read. Until then `activeCode` is the
+// empty string, which is indistinguishable from "this widget has no code" — so a box
+// with a widget in it would announce itself as empty on the way to rendering. Only
+// consulted where there is a still to show instead (see the template): without one the
+// hero is still the best guess, and a widget with no stored preview usually is empty.
+const codeLoaded = ref(false)
+
 async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
   await flushLogs()
@@ -238,19 +251,6 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 
 // After loading the code, restore a codeless widget's in-progress conversation
 // (if any) so it never boots into the welcome hero mid-build.
-/** The widget's own last rendered still, for the boot poster. Read from the device's
- *  warm copy (primed before the app is declared ready), so it is already in memory when
- *  this box mounts — the account's previews are a DEFERRED sync collection and are still
- *  on the network at this point. See ~/widgets/posters. */
-const poster = computed(() => posterFor(props.widget.id) ?? null)
-
-// TRUE once this widget's code has actually been read. Until then `activeCode` is the
-// empty string, which is indistinguishable from "this widget has no code" — so every
-// box on every boot briefly rendered the welcome hero (and rolled an ambient scene for
-// it) on its way to the runtime. Cheap in cloud mode, where the read is a microtask, a
-// visible flash in privacy mode and on a shared screen, and wrong in both.
-const codeLoaded = ref(false)
-
 async function loadCodeAndRestoreView() {
   codeLoaded.value = false
   try {
@@ -668,8 +668,11 @@ watch(
          between the two is invisible — and it keeps the welcome hero (which means "this
          widget is empty") off the screen of a widget that is merely unread.
          Gated on HAVING a still: without one there is nothing better to show than the
-         hero, and a widget with no stored preview is usually one with nothing in it. -->
-    <WidgetsBootPoster v-else-if="!codeLoaded && poster" :poster="poster" />
+         hero, and a widget with no stored preview is usually one with nothing in it.
+         Gated on being ON SCREEN for the same reason the runtime's own poster is —
+         every workspace's every screen's every widget renders a body, and one decoded
+         bitmap per widget in the ACCOUNT is not a thing to put on a boot. -->
+    <WidgetsBootPoster v-else-if="!codeLoaded && poster && widgetVisible" :poster="poster" />
     <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
          inside a click-through wrapper button — nested buttons are invalid and a
          tile click would bubble straight into the prompt composer. -->
