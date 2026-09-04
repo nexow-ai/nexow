@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
@@ -6,6 +6,7 @@ import { useWidgetStats } from '~/composables/widgets/useWidgetStats'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import { setPremiumTier } from '~/billing/entitlements'
+import { __resetWidgetMountQueue } from '~/widgets/mountQueue'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no
@@ -455,8 +456,22 @@ describe('WidgetRuntime', () => {
   // — and hands over when the widget actually has something to show.
   describe('the boot poster', () => {
     const POSTER = 'data:image/jpeg;base64,AAAA'
-    const mount = (props: Record<string, unknown> = {}) => mountSuspended(WidgetRuntime, {
-      props: { code: 'export function render(){}', widgetId: 'w1', poster: POSTER, ...props }
+    // Unlike the cases above, these hold their runtimes across fake-timer switches. A
+    // wrapper left mounted keeps a mount-queue slot (its BOOT_HOLD_MS release timer is
+    // discarded with the fake clock) and keeps re-rendering against shared appearance
+    // state a later case changes — so this block cleans up after itself, the same way
+    // CommunityWidgetPreview's suite does.
+    const live: { unmount: () => void }[] = []
+    const mount = async (props: Record<string, unknown> = {}) => {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w1', poster: POSTER, ...props }
+      })
+      live.push(wrapper)
+      return wrapper
+    }
+    afterEach(() => {
+      while (live.length) live.pop()!.unmount()
+      __resetWidgetMountQueue()
     })
     const still = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-widget-poster] img')
     const loader = (w: Awaited<ReturnType<typeof mount>>) =>
@@ -544,9 +559,17 @@ describe('WidgetRuntime', () => {
     // Nobody is looking at an off-view screen, and one decoded bitmap per widget per
     // screen is the cost of pretending otherwise.
     it('renders no still for a parked widget', async () => {
-      const wrapper = await mount({ paused: true })
-      expect(still(wrapper).exists()).toBe(false)
-      expect(loader(wrapper).exists()).toBe(true)
+      vi.useFakeTimers()
+      try {
+        const wrapper = await mount({ paused: true })
+        // It still gets the plain boot loader once the wait is worth showing — just
+        // not the picture.
+        await vi.advanceTimersByTimeAsync(200)
+        expect(loader(wrapper).exists()).toBe(true)
+        expect(still(wrapper).exists()).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     // The previews are a deferred sync collection, so one can land seconds late.
