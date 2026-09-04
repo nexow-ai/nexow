@@ -21,11 +21,19 @@ const props = withDefaults(defineProps<{
   poster?: string | null
   /** Screen-reader label for the loader; defaults to the widget booting string. */
   label?: string
-}>(), { poster: null })
+  /**
+   * Announce nothing. A widget box can raise two covers in a row — View's, while it
+   * reads the code, then the runtime's — and they are deliberately identical, so
+   * without this the same string is spoken twice per widget on a screen full of them.
+   * The pre-code cover is the shorter of the two, so it is the one that stays quiet.
+   */
+  decorative?: boolean
+}>(), { poster: null, decorative: false })
 
 const { t } = useI18n()
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
+const spoken = computed(() => props.label ?? t('widget.booting'))
 </script>
 
 <template>
@@ -46,9 +54,12 @@ const dark = computed(() => colorMode.value === 'dark')
       >
       <div class="widget-poster__veil absolute inset-0" />
     </div>
-    <div class="absolute inset-0 grid place-items-center">
-      <ThemesActiveLoader :size="26" :label="props.label ?? t('widget.booting')" />
+    <!-- The mark is decoration; the announcement below is the accessible one, because
+         a live region reads its TEXT and the mark has none. -->
+    <div class="absolute inset-0 grid place-items-center" aria-hidden="true">
+      <ThemesActiveLoader :size="26" :label="spoken" />
     </div>
+    <span v-if="!props.decorative" class="sr-only" role="status" aria-live="polite">{{ spoken }}</span>
   </div>
 </template>
 
@@ -64,13 +75,23 @@ const dark = computed(() => colorMode.value === 'dark')
 }
 
 /* The loader has to stay legible over an arbitrary render — a white chart, a dark
-   map, a photo. Tint toward the theme's own background rather than to black or white
-   so the cover belongs to whatever theme is active. */
+   map, a photo — so the heavy tint is a small puck directly BEHIND the mark, where
+   the contrast actually has to hold. A single wide gradient cannot do this job: its
+   strong end lands in the corners, which is where nothing is drawn. The flat wash on
+   top of it is what makes the whole thing read as a still rather than as the widget.
+   Tinted toward the theme's own background so the cover belongs to whatever theme is
+   active, rather than to black or white. */
 .widget-poster__veil {
-  background: radial-gradient(
-    120% 100% at 50% 45%,
-    color-mix(in oklch, var(--ui-bg) 22%, transparent) 0%,
-    color-mix(in oklch, var(--ui-bg) 58%, transparent) 100%
-  );
+  background:
+    radial-gradient(
+      circle 52px at 50% 50%,
+      color-mix(in oklch, var(--ui-bg) 62%, transparent) 0%,
+      color-mix(in oklch, var(--ui-bg) 34%, transparent) 60%,
+      transparent 100%
+    ),
+    linear-gradient(
+      color-mix(in oklch, var(--ui-bg) 24%, transparent),
+      color-mix(in oklch, var(--ui-bg) 24%, transparent)
+    );
 }
 </style>

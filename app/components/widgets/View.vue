@@ -672,7 +672,7 @@ watch(
          Gated on being ON SCREEN for the same reason the runtime's own poster is —
          every workspace's every screen's every widget renders a body, and one decoded
          bitmap per widget in the ACCOUNT is not a thing to put on a boot. -->
-    <WidgetsBootPoster v-else-if="!codeLoaded && poster && widgetVisible" :poster="poster" />
+    <WidgetsBootPoster v-else-if="!codeLoaded && poster && widgetVisible" :poster="poster" decorative />
     <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
          inside a click-through wrapper button — nested buttons are invalid and a
          tile click would bubble straight into the prompt composer. -->
