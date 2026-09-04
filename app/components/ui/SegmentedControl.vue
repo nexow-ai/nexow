@@ -39,8 +39,10 @@ const props = withDefaults(
      * container that *has* such a rule — .chrome-panel-subheader / UiPanelTabs.
      */
     variant?: 'segmented' | 'tabs'
+    /** Fully-round every chip (icon tabs become circles, labeled ones capsules). */
+    pill?: boolean
   }>(),
-  { size: 'xs', fill: false, variant: 'segmented' }
+  { size: 'xs', fill: false, variant: 'segmented', pill: false }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
@@ -64,14 +66,16 @@ const SELECTED_RING: Partial<Record<NonNullable<ButtonProps['color']>, string>> 
 
 /** The per-item classes: a tab's shape, or the segmented fill + ring. */
 function selectedClass(item: SegmentedItem): string {
+  const shape = props.pill ? 'rounded-full' : ''
   if (tabs.value) {
     // The shape lives in CSS (unlayered, so it beats the button's own rounding);
     // per-item colour is deliberately dropped — a tab is a shape, not a state colour.
-    return isSelected(item) ? 'chrome-tab-sub chrome-tab-sub--active' : 'chrome-tab-sub'
+    const tab = isSelected(item) ? 'chrome-tab-sub chrome-tab-sub--active' : 'chrome-tab-sub'
+    return [tab, shape].filter(Boolean).join(' ')
   }
-  if (!isSelected(item)) return ''
+  if (!isSelected(item)) return shape
   const ring = SELECTED_RING[item.color ?? 'primary'] ?? 'ring-primary/50'
-  return `bg-elevated ring-1 ring-inset ${ring}`
+  return [`bg-elevated ring-1 ring-inset ${ring}`, shape].filter(Boolean).join(' ')
 }
 
 /** A fill+icon tab's shell width: equal share normally, but the selected tab

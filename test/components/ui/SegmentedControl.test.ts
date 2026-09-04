@@ -47,6 +47,19 @@ describe('SegmentedControl', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([null])
   })
 
+  it('rounds every chip when pill is set', async () => {
+    const wrapper = await mountSuspended(SegmentedControl, {
+      props: { modelValue: null, items, pill: true }
+    })
+    const buttons = wrapper.findAll('button').filter(
+      b => !b.element.closest('[aria-hidden="true"]')
+    )
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const button of buttons) {
+      expect(button.classes()).toContain('rounded-full')
+    }
+  })
+
   it('keeps a stable structure regardless of which item is selected', async () => {
     // The selected item is styled differently (soft + its color) but the number
     // of rendered buttons must not change with the selection. Asserting button
