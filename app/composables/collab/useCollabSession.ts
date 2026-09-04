@@ -487,8 +487,22 @@ export function useCollabSession(
     trackSelf(entry)
   }
 
+  // The clock exists only to age presence out (`presenceState(person, now.value)`),
+  // so it runs only while this screen actually HAS a session. DashboardCanvas calls
+  // this composable at top level, and every workspace's every screen is mounted at
+  // once — so an unconditional 1 Hz timer here was one wakeup per second per screen
+  // per workspace, for an account with no collaboration anywhere.
   if (import.meta.client) {
-    clock = setInterval(() => { now.value = Date.now() }, 1_000)
+    watch(
+      () => !!toValue(sessionId),
+      (live) => {
+        if (clock) { clearInterval(clock); clock = undefined }
+        if (!live) return
+        now.value = Date.now()
+        clock = setInterval(() => { now.value = Date.now() }, 1_000)
+      },
+      { immediate: true }
+    )
   }
 
   onScopeDispose(() => {
