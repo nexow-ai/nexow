@@ -175,6 +175,10 @@ async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
   await flushLogs()
   const vid = await code.loadCode(props.widget.id)
+  // The widget's own code is known HERE — before the log hydration below, which nothing
+  // on screen waits for. Gating the box on that too would hold a widget with no code
+  // behind its cover for an IndexedDB read it has no reason to care about.
+  codeLoaded.value = true
   // Hydrate the most recent logs for this version so a refresh keeps history;
   // the running iframe appends new lines on top.
   await hydrateFor(vid)
@@ -659,11 +663,13 @@ watch(
     >
       <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
     </div>
-    <!-- Still reading this widget's code. Pixel-identical to the cover the runtime
-         raises a moment later, so the hand-off between the two is invisible — and it
-         keeps the welcome hero (which means "this widget is empty") off the screen of
-         a widget that simply has not been read yet. -->
-    <WidgetsBootPoster v-else-if="!codeLoaded" :poster="poster" />
+    <!-- Still reading this widget's code, and we know what it looked like last time.
+         Pixel-identical to the cover the runtime raises a moment later, so the hand-off
+         between the two is invisible — and it keeps the welcome hero (which means "this
+         widget is empty") off the screen of a widget that is merely unread.
+         Gated on HAVING a still: without one there is nothing better to show than the
+         hero, and a widget with no stored preview is usually one with nothing in it. -->
+    <WidgetsBootPoster v-else-if="!codeLoaded && poster" :poster="poster" />
     <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
          inside a click-through wrapper button — nested buttons are invalid and a
          tile click would bubble straight into the prompt composer. -->
