@@ -32,6 +32,17 @@ export interface DocStore {
   entries: <T = unknown>(collection: DocCollection) => [string, T][]
   /** Write, or tombstone when `data` is null. */
   put: (collection: DocCollection, docId: string, data: unknown | null) => void
+  /**
+   * OPTIONAL fast path: one widget's child docs without materializing the whole
+   * collection. A store that keeps an owner index (the account cache does) supplies
+   * this; anything else is served by the prefix scan below, unchanged.
+   *
+   * This is the difference between O(this widget's children) and O(every version and
+   * chat message the account has ever produced) — per widget, on every mount.
+   */
+  childEntries?: <T = unknown>(collection: DocCollection, widgetId: string) => [string, T][]
+  /** OPTIONAL fast path: the owners of a child collection, from the same index. */
+  childOwners?: (collection: DocCollection) => string[]
 }
 
 /**
@@ -77,6 +88,8 @@ export interface WidgetCodec {
   decomposeLegacy: (widgetId: string) => void
   allWidgetIds: () => string[]
   setChat: (widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }) => void
+  /** The active version without assembling the whole record — the runtime's hot read. */
+  activeVersionOf: (widgetId: string) => WidgetVersion | undefined
 }
 
 /** Bind the codec to one store. */
@@ -89,6 +102,7 @@ export function widgetCodec(store: DocStore): WidgetCodec {
     collection: 'widget-version' | 'widget-chat' | 'widget-data',
     widgetId: string
   ): [string, T][] {
+    if (store.childEntries) return store.childEntries<T>(collection, widgetId)
     const prefix = widgetChildId(widgetId, '')
     return store.entries<T>(collection).filter(([docId]) => docId.startsWith(prefix))
   }
@@ -111,6 +125,37 @@ export function widgetCodec(store: DocStore): WidgetCodec {
       .filter((e): e is [string, WidgetChatDoc] => !!e[1]?.message)
       .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
       .map(([, d]) => d.message)
+  }
+
+  /**
+   * The ACTIVE version alone, without assembling the widget's whole history.
+   *
+   * The runtime's hot read. `assembleRecord` builds (and sorts) every version and every
+   * chat message a widget owns just to pick one of them — for a widget with a long
+   * history that is megabytes of array building per mount, and the mount path calls it
+   * for every widget on the screen at once. When the head names a version that exists,
+   * one map lookup answers the question.
+   *
+   * Falls back to the full assemble in exactly the cases the fallback exists for: a
+   * missing/stale head, or a legacy row still carrying its versions inline.
+   */
+  function activeVersionOf(widgetId: string): WidgetVersion | undefined {
+    const head = store.get<WidgetRecord>('widget', widgetId)
+    // A head that names a version, with its history already decomposed into child
+    // docs, is the overwhelmingly common case — and it costs one lookup.
+    if (head?.activeVersionId && !head.versions?.length) {
+      const doc = store.get<WidgetVersionDoc>(
+        'widget-version',
+        widgetChildId(widgetId, head.activeVersionId)
+      )
+      if (doc?.version) return doc.version
+    }
+    // Everything else — no head, a stale pointer, a pruned version, or a legacy row
+    // still carrying its versions inline — is what assembleRecord's fallbacks exist
+    // for, so defer to it rather than reimplementing them.
+    const rec = assembleRecord(widgetId)
+    if (!rec?.activeVersionId) return undefined
+    return rec.versions.find((v) => v.id === rec.activeVersionId)
   }
 
   /**
@@ -209,6 +254,10 @@ export function widgetCodec(store: DocStore): WidgetCodec {
     const ids = new Set<string>()
     for (const [docId] of store.entries('widget')) ids.add(docId)
     for (const c of ['widget-version', 'widget-chat'] as const) {
+      if (store.childOwners) {
+        for (const owner of store.childOwners(c)) ids.add(owner)
+        continue
+      }
       for (const [docId] of store.entries(c)) {
         const owner = widgetIdOfChild(docId)
         if (owner) ids.add(owner)
@@ -305,6 +354,7 @@ export function widgetCodec(store: DocStore): WidgetCodec {
     putChatDoc,
     decomposeLegacy,
     allWidgetIds,
-    setChat
+    setChat,
+    activeVersionOf
   }
 }
