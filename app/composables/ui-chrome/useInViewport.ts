@@ -34,7 +34,17 @@ function observer(): IntersectionObserver | null {
   if (!_observer) {
     _observer = new IntersectionObserver(
       (entries) => {
-        for (const e of entries) _targets.get(e.target)?.(e.isIntersecting)
+        // `isIntersecting` alone is not "the user can see this". A closed side panel
+        // stays mounted at `width: 0; overflow: hidden` (see any *Panel.vue root), so
+        // everything inside it keeps its geometry, keeps intersecting the viewport, and
+        // keeps ANIMATING — measured: 54 of 96 running animations on an idle dashboard
+        // were ambient scenes this gate had already declared visible. Requiring a
+        // non-empty intersection RECT is what tells a clipped-to-nothing element from a
+        // real one.
+        for (const e of entries) {
+          const r = e.intersectionRect
+          _targets.get(e.target)?.(e.isIntersecting && r.width > 0 && r.height > 0)
+        }
       },
       // A sliver counts: a widget peeking in at the edge of a scrolled canvas is
       // visible to the user, and the margin starts work just before it arrives.
