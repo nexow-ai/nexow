@@ -55,7 +55,7 @@ import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/wi
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
-import { whenDeferredHydrated } from '~/sync/replicator'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
 
 // The ACCOUNT's doc store: the in-memory cache reads, the outbox writes. The same

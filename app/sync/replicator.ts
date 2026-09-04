@@ -49,7 +49,7 @@ import {
   replayJournal
 } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
-import { isCloudMode } from '~/sync/mode'
+import { armDeferredHydration, releaseDeferredHydration, setDeferredHydrator } from '~/sync/hydrationGate'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { stopLayoutSync } from '~/sync/layoutSync'
@@ -437,7 +437,12 @@ async function hydrateActiveVersions(client: SupabaseClient, uid: string): Promi
 /** How many docs a hydration pulled, for the boot trace. */
 export interface HydrationStats {
   rows: number
+  /** Of those, the widget versions fetched by id (one per widget) rather than in the
+   *  paged pull — the measurement that says whether the split is paying off. */
+  activeVersions: number
 }
+
+let _lastActiveVersionRows = 0
 
 /**
  * Boot hydration: pull the docs the app needs to mount, clean-replace the cache,
@@ -465,6 +470,7 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // AFTER cacheReplaceAll (which clears the cache) and before 'ready': a widget whose
   // active version has not landed renders an empty box.
   const activeVersions = await hydrateActiveVersions(client, uid)
+  _lastActiveVersionRows = activeVersions
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
@@ -475,7 +481,12 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
-  return { rows: rows.length + activeVersions }
+  // Shut the gate: from here until the deferred pull lands, "not in the cache" does not
+  // mean "does not exist" (see ~/sync/hydrationGate). Armed only on the SUCCESS path —
+  // a hydration that threw leaves the gate open, so a boot that failed can never leave
+  // a caller waiting on a pull that is not going to be started.
+  armDeferredHydration()
+  return { rows: rows.length + activeVersions, activeVersions: _lastActiveVersionRows }
 }
 
 /**
@@ -490,24 +501,9 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
  * session. Every write path in these collections is per-doc, so a window where they
  * are absent can drop nothing.
  */
-/**
- * Resolves once the deferred collections are in the cache — or immediately outside
- * cloud mode, where there is no deferred half.
- *
- * Callers that read a deferred collection and DECIDE something on the answer need
- * this: "no thumbnail stored" is indistinguishable from "the thumbnails have not
- * arrived yet", and acting on the second as if it were the first is how the widget
- * hosts came to re-capture every preview the account already had, on every boot.
- */
-export async function whenDeferredHydrated(): Promise<void> {
-  if (!isCloudMode() || _deferredHydrated) return
-  try {
-    await hydrateDeferredCollections()
-  } catch {
-    // A pull that never lands must not block the caller forever — it degrades to
-    // the pre-existing behaviour (act on what is in the cache).
-  }
-}
+/** Let anything that waits on the hydration gate start this pull itself, without an
+ *  import edge back into the replicator (see ~/sync/hydrationGate). */
+setDeferredHydrator(() => hydrateDeferredCollections())
 
 export async function hydrateDeferredCollections(): Promise<void> {
   if (_deferredHydrated) return
@@ -538,6 +534,10 @@ export async function hydrateDeferredCollections(): Promise<void> {
     }
   })().finally(() => {
     if (_deferredPullUid === uidAtStart) _deferredPull = null
+    // Landed, or given up after the capped retries — either way nobody should keep
+    // waiting on it. A caller blocked forever is worse than one reading a cache that
+    // is merely incomplete.
+    releaseDeferredHydration()
   })
   return _deferredPull
 }
@@ -905,8 +905,11 @@ export function teardownCloudReplication(): void {
   cacheClear()
   _hydrated.value = false
   // The next account hydrates its own deferred half (and an in-flight pull for the
-  // outgoing one bails on its uid check).
+  // outgoing one bails on its uid check). Open the gate on the way out: the cache is
+  // empty now, so nobody is waiting for it to fill — and the incoming account's
+  // hydration arms it again.
   _deferredHydrated = false
+  releaseDeferredHydration()
 }
 
 /** Combined state for UI: live / syncing / offline. */
@@ -925,6 +928,7 @@ export function __resetReplicator(): void {
   _stopping = false
   _hydrated.value = false
   _deferredHydrated = false
+  releaseDeferredHydration()
   _deferredPull = null
   _deferredPullUid = null
   _workspacesAdopter = null

@@ -24,11 +24,12 @@ import { isCloudMode, setStorageMode } from '~/sync/mode'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import {
+  hydrateDeferredCollections,
   hydrateFromCloud,
   startDocFeed,
-  teardownCloudReplication,
-  whenDeferredHydrated
+  teardownCloudReplication
 } from '~/sync/replicator'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { bundleToDocs, docsToBundle, type WorkspacesBlob } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
 import { META_MIGRATED_DOC_ID, META_STORAGE_MODE_DOC_ID } from '~/sync/docTypes'
@@ -664,6 +665,11 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   onProgress?.('hydrate')
   await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
   startDocFeed(userId)
+  // The other half (previews, usage, notices, widget history). hydrateFromCloud closes
+  // the hydration gate; only this reopens it, and every whole-record read waits on it —
+  // so a deactivation that skipped this would leave the app back in cloud mode with its
+  // version rails and delete path blocked.
+  void hydrateDeferredCollections()
 
   // Publish the layout this device carried out of privacy mode to its AUTHORITATIVE home
   // (public.workspace_layouts) rather than leaving it to a side effect.

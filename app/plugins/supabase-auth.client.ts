@@ -438,9 +438,11 @@ export default defineNuxtPlugin((nuxtApp) => {
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
-        const { rows } = await hydrateFromCloud()
+        const { rows, activeVersions } = await hydrateFromCloud()
         trace.mark('hydrate')
-        trace.detail(`${rows} docs`)
+        // The second number is the split's whole point: that many widget versions were
+        // fetched by id instead of the account's entire build history coming down here.
+        trace.detail(activeVersions ? `${rows} docs, ${activeVersions} live versions` : `${rows} docs`)
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
         startDocFeed(uid)

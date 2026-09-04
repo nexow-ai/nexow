@@ -13,7 +13,7 @@ import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { canonicalTree, versionFiles } from '~/widgets/files'
-import { whenDeferredHydrated } from '~/sync/replicator'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { whenIdleAsync } from '~/utils/idle'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big

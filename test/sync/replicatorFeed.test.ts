@@ -66,15 +66,26 @@ function makeQuery() {
   let lim: number | null = null
   let onlyCollections: string[] | null = null
   let exceptCollections: string[] | null = null
+  let onlyDocIds: string[] | null = null
+  let eqCollection: string | null = null
   const q = {
     select: () => q,
-    eq: () => q,
+    eq: (col: string, v: unknown) => {
+      if (col === 'collection') eqCollection = String(v)
+      return q
+    },
     order: () => q,
     gt: (_col: string, v: string) => ((gtVal = v), q),
     gte: (_col: string, v: string) => ((gteVal = v), q),
     // The split boot hydration scopes its two halves by collection: the first pull
     // skips the deferred ones, the second asks for exactly those.
-    in: (_col: string, v: string[]) => ((onlyCollections = v), q),
+    // ...and the targeted active-version fetch narrows by doc_id within one
+    // collection, so the stub has to tell the two `in`s apart by column.
+    in: (col: string, v: string[]) => {
+      if (col === 'doc_id') onlyDocIds = v
+      else onlyCollections = v
+      return q
+    },
     not: (_col: string, _op: string, v: string) => ((exceptCollections = v.replace(/[()]/g, '').split(',')), q),
     limit: (n: number) => ((lim = n), q),
     then(resolve: (v: { data: Rec[] | null; error: { message: string } | null }) => void, reject: (e: unknown) => void) {
@@ -90,6 +101,8 @@ function makeQuery() {
         let rows = snapshot
         if (gtVal != null) rows = rows.filter((r) => r.updated_at > gtVal!)
         if (gteVal != null) rows = rows.filter((r) => r.updated_at >= gteVal!)
+        if (eqCollection != null) rows = rows.filter((r) => r.collection === eqCollection)
+        if (onlyDocIds) rows = rows.filter((r) => onlyDocIds!.includes(r.doc_id))
         if (onlyCollections) rows = rows.filter((r) => onlyCollections!.includes(r.collection))
         if (exceptCollections) rows = rows.filter((r) => !exceptCollections!.includes(r.collection))
         rows.sort((a, b) =>
@@ -242,6 +255,38 @@ describe('split boot hydration', () => {
     // The watermark ends where a single full pull would have left it, so the delta
     // feed picks up from the right place.
     expect(watermark()).toBe(t(5))
+  })
+
+  // The account's biggest payload is its widget history — every build of every widget,
+  // forever. The first frame needs ONE version per widget: the one it is about to run.
+  it('boots with each widget\'s ACTIVE version only, and the rest arrive behind it', async () => {
+    serverRows.push(rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v2' }, t(1)))
+    serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(2)))
+    serverRows.push(rec('widget-version', 'w1:v2', { widgetId: 'w1', version: { id: 'v2', code: 'live' } }, t(3)))
+    serverRows.push(rec('widget-chat', 'w1:m1', { widgetId: 'w1', seq: 0, message: { id: 'm1' } }, t(4)))
+
+    await hydrateFromCloud()
+
+    // The running code is here...
+    expect(cacheHas('widget-version', 'w1:v2')).toBe(true)
+    // ...and nothing else is.
+    expect(cacheHas('widget-version', 'w1:v1')).toBe(false)
+    expect(cacheHas('widget-chat', 'w1:m1')).toBe(false)
+
+    await hydrateDeferredCollections()
+
+    expect(cacheHas('widget-version', 'w1:v1')).toBe(true)
+    expect(cacheHas('widget-chat', 'w1:m1')).toBe(true)
+  })
+
+  it('skips the targeted fetch for a legacy head that still carries its versions inline', async () => {
+    serverRows.push(
+      rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v1', versions: [{ id: 'v1', code: 'inline' }] }, t(1))
+    )
+    await hydrateFromCloud()
+    // One paged select for the bulk pull; no by-id round trip, because the code is
+    // already on the head.
+    expect(selectCount).toBe(1)
   })
 
   it('only runs once per account', async () => {
