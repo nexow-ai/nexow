@@ -471,10 +471,11 @@ function onCancelCode() {
 
 <style scoped>
 .widget-editor-tabs {
+  overflow: hidden;
   border-radius: 9999px;
   border: 1px solid var(--ui-primary);
   box-shadow: var(--nexow-chrome-rule-glow);
-  padding: 0.125rem;
+  padding: 0.125rem 0.25rem;
 }
 
 .version-note {
