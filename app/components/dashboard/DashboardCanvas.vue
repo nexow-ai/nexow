@@ -328,6 +328,13 @@ const globalWidgetLocation = computed(() => {
 // prop). Keyed by the LOCAL free-widget id; a local endpoint that's a grouped member
 // is skipped — grouped widgets render inside GroupBox with no box of their own to
 // anchor a badge to.
+// ONE shared empty array for the (overwhelmingly common) widget with no off-screen
+// links. A fresh `[]` per widget per render is never `Object.is`-equal to the last
+// one, so Vue saw changed props for EVERY box on every canvas render — which is every
+// frame of a drag, because the geometry a drag writes invalidates the canvas itself.
+// One allocation turned a one-box gesture into N box re-renders per frame.
+const NO_LINKS: OffScreenLinkEntry[] = []
+
 const offScreenLinksByWidget = computed(() => {
   const map = new Map<string, OffScreenLinkEntry[]>()
   const idx = byId.value
@@ -1307,7 +1314,7 @@ async function confirmRemoveWidget() {
         :closing="widgetIsClosing(w.id)"
         :active="focusedWidgetId === w.id"
         :locked="locked"
-        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? []"
+        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
         @focus="focusedWidgetId = w.id"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
