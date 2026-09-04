@@ -285,9 +285,19 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
     <!-- The console. When unpublished, the switch on each row is which endpoints
          anyone may call — the rest stay private to the author. -->
     <div v-if="hasApi && isOffline" class="space-y-1">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
-        {{ t('widget.api.publicEndpoints') }}
-      </h3>
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('widget.api.publicEndpoints') }}
+        </h3>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-message-square"
+          :label="t('widget.api.askInChat')"
+          @click="goToChat"
+        />
+      </div>
       <p class="text-[11px] leading-snug text-muted">{{ t('widget.api.publicEndpointsHint') }}</p>
     </div>
     <div v-for="controller in controllers" :key="controller.name" class="space-y-1">
