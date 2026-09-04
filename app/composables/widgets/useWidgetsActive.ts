@@ -1,4 +1,5 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
+import { whenIdle } from '~/utils/idle'
 
 // ---- boot warm-up ------------------------------------------------------------
 //
@@ -18,34 +19,19 @@ import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 // the gate doesn't wait on this).
 //
 // Screens are released ONE PER IDLE SLICE rather than all at once, so the burst the
-// boot used to take up front doesn't simply land a second later as one long task.
+// boot used to take up front doesn't simply land a second later as one long task. The
+// widgets released this way then queue individually behind ~/widgets/mountQueue, so a
+// warmed screen builds its sandboxes a couple at a time rather than in one block.
 // Each release has a hard deadline as well as an idle trigger: a hidden tab may
 // never go idle in the way requestIdleCallback wants, and a screen that never mounts
 // is worse than one that mounts during a busy frame.
 const WARMUP_DEADLINE_MS = 2_000
-
-type IdleWindow = Window & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
-}
 
 const _pending: (() => void)[] = []
 let _draining = false
 /** Bumped on reset so a drain scheduled before a test teardown cannot steal
  *  the next case's queue after `__resetWidgetMountWarmup`. */
 let _epoch = 0
-
-/** Run `cb` on the next idle slice, or at the deadline — whichever comes first. */
-function whenIdle(cb: () => void): void {
-  let fired = false
-  const once = () => {
-    if (fired) return
-    fired = true
-    cb()
-  }
-  const w = window as IdleWindow
-  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(once, { timeout: WARMUP_DEADLINE_MS })
-  setTimeout(once, WARMUP_DEADLINE_MS)
-}
 
 function drain(): void {
   if (_draining) return
@@ -59,9 +45,9 @@ function drain(): void {
       return
     }
     next()
-    whenIdle(step)
+    whenIdle(step, WARMUP_DEADLINE_MS)
   }
-  whenIdle(step)
+  whenIdle(step, WARMUP_DEADLINE_MS)
 }
 
 /**
