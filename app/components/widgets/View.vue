@@ -246,15 +246,28 @@ watch(() => props.widget.id, loadCodeAndRestoreView)
 // has no stored preview once mounted, capture one after its first paint
 // (captureThumbnailFor waits for a capturable runtime and gives up quietly on
 // empty prompt-only widgets).
+//
+// ONLY once the stored previews have actually arrived. Thumbnails are a deferred
+// hydration collection, so for the first seconds of every cloud boot the map is empty
+// — and this check read that as "no preview exists". The result was a rasterization
+// per widget, then an upload per widget, on every single boot of every account that
+// already had all of them. Waiting is free: nothing on screen is gated on a preview.
+//
+// And only for the screen the user is looking at. Capturing a widget on a screen that
+// is parked off-view means rasterizing a paused, possibly not-yet-painted widget — a
+// blank preview at the cost of a freeze.
 onMounted(() => {
   if (!import.meta.client) return
-  if (thumbnails.thumbnailFor(props.widget.id)) {
-    // Already captured — but a library entry sharing this widget's code may
-    // still be preview-less (deployed before propagation existed): fill it.
-    void thumbnails.propagateThumbnail(props.widget.id)
-    return
-  }
-  void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+  void thumbnails.ensureThumbnailsLoaded().then(() => {
+    if (thumbnails.thumbnailFor(props.widget.id)) {
+      // Already captured — but a library entry sharing this widget's code may
+      // still be preview-less (deployed before propagation existed): fill it.
+      void thumbnails.propagateThumbnail(props.widget.id)
+      return
+    }
+    if (!widgetVisible.value) return
+    void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+  })
 })
 
 // A generation completing is independent of the prompt panel's lifecycle: if the

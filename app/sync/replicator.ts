@@ -49,6 +49,7 @@ import {
   replayJournal
 } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
+import { isCloudMode } from '~/sync/mode'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { stopLayoutSync } from '~/sync/layoutSync'
@@ -410,6 +411,25 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
  * session. Every write path in these collections is per-doc, so a window where they
  * are absent can drop nothing.
  */
+/**
+ * Resolves once the deferred collections are in the cache — or immediately outside
+ * cloud mode, where there is no deferred half.
+ *
+ * Callers that read a deferred collection and DECIDE something on the answer need
+ * this: "no thumbnail stored" is indistinguishable from "the thumbnails have not
+ * arrived yet", and acting on the second as if it were the first is how the widget
+ * hosts came to re-capture every preview the account already had, on every boot.
+ */
+export async function whenDeferredHydrated(): Promise<void> {
+  if (!isCloudMode() || _deferredHydrated) return
+  try {
+    await hydrateDeferredCollections()
+  } catch {
+    // A pull that never lands must not block the caller forever — it degrades to
+    // the pre-existing behaviour (act on what is in the cache).
+  }
+}
+
 export async function hydrateDeferredCollections(): Promise<void> {
   if (_deferredHydrated) return
   const uidAtStart = _channelUserId
