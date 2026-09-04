@@ -77,9 +77,9 @@ const allPanelIds = computed(() => [
  *  requestIdleCallback wants, and panels that never mount are worse than panels
  *  that mount during a busy frame: the account's connection-request badge and the
  *  bots inbox count are loaded by their panels at mount. */
-const WARMUP_DEADLINE_MS = 1_000
+const WARMUP_DEADLINE_MS = 600
 /** Gap between one panel finishing its warm-up and the next starting. */
-const WARMUP_STEP_MS = 250
+const WARMUP_STEP_MS = 120
 
 /**
  * ONE PANEL PER IDLE SLICE.
@@ -118,14 +118,14 @@ const warmed = computed(() => new Set(warmOrder.value.slice(0, warmCount.value))
 let warmupStop: (() => void) | null = null
 function stepWarmup() {
   if (warmCount.value >= warmOrder.value.length) return
+  // The first step waits out the boot itself; the rest are one gap apart, so a
+  // browser that is genuinely idle releases them a frame at a time and a busy one
+  // still finishes in a couple of seconds.
+  const gap = warmCount.value === 0 ? WARMUP_DEADLINE_MS : WARMUP_STEP_MS
   warmupStop = whenIdle(() => {
     warmCount.value++
-    // The panel released above mounts on this tick; queue the next one behind it so
-    // its own import + mount lands in a later frame.
-    if (warmCount.value < warmOrder.value.length) {
-      warmupStop = whenIdle(stepWarmup, WARMUP_STEP_MS)
-    }
-  }, WARMUP_DEADLINE_MS)
+    stepWarmup()
+  }, gap)
 }
 onMounted(stepWarmup)
 onBeforeUnmount(() => { warmupStop?.(); warmupStop = null })
