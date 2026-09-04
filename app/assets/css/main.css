@@ -484,18 +484,18 @@ html.dark .shiki span,
   animation-play-state: paused;
 }
 
-/* MID-GESTURE: every infinite decoration parks itself while the user is dragging,
-   scrolling or typing. Measured on an idle dashboard these cost half the frame budget
-   (66.7ms/frame with, 33.4ms without) and half the main-thread long-task time — a fair
-   trade at rest, a bad one during the frames a stutter is actually felt in. Set by
-   plugins/quiet-chrome.client.ts; paused, never hidden, so nothing moves or reflows. */
+/* MID-GESTURE: the infinite decorations park themselves while the user is dragging,
+   scrolling or typing — a fair trade at rest, a bad one during the frames a stutter is
+   actually felt in. Paused, never hidden, so nothing moves or reflows. The attribute is
+   set by ~/composables/ui-chrome/useChromeBusy.
+   Deliberately only the two decorations that have no pause path of their own: the
+   ambient scenes already pause via useInViewport, and that composable ANDs the busy
+   flag in rather than growing a second mechanism here. Listing them again — under a
+   universal descendant selector, no less — would invalidate every scene's whole subtree
+   on each toggle, which is the opposite of the point. */
 [data-nexow-busy] .canvas-aurora__blob,
-[data-nexow-busy] .chrome-accent__beam,
-[data-nexow-busy] .ambient-scene,
-[data-nexow-busy] .ambient-scene *,
-[data-nexow-busy] .scene-cube,
-[data-nexow-busy] .scene-cube__bar {
-  animation-play-state: paused !important;
+[data-nexow-busy] .chrome-accent__beam {
+  animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
   .canvas-aurora__blob {
