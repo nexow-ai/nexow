@@ -19,6 +19,17 @@ interface CaptureEntry {
   // the shared main thread and can freeze the tab).
   capture: (opts?: { backgroundColor?: string; pixelRatio?: number }) => Promise<WidgetCaptureResult>
   iframe: () => HTMLIFrameElement | null
+  /**
+   * The opaque colour this widget's own code was told to paint on — `widgetColorsFor`
+   * of the active theme. Optional so a host that doesn't know it (a test fake) keeps
+   * the old page-background fallback.
+   *
+   * It exists because `pageBackground()` reads `document.body`, and this app never
+   * paints `body` — so it has always resolved to white, and every preview ever stored
+   * has a WHITE page baked into it, in every theme. A widget that doesn't paint its own
+   * background therefore photographs as a white card on a dark canvas.
+   */
+  background?: () => string
 }
 
 // Module-level registry, shared across every caller (mirrors useWidgetFocus).
@@ -155,7 +166,14 @@ async function rasterizeDashboardDom(
       skipFonts: true,
       cacheBust: false,
       backgroundColor: pageBackground(),
-      filter: (node: Node) => !(node instanceof HTMLIFrameElement),
+      // Iframes can't be rasterized (each widget's own capture is painted over its
+      // rect below). A boot poster is excluded for a different reason: it is a STILL
+      // standing in for a widget that has not painted yet, and a widget that has not
+      // painted has no capture to over-paint it with — so it would silently substitute
+      // an old picture into an exported screenshot. That is not the exporter's call.
+      filter: (node: Node) =>
+        !(node instanceof HTMLIFrameElement)
+        && !(node instanceof HTMLElement && node.hasAttribute('data-widget-poster')),
       onClone: (doc: Document) => {
         // backdrop-blur renders black in html-to-image — strip it on the clone.
         doc.querySelectorAll<HTMLElement>('*').forEach((el) => {
@@ -222,7 +240,13 @@ export function useWidgetCapture() {
   // `pixelRatio` lets low-stakes callers (thumbnails) request a small raster so the
   // iframe never builds a full-DPR canvas.
   async function snapshotWidget(widget: { id: string }, opts?: { pixelRatio?: number }): Promise<WidgetCaptureResult> {
-    const shot = await captureWidget(widget.id, { backgroundColor: pageBackground(), pixelRatio: opts?.pixelRatio })
+    // The WIDGET's palette, not the page's — see CaptureEntry.background. Narrowed to
+    // this path on purpose: downloadWidget bakes the page ground by design, and
+    // renderComposite deliberately captures members transparent.
+    const shot = await captureWidget(widget.id, {
+      backgroundColor: registry.get(widget.id)?.background?.() || pageBackground(),
+      pixelRatio: opts?.pixelRatio
+    })
     if (!shot.dataUrl) throw new Error('Empty capture')
     return shot
   }

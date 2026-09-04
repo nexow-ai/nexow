@@ -53,14 +53,23 @@ import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/
 import type { PublicCommit } from '~/widgets/history'
 import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
-import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
+import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
 
 // The ACCOUNT's doc store: the in-memory cache reads, the outbox writes. The same
 // codec runs over a live shared screen's projection (see ~/sync/collabDb) — which
 // is why the widget-record assembly lives in ~/sync/docStore rather than here.
-const accountStore: DocStore = { get: cacheGet, entries: cacheEntries, put: enqueueDoc }
+const accountStore: DocStore = {
+  get: cacheGet,
+  entries: cacheEntries,
+  put: enqueueDoc,
+  // The cache keeps an owner index for the child collections; handing the codec these
+  // keeps a widget read off the whole-bucket scan (see ~/sync/cache).
+  childEntries: cacheChildEntries,
+  childOwners: cacheChildOwners
+}
 
 const codec = widgetCodec(accountStore)
 const {
@@ -72,7 +81,8 @@ const {
   putVersionDoc,
   putChatDoc,
   decomposeLegacy,
-  allWidgetIds
+  allWidgetIds,
+  activeVersionOf
 } = codec
 
 // ---------------------------------------------------------------------------------
@@ -99,9 +109,12 @@ export async function getAllWidgetIds(): Promise<string[]> {
 }
 
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
-  const rec = assembleRecord(widgetId)
-  if (!rec || !rec.activeVersionId) return null
-  return clone(rec.versions.find((v) => v.id === rec.activeVersionId) ?? null)
+  // Deliberately NOT assembleRecord: this is the mount path's read, and building a
+  // widget's whole version history AND chat thread just to pick one version is what
+  // made a screenful of widgets cost O(everything the account has ever generated).
+  // activeVersionOf keeps assembleRecord for the cases that need it (a missing or
+  // stale head, a legacy inline row), so the answer is identical either way.
+  return clone(activeVersionOf(widgetId) ?? null)
 }
 
 export async function addVersion(
@@ -838,6 +851,10 @@ export async function clearNoticeEvents(): Promise<void> {
 // ---------------------------------------------------------------------------------
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
+  // A bundle carries usage, notices and thumbnails, which are pulled after the boot
+  // (DEFERRED_HYDRATION_COLLECTIONS) — exporting before they land would write a
+  // truthful-looking backup with those three silently empty.
+  await whenDeferredHydrated()
   return {
     // ASSEMBLED records, not raw heads: a bundle is the portable, backend-independent
     // shape (it restores into IndexedDB too), so the split must not leak into it. Every

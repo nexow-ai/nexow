@@ -124,9 +124,14 @@ export function toPxRects(widgets: FracGeom[], bounds: Bounds): Rect[] {
   }))
 }
 
-/** Open interval overlap, tolerant of sub-pixel touching. */
-function rangesOverlap(a0: number, a1: number, b0: number, b1: number, eps = 0.5): boolean {
-  return a0 < b1 - eps && a1 - eps > b0
+/**
+ * True when two ranges share more than the border-merge seam. Adjacent boxes
+ * are stored overlapping by {@link BORDER_MERGE_PX}, and that sliver must not
+ * count as occupying the same row or column — otherwise Maximize walks through
+ * a side-by-side neighbour as if the lane were empty.
+ */
+function sharesBand(a0: number, a1: number, b0: number, b1: number, seam: number): boolean {
+  return Math.min(a1, b1) - Math.max(a0, b0) > seam
 }
 
 function expandHorizontal(self: Rect, others: Rect[], canvas: Bounds, merge = BORDER_MERGE_PX): { x: number; w: number } {
@@ -134,11 +139,17 @@ function expandHorizontal(self: Rect, others: Rect[], canvas: Bounds, merge = BO
   let right = canvas.w
   const selfRight = self.x + self.w
   const selfBottom = self.y + self.h
+  const seam = merge + 0.5
   for (const o of others) {
-    if (!rangesOverlap(self.y, selfBottom, o.y, o.y + o.h)) continue
+    if (!sharesBand(self.y, selfBottom, o.y, o.y + o.h, seam)) continue
     const oRight = o.x + o.w
-    if (oRight <= self.x + 0.5) left = Math.max(left, oRight - merge)
-    else if (o.x >= selfRight - 0.5) right = Math.min(right, o.x + merge)
+    if (oRight <= self.x + seam) left = Math.max(left, oRight - merge)
+    else if (o.x >= selfRight - seam) right = Math.min(right, o.x + merge)
+    else {
+      // Already overlapping our interior — grow up to the overlap, never through it.
+      if (o.x < self.x) left = Math.max(left, Math.min(oRight - merge, self.x))
+      if (oRight > selfRight) right = Math.min(right, Math.max(o.x + merge, selfRight))
+    }
   }
   left = Math.min(Math.max(0, left), self.x)
   right = Math.max(Math.min(canvas.w, right), selfRight)
@@ -150,22 +161,32 @@ function expandVertical(self: Rect, others: Rect[], canvas: Bounds, merge = BORD
   let bottom = canvas.h
   const selfRight = self.x + self.w
   const selfBottom = self.y + self.h
+  const seam = merge + 0.5
   for (const o of others) {
-    if (!rangesOverlap(self.x, selfRight, o.x, o.x + o.w)) continue
+    if (!sharesBand(self.x, selfRight, o.x, o.x + o.w, seam)) continue
     const oBottom = o.y + o.h
-    if (oBottom <= self.y + 0.5) top = Math.max(top, oBottom - merge)
-    else if (o.y >= selfBottom - 0.5) bottom = Math.min(bottom, o.y + merge)
+    if (oBottom <= self.y + seam) top = Math.max(top, oBottom - merge)
+    else if (o.y >= selfBottom - seam) bottom = Math.min(bottom, o.y + merge)
+    else {
+      if (o.y < self.y) top = Math.max(top, Math.min(oBottom - merge, self.y))
+      if (oBottom > selfBottom) bottom = Math.min(bottom, Math.max(o.y + merge, selfBottom))
+    }
   }
   top = Math.min(Math.max(0, top), self.y)
   bottom = Math.max(Math.min(canvas.h, bottom), selfBottom)
   return { y: top, h: bottom - top }
 }
 
+function interiorOverlap(a: Rect, b: Rect, merge = BORDER_MERGE_PX): boolean {
+  return overlapEps({ id: 'a', ...a }, { id: 'b', ...b }, merge + 0.5)
+}
+
 /**
  * Grow `self` until it touches a neighbour or the canvas edge — the rectangle
  * Maximize fills. Horizontal-then-vertical and vertical-then-horizontal can
  * land on different cells when a diagonal neighbour is in the way; the larger
- * of the two wins. Never shrinks below the current rect.
+ * overlap-free of the two wins. Never shrinks below the current rect, and
+ * never walks through a neighbour (including one joined by the 1px merge seam).
  */
 export function availableSpaceRect(self: Rect, others: Rect[], canvas: Bounds): Rect {
   const h = expandHorizontal(self, others, canvas)
@@ -178,6 +199,10 @@ export function availableSpaceRect(self: Rect, others: Rect[], canvas: Bounds): 
   const hFromV = expandHorizontal(afterV, others, canvas)
   const vh = { x: hFromV.x, y: v.y, w: hFromV.w, h: v.h }
 
+  const clean = (r: Rect) => !others.some((o) => interiorOverlap(r, o))
+  const hvOk = clean(hv)
+  const vhOk = clean(vh)
+  if (hvOk !== vhOk) return hvOk ? hv : vh
   return hv.w * hv.h >= vh.w * vh.h ? hv : vh
 }
 

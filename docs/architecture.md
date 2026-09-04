@@ -541,6 +541,28 @@ sequenceDiagram
     DB->>DB: outbox → user_docs
 ```
 
+### When a widget's sandbox is actually built
+
+A workspace keeps every screen mounted (screens slide, they don't remount), so "how
+many sandboxes exist" and "how many are being built right now" are separate questions
+with four separate answers. Each iframe is a document, a JS realm and the widget's own
+imports — tens of milliseconds of main-thread work — so building them all in one tick is
+what made a screenful of widgets feel like a freeze.
+
+| Gate | Where | Question it answers |
+| --- | --- | --- |
+| MOUNT | `useWidgetsActive` (workspace pane) | Is this the visible WORKSPACE? Off-workspace widgets render a placeholder — this bounds live iframes. |
+| DATA | `useWidgetVisible` (screen canvas) | Is this the visible SCREEN? Off-screen widgets stay mounted but their subscriptions are paused (`bridge.pauseData()`), so they keep their DOM and state without polling. |
+| WARM-UP | `useWidgetMountWarmup` | The off-screen screens of the visible workspace are released ONE PER IDLE SLICE, so the screen you booted onto isn't queued behind screens nobody can see. |
+| RENDER QUEUE | `~/widgets/mountQueue` | Of the widgets allowed to mount, how many may build their sandbox AT ONCE? A slot per widget, `deviceConcurrency()` at a time (1 on phone-class hardware), released on the sandbox's `boot:done`. |
+
+The queue lives inside `WidgetRuntime`, not in the canvas host, so every surface that
+mounts runtimes in bulk gets it — the marketplace mosaic, a public post's feed, the
+thumbnail stage. Its invariants: a grant is sticky (a runtime is never taken back),
+every held slot has a hard deadline (a sandbox that never reports cannot park the
+queue), slots are keyed per REQUEST (the canvas box and the Stats tab are two runtimes
+for one widget id), and widgets on the visible screen are granted before parked ones.
+
 ---
 
 ## 13. Connector data flow

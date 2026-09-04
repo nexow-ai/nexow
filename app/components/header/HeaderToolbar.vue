@@ -45,6 +45,7 @@ const screenshotToastId = ref<string | number | null>(null)
 const { isVisible, visibleActions } = useToolbar()
 const quickInsert = useQuickInsert()
 const { lock, unlock } = useHeaderResponsive()
+const { rerenderAll } = useWidgetRerender()
 
 interface ToolbarButton {
   id: string
@@ -55,6 +56,8 @@ interface ToolbarButton {
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
+  /** Spin the icon once — the visible receipt that widgets were re-booted. */
+  spinning?: boolean
   /** The button opens this popover instead of firing onClick. */
   popover?: 'layout' | 'capture'
   onClick: () => unknown
@@ -79,6 +82,22 @@ const arrangeableCount = computed(() => {
 function runLayout(style: LayoutStyle) {
   layoutOpen.value = false
   applyAutoLayout(style)
+}
+
+// ---- Refresh all -----------------------------------------------------------
+// Re-boots every widget iframe on the active screen (same counter WidgetBox
+// and GroupBox bump for a single box). Disabled with nothing to restart.
+const widgetCount = computed(() => activeDashboard.value?.widgets.length ?? 0)
+const refreshSpinning = ref(false)
+let refreshSpinTimer: ReturnType<typeof setTimeout> | null = null
+
+function refreshAllWidgets() {
+  const widgets = activeDashboard.value?.widgets ?? []
+  if (!widgets.length) return
+  rerenderAll(widgets.map(w => w.id))
+  refreshSpinning.value = true
+  if (refreshSpinTimer) clearTimeout(refreshSpinTimer)
+  refreshSpinTimer = setTimeout(() => { refreshSpinning.value = false; refreshSpinTimer = null }, 620)
 }
 
 // ---- Capture tool ----------------------------------------------------------
@@ -226,6 +245,18 @@ function toolbarButton(id: string): ToolbarButton | null {
         popover: 'layout',
         onClick: () => applyAutoLayout('auto')
       }
+    case 'refresh-all':
+      return {
+        id,
+        icon: 'i-lucide-refresh-cw',
+        tooltip: t('header.toolbar.refreshAll'),
+        kbds: [],
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: widgetCount.value === 0,
+        spinning: refreshSpinning.value,
+        onClick: refreshAllWidgets
+      }
     case 'screenshot':
       // One button, two jobs. While a recording runs it turns into the stop
       // control (red square + elapsed time) so the most urgent action is also the
@@ -337,6 +368,7 @@ onBeforeUnmount(() => {
   if (popoverOpen.value) unlock()
   if (layoutOpen.value) unlock()
   if (captureOpen.value) unlock()
+  if (refreshSpinTimer) clearTimeout(refreshSpinTimer)
 })
 </script>
 
@@ -520,7 +552,7 @@ onBeforeUnmount(() => {
             square
             :disabled="btn.disabled"
             :aria-label="btn.tooltip"
-            :class="['!p-0.5', btn.active ? 'bg-elevated' : '']"
+            :class="['!p-0.5', btn.active ? 'bg-elevated' : '', btn.spinning ? 'toolbar-refresh-spin' : '']"
             @click="runAction(btn)"
           />
         </UTooltip>
@@ -549,9 +581,12 @@ onBeforeUnmount(() => {
             type="button"
             :disabled="btn.disabled"
             class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors disabled:opacity-40"
-            :class="btn.active
-              ? 'bg-elevated text-highlighted'
-              : 'text-default hover:bg-elevated disabled:hover:bg-transparent'"
+            :class="[
+              btn.active
+                ? 'bg-elevated text-highlighted'
+                : 'text-default hover:bg-elevated disabled:hover:bg-transparent',
+              btn.spinning ? 'toolbar-refresh-spin' : ''
+            ]"
             @click="runAction(btn)"
           >
             <UIcon :name="btn.icon" class="size-4 shrink-0" />
@@ -573,3 +608,23 @@ onBeforeUnmount(() => {
     <HeaderSyncButton v-if="isVisible('cloud-sync')" />
   </div>
 </template>
+
+<style scoped>
+/* One full turn on click — same receipt as the per-widget header button. */
+.toolbar-refresh-spin :deep(.iconify),
+.toolbar-refresh-spin :deep(span[class*='i-lucide']) {
+  animation: toolbar-refresh-spin 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes toolbar-refresh-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-refresh-spin :deep(.iconify),
+  .toolbar-refresh-spin :deep(span[class*='i-lucide']) {
+    animation: none;
+  }
+}
+</style>

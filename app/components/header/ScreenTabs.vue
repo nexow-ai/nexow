@@ -450,8 +450,21 @@ onMounted(() => {
   }
 })
 
-// Re-measure when a screen is added/removed or renamed (deep watch catches names).
-watch(dashboards, () => nextTick(measureTabs), { deep: true })
+// Re-measure when a screen is added/removed or renamed.
+//
+// Deliberately a coarse SIGNATURE of what changes a mirror tab's natural width — id,
+// name, icon, lock, and whether it is empty enough to show the inline close — and NOT
+// a deep watch over `dashboards`. That tree carries every widget's live geometry, so a
+// deep watch fired on every frame of every widget drag and resize, and each firing ran
+// a getBoundingClientRect() per tab: a forced synchronous layout, per frame, for the
+// whole duration of a gesture that has nothing to do with the tab strip. (The same
+// reasoning the collab roster below already applies to presence churn.)
+const tabShape = computed(() =>
+  dashboards.value
+    .map(d => `${d.id}\u0000${d.name}\u0000${d.icon ?? ''}\u0000${d.locked ? 1 : 0}\u0000${isEmptyScreen(d) ? 1 : 0}`)
+    .join('\u0001')
+)
+watch(tabShape, () => nextTick(measureTabs))
 // A (un)share adds/removes the globe, which changes a tab's natural width.
 watch(sharing.shares, () => nextTick(measureTabs))
 // The name-only mode drops the letter from the mirror too, and shortening cuts

@@ -23,5 +23,13 @@ export function useWidgetRerender() {
     revs.value = { ...revs.value, [id]: (revs.value[id] ?? 0) + 1 }
   }
 
-  return { revs, rev, rerender }
+  /** One write that bumps every given widget — used by the toolbar's refresh-all. */
+  function rerenderAll(ids: readonly string[]): void {
+    if (!ids.length) return
+    const next = { ...revs.value }
+    for (const id of ids) next[id] = (next[id] ?? 0) + 1
+    revs.value = next
+  }
+
+  return { revs, rev, rerender, rerenderAll }
 }

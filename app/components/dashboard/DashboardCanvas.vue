@@ -575,8 +575,16 @@ provideCanvasContext({
 function measure() {
   const el = canvasEl.value
   if (!el) return
-  size.value = { w: el.clientWidth, h: el.clientHeight }
-  setCanvasSize(el.clientWidth, el.clientHeight)
+  const w = el.clientWidth
+  const h = el.clientHeight
+  // A zero reading is never the truth about a canvas that widgets are laid out on —
+  // it is a detached element, a display:none ancestor, or a ResizeObserver firing for
+  // a subtree the browser has stopped rendering. Adopting it re-derives every widget's
+  // pixel geometry from a zero box and then again from the real one a frame later:
+  // a full relayout of the screen, twice, for no change. Keep the last good size.
+  if (!w || !h) return
+  size.value = { w, h }
+  setCanvasSize(w, h)
 }
 
 // Mobile browsers report stale element sizes for a frame or two around a

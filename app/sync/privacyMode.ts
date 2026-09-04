@@ -24,10 +24,12 @@ import { isCloudMode, setStorageMode } from '~/sync/mode'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import {
+  hydrateDeferredCollections,
   hydrateFromCloud,
   startDocFeed,
   teardownCloudReplication
 } from '~/sync/replicator'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { bundleToDocs, docsToBundle, type WorkspacesBlob } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
 import { META_MIGRATED_DOC_ID, META_STORAGE_MODE_DOC_ID } from '~/sync/docTypes'
@@ -370,9 +372,17 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   onProgress?.('secrets')
   const { secrets, undecryptable } = await listVaultSecrets()
 
-  // 3. Assemble the whole-account bundle from the doc cache + vault. JSON
-  //    round-trip: the cache holds the canonical objects and the snapshot/import
+  // 3. Assemble the whole-account bundle from the doc cache + vault.
+  //
+  //    The cache must be COMPLETE first: version history and chat threads are pulled
+  //    after the boot (DEFERRED_HYDRATION_COLLECTIONS), and bundling before they land
+  //    would move an account to this device with its widgets' history missing — then
+  //    delete the cloud copy. Awaited here, not assumed: this is the one place where
+  //    "not hydrated yet" would be unrecoverable.
+  //
+  //    JSON round-trip: the cache holds the canonical objects and the snapshot/import
   //    below must never see a reactive proxy or share references with it.
+  await whenDeferredHydrated()
   const bundle = mergeVaultSecretsIntoBundle(
     JSON.parse(
       JSON.stringify(
@@ -655,6 +665,11 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   onProgress?.('hydrate')
   await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
   startDocFeed(userId)
+  // The other half (previews, usage, notices, widget history). hydrateFromCloud closes
+  // the hydration gate; only this reopens it, and every whole-record read waits on it —
+  // so a deactivation that skipped this would leave the app back in cloud mode with its
+  // version rails and delete path blocked.
+  void hydrateDeferredCollections()
 
   // Publish the layout this device carried out of privacy mode to its AUTHORITATIVE home
   // (public.workspace_layouts) rather than leaving it to a side effect.

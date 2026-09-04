@@ -13,6 +13,9 @@ import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { canonicalTree, versionFiles } from '~/widgets/files'
+import { whenDeferredHydrated } from '~/sync/hydrationGate'
+import { adoptPosters, rememberPoster, forgetPoster } from '~/widgets/posters'
+import { whenIdleAsync } from '~/utils/idle'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -31,17 +34,37 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const THUMB_MIN_PIXEL_RATIO = 0.2
 const THUMB_MAX_PIXEL_RATIO = 0.5
 
-/** Yield to the browser so the capture never runs during a busy frame. */
-function whenIdle(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      ;(window as unknown as { requestIdleCallback: (cb: () => void, o?: { timeout: number }) => void })
-        .requestIdleCallback(() => resolve(), { timeout: 1000 })
-    } else {
-      setTimeout(resolve, 0)
-    }
-  })
+/**
+ * ONE CAPTURE AT A TIME, app-wide.
+ *
+ * A capture is html-to-image running inside the widget's own sandbox plus a canvas
+ * downscale on the host — genuinely expensive, and expensive in the two places that
+ * jank hardest (the widget's frame and the main thread). The backfill path fires one
+ * per widget that has no stored preview, so a screen of a dozen widgets used to run a
+ * dozen rasterizations concurrently a couple of seconds after boot. Serializing them
+ * costs nothing anyone can perceive — a preview is not on any critical path — and it
+ * is the difference between a stutter and a freeze.
+ */
+let _captureChain: Promise<unknown> = Promise.resolve()
+function serializeCapture<T>(job: () => Promise<T>): Promise<T> {
+  const run = _captureChain.then(job, job)
+  // Keep the chain alive past a rejection so one failed capture can't wedge the rest.
+  _captureChain = run.catch(() => {})
+  return run
 }
+
+/**
+ * "The stored previews are now in memory."
+ *
+ * Thumbnails are a DEFERRED hydration collection (they are big and nothing on the
+ * first frame reads them), so for the first stretch of every cloud boot the reactive
+ * map is empty — and "empty" is not "this widget has no preview". Every host that
+ * BACKFILLS a missing preview has to wait for this, or it re-captures and re-uploads
+ * a preview the account already had, for every widget, on every boot.
+ *
+ * Memoized per session; a caller may await it freely.
+ */
+let _loadedOnce: Promise<void> | null = null
 
 /** Downscale a captured data URL so its longer edge is at most `maxEdge` px. */
 function downscale(dataUrl: string, maxEdge = THUMB_MAX_EDGE): Promise<string> {
@@ -112,6 +135,20 @@ export function useWidgetThumbnails() {
     thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
   }
 
+  /** Await the stored previews once per session — see `_loadedOnce`. */
+  function ensureThumbnailsLoaded(): Promise<void> {
+    if (!import.meta.client) return Promise.resolve()
+    // Adoption hangs off THIS entry point, not off loadThumbnails, because this is the
+    // only one that waits for hydration. The panel-opening callers read the map
+    // whenever they happen to open — early in a cloud boot that is an empty cache, and
+    // handing that to the boot posters would wipe the device's warm copy on the way to
+    // discovering the account still has all of them.
+    _loadedOnce ??= whenDeferredHydrated()
+      .then(loadThumbnails)
+      .then(() => adoptPosters(thumbnails.value))
+    return _loadedOnce
+  }
+
   /** The reactive preview data URL for an id, or undefined. */
   function thumbnailFor(id: string): string | undefined {
     return thumbnails.value[id]
@@ -122,6 +159,7 @@ export function useWidgetThumbnails() {
     if (!import.meta.client) return
     await saveThumbnail(id, dataUrl)
     thumbnails.value = { ...thumbnails.value, [id]: dataUrl }
+    rememberPoster(id, dataUrl)
     markFresh(id)
   }
 
@@ -132,6 +170,7 @@ export function useWidgetThumbnails() {
     const src = await getThumbnail(toId)
     if (src) {
       thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+      rememberPoster(toId, src.dataUrl)
       markFresh(toId)
     }
   }
@@ -139,6 +178,7 @@ export function useWidgetThumbnails() {
   async function removeThumbnail(id: string) {
     if (!import.meta.client) return
     await deleteThumbnail(id)
+    forgetPoster(id)
     if (id in thumbnails.value) {
       const next = { ...thumbnails.value }
       delete next[id]
@@ -213,8 +253,11 @@ export function useWidgetThumbnails() {
     // the first capture can hit a not-yet-ready contentWindow.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await whenIdle()
-        const shot = await capture.snapshotWidget({ id: widgetId }, { pixelRatio })
+        // Yield to the browser so the capture never runs during a busy frame.
+        await whenIdleAsync(1000)
+        const shot = await serializeCapture(() =>
+          capture.snapshotWidget({ id: widgetId }, { pixelRatio })
+        )
         if (shot.dataUrl) {
           // The raster is already thumbnail-sized; downscale is a cheap safety cap.
           const thumb = await downscale(shot.dataUrl)
@@ -240,6 +283,19 @@ export function useWidgetThumbnails() {
     copyThumbnailTo,
     removeThumbnail,
     captureThumbnailFor,
-    propagateThumbnail
+    propagateThumbnail,
+    ensureThumbnailsLoaded
   }
 }
+
+/**
+ * Forget the memoized load — the incoming account has its own previews, and its own
+ * deferred pull to wait for. Called on an account switch (rehydrateWorkspace) and
+ * between test cases; without it a widget mounting under the new account would read
+ * the OLD account's "already loaded" and backfill-capture a preview it already has.
+ */
+export function resetThumbnailLoad(): void {
+  _loadedOnce = null
+  _captureChain = Promise.resolve()
+}
+

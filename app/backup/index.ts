@@ -327,7 +327,11 @@ export async function wipeLocalData(): Promise<void> {
   // hold OTHER stored accounts' sealed sessions, and the device key that seals them —
   // per-account teardown is the caller's decision, not this wipe's.)
   if (typeof indexedDB !== 'undefined') {
-    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes']) {
+    // 'nexow-posters' is the boot-poster cache — rendered stills of the account's
+    // widgets. It lives outside the bundle by design (a cache, not content), so the
+    // empty-bundle import above leaves it; on a shared computer that would be
+    // pictures of the dashboards the user just asked to remove.
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters']) {
       try {
         indexedDB.deleteDatabase(db)
       } catch {

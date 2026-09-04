@@ -686,6 +686,12 @@ const STAGE_MIN = 150
 /** Thread kept visible above a dragged-up stage: the conversation never resizes
  *  to nothing, however far the handle is pulled. */
 const THREAD_MIN = 48
+/** Column gap (gap-2 / the short-panel 0.25rem) + the composer's resize-handle pad
+ *  (pt-1.5). Left out of the old clamp, so a composer that "fit" the panel still
+ *  sat a gap below the fold and the send row was clipped. */
+const COL_GAP = 8
+const COL_GAP_SHORT = 4
+const COMPOSER_HANDLE = 6
 
 // The panel's own height drives the expansion, so the stage fills a maximized
 // widget and still fits a small one.
@@ -699,10 +705,21 @@ function measureRoot() {
  *  DOM), which must not read as short. */
 const shortPanel = computed(() => rootHeight.value > 0 && rootHeight.value < 220)
 
+/** Pixels the column spends around the composer box — must be reserved before the
+ *  composer is sized, or the send row hangs off the bottom of a short widget. */
+function columnChrome(room: number): number {
+  return (room > 0 && room < 220 ? COL_GAP_SHORT : COL_GAP) + COMPOSER_HANDLE
+}
+
+/** Tallest the composer / stage may be and still sit fully inside the panel. */
+function composerMaxFit(room: number): number {
+  return Math.max(0, room - columnChrome(room))
+}
+
 const expandedHeight = computed(() => {
   const room = rootHeight.value
   if (!room) return 260
-  return Math.min(Math.max(STAGE_MIN, Math.round(room * STAGE_SHARE)), STAGE_MAX, room)
+  return Math.min(Math.max(STAGE_MIN, Math.round(room * STAGE_SHARE)), STAGE_MAX, composerMaxFit(room))
 })
 
 /** The resting composer's ceiling. A widget box is resizable down to a few rows, and
@@ -714,16 +731,17 @@ const expandedHeight = computed(() => {
 const composerCeiling = computed(() => {
   const room = rootHeight.value
   if (!room) return COMPOSER_MAX
-  // The floor is itself capped by the room: in a box a few rows tall the toolbar
-  // alone (which wraps as it narrows) can be taller than the panel, and a floor
-  // computed from it would push the composer straight out through the bottom of the
-  // widget — controls half off the box, which is what "not responsive" looks like.
-  const floor = Math.min(toolbarHeight.value + COMPOSER_TEXT_MIN, Math.max(64, room - THREAD_MIN))
-  // Proportional, not just "panel minus a floor": on a short box the latter still let
-  // the prompt take nearly all of it. The floor wins when the two disagree — a
-  // composer smaller than its own toolbar plus a line of text is not a composer.
-  const share = Math.min(room - THREAD_MIN, Math.round(room * COMPOSER_SHARE))
-  return Math.max(floor, Math.min(COMPOSER_MAX, share))
+  const maxFit = composerMaxFit(room)
+  // Leave the thread its floor when that still leaves a composer; otherwise give
+  // the leftover to the prompt so the send row stays on screen (the thread can
+  // collapse — the column scrolls if anything still overflows).
+  const withThread = Math.max(0, maxFit - THREAD_MIN)
+  const share = Math.min(withThread, Math.round(room * COMPOSER_SHARE))
+  const needed = Math.min(toolbarHeight.value + COMPOSER_TEXT_MIN, maxFit)
+  const fit = withThread > 0
+    ? Math.max(share, Math.min(needed, withThread))
+    : maxFit
+  return Math.min(COMPOSER_MAX, fit)
 })
 
 /** Height the user dragged the STAGE to (null = the auto-expanded default). Kept
@@ -737,11 +755,15 @@ const stageMin = computed(() => {
   const ideal = toolbarHeight.value + 88
   const room = rootHeight.value
   if (!room) return ideal
-  return Math.min(ideal, Math.max(toolbarHeight.value + 24, room - THREAD_MIN))
+  const maxFit = composerMaxFit(room)
+  return Math.min(ideal, maxFit, Math.max(0, Math.min(toolbarHeight.value + 24, maxFit)))
 })
-const stageMax = computed(() =>
-  Math.max(stageMin.value, (rootHeight.value || expandedHeight.value) - THREAD_MIN)
-)
+const stageMax = computed(() => {
+  const room = rootHeight.value || expandedHeight.value
+  const maxFit = composerMaxFit(rootHeight.value || room)
+  const prefer = Math.max(0, maxFit - THREAD_MIN)
+  return Math.max(stageMin.value, prefer || maxFit)
+})
 
 function clampStage(px: number): number {
   return Math.min(stageMax.value, Math.max(stageMin.value, px))
@@ -751,8 +773,8 @@ const effectiveComposerHeight = computed(() => {
   if (busy.value) return clampStage(stageHeight.value ?? expandedHeight.value)
   const wanted = Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
   const capped = Math.min(composerCeiling.value, wanted)
-  // Last word: never taller than the panel itself, whatever the toolbar measured.
-  return rootHeight.value ? Math.min(capped, rootHeight.value) : capped
+  // Last word: never taller than what the panel can actually paint, chrome included.
+  return rootHeight.value ? Math.min(capped, composerMaxFit(rootHeight.value)) : capped
 })
 
 function onComposerResizeMove(e: PointerEvent) {
@@ -1089,8 +1111,9 @@ async function likeBuild(m: WidgetChatMessage) {
     <!-- Named container so the version rail can shrink itself when the conversation
          beside it runs out of room (a widget box is resizable down to very little). -->
     <div class="chat-row flex min-h-0 flex-1 gap-1.5">
-      <!-- Conversation + composer -->
-      <div class="chat-col flex min-w-0 flex-1 flex-col gap-2">
+      <!-- Conversation + composer. Overflow-y so a box shorter than the composer
+           still lets the reader reach the send row instead of clipping it. -->
+      <div class="chat-col flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
         <!-- Thread -->
         <div class="relative min-h-0 flex-1">
         <div

@@ -3,15 +3,15 @@
 // useState composable still holds the previous account's values until this runs.
 
 import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
-import { resetCopilotHydration } from '~/composables/copilot/useCopilot'
 import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
+import { resetThumbnailLoad } from '~/composables/widgets/useWidgetThumbnails'
 import { emptyAnswers, isOnboardingAnswers } from '~/onboarding/script'
 import { revokeCaptureFrame, type ScreenCaptureFrame } from '~/composables/ui-chrome/useScreenCapture'
-import { abortScreenRecording } from '~/composables/ui-chrome/useScreenRecorder'
+import { primePostersSoon, resetPosters } from '~/widgets/posters'
 
 /** Bump to remount the workspace tree (widget iframes, canvases). */
 export function useWorkspaceSession() {
@@ -52,9 +52,20 @@ function reloadPanelWidths() {
   }
 }
 
-function clearTransientUiState() {
+// The Copilot and the screen recorder are the two heaviest things this module used
+// to reach — the assistant drags its tool deps (widget chat → codegen client →
+// the whole builder prompt) behind it, and the recorder drags the capture pipeline.
+// Both are needed only when an account is actually SWITCHED, which is a rare,
+// already-async moment; a static import put megabytes of source in the boot bundle
+// for it, because AppWorkspace imports useWorkspaceSession from this same file.
+async function copilotModule() {
+  return import('~/composables/copilot/useCopilot')
+}
+
+async function clearTransientUiState() {
   // A live recording belongs to the account that started it: tear the tracks
   // down (camera/mic included) rather than letting it run on under the new one.
+  const { abortScreenRecording } = await import('~/composables/ui-chrome/useScreenRecorder')
   abortScreenRecording()
   useState<string | null>('nexow-highlight-widget', () => null).value = null
   useState<string | null>('nexow-focused-widget', () => null).value = null
@@ -152,6 +163,10 @@ function resetCloudPanels() {
 export async function rehydrateWorkspace(): Promise<void> {
   if (!import.meta.client) return
 
+  // Captured before the first await: the composables below need a Nuxt context, and
+  // the dynamic imports at the end of this function cross an await boundary.
+  const nuxtApp = useNuxtApp()
+
   cancelWorkspacesPersist()
 
   // Fresh account → fresh view: drop this window's open-panels / widths / active-view
@@ -216,21 +231,35 @@ export async function rehydrateWorkspace(): Promise<void> {
 
   await useConnections().reloadFromStorage()
 
+  // Forget the outgoing account's boot posters before the incoming account's
+  // previews are read: the map is keyed by widget id, so a stale entry would never
+  // be READ by the new account (ids are uuids), but leaving it costs memory and
+  // makes the next primePosters() a no-op. The device cache itself is left alone —
+  // switching back stays warm; a device WIPE is what clears it.
+  resetPosters()
+  // The incoming account has its own previews AND its own deferred pull to wait for,
+  // so drop the "previews are loaded" memo before re-reading them.
+  resetThumbnailLoad()
   await Promise.all([
     useWidgetLibrary().loadLibrary(),
     useGroupLibrary().loadGroupLibrary(),
     useLinks().load(),
-    useWidgetThumbnails().loadThumbnails()
+    useWidgetThumbnails().loadThumbnails(),
+    // Bounded, like the plugin's own prime: an account switch reaches this BEFORE the
+    // plugin's call, so an unbounded read here would be the one that holds the splash.
+    primePostersSoon()
   ])
 
-  clearTransientUiState()
+  await clearTransientUiState()
   resetCloudPanels()
 
   useCredits().reset()
   void useCredits().load()
 
+  const { resetCopilotHydration, useCopilot } = await copilotModule()
   resetCopilotHydration()
-  await useCopilot().reloadFromStorage()
+  // Past an await the Nuxt context is gone, and useCopilot reaches for useState.
+  await nuxtApp.runWithContext(() => useCopilot().reloadFromStorage())
 
   useWorkspaceSession().bump()
 }

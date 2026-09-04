@@ -11,13 +11,14 @@
 // returns the last 100 candles"), because a step pipeline is a poor thing to
 // hand-write in a form and a good thing to describe in a sentence. What this tab
 // owns is the consequential half: seeing what is exposed, seeing who can reach
-// it, publishing, and taking it down.
+// it, picking which endpoints are public, publishing the widget (marketplace
+// and/or community), and taking the API down.
 //
 // Two states it must never confuse, because the difference is who can see the
 // data: the DRAFT spec on the widget record, and what is actually LIVE. The
 // header says which is which, and every URL shown is a URL that really resolves.
-import { computed, onMounted, ref } from 'vue'
-import { API_AUTH_TIERS, type FlatApiEndpoint } from '~/widgets/apiSpec'
+import { computed, onMounted, ref, toRaw } from 'vue'
+import { API_AUTH_TIERS, type FlatApiEndpoint, type WidgetApiAuth } from '~/widgets/apiSpec'
 import type { PublishConnection } from '~/widgets/apiPublish'
 
 const props = defineProps<{
@@ -28,6 +29,8 @@ const props = defineProps<{
 const { t } = useI18n({ useScope: 'global' })
 const api = useWidgetApi(() => props.widgetId)
 const connections = useConnections()
+const editorTabs = useWidgetEditorTab()
+const shareHost = useShareHost()
 
 onMounted(() => api.load())
 
@@ -56,6 +59,10 @@ const controllers = computed(() => {
 })
 
 const hasApi = computed(() => api.endpoints.value.length > 0)
+/** First publish: the HTTP surface is not serving yet. The live console is a
+ *  different page — this is the onboarding that explains the door, lets the
+ *  author pick who may walk through it, and ships the widget itself. */
+const isOffline = computed(() => !api.live.value.enabled)
 
 // ---- Try it ----------------------------------------------------------------
 
@@ -109,17 +116,68 @@ function curlFor(flat: FlatApiEndpoint): string | null {
 
 const confirming = ref(false)
 const publishIssues = ref<string[]>([])
+const toMarketplace = ref(true)
+const toCommunity = ref(true)
 
 const consequences = computed(() => api.preview(publishConnections.value).consequences)
+const canPublishApi = computed(() => hasApi.value && api.valid.value)
+const canPublishWidget = computed(() => toMarketplace.value || toCommunity.value)
+const canPublish = computed(() => canPublishApi.value || canPublishWidget.value)
 
-async function doPublish(): Promise<void> {
+function goToChat(): void {
+  editorTabs.set(props.widgetId, 'prompt')
+}
+
+function isPublic(flat: FlatApiEndpoint): boolean {
+  return flat.auth === 'public'
+}
+
+/** Draft-only: flipping the switch writes the spec, publishing is still explicit. */
+async function setEndpointPublic(flat: FlatApiEndpoint, value: boolean): Promise<void> {
+  const next = structuredClone(toRaw(api.spec.value))
+  const controller = next.controllers.find((c) => c.name === flat.controller)
+  const endpoint = controller?.endpoints.find((e) => e.name === flat.endpoint.name)
+  if (!endpoint) return
+  if (value) {
+    endpoint.auth = 'public' satisfies WidgetApiAuth
+    delete endpoint.audience
+    delete endpoint.audienceTag
+  } else if (endpoint.auth === 'public') {
+    endpoint.auth = 'owner'
+  }
+  await api.saveDraft(next)
+}
+
+async function publishApi(): Promise<boolean> {
   const out = await api.publish(publishConnections.value)
   if (out.ok) {
     confirming.value = false
     publishIssues.value = []
-    return
+    return true
   }
   publishIssues.value = out.issues.map((i) => (i.at ? `${i.at}: ${i.message}` : i.message))
+  return false
+}
+
+/** Live console: republish what is already serving. */
+async function doPublish(): Promise<void> {
+  await publishApi()
+}
+
+/** Unpublished card: ship the selected public endpoints, then the widget. */
+async function doPublishWidget(): Promise<void> {
+  if (hasApi.value) {
+    if (!api.valid.value) return
+    const ok = await publishApi()
+    if (!ok) return
+  }
+  if (toMarketplace.value) {
+    await shareHost.shareCanvasWidget({ id: props.widgetId, title: props.widgetTitle })
+    return
+  }
+  if (toCommunity.value) {
+    await shareHost.shareCanvasCommunity({ id: props.widgetId, title: props.widgetTitle })
+  }
 }
 
 function tierLabel(tier: string): string {
@@ -136,8 +194,8 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
 </script>
 
 <template>
-  <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
-    <!-- Header: what is live, and the one consequential action. -->
+  <div class="api-tab flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
+    <!-- Header: what is live, and the one consequential action once it is. -->
     <div class="flex flex-wrap items-center gap-2">
       <UBadge
         :color="api.live.value.enabled ? 'success' : 'neutral'"
@@ -163,25 +221,48 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
           @click="api.disable()"
         />
         <UButton
-          v-if="hasApi"
+          v-if="hasApi && !isOffline"
           size="xs"
           color="primary"
           :loading="api.publishing.value"
           :disabled="!api.valid.value"
-          :label="api.live.value.enabled ? t('widget.api.republish') : t('widget.api.publish')"
+          :label="t('widget.api.republish')"
           @click="confirming = true"
         />
       </div>
     </div>
 
-    <!-- Empty state: says how to get one, because endpoints are authored in Chat. -->
+    <!-- Unpublished: explain the door, pick who may call it, ship the widget. -->
     <div
-      v-if="!hasApi && !api.issues.value.length"
-      class="flex flex-1 flex-col items-center justify-center gap-2 text-center opacity-70"
+      v-if="isOffline"
+      class="api-unpublished flex flex-col items-center gap-4"
     >
-      <UIcon name="i-lucide-webhook" class="size-8" />
-      <p class="max-w-sm">{{ t('widget.api.emptyTitle') }}</p>
-      <p class="max-w-sm text-xs">{{ t('widget.api.emptyHint') }}</p>
+      <div class="flex w-full flex-col items-center gap-2 text-center">
+        <WidgetsApiEmptyArt class="api-empty-art" />
+        <div class="flex max-w-[18rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ t('widget.api.emptyTitle') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ t('widget.api.emptyBody') }}
+          </p>
+        </div>
+      </div>
+
+      <div
+        v-if="!hasApi && !api.issues.value.length"
+        class="flex w-full max-w-[20rem] flex-col items-center gap-2 text-center"
+      >
+        <p class="text-[11px] leading-snug text-muted">{{ t('widget.api.emptyHint') }}</p>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-message-square"
+          :label="t('widget.api.askInChat')"
+          @click="goToChat"
+        />
+      </div>
     </div>
 
     <!-- Spec problems. Shown inline while editing rather than only at publish. -->
@@ -201,7 +282,24 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
       </template>
     </UAlert>
 
-    <!-- The console. -->
+    <!-- The console. When unpublished, the switch on each row is which endpoints
+         anyone may call — the rest stay private to the author. -->
+    <div v-if="hasApi && isOffline" class="space-y-1">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('widget.api.publicEndpoints') }}
+        </h3>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-message-square"
+          :label="t('widget.api.askInChat')"
+          @click="goToChat"
+        />
+      </div>
+      <p class="text-[11px] leading-snug text-muted">{{ t('widget.api.publicEndpointsHint') }}</p>
+    </div>
     <div v-for="controller in controllers" :key="controller.name" class="space-y-1">
       <h3 class="font-mono text-xs uppercase tracking-wide opacity-60">{{ controller.name }}</h3>
 
@@ -210,28 +308,43 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
         :key="flat.path"
         class="overflow-hidden rounded-md border border-default"
       >
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-elevated"
-          :aria-expanded="openPath === flat.path"
-          @click="toggle(flat.path)"
-        >
-          <UBadge
-            size="sm"
-            variant="subtle"
-            :color="flat.endpoint.method === 'GET' ? 'info' : 'warning'"
-            :label="flat.endpoint.method"
-          />
-          <span class="font-mono text-xs">{{ flat.endpoint.name }}</span>
-          <span class="truncate text-xs opacity-60">{{ flat.endpoint.summary }}</span>
-          <UBadge
-            class="ml-auto"
-            size="sm"
-            variant="subtle"
-            :color="tierColor(flat.auth)"
-            :label="tierLabel(flat.auth)"
-          />
-        </button>
+        <div class="flex items-stretch">
+          <button
+            type="button"
+            class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left hover:bg-elevated"
+            :aria-expanded="openPath === flat.path"
+            @click="toggle(flat.path)"
+          >
+            <UBadge
+              size="sm"
+              variant="subtle"
+              :color="flat.endpoint.method === 'GET' ? 'info' : 'warning'"
+              :label="flat.endpoint.method"
+            />
+            <span class="font-mono text-xs">{{ flat.endpoint.name }}</span>
+            <span class="truncate text-xs opacity-60">{{ flat.endpoint.summary }}</span>
+            <UBadge
+              class="ml-auto"
+              size="sm"
+              variant="subtle"
+              :color="tierColor(flat.auth)"
+              :label="tierLabel(flat.auth)"
+            />
+          </button>
+          <div
+            v-if="isOffline"
+            class="flex shrink-0 items-center pr-2"
+            :data-public-toggle="flat.path"
+            @click.stop
+          >
+            <USwitch
+              :model-value="isPublic(flat)"
+              size="xs"
+              :aria-label="t('widget.api.makePublic', { name: flat.endpoint.name })"
+              @update:model-value="(value: boolean) => setEndpointPublic(flat, value)"
+            />
+          </div>
+        </div>
 
         <div v-if="openPath === flat.path" class="space-y-2 border-t border-default px-2 py-2">
           <p v-if="flat.endpoint.description" class="text-xs opacity-80">
@@ -318,6 +431,75 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
       </div>
     </div>
 
+    <!-- Destinations + ship. Only on the first publish — republish keeps the
+         existing confirm dialog, because the widget is already listed. -->
+    <div v-if="isOffline" class="flex flex-col gap-2">
+      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+        {{ t('widget.api.whereTitle') }}
+      </h3>
+
+      <div
+        class="flex items-start gap-2 rounded-lg border p-2.5"
+        :class="toMarketplace ? 'border-primary/30 bg-primary/5' : 'border-default'"
+      >
+        <UIcon
+          name="i-lucide-store"
+          class="mt-0.5 size-4 shrink-0"
+          :class="toMarketplace ? 'text-primary' : 'text-muted'"
+        />
+        <div class="min-w-0 flex-1">
+          <p class="text-[12px] font-medium text-highlighted">{{ t('widget.api.toMarketplace') }}</p>
+          <p class="text-[11px] leading-4 text-muted">{{ t('widget.api.toMarketplaceHint') }}</p>
+        </div>
+        <USwitch
+          v-model="toMarketplace"
+          size="sm"
+          class="mt-0.5 shrink-0"
+          :aria-label="t('widget.api.toMarketplace')"
+        />
+      </div>
+
+      <div
+        class="flex items-start gap-2 rounded-lg border p-2.5"
+        :class="toCommunity ? 'border-primary/30 bg-primary/5' : 'border-default'"
+      >
+        <UIcon
+          name="i-lucide-megaphone"
+          class="mt-0.5 size-4 shrink-0"
+          :class="toCommunity ? 'text-primary' : 'text-muted'"
+        />
+        <div class="min-w-0 flex-1">
+          <p class="text-[12px] font-medium text-highlighted">{{ t('widget.api.toCommunity') }}</p>
+          <p class="text-[11px] leading-4 text-muted">{{ t('widget.api.toCommunityHint') }}</p>
+        </div>
+        <USwitch
+          v-model="toCommunity"
+          size="sm"
+          class="mt-0.5 shrink-0"
+          :aria-label="t('widget.api.toCommunity')"
+        />
+      </div>
+
+      <ul v-if="hasApi && consequences.length" class="list-disc space-y-1 pl-4 text-[11px] text-muted">
+        <li v-for="(line, i) in consequences" :key="i">{{ line }}</li>
+      </ul>
+      <ul v-if="publishIssues.length" class="list-disc space-y-1 pl-4 text-xs text-error">
+        <li v-for="(line, i) in publishIssues" :key="i">{{ line }}</li>
+      </ul>
+      <p v-if="!canPublish" class="text-[11px] text-muted">
+        {{ t('widget.api.needEndpointOrPlace') }}
+      </p>
+
+      <UButton
+        color="primary"
+        :loading="api.publishing.value"
+        :disabled="!canPublish"
+        :label="t('widget.api.publishWidget')"
+        class="self-stretch sm:self-end"
+        @click="doPublishWidget"
+      />
+    </div>
+
     <!-- Publish confirmation. States consequences, not settings. -->
     <UModal v-model:open="confirming" :title="t('widget.api.confirmTitle')">
       <template #body>
@@ -352,3 +534,16 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
     </UModal>
   </div>
 </template>
+
+<style scoped>
+.api-tab {
+  container: api-tab / size;
+}
+
+/* A short inspector: the pitch stays, the drawing is what goes. */
+@container api-tab (max-height: 22rem) {
+  .api-empty-art {
+    display: none;
+  }
+}
+</style>

@@ -79,7 +79,12 @@ async function onPublish(meta: ShareMeta) {
 </script>
 
 <template>
-  <MarketplaceShareAssetModal
+  <!-- Lazy: both dialogs are already gated on a request, and their trees are heavy
+       (the asset modal alone drags the publish flow, the wallet and its signing
+       library). Without the prefix Nuxt still links them into this host's chunk — and
+       this host is mounted at the workspace root, so that chunk is the boot bundle.
+       Async, they arrive with the dialog that asked for them. -->
+  <LazyMarketplaceShareAssetModal
     v-if="request"
     :open="open"
     :kind="request.kind"
@@ -101,7 +106,7 @@ async function onPublish(meta: ShareMeta) {
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />
-  <CommunitySharePostModal
+  <LazyCommunitySharePostModal
     v-if="postRequest"
     :open="postOpen"
     :request="postRequest"
