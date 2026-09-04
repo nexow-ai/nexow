@@ -496,7 +496,7 @@ export function useCollabSession(
     watch(
       () => !!toValue(sessionId),
       (live) => {
-        if (clock) { clearInterval(clock); clock = undefined }
+        if (clock) { clearInterval(clock); clock = null }
         if (!live) return
         now.value = Date.now()
         clock = setInterval(() => { now.value = Date.now() }, 1_000)
