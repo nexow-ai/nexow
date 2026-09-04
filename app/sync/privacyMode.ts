@@ -26,7 +26,8 @@ import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import {
   hydrateFromCloud,
   startDocFeed,
-  teardownCloudReplication
+  teardownCloudReplication,
+  whenDeferredHydrated
 } from '~/sync/replicator'
 import { bundleToDocs, docsToBundle, type WorkspacesBlob } from '~/sync/shred'
 import type { DocWrite } from '~/sync/docTypes'
@@ -370,9 +371,17 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   onProgress?.('secrets')
   const { secrets, undecryptable } = await listVaultSecrets()
 
-  // 3. Assemble the whole-account bundle from the doc cache + vault. JSON
-  //    round-trip: the cache holds the canonical objects and the snapshot/import
+  // 3. Assemble the whole-account bundle from the doc cache + vault.
+  //
+  //    The cache must be COMPLETE first: version history and chat threads are pulled
+  //    after the boot (DEFERRED_HYDRATION_COLLECTIONS), and bundling before they land
+  //    would move an account to this device with its widgets' history missing — then
+  //    delete the cloud copy. Awaited here, not assumed: this is the one place where
+  //    "not hydrated yet" would be unrecoverable.
+  //
+  //    JSON round-trip: the cache holds the canonical objects and the snapshot/import
   //    below must never see a reactive proxy or share references with it.
+  await whenDeferredHydrated()
   const bundle = mergeVaultSecretsIntoBundle(
     JSON.parse(
       JSON.stringify(
