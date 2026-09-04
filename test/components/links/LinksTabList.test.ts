@@ -25,6 +25,7 @@
 //     deleted; while it still exists, the inventory's current name wins.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { __resetPersistedStateBindingsForTests, reloadPersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
@@ -74,6 +75,13 @@ vi.mock('~/composables/widgets/useWidgetConnections', () => ({
 const widgetEntries = ref<LinkableWidgetEntry[]>([])
 const sourceCards = ref<LinkSourceCard[]>([])
 const loadInventory = vi.fn(async () => {})
+vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
+  useWidgetThumbnails: () => ({
+    thumbnailFor: () => undefined,
+    loadThumbnails: vi.fn(async () => {})
+  })
+}))
+
 vi.mock('~/composables/links/useLinkInventory', () => ({
   useLinkInventory: () => ({
     widgets: widgetEntries,
@@ -145,12 +153,15 @@ const chip = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
 const search = (wrapper: Awaited<ReturnType<typeof mount>>) => wrapper.find('input[type="search"]')
 
 beforeEach(() => {
+  __resetPersistedStateBindingsForTests()
+  try { localStorage.removeItem('nexow-wires-intro') } catch {}
+  reloadPersistedBooleanState('nexow-wires-intro', false)
   linksArr.value = []
   attachmentsArr.value = []
   venueUsage.value = []
   widgetEntries.value = [widget(), widget({ id: 'w3', title: 'News', scope: 'workspace' })]
   sourceCards.value = [
-    { kind: 'connection', id: 'binance', label: 'Binance', status: 'keyless', icon: 'i-lucide-plug' },
+    { kind: 'connection', id: 'binance', label: 'Binance', status: 'keyless', icon: 'i-lucide-plug', logoUrl: '/binance.svg' },
     { kind: 'bot', id: 'bot-1', label: 'Price Alert', status: 'ready', icon: 'i-lucide-bot' },
     { kind: 'agent', id: 'agent-1', label: 'Research', status: 'ready', icon: 'i-lucide-brain-circuit' }
   ]
@@ -370,9 +381,14 @@ describe('LinksTabList', () => {
   })
 
   describe('My wiring', () => {
-    it('shows the empty state when there are no links or attachments', async () => {
+    it('keeps the intro collapsed until it is asked for', async () => {
       const wrapper = await mount()
 
+      expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('What are Wires?')
+      expect(wrapper.find('button[aria-label="What are wires?"]').exists()).toBe(true)
+
+      await wrapper.find('button[aria-label="What are wires?"]').trigger('click')
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
       expect(wrapper.text()).toContain('What are Wires?')
     })
@@ -548,6 +564,25 @@ describe('LinksTabList', () => {
       expect(wrapper.findComponent({ name: 'LinksRadialArt' }).exists()).toBe(true)
     })
 
+    it('hands the map venue logos, square widget peers and neighbour chords', async () => {
+      linksArr.value = [
+        link({ id: 'L-tick', targetWidgetId: 'w2' }),
+        link({ id: 'L-news', targetWidgetId: 'w3' }),
+        link({ id: 'L-cross', sourceWidgetId: 'w2', targetWidgetId: 'w3', bidirectional: true })
+      ]
+      attachmentsArr.value = [attachment({ kind: 'connection', targetId: 'binance', label: 'Binance' })]
+      const wrapper = await mount()
+      await flushPromises()
+
+      const art = wrapper.findComponent({ name: 'LinksRadialArt' })
+      const nodes = art.props('nodes') as { id: string, kind: string, widgetId?: string, logoUrl?: string }[]
+      const edges = art.props('edges') as { from: string, to: string }[]
+
+      expect(nodes.find((n) => n.kind === 'widget' && n.widgetId === 'w2')).toBeTruthy()
+      expect(nodes.find((n) => n.kind === 'connection')?.logoUrl).toBe('/binance.svg')
+      expect(edges.some((e) => e.from === 'L-tick' && e.to === 'L-news')).toBe(true)
+    })
+
     // The caption counts every row; the map above it draws only the enabled ones. Left
     // unsaid, switching one off reads as the count being wrong rather than as the pause
     // the user just asked for.
@@ -609,9 +644,15 @@ describe('LinksTabList', () => {
 
     afterEach(() => vi.unstubAllGlobals())
 
-    it('keeps the empty-state illustration when the panel is tall', async () => {
+    async function openIntro(wrapper: Awaited<ReturnType<typeof mount>>) {
+      const help = wrapper.find('button[aria-label="What are wires?"]')
+      if (help.exists()) await help.trigger('click')
+    }
+
+    it('keeps the empty-state illustration when the panel is tall and the intro is open', async () => {
       observeWith(900)
       const wrapper = await mount()
+      await openIntro(wrapper)
       await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
@@ -620,6 +661,7 @@ describe('LinksTabList', () => {
     it('drops the illustration, but never the words, when the panel is short', async () => {
       observeWith(300)
       const wrapper = await mount()
+      await openIntro(wrapper)
       await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(false)

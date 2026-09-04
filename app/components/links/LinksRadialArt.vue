@@ -1,25 +1,24 @@
 <script setup lang="ts">
-// The Links tab's header: an animated, decorative radial map of everything this
-// widget is currently wired to (other widgets, connections, bots, agents), reusing
-// the exact SVG technique BotHub.vue / AgentsRadial.vue use for their hub visuals —
-// a 0–100 viewBox + percentage HTML overlay so it scales with no JS measurement,
-// dashed orbit ring, dashed "flowing" connector lines, staggered node fade-in. Unlike
-// those two (a fixed slot count), the node count here varies with how many links +
-// attachments this widget has, so positions come from the pure, N-agnostic
-// harnessPositions() rather than a hand-placed layout.
+// The Links tab's map of everything this widget is wired to. Nodes carry the
+// real mark — a venue logo (OANDA, Binance, …), a widget thumbnail, or that
+// widget's connector logos — instead of a generic plug/cube. Widgets are
+// square; sources stay circular brand chips. Edges are the declared graph
+// (hub spokes PLUS neighbour-to-neighbour chords), laid out on concentric
+// rings so a busy wiring does not collapse into one crowded star.
 //
-// Purely decorative (aria-hidden) — the "My wiring" list below is the actual,
-// accessible control surface for enabling/disabling/removing anything shown here.
-// With nothing wired yet, three faint example nodes stand in so the picture still
-// explains the idea instead of rendering an empty square.
+// Purely decorative (aria-hidden) — the "My wiring" list is the accessible
+// control surface. With nothing wired yet, three faint example nodes stand in.
 import { computed } from 'vue'
-import { harnessPositions, RADIAL_RADIUS } from '~/agents/radial'
-import type { LinksRadialKind, LinksRadialNode } from './radialTypes'
+import { WIRING_CENTER_ID, layoutWiringGraph, type WiringGraphEdge } from '~/utils/links/wiringGraph'
+import type { LinksRadialEdge, LinksRadialKind, LinksRadialNode } from './radialTypes'
 
 const props = withDefaults(
   defineProps<{
     centerIcon?: string
+    centerImage?: string
+    centerLabel?: string
     nodes: LinksRadialNode[]
+    edges?: LinksRadialEdge[]
   }>(),
   { centerIcon: 'i-lucide-box' }
 )
@@ -40,6 +39,20 @@ const PLACEHOLDER_NODES: LinksRadialNode[] = [
 const isPlaceholder = computed(() => props.nodes.length === 0)
 const displayNodes = computed(() => (props.nodes.length ? props.nodes : PLACEHOLDER_NODES))
 
+const displayEdges = computed<WiringGraphEdge[]>(() => {
+  if (isPlaceholder.value) {
+    return displayNodes.value.map((n) => ({ from: WIRING_CENTER_ID, to: n.id }))
+  }
+  if (props.edges?.length) {
+    return props.edges.map((e) => ({
+      from: e.from,
+      to: e.to,
+      bidirectional: e.bidirectional
+    }))
+  }
+  return displayNodes.value.map((n) => ({ from: WIRING_CENTER_ID, to: n.id }))
+})
+
 function colorFor(node: LinksRadialNode): string {
   if (node.kind === 'agent' && node.accent) return node.accent
   switch (node.kind) {
@@ -50,53 +63,86 @@ function colorFor(node: LinksRadialNode): string {
   }
 }
 
-const points = computed(() => harnessPositions(displayNodes.value.length))
+const byId = computed(() => new Map(displayNodes.value.map((n) => [n.id, n])))
+
+const layout = computed(() => layoutWiringGraph(displayNodes.value, displayEdges.value))
+
 const nodesWithPosition = computed(() =>
-  displayNodes.value.map((n, i) => ({
-    ...n,
-    x: points.value[i]!.x,
-    y: points.value[i]!.y,
-    index: i,
-    color: colorFor(n)
-  }))
+  layout.value.nodes.map((p) => {
+    const n = byId.value.get(p.id)!
+    return {
+      ...n,
+      x: p.x,
+      y: p.y,
+      index: p.index + p.ring * 10,
+      color: colorFor(n),
+      square: n.kind === 'widget'
+    }
+  })
+)
+
+const drawnEdges = computed(() =>
+  layout.value.edges.map((e) => {
+    const tipId = e.from === WIRING_CENTER_ID ? e.to : e.to === WIRING_CENTER_ID ? e.from : e.to
+    const neighbor = byId.value.get(tipId)
+    return {
+      ...e,
+      color: neighbor ? colorFor(neighbor) : 'var(--ui-primary)',
+      d: `M ${e.x1} ${e.y1} Q ${e.cx} ${e.cy} ${e.x2} ${e.y2}`
+    }
+  })
+)
+
+const ringCount = computed(() =>
+  layout.value.nodes.reduce((max, n) => Math.max(max, n.ring + 1), 1)
 )
 </script>
 
 <template>
-  <div class="links-radial relative mx-auto aspect-square w-full max-w-[10.5rem]" aria-hidden="true">
+  <div
+    class="links-radial relative mx-auto aspect-square w-full"
+    :class="ringCount > 1 ? 'max-w-[16.5rem]' : 'max-w-[13.5rem]'"
+    aria-hidden="true"
+  >
     <svg
       class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
       viewBox="0 0 100 100"
       preserveAspectRatio="xMidYMid meet"
     >
       <circle
+        v-for="r in ringCount"
+        :key="`ring-${r}`"
         cx="50"
         cy="50"
-        :r="RADIAL_RADIUS"
+        :r="ringCount === 1 ? 36 : 26 + (r - 1) * 13"
         fill="none"
         stroke="var(--ui-border)"
         stroke-width="0.4"
-        stroke-opacity="0.6"
+        stroke-opacity="0.45"
         stroke-dasharray="1.4 2.8"
         class="orbit-ring"
       />
-      <line
-        v-for="n in nodesWithPosition"
-        :key="n.id"
+      <path
+        v-for="e in drawnEdges"
+        :key="e.id"
         class="flow-line"
-        x1="50"
-        y1="50"
-        :x2="n.x"
-        :y2="n.y"
-        :stroke="n.color"
+        :d="e.d"
+        fill="none"
+        :stroke="e.color"
         stroke-width="0.8"
         stroke-linecap="round"
         :stroke-opacity="isPlaceholder ? 0.18 : 0.5"
       />
     </svg>
 
-    <div class="center-dot absolute left-1/2 top-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-2xl">
-      <UIcon :name="centerIcon" class="size-5" />
+    <div class="center-dot absolute left-1/2 top-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-lg">
+      <img
+        v-if="centerImage"
+        :src="centerImage"
+        :alt="centerLabel || ''"
+        class="size-full object-cover"
+      >
+      <UIcon v-else :name="centerIcon" class="size-5" />
     </div>
 
     <div
@@ -107,10 +153,38 @@ const nodesWithPosition = computed(() =>
       :style="{ left: n.x + '%', top: n.y + '%', transform: 'translate(-50%,-50%)', animationDelay: n.index * 60 + 'ms' }"
     >
       <span
-        class="node-dot flex size-7 items-center justify-center rounded-full border bg-default"
+        class="node-dot flex items-center justify-center overflow-hidden border bg-default"
+        :class="n.square ? 'node-dot--square size-8 rounded-md' : 'size-8 rounded-full'"
         :style="isPlaceholder ? {} : { borderColor: `color-mix(in oklch, ${n.color} 55%, transparent)`, color: n.color }"
       >
-        <UIcon :name="n.icon || KIND_ICON[n.kind]" class="size-3.5" />
+        <img
+          v-if="n.imageUrl"
+          :src="n.imageUrl"
+          :alt="n.label"
+          class="size-full"
+          :class="n.square ? 'object-cover' : (n.logoFit === 'cover' ? 'object-cover' : 'object-contain p-0.5')"
+        >
+        <img
+          v-else-if="n.logoUrl"
+          :src="n.logoUrl"
+          :alt="n.label"
+          class="size-full"
+          :class="n.logoFit === 'cover' ? 'object-cover' : 'object-contain p-0.5'"
+        >
+        <WidgetsConnectionsIcons
+          v-else-if="n.widgetId"
+          :widgets="[{ id: n.widgetId, title: n.label }]"
+          size="sm"
+        >
+          <UIcon :name="n.icon || KIND_ICON[n.kind]" class="size-3.5" />
+        </WidgetsConnectionsIcons>
+        <UIcon v-else :name="n.icon || KIND_ICON[n.kind]" class="size-3.5" />
+      </span>
+      <span v-if="n.label" class="node-label mt-0.5 max-w-[4.6rem] truncate text-center text-[8.5px] font-medium leading-tight text-highlighted">
+        {{ n.label }}
+      </span>
+      <span v-if="n.detail" class="node-detail max-w-[4.6rem] truncate text-center text-[8px] leading-tight text-dimmed">
+        {{ n.detail }}
       </span>
     </div>
   </div>
@@ -171,6 +245,11 @@ const nodesWithPosition = computed(() =>
 
 .node--placeholder {
   opacity: 0.4;
+}
+
+.node-dot--square {
+  background:
+    color-mix(in oklch, var(--ui-bg-elevated) 90%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
