@@ -10,9 +10,9 @@
 // chunk and mounted them before the dashboard the user actually booted onto. That entry chunk
 // is what a phone has to download, parse and run before anything paints, and iOS
 // gives a WKWebView tab a far tighter budget than desktop Chrome does. So each panel
-// is now an async chunk (the `Lazy` prefix compiles to its own dynamic import) and
-// the stack mounts them on the browser's first idle slice — the same warm-up trick
-// useWidgetsActive plays on the screens you are not looking at.
+// is now an async chunk (the `Lazy` prefix compiles to its own dynamic import) and the
+// stack warms them ONE PER IDLE SLICE — the same trick useWidgetsActive plays on the
+// screens you are not looking at, and ~/widgets/mountQueue plays on widget runtimes.
 //
 // A panel that is ALREADY OPEN when the stack first renders (persisted open state,
 // or a deep link) mounts immediately: making someone wait for idle to see the panel
@@ -30,6 +30,7 @@
 // open state lives in sessionStorage, so the panel the user wanted comes back with
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import { whenIdle } from '~/utils/idle'
 
 defineProps<{
   overlay: boolean
@@ -64,32 +65,6 @@ function onKeydown(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
-/** Hard deadline for the warm-up. A hidden tab may never go idle in the way
- *  requestIdleCallback wants, and panels that never mount are worse than panels
- *  that mount during a busy frame: the account's connection-request badge and the
- *  bots inbox count are loaded by their panels at mount. */
-const WARMUP_DEADLINE_MS = 1_000
-
-type IdleWindow = Window & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
-}
-
-/** Run `cb` on the next idle slice, or at the deadline — whichever comes first. */
-function whenIdle(cb: () => void): void {
-  let fired = false
-  const once = () => {
-    if (fired) return
-    fired = true
-    cb()
-  }
-  const w = window as IdleWindow
-  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(once, { timeout: WARMUP_DEADLINE_MS })
-  setTimeout(once, WARMUP_DEADLINE_MS)
-}
-
-/** Every panel mounts from here on. */
-const warm = ref(false)
-onMounted(() => whenIdle(() => { warm.value = true }))
 
 /** Every panel id the stack can host — the static catalogue plus the user's
  *  custom panels, in template order. */
@@ -98,19 +73,75 @@ const allPanelIds = computed(() => [
   ...customPanels.value.map(p => p.id)
 ])
 
+/** Hard deadline for each warm-up step. A hidden tab may never go idle in the way
+ *  requestIdleCallback wants, and panels that never mount are worse than panels
+ *  that mount during a busy frame: the account's connection-request badge and the
+ *  bots inbox count are loaded by their panels at mount. */
+const WARMUP_DEADLINE_MS = 1_000
+/** Gap between one panel finishing its warm-up and the next starting. */
+const WARMUP_STEP_MS = 250
+
+/**
+ * ONE PANEL PER IDLE SLICE.
+ *
+ * The warm-up used to flip a single flag, which mounted all thirteen panels in the
+ * same tick — thirteen dynamic imports resolving together and thirteen component
+ * trees (Community's feed, Bots' editors, Settings' every tab) constructed back to
+ * back, about a second into the boot. On a phone that lands squarely on top of the
+ * canvas mounting its widgets, and it is a large part of why the app used to go deaf
+ * right after the splash left.
+ *
+ * The flag is now a cursor: each idle slice releases the NEXT panel. The total work
+ * is the same, but it is spread across frames with the browser free in between, and
+ * the panels the user is most likely to reach for are released first (PANEL_ORDER).
+ * Nothing about "once mounted, always mounted" changes.
+ */
+const warmCount = ref(0)
+
+/** Warm-up order — most-reached-for first, so the ones a user actually opens are
+ *  ready earliest. Any id not listed keeps its catalogue position after these. */
+const WARMUP_PRIORITY = ['library', 'copilot', 'settings', 'account', 'connectors']
+
+const warmOrder = computed(() => {
+  const ids = allPanelIds.value
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const id of WARMUP_PRIORITY) {
+    if (ids.includes(id) && !seen.has(id)) { seen.add(id); out.push(id) }
+  }
+  for (const id of ids) if (!seen.has(id)) { seen.add(id); out.push(id) }
+  return out
+})
+
+const warmed = computed(() => new Set(warmOrder.value.slice(0, warmCount.value)))
+
+let warmupStop: (() => void) | null = null
+function stepWarmup() {
+  if (warmCount.value >= warmOrder.value.length) return
+  warmupStop = whenIdle(() => {
+    warmCount.value++
+    // The panel released above mounts on this tick; queue the next one behind it so
+    // its own import + mount lands in a later frame.
+    if (warmCount.value < warmOrder.value.length) {
+      warmupStop = whenIdle(stepWarmup, WARMUP_STEP_MS)
+    }
+  }, WARMUP_DEADLINE_MS)
+}
+onMounted(stepWarmup)
+onBeforeUnmount(() => { warmupStop?.(); warmupStop = null })
+
 /** Panels that opened before the warm-up did. Sticky: a panel opened and closed
  *  again inside that window must not be torn down and rebuilt at idle. */
 const opened = reactive<Record<string, boolean>>({})
 watch(
   () => allPanelIds.value.map(id => isPanelOpen(id)),
   (states) => {
-    if (warm.value) return
     allPanelIds.value.forEach((id, i) => { if (states[i]) opened[id] = true })
   },
   { immediate: true }
 )
 
-const mounts = (id: string) => warm.value || opened[id] === true
+const mounts = (id: string) => warmed.value.has(id) || opened[id] === true
 
 /** Filename fragment each panel's async chunk URL contains. */
 const CHUNK_MARK: Record<string, string> = {
