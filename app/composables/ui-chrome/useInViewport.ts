@@ -34,10 +34,29 @@ function observer(): IntersectionObserver | null {
   if (!_observer) {
     _observer = new IntersectionObserver(
       (entries) => {
-        for (const e of entries) _targets.get(e.target)?.(e.isIntersecting)
+        // `isIntersecting` alone is not "the user can see this". A closed side panel
+        // stays mounted at `width: 0; overflow: hidden` (see any *Panel.vue root), so
+        // everything inside it keeps its geometry, keeps intersecting the viewport, and
+        // keeps ANIMATING — measured: 54 of 96 running animations on an idle dashboard
+        // were ambient scenes this gate had already declared visible. Requiring a
+        // non-empty intersection RECT is what tells a clipped-to-nothing element from a
+        // real one.
+        for (const e of entries) {
+          const r = e.intersectionRect
+          _targets.get(e.target)?.(e.isIntersecting && r.width > 0 && r.height > 0)
+        }
       },
       // A sliver counts: a widget peeking in at the edge of a scrolled canvas is
       // visible to the user, and the margin starts work just before it arrives.
+      //
+      // `threshold: 0` is LOAD-BEARING for the rect check above, and the reason is a
+      // narrow one. A clipped-to-zero element has intersectionRatio 0, so its threshold
+      // index is 0; when the clip lifts (its panel opens) the ratio rises above 0 and
+      // the index becomes 1. That CHANGE is what makes the observer fire again and hand
+      // the callback a non-empty rect, so the gate re-opens on its own. Raise this to a
+      // non-zero threshold, or swap the rect test for a ratio comparison, and a scene
+      // inside a panel would pause when clipped and NEVER resume — silently, and only
+      // for people who open that panel.
       { rootMargin: '96px', threshold: 0 }
     )
   }

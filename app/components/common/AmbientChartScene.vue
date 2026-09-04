@@ -28,6 +28,7 @@ import {
 } from '~/utils/dashboard/chartScenes'
 
 import { useInViewport } from '~/composables/ui-chrome/useInViewport'
+import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
 
 const props = defineProps<{
   /** Force one chart kind (tests, curated hosts). Default: the whole library. */
@@ -40,7 +41,14 @@ const props = defineProps<{
 const s: ChartScene = props.scene ?? rollChartScene(Math.random, props.kind)
 
 const root = ref<HTMLElement | null>(null)
-const animating = useInViewport(root)
+const onScreen = useInViewport(root)
+// ...and not while the user is mid-gesture. Same reasoning as the viewport gate, one
+// step further: a scene nobody is looking at costs nothing, and neither should one
+// nobody is looking at BECAUSE they are busy dragging something else. Folded into the
+// existing flag rather than added as a second global CSS rule, so there stays exactly
+// one thing that decides whether a scene animates.
+const busy = useChromeBusy()
+const animating = computed(() => onScreen.value && !busy.value)
 
 // ---- shared plot geometry (viewBox 200×120) --------------------------------
 const W = 200
