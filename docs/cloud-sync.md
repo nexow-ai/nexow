@@ -49,18 +49,40 @@ Two things keep that chain short:
 * **Nothing boots behind the PIN glass.** On a device with App Lock on, the whole
   sequence waits at `whenAppUnlocked()` — see [app-lock.md](./app-lock.md).
 * **The boot pull is not the whole account.** `DEFERRED_HYDRATION_COLLECTIONS`
-  (`thumbnail`, `usage`, `notice`, `copilot`) are excluded from
-  `hydrateFromCloud()` and fetched by `hydrateDeferredCollections()` once the app is
-  up. They are the append-only, grow-forever collections that no first frame reads —
-  previews load when a panel opens, and the other three refresh through their
-  registered collection appliers exactly as a remote change would. `widget-version`
-  and `widget-chat` are deliberately NOT deferred: a widget's identity is derived
-  from its child docs (`docStore.allWidgetIds`), so deleting one while its children
-  were missing from the cache would leave orphan rows that resurrect it.
+  (`thumbnail`, `usage`, `notice`, `copilot`, `widget-version`, `widget-chat`) are
+  excluded from `hydrateFromCloud()` and fetched by `hydrateDeferredCollections()`
+  once the app is up. They are the append-only, grow-forever collections that no
+  first frame reads — previews load when a panel opens, and the rest refresh through
+  their registered collection appliers exactly as a remote change would.
+
+  The two widget child collections are the biggest of them (version history is
+  unbounded in practice — `pruneVersions`' cap almost never fires, because every
+  commit extends the active parent chain), and the first frame needs exactly ONE of
+  them per widget: the version it is about to run. `hydrateActiveVersions()` fetches
+  precisely those, by doc id, before `'ready'`.
+
+  Deferring them has one hazard, and it is handled rather than avoided: a widget's
+  identity is derived from its child docs (`docStore.allWidgetIds`), so deleting one
+  while its children were missing from the cache would leave orphan rows that
+  resurrect it. Every entry point in `~/sync/cloudDb` whose answer depends on the
+  whole picture — `getWidgetRecord`, `getAllWidgetIds`, the version mutators,
+  `deleteWidgetRecord`, the recycle snapshot, the export, and privacy-mode bundling —
+  therefore awaits **`~/sync/hydrationGate`** first. `getActiveVersion` is the one
+  deliberate exception: it is the canvas mount path, and by construction it needs
+  only the doc already in hand.
+
+  The gate is a leaf module with no imports of its own, and it PULLS rather than
+  merely waiting (the replicator registers its own `hydrateDeferredCollections` via
+  `setDeferredHydrator`). Both are deliberate: an import edge from the widget store
+  into the replicator drags the whole client composable graph into every program that
+  touches the store — Nitro's included — and a gate that only a second call can open
+  is a deadlock waiting for one of the four boot paths to forget the pairing.
 
 `app/sync/bootTrace.ts` prints the resulting split once per boot at info level
-(`[nexow] boot 3.4s (6.1 MB downloaded) — migrate … · hydrate … (N docs) · layout …
-· mount …`), so "why is it slow" is a glance at the console rather than a bisect.
+(`[nexow] boot 3.4s (6.1 MB downloaded) — migrate … · hydrate … (N docs, M live
+versions) · layout … · mount …`), so "why is it slow" is a glance at the console
+rather than a bisect. The second hydrate figure is the split working: that many
+widget versions came down by id instead of the account's whole build history.
 
 ## The data model
 
