@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
@@ -43,6 +43,16 @@ const props = defineProps<{
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
   demoData?: import('~/widgets/demoData').WidgetDemoData | null
+  /**
+   * The widget's own last rendered still, shown while this runtime is queued and
+   * booting so the box looks like itself instead of like an empty rectangle.
+   *
+   * Supplied by the HOST, never read here: the hosts whose widgetId is synthetic (a
+   * community or marketplace preview) have their own source for it, and the thumbnail
+   * stage must never have one at all — it exists to photograph a fresh render.
+   * Optional, and with none the boot overlay behaves exactly as it always has.
+   */
+  poster?: string | null
   /** Metrics sampling for the Stats tab: 'bg' (default) pulls a perf probe every
    *  5s so history accumulates while the widget runs on the canvas, 'live' every
    *  1s (the Stats tab's preview), 'off' for thumbnail/community/share mounts —
@@ -159,13 +169,104 @@ function startBootLoader(opts?: { immediate?: boolean }) {
     bootDelayTimer = setTimeout(() => { bootDelayTimer = null; bootLoader.value = true }, BOOT_LOADER_DELAY_MS)
   }
   // A document that never reports back (a boot hung on a top-level await, a message
-  // lost to a frame swap) must not leave the widget behind a loader forever.
-  bootMaxTimer = setTimeout(() => { bootMaxTimer = null; bootLoader.value = false }, BOOT_LOADER_MAX_MS)
+  // lost to a frame swap) must not leave the widget behind a loader forever — nor
+  // behind a stale picture of itself, which is worse: no loader, no error, and nothing
+  // to say the widget is dead. So the give-up takes the poster down too.
+  bootMaxTimer = setTimeout(() => { bootMaxTimer = null; reveal() }, BOOT_LOADER_MAX_MS)
 }
 
 function endBootLoader() {
   clearBootTimers()
   bootLoader.value = false
+}
+
+// ---- the boot poster --------------------------------------------------------
+//
+// `covering` is this runtime's one-way latch: true from the first frame until it hands
+// over to the live widget, and never true again. That is what makes the poster a
+// property of THE FIRST BOOT rather than of every blank moment — a frameKey rebuild (an
+// edit, a rerender, a light/dark flip) is asking "what does it look like NOW", and a
+// still captured under the old code or the old theme is the wrong answer to that.
+// It is also why a preview that arrives late can never drop itself over a widget that
+// is already running: by then the latch is closed.
+const covering = ref(true)
+
+/** There is a still to stand in for this widget. Deliberately NOT gated on `covering`,
+ *  so the image stays in the DOM through the fade instead of vanishing the instant the
+ *  hand-over starts. Parked widgets (their screen is off-view) get none: nobody is
+ *  looking, and one decoded bitmap per widget per screen is the cost of pretending
+ *  otherwise. */
+const hasPoster = computed(() => !!props.poster && !props.paused && !embeddedMedia.value)
+/** ...and we are still standing in for it. */
+const posterUp = computed(() => hasPoster.value && covering.value)
+
+/**
+ * The still actually on screen, LATCHED.
+ *
+ * It has to outlive `covering` by exactly one transition: dropping the image the
+ * instant the hand-over begins would fade a bare loader over the widget instead of
+ * dissolving the picture into it. And it must not outlive the DOCUMENT: cleared on a
+ * frameKey rebuild, so an edit, a rerender or a light/dark flip re-boots behind the
+ * plain loader rather than behind a still of the code (or the theme) it just left.
+ */
+const shownPoster = ref<string | null>(null)
+watchEffect(() => {
+  if (posterUp.value) shownPoster.value = props.poster ?? null
+})
+/**
+ * The cover is up. With no poster this reduces to exactly the condition this overlay
+ * has always had — which is the point: a widget with nothing to show behaves as it did
+ * before this existed, loader delay included.
+ *
+ * With one, `posterUp` holds it up from the very first frame, so the loader is on top
+ * of the image for the whole window rather than arriving 140ms into it.
+ */
+const covered = computed(() => (posterUp.value || bootLoader.value || !mounted.value) && !embeddedMedia.value)
+
+// HANDING OVER ON DATA, NOT ON PAINT.
+//
+// 'boot:done' means render() returned. For a widget that draws from a feed that is the
+// EMPTY chart — the fetch it kicked off is still in flight. Meanwhile the still we are
+// showing was captured after an explicit settle precisely so its data had landed. Fade
+// on 'boot:done' and the box dissolves from a full-looking widget into a blank one and
+// pops its numbers in a second later, which reads as a regression caused by the poster.
+//
+// So the hand-over waits for both halves: the sandbox has painted AND, if it asked the
+// host for anything to draw, it has been given some (see the bridge's `awaitingContent`).
+// Both are bounded — a feed that never answers must not leave a stale picture up.
+/** How long a painted widget may keep the still up while its first data is in flight. */
+const POSTER_CONTENT_MS = 900
+/** After the sandbox reports it painted, how long to wait before concluding it is not
+ *  going to ask for anything. A widget that fetches inside render() has already asked;
+ *  one that kicks its fetch off after render returns needs its message to land first. */
+const POSTER_ASK_MS = 60
+/** One beat after the data lands for the widget to actually draw it. */
+const POSTER_PAINT_MS = 90
+
+let booted = false
+let askTimer: ReturnType<typeof setTimeout> | null = null
+let contentTimer: ReturnType<typeof setTimeout> | null = null
+let handoverTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearHandoverTimers() {
+  if (askTimer) { clearTimeout(askTimer); askTimer = null }
+  if (contentTimer) { clearTimeout(contentTimer); contentTimer = null }
+  if (handoverTimer) { clearTimeout(handoverTimer); handoverTimer = null }
+}
+
+/** Take the cover down. The one place `covering` is ever cleared. */
+function reveal() {
+  clearHandoverTimers()
+  covering.value = false
+  endBootLoader()
+}
+
+/** Hand over once the widget has painted AND has whatever it was waiting for. Safe to
+ *  call from either side — whichever lands last is the one that goes through. */
+function maybeHandOver() {
+  if (!booted || !covering.value || handoverTimer) return
+  if (bridge.awaitingContent()) return
+  handoverTimer = setTimeout(reveal, POSTER_PAINT_MS)
 }
 
 // ---- the render queue -------------------------------------------------------
@@ -200,10 +301,21 @@ onMounted(() => {
   immediate = true
 })
 
-/** Hand the slot back the moment this sandbox says it has painted. */
+/** The sandbox says it has painted. */
 function onSandboxBooted() {
-  endBootLoader()
+  booted = true
+  // Give the mount slot back IMMEDIATELY, before any hand-over beat: the widgets queued
+  // behind this one are waiting on the expensive part being over, and that is now. A
+  // poster's dissolve is a visual nicety and must never park the render queue.
   settleWidgetMount(props.widgetId)
+  if (!posterUp.value) {
+    // Nothing is standing in for the widget, so there is nothing to hand over from —
+    // the loader comes down on paint, exactly as it always has.
+    reveal()
+    return
+  }
+  contentTimer = setTimeout(reveal, POSTER_CONTENT_MS)
+  askTimer = setTimeout(() => { askTimer = null; maybeHandOver() }, POSTER_ASK_MS)
 }
 
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
@@ -221,6 +333,7 @@ const bridge = useWidgetBridge({
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
   onBooted: onSandboxBooted,
+  onContent: maybeHandOver,
   lineageId: () => props.lineageId ?? null,
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
@@ -251,7 +364,11 @@ const captureEntry = {
       pixelRatio: opts?.pixelRatio ?? (import.meta.client ? window.devicePixelRatio || 1 : 1) * (props.zoom ?? 1),
       backgroundColor: opts?.backgroundColor
     }),
-  iframe: () => iframeEl.value
+  iframe: () => iframeEl.value,
+  // The palette this widget's code was actually handed, so a preview is captured on
+  // the colour the widget is really sitting on rather than on `document.body` (which
+  // this app never paints, and which therefore always read as white).
+  background: () => theme.value.colors.background
 }
 onMounted(() => capture.register(props.widgetId, captureEntry))
 watch(
@@ -286,6 +403,11 @@ watch(frameKey, () => {
   // Not re-queued — a rebuild is either the user's own edit or a theme flip on a
   // widget already on screen, and making either wait behind a queue would read as the
   // app ignoring them. The grant is sticky for the life of this runtime.
+  // A rebuild is a new document: it has painted nothing and asked for nothing yet, and
+  // the still that covered the FIRST boot is not a picture of what is about to appear.
+  booted = false
+  shownPoster.value = null
+  clearHandoverTimers()
   if (mounted.value) startBootLoader()
 })
 
@@ -349,6 +471,7 @@ onBeforeUnmount(() => {
   if (statsTimer) clearInterval(statsTimer)
   if (statsPhase) clearTimeout(statsPhase)
   if (themeTimer) clearTimeout(themeTimer)
+  clearHandoverTimers()
   // Give the slot back (or withdraw the request) so a widget closed mid-boot doesn't
   // hold the queue for the rest of its deadline.
   cancelMountSlot?.()
@@ -377,15 +500,16 @@ onBeforeUnmount(() => {
     />
 
     <!-- Booting — or still queued behind the widgets ahead of it: either way the box
-         is blank until render() settles, so the theme's own loader stands in for the
-         widget rather than an empty box. -->
+         is blank until render() settles, so the widget's own last rendered still (when
+         there is one) stands in for it, with the theme's loader on top, rather than an
+         empty box. -->
     <Transition name="widget-boot">
-      <div
-        v-if="(bootLoader || !mounted) && !embeddedMedia"
-        class="pointer-events-none absolute inset-0 grid place-items-center bg-default"
-      >
-        <ThemesActiveLoader :size="26" :label="$t('widget.booting')" />
-      </div>
+      <WidgetsBootPoster
+        v-if="covered"
+        :poster="shownPoster"
+        :label="$t('widget.booting')"
+        :class="shownPoster ? 'widget-boot--poster' : ''"
+      />
     </Transition>
 
     <WidgetsMediaEmbed v-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
@@ -405,12 +529,24 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Fade the loader out only: it appears on a blank box (nothing to cross-fade with)
+/* Fade the cover out only: it appears on a blank box (nothing to cross-fade with)
    but leaves over the widget's first paint. */
 .widget-boot-leave-active {
   transition: opacity 0.18s ease-out;
 }
+/* A still of the widget dissolving into the widget is a hand-off, not a spinner
+   blinking out — it wants long enough to read as one image becoming another. */
+.widget-boot-leave-active.widget-boot--poster {
+  transition: opacity 0.34s ease-out;
+}
 .widget-boot-leave-to {
   opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-boot-leave-active,
+  .widget-boot-leave-active.widget-boot--poster {
+    transition: none;
+  }
 }
 </style>

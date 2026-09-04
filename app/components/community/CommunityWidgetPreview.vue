@@ -168,6 +168,7 @@ onBeforeUnmount(() => {
       :demo-data="demoData"
       stats="off"
       :lineage-id="artifact.lineage?.id ?? null"
+      :poster="artifact.thumbnail ?? null"
       :title="artifact.title"
     />
     <div

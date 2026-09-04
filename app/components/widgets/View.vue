@@ -22,6 +22,7 @@ import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { posterFor } from '~/widgets/posters'
 
 // The widget BODY: the agentic runtime (active generated code) or the codegen /
 // version-history / logs editor. Extracted from WidgetBox so it can be hosted in
@@ -233,8 +234,26 @@ async function onGenerated(opts?: { savedVersion?: boolean }) {
 
 // After loading the code, restore a codeless widget's in-progress conversation
 // (if any) so it never boots into the welcome hero mid-build.
+/** The widget's own last rendered still, for the boot poster. Read from the device's
+ *  warm copy (primed before the app is declared ready), so it is already in memory when
+ *  this box mounts — the account's previews are a DEFERRED sync collection and are still
+ *  on the network at this point. See ~/widgets/posters. */
+const poster = computed(() => posterFor(props.widget.id) ?? null)
+
+// TRUE once this widget's code has actually been read. Until then `activeCode` is the
+// empty string, which is indistinguishable from "this widget has no code" — so every
+// box on every boot briefly rendered the welcome hero (and rolled an ambient scene for
+// it) on its way to the runtime. Cheap in cloud mode, where the read is a microtask, a
+// visible flash in privacy mode and on a shared screen, and wrong in both.
+const codeLoaded = ref(false)
+
 async function loadCodeAndRestoreView() {
-  await loadCode()
+  codeLoaded.value = false
+  try {
+    await loadCode()
+  } finally {
+    codeLoaded.value = true
+  }
   await maybeRestoreConversation()
 }
 onMounted(loadCodeAndRestoreView)
@@ -624,6 +643,7 @@ watch(
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
+      :poster="poster"
       :title="widget.title"
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
@@ -639,6 +659,11 @@ watch(
     >
       <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
     </div>
+    <!-- Still reading this widget's code. Pixel-identical to the cover the runtime
+         raises a moment later, so the hand-off between the two is invisible — and it
+         keeps the welcome hero (which means "this widget is empty") off the screen of
+         a widget that simply has not been read yet. -->
+    <WidgetsBootPoster v-else-if="!codeLoaded" :poster="poster" />
     <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
          inside a click-through wrapper button — nested buttons are invalid and a
          tile click would bubble straight into the prompt composer. -->

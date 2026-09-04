@@ -117,6 +117,18 @@ const EVAL_KINDS = new Set<WidgetEvalResult['kind']>([
   'undefined', 'null', 'boolean', 'number', 'bigint', 'string', 'symbol', 'function', 'object', 'error'
 ])
 
+/**
+ * The message types that mean "this widget draws from something the host fetches"
+ * (the ask) and "the host has given it some" (the answer). Kept together so the two
+ * halves of the first-content signal can never drift apart.
+ *
+ * ctx.store / ctx.state are deliberately absent: they resolve from the device in a
+ * microtask and are already restored before the first render, so waiting on them
+ * would mean waiting for something that has already happened.
+ */
+const CONTENT_REQUESTS = new Set(['data:request', 'data:subscribe', 'api:request'])
+const CONTENT_REPLIES = new Set(['data:response', 'data:tick', 'api:response'])
+
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
@@ -139,6 +151,12 @@ export function useWidgetBridge(opts: {
    *  loading indicator can come down. Optional: a host that shows nothing while a
    *  widget boots simply never asks. */
   onBooted?: () => void
+  /** The widget received its first CONTENT — a data/api reply or a live tick.
+   *  'boot:done' only means render() returned, which for the data-driven widgets
+   *  this app is made of is the empty chart, not the chart. A host that stands a
+   *  still image in for a booting widget needs the later moment; everything else
+   *  simply never asks. Fires at most once per document. */
+  onContent?: () => void
   /** Lineage override for hosts whose widgetId is synthetic (a marketplace or
    *  community preview mount): lets ctx.room resolve the published widget's
    *  live room without a local widget record. */
@@ -459,6 +477,11 @@ export function useWidgetBridge(opts: {
 
   const dataCalls = useWidgetDataCalls()
   const pendingDataCalls = new Map<number, { method: string; params: unknown; venueId: string }>()
+
+  // FIRST CONTENT (see the `onContent` option). Two booleans per document: the widget
+  // asked the host for something to draw, and the host has answered at least once.
+  let contentAsked = false
+  let contentDelivered = false
 
   function noteDataCall(track: DataCallTrack | undefined, venueId: string): void {
     if (!track) return
@@ -851,6 +874,15 @@ export function useWidgetBridge(opts: {
   }
 
   function post(msg: Record<string, unknown>) {
+    // FIRST CONTENT. The same choke point answers a second question: has this widget
+    // actually been given anything to draw? A reply or a tick is the moment its
+    // numbers exist — the moment a host standing a still image in for it can hand
+    // over without cutting to an empty chart. An ERRORED reply counts: the widget
+    // resolves into its own error/connect state, which is equally the real thing.
+    if (!contentDelivered && CONTENT_REPLIES.has(String(msg.type))) {
+      contentDelivered = true
+      opts.onContent?.()
+    }
     // One choke point for every data reply, which is what lets a call be recorded
     // on SUCCESS without each branch of 'data:request' having to say so — and, for
     // the same reason, where reply bytes and latency are metered for the Stats tab.
@@ -1063,6 +1095,9 @@ export function useWidgetBridge(opts: {
       opts.onLog({ level: 'error', message: String(m.message ?? ''), time: Date.now() })
     },
     ready() {
+      // A fresh document has shown nothing and asked for nothing yet.
+      contentAsked = false
+      contentDelivered = false
       // Fresh document — drop any stale subscriptions and boot the widget. Also
       // reset the tracked connection usage so it re-accumulates against the code
       // this document is booting (a regeneration may use different venues); the
@@ -1904,6 +1939,10 @@ export function useWidgetBridge(opts: {
     if (e.source !== opts.iframe()?.contentWindow) return
     const m = parseBridgeMessage(e.data)
     if (!m) return
+    // Note the ASK here rather than in each handler: the widget has declared it
+    // draws from something the host has to fetch, which is what makes "still
+    // waiting" distinguishable from "already showing everything it has".
+    if (CONTENT_REQUESTS.has(m.type)) contentAsked = true
     handlers[m.type](m)
   }
 
@@ -1937,5 +1976,19 @@ export function useWidgetBridge(opts: {
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, evaluate, perfProbe, dispose }
+  return {
+    onMessage,
+    clearSubs,
+    pauseData,
+    resumeData,
+    postTheme,
+    capture,
+    evaluate,
+    perfProbe,
+    dispose,
+    /** Has this document asked the host for content it hasn't been given yet? Lets a
+     *  host distinguish "a widget that draws from data and is still waiting" from
+     *  "a clock, which is already showing everything it will ever show". */
+    awaitingContent: () => contentAsked && !contentDelivered
+  }
 }
