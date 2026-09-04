@@ -143,6 +143,71 @@ watch(
 
 const mounts = (id: string) => warmed.value.has(id) || opened[id] === true
 
+/**
+ * DORMANT PANELS.
+ *
+ * A closed panel is not unmounted (that is the whole point of this stack) and it is not
+ * `display: none` either — its root is `width: 0; overflow: hidden`, so its entire tree
+ * stays laid out at full width inside a zero-width clip box. The browser keeps
+ * rendering it: measured on an idle dashboard, 40 of the 47 running CSS animations were
+ * inside panels nobody had opened — 17 venue-card border spins in Connections alone.
+ *
+ * `content-visibility: hidden` is exactly the tool for this: it skips layout, paint and
+ * animation for the subtree while keeping the DOM and every component's state, which is
+ * the invariant this stack exists to protect. Applied through Vue's class fallthrough
+ * (every panel is a single-root <aside>) so this stays one file rather than thirteen.
+ *
+ * Applied on a DELAY, never during the close: the panel's width animates to zero over
+ * 200ms, and blanking the contents on frame one would show a shrinking empty strip
+ * instead of the panel sliding shut. Removed immediately on open, so nothing is ever
+ * dormant while it is visible.
+ *
+ * THE INVARIANT THIS CREATES — a panel component must NOT measure itself at mount.
+ *
+ * The watch below is `immediate: true`, so every closed panel goes dormant a beat after
+ * boot, and the staggered warm-up mounts most panels AFTER that. So a panel component
+ * now routinely mounts inside a `content-visibility: hidden` subtree, where it measures
+ * 0×0. Anything that reads getBoundingClientRect / clientWidth / scrollHeight in
+ * `onMounted` and keeps the answer will render at zero size — only on first open, with
+ * no error. Nothing violates this today (the one mount-time measurement in the tree,
+ * PublicProfileHero, is covered by a ResizeObserver on the same element plus a
+ * `<= 0 means assume room` fallback), but a chart, a virtual list, the Community
+ * span-grid or the Marketplace mosaic are exactly the shape that would. Measure from a
+ * ResizeObserver or on first interaction, not from onMounted.
+ *
+ * Also a deliberate, user-visible consequence: `content-visibility: hidden` (unlike
+ * `auto`) takes the subtree out of find-in-page, so Ctrl+F no longer matches text in a
+ * closed panel. That is the intent — a closed panel is not on screen — but it is a
+ * behaviour change, not a pure optimisation.
+ */
+const PANEL_CLOSE_MS = 260
+const dormant = reactive<Record<string, boolean>>({})
+const dormantTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function setDormant(id: string, closed: boolean) {
+  const pending = dormantTimers.get(id)
+  if (pending) { clearTimeout(pending); dormantTimers.delete(id) }
+  if (!closed) { dormant[id] = false; return }
+  dormantTimers.set(id, setTimeout(() => {
+    dormantTimers.delete(id)
+    // Re-check: the user may have reopened it inside the window.
+    if (!isPanelOpen(id)) dormant[id] = true
+  }, PANEL_CLOSE_MS))
+}
+
+watch(
+  () => allPanelIds.value.map(id => isPanelOpen(id)),
+  (states) => { allPanelIds.value.forEach((id, i) => setDormant(id, !states[i])) },
+  { immediate: true }
+)
+onBeforeUnmount(() => {
+  for (const t of dormantTimers.values()) clearTimeout(t)
+  dormantTimers.clear()
+})
+
+/** Class handed to each panel root — see `dormant` above. */
+const paneClass = (id: string) => (dormant[id] ? 'chrome-panel-dormant' : undefined)
+
 /** Filename fragment each panel's async chunk URL contains. */
 const CHUNK_MARK: Record<string, string> = {
   library: 'LibraryPanel',
@@ -275,24 +340,24 @@ watch(
     <!-- Same order as PANEL_ACTIONS (the strip's default left → right). v-if gates the FIRST
          mount only (see the header) — Vue keeps the template's order as each
          one arrives, so a panel that mounts early can't jump the queue. -->
-    <LazyLibraryPanel v-if="mounts('library')" />
-    <LazyBotsPanel v-if="mounts('bots')" />
-    <LazyAgentsPanel v-if="mounts('agents')" />
-    <LazyCopilotPanel v-if="mounts('copilot')" />
-    <LazyAccountPanel v-if="mounts('account')" />
-    <LazyAccountReputationPanel v-if="mounts('reputation')" />
-    <LazyCommunityPanel v-if="mounts('community')" />
-    <LazyMarketplacePanel v-if="mounts('marketplace')" />
-    <LazyMarketplaceStorePanel v-if="mounts('store')" />
-    <LazyConnectionsPanel v-if="mounts('connectors')" />
-    <LazyThemesPanel v-if="mounts('themes')" />
-    <LazyMonitorPanel v-if="mounts('monitor')" />
-    <LazySettingsPanel v-if="mounts('settings')" />
+    <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" />
+    <LazyBotsPanel v-if="mounts('bots')" :class="paneClass('bots')" />
+    <LazyAgentsPanel v-if="mounts('agents')" :class="paneClass('agents')" />
+    <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" />
+    <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" />
+    <LazyAccountReputationPanel v-if="mounts('reputation')" :class="paneClass('reputation')" />
+    <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" />
+    <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" />
+    <LazyMarketplaceStorePanel v-if="mounts('store')" :class="paneClass('store')" />
+    <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" />
+    <LazyThemesPanel v-if="mounts('themes')" :class="paneClass('themes')" />
+    <LazyMonitorPanel v-if="mounts('monitor')" :class="paneClass('monitor')" />
+    <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" />
     <!-- User-created custom panels, after the catalogue. One component for all of
          them; each panel's heavy part (the widget runtime) is v-if'd on its open
          flag inside, so the warm-up mounts only the cheap closed shells. -->
     <template v-for="p in customPanels" :key="p.id">
-      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" />
+      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" :class="paneClass(p.id)" />
     </template>
   </div>
 </template>

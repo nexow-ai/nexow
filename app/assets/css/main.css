@@ -497,6 +497,29 @@ html.dark .shiki span,
 [data-nexow-busy] .chrome-accent__beam {
   animation-play-state: paused;
 }
+
+/* A closed side panel stays MOUNTED (that is the point of the stack) at width:0 —
+   which means the browser still lays out, paints and animates its whole tree behind a
+   zero-width clip box. Measured on an idle dashboard: 40 of 47 running animations were
+   inside panels nobody had opened. This skips the subtree's rendering entirely while
+   keeping the DOM and every component's state. Set by PanelStack, on a delay so it
+   never blanks a panel mid-close. */
+.chrome-panel-dormant > * {
+  content-visibility: hidden;
+}
+
+/* ...and stop the clocks. `content-visibility: hidden` skips layout and paint, but an
+   animation of a registered CUSTOM PROPERTY keeps ticking inside a skipped subtree —
+   it is a style animation, not a rendering one. Measured: with the panels dormant, 17
+   `venue-connected-border-spin` (a conic-gradient angle behind @property) were still
+   running behind a closed Connections panel. Descendant-universal on purpose: this
+   toggles only when a panel opens or closes, so the invalidation is paid twice per
+   toggle rather than every frame forever. */
+.chrome-panel-dormant *,
+.chrome-panel-dormant *::before,
+.chrome-panel-dormant *::after {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .canvas-aurora__blob {
     animation: none;
