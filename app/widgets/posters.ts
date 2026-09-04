@@ -108,8 +108,13 @@ export function primePostersSoon(ms = 250): Promise<void> {
  *  it for the next boot. */
 export function rememberPoster(id: string, dataUrl: string): void {
   if (!id || !dataUrl) return
-  if (_posters.value[id] !== dataUrl) _posters.value = { ..._posters.value, [id]: dataUrl }
+  const known = _posters.value[id] === dataUrl
+  if (!known) _posters.value = { ..._posters.value, [id]: dataUrl }
   if (!cacheable(id)) return
+  // Already shown AND already stored: nothing to do. Both halves matter — the map can
+  // hold a preview the device does not (one learned before the prime landed), and
+  // writePosterCache no longer re-reads to find that out for itself.
+  if (known && _onDevice.has(id)) return
   const account = currentUid()
   if (!account) return
   _onDevice.add(id)
