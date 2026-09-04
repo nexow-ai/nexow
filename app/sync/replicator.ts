@@ -49,6 +49,7 @@ import {
   replayJournal
 } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
+import { armDeferredHydration, releaseDeferredHydration, setDeferredHydrator } from '~/sync/hydrationGate'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { stopLayoutSync } from '~/sync/layoutSync'
@@ -345,11 +346,21 @@ async function rereadDeferred(): Promise<void> {
  * time-to-canvas. Each has a registered collection applier (or loads on open), so
  * landing them a moment later refreshes their UI exactly like a remote change does.
  *
- * NOT deferrable, and deliberately so: 'widget-version' and 'widget-chat' are the
- * other big ones, but a widget's ids are derived from its child docs (docStore's
- * allWidgetIds), so deleting a widget while its children were missing from the cache
- * would leave orphan rows that resurrect it. 'state'/'widget-data' are read as the
- * runtime mounts, so deferring them boots widgets with empty state.
+ * NOT deferrable, and the attempt is worth recording. 'widget-version' and
+ * 'widget-chat' ARE the biggest payload, and the first frame needs only one version
+ * per widget — so a 2026-09-04 pass deferred them and fetched the active versions by
+ * id instead. That fetch cannot be made reliable: the doc ids are `<uuid>:<uuid>`, so
+ * a PostgREST `in.(…)` list of them runs to several KB of URL and is refused or
+ * truncated by the edge well before the page size is reached. A widget whose active
+ * version did not come back renders an EMPTY BOX, and the failure is per-chunk and
+ * silent. Deferring them also needs a fallback for every head with no activeVersionId
+ * (assembleRecord's newest-version path), which by construction has nothing to fall
+ * back to while the versions are absent.
+ *
+ * If this is attempted again it needs a server-side surface — a view or an RPC that
+ * returns "the active version of every widget for this user" in one round trip —
+ * not a client-built id list. 'state'/'widget-data' are read as the runtime mounts,
+ * so deferring those boots widgets with empty state.
  */
 export const DEFERRED_HYDRATION_COLLECTIONS: readonly DocCollection[] = [
   'thumbnail',
@@ -395,6 +406,11 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
+  // Shut the gate: from here until the deferred pull lands, "not in the cache" does not
+  // mean "does not exist" (see ~/sync/hydrationGate). Armed only on the SUCCESS path —
+  // a hydration that threw leaves the gate open, so a boot that failed can never leave
+  // a caller waiting on a pull that is not going to be started.
+  armDeferredHydration()
   return { rows: rows.length }
 }
 
@@ -410,6 +426,10 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
  * session. Every write path in these collections is per-doc, so a window where they
  * are absent can drop nothing.
  */
+/** Let anything that waits on the hydration gate start this pull itself, without an
+ *  import edge back into the replicator (see ~/sync/hydrationGate). */
+setDeferredHydrator(() => hydrateDeferredCollections())
+
 export async function hydrateDeferredCollections(): Promise<void> {
   if (_deferredHydrated) return
   const uidAtStart = _channelUserId
@@ -439,6 +459,10 @@ export async function hydrateDeferredCollections(): Promise<void> {
     }
   })().finally(() => {
     if (_deferredPullUid === uidAtStart) _deferredPull = null
+    // Landed, or given up after the capped retries — either way nobody should keep
+    // waiting on it. A caller blocked forever is worse than one reading a cache that
+    // is merely incomplete.
+    releaseDeferredHydration()
   })
   return _deferredPull
 }
@@ -806,8 +830,11 @@ export function teardownCloudReplication(): void {
   cacheClear()
   _hydrated.value = false
   // The next account hydrates its own deferred half (and an in-flight pull for the
-  // outgoing one bails on its uid check).
+  // outgoing one bails on its uid check). Open the gate on the way out: the cache is
+  // empty now, so nobody is waiting for it to fill — and the incoming account's
+  // hydration arms it again.
   _deferredHydrated = false
+  releaseDeferredHydration()
 }
 
 /** Combined state for UI: live / syncing / offline. */
@@ -826,6 +853,7 @@ export function __resetReplicator(): void {
   _stopping = false
   _hydrated.value = false
   _deferredHydrated = false
+  releaseDeferredHydration()
   _deferredPull = null
   _deferredPullUid = null
   _workspacesAdopter = null

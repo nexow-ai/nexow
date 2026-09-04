@@ -28,6 +28,11 @@ import { setSyncSession } from '~/sync/session'
 import { cacheGetAll, cacheSet, __resetDocCache } from '~/sync/cache'
 import { hasPendingWrite, pendingWrites, __resetOutbox } from '~/sync/outbox'
 import { __resetCloudDb } from '~/sync/cloudDb'
+import {
+  armDeferredHydration,
+  setDeferredHydrator,
+  __resetHydrationGate
+} from '~/sync/hydrationGate'
 import { MAX_CHAT_MESSAGES } from '~/widgets/db/prune'
 import {
   addVersion,
@@ -685,5 +690,31 @@ describe('setWidgetChat merge/replace semantics', () => {
 
     const rec = await getWidgetRecord('w-ties')
     expect(rec!.chat!.map((x) => x.id)).toEqual(['base', 'aa', 'zz'])
+  })
+})
+
+// Versions and chats come down with the boot again. The remaining deferred
+// collections (thumbnails, usage, notices, copilot) must not stall the canvas
+// mount path, which only needs the version already in hand.
+describe('getActiveVersion during the deferred half of a boot', () => {
+  afterEach(() => {
+    __resetHydrationGate()
+    setDeferredHydrator(async () => {})
+  })
+
+  it('answers from the version in hand, without waiting', async () => {
+    cacheSet('widget', 'w-split', { widgetId: 'w-split', versions: [], activeVersionId: 'v2' })
+    cacheSet('widget-version', 'w-split:v2', {
+      widgetId: 'w-split',
+      version: { id: 'v2', prompt: 'p2', code: 'live', createdAt: 2 }
+    })
+    let pulled = false
+    armDeferredHydration()
+    setDeferredHydrator(async () => { pulled = true })
+
+    const v = await getActiveVersion('w-split')
+
+    expect(v?.code).toBe('live')
+    expect(pulled).toBe(false)
   })
 })

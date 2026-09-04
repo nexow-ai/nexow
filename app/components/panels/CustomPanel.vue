@@ -8,6 +8,10 @@
 // The heavy part (the runtime iframe) is v-if'd on the open flag: PanelStack's
 // warm-up mounts every shell, and a closed panel must not boot a sandbox.
 import type { CustomPanelDef } from '~/panels/customPanelStore'
+// A panel re-boots its widget on every open, so the same still that covers a canvas
+// widget's first boot covers this one's — same id space (the fork's own record), and
+// useCustomPanels copies the source widget's preview onto it at fork time.
+import { posterFor } from '~/widgets/posters'
 
 const props = defineProps<{ panel: CustomPanelDef }>()
 
@@ -92,6 +96,7 @@ const confirmRemove = ref(false)
           :files="activeFiles"
           :widget-id="panel.widgetId"
           :title="panel.title"
+          :poster="posterFor(panel.widgetId) ?? null"
           stats="bg"
           class="h-full"
         />

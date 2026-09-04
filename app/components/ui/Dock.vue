@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
+import { reportCanvasChromeBottom } from '~/composables/ui-chrome/useCanvasChromeInset'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
@@ -269,6 +270,31 @@ const collapsed = computed(() => dock.collapsed.value)
 const renderedHeight = computed(() =>
   collapsed.value ? dock.renderedWidth.value : rowHeight.value + PILL_CHROME
 )
+
+// Reserve the EXPANDED pill so a fullscreen widget does not grow when the
+// dock auto-hides into the puck. +GAP keeps the overlay's rounded edge from
+// kissing the glass. The toolbar's window-floor band is already inside
+// dockBottom when the tray is down there.
+const OVERLAY_GAP = 12
+const FALLBACK_PILL_H: Record<DockSize, number> = {
+  xs: 42, sm: 50, md: 58, lg: 62, xl: 70
+}
+const expandedPillH = computed(() =>
+  rowHeight.value > 0 ? rowHeight.value + PILL_CHROME : FALLBACK_PILL_H[dock.size.value]
+)
+watchEffect(() => {
+  if (!visible.value) {
+    reportCanvasChromeBottom(
+      toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
+        ? TOOLBAR_BAR_SIZE + OVERLAY_GAP
+        : 0
+    )
+    return
+  }
+  reportCanvasChromeBottom(dockBottom.value + expandedPillH.value + OVERLAY_GAP)
+})
+onBeforeUnmount(() => reportCanvasChromeBottom(0))
+
 const keepOpen = computed(() =>
   hovering.value || focusWithin.value || dock.dragging.value
   || messagesOpen.value || notificationsOpen.value || menu.open.value

@@ -53,6 +53,7 @@
       "addWidget": "Add widget",
       "quickInsert": "Quick insert",
       "autoLayout": "Arrange layout",
+      "refreshAll": "Refresh all",
       "screenshot": "Screenshot dashboard",
       "undo": "Undo",
       "redo": "Redo",

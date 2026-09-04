@@ -17,6 +17,7 @@ import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 import { MIN_PX, TILE_PX, availableSpaceRect, flowRefHeight } from '~/utils/dashboard/layout'
+import { useCanvasChromeInset } from '~/composables/ui-chrome/useCanvasChromeInset'
 
 interface FracGeom {
   fx: number
@@ -86,7 +87,7 @@ export function useCanvasBox(opts: {
   box: Ref<PxRect>
   /** Ephemeral fill of the empty cell around this box, up to neighbouring widgets. */
   maximized: Ref<boolean>
-  /** Ephemeral fill of the whole canvas. Distinct from maximize. */
+  /** Ephemeral fill of the overlay canvas (live canvas minus bottom chrome). Distinct from maximize. */
   fullscreen: Ref<boolean>
   /** True while either overlay is on (or still settling back). */
   expanded: Ref<boolean>
@@ -124,7 +125,10 @@ export function useCanvasBox(opts: {
 
   // Overlays are ephemeral, host-side: the stored fractions stay untouched, so
   // restoring returns the exact original rect. Maximize grows until it touches
-  // another box (or the canvas edge). Fullscreen fills the whole canvas.
+  // another box (or the overlay canvas edge). Fullscreen fills the overlay
+  // canvas — the live canvas minus the floating bottom chrome (dock / toolbar
+  // on the window floor), so a raised box never covers that band.
+  const chromeInset = useCanvasChromeInset()
   const maximized = ref(false)
   const fullscreen = ref(false)
   const expanded = computed(() => maximized.value || fullscreen.value)
@@ -165,15 +169,24 @@ export function useCanvasBox(opts: {
       }))
   }
 
+  // Canvas the overlays may fill. The dock and a bottom-docked toolbar float
+  // over the live canvas (they are not in its flow), so the reserved band is
+  // subtracted here rather than from the stored fractions.
+  function overlayCanvas(): { w: number; h: number } {
+    const w = opts.canvasW()
+    const h = opts.canvasH()
+    if (!h) return { w, h }
+    const inset = Math.min(Math.max(0, chromeInset.bottom.value), Math.round(h * 0.4))
+    return { w, h: Math.max(0, h - inset) }
+  }
+
   function availablePx(): PxRect {
-    return availableSpaceRect(dockedPx(), neighborRects(), {
-      w: opts.canvasW(),
-      h: opts.canvasH()
-    })
+    return availableSpaceRect(dockedPx(), neighborRects(), overlayCanvas())
   }
 
   function canvasPx(): PxRect {
-    return { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+    const { w, h } = overlayCanvas()
+    return { x: 0, y: 0, w, h }
   }
 
   function toggleMaximize() {

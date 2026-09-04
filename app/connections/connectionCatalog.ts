@@ -594,28 +594,49 @@ function resolveLogoUrl(file: string | null | undefined): string | null {
 
 const rawVenues = (venuesData as { venues: RawVenue[] }).venues
 
-const catalog: CatalogVenue[] = rawVenues
-  .map((v) => ({
-    ...v,
-    kind: v.kind ?? 'market',
-    capabilities: deriveCapabilities(v),
-    logoUrl: resolveLogoUrl(v.logo),
-    bannerLogoUrl: resolveLogoUrl(v.bannerLogo),
-    logoFit: v.logoFit ?? 'contain',
-    available: v.status === 'available' && !!PROVIDERS[v.id],
-    beta: v.status === 'available' && !!PROVIDERS[v.id] && !STABLE_VENUE_IDS.has(v.id)
-  }))
-  // Always present the catalog alphabetically, regardless of authoring order.
-  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+/**
+ * BUILT ON FIRST USE, not at import.
+ *
+ * This module is reachable from the boot path several ways over (the panel
+ * behaviour coordinator, the widget runtime's connection lookup, deep links), so
+ * whatever it does at module scope is paid by every boot — and it was enriching,
+ * Intl-sorting and indexing several hundred venues before the first frame, for a
+ * catalogue nothing on that frame reads. The work is unchanged; only WHEN it runs
+ * is. Every reader goes through the two accessors below.
+ */
+let _catalog: CatalogVenue[] | null = null
+let _catalogById: Map<string, CatalogVenue> | null = null
 
-const catalogById = new Map(catalog.map((v) => [v.id, v]))
+function catalog(): CatalogVenue[] {
+  if (_catalog) return _catalog
+  _catalog = rawVenues
+    .map((v) => ({
+      ...v,
+      kind: v.kind ?? 'market',
+      capabilities: deriveCapabilities(v),
+      logoUrl: resolveLogoUrl(v.logo),
+      bannerLogoUrl: resolveLogoUrl(v.bannerLogo),
+      logoFit: v.logoFit ?? 'contain',
+      available: v.status === 'available' && !!PROVIDERS[v.id],
+      beta: v.status === 'available' && !!PROVIDERS[v.id] && !STABLE_VENUE_IDS.has(v.id)
+    }))
+    // Always present the catalog alphabetically, regardless of authoring order.
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  return _catalog
+}
+
+function catalogById(): Map<string, CatalogVenue> {
+  if (_catalogById) return _catalogById
+  _catalogById = new Map(catalog().map((v) => [v.id, v]))
+  return _catalogById
+}
 
 export function getCatalog(): CatalogVenue[] {
-  return catalog
+  return catalog()
 }
 
 export function getVenue(id: string): CatalogVenue | undefined {
-  return catalogById.get(id)
+  return catalogById().get(id)
 }
 
 // --- Codegen brief relevance -----------------------------------------------
@@ -906,7 +927,7 @@ export function tabSecondaryFacets(tab: ConnectionsTab): {
   connectivity: ConnectivityType[]
   regions: Region[]
 } {
-  const venues = catalog.filter((v) => venueMatchesTab(v, tab))
+  const venues = catalog().filter((v) => venueMatchesTab(v, tab))
   return {
     connectivity: discriminating(CONNECTIVITY_TYPES, venues, (v) => v.connectivity),
     regions: discriminating(REGIONS, venues, (v) => v.region)
@@ -920,7 +941,7 @@ export function tabSecondaryFacets(tab: ConnectionsTab): {
  * data-driven, so tagging any other venue with `chains` surfaces them there too.
  */
 export function tabWalletFacets(tab: ConnectionsTab): { chains: Chain[]; walletTypes: WalletType[] } {
-  const venues = catalog.filter((v) => venueMatchesTab(v, tab))
+  const venues = catalog().filter((v) => venueMatchesTab(v, tab))
   return {
     chains: discriminating(CHAINS, venues, (v) => v.chains ?? []),
     walletTypes: discriminating(WALLET_TYPES, venues, (v) => v.walletTypes ?? [])
@@ -1167,7 +1188,7 @@ export function filterCatalog(opts: CatalogFilter): CatalogVenue[] {
   const regs = opts.regions ?? []
   const chains = opts.chains ?? []
   const wtypes = opts.walletTypes ?? []
-  return catalog.filter((v) => {
+  return catalog().filter((v) => {
     if (opts.tab && !venueMatchesTab(v, opts.tab)) return false
     const okAc = acs.every((a) => v.asset_classes.includes(a))
     const okIt = its.every((i) => v.instrument_types.includes(i))
@@ -1196,7 +1217,7 @@ export function searchOtherTabs(tab: ConnectionsTab, query: string): CrossTabMat
   const q = query.trim().toLocaleLowerCase()
   if (!q) return []
   const byTab = new Map<ConnectionsTab, CatalogVenue[]>()
-  for (const v of catalog) {
+  for (const v of catalog()) {
     if (venueMatchesTab(v, tab)) continue
     if (!v.name.toLocaleLowerCase().includes(q) && !v.id.toLocaleLowerCase().includes(q)) continue
     const owner = tabForVenue(v)

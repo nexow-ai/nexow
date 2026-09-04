@@ -63,6 +63,13 @@ const communityOpen = ref(false)
 
 mockNuxtImport('useDashboards', () => () => dash)
 mockNuxtImport('useCopilot', () => () => copilot)
+// The new-chat shortcut reaches the assistant through a DYNAMIC import (the module
+// drags the whole codegen stack, so it is kept out of the entry chunk) — which the
+// auto-import mock above cannot intercept. Mock the module itself as well.
+vi.mock('~/composables/copilot/useCopilot', () => ({
+  useCopilot: () => copilot,
+  resetCopilotHydration: vi.fn()
+}))
 mockNuxtImport('useCopilotPrefs', () => () => copilotPrefs)
 mockNuxtImport('useCommunity', () => () => ({ communityOpen }))
 mockNuxtImport('useAppearance', () => () => ({ toggleMode: chrome.toggleMode }))
@@ -134,11 +141,16 @@ function forwardedFromCombo(combo: string): ForwardedShortcutKey {
 }
 
 /** One assertion per SHORTCUT_DEFS id — a new shortcut without a case fails the suite. */
-function assertShortcutFired(
+async function assertShortcutFired(
   id: string,
   widgetHandler: ReturnType<typeof vi.fn>,
   before?: { tray: boolean, crt: boolean }
 ) {
+  // One shortcut resolves a dynamic import before it acts (see the mock above).
+  if (id === 'copilot-new-chat') {
+    await vi.waitFor(() => expect(copilot.newChat, id).toHaveBeenCalledTimes(1))
+    return
+  }
   switch (id) {
     case 'undo': expect(dash.undo, id).toHaveBeenCalledTimes(1); break
     case 'redo': expect(dash.redo, id).toHaveBeenCalledTimes(1); break
@@ -175,7 +187,6 @@ function assertShortcutFired(
     case 'toggle-mission-control': expect(mcOpen.value, id).toBe(true); break
     case 'toggle-agents': expect(useAgentsPanel().agentsOpen.value, id).toBe(true); break
     case 'toggle-copilot': expect(useCopilotPanel().copilotOpen.value, id).toBe(true); break
-    case 'copilot-new-chat': expect(copilot.newChat, id).toHaveBeenCalledTimes(1); break
     case 'copilot-toggle-controls': expect(copilotPrefs.toggleControlsOpen, id).toHaveBeenCalledTimes(1); break
     case 'copilot-toggle-connectors': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('connectorsEnabled'); break
     case 'copilot-toggle-widgets': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('widgetsEnabled'); break
@@ -566,7 +577,7 @@ describe('useAppShortcuts', () => {
       focused = input
 
       const e = press({ key: 'n', ctrlKey: true, shiftKey: true })
-      expect(copilot.newChat).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(copilot.newChat).toHaveBeenCalledTimes(1))
       expect(e.defaultPrevented).toBe(true)
 
       press({ key: 'b', altKey: true })
@@ -629,7 +640,7 @@ describe('useAppShortcuts', () => {
         }
         const e = press(comboToPress(def.defaultCombo))
         expect(e.defaultPrevented, def.id).toBe(true)
-        assertShortcutFired(def.id, handler, before)
+        await assertShortcutFired(def.id, handler, before)
       }
 
       focus.unregisterHandler('w1')
@@ -747,7 +758,7 @@ describe('handleWidgetShortcutKey', () => {
     expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
   })
 
-  it('dispatches every recordable shortcut from a forwarded iframe key', () => {
+  it('dispatches every recordable shortcut from a forwarded iframe key', async () => {
     const handler = vi.fn()
     const focus = useWidgetFocus()
     focus.registerHandler('w9', handler)
@@ -767,7 +778,7 @@ describe('handleWidgetShortcutKey', () => {
         crt: useCopilotPanel().copilotCrt.value
       }
       expect(handleWidgetShortcutKey(forwardedFromCombo(def.defaultCombo), 'w9'), def.id).toBe(true)
-      assertShortcutFired(def.id, handler, before)
+      await assertShortcutFired(def.id, handler, before)
     }
 
     focus.unregisterHandler('w9')

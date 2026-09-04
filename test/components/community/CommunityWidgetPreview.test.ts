@@ -22,6 +22,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import CommunityWidgetPreview from '~/components/community/CommunityWidgetPreview.vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import { MAX_LIVE_PREVIEWS, __resetLivePreviewBudget } from '~/composables/community/useLivePreviewBudget'
+import { __resetWidgetMountQueue } from '~/widgets/mountQueue'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
 const pauseData = vi.fn()
@@ -77,6 +78,12 @@ beforeEach(() => {
   pauseData.mockClear()
   resumeData.mockClear()
   __resetLivePreviewBudget()
+  // What this suite measures is the LIVE-PREVIEW budget. WidgetRuntime also queues
+  // its own mount behind the shared render queue (~/widgets/mountQueue, one or two
+  // sandboxes booting at a time) — a second, independent limit that would otherwise
+  // be the one these assertions actually observe. Open it wide so the numbers below
+  // are the budget's own.
+  __resetWidgetMountQueue(99)
 })
 
 afterEach(() => {

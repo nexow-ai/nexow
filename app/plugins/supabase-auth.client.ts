@@ -29,6 +29,7 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { startBootTrace } from '~/sync/bootTrace'
+import { primePostersSoon } from '~/widgets/posters'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
 import { whenAppUnlocked } from '~/utils/security/appLockGate'
 import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
@@ -410,6 +411,11 @@ export default defineNuxtPlugin((nuxtApp) => {
           // local-first app. (The privacy flows manage banking/restores.)
           setStorageMode('local')
           if (rebooting) await rehydrate()
+          // Same reason as the cloud path below: the canvas grants its first mount
+          // slots synchronously, so the boot posters have to be in memory before it
+          // mounts, not after. Here the previews are on the device anyway — this only
+          // moves the read in front of the race.
+          await primePostersSoon()
           setBootState('ready')
           return
         }
@@ -454,6 +460,16 @@ export default defineNuxtPlugin((nuxtApp) => {
           await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
         trace.mark('layout')
+        // The device's own copy of the widget previews, so every box on the canvas can
+        // paint its last rendered still on the FIRST frame instead of a blank rectangle
+        // (see ~/widgets/posters). It has to land before 'ready': the render queue
+        // grants its first slots synchronously as the canvas mounts, so a read started
+        // after this loses the race on exactly the widgets the user is looking at.
+        // A local read of a bounded store is single-digit milliseconds; the ceiling
+        // inside primePostersSoon is the safety net for a blocked or absent
+        // IndexedDB, not the plan.
+        await primePostersSoon()
+        trace.mark('posters')
         setBootState('ready')
         trace.finishAfterPaint('mount')
         // The rest of the account (previews, usage, notices, assistant transcripts)

@@ -165,8 +165,19 @@ function scheduleMeasure() {
   rafId = requestAnimationFrame(settle)
 }
 
+/** Could this mutation have moved anything read() measures inside the panel stack?
+ *  Only the stack itself, a column arriving or leaving, and the two bits of panel
+ *  chrome the rule breaks around. Everything else in there is panel BODY. */
+function movesTheRule(target: Node | null, stack: Element): boolean {
+  const el = target instanceof Element ? target : target?.parentElement ?? null
+  if (!el) return false
+  if (el === stack || el.parentElement === stack) return true
+  return !!el.closest('.chrome-panel-header, .chrome-panel-subheader')
+}
+
 let ro: ResizeObserver | null = null
 let mo: MutationObserver | null = null
+let stackMo: MutationObserver | null = null
 
 onMounted(() => {
   const host = rootEl.value?.parentElement
@@ -178,10 +189,11 @@ onMounted(() => {
 
   // Watch the bars and the push panel stack — the overlay lives in the row too,
   // and observing it would mean observing the beam's own style writes.
+  const stack = host.querySelector('.chrome-panel-stack')
   const bars = [
     appColumn?.querySelector('.chrome-header'),
     appColumn?.querySelector('.chrome-rail'),
-    host.querySelector('.chrome-panel-stack')
+    stack
   ].filter((el): el is Element => !!el)
 
   if (typeof ResizeObserver !== 'undefined') {
@@ -191,10 +203,31 @@ onMounted(() => {
   }
   // Catches what a ResizeObserver can't: the active class hopping to another tab,
   // tabs entering or leaving the overflow popover, a rename redrawing the row.
+  //
+  // The BARS are small and every mutation in them is one of those, so they are watched
+  // whole. The PANEL STACK is not: it is the root of every open panel's content, and
+  // read() only ever queries three things inside it — the stack box, each column's
+  // `.chrome-panel-header`, and the flush subheader's active tab. A streaming token, a
+  // chart tick or a list re-render cannot move any of them, yet every one of them used
+  // to restart the rAF settle loop below (~20-40 getBoundingClientRect per frame until
+  // two frames agree). With a placeholder rotating on a 3s timer inside the always-
+  // mounted Copilot tab, that ran forever behind a panel nobody had opened.
   if (typeof MutationObserver !== 'undefined') {
     mo = new MutationObserver(scheduleMeasure)
     for (const bar of bars) {
+      if (bar === stack) continue
       mo.observe(bar, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class', 'style']
+      })
+    }
+    if (stack) {
+      stackMo = new MutationObserver((records) => {
+        for (const r of records) if (movesTheRule(r.target, stack)) return scheduleMeasure()
+      })
+      stackMo.observe(stack, {
         subtree: true,
         childList: true,
         attributes: true,
@@ -207,6 +240,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect()
   mo?.disconnect()
+  stackMo?.disconnect()
   if (rafId != null) cancelAnimationFrame(rafId)
 })
 

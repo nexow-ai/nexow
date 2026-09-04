@@ -8,7 +8,6 @@ import { getWidgetState } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useLinks } from '~/composables/links/useLinks'
@@ -16,6 +15,23 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import type { CopilotProviderCard, CopilotToolDeps } from '~/copilot/copilotTools'
 
 export function useCopilotToolDeps() {
+  const nuxtApp = useNuxtApp()
+  /**
+   * The widget-builder chat, loaded on the turn that actually builds.
+   *
+   * useWidgetChat pulls the whole codegen stack behind it — the Anthropic client, the
+   * tool loop, the API-spec tool and the ~140KB builder prompt — and this module is
+   * reachable from the boot path (the Copilot composable is set up with the app). A
+   * static import therefore put all of it in the entry chunk, parsed on every boot, so
+   * that a tool nobody has invoked could be ready. It is loaded here instead, on the
+   * one call that needs it, and re-entered with the Nuxt context the import boundary
+   * loses (useWidgetChat reaches for useState).
+   */
+  async function widgetChatFor(widgetId: string) {
+    const { useWidgetChat } = await import('~/composables/widgets/useWidgetChat')
+    return nuxtApp.runWithContext(() => useWidgetChat(() => widgetId))
+  }
+
   const dashboards = useDashboards()
   const widgetView = useWidgetView()
   const orderConfirm = useOrderConfirm()
@@ -163,7 +179,7 @@ export function useCopilotToolDeps() {
         // size it will keep — the boxes glide apart while the code streams in,
         // instead of the whole screen jumping once the build lands.
         dashboards.tidyLayout(d.id)
-        const chat = useWidgetChat(() => created.id)
+        const chat = await widgetChatFor(created.id)
         // Name the box up front so it doesn't read "Untitled" while it builds.
         // generateTitle is its own AI round trip (its own credit gate + Anthropic
         // call) — started here ALONGSIDE chat.send below, not awaited in front of
@@ -214,7 +230,7 @@ export function useCopilotToolDeps() {
         const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
         const target = all.find((w) => w.id === widgetId)
         if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
-        const chat = useWidgetChat(() => widgetId)
+        const chat = await widgetChatFor(widgetId)
         const built = await chat.send(text)
         if (!built?.builtVersion) {
           const reason = chat.error.value?.trim()

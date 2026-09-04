@@ -117,7 +117,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
+    <div
+      class="header-hover-actions hidden items-center gap-1 group-hover/box:flex focus-within:flex pointer-coarse:flex"
+    >
       <template v-if="!isLocked">
         <UTooltip v-if="allPrompt" :text="$t('widget.showWidgets')">
           <UButton

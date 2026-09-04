@@ -328,6 +328,13 @@ const globalWidgetLocation = computed(() => {
 // prop). Keyed by the LOCAL free-widget id; a local endpoint that's a grouped member
 // is skipped — grouped widgets render inside GroupBox with no box of their own to
 // anchor a badge to.
+// ONE shared empty array for the (overwhelmingly common) widget with no off-screen
+// links. A fresh `[]` per widget per render is never `Object.is`-equal to the last
+// one, so Vue saw changed props for EVERY box on every canvas render — which is every
+// frame of a drag, because the geometry a drag writes invalidates the canvas itself.
+// One allocation turned a one-box gesture into N box re-renders per frame.
+const NO_LINKS: OffScreenLinkEntry[] = []
+
 const offScreenLinksByWidget = computed(() => {
   const map = new Map<string, OffScreenLinkEntry[]>()
   const idx = byId.value
@@ -575,8 +582,16 @@ provideCanvasContext({
 function measure() {
   const el = canvasEl.value
   if (!el) return
-  size.value = { w: el.clientWidth, h: el.clientHeight }
-  setCanvasSize(el.clientWidth, el.clientHeight)
+  const w = el.clientWidth
+  const h = el.clientHeight
+  // A zero reading is never the truth about a canvas that widgets are laid out on —
+  // it is a detached element, a display:none ancestor, or a ResizeObserver firing for
+  // a subtree the browser has stopped rendering. Adopting it re-derives every widget's
+  // pixel geometry from a zero box and then again from the real one a frame later:
+  // a full relayout of the screen, twice, for no change. Keep the last good size.
+  if (!w || !h) return
+  size.value = { w, h }
+  setCanvasSize(w, h)
 }
 
 // Mobile browsers report stale element sizes for a frame or two around a
@@ -1299,7 +1314,7 @@ async function confirmRemoveWidget() {
         :closing="widgetIsClosing(w.id)"
         :active="focusedWidgetId === w.id"
         :locked="locked"
-        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? []"
+        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
         @focus="focusedWidgetId = w.id"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"

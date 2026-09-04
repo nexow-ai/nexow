@@ -173,6 +173,16 @@ describe('WidgetPromptPanel', () => {
     expect(wrapper.find('.chat-stub').exists()).toBe(true)
   })
 
+  it('draws a fully rounded accent track around the tab strip', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.widget-editor-tabs').exists()).toBe(true)
+  })
+
+  it('rounds the editor tab chips', async () => {
+    const wrapper = await mount()
+    expect(wrapper.findComponent({ name: 'UiSegmentedControl' }).props('pill')).toBe(true)
+  })
+
   it('re-emits the chat\'s rename event (auto-title on first build)', async () => {
     const wrapper = await mount()
     await wrapper.find('.chat-stub').trigger('click')

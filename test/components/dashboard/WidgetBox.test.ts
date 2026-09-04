@@ -52,6 +52,7 @@ vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
     captureThumbnailFor: vi.fn(async () => null),
     thumbnailFor: () => undefined,
     loadThumbnails: vi.fn(async () => {}),
+    ensureThumbnailsLoaded: vi.fn(async () => {}),
     setThumbnail: vi.fn(async () => {}),
     removeThumbnail: vi.fn(async () => {}),
     isFresh: () => false,

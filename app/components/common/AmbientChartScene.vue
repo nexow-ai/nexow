@@ -2,9 +2,22 @@
 // One rolled scene from the random background library (~/utils/dashboard/
 // chartScenes), rendered as animated SVG / CSS-3D. Purely decorative: the layer
 // is pointer-transparent, aria-hidden, and every move is a CSS keyframe (no rAF,
-// no timers) so a screenful of empty tiles costs the compositor, not the main
-// thread. Hosts drop it absolutely under their content and tune opacity with a
+// no timers). Hosts drop it absolutely under their content and tune opacity with a
 // utility class; prefers-reduced-motion freezes every scene into a still.
+//
+// PAUSED WHEN NOBODY IS LOOKING. "CSS keyframe" is not the same as "free": these
+// animate SVG geometry and paint attributes — `r`, `stroke-dashoffset`,
+// `stroke-dasharray`, `fill-opacity`, transforms on SVG children — and none of those
+// can be handed to the compositor. Every frame is a style recalc, a re-paint and a
+// re-raster on the MAIN THREAD, forever, for every scene that exists. That is fine for
+// the one you are looking at and ruinous across a workspace: off-screen screens stay
+// mounted by design (the freeze model, see useWidgetsActive), so their empty widgets
+// were each animating a chart nobody could see, permanently, alongside everything
+// else the app was trying to do.
+//
+// So a scene animates only while it is actually in the viewport of a foregrounded tab.
+// Paused via `animation-play-state`, not `display`, so it resumes mid-cycle with no
+// flash and no layout work.
 //
 // The switch statement IS the library's renderer — one template branch per
 // ChartSceneKind, geometry precomputed here in viewBox units (200×120).
@@ -13,6 +26,9 @@ import {
   type ChartScene,
   type ChartSceneKind
 } from '~/utils/dashboard/chartScenes'
+
+import { useInViewport } from '~/composables/ui-chrome/useInViewport'
+import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
 
 const props = defineProps<{
   /** Force one chart kind (tests, curated hosts). Default: the whole library. */
@@ -23,6 +39,16 @@ const props = defineProps<{
 
 // Rolled ONCE per mount, like EmptyHero's orbs — remounting redecorates.
 const s: ChartScene = props.scene ?? rollChartScene(Math.random, props.kind)
+
+const root = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(root)
+// ...and not while the user is mid-gesture. Same reasoning as the viewport gate, one
+// step further: a scene nobody is looking at costs nothing, and neither should one
+// nobody is looking at BECAUSE they are busy dragging something else. Folded into the
+// existing flag rather than added as a second global CSS rule, so there stays exactly
+// one thing that decides whether a scene animates.
+const busy = useChromeBusy()
+const animating = computed(() => onScreen.value && !busy.value)
 
 // ---- shared plot geometry (viewBox 200×120) --------------------------------
 const W = 200
@@ -134,7 +160,9 @@ const globeStations = globeLats.map((lat, k) => ({
 
 <template>
   <div
+    ref="root"
     class="ambient-scene pointer-events-none absolute inset-0 overflow-hidden"
+    :class="{ 'ambient-scene--paused': !animating }"
     :style="{ '--sa': s.colorA, '--sb': s.colorB, '--dur': `${s.dur}s` }"
     aria-hidden="true"
   >
@@ -312,6 +340,12 @@ const globeStations = globeLats.map((lat, k) => ({
 <style scoped>
 .ambient-scene {
   opacity: 0.5;
+}
+/* Out of view or in a background tab: stop paying for frames nobody sees. Paused
+   rather than removed, so coming back resumes the cycle instead of restarting it. */
+.ambient-scene--paused,
+.ambient-scene--paused :deep(*) {
+  animation-play-state: paused !important;
 }
 .ambient-scene__svg {
   width: 100%;

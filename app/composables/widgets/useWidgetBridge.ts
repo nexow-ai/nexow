@@ -51,6 +51,7 @@ import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widget
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { roughByteSize } from '~/widgets/stats/size'
+import { recordConnectorCall, recordConnectorTick, venueIdFromDataParams } from '~/monitor/connectorStats'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
@@ -116,6 +117,18 @@ const EVAL_KINDS = new Set<WidgetEvalResult['kind']>([
   'undefined', 'null', 'boolean', 'number', 'bigint', 'string', 'symbol', 'function', 'object', 'error'
 ])
 
+/**
+ * The message types that mean "this widget draws from something the host fetches"
+ * (the ask) and "the host has given it some" (the answer). Kept together so the two
+ * halves of the first-content signal can never drift apart.
+ *
+ * ctx.store / ctx.state are deliberately absent: they resolve from the device in a
+ * microtask and are already restored before the first render, so waiting on them
+ * would mean waiting for something that has already happened.
+ */
+const CONTENT_REQUESTS = new Set(['data:request', 'data:subscribe', 'api:request'])
+const CONTENT_REPLIES = new Set(['data:response', 'data:tick', 'api:response'])
+
 export function useWidgetBridge(opts: {
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
@@ -138,6 +151,12 @@ export function useWidgetBridge(opts: {
    *  loading indicator can come down. Optional: a host that shows nothing while a
    *  widget boots simply never asks. */
   onBooted?: () => void
+  /** The widget received its first CONTENT — a data/api reply or a live tick.
+   *  'boot:done' only means render() returned, which for the data-driven widgets
+   *  this app is made of is the empty chart, not the chart. A host that stands a
+   *  still image in for a booting widget needs the later moment; everything else
+   *  simply never asks. Fires at most once per document. */
+  onContent?: () => void
   /** Lineage override for hosts whose widgetId is synthetic (a marketplace or
    *  community preview mount): lets ctx.room resolve the published widget's
    *  live room without a local widget record. */
@@ -169,6 +188,8 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
   perfProbe(): Promise<WidgetPerfProbe>
+  /** Has this document asked the host for content it hasn't been given yet? */
+  awaitingContent(): boolean
   dispose(): void
 } {
   const isRepl = () => opts.mode?.() === 'repl'
@@ -459,6 +480,11 @@ export function useWidgetBridge(opts: {
   const dataCalls = useWidgetDataCalls()
   const pendingDataCalls = new Map<number, { method: string; params: unknown; venueId: string }>()
 
+  // FIRST CONTENT (see the `onContent` option). Two booleans per document: the widget
+  // asked the host for something to draw, and the host has answered at least once.
+  let contentAsked = false
+  let contentDelivered = false
+
   function noteDataCall(track: DataCallTrack | undefined, venueId: string): void {
     if (!track) return
     // This log describes what the WIDGET reads — it feeds published profile data
@@ -532,6 +558,16 @@ export function useWidgetBridge(opts: {
     const id = canonicalVenueId(params.provider || defaultProviderFor(params.symbol, isVenueConnected))
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
+    // Stamp the resolved venue onto the in-flight net probe BEFORE the
+    // connection throws, so a Connect-required failure still attributes in
+    // Monitor instead of landing as `unknown`.
+    if (track && typeof track.reqId === 'number') {
+      const net = netPending.get(track.reqId)
+      if (net) {
+        net.venueId = id
+        net.method = track.method
+      }
+    }
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
     // Record the venue the widget ASKED FOR — before any connection check.
     //
@@ -757,7 +793,7 @@ export function useWidgetBridge(opts: {
   // consecutive probes are non-overlapping deltas. Element loads (images/tiles)
   // are counted sandbox-side — see resStats in sandbox.ts.
   const netStats = { reqs: 0, inBytes: 0, outBytes: 0, latMs: 0, latN: 0 }
-  const netPending = new Map<number, number>() // reqId -> performance.now() at request
+  const netPending = new Map<number, { startedAt: number; method: string; venueId: string; outBytes: number }>()
   const pendingPerf = new Map<
     number,
     { resolve: (r: WidgetPerfProbe) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -776,14 +812,21 @@ export function useWidgetBridge(opts: {
     fn(p)
   }
 
-  function noteNetRequest(reqId: unknown, params: unknown): void {
+  function noteNetRequest(reqId: unknown, params: unknown, method?: string): void {
     if (typeof reqId !== 'number') return
     netStats.reqs++
-    netStats.outBytes += roughByteSize(params)
+    const outBytes = roughByteSize(params)
+    netStats.outBytes += outBytes
     // Bounded like pendingDataCalls: a request that never gets answered must not
     // grow this map for the tab's lifetime.
     if (netPending.size > 256) netPending.clear()
-    netPending.set(reqId, performance.now())
+    const meth = typeof method === 'string' && method ? method : 'data'
+    netPending.set(reqId, {
+      startedAt: performance.now(),
+      method: meth,
+      venueId: venueIdFromDataParams(meth, params),
+      outBytes
+    })
   }
 
   /** Pull one metrics delta from the live iframe (Stats tab sampler). */
@@ -833,22 +876,54 @@ export function useWidgetBridge(opts: {
   }
 
   function post(msg: Record<string, unknown>) {
+    // FIRST CONTENT. The same choke point answers a second question: has this widget
+    // actually been given anything to draw? A reply or a tick is the moment its
+    // numbers exist — the moment a host standing a still image in for it can hand
+    // over without cutting to an empty chart. An ERRORED reply counts: the widget
+    // resolves into its own error/connect state, which is equally the real thing.
+    if (!contentDelivered && CONTENT_REPLIES.has(String(msg.type))) {
+      contentDelivered = true
+      opts.onContent?.()
+    }
     // One choke point for every data reply, which is what lets a call be recorded
     // on SUCCESS without each branch of 'data:request' having to say so — and, for
     // the same reason, where reply bytes and latency are metered for the Stats tab.
     if (msg.type === 'data:response' && typeof msg.reqId === 'number') {
+      const track = pendingDataCalls.get(msg.reqId)
       settleDataCall(msg.reqId, msg.error === undefined)
-      const startedAt = netPending.get(msg.reqId)
-      if (startedAt !== undefined) {
+      const pending = netPending.get(msg.reqId)
+      const latMs = pending ? performance.now() - pending.startedAt : null
+      const inBytes = msg.error === undefined ? roughByteSize(msg.result) : 0
+      if (pending) {
         netPending.delete(msg.reqId)
-        netStats.latMs += performance.now() - startedAt
+        netStats.latMs += latMs ?? 0
         netStats.latN++
       }
-      if (msg.error === undefined) netStats.inBytes += roughByteSize(msg.result)
-    } else if (msg.type === 'data:tick' && msg.error === undefined) {
-      // Live streams never answer a reqId, but their candles are real inbound
-      // network volume — without this a subscription-only widget charts 0 bytes.
-      netStats.inBytes += roughByteSize(msg.candle)
+      if (msg.error === undefined) netStats.inBytes += inBytes
+      if (!isRepl()) {
+        recordConnectorCall({
+          at: Date.now(),
+          venueId: track?.venueId || pending?.venueId || 'unknown',
+          widgetId: opts.widgetId(),
+          method: track?.method || pending?.method || 'data',
+          ok: msg.error === undefined,
+          latMs,
+          inBytes,
+          outBytes: pending?.outBytes ?? 0
+        })
+      }
+    } else if (msg.type === 'data:tick') {
+      const entry = typeof msg.subId === 'number' ? hostSubs.get(msg.subId) : undefined
+      const tickBytes = msg.error === undefined ? roughByteSize(msg.candle) : 0
+      if (msg.error === undefined) netStats.inBytes += tickBytes
+      if (!isRepl() && entry) {
+        recordConnectorTick({
+          venueId: entry.provider.id,
+          widgetId: opts.widgetId(),
+          bytes: tickBytes,
+          ok: msg.error === undefined
+        })
+      }
     }
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
   }
@@ -1022,6 +1097,9 @@ export function useWidgetBridge(opts: {
       opts.onLog({ level: 'error', message: String(m.message ?? ''), time: Date.now() })
     },
     ready() {
+      // A fresh document has shown nothing and asked for nothing yet.
+      contentAsked = false
+      contentDelivered = false
       // Fresh document — drop any stale subscriptions and boot the widget. Also
       // reset the tracked connection usage so it re-accumulates against the code
       // this document is booting (a regeneration may use different venues); the
@@ -1472,7 +1550,7 @@ export function useWidgetBridge(opts: {
         .catch((err) => post({ type: 'wallet:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'data:request'(m) {
-      noteNetRequest(m.reqId, m.params)
+      noteNetRequest(m.reqId, m.params, m.method)
       if (m.method === 'history') {
         const params = m.params as DataParams
         connectionsReady()
@@ -1863,6 +1941,10 @@ export function useWidgetBridge(opts: {
     if (e.source !== opts.iframe()?.contentWindow) return
     const m = parseBridgeMessage(e.data)
     if (!m) return
+    // Note the ASK here rather than in each handler: the widget has declared it
+    // draws from something the host has to fetch, which is what makes "still
+    // waiting" distinguishable from "already showing everything it has".
+    if (CONTENT_REQUESTS.has(m.type)) contentAsked = true
     handlers[m.type](m)
   }
 
@@ -1896,5 +1978,19 @@ export function useWidgetBridge(opts: {
     opts.onEmbed(null)
   }
 
-  return { onMessage, clearSubs, pauseData, resumeData, postTheme, capture, evaluate, perfProbe, dispose }
+  return {
+    onMessage,
+    clearSubs,
+    pauseData,
+    resumeData,
+    postTheme,
+    capture,
+    evaluate,
+    perfProbe,
+    dispose,
+    /** Has this document asked the host for content it hasn't been given yet? Lets a
+     *  host distinguish "a widget that draws from data and is still waiting" from
+     *  "a clock, which is already showing everything it will ever show". */
+    awaitingContent: () => contentAsked && !contentDelivered
+  }
 }
