@@ -483,6 +483,20 @@ html.dark .shiki span,
 .canvas-aurora--paused .canvas-aurora__blob {
   animation-play-state: paused;
 }
+
+/* MID-GESTURE: every infinite decoration parks itself while the user is dragging,
+   scrolling or typing. Measured on an idle dashboard these cost half the frame budget
+   (66.7ms/frame with, 33.4ms without) and half the main-thread long-task time — a fair
+   trade at rest, a bad one during the frames a stutter is actually felt in. Set by
+   plugins/quiet-chrome.client.ts; paused, never hidden, so nothing moves or reflows. */
+[data-nexow-busy] .canvas-aurora__blob,
+[data-nexow-busy] .chrome-accent__beam,
+[data-nexow-busy] .ambient-scene,
+[data-nexow-busy] .ambient-scene *,
+[data-nexow-busy] .scene-cube,
+[data-nexow-busy] .scene-cube__bar {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .canvas-aurora__blob {
     animation: none;
