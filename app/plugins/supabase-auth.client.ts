@@ -29,6 +29,7 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { startBootTrace } from '~/sync/bootTrace'
+import { primePosters } from '~/widgets/posters'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
 import { whenAppUnlocked } from '~/utils/security/appLockGate'
 import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
@@ -456,6 +457,15 @@ export default defineNuxtPlugin((nuxtApp) => {
           await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
         trace.mark('layout')
+        // The device's own copy of the widget previews, so every box on the canvas can
+        // paint its last rendered still on the FIRST frame instead of a blank rectangle
+        // (see ~/widgets/posters). It has to land before 'ready': the render queue
+        // grants its first slots synchronously as the canvas mounts, so a read started
+        // after this loses the race on exactly the widgets the user is looking at.
+        // A local read of a bounded store is single-digit milliseconds; the race is the
+        // safety net for a blocked or absent IndexedDB, not the plan.
+        await Promise.race([primePosters(), new Promise((r) => setTimeout(r, 250))])
+        trace.mark('posters')
         setBootState('ready')
         trace.finishAfterPaint('mount')
         // The rest of the account (previews, usage, notices, assistant transcripts)

@@ -14,6 +14,7 @@ import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { canonicalTree, versionFiles } from '~/widgets/files'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
+import { adoptPosters, rememberPoster, forgetPoster } from '~/widgets/posters'
 import { whenIdleAsync } from '~/utils/idle'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
@@ -136,7 +137,12 @@ export function useWidgetThumbnails() {
   async function loadThumbnails() {
     if (!import.meta.client) return
     const all = await getAllThumbnails()
-    thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
+    const map = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
+    thumbnails.value = map
+    // The account's previews are now known — hand them to the boot posters, which
+    // keeps this device's warm copy in step (including previews deleted on another
+    // device) so the NEXT boot can paint every box before the network answers.
+    adoptPosters(map)
   }
 
   /** Await the stored previews once per session — see `_loadedOnce`. */
@@ -156,6 +162,7 @@ export function useWidgetThumbnails() {
     if (!import.meta.client) return
     await saveThumbnail(id, dataUrl)
     thumbnails.value = { ...thumbnails.value, [id]: dataUrl }
+    rememberPoster(id, dataUrl)
     markFresh(id)
   }
 
@@ -166,6 +173,7 @@ export function useWidgetThumbnails() {
     const src = await getThumbnail(toId)
     if (src) {
       thumbnails.value = { ...thumbnails.value, [toId]: src.dataUrl }
+      rememberPoster(toId, src.dataUrl)
       markFresh(toId)
     }
   }
@@ -173,6 +181,7 @@ export function useWidgetThumbnails() {
   async function removeThumbnail(id: string) {
     if (!import.meta.client) return
     await deleteThumbnail(id)
+    forgetPoster(id)
     if (id in thumbnails.value) {
       const next = { ...thumbnails.value }
       delete next[id]
