@@ -173,6 +173,11 @@ describe('WidgetPromptPanel', () => {
     expect(wrapper.find('.chat-stub').exists()).toBe(true)
   })
 
+  it('draws the chrome accent rule under the tab strip', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.chrome-tab-rule-glow').exists()).toBe(true)
+  })
+
   it('re-emits the chat\'s rename event (auto-title on first build)', async () => {
     const wrapper = await mount()
     await wrapper.find('.chat-stub').trigger('click')

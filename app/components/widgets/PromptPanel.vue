@@ -306,8 +306,10 @@ function onCancelCode() {
     <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
-           hover state or a `hasCode` gate. -->
-      <div class="flex shrink-0 items-center gap-1">
+           hover state or a `hasCode` gate. The row is not a .chrome-panel-subheader
+           (it sits inside the widget box), so the accent rule is
+           .chrome-tab-rule-glow — same mid-panel language as Marketplace. -->
+      <div class="chrome-tab-rule-glow flex shrink-0 items-center gap-1">
         <UiSegmentedControl
           fill
           class="min-w-0 flex-1"
