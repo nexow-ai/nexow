@@ -188,6 +188,8 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
   perfProbe(): Promise<WidgetPerfProbe>
+  /** Has this document asked the host for content it hasn't been given yet? */
+  awaitingContent(): boolean
   dispose(): void
 } {
   const isRepl = () => opts.mode?.() === 'repl'
