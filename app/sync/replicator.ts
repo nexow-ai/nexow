@@ -28,7 +28,7 @@ import { ref, type Ref } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
+import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import {
   cacheApplyRow,
   cacheEntries,
@@ -346,18 +346,93 @@ async function rereadDeferred(): Promise<void> {
  * time-to-canvas. Each has a registered collection applier (or loads on open), so
  * landing them a moment later refreshes their UI exactly like a remote change does.
  *
- * NOT deferrable, and deliberately so: 'widget-version' and 'widget-chat' are the
- * other big ones, but a widget's ids are derived from its child docs (docStore's
- * allWidgetIds), so deleting a widget while its children were missing from the cache
- * would leave orphan rows that resurrect it. 'state'/'widget-data' are read as the
- * runtime mounts, so deferring them boots widgets with empty state.
+ * 'widget-version' and 'widget-chat' are here too, and they are the biggest of the
+ * lot: versions are append-only, and pruneVersions' 50-cap almost never fires because
+ * every commit extends the active parent chain, so a long-lived account carries every
+ * build of every widget it has ever had — megabytes of source the first frame has no
+ * use for. The first frame needs exactly ONE version per widget (the active one), and
+ * hydrateActiveVersions below fetches precisely those by id.
+ *
+ * Deferring them has one hazard, and it is handled rather than avoided: a widget's ids
+ * are derived from its child docs (docStore's allWidgetIds), so deleting a widget while
+ * its children were missing from the cache would tombstone the head and leave orphan
+ * rows that the next assemble RESURRECTS it from. Every cloudDb entry point that needs
+ * the whole picture — delete, the full record read, recycle snapshot, export, the
+ * version mutators — therefore awaits `whenDeferredHydrated()` first. They are all
+ * already async, and all of them are user-initiated actions that cannot happen in the
+ * fraction of a boot this window lasts.
+ *
+ * NOT deferrable: 'state'/'widget-data' are read as the runtime mounts, so deferring
+ * them boots widgets with empty state.
  */
 export const DEFERRED_HYDRATION_COLLECTIONS: readonly DocCollection[] = [
   'thumbnail',
   'usage',
   'notice',
-  'copilot'
+  'copilot',
+  'widget-version',
+  'widget-chat'
 ]
+
+/** Doc ids per `.in()` query — keeps the PostgREST URL well inside any gateway's
+ *  limit while still fetching a big account's active versions in a few round trips. */
+const BY_ID_CHUNK = 100
+/** Chunks in flight at once. */
+const BY_ID_PARALLEL = 4
+
+/**
+ * Pull ONE collection's docs by explicit id — the targeted half of the split boot.
+ *
+ * Returns whatever came back; a failed chunk is dropped rather than thrown, because
+ * a missing active version degrades to "this widget renders when the deferred pull
+ * lands a moment later", which is strictly better than failing the whole boot.
+ */
+async function fetchDocsByIds(
+  client: SupabaseClient,
+  uid: string,
+  collection: DocCollection,
+  docIds: string[]
+): Promise<DocRow[]> {
+  const chunks: string[][] = []
+  for (let i = 0; i < docIds.length; i += BY_ID_CHUNK) chunks.push(docIds.slice(i, i + BY_ID_CHUNK))
+  const out: DocRow[] = []
+  for (let i = 0; i < chunks.length; i += BY_ID_PARALLEL) {
+    const batch = await Promise.all(
+      chunks.slice(i, i + BY_ID_PARALLEL).map(async (ids) => {
+        const { data, error } = await client
+          .from('user_docs')
+          .select('collection, doc_id, data, deleted, origin, updated_at')
+          .eq('user_id', uid)
+          .eq('collection', collection)
+          .in('doc_id', ids)
+        if (error || !data) return [] as DocRow[]
+        return data.map(rowFromRecord)
+      })
+    )
+    for (const rows of batch) out.push(...rows)
+  }
+  return out
+}
+
+/**
+ * The one child doc per widget the first frame actually reads: its ACTIVE version,
+ * which is the code the runtime is about to execute.
+ *
+ * Called with the heads already in the cache (they come down in the bulk pull), so the
+ * ids are known without another round trip. Legacy heads that still carry their
+ * versions inline are skipped — their code is already here.
+ */
+async function hydrateActiveVersions(client: SupabaseClient, uid: string): Promise<number> {
+  const wanted: string[] = []
+  for (const [widgetId, head] of cacheEntries<{ activeVersionId?: string | null; versions?: unknown[] }>('widget')) {
+    if (!head?.activeVersionId || head.versions?.length) continue
+    wanted.push(widgetChildId(widgetId, head.activeVersionId))
+  }
+  if (!wanted.length) return 0
+  const rows = await fetchDocsByIds(client, uid, 'widget-version', wanted)
+  for (const row of rows) cacheApplyRow(row)
+  return rows.length
+}
 
 /** How many docs a hydration pulled, for the boot trace. */
 export interface HydrationStats {
@@ -386,6 +461,10 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // Tombstones matter for the watermark but not the working set — cacheApplyRow
   // handles both.
   cacheReplaceAll(rows)
+  // Then the single child doc per widget the canvas is about to run. Deliberately
+  // AFTER cacheReplaceAll (which clears the cache) and before 'ready': a widget whose
+  // active version has not landed renders an empty box.
+  const activeVersions = await hydrateActiveVersions(client, uid)
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
@@ -396,7 +475,7 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
-  return { rows: rows.length }
+  return { rows: rows.length + activeVersions }
 }
 
 /**
