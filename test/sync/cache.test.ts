@@ -5,10 +5,14 @@ import { describe, it, expect, afterEach } from 'vitest'
 import type { DocRow } from '~/sync/docTypes'
 import {
   cacheApplyRow,
+  cacheChildEntries,
+  cacheChildOwners,
+  cacheDelete,
   cacheReplaceAll,
   cacheGet,
   cacheGetAll,
   cacheHas,
+  cacheSet,
   watermark,
   __resetDocCache
 } from '~/sync/cache'
@@ -83,5 +87,68 @@ describe('cacheReplaceAll', () => {
     cacheReplaceAll([])
     expect(cacheGetAll('widget')).toEqual([])
     expect(watermark()).toBe('')
+  })
+})
+
+// The owner index behind cacheChildEntries. `widget-version` and `widget-chat` are
+// append-only and unbounded, and a widget mount asks "which of these are mine?" — a
+// question that used to copy the whole bucket and prefix-filter it, once per widget.
+describe('child-doc owner index', () => {
+  it('returns only the asked-for widget\'s children', () => {
+    cacheSet('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1' } })
+    cacheSet('widget-version', 'w1:v2', { widgetId: 'w1', version: { id: 'v2' } })
+    cacheSet('widget-version', 'w2:v1', { widgetId: 'w2', version: { id: 'v1' } })
+
+    expect(cacheChildEntries('widget-version', 'w1').map(([id]) => id).sort())
+      .toEqual(['w1:v1', 'w1:v2'])
+    expect(cacheChildEntries('widget-version', 'w2').map(([id]) => id)).toEqual(['w2:v1'])
+    expect(cacheChildEntries('widget-version', 'nobody')).toEqual([])
+  })
+
+  it('does not confuse a widget with one whose id starts the same', () => {
+    cacheSet('widget-version', 'w1:v1', { id: 'a' })
+    cacheSet('widget-version', 'w10:v1', { id: 'b' })
+
+    expect(cacheChildEntries('widget-version', 'w1').map(([id]) => id)).toEqual(['w1:v1'])
+    expect(cacheChildEntries('widget-version', 'w10').map(([id]) => id)).toEqual(['w10:v1'])
+  })
+
+  it('drops an entry from the index when its doc is deleted', () => {
+    cacheSet('widget-chat', 'w1:m1', { seq: 0 })
+    cacheSet('widget-chat', 'w1:m2', { seq: 1 })
+
+    cacheDelete('widget-chat', 'w1:m1')
+
+    expect(cacheChildEntries('widget-chat', 'w1').map(([id]) => id)).toEqual(['w1:m2'])
+    cacheDelete('widget-chat', 'w1:m2')
+    expect(cacheChildOwners('widget-chat')).toEqual([])
+  })
+
+  it('a tombstone row removes the child from the index', () => {
+    cacheApplyRow(row({ collection: 'widget-version', docId: 'w1:v1', data: { id: 'v1' } }))
+    expect(cacheChildOwners('widget-version')).toEqual(['w1'])
+
+    cacheApplyRow(row({ collection: 'widget-version', docId: 'w1:v1', data: null, deleted: true }))
+
+    expect(cacheChildEntries('widget-version', 'w1')).toEqual([])
+    expect(cacheChildOwners('widget-version')).toEqual([])
+  })
+
+  it('is rebuilt by a clean replace and cleared with the cache', () => {
+    cacheSet('widget-version', 'stale:v1', { id: 'v1' })
+
+    cacheReplaceAll([
+      row({ collection: 'widget-version', docId: 'w9:v1', data: { id: 'v1' } })
+    ])
+
+    expect(cacheChildOwners('widget-version')).toEqual(['w9'])
+    expect(cacheChildEntries('widget-version', 'stale')).toEqual([])
+  })
+
+  it('falls back to a prefix scan for a collection with no owner index', () => {
+    cacheSet('state', 'w1:extra', { a: 1 })
+    cacheSet('state', 'w2:extra', { a: 2 })
+
+    expect(cacheChildEntries('state', 'w1').map(([id]) => id)).toEqual(['w1:extra'])
   })
 })
