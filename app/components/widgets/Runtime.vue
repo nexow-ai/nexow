@@ -310,6 +310,12 @@ watch(
 const statsStore = useWidgetStats()
 let statsTimer: ReturnType<typeof setInterval> | null = null
 let statsPhase: ReturnType<typeof setTimeout> | null = null
+/** A stable 0..period-1 offset for a widget id — the sampler's phase. */
+function phaseOffset(id: string, period: number): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  return h % period
+}
 function startStatsSampler() {
   if (statsTimer) { clearInterval(statsTimer); statsTimer = null }
   if (statsPhase) { clearTimeout(statsPhase); statsPhase = null }
@@ -328,11 +334,13 @@ function startStatsSampler() {
   }
   // Spread the phase: N widgets started in the same tick used to probe in the same
   // tick forever after, turning background telemetry into a periodic stall that scales
-  // with how many widgets are on the screen.
+  // with how many widgets are on the screen. Derived from the widget id rather than
+  // rolled, so a given widget's cadence is reproducible (and testable).
   statsPhase = setTimeout(() => {
     statsPhase = null
+    tick()
     statsTimer = setInterval(tick, everyMs)
-  }, Math.floor(Math.random() * everyMs))
+  }, phaseOffset(props.widgetId, everyMs))
 }
 onMounted(startStatsSampler)
 watch(() => props.stats, startStatsSampler)
