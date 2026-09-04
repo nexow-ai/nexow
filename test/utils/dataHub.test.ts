@@ -8,6 +8,7 @@ import {
   hubUnlock,
   resetDataHub,
   dataHubStreamCount,
+  dataHubStats,
   type HubProvider
 } from '~/connections/dataHub'
 
@@ -143,6 +144,8 @@ describe('hubHistory — coalescing + TTL cache', () => {
     deferred[0]!([CANDLE])
     await expect(p1).resolves.toEqual([CANDLE])
     await expect(p2).resolves.toEqual([CANDLE])
+    expect(dataHubStats().historyCoalesced).toBe(1)
+    expect(dataHubStats().historyMisses).toBe(1)
   })
 
   it('serves from the TTL cache within the window, then refetches after it expires', async () => {
@@ -157,10 +160,13 @@ describe('hubHistory — coalescing + TTL cache', () => {
     }
     await hubHistory(provider, PARAMS, null)
     expect(calls).toBe(1)
+    expect(dataHubStats().historyMisses).toBe(1)
+    expect(dataHubStats().historyHits).toBe(0)
 
     // Within the 5s TTL: served from cache, no new fetch.
     await hubHistory(provider, PARAMS, null)
     expect(calls).toBe(1)
+    expect(dataHubStats().historyHits).toBe(1)
 
     // Past the TTL: refetch.
     await vi.advanceTimersByTimeAsync(6_000)
