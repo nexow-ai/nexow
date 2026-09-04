@@ -25,6 +25,7 @@ interface BoxCfg {
   reflow: boolean
   reflowRect: { x: number; y: number; w: number; h: number } | null
   siblings: Widget[]
+  chromeBottom: number
 }
 
 beforeEach(() => resetCanvasBoxLayer())
@@ -40,6 +41,7 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
     reflow: false,
     reflowRect: null,
     siblings: [],
+    chromeBottom: 0,
     ...overrides
   })
   const spies = {
@@ -55,6 +57,7 @@ async function mountBox(overrides: Partial<BoxCfg> = {}) {
   let layer!: ReturnType<typeof useCanvasBoxLayer>
   await mountSuspended({
     setup() {
+      useState('nexow-canvas-chrome-bottom').value = cfg.chromeBottom
       layer = useCanvasBoxLayer()
       api = useCanvasBox({
         id: () => cfg.id,
@@ -247,6 +250,17 @@ describe('useCanvasBox — fullscreen', () => {
     const { api } = await mountBox({ reflow: true, reflowRect: { x: 0, y: 0, w: 380, h: 240 } })
     api().toggleFullscreen()
     expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 800 })
+  })
+
+  it('stops above the floating bottom chrome (dock / window-floor toolbar)', async () => {
+    const { api } = await mountBox({ chromeBottom: 80 })
+    api().toggleFullscreen()
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 720 })
+
+    api().toggleFullscreen()
+    api().toggleMaximize()
+    // Alone on the canvas, maximize uses the same overlay bounds.
+    expect(api().box.value).toEqual({ x: 0, y: 0, w: 1000, h: 720 })
   })
 })
 
