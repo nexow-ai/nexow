@@ -411,6 +411,11 @@ export default defineNuxtPlugin((nuxtApp) => {
           // local-first app. (The privacy flows manage banking/restores.)
           setStorageMode('local')
           if (rebooting) await rehydrate()
+          // Same reason as the cloud path below: the canvas grants its first mount
+          // slots synchronously, so the boot posters have to be in memory before it
+          // mounts, not after. Here the previews are on the device anyway — this only
+          // moves the read in front of the race.
+          await Promise.race([primePosters(), new Promise((r) => setTimeout(r, 250))])
           setBootState('ready')
           return
         }
