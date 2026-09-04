@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.11.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.11.1-dev.1...v0.11.1-dev.2) (2026-09-04)
+
+
+### Bug Fixes
+
+* **chrome:** refresh the quiet ceiling from the last event ([a0f62d2](https://github.com/nexow-ai/nexow/commit/a0f62d2230578da412ef114319b347efaed7022a))
+* **collab:** clear the presence clock with null to match its type ([7c2b729](https://github.com/nexow-ai/nexow/commit/7c2b729e793304e92a12b4e16cfc84cee57ae625))
+* **copilot:** keep the placeholder timer off while the composer is clipped ([5b5a6fc](https://github.com/nexow-ai/nexow/commit/5b5a6fc877f4faf74c3c28f49a05e52799445cb1))
+
+
+### Performance Improvements
+
+* **canvas:** reuse an empty off-screen-links array across widgets ([fc909ea](https://github.com/nexow-ai/nexow/commit/fc909ea651671de6e5ce6fc75a26d4789e60f9d3))
+* **chrome:** ignore panel-body mutations when measuring the accent rule ([83cb807](https://github.com/nexow-ai/nexow/commit/83cb8072284ab3a6286db9fef8969212037ebed0))
+* **chrome:** pause ambient scenes via the busy flag ([01065a4](https://github.com/nexow-ai/nexow/commit/01065a47033b242027b3fe7a41abf259ae6ac6fa))
+* **chrome:** pause decorative animations during user gestures ([99e76c9](https://github.com/nexow-ai/nexow/commit/99e76c957dfa8eca83b9787718a448dcb1b31a19))
+* **chrome:** skip rendering closed side-panel subtrees ([026e176](https://github.com/nexow-ai/nexow/commit/026e176c2ed5524ecabe5fb1ec98e8609f8d6a54))
+* **chrome:** treat a zero-area intersection as off-screen ([800e63e](https://github.com/nexow-ai/nexow/commit/800e63e8ab1ab17475a7b9a43e8429df33b96599))
+* **collab:** tick the presence clock only while a session is live ([a1ee82f](https://github.com/nexow-ai/nexow/commit/a1ee82f1765a7453ba50ade02f21da243a41b361))
+* **copilot:** stop placeholder rotation while the composer is clipped ([d60981a](https://github.com/nexow-ai/nexow/commit/d60981a1242f6612557a1d83400ffedb99b88968))
+* **copilot:** tick the composer clock only while the panel is open ([6e860e5](https://github.com/nexow-ai/nexow/commit/6e860e59fa18f893d114a193b78bb7c6e8c6ec02))
+
 ## [0.11.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.11.0...v0.11.1-dev.1) (2026-09-04)
 
 
