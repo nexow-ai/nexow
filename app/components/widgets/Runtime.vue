@@ -213,6 +213,11 @@ const shownPoster = ref<string | null>(null)
 watchEffect(() => {
   if (posterUp.value) shownPoster.value = props.poster ?? null
 })
+/** What the cover actually paints. The latch keeps the image alive through the fade
+ *  (`!covering`), while `hasPoster` still governs while we are covering — so a widget
+ *  parked mid-boot gives its decoded still back instead of holding one for a screen
+ *  nobody is looking at. */
+const paintedPoster = computed(() => (hasPoster.value || !covering.value ? shownPoster.value : null))
 /**
  * The cover is up. With no poster this reduces to exactly the condition this overlay
  * has always had — which is the point: a widget with nothing to show behaves as it did
@@ -513,9 +518,9 @@ onBeforeUnmount(() => {
     <Transition name="widget-boot">
       <WidgetsBootPoster
         v-if="covered"
-        :poster="shownPoster"
+        :poster="paintedPoster"
         :label="$t('widget.booting')"
-        :class="shownPoster ? 'widget-boot--poster' : ''"
+        :class="paintedPoster ? 'widget-boot--poster' : ''"
       />
     </Transition>
 
