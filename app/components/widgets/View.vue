@@ -3,7 +3,6 @@ import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'v
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { claimAutoRepair } from '~/widgets/autoRepair'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -161,6 +160,12 @@ function handleLog(entry: WidgetLogEntry): void {
   if (!versionId || !message) return
   if (!claimAutoRepair(props.widget.id, versionId)) return
   void nuxtApp.runWithContext(async () => {
+    // Imported HERE, not at the top of the file: useWidgetChat reaches the codegen
+    // client and the builder prompt, and this component is mounted once per widget on
+    // the canvas — a static edge puts all of it in the boot bundle to service a repair
+    // turn that most widgets never need. runWithContext already wraps this, so the
+    // composable still has its Nuxt context after the await.
+    const { useWidgetChat } = await import('~/composables/widgets/useWidgetChat')
     const scope = effectScope(true)
     try {
       const chat = scope.run(() => useWidgetChat(() => props.widget.id))
@@ -616,7 +621,13 @@ watch(
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id">
-    <WidgetsEmbedEditor
+    <!-- Lazy, all four: these are the EDITOR surfaces, and this component is mounted
+         once per widget on the canvas. Un-prefixed, Nuxt links the whole builder — the
+         chat, the code editor, the version rail and the codegen client behind them —
+         into the boot bundle of every session, including the overwhelming majority
+         that never open it. They are already gated on the view mode, so the chunk
+         arrives with the editor the user just asked for. -->
+    <LazyWidgetsEmbedEditor
       v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
       :widget-id="widget.id"
@@ -626,7 +637,7 @@ watch(
       @open-builder="openBuilderFromEmbed"
       @rename="emit('update', { title: $event })"
     />
-    <WidgetsPromptPanel
+    <LazyWidgetsPromptPanel
       v-else-if="viewMode === 'prompt' && !isLocked"
       class="widget-body-panel"
       :widget-id="widget.id"
@@ -691,10 +702,10 @@ watch(
          ends up in the video. Mounted only during a take: it owns a
          ResizeObserver and window listeners, and there is one of these per
          widget on the canvas. -->
-    <CaptureCameraBubble v-if="recordingHere" />
+    <LazyCaptureCameraBubble v-if="recordingHere" />
 
     <!-- Reading an older commit, now back on the running widget: which build? -->
-    <WidgetsVersionRunPrompt
+    <LazyWidgetsVersionRunPrompt
       v-if="runPrompt"
       :latest-n="runPrompt.latestN"
       :picked-n="runPrompt.pickedN"
@@ -702,7 +713,7 @@ watch(
       @picked="onRunPicked"
     />
 
-    <WidgetsRepublishOverlay
+    <LazyWidgetsRepublishOverlay
       v-if="republishOpen && viewMode === 'ui'"
       :has-marketplace="republishHasMarketplace"
       :has-community="republishHasCommunity"
