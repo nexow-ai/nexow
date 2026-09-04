@@ -36,14 +36,25 @@ const BOOT_HOLD_MS = 1_500
 const NEXT_SLICE_MS = 120
 
 interface Waiter {
-  key: string
+  /** Unique per REQUEST, not per widget — see `_holding`. */
+  token: number
+  widgetId: string
   priority: () => number
   grant: () => void
 }
 
 let _limit = 0
+let _nextToken = 1
 const _waiting: Waiter[] = []
-const _holding = new Map<string, ReturnType<typeof setTimeout>>()
+/**
+ * Slots currently held, keyed by request token.
+ *
+ * Deliberately not keyed by widget id: the same widget can be mounted twice at once —
+ * the canvas box and the Stats tab's live preview are two runtimes for one id — and
+ * keying by id let the second overwrite the first's deadline timer and then hand one
+ * release back for two holders.
+ */
+const _holding = new Map<number, { widgetId: string, timer: ReturnType<typeof setTimeout> }>()
 let _draining = false
 let _cancelDrain: (() => void) | null = null
 
@@ -60,10 +71,10 @@ function pump(): void {
       if (_waiting[i]!.priority() < _waiting[bestAt]!.priority()) bestAt = i
     }
     const next = _waiting.splice(bestAt, 1)[0]!
-    _holding.set(
-      next.key,
-      setTimeout(() => release(next.key), BOOT_HOLD_MS)
-    )
+    _holding.set(next.token, {
+      widgetId: next.widgetId,
+      timer: setTimeout(() => release(next.token), BOOT_HOLD_MS)
+    })
     next.grant()
   }
 }
@@ -79,11 +90,11 @@ function scheduleDrain(): void {
   }, NEXT_SLICE_MS)
 }
 
-function release(key: string): void {
-  const timer = _holding.get(key)
-  if (timer === undefined) return
-  clearTimeout(timer)
-  _holding.delete(key)
+function release(token: number): void {
+  const held = _holding.get(token)
+  if (!held) return
+  clearTimeout(held.timer)
+  _holding.delete(token)
   scheduleDrain()
 }
 
@@ -96,7 +107,7 @@ function release(key: string): void {
  * host's unmount: it withdraws an ungranted request and gives back a granted slot.
  */
 export function requestWidgetMount(
-  key: string,
+  widgetId: string,
   grant: () => void,
   priority: () => number = () => 0
 ): () => void {
@@ -105,9 +116,11 @@ export function requestWidgetMount(
     grant()
     return () => {}
   }
+  const token = _nextToken++
   let granted = false
   const waiter: Waiter = {
-    key,
+    token,
+    widgetId,
     priority,
     grant: () => {
       granted = true
@@ -118,7 +131,7 @@ export function requestWidgetMount(
   pump()
   return () => {
     if (granted) {
-      release(key)
+      release(token)
       return
     }
     const at = _waiting.indexOf(waiter)
@@ -129,9 +142,14 @@ export function requestWidgetMount(
 /**
  * "This widget has painted." Called when its sandbox reports boot:done — the signal
  * that the expensive part is over and the next widget can start.
+ *
+ * Releases every slot held for that widget id: two runtimes of the same widget both
+ * boot off the same document, so one report settles both.
  */
-export function settleWidgetMount(key: string): void {
-  release(key)
+export function settleWidgetMount(widgetId: string): void {
+  for (const [token, held] of [..._holding]) {
+    if (held.widgetId === widgetId) release(token)
+  }
 }
 
 /** How many widgets are waiting for a slot (diagnostics / tests). */
@@ -141,7 +159,7 @@ export function pendingWidgetMounts(): number {
 
 /** Test hook: empty the queue and forget the device budget between cases. */
 export function __resetWidgetMountQueue(overrideLimit?: number): void {
-  for (const timer of _holding.values()) clearTimeout(timer)
+  for (const held of _holding.values()) clearTimeout(held.timer)
   _holding.clear()
   _waiting.length = 0
   _cancelDrain?.()

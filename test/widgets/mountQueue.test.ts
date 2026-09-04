@@ -103,6 +103,23 @@ describe('widget mount queue', () => {
     expect(pendingWidgetMounts()).toBe(0)
   })
 
+  // The canvas box and the Stats tab's live preview are two runtimes for ONE widget id.
+  it('tracks two runtimes of the same widget as two separate holders', async () => {
+    const canvas = ask('same-widget')
+    const statsTab = ask('same-widget')
+    const other = ask('other')
+
+    expect(canvas.state.granted).toBe(true)
+    expect(statsTab.state.granted).toBe(true)
+    expect(other.state.granted).toBe(false)
+
+    // One boot report settles both — they run the same document.
+    settleWidgetMount('same-widget')
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(other.state.granted).toBe(true)
+  })
+
   it('gives the slot back when a granted host unmounts mid-boot', async () => {
     const a = ask('a')
     ask('b')

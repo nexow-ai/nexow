@@ -57,6 +57,12 @@ describe('WidgetRuntime', () => {
     authMock.isAuthenticated.value = true
     authMock.openAuth.mockClear()
     awaitingContent.mockReturnValue(false)
+    // The render queue is module-global and its slots are handed back on a 1500ms
+    // REAL timer (or on unmount, which most cases here never do). Several cases assert
+    // on `mounted` — an iframe count, a loader that must NOT be up yet — and those only
+    // hold when the queue grants synchronously, so start every case with it empty
+    // rather than depending on how fast the file happened to run.
+    __resetWidgetMountQueue()
     // The paid rungs of the web-embed ladder (server preview, remote browser) are
     // Sponsor. Most cases here are about the EMBED, not the paywall, so start
     // entitled; the tests that are about the paywall set their own tier.
@@ -471,7 +477,6 @@ describe('WidgetRuntime', () => {
     }
     afterEach(() => {
       while (live.length) live.pop()!.unmount()
-      __resetWidgetMountQueue()
     })
     const still = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-widget-poster] img')
     const loader = (w: Awaited<ReturnType<typeof mount>>) =>
