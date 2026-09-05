@@ -8,16 +8,14 @@ const emit = defineEmits<{ click: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
-const tick = ref(Date.now())
-let timer: ReturnType<typeof setInterval> | null = null
-
-onMounted(() => {
-  timer = setInterval(() => { tick.value = Date.now() }, 30_000)
-})
-
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-})
+// The SHARED 30s clock, not a private interval. This component mounts once per own
+// post and once per own comment — on your own profile feed that is one timer per row —
+// and the old hand-rolled interval was unconditional and cleared only on unmount. Worse,
+// the template renders nothing once `editable` goes false (a 1-hour window that time can
+// only carry further away), so every expired button went on ticking forever for a
+// tooltip that can never come back. useNowTick is ref-counted: one interval app-wide,
+// stopped when the last label unmounts. It exists precisely to replace copies like this.
+const tick = useNowTick()
 
 const editable = computed(() => isPostEditable(props.createdAt, tick.value))
 const tooltip = computed(() =>
