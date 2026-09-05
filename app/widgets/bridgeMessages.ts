@@ -24,7 +24,10 @@ export type BridgeMessage =
   // once per document, right after boot(), so the host can drop the loading
   // indicator it put over a still-blank sandbox.
   | { type: 'boot:done' }
-  | { type: 'bus:emit'; topic: unknown; payload?: unknown }
+  // `trace` is the delivery this emit happened inside, echoed back so the host can
+  // continue that propagation rather than opening a new one (see useWidgetBus).
+  // Absent/'' when the widget emitted on its own.
+  | { type: 'bus:emit'; topic: unknown; payload?: unknown; trace?: unknown }
   | { type: 'state:set'; state?: unknown }
   | { type: 'embed:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }

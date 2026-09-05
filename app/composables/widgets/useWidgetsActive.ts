@@ -108,8 +108,14 @@ export function __resetWidgetMountWarmup(): void {
 //    but stop making calls — the "freeze, don't tear down" model.
 //
 // Both default to `true` when nobody provides them (standalone widgets, unit tests),
-// so behaviour is unchanged outside the workspace tree. Links are always intra-
-// screen, so both endpoints share a screen and gate together at either granularity.
+// so behaviour is unchanged outside the workspace tree.
+//
+// WIRES read these gates rather than being bounded by them. A wire may join any two
+// widgets in the account (useLinkableWidgets), and the DATA gate does not affect it —
+// an off-screen widget of the visible workspace is still mounted, so a wire delivers
+// into it and it is up to date the moment you slide to it. The MOUNT gate does: a
+// widget in another WORKSPACE has no iframe, so nothing can be delivered to it until
+// that workspace is shown, which is why the wire picker labels that group.
 
 const ACTIVE_KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetsActive')
 const VISIBLE_KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetVisible')

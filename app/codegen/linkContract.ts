@@ -42,7 +42,8 @@ REQUIREMENTS
 - Keep it tiny and synchronous. No DOM, no imports, no data calls.
 - Translate topics/payloads between the two widgets as the user describes. If the two widgets speak the same topic, often you just forward: \`ctx.fromA('symbol', s => ctx.toB('symbol', s))\`.
 - Payloads cross a structured-clone boundary, so only pass JSON-safe values (strings, numbers, plain objects/arrays).
-- For a one-way wire, connect only A -> B (ctx.fromA + ctx.toB). For a bidirectional wire, ALSO connect B -> A (ctx.fromB + ctx.toA). Do not echo a value straight back to its origin within the same handler (the host already suppresses simple echoes, but keep handlers idempotent).
+- For a one-way wire, connect only A -> B (ctx.fromA + ctx.toB). For a bidirectional wire, ALSO connect B -> A (ctx.fromB + ctx.toA). Never send a value straight back to the side it came from in the same handler.
+- Forward SYNCHRONOUSLY inside the handler wherever you can. The host follows causality to stop loops and to carry a change on through any further wires, and a forward made from a timer or after an await is harder for it to attribute — the wiring still works, it just gives up that precision. You never need to defer here anyway: there is no DOM to wait for.
 - Do not throw at module top-level; do all work inside connect().`
 
 /** Build the user message for a Wire generation request. Includes both endpoint
