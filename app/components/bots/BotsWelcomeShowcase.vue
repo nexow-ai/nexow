@@ -31,21 +31,31 @@ function stopCycle() {
   if (timer) { clearInterval(timer); timer = null }
 }
 
-onMounted(startCycle)
+// Only cycle while anyone can actually see it. This mounts for a first-run user with no
+// bots yet, inside the always-mounted Bots panel — so without a gate it cycles scenes
+// forever behind a closed panel, for exactly the person who is deciding whether the app
+// feels fast. Same visibility signal the composer uses; a closed panel is clipped to
+// zero width, which useInViewport reports as not visible.
+const root = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(root)
+watch(onScreen, (visible) => {
+  if (visible) startCycle()
+  else stopCycle()
+}, { immediate: true })
 onBeforeUnmount(stopCycle)
 
 function goTo(i: number) {
   scene.value = i
   // Restart the cycle so the user gets a full beat on the scene they picked.
   stopCycle()
-  startCycle()
+  if (onScreen.value) startCycle()
 }
 
 const active = computed(() => SCENES[scene.value]!)
 </script>
 
 <template>
-  <div class="welcome relative flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div ref="root" class="welcome relative flex min-h-0 flex-1 flex-col overflow-hidden">
     <button
       type="button"
       class="absolute right-2 top-2 z-20 rounded-md px-2 py-1 text-[11px] font-medium text-dimmed transition-colors hover:bg-elevated hover:text-muted"
