@@ -61,6 +61,13 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
         <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">
           {{ group.items.length }}
         </span>
+        <!-- A wire can reach any widget in the account, but only the VISIBLE workspace
+             keeps its widgets running (useWidgetsActive's mount gate), so a wire to
+             another one delivers nothing until you switch to it. Wiring across is still
+             worth offering — say what it costs instead of hiding it. -->
+        <span v-if="group.scope === 'other'" class="min-w-0 truncate text-[9.5px] font-normal normal-case tracking-normal text-dimmed">
+          · {{ t('links.scopeOtherNote') }}
+        </span>
       </p>
       <div class="grid gap-1.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
         <UTooltip

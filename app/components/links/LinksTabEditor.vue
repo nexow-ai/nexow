@@ -14,6 +14,10 @@ import { activeLinkCode, type Link } from '~/widgets/db/linkDb'
 const props = defineProps<{
   linkId: string
   widgetId: string
+  /** The widget this editor is open on. Needed because `titleFor` resolves the OTHER
+   *  endpoints only — useLinkableWidgets excludes the current widget by design — so an
+   *  advisory about this side would otherwise call it "Unknown widget". */
+  widgetTitle: string
   /** A prompt the natural-language composer already resolved (LinksNlComposer):
    *  generation starts on open instead of waiting for the user to retype it. */
   autoPrompt?: string
@@ -64,7 +68,8 @@ const codeDraft = ref('')
 // (see useLinkLogs / LinkRuntime), shown so a misbehaving link is debuggable.
 const linkLogEntries = computed(() => linkLogs.get(props.linkId))
 const linkLogErrorCount = computed(() => linkLogEntries.value.filter((l) => l.level === 'error').length)
-const endpointsNeedEvents = ref(false)
+/** Per-endpoint advisories: which side of this wire doesn't speak the event bus. */
+const endpointWarnings = ref<string[]>([])
 // True the instant Generate is clicked — covers the (slow) title step that runs
 // before `generating` flips, so the button shows a loading state right away and a
 // second click can't fire a duplicate generation.
@@ -87,17 +92,45 @@ const activeVersion = computed(() => {
 const history = computed(() => (editing.value ? [...editing.value.versions].reverse() : []))
 const isModified = computed(() => (editing.value ? codeDraft.value !== activeLinkCode(editing.value) : false))
 
-// Advisory: warn if either endpoint's code doesn't emit/react to events yet.
+/**
+ * Advisory: a wire between two widgets that don't speak the event bus is the single
+ * most common way wiring "does nothing", and it is invisible — both endpoints look
+ * fine, the wire's code is correct, and no error is raised anywhere.
+ *
+ * Checked PER DIRECTION rather than as one "may not be wired" hedge: on a one-way wire
+ * the source has to emit and the target has to react, and those are different fixes on
+ * different widgets. Saying which widget needs what is the difference between a warning
+ * someone can act on and one they can only worry about.
+ */
 async function checkEndpoints(link: Link) {
-  endpointsNeedEvents.value = false
+  endpointWarnings.value = []
   const [a, b] = await Promise.all([
     getWidgetRecord(link.sourceWidgetId),
     getWidgetRecord(link.targetWidgetId)
   ])
-  const codeOf = (rec?: { versions: { id: string, code: string }[], activeVersionId: string | null }) =>
-    rec?.versions.find((v) => v.id === rec.activeVersionId)?.code ?? ''
-  const wired = (code: string) => code.includes('ctx.emit(') || code.includes('ctx.on(')
-  endpointsNeedEvents.value = !!a && !!b && (!wired(codeOf(a)) || !wired(codeOf(b)))
+  if (!a || !b) return
+  const codeOf = (rec: { versions: { id: string, code: string }[], activeVersionId: string | null }) =>
+    rec.versions.find((v) => v.id === rec.activeVersionId)?.code ?? ''
+  const emits = (code: string) => code.includes('ctx.emit(')
+  const reacts = (code: string) => code.includes('ctx.on(')
+  const nameOf = (id: string) =>
+    (id === props.widgetId ? props.widgetTitle : titleFor(id)) || t('links.unknownWidget')
+
+  const out: string[] = []
+  // A is the source: it drives the wire, so it has to emit. B receives, so it has to
+  // react. A two-way wire needs both of both.
+  const sides: { id: string, code: string, needsEmit: boolean, needsReact: boolean }[] = [
+    { id: link.sourceWidgetId, code: codeOf(a), needsEmit: true, needsReact: link.bidirectional },
+    { id: link.targetWidgetId, code: codeOf(b), needsEmit: link.bidirectional, needsReact: true }
+  ]
+  for (const side of sides) {
+    // A widget with no code at all is not yet built; the empty-widget state says that
+    // far better than an event advisory would.
+    if (!side.code.trim()) continue
+    if (side.needsEmit && !emits(side.code)) out.push(t('links.endpointNeedsEmit', { name: nameOf(side.id) }))
+    if (side.needsReact && !reacts(side.code)) out.push(t('links.endpointNeedsReact', { name: nameOf(side.id) }))
+  }
+  endpointWarnings.value = out
 }
 
 // Re-init whenever the edited link changes (covers mount + switching links).
@@ -109,6 +142,13 @@ watch(() => props.linkId, () => {
   const l = editing.value
   if (l) void checkEndpoints(l)
 }, { immediate: true })
+
+// Flipping direction changes what each endpoint has to be able to do, and re-generating
+// may be what taught a widget to emit in the first place.
+watch(() => [editing.value?.bidirectional, editing.value?.activeVersionId], () => {
+  const l = editing.value
+  if (l) void checkEndpoints(l)
+})
 
 // Arriving from a sentence: the link exists and is named, and the instruction is
 // ready — generate straight away so the user lands on the stream, not on a form
@@ -198,8 +238,12 @@ function onCancelCode() {
     </div>
 
     <template v-else>
-      <p v-if="endpointsNeedEvents" class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning">
-        {{ $t('links.endpointsNeedEvents') }}
+      <p
+        v-for="warning in endpointWarnings"
+        :key="warning"
+        class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] leading-snug text-warning"
+      >
+        {{ warning }}
       </p>
 
       <textarea

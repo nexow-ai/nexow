@@ -129,6 +129,7 @@ onBeforeUnmount(() => {
     v-else-if="editingId"
     :link-id="editingId"
     :widget-id="widgetId"
+    :widget-title="widgetTitle"
     :auto-prompt="autoPrompt"
     @back="backToList"
     @generated="onGenerated"

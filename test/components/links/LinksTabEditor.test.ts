@@ -38,8 +38,10 @@ const api = {
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => api }))
 // Stands in for the old `siblings` prop — matches the w1/w2 pair below so the
 // "other endpoint" title lookup resolves the same way.
+// Mirrors the real composable: it enumerates the widgets you could wire WITH, so it
+// never resolves the widget the tab is open on (w1) — that title arrives as a prop.
 vi.mock('~/composables/links/useLinkableWidgets', () => ({
-  useLinkableWidgets: () => ({ titleFor: (id: string) => ({ w1: 'Chart', w2: 'Ticker' } as Record<string, string>)[id] })
+  useLinkableWidgets: () => ({ titleFor: (id: string) => ({ w2: 'Ticker' } as Record<string, string>)[id] })
 }))
 
 const logEntries = ref<{ level: string, text: string }[]>([])
@@ -80,7 +82,7 @@ function link(over: Partial<Link> = {}): Link {
 
 function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(LinksTabEditor, {
-    props: { linkId: 'L1', widgetId: 'w1', ...props },
+    props: { linkId: 'L1', widgetId: 'w1', widgetTitle: 'Chart', ...props },
     global: { stubs }
   })
 }
@@ -228,32 +230,68 @@ describe('LinksTabEditor', () => {
     })
   })
 
-  // The advisory exists because a link between two widgets that never call
-  // ctx.emit/ctx.on generates fine and then does nothing at runtime.
+  // The advisory exists because a wire between two widgets that never call
+  // ctx.emit/ctx.on generates fine and then does nothing at runtime. It is checked per
+  // DIRECTION: the source has to emit, the target has to react, and those are different
+  // fixes on different widgets — so the message has to name which is which.
   describe('the endpoint advisory', () => {
-    it('warns when an endpoint neither emits nor listens', async () => {
+    it('names the target when it never reacts', async () => {
       records.set('w1', rec('ctx.emit("symbol", s)'))
       records.set('w2', rec('render()'))
       const wrapper = await mount()
 
-      await vi.waitFor(() => expect(wrapper.text()).toContain('may not emit/react to events yet'))
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Ticker never reacts to events'))
+      expect(wrapper.text()).not.toContain('never emits events')
     })
 
-    it('stays quiet when both endpoints are wired', async () => {
+    it('names the source when it never emits', async () => {
+      records.set('w1', rec('render()'))
+      records.set('w2', rec('ctx.on("symbol", f)'))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Chart never emits events'))
+      expect(wrapper.text()).not.toContain('never reacts to events')
+    })
+
+    // A one-way wire asks nothing of the target's emit() or the source's on(), so
+    // neither absence is worth a warning.
+    it('does not ask a one-way wire for the reverse direction', async () => {
       records.set('w1', rec('ctx.emit("symbol", s)'))
       records.set('w2', rec('ctx.on("symbol", f)'))
       const wrapper = await mount()
 
-      await vi.waitFor(() => expect(wrapper.text()).not.toContain('may not emit/react to events yet'))
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('never emits events'))
+      expect(wrapper.text()).not.toContain('never reacts to events')
     })
 
-    // A widget with no record at all is a broken link, not an unwired one — the
+    it('asks a two-way wire for both directions on both widgets', async () => {
+      linksArr.value = [link({ bidirectional: true })]
+      records.set('w1', rec('ctx.emit("symbol", s)'))
+      records.set('w2', rec('ctx.on("symbol", f)'))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Chart never reacts to events'))
+      expect(wrapper.text()).toContain('Ticker never emits events')
+    })
+
+    // A widget with no record at all is a broken wire, not an unwired one — the
     // advisory would be misleading.
     it('stays quiet when an endpoint has no record at all', async () => {
       records.set('w1', rec('render()'))
       const wrapper = await mount()
 
-      await vi.waitFor(() => expect(wrapper.text()).not.toContain('may not emit/react to events yet'))
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('never emits events'))
+      expect(wrapper.text()).not.toContain('never reacts to events')
+    })
+
+    // An unbuilt widget is empty, not unwired; the empty-widget state already says so.
+    it('stays quiet for an endpoint that has no code yet', async () => {
+      records.set('w1', rec(''))
+      records.set('w2', rec(''))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('never emits events'))
+      expect(wrapper.text()).not.toContain('never reacts to events')
     })
   })
 
