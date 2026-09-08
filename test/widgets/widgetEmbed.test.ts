@@ -1,0 +1,70 @@
+// @vitest-environment node
+
+import { describe, expect, it } from 'vitest'
+import { bearerTokenFromAuthorization, widgetEmbedFromDocs } from '~~/server/utils/widgetEmbed'
+
+describe('bearerTokenFromAuthorization', () => {
+  it('extracts bearer tokens case-insensitively', () => {
+    expect(bearerTokenFromAuthorization('Bearer abc.def')).toBe('abc.def')
+    expect(bearerTokenFromAuthorization('bearer token')).toBe('token')
+  })
+
+  it('rejects missing or non-bearer headers', () => {
+    expect(bearerTokenFromAuthorization(null)).toBeNull()
+    expect(bearerTokenFromAuthorization('Basic nope')).toBeNull()
+  })
+})
+
+describe('widgetEmbedFromDocs', () => {
+  it('uses the active child version when the widget is split across user_docs rows', () => {
+    const embed = widgetEmbedFromDocs(
+      'widget-1',
+      {
+        data: { activeVersionId: 'v2', meta: { name: 'Revenue monitor' } },
+        deleted: false,
+        updated_at: '2026-09-08T10:00:00Z'
+      },
+      [
+        { data: { version: { id: 'v1', prompt: 'old', code: 'old()', createdAt: 1 } }, deleted: false },
+        {
+          data: { version: { id: 'v2', prompt: 'new', code: 'render()', files: [{ path: 'index.js', code: 'render()' }], createdAt: 2 } },
+          deleted: false
+        }
+      ]
+    )
+
+    expect(embed).toMatchObject({
+      id: 'widget-1',
+      versionId: 'v2',
+      title: 'Revenue monitor',
+      code: 'render()',
+      updatedAt: '2026-09-08T10:00:00Z'
+    })
+    expect(embed?.files).toHaveLength(1)
+  })
+
+  it('falls back to legacy inline versions and picks the newest runnable version', () => {
+    const embed = widgetEmbedFromDocs(
+      'widget-1',
+      {
+        data: {
+          versions: [
+            { id: 'v1', prompt: 'first', code: 'first()', createdAt: 1 },
+            { id: 'v2', prompt: 'second', code: 'second()', createdAt: 2 }
+          ],
+          activeVersionId: 'missing'
+        },
+        deleted: false
+      },
+      []
+    )
+
+    expect(embed?.versionId).toBe('v2')
+    expect(embed?.code).toBe('second()')
+  })
+
+  it('does not expose deleted or empty widgets', () => {
+    expect(widgetEmbedFromDocs('widget-1', { data: {}, deleted: true }, [])).toBeNull()
+    expect(widgetEmbedFromDocs('widget-1', { data: { activeVersionId: null }, deleted: false }, [])).toBeNull()
+  })
+})

@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.13.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.13.1-dev.1...v0.13.1-dev.2) (2026-09-08)
+
+
+### Bug Fixes
+
+* **mobile:** add private widget embed route ([439e688](https://github.com/nexow-ai/nexow/commit/439e688e83e7df751c695b43c50f2d7e45f42951))
+
+## [0.13.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.13.0...v0.13.1-dev.1) (2026-09-08)
+
+
+### Bug Fixes
+
+* **monitor:** render the breakdown list under its tabs ([29528fb](https://github.com/nexow-ai/nexow/commit/29528fb9f6da58bd797ea99249fc8ef2a29b7de4))
+
+# [0.13.0](https://github.com/nexow-ai/nexow/compare/v0.12.0...v0.13.0) (2026-09-08)
+
+
+### Bug Fixes
+
+* **wires:** elect one host and queue events until the iframe is ready ([96567aa](https://github.com/nexow-ai/nexow/commit/96567aafa5db140a9ba7d39e99a37410afd68f76))
+* **wires:** name which endpoint needs to emit or react ([efb0423](https://github.com/nexow-ai/nexow/commit/efb042345e891c9a1d1666d4a9c180fb1317a5e1))
+
+
+### Features
+
+* **wires:** propagate a change across the whole graph without widget echoes ([33ec468](https://github.com/nexow-ai/nexow/commit/33ec4682f87d4c5eff78e01d49b99cb04e848ebe))
+
+
+### Performance Improvements
+
+* **bots:** stop the welcome showcase cycle when the panel is clipped ([8973201](https://github.com/nexow-ai/nexow/commit/89732013500c6abe6327127918860ffb686f23e4))
+* **community:** share the post-edit countdown instead of one timer per row ([2e45cdc](https://github.com/nexow-ai/nexow/commit/2e45cdc7dbf6fb4d5e84bfcdea17dc01b8abf6e8))
+
 ## [0.12.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.12.0...v0.12.1-dev.1) (2026-09-07)
 
 

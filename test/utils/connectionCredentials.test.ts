@@ -28,7 +28,14 @@ const enqueueDoc = vi.fn()
 const isCloudMode = vi.fn(() => true)
 
 vi.mock('~/sync/mode', () => ({ isCloudMode: () => isCloudMode() }))
-vi.mock('~/sync/cache', () => ({
+// PARTIAL mock. Only the three readers below are steered by this file; everything
+// else comes from the real module. A full factory used to list just those three,
+// so the day cloudDb started destructuring the child-collection index
+// (cacheChildEntries / cacheChildOwners) this file stopped IMPORTING — vitest
+// reports that as 8 skipped tests, which reads exactly like 8 deliberately
+// disabled ones. importOriginal keeps the mock immune to a new export.
+vi.mock('~/sync/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/cache')>()),
   cacheGetAll: (...a: unknown[]) => cacheGetAll(...(a as [])),
   cacheGet: (...a: unknown[]) => cacheGet(...(a as [])),
   cacheEntries: (...a: unknown[]) => cacheEntries(...(a as []))
