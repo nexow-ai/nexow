@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.13.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.13.1-dev.1...v0.13.1-dev.2) (2026-09-08)
+
+
+### Bug Fixes
+
+* **mobile:** add private widget embed route ([439e688](https://github.com/nexow-ai/nexow/commit/439e688e83e7df751c695b43c50f2d7e45f42951))
+
+## [0.13.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.13.0...v0.13.1-dev.1) (2026-09-08)
+
+
+### Bug Fixes
+
+* **monitor:** render the breakdown list under its tabs ([29528fb](https://github.com/nexow-ai/nexow/commit/29528fb9f6da58bd797ea99249fc8ef2a29b7de4))
+
 # [0.13.0](https://github.com/nexow-ai/nexow/compare/v0.12.0...v0.13.0) (2026-09-08)
 
 
