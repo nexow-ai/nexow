@@ -53,10 +53,16 @@ vi.mock('~/connections/dataHub', () => ({
 
 // The bridge also registers with the inter-widget routing hub; stub it so these
 // tests don't pull in the Links store / fetch.
-const { registerBridgeSpy, unregisterBridgeSpy } = vi.hoisted(() => ({
-  registerBridgeSpy: vi.fn(),
-  unregisterBridgeSpy: vi.fn()
-}))
+// registerBridge hands back the fn that releases THIS frame — a widget can be mounted
+// in more than one place, so a frame is dropped by identity rather than by widget id.
+const { registerBridgeSpy, unregisterBridgeSpy, releaseFrameSpy } = vi.hoisted(() => {
+  const releaseFrameSpy = vi.fn()
+  return {
+    releaseFrameSpy,
+    registerBridgeSpy: vi.fn(() => releaseFrameSpy),
+    unregisterBridgeSpy: vi.fn()
+  }
+})
 vi.mock('~/composables/links/useWidgetBus', () => ({
   useWidgetBus: () => ({
     registerBridge: registerBridgeSpy,
@@ -487,6 +493,7 @@ describe('useWidgetBridge — Terminal (mode:"repl")', () => {
     setPremiumTier('supporter')
     registerBridgeSpy.mockClear()
     unregisterBridgeSpy.mockClear()
+    releaseFrameSpy.mockClear()
     connClearSpy.mockClear()
     dataCallRecordSpy.mockClear()
   })
@@ -622,11 +629,25 @@ describe('useWidgetBridge — Terminal (mode:"repl")', () => {
     expect(connClearSpy).toHaveBeenCalledWith('w1')
   })
 
-  it('does not deregister the live widget when the terminal closes', () => {
-    makeBridge({ mode: 'repl' }).bridge.dispose()
+  // A Terminal frame never registers, so it holds no release fn and cannot take the
+  // live widget's routing down with it when the Logs tab closes.
+  it('does not deregister the live widget when the terminal closes', async () => {
+    const repl = makeBridge({ mode: 'repl' })
+    repl.bridge.onMessage(repl.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(repl.win.postMessage).toHaveBeenCalled())
+    repl.bridge.dispose()
+    expect(releaseFrameSpy).not.toHaveBeenCalled()
+  })
+
+  // ...and a widget frame releases exactly its own registration, leaving any other
+  // mounted view of the same widget (the Stats tab's live preview) routable.
+  it('releases only its own frame when a widget runtime goes away', async () => {
+    const h = makeBridge()
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(registerBridgeSpy).toHaveBeenCalled())
+    h.bridge.dispose()
+    expect(releaseFrameSpy).toHaveBeenCalledTimes(1)
     expect(unregisterBridgeSpy).not.toHaveBeenCalled()
-    makeBridge().bridge.dispose()
-    expect(unregisterBridgeSpy).toHaveBeenCalledWith('w1')
   })
 
   it('does not log terminal data calls as widget reads', async () => {

@@ -515,7 +515,17 @@ export function hash(s: string): string {
 // requests reach us as `Origin: null` with no cookies, so every authenticated
 // tier would refuse them. Widget code passes PARTS, never a URL, so this can
 // never be aimed at an app route.
-export const SANDBOX_VERSION = 'sandbox-v31'
+// v32: wire events carry a TRACE. bus:deliver and link:in now arrive with an opaque
+// trace id, and any emit this document makes SYNCHRONOUSLY while handling one is
+// tagged with it (bus:emit / link:out gain a `trace` field). That is what lets the
+// host tell a bounce from an onward hop, so wiring A->B->C propagates while A<->B
+// still cannot loop — see the loop-guard note in ~/composables/links/useWidgetBus.
+// A tag is best-effort by construction: an emit made after an await has no delivery
+// on the stack to inherit from, and the host falls back to matching what it last
+// delivered. v32 also QUEUES link:in until connect() has actually registered its
+// handlers — a wire's first event used to arrive while its module was still being
+// imported and was dropped on the floor.
+export const SANDBOX_VERSION = 'sandbox-v32'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1063,20 +1073,53 @@ const embed = {
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
 // it through any Links; deliveries from the host fan out to local on() handlers.
 const busHandlers = new Map();
+// The trace id of the delivery currently being handled, or ''. Anything this document
+// emits while it is set is CAUSED by that delivery, so the tag rides along and the host
+// can continue the same propagation instead of starting a new one that bounces back.
+// Set around the synchronous handler run only: an emit after an await is a new action
+// as far as this document can tell, and the host has its own fallback for that case.
+var currentTrace = '';
+function withTrace(trace, fn){
+  const prev = currentTrace;
+  currentTrace = typeof trace === 'string' ? trace : '';
+  try { fn(); } finally { currentTrace = prev; }
+}
+function fanout(set, payload){
+  if(!set) return;
+  set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } });
+}
 function busOn(topic, cb){
   let set = busHandlers.get(topic); if(!set){ set = new Set(); busHandlers.set(topic, set); }
   set.add(cb); return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
 }
-function busEmit(topic, payload){ parent.postMessage({ __nexow:true, type:'bus:emit', topic, payload }, '*'); }
-function busDeliver(topic, payload){ const set = busHandlers.get(topic); if(set) set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } }); }
+function busEmit(topic, payload){ parent.postMessage({ __nexow:true, type:'bus:emit', topic, payload, trace: currentTrace }, '*'); }
+function busDeliver(topic, payload, trace){ withTrace(trace, () => fanout(busHandlers.get(topic), payload)); }
 // Link mode: handlers keyed by which side (A/B) the event comes from.
 const linkHandlers = { A: new Map(), B: new Map() };
+// A wire's module is imported asynchronously, so its handlers do not exist for the
+// first tick of the frame's life. Events that arrive in that window are QUEUED rather
+// than dropped — otherwise the event that made the user create the wire is exactly the
+// one it misses. Bounded: a wire that never boots must not grow this forever.
+var linkReady = false;
+var linkQueue = [];
 function linkOn(side, topic, cb){
   const map = linkHandlers[side]; let set = map.get(topic); if(!set){ set = new Set(); map.set(topic, set); }
   set.add(cb); return () => { const s = map.get(topic); if(s) s.delete(cb); };
 }
-function linkSend(to, topic, payload){ parent.postMessage({ __nexow:true, type:'link:out', to, topic, payload }, '*'); }
-function linkIn(from, topic, payload){ const map = linkHandlers[from]; const set = map && map.get(topic); if(set) set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } }); }
+function linkSend(to, topic, payload){ parent.postMessage({ __nexow:true, type:'link:out', to, topic, payload, trace: currentTrace }, '*'); }
+function linkDispatch(from, topic, payload, trace){
+  const map = linkHandlers[from];
+  withTrace(trace, () => fanout(map && map.get(topic), payload));
+}
+function linkIn(from, topic, payload, trace){
+  if(!linkReady){ if(linkQueue.length < 200) linkQueue.push([from, topic, payload, trace]); return; }
+  linkDispatch(from, topic, payload, trace);
+}
+function flushLinkQueue(){
+  linkReady = true;
+  const q = linkQueue; linkQueue = [];
+  for (const e of q) linkDispatch(e[0], e[1], e[2], e[3]);
+}
 function showError(err){
   const root = document.getElementById('root'); root.innerHTML='';
   const pre = document.createElement('pre');
@@ -1312,6 +1355,7 @@ async function boot(m){
   const mode = m.mode, theme = m.theme, state = m.state, user = m.user;
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  currentTrace = ''; linkReady = false; linkQueue = [];
   // Room handler registries reset with the module; the host resets its own
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
@@ -1348,6 +1392,8 @@ async function boot(m){
         onCleanup: (fn) => cleanups.push(fn)
       };
       await mod.connect(ctx);
+      // Handlers are registered — release anything that arrived while importing.
+      flushLinkQueue();
     } else {
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       await mod.render(buildWidgetCtx(user));
@@ -1361,7 +1407,10 @@ async function boot(m){
   // panel) so it can take its loading indicator down. Sent from the finally so a
   // throwing render() ends the wait too — a stuck spinner over a red error panel
   // reads as "still working" when nothing is.
-  finally { armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
+  // A wire whose module threw never reached flushLinkQueue(), so release it here too:
+  // the queue exists to bridge the import, not to hold events for a frame that is
+  // never going to handle them.
+  finally { if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
@@ -1388,9 +1437,9 @@ window.addEventListener('message', (e) => {
   // prompt asks it to. The second argument is additive, so existing one-arg callbacks are
   // unaffected — they simply keep ignoring it.
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); try { cb(null, { message: String(m.error) }); } catch(e){ console.error(e); } console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
-  else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
+  else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload, m.trace); }
   else if (m.type === 'room:deliver'){ roomDeliver(m); }
-  else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
+  else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload, m.trace); }
 });
 window.addEventListener('pointerdown', () => {
   parent.postMessage({ __nexow:true, type:'focus' }, '*');
