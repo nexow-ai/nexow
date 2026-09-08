@@ -24,12 +24,17 @@ usePanelBehavior()
 // hint puts the glass up on the very first client render of a locked device.
 useAppLock().initAppLock()
 
+const route = useRoute()
+const isEmbedRoute = computed(() => route.path.startsWith('/embed/'))
 const toaster = { position: 'bottom-left' as const }
 </script>
 
 <template>
-  <NuxtPwaManifest />
-  <UApp :toaster="toaster">
+  <NuxtPwaManifest v-if="!isEmbedRoute" />
+  <UApp v-if="isEmbedRoute" :toaster="toaster">
+    <NuxtPage />
+  </UApp>
+  <UApp v-else :toaster="toaster">
     <NuxtPage />
     <!-- Host-side consent gate for the consequential things untrusted widget
          code can ask for — broker orders, joining a public widget's live room,
