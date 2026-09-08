@@ -334,7 +334,8 @@ INTER-WIDGET EVENTS (WIRES)
     'click:<name>' -> a named action; payload is action-specific
 - REACT to incoming events with ctx.on, and unsubscribe in ctx.onCleanup:
     const off = ctx.on('symbol', (s) => { if (s && s !== currentSymbol) { currentSymbol = s; reload(); } }); ctx.onCleanup(off)
-- Subscribe defensively: ignore unknown/empty payloads, and only act on a genuine change (guard against re-applying the value you just emitted) to avoid feedback loops.
+- Subscribe defensively: ignore unknown/empty payloads, and only act on a genuine change.
+- EMIT ONLY FOR USER ACTIONS. Do NOT re-emit a value that arrived through ctx.on — apply it and stop. The host carries a change across the whole wire graph by itself (wire A->B plus wire B->C reaches C without B echoing anything), so an echo adds nothing and only makes your widget noisy.
 - Always emit when the user changes state in your widget, even if you also update your own UI — that is what lets a wire mirror it elsewhere. Payloads must be JSON-safe (strings, numbers, plain objects/arrays).
 - If the prompt doesn't mention wires, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget wireable later.
 

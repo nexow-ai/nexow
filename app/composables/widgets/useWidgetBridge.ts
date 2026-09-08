@@ -209,6 +209,10 @@ export function useWidgetBridge(opts: {
   }
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
+  // This frame's registration with the Wire routing hub, released by identity (a
+  // widget can be mounted in more than one place at once). Null for a Terminal frame,
+  // which never registers.
+  let unregisterBus: (() => void) | null = null
   const orderConfirm = useOrderConfirm()
   // Web embeds are a paid rung (see ~/billing/webEmbedTiers). Safe to resolve here
   // whether or not there is a current component instance — the gate must never be
@@ -1120,10 +1124,15 @@ export function useWidgetBridge(opts: {
       // deliveries into the console instead of the widget.
       if (!isRepl()) {
         widgetConn.clear(opts.widgetId())
-        // (Re)register this widget with the routing hub so Links can deliver into
-        // it. Idempotent: a frame swap re-handshakes and overwrites the entry.
-        bus.registerBridge(opts.widgetId(), (topic, payload) =>
-          post({ type: 'bus:deliver', topic, payload })
+        // (Re)register this frame with the routing hub so Wires can deliver into it.
+        // The hub keys a widget to a SET of frames, so the registration must be
+        // dropped by IDENTITY — dropping every frame of the widget id would kill the
+        // canvas instance the moment a second view of the same widget (the Stats tab's
+        // live preview) went away. A frame swap re-handshakes, so release the previous
+        // registration first rather than leaving a dead frame in the set.
+        unregisterBus?.()
+        unregisterBus = bus.registerBridge(opts.widgetId(), (topic, payload, trace) =>
+          post({ type: 'bus:deliver', topic, payload, trace })
         )
       }
       // Load persisted runtime state BEFORE booting so the widget's first render
@@ -1165,8 +1174,11 @@ export function useWidgetBridge(opts: {
       opts.onBooted?.()
     },
     'bus:emit'(m) {
-      // The widget broadcast a semantic event — route it through any Links.
-      bus.publish(opts.widgetId(), String(m.topic), m.payload)
+      // The widget broadcast a semantic event — route it through any Wires. A `trace`
+      // means the widget emitted this while handling a delivery, so it continues that
+      // propagation instead of opening a new one.
+      const trace = typeof m.trace === 'string' && m.trace ? m.trace : undefined
+      bus.publish(opts.widgetId(), String(m.topic), m.payload, trace)
     },
     'state:set'(m) {
       // The widget called ctx.setState — debounce the persist (~300ms) so rapid
@@ -1972,9 +1984,11 @@ export function useWidgetBridge(opts: {
     for (const reqId of [...pendingPerf.keys()]) {
       settlePerf(reqId, (p) => p.reject(new Error('Widget closed')))
     }
-    // Mirror of the 'ready' gate: a Terminal never registered, so it must not
-    // unregister the widget's live entry on its way out.
-    if (!isRepl()) bus.unregisterBridge(opts.widgetId())
+    // Mirror of the 'ready' gate: a Terminal never registered, so it has no token and
+    // this is a no-op for it — and dropping only OUR registration leaves any other
+    // mounted view of the same widget routable.
+    unregisterBus?.()
+    unregisterBus = null
     opts.onEmbed(null)
   }
 

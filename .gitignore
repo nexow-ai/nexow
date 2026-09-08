@@ -73,6 +73,7 @@ yarn.lock
 
 # Perf-audit profiles, reports, and signed-in Chrome user-data (scripts/perf-audit.mjs)
 .perf
+.wire
 
 # Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp

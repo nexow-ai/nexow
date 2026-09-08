@@ -1,40 +1,75 @@
-// The host-side routing hub for inter-widget Links. Widgets are isolated iframes;
+// The host-side routing hub for inter-widget Wires. Widgets are isolated iframes;
 // each WidgetRuntime owns a per-widget bridge that posts a widget's emit() up here
 // and accepts deliveries back. Because the bridge is per-widget, routing has to
 // live in a shared place — so the live registries below are a MODULE-LEVEL store
 // (client-only), not useState: they hold non-serializable iframe callbacks that
-// must never go through Nuxt's payload. Reactive Link *data* still comes from
+// must never go through Nuxt's payload. Reactive Wire *data* still comes from
 // useLinks (useState); this hub only reads it to decide routing.
 //
-// Flow: widget A emit('symbol') -> A's bridge -> publish() -> for each enabled Link
-// touching A, feed the Link's hidden iframe -> the Link's connect() maps it and
-// calls toB() -> emitFromLink() -> deliver into widget B -> B's on('symbol') fires.
+// ─────────────────────────── what a wire network is ───────────────────────────
 //
-// Loop guard: bidirectional links (and widgets that re-emit their own state on
-// change) would echo forever. We suppress the bounce-back with consume-once echo
-// cancellation: whatever we just delivered into a widget is remembered, and if that
-// same widget's very next emit of the topic carries the identical value we drop it
-// (consuming the record) instead of routing it back. This breaks the canonical
-// A<->B mirror loop while still letting a genuinely new value through.
+// A wire is an edge, and wires compose into a GRAPH. Wiring A→B and B→C has to
+// carry a change from A all the way to C, and wiring a hub (A↔B, A↔C) has to carry
+// a pick in B across to C. Neither used to happen:
 //
-// Routing index: publish()/emitFromLink() used to linear-scan the whole links
-// array on every emit/delivery. They now go through a derived index (widgetId ->
-// routes, linkId -> link) that is rebuilt only when links.value changes identity —
-// useLinks reassigns the ref on every mutation, so an identity check is enough and
-// we avoid wiring a watcher into this module-level (non-component) scope.
+//  · Propagation stopped at the first hop, because only a widget's OWN emit was
+//    routed. A widget that is handed a value by a wire does not necessarily re-emit
+//    it — the codegen contract explicitly tells widgets to emit on USER changes and
+//    to guard against re-emitting what they were just given — so the second hop had
+//    nothing to fire it. So the host now propagates a DELIVERY onward itself: feeding
+//    a widget also routes that value through the widget's other wires. The wire graph
+//    is traversed by the host, not by hoping every widget echoes.
+//
+//  · And the loop guard used to eat the rest. It compared VALUES: whatever was last
+//    delivered to a widget was remembered, and that widget's next emit of the same
+//    topic+value was DROPPED. That does break the A↔B mirror loop, but it cannot tell
+//    a bounce from a continuation, so it also killed every onward hop — and it
+//    swallowed a genuine user re-pick of the value the widget already had.
+//
+// ───────────────────────────── the loop guard now ─────────────────────────────
+//
+// Causality, not value equality. One user action opens a TRACE, and every hop it
+// causes carries that trace id along: host → wire iframe → host → widget iframe →
+// (a synchronous re-emit) → host. A trace remembers the (node, topic) pairs it has
+// already passed through, and never enters one twice. So:
+//
+//   · a bounce is impossible      — the wire/widget it came from is already visited;
+//   · a chain still propagates    — the NEXT wire is not;
+//   · values are never compared   — re-picking the value you already have works, and
+//                                   one wire may emit two topics from one input.
+//
+// The trace id crosses into the sandboxes, which tag any emit made synchronously
+// inside a delivery handler with it (see SANDBOX_VERSION's bus:deliver/link:in). For
+// the one case that tag cannot cover — a widget that re-emits ASYNCHRONOUSLY, after
+// an await — the host keeps a short (topic, value) memo of what it just delivered and
+// ADOPTS the original trace when that emit shows up. Note the difference from the old
+// scheme: adopting continues the propagation minus the hop it came from, where
+// dropping ended it.
 
 import { ref } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import type { Link } from '~/widgets/db/linkDb'
 
-type Deliver = (topic: string, payload: unknown) => void
-type Feed = (from: 'A' | 'B', topic: string, payload: unknown) => void
+/** Deliver into one mounted widget frame. `trace` is opaque — the frame echoes it
+ *  back on any emit it makes while handling this delivery. */
+type Deliver = (topic: string, payload: unknown, trace?: string) => void
+/** Feed one wire runtime from side A or B, carrying the same trace. */
+type Feed = (from: 'A' | 'B', topic: string, payload: unknown, trace?: string) => void
 
-// Module-level singletons (client-only). Keyed by widget id / link id.
-const bridges = new Map<string, Deliver>()
+// Module-level singletons (client-only).
+//
+// A widget id maps to a SET of frames, not to one: the same widget legitimately runs
+// in more than one place (its canvas box and the Stats tab's live preview), and a
+// single slot meant the second mount stole the wire and the first unmount killed it
+// for both. Every mounted frame of a wired widget receives.
+const bridges = new Map<string, Set<Deliver>>()
+// A wire, by contrast, must have exactly ONE runtime — two would double every
+// forward — which LinksHost guarantees by electing a single owner. The identity
+// check on unregister is the backstop: a late teardown must never unregister the
+// feed that replaced it.
 const linkRuntimes = new Map<string, Feed>()
 
-/** What a Link forwarded, for the editor's "Test it" bar (see LinksTestBar). */
+/** What a Wire forwarded, for the editor's "Test it" bar (see LinksTestBar). */
 export interface LinkDelivery {
   topic: string
   payload: unknown
@@ -46,31 +81,92 @@ export interface LinkDelivery {
   at: number
 }
 
-// Only ONE link is ever under test, and recording every delivery would put a reactive
-// write on the hot path of a link that forwards a tick stream. So the recorder is off
+// Only ONE wire is ever under test, and recording every delivery would put a reactive
+// write on the hot path of a wire that forwards a tick stream. So the recorder is off
 // until an editor asks for it by id.
 const _lastDelivery = ref<LinkDelivery | null>(null)
 let _watchedLink: string | null = null
 
-/** Start (or, with null, stop) recording what one Link forwards. */
+/** Start (or, with null, stop) recording what one Wire forwards. */
 export function watchLinkDeliveries(linkId: string | null): void {
   _watchedLink = linkId
   _lastDelivery.value = null
 }
 
-// Echo cancellation: widgetId -> topic -> last-delivered value hash.
+// --- Traces ----------------------------------------------------------------
 //
-// Known limitations of this value-based scheme (acceptable for the mirror cases it
-// targets; documented so they aren't mistaken for bugs):
-//  - Single slot per (widgetId, topic): if one widget is fed the same topic by two
-//    bidirectional links, the second delivery overwrites the first's record, so
-//    only one bounce is suppressed.
-//  - A genuine user re-emit of the *identical* topic+value right after a delivery is
-//    indistinguishable from an echo and is dropped. Because the record is consumed
-//    on match, this only affects that single immediate re-emit; the next identical
-//    emit goes through. Dropping the old time window means a slow (>2s) round-trip
-//    is now still suppressed, at the cost of that one-shot ambiguity.
-const echo = new Map<string, Map<string, string>>()
+// One propagation = one trace. `visited` holds (node, topic) keys, NOT bare node ids:
+// a wire is allowed to turn one inbound event into several outbound topics, and
+// keying on the node alone would deliver the first and silently drop the rest.
+
+interface Trace {
+  id: string
+  visited: Set<string>
+  at: number
+}
+
+/** A propagation is milliseconds of postMessage hops; this is only a leak ceiling
+ *  for a wire whose iframe dies mid-flight and never answers. */
+const TRACE_TTL_MS = 15_000
+/** Hard cap, in case a wire forwards a high-rate stream faster than the sweep. */
+const MAX_TRACES = 2_000
+
+const traces = new Map<string, Trace>()
+let _traceSeq = 0
+
+function sweepTraces(now: number) {
+  for (const [id, t] of traces) {
+    if (now - t.at > TRACE_TTL_MS) traces.delete(id)
+    else break // insertion-ordered by creation time: the first fresh one ends the sweep
+  }
+  // Oldest-first eviction if the sweep alone can't keep up.
+  while (traces.size > MAX_TRACES) {
+    const oldest = traces.keys().next().value
+    if (oldest === undefined) break
+    traces.delete(oldest)
+  }
+}
+
+function newTrace(): Trace {
+  const now = Date.now()
+  sweepTraces(now)
+  const trace: Trace = { id: `t${++_traceSeq}`, visited: new Set(), at: now }
+  traces.set(trace.id, trace)
+  return trace
+}
+
+// NUL as the separator, written as an ESCAPE rather than a literal byte: a raw one in
+// the source makes git call this file binary (no diff, and grep goes silent on it).
+// It is the one character a topic name or an id can never contain, so no widget id
+// ending in a delimiter can be confused with a topic starting with one.
+const SEP = '\u0000'
+const widgetKey = (widgetId: string, topic: string) => `w${SEP}${widgetId}${SEP}${topic}`
+const linkKey = (linkId: string, topic: string) => `l${SEP}${linkId}${SEP}${topic}`
+
+// --- Async re-emit adoption -------------------------------------------------
+//
+// The sandbox tags a SYNCHRONOUS re-emit with the trace it is handling. A widget that
+// re-emits after an await loses that tag, so remember (briefly) what we last handed
+// each widget: an untagged emit repeating it is that same causal chain arriving late,
+// and inherits the trace instead of starting a fresh one that could bounce back.
+//
+// DELIBERATELY SHORT. This is the one inference in the hub that can be wrong: a person
+// re-picking, in widget B, the value a wire just put there is indistinguishable from
+// B echoing it. Both readings cost something — absorb it and a real click does nothing,
+// treat it as new and a pair of widgets that both re-emit asynchronously can ping-pong
+// a constant value — so the window is cut to the timescale an echo actually lives on
+// (a microtask, a frame, an awaited handler) and nowhere near the seconds a person
+// needs to click twice. Whatever slips past it is caught by the rate breaker below,
+// which bounds a runaway without ever dropping a plausible human action.
+const RECENT_TTL_MS = 400
+
+interface RecentDelivery {
+  hash: string
+  traceId: string
+  at: number
+}
+
+const recent = new Map<string, Map<string, RecentDelivery>>()
 
 function hashOf(payload: unknown): string {
   try {
@@ -80,23 +176,72 @@ function hashOf(payload: unknown): string {
   }
 }
 
-function recordEcho(widgetId: string, topic: string, payload: unknown) {
-  let byTopic = echo.get(widgetId)
+function rememberDelivery(widgetId: string, topic: string, payload: unknown, traceId: string) {
+  let byTopic = recent.get(widgetId)
   if (!byTopic) {
     byTopic = new Map()
-    echo.set(widgetId, byTopic)
+    recent.set(widgetId, byTopic)
   }
-  byTopic.set(topic, hashOf(payload))
+  byTopic.set(topic, { hash: hashOf(payload), traceId, at: Date.now() })
 }
 
-/** True if this emit is just the echo of the value we last delivered for the topic. */
-function consumeEcho(widgetId: string, topic: string, payload: unknown): boolean {
-  const byTopic = echo.get(widgetId)
-  const prev = byTopic?.get(topic)
-  if (prev === undefined) return false
-  if (prev === hashOf(payload)) {
+/** The trace an untagged emit belongs to, if it is the late echo of a delivery. */
+function adoptRecent(widgetId: string, topic: string, payload: unknown): Trace | null {
+  const byTopic = recent.get(widgetId)
+  const memo = byTopic?.get(topic)
+  if (!memo) return null
+  if (Date.now() - memo.at > RECENT_TTL_MS || memo.hash !== hashOf(payload)) {
     byTopic!.delete(topic)
-    return true
+    return null
+  }
+  byTopic!.delete(topic)
+  return traces.get(memo.traceId) ?? null
+}
+
+// --- Runaway breaker --------------------------------------------------------
+//
+// Causality makes a cycle impossible WITHIN one propagation, and the memo above closes
+// the common way two propagations chain into one. What neither can see is two widgets
+// that each re-emit, slowly and asynchronously, forever: every hop is a new trace and
+// every trace is legitimately loop-free. So deliveries are also counted per (widget,
+// topic) and capped per second.
+//
+// The cap is set where no wire a person drives can reach it — a symbol, a timeframe, a
+// selection or a click, even fanned out across a graph, is orders of magnitude below —
+// and where a feedback loop crosses it on its first free-running second.
+const RATE_WINDOW_MS = 1_000
+const RATE_MAX = 240
+
+interface RateSlot {
+  since: number
+  count: number
+  warned: boolean
+}
+
+const rate = new Map<string, RateSlot>()
+/** One slot per (widget, topic) ever delivered; a session that coins topic names
+ *  (`click:<name>`) shouldn't accumulate them forever. Dropping the lot only resets
+ *  the counters. */
+const MAX_RATE_SLOTS = 5_000
+
+/** False when this (widget, topic) is currently flooding, and the delivery is dropped. */
+function allowDelivery(widgetId: string, topic: string): boolean {
+  const key = widgetKey(widgetId, topic)
+  const now = Date.now()
+  if (rate.size > MAX_RATE_SLOTS) rate.clear()
+  let slot = rate.get(key)
+  if (!slot || now - slot.since > RATE_WINDOW_MS) {
+    slot = { since: now, count: 0, warned: false }
+    rate.set(key, slot)
+  }
+  slot.count++
+  if (slot.count <= RATE_MAX) return true
+  if (!slot.warned) {
+    slot.warned = true
+    console.warn(
+      `[nexow] wire feedback loop: "${topic}" hit ${RATE_MAX} deliveries/s into widget ${widgetId}; ` +
+        'pausing that topic for a moment. Check for two wired widgets that each re-emit what they receive.'
+    )
   }
   return false
 }
@@ -113,7 +258,7 @@ function pushRoute(map: Map<string, Route[]>, widgetId: string, route: Route) {
   else map.set(widgetId, [route])
 }
 
-/** Rebuild the widget->routes / id->link indexes if the links array changed. */
+/** Rebuild the widget->routes / id->link indexes if the wire list changed. */
 function ensureIndex(all: Link[]) {
   if (_indexedFrom === all) return
   _indexedFrom = all
@@ -124,83 +269,173 @@ function ensureIndex(all: Link[]) {
     if (!link.enabled) continue
     // The source widget (A) always routes forward.
     pushRoute(routes, link.sourceWidgetId, { linkId: link.id, side: 'A' })
-    // On a bidirectional link the target widget (B) also routes back.
+    // On a bidirectional wire the target widget (B) also routes back.
     if (link.bidirectional) pushRoute(routes, link.targetWidgetId, { linkId: link.id, side: 'B' })
   }
   _routesByWidget = routes
   _linksById = byId
 }
 
+/** Test hook: drop every live registration and in-flight trace. */
+export function __resetWidgetBus(): void {
+  bridges.clear()
+  linkRuntimes.clear()
+  traces.clear()
+  recent.clear()
+  rate.clear()
+  _indexedFrom = null
+  _routesByWidget = new Map()
+  _linksById = new Map()
+  _watchedLink = null
+  _lastDelivery.value = null
+}
+
 export function useWidgetBus() {
   const { links } = useLinks()
 
-  function registerBridge(widgetId: string, deliver: Deliver) {
-    bridges.set(widgetId, deliver)
+  /** Register one mounted frame of a widget. Returns its unregister fn; the widget id
+   *  stays routable for as long as ANY of its frames is up. */
+  function registerBridge(widgetId: string, deliver: Deliver): () => void {
+    let set = bridges.get(widgetId)
+    if (!set) {
+      set = new Set()
+      bridges.set(widgetId, set)
+    }
+    set.add(deliver)
+    return () => unregisterBridge(widgetId, deliver)
   }
-  function unregisterBridge(widgetId: string) {
-    bridges.delete(widgetId)
-    echo.delete(widgetId)
+
+  /** Drop one frame (pass the same `deliver`), or every frame of the widget. */
+  function unregisterBridge(widgetId: string, deliver?: Deliver) {
+    const set = bridges.get(widgetId)
+    if (!set) return
+    if (deliver) set.delete(deliver)
+    else set.clear()
+    if (set.size === 0) {
+      bridges.delete(widgetId)
+      recent.delete(widgetId)
+    }
   }
 
   function registerLink(linkId: string, feed: Feed) {
     linkRuntimes.set(linkId, feed)
   }
-  function unregisterLink(linkId: string) {
+  /** Drop a wire's runtime. With `feed`, only if it is still the registered one — a
+   *  torn-down duplicate must not unregister the runtime that replaced it. */
+  function unregisterLink(linkId: string, feed?: Feed) {
+    if (feed && linkRuntimes.get(linkId) !== feed) return
     linkRuntimes.delete(linkId)
   }
 
-  function deliverToWidget(widgetId: string, topic: string, payload: unknown) {
-    const deliver = bridges.get(widgetId)
-    if (!deliver) return
-    recordEcho(widgetId, topic, payload)
-    deliver(topic, payload)
+  /** Post into every mounted frame of a widget. */
+  function deliverToWidget(widgetId: string, topic: string, payload: unknown, traceId?: string) {
+    const set = bridges.get(widgetId)
+    if (!set || set.size === 0) return
+    if (!allowDelivery(widgetId, topic)) return
+    if (traceId) rememberDelivery(widgetId, topic, payload, traceId)
+    // Snapshot: a delivery handler may mount/unmount a frame.
+    for (const deliver of [...set]) deliver(topic, payload, traceId)
   }
 
-  /** A widget emitted an event: route it through every enabled Link it touches. */
-  function publish(sourceWidgetId: string, topic: string, payload: unknown) {
-    if (consumeEcho(sourceWidgetId, topic, payload)) return
+  /** Send a value out through every wire leaving `widgetId` that this trace has not
+   *  already used. This is one hop; the wire answers asynchronously via emitFromLink. */
+  function route(widgetId: string, topic: string, payload: unknown, trace: Trace) {
     ensureIndex(links.value)
-    const routes = _routesByWidget.get(sourceWidgetId)
+    const routes = _routesByWidget.get(widgetId)
     if (!routes) return
-    for (const r of routes) linkRuntimes.get(r.linkId)?.(r.side, topic, payload)
+    for (const r of routes) {
+      const key = linkKey(r.linkId, topic)
+      if (trace.visited.has(key)) continue
+      trace.visited.add(key)
+      linkRuntimes.get(r.linkId)?.(r.side, topic, payload, trace.id)
+    }
   }
 
-  /** A Link's connect() called toA/toB: deliver into the resolved widget. */
-  function emitFromLink(linkId: string, to: 'A' | 'B', topic: string, payload: unknown) {
+  /**
+   * A widget emitted a semantic event: route it through every enabled wire it touches.
+   *
+   * `traceId` is the sandbox's tag when the emit happened inside a delivery handler.
+   * Untagged, it may still be a late echo (adoptRecent); failing that it is a new user
+   * action and opens its own trace.
+   */
+  function publish(sourceWidgetId: string, topic: string, payload: unknown, traceId?: string) {
+    let trace = traceId ? traces.get(traceId) ?? null : null
+    if (!trace) trace = adoptRecent(sourceWidgetId, topic, payload)
+    if (!trace) {
+      trace = newTrace()
+      // The origin is visited, so nothing can hand this value straight back to it.
+      trace.visited.add(widgetKey(sourceWidgetId, topic))
+    }
+    route(sourceWidgetId, topic, payload, trace)
+  }
+
+  /**
+   * A Wire's connect() called toA/toB: deliver into the resolved widget AND carry the
+   * value onward through that widget's other wires, so a wire graph propagates without
+   * depending on the receiving widget to re-emit.
+   */
+  function emitFromLink(linkId: string, to: 'A' | 'B', topic: string, payload: unknown, traceId?: string) {
     ensureIndex(links.value)
     const link = _linksById.get(linkId)
     if (!link) return
     const widgetId = to === 'B' ? link.targetWidgetId : link.sourceWidgetId
-    if (linkId === _watchedLink) {
-      _lastDelivery.value = { topic, payload, widgetId, received: bridges.has(widgetId), at: Date.now() }
+
+    let trace = traceId ? traces.get(traceId) ?? null : null
+    if (!trace) {
+      // The wire ran without a trace (its iframe answered after the trace expired, or a
+      // "Test it" injection). Open one that already counts this wire as used, so the
+      // output cannot immediately re-enter the wire that produced it.
+      trace = newTrace()
+      trace.visited.add(linkKey(linkId, topic))
     }
-    deliverToWidget(widgetId, topic, payload)
+
+    if (linkId === _watchedLink) {
+      _lastDelivery.value = {
+        topic,
+        payload,
+        widgetId,
+        received: (bridges.get(widgetId)?.size ?? 0) > 0,
+        at: Date.now()
+      }
+    }
+
+    const key = widgetKey(widgetId, topic)
+    if (trace.visited.has(key)) return // this propagation already fed it this topic
+    trace.visited.add(key)
+    deliverToWidget(widgetId, topic, payload, trace.id)
+    // Onward: the widget's value changed, so its other wires carry it too. This runs
+    // whether or not that widget currently has a frame — a wire graph should mean the
+    // same thing wherever you happen to be looking, and a relay widget parked in
+    // another workspace (no iframe, see useWidgetsActive's mount gate) must not
+    // silently sever the wires downstream of it.
+    route(widgetId, topic, payload, trace)
   }
 
   /**
-   * Feed one Link's runtime directly, as if the widget on `from` had emitted it.
+   * Feed one Wire's runtime directly, as if the widget on `from` had emitted it.
    *
-   * Deliberately NOT publish(): that routes through every link the widget touches and
-   * runs the echo guard first, so a test event identical to the last delivered value
-   * would be silently swallowed — the one case where the user is entitled to see
-   * something happen. Returns false when the Link has no running iframe (disabled, no
-   * code yet, or its canvas isn't mounted), which is itself the answer.
+   * Deliberately NOT publish(): that routes through every wire the widget touches,
+   * where the test is about ONE wire. Returns false when the Wire has no running
+   * iframe (disabled, no code yet, or its canvas isn't mounted), which is itself the
+   * answer.
    */
   function simulateForLink(linkId: string, from: 'A' | 'B', topic: string, payload: unknown): boolean {
     const feed = linkRuntimes.get(linkId)
     if (!feed) return false
-    feed(from, topic, payload)
+    const trace = newTrace()
+    trace.visited.add(linkKey(linkId, topic))
+    feed(from, topic, payload, trace.id)
     return true
   }
 
   /** Deliver a topic to EVERY mounted widget (they filter by their own ctx.on).
-   *  Used for bot signals, which aren't Link-routed: a bot's signal fans out under
-   *  `bot:<id>`, and only widgets subscribed to that topic react. No echo-loop risk
-   *  — the server never re-emits a delivery. */
+   *  Used for bot/agent signals, which aren't wire-routed: a bot's signal fans out
+   *  under `bot:<id>`, and only widgets subscribed to that topic react. No trace: a
+   *  signal is an inbound fact, not a hop in somebody's wire graph, and if a widget
+   *  reacts by emitting, that emit is its own new propagation. */
   function broadcast(topic: string, payload: unknown) {
-    for (const [widgetId, deliver] of bridges) {
-      recordEcho(widgetId, topic, payload)
-      deliver(topic, payload)
+    for (const set of [...bridges.values()]) {
+      for (const deliver of [...set]) deliver(topic, payload)
     }
   }
 

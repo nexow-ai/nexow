@@ -233,9 +233,18 @@ Describe the wiring in English (“when I pick a row here, filter the other
 widget”) or drag from a widget's port onto another. Wires can also attach a
 **connection, bot, or agent** so the widget is rebuilt against that source.
 
+Wires compose into a **graph**, not just pairs. Wire A to B and B to C and a
+change in A reaches C; wire two widgets to a shared hub and a pick in either
+spoke reaches the other. You never have to make a widget echo what it was
+given — the app carries a change across the whole graph itself, and follows
+causality so a two-way wire can't loop.
+
 Wires have their own generated code, version history, enable/disable, and a
 test harness (send a topic/payload as if the source widget emitted it). They
-can span screens and workspaces.
+can span screens and workspaces — though a widget in a workspace you are not
+looking at isn't running, so it catches up when you switch to it.
+
+How it works: [`docs/wires.md`](docs/wires.md).
 
 ---
 
@@ -679,6 +688,9 @@ Deeper architecture notes live in [`docs/`](docs/):
   what travels per kind, listing pages, and the USDC-on-Solana payment rail.
 - [Starter widgets](docs/starter-widgets.md) — how the Examples pack is built,
   smoked, and seeded.
+- [Wires](docs/wires.md) — how an event travels from one widget to another, and
+  how the graph is kept loop-free without swallowing anything
+  (`node scripts/wire-harness.mjs` drives the whole loop in a real browser).
 - [Web embeds](docs/web-embeds.md) — the iframe / server / remote-browser ladder.
 - [Native capabilities](docs/native-capabilities.md) — PWA device APIs and the
   capability registry.
