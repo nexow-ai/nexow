@@ -486,6 +486,7 @@ const connectionValue = computed(() => {
       >
         {{ t('monitor.breakdown.idleConnectors') }}
       </p>
+      <MonitorBreakdown :rows="breakdownRows" :empty="breakdownEmpty" />
     </section>
 
     <!-- System -->
