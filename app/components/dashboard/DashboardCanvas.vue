@@ -105,6 +105,7 @@ const recordingThisScreen = computed(() =>
   isRecordingScreen() && activeDashboard.value?.id === props.dashboard.id)
 
 const shareHost = useShareHost()
+const { exportScreen, importScreen, exporting: exportingScreen, importing: importingScreen } = useScreenBundle()
 
 const toast = useToast()
 
@@ -1053,6 +1054,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     }
   ],
   [
+    // Down/up the whole screen as a folder — the canvas's counterpart to the Code
+    // tab's per-widget source download, and the only door that carries EVERYTHING
+    // (history, conversations, settings) rather than the runnable head a publish
+    // carries. See app/screens/bundle.ts.
+    {
+      label: t('widget.bundle.export'),
+      icon: 'i-lucide-folder-down',
+      disabled: exportingScreen.value || (!props.dashboard.widgets.length && !boardElements.value.length),
+      onSelect: () => { void exportScreen(props.dashboard) }
+    },
+    {
+      // Additive and never destructive: the file arrives as a NEW screen, so this
+      // stays available on a LOCKED screen — the lock protects this canvas, and an
+      // import does not touch it.
+      label: t('widget.bundle.import'),
+      icon: 'i-lucide-folder-up',
+      disabled: importingScreen.value,
+      onSelect: () => { void importScreen() }
+    }
+  ],
+  [
     // Same Collaborate live… item as the screen-tab menu, parked with Publish
     // so the two sharing doors stay next to each other on the canvas too.
     ...(!isCollabGuest.value
@@ -1281,9 +1303,6 @@ async function confirmRemoveWidget() {
         v-if="!props.dashboard.widgets.length && !boardElements.length"
         class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4"
       >
-        <!-- A roll from the background-scene library (animated 2D/3D chart) so
-             a blank screen previews the kind of thing it's waiting to hold. -->
-        <CommonAmbientChartScene style="opacity: 0.35" />
         <DashboardAddPalette
           class="pointer-events-auto"
           :hint="$t('widget.screenEmpty')"

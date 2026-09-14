@@ -1,12 +1,11 @@
 // The random background-scene library behind the app's empty surfaces.
 //
-// An empty widget (EmptyHero) and an empty screen (DashboardAddPalette's host)
-// used to dress themselves from one tiny pool — a few blurred glow orbs and a
-// random gradient pair. This module is that idea grown up: a library of animated
-// DATA-CHART scenes — 2D (candles, lines, bars, donut, radar, heatmap, scatter,
-// order-book depth, gauge) and 3D (spinning wireframe cube, isometric bar grid,
-// wireframe globe, layered ribbon) — rolled at random per mount so every blank
-// surface looks like a different living dashboard.
+// An empty widget (EmptyHero) used to dress itself from one tiny pool — a few
+// blurred glow orbs and a random gradient pair. This module is that idea grown
+// up: a library of animated DATA-CHART scenes — 2D (candles, lines, bars, donut,
+// radar, heatmap, scatter, order-book depth, gauge) and 3D (spinning wireframe
+// cube, isometric bar grid, wireframe globe, layered ribbon) — rolled at random
+// per mount so every blank widget looks like a different living dashboard.
 //
 // Pure data only: each roll fabricates the scene's numbers (a candle walk, bar
 // heights, heat cells…) and picks its accent pair; CommonAmbientChartScene.vue

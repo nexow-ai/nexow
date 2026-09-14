@@ -39,6 +39,8 @@ describe('DashboardCanvas', () => {
     for (const label of ['Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
+    // Empty screens stay quiet — no rolled ambient chart behind the palette.
+    expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
   })
 
   it('renders one stubbed WidgetBox per widget and no empty state', async () => {
@@ -210,6 +212,39 @@ describe('DashboardCanvas', () => {
     expect(collabIdx).toBeLessThan(publishIdx)
     // Free accounts still get a click — the dialog gates the feature.
     expect(shareGroup[collabIdx]!.disabled).toBe(false)
+  })
+
+  it('offers the screen archive pair, with export gated on there being something to export', async () => {
+    const { addDashboard } = useDashboards()
+    const empty = addDashboard()
+
+    const emptyWrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: empty },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    type Item = { label: string; disabled?: boolean }
+    const itemsOf = (w: typeof emptyWrapper) =>
+      (w.vm as unknown as { menuItems: Item[][] }).menuItems
+    const find = (w: typeof emptyWrapper, label: string) => itemsOf(w).flat().find((i) => i.label === label)
+
+    // Nothing on the screen: there is no archive to write, but a file can still come IN.
+    expect(find(emptyWrapper, 'Download screen (.zip)')?.disabled).toBe(true)
+    expect(find(emptyWrapper, 'Import screen from .zip…')?.disabled).toBe(false)
+
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+    dashboard.locked = true
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    expect(find(wrapper, 'Download screen (.zip)')?.disabled).toBe(false)
+    // Importing is additive — it never touches this canvas, so the screen lock does not
+    // gate it the way Add widget or Clean dashboard are gated.
+    expect(find(wrapper, 'Import screen from .zip…')?.disabled).toBe(false)
+    // Both live in one group, next to each other.
+    const group = itemsOf(wrapper).find((g) => g.some((i) => i.label === 'Download screen (.zip)'))!
+    expect(group.map((i) => i.label)).toEqual(['Download screen (.zip)', 'Import screen from .zip…'])
   })
 
   // Quick insert: the toolbar flashes the empty screen's add composition over a
