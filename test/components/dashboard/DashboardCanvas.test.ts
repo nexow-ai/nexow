@@ -393,9 +393,11 @@ describe('DashboardCanvas', () => {
       props: { dashboard: makeDashboard() },
       global: { stubs: { DashboardWidgetBox: true } }
     })
-    const png = new File(['x'], 'chart.png', { type: 'image/png' })
+    // A non-image on purpose: the image branch prompts for sign-in when signed out,
+    // which drags global auth state into a test that is only about routing.
+    const notes = new File(['x'], 'notes.txt', { type: 'text/plain' })
     await wrapper.find('.canvas-grid').trigger('drop', {
-      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [png], getData: () => '', setData: () => {} }
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [notes], getData: () => '', setData: () => {} }
     })
     expect(importScreen).not.toHaveBeenCalled()
   })
