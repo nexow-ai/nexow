@@ -3,7 +3,9 @@
 A **screen bundle** is a whole canvas as a folder of files: every widget's source and
 history, every conversation that produced it, the wires between them, and every setting
 the screen and its boxes had. Right-click a canvas → **Download screen (.zip)** writes
-one; **Import screen from .zip…** turns one back into a screen.
+one; **Import screen from .zip…** turns one back into a screen — as does dropping the
+.zip straight onto the canvas, which is the route that still works if a browser refuses
+to open a file dialog.
 
 It is the third way a screen can leave the app, and the only one that copies it:
 
