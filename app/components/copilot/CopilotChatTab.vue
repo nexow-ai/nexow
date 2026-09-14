@@ -9,6 +9,7 @@ import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTy
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit } from '~/copilot/copilotContract'
 import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
+import { COPILOT_THREAD_MIN, fitCopilotPromptHeight } from '~/copilot/copilotComposer'
 import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
@@ -160,6 +161,50 @@ const composerResizing = ref(false)
 let resizeStartY = 0
 let resizeStartHeight = 0
 
+// PanelStack mounts this tab while the panel is dormant (`content-visibility:
+// hidden`, 0×0). Measure from ResizeObserver, never from onMounted — a 0 read
+// kept as the height would hide the send row until the next resize.
+const rootEl = ref<HTMLElement | null>(null)
+const composerEl = ref<HTMLElement | null>(null)
+const promptBoxEl = ref<HTMLElement | null>(null)
+const rootHeight = ref(0)
+const tabsHeight = ref(0)
+const chromeHeight = ref(0)
+let fitObserver: ResizeObserver | null = null
+
+function measureComposerFit() {
+  const root = rootEl.value
+  if (!root) return
+  const room = root.clientHeight
+  if (room <= 0) return
+  rootHeight.value = room
+  const tabs = root.querySelector<HTMLElement>('.copilot-tabs')
+  tabsHeight.value = tabs?.offsetHeight ?? 0
+  const shell = composerEl.value
+  const prompt = promptBoxEl.value
+  // scrollHeight (not offsetHeight): an open controls panel can make the
+  // composer taller than its max-height; we still need the FULL chrome so the
+  // prompt shrinks instead of shoving the send row into a scroll gutter.
+  if (shell && prompt) chromeHeight.value = Math.max(0, shell.scrollHeight - prompt.offsetHeight)
+}
+
+const effectiveComposerHeight = computed(() => fitCopilotPromptHeight({
+  room: rootHeight.value,
+  tabs: tabsHeight.value,
+  chrome: chromeHeight.value,
+  wanted: composerHeight.value,
+  min: COMPOSER_MIN,
+  max: COMPOSER_MAX,
+  threadMin: COPILOT_THREAD_MIN
+}))
+
+/** Hard ceiling so the composer cannot paint past the column, even if chrome
+ *  grows (controls open, attachments wrap, a narrow send row). */
+const composerMaxHeight = computed(() => {
+  if (rootHeight.value <= 0) return undefined
+  return Math.max(0, rootHeight.value - tabsHeight.value)
+})
+
 function onComposerResizeMove(e: PointerEvent) {
   composerHeight.value = Math.min(
     COMPOSER_MAX,
@@ -178,7 +223,7 @@ function stopComposerResize() {
 function onComposerResizeStart(e: PointerEvent) {
   e.preventDefault()
   resizeStartY = e.clientY
-  resizeStartHeight = composerHeight.value
+  resizeStartHeight = effectiveComposerHeight.value
   composerResizing.value = true
   window.addEventListener('pointermove', onComposerResizeMove)
   window.addEventListener('pointerup', stopComposerResize)
@@ -411,11 +456,17 @@ onMounted(() => {
   // CopilotPanel.vue), so reading it on mount is enough; no watcher needed.
   const prefill = takePendingSkillPrompt()
   if (prefill) input.value = prefill
+  if (typeof ResizeObserver === 'undefined') return
+  fitObserver = new ResizeObserver(measureComposerFit)
+  if (rootEl.value) fitObserver.observe(rootEl.value)
+  if (composerEl.value) fitObserver.observe(composerEl.value)
 })
 
 onBeforeUnmount(() => {
   if (clockTimer) clearInterval(clockTimer)
   stopComposerResize()
+  fitObserver?.disconnect()
+  fitObserver = null
 })
 
 // Built once per locale, not once per tick: constructing an Intl.DateTimeFormat is the
@@ -431,7 +482,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
 
 <template>
-  <div class="copilot-chat flex h-full min-h-0 flex-col overflow-hidden" :class="{ 'copilot-crt': copilotCrt }">
+  <div ref="rootEl" class="copilot-chat flex h-full min-h-0 min-w-0 flex-col overflow-hidden" :class="{ 'copilot-crt': copilotCrt }">
     <CopilotThreadTabs />
 
     <div
@@ -582,8 +633,14 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
     />
 
     <!-- Composer — drag the top edge to resize the prompt field. The send row
-         and controls stay outside the height box so they cannot be clipped. -->
-    <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
+         and controls stay outside the height box so they cannot be clipped.
+         max-height + overflow-y-auto is the last word on a short/narrow panel
+         (open controls, wrapped attachments): the column never paints past the fold. -->
+    <div
+      ref="composerEl"
+      class="group/composer relative min-h-0 min-w-0 shrink-0 overflow-y-auto border-t border-default px-3 pb-3 pt-3"
+      :style="composerMaxHeight != null ? { maxHeight: `${composerMaxHeight}px` } : undefined"
+    >
       <div
         class="absolute inset-x-3 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -610,8 +667,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
       </div>
 
       <div
+        ref="promptBoxEl"
         class="flex min-h-0 flex-col overflow-hidden"
-        :style="{ height: `${composerHeight}px` }"
+        :style="{ height: `${effectiveComposerHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
           ref="composer"
@@ -623,7 +681,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           @vanish="onSubmit"
         />
       </div>
-      <div class="mt-1.5 flex shrink-0 items-center justify-between gap-2">
+      <div class="mt-1.5 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1">
           <!-- Dictation, next to the attach button: both are ways to get
                something INTO the turn that isn't typing. -->
