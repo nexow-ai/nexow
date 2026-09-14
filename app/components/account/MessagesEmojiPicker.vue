@@ -311,7 +311,7 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
         </div>
         <div
           v-else
-          class="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-default px-1 py-1"
+          class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default px-1 py-1"
         >
           <UTooltip
             v-for="tab in emojiTabs"
