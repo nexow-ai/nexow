@@ -19,6 +19,7 @@ import {
 } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const props = defineProps<{
   widgetId: string
@@ -114,22 +115,11 @@ const trailingEmpty = computed(() => {
 })
 
 const offScreenMenuOpen = ref(false)
+const overflowOpen = ref(false)
+
 function jumpToLink(entry: OffScreenLinkEntry) {
   offScreenMenuOpen.value = false
   emit('jumpOffScreen', entry)
-}
-
-// Double-click the bar to maximize/restore — the window-title-bar convention,
-// and the only place it fires. The body deliberately doesn't claim it: widgets
-// generate their own UI and may need double-click themselves.
-//
-// The title's inline editor already stops its own dblclick, and the control
-// buttons stop pointerdown but not dblclick, so guard against both rather than
-// maximizing when someone double-taps the rerender button.
-function onDblClick(e: MouseEvent) {
-  const t = e.target
-  if (t instanceof Element && t.closest('button, a, input, [contenteditable="true"]')) return
-  emit('toggleMaximize')
 }
 
 // Rerender: spin the icon for one turn so the click reads as "it restarted",
@@ -147,11 +137,151 @@ function onRerender() {
 onBeforeUnmount(() => {
   if (spinTimer) clearTimeout(spinTimer)
 })
+
+const showOverflowCapture = computed(() => !recordingHere.value && shows('capture'))
+
+const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
+  const editable = !props.isLocked
+  const groups: WidgetHeaderMenuGroup[] = []
+
+  if (editable && shows('editorTabs')) {
+    const items = [
+      ...(props.isPrompt
+        ? [{
+            id: 'show',
+            icon: 'i-lucide-layout-dashboard',
+            label: t('widget.showWidget'),
+            kbds: kbdsFor('toggle-edit'),
+            onSelect: showWidget
+          }]
+        : []),
+      ...editorTabButtons.map(tab => ({
+        id: tab.id,
+        icon: tab.icon,
+        label: t(tab.labelKey),
+        kbds: tab.id === 'prompt' && !props.isPrompt ? kbdsFor('toggle-edit') : undefined,
+        active: isEditorTabActive(tab.id),
+        onSelect: () => openEditorTab(tab.id)
+      }))
+    ]
+    groups.push({
+      id: 'editor',
+      label: t('widget.headerMenu.editor'),
+      icon: 'i-lucide-message-square',
+      submenu: true,
+      items
+    })
+  }
+
+  const actions = [
+    ...(shows('publish')
+      ? [{
+          id: 'publish',
+          icon: 'i-lucide-share-2',
+          label: t('widget.shareToCommunity'),
+          onSelect: () => emit('share')
+        }]
+      : []),
+    ...(shows('rerender')
+      ? [{
+          id: 'rerender',
+          icon: 'i-lucide-refresh-cw',
+          label: t('widget.rerender'),
+          spinning: spinning.value,
+          disabled: props.isPrompt,
+          onSelect: onRerender
+        }]
+      : [])
+  ]
+  if (actions.length) groups.push({ id: 'actions', items: actions })
+
+  const windowItems = [
+    ...(editable && shows('tile')
+      ? [{
+          id: 'tile',
+          icon: 'i-lucide-minimize',
+          label: t('widget.collapseToTile'),
+          kbds: kbdsFor('toggle-tile'),
+          onSelect: () => emit('collapseToTile')
+        }]
+      : []),
+    ...(editable && shows('minimize')
+      ? [{
+          id: 'minimize',
+          icon: 'i-lucide-minimize-2',
+          label: t('widget.minimize'),
+          kbds: kbdsFor('minimize-widget'),
+          disabled: !props.maximized && !props.fullscreen && !!props.minimized,
+          onSelect: () => emit('minimize')
+        }]
+      : []),
+    ...(shows('maximize')
+      ? [{
+          id: 'maximize',
+          icon: props.maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
+          label: props.maximized ? t('widget.restore') : t('widget.maximize'),
+          kbds: kbdsFor('toggle-maximize'),
+          onSelect: () => emit('toggleMaximize')
+        }]
+      : []),
+    ...(shows('fullscreen')
+      ? [{
+          id: 'fullscreen',
+          icon: props.fullscreen ? 'i-lucide-shrink' : 'i-lucide-maximize',
+          label: props.fullscreen ? t('widget.restore') : t('widget.fullscreen'),
+          kbds: kbdsFor('toggle-widget-fullscreen'),
+          onSelect: () => emit('toggleFullscreen')
+        }]
+      : [])
+  ]
+  if (windowItems.length) {
+    groups.push({
+      id: 'window',
+      label: t('widget.headerMenu.window'),
+      icon: 'i-lucide-app-window',
+      submenu: true,
+      items: windowItems
+    })
+  }
+
+  if (shows('close') && (editable || (!!props.widgetLocked && !props.dashboardLocked))) {
+    groups.push({
+      id: 'close',
+      items: [{
+        id: 'close',
+        icon: props.widgetLocked ? 'i-lucide-lock' : 'i-lucide-x',
+        label: props.widgetLocked ? t('widget.unlockWidget') : t('widget.closeWidget'),
+        kbds: props.widgetLocked ? undefined : kbdsFor('remove-widget'),
+        danger: !props.widgetLocked,
+        onSelect: () => props.widgetLocked ? emit('toggleLock') : emit('remove')
+      }]
+    })
+  }
+
+  return groups
+})
+
+const overflowEmpty = computed(() =>
+  trailingEmpty.value || (!overflowGroups.value.length && !showOverflowCapture.value)
+)
+
+// Double-click the bar to maximize/restore — the window-title-bar convention,
+// and the only place it fires. The body deliberately doesn't claim it: widgets
+// generate their own UI and may need double-click themselves.
+//
+// The title's inline editor already stops its own dblclick, and the control
+// buttons stop pointerdown but not dblclick, so guard against both rather than
+// maximizing when someone double-taps the rerender button.
+function onDblClick(e: MouseEvent) {
+  const t = e.target
+  if (t instanceof Element && t.closest('button, a, input, [contenteditable="true"]')) return
+  emit('toggleMaximize')
+}
 </script>
 
 <template>
   <div
-    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+    class="widget-hdr no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // `touch-none` claims the touch so the drag isn't stolen by a scroll — but
@@ -240,6 +370,28 @@ onBeforeUnmount(() => {
         @screenshot="emit('screenshot')"
         @share-image="emit('shareImage')"
       />
+
+      <DashboardWidgetHeaderMenu
+        v-if="!overflowEmpty"
+        v-model:open="overflowOpen"
+        class="header-actions-menu"
+        :class="{ 'is-open': overflowOpen }"
+        :groups="overflowGroups"
+        :aria-label="t('widget.headerMenu.widgetAria')"
+        :title="t('widget.headerMenu.title')"
+        :active="isPrompt"
+      >
+        <template v-if="showOverflowCapture" #capture>
+          <DashboardWidgetCaptureButton
+            :widget-id="widgetId"
+            :title="title"
+            variant="row"
+            :disabled="isPrompt"
+            @screenshot="emit('screenshot')"
+            @share-image="emit('shareImage')"
+          />
+        </template>
+      </DashboardWidgetHeaderMenu>
 
       <div
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
@@ -419,6 +571,32 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* The bar is sized by the widget box the user dragged — collapse the icon
+   cluster to a hamburger once those icons would eat the title. 28rem is just
+   above the full hover row (~14 × 24px + gaps), so a phone or a narrow tile
+   gets the menu and a wide box keeps one-tap icons. */
+.widget-hdr {
+  container: widget-hdr / inline-size;
+}
+
+.header-actions-menu {
+  display: none;
+}
+
+.header-actions-menu.is-open {
+  display: flex;
+}
+
+@container widget-hdr (max-width: 28rem) {
+  .header-hover-actions {
+    display: none !important;
+  }
+
+  .header-actions-menu {
+    display: flex;
+  }
+}
+
 /* One full turn on click — the visible receipt that the sandbox was re-booted. */
 .widget-rerender-spin :deep(.iconify),
 .widget-rerender-spin :deep(span[class*='i-lucide']) {

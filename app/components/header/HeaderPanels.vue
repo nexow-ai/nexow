@@ -387,16 +387,7 @@ onBeforeUnmount(() => {
           :aria-expanded="popoverOpen"
           :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
         >
-          <svg
-            class="panels-menu-icon size-4"
-            :class="{ 'is-open': popoverOpen }"
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-          >
-            <rect class="panels-menu-icon__line panels-menu-icon__top" x="2.5" y="3.5" width="11" height="1.5" rx="0.75" />
-            <rect class="panels-menu-icon__line panels-menu-icon__mid" x="2.5" y="7.25" width="11" height="1.5" rx="0.75" />
-            <rect class="panels-menu-icon__line panels-menu-icon__bot" x="2.5" y="11" width="11" height="1.5" rx="0.75" />
-          </svg>
+          <UiHamburgerIcon :open="popoverOpen" />
         </UButton>
       </div>
 
@@ -511,30 +502,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Merged-trigger hamburger → X. Lines share one transform-origin so the X
-   lands on the icon centre; mid fades while top/bot rotate into place. */
-.panels-menu-icon__line {
-  fill: currentColor;
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 160ms ease;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.panels-menu-icon.is-open .panels-menu-icon__top {
-  transform: translateY(3.75px) rotate(45deg);
-}
-
-.panels-menu-icon.is-open .panels-menu-icon__mid {
-  opacity: 0;
-  transform: scaleX(0);
-}
-
-.panels-menu-icon.is-open .panels-menu-icon__bot {
-  transform: translateY(-3.75px) rotate(-45deg);
-}
-
 /* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
    re-generated preview while the panel is closed), so the update is noticeable.
    The radius comes from the tab it pulses on, so the halo follows its shape. */
@@ -612,10 +579,6 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .panel-toggle-pulse {
     animation: none;
-  }
-
-  .panels-menu-icon__line {
-    transition: none;
   }
 }
 </style>
