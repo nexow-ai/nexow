@@ -53,6 +53,7 @@ import {
   estimateTokens,
   planCompaction
 } from '~/copilot/copilotContext'
+import { buildCopilotHistory } from '~/copilot/copilotHistory'
 import { runCopilotAgentLoop, type AnthropicLike } from '~/copilot/copilotAgentLoop'
 import {
   COPILOT_SERVER_TOOLS,
@@ -121,9 +122,6 @@ function slug(title: string | undefined, fallback: string): string {
   const base = (title ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
   return base || fallback
 }
-
-// Cap an inlined data attachment so a huge JSON/CSV never blows the request.
-const MAX_DATA_INLINE = 20000
 
 // The system prompt is the same on every turn and is most of a fresh conversation's
 // prompt, so the context estimate has to include it — but building it is a few KB of
@@ -695,42 +693,10 @@ export function useCopilot() {
   // ── Building the Anthropic request ───────────────────────────────────────
 
   /** Map the transcript to Anthropic message params. User turns carry multimodal
-   *  content (text + images + inlined data); assistant turns carry their answer text. */
+   *  content (text + images + inlined data); assistant turns carry their answer
+   *  (or reasoning / error, so a hole can never become two user turns in a row). */
   function buildHistory(upto: CopilotMessage[]): Array<{ role: 'user' | 'assistant', content: unknown }> {
-    const out: Array<{ role: 'user' | 'assistant', content: unknown }> = []
-    for (const m of upto) {
-      // A compaction summary IS the history it replaced — sent as the user turn it
-      // structurally is, tagged so the model reads it as a record rather than as
-      // something the user just said.
-      if (m.summary) {
-        out.push({
-          role: 'user',
-          content: [{ type: 'text', text: `<conversation_summary>\n${m.summary.text}\n</conversation_summary>` }]
-        })
-      } else if (m.role === 'user') {
-        const blocks: unknown[] = []
-        for (const part of m.parts ?? []) {
-          if (part.type === 'text') {
-            if (part.text.trim()) blocks.push({ type: 'text', text: part.text })
-          } else {
-            const att = part.attachment
-            if (att.kind === 'image') {
-              const comma = att.url.indexOf(',')
-              const data = comma >= 0 ? att.url.slice(comma + 1) : att.url
-              blocks.push({ type: 'image', source: { type: 'base64', media_type: att.mediaType || 'image/png', data } })
-            } else {
-              const bodyText = (att.text ?? '').slice(0, MAX_DATA_INLINE)
-              blocks.push({ type: 'text', text: `Attached file ${att.name} (${att.mediaType}):\n${bodyText}` })
-            }
-          }
-        }
-        if (blocks.length) out.push({ role: 'user', content: blocks })
-      } else {
-        const text = assistantText(m)
-        if (text && m.status !== 'error') out.push({ role: 'assistant', content: text })
-      }
-    }
-    return out
+    return buildCopilotHistory(upto)
   }
 
 
@@ -985,6 +951,11 @@ export function useCopilot() {
     // writes into `session` (captured), so if the user starts a new chat or opens
     // another thread mid-run, this one keeps streaming into its own transcript.
     const session = activeSession()
+    // Take the run lock BEFORE the awaited pre-flight / auto-compact. Those can
+    // take seconds; without the lock a second Enter during that window starts a
+    // parallel turn in the same thread (consecutive user bubbles, two Anthropic
+    // calls, the follow-up looking like "AI unavailable").
+    markRunning(session.id)
 
     // Pre-flight, tolerated rather than required. Both read storage — the second also
     // re-reads the account vault — so on a flaky connection either can reject, and a
