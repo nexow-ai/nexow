@@ -68,12 +68,13 @@ describe('AccountMessagesEmojiPicker', () => {
   it('renders the caller own trigger and one rail tab per catalogue group', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button.trigger').exists()).toBe(true)
-    // No recents yet, so the rail is exactly the emoji groups. Stickers live
-    // behind the animated button after search.
+    // No recents yet, so the rail is the emoji groups plus Connections.
+    // Stickers live behind the animated button after search.
     expect(railLabels(wrapper)).toEqual([
       'Smileys', 'Gestures', 'People', 'Hearts', 'Animals', 'Nature',
       'Food & drink', 'Activity', 'Games', 'Travel & places', 'Weather',
-      'Clothing', 'Music', 'Objects', 'Markets', 'Symbols', 'Flags'
+      'Clothing', 'Music', 'Objects', 'Markets', 'Symbols', 'Flags',
+      'Connections'
     ])
     expect(wrapper.find('.panel button[aria-label="Stickers & GIFs"]').exists()).toBe(true)
     expect(railLabels(wrapper)).not.toContain('Recent')
