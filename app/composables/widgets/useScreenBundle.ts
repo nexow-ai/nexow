@@ -28,7 +28,7 @@ const MAX_ARCHIVE_BYTES = 96 * 1024 * 1024
 
 export function useScreenBundle() {
   const { t } = useI18n({ useScope: 'global' })
-  const { saveFile, openFiles } = useFilePicker()
+  const { saveFile, openFilesDetailed } = useFilePicker()
   const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot } = useDashboards()
   const { public: { appVersion } } = useRuntimeConfig()
 
@@ -64,13 +64,16 @@ export function useScreenBundle() {
         return false
       }
       if (outcome === 'cancelled') return false
+      // Forced, like every other notice here: `notify` throttles by title for 8s, and
+      // the one thing a deliberate, one-shot action must never do is complete in silence.
       notify({
         level: 'success',
         title: t('widget.bundle.exported', { name: dashboard.name }),
         description: t('widget.bundle.exportedDetail', {
           widgets: bundle.widgets.length,
           versions: bundle.widgets.reduce((n, w) => n + w.versions.length, 0)
-        })
+        }),
+        force: true
       })
       return true
     } catch {
@@ -103,6 +106,32 @@ export function useScreenBundle() {
   }
 
   /**
+   * The file to import, or null.
+   *
+   * Nulls are not all the same and the difference is the whole bug this exists for: a
+   * user who cancels wants silence, and a user whose dialog never opened wants to be
+   * TOLD — otherwise clicking the menu item appears to do nothing at all, forever, with
+   * no way to tell whether the app is broken or just slow.
+   */
+  async function pickBundleFile(): Promise<File | null> {
+    const { files, outcome } = await openFilesDetailed({
+      mimeType: 'application/zip',
+      extensions: ['.zip'],
+      pickerId: 'screen-bundle'
+    })
+    if (outcome === 'picked' && files[0]) return files[0]
+    if (outcome === 'failed') {
+      notify({
+        level: 'error',
+        title: t('widget.bundle.pickerFailed'),
+        description: t('widget.bundle.pickerFailedHint'),
+        force: true
+      })
+    }
+    return null
+  }
+
+  /**
    * Add a screen from a .zip as a NEW screen in the current workspace.
    *
    * Always additive: nothing that is already on the device is touched, so importing the
@@ -111,15 +140,12 @@ export function useScreenBundle() {
    */
   async function importScreen(picked?: File): Promise<string | null> {
     if (importing.value) return null
-    const file = picked ?? (await openFiles({
-      mimeType: 'application/zip',
-      extensions: ['.zip'],
-      pickerId: 'screen-bundle'
-    }))[0]
-    if (!file) return null
-
     importing.value = true
     try {
+      const file = picked ?? (await pickBundleFile())
+      // A cancelled dialog is an answer, not a failure: say nothing. Anything else has
+      // already been reported by pickBundleFile.
+      if (!file) return null
       const target = importTarget()
       if (!target) {
         notify({ level: 'error', title: t('widget.bundle.importFailed'), force: true })
@@ -150,7 +176,8 @@ export function useScreenBundle() {
         title: t('widget.bundle.imported', { name: build.dashboard.name }),
         description: build.skipped.length
           ? t('widget.bundle.importedSkipped', { count: build.skipped.length, names: build.skipped.slice(0, 3).join(', ') })
-          : t('widget.bundle.importedDetail', { count: build.dashboard.widgets.length })
+          : t('widget.bundle.importedDetail', { count: build.dashboard.widgets.length }),
+        force: true
       })
       return build.dashboard.id
     } catch (e) {

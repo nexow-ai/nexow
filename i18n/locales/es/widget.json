@@ -228,7 +228,9 @@
       "importedDetail": "{count} widget(s) restaurados con su código, historial y conversaciones.",
       "importedSkipped": "No se pudieron restaurar {count} widget(s): {names}",
       "importEmpty": "Ese archivo no contenía widgets que restaurar.",
-      "importFailed": "No se pudo importar esa pantalla"
+      "importFailed": "No se pudo importar esa pantalla",
+      "pickerFailed": "No se abrió el selector de archivos",
+      "pickerFailedHint": "Tu navegador lo bloqueó. Vuelve a pulsar Importar pantalla y, si no se abre nada, prueba en una ventana normal (no privada)."
     },
     "publishScreen": "Publicar pantalla",
     "publishWorkspace": "Publicar espacio",

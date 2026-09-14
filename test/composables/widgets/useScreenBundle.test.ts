@@ -14,7 +14,7 @@ import { addVersion, getWidgetRecord, newId, setWidgetChat } from '~/widgets/db'
 import { readBundleFiles } from '~/screens/bundle'
 import { stripCommonPrefix, unzipTextFiles } from '~/widgets/zip'
 import { COLLAB_WORKSPACE_ID, useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
-import type { OpenFileOptions, SaveFileOptions, SaveOutcome } from '~/composables/native/useFilePicker'
+import type { OpenFileOptions, OpenFilesResult, SaveFileOptions, SaveOutcome } from '~/composables/native/useFilePicker'
 
 const notify = vi.fn()
 vi.mock('~/utils/notify', () => ({
@@ -32,12 +32,20 @@ mockNuxtImport('useI18n', () => () => ({ t: (key: string) => key }))
 const saveFile = vi.fn<(contents: string | Blob, options: SaveFileOptions) => Promise<SaveOutcome>>(
   async () => 'saved'
 )
-const openFiles = vi.fn<(options: OpenFileOptions) => Promise<File[]>>(async () => [])
+const openFilesDetailed = vi.fn<(options: OpenFileOptions) => Promise<OpenFilesResult>>(
+  async () => ({ files: [], outcome: 'cancelled' })
+)
 mockNuxtImport('useFilePicker', () => () => ({
   nativeFilesSupported: { value: false },
   saveFile,
-  openFiles
+  openFiles: async (o: OpenFileOptions) => (await openFilesDetailed(o)).files,
+  openFilesDetailed
 }))
+
+/** The picker answering with a file the user chose. */
+function picks(file: File) {
+  openFilesDetailed.mockResolvedValueOnce({ files: [file], outcome: 'picked' })
+}
 
 const { useScreenBundle } = await import('~/composables/widgets/useScreenBundle')
 
@@ -79,9 +87,9 @@ describe('useScreenBundle', () => {
   beforeEach(() => {
     notify.mockClear()
     saveFile.mockClear()
-    openFiles.mockClear()
+    openFilesDetailed.mockClear()
     saveFile.mockResolvedValue('saved')
-    openFiles.mockResolvedValue([])
+    openFilesDetailed.mockResolvedValue({ files: [], outcome: 'cancelled' })
   })
 
   // ---- Download ---------------------------------------------------------------
@@ -136,7 +144,7 @@ describe('useScreenBundle', () => {
 
     const { dashboards, activeId } = useDashboards()
     const before = dashboards.value.length
-    openFiles.mockResolvedValueOnce([new File([bytes as BlobPart], 'clone-me.zip', { type: 'application/zip' })])
+    picks(new File([bytes as BlobPart], 'clone-me.zip', { type: 'application/zip' }))
 
     const { importScreen } = useScreenBundle()
     const id = await importScreen()
@@ -168,6 +176,35 @@ describe('useScreenBundle', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('says so when the file chooser could not be opened', async () => {
+    // The reported bug: clicking Import did nothing, said nothing, and never finished.
+    // A picker that yields no file because it never OPENED is not a cancellation, and
+    // staying silent about it is indistinguishable from the feature being broken.
+    const { dashboards } = useDashboards()
+    const before = dashboards.value.length
+    openFilesDetailed.mockResolvedValueOnce({ files: [], outcome: 'failed' })
+
+    expect(await useScreenBundle().importScreen()).toBeNull()
+    expect(dashboards.value.length).toBe(before)
+    expect(keys()).toEqual(['widget.bundle.pickerFailed'])
+    expect(levels()).toEqual(['error'])
+  })
+
+  it('does not get stuck after a picker failure — the next attempt still runs', async () => {
+    const source = await seedScreen('Retry me')
+    const bytes = await exportBytes(source)
+    notify.mockClear()
+
+    openFilesDetailed.mockResolvedValueOnce({ files: [], outcome: 'failed' })
+    const { importScreen } = useScreenBundle()
+    expect(await importScreen()).toBeNull()
+
+    notify.mockClear()
+    picks(new File([bytes as BlobPart], 'retry-me.zip', { type: 'application/zip' }))
+    expect(await importScreen()).toBeTruthy()
+    expect(keys()).toEqual(['widget.bundle.imported'])
+  })
+
   it('explains a file that is not a screen instead of failing generically', async () => {
     const { dashboards } = useDashboards()
     const before = dashboards.value.length
@@ -195,7 +232,7 @@ describe('useScreenBundle', () => {
     setActiveWorkspace(COLLAB_WORKSPACE_ID)
     expect(activeWorkspace.value.id).toBe(COLLAB_WORKSPACE_ID)
 
-    openFiles.mockResolvedValueOnce([new File([bytes as BlobPart], 'guest.zip', { type: 'application/zip' })])
+    picks(new File([bytes as BlobPart], 'guest.zip', { type: 'application/zip' }))
     const id = await useScreenBundle().importScreen()
 
     expect(id).toBeTruthy()
@@ -218,7 +255,7 @@ describe('useScreenBundle', () => {
 
     const { dashboards, undo, canUndo } = useDashboards()
     const before = dashboards.value.map((d) => d.id)
-    openFiles.mockResolvedValueOnce([new File([bytes as BlobPart], 'undo-me.zip', { type: 'application/zip' })])
+    picks(new File([bytes as BlobPart], 'undo-me.zip', { type: 'application/zip' }))
     const id = await useScreenBundle().importScreen()
     const imported = dashboards.value.find((d) => d.id === id)!
     const widgetId = imported.widgets[0]!.id

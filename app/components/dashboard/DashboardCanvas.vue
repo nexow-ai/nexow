@@ -830,6 +830,19 @@ function onDrop(e: DragEvent) {
   endLibraryDrag()
   clearDropPreview()
   fileDragging.value = false
+
+  // A dropped .zip is a screen bundle — the same import the context menu offers, by the
+  // gesture people reach for first. Deliberately BEFORE the lock check: an import adds a
+  // NEW screen and never touches this one, so the lock that protects this canvas has no
+  // say in it (the menu item is enabled on a locked screen for the same reason). It is
+  // also the route that still works when a browser refuses to open a file dialog at all.
+  const dropped = droppedFiles(e)
+  const bundle = dropped.length === 1 && /\.zip$/i.test(dropped[0]!.name) ? dropped[0]! : null
+  if (bundle) {
+    void importScreen(bundle)
+    return
+  }
+
   if (locked.value) return
   const el = canvasEl.value
   if (!el) return
@@ -837,9 +850,8 @@ function onDrop(e: DragEvent) {
   if (!pt) return
   const at = { x: pt.x, y: pt.y }
 
-  const files = droppedFiles(e)
-  if (files.length || hasFileDrag(e)) {
-    void handleImageDrop(files, at)
+  if (dropped.length || hasFileDrag(e)) {
+    void handleImageDrop(dropped, at)
     return
   }
 

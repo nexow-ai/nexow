@@ -228,7 +228,9 @@
       "importedDetail": "{count} widget(s) restored with their code, history and conversations.",
       "importedSkipped": "{count} widget(s) could not be restored: {names}",
       "importEmpty": "That archive had no widgets to restore.",
-      "importFailed": "That screen could not be imported"
+      "importFailed": "That screen could not be imported",
+      "pickerFailed": "The file chooser didn't open",
+      "pickerFailedHint": "Your browser blocked it. Click Import screen again — and if nothing opens, try a normal (non-private) window."
     },
     "publishScreen": "Publish screen",
     "publishWorkspace": "Publish workspace",

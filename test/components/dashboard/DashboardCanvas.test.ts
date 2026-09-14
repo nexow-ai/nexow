@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
@@ -10,6 +11,18 @@ import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
 
+// The screen-bundle doors: spied so the canvas's own wiring (menu items, the .zip drop)
+// can be asserted without a file picker or a real archive. test/composables/widgets/
+// useScreenBundle.test.ts covers what they do.
+const exportScreen = vi.fn(async () => true)
+const importScreen = vi.fn(async () => 'imported-screen')
+mockNuxtImport('useScreenBundle', () => () => ({
+  exportScreen,
+  importScreen,
+  exporting: ref(false),
+  importing: ref(false)
+}))
+
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
 // be exercised without booting the heavy widget/iframe machinery.
@@ -20,6 +33,8 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
 describe('DashboardCanvas', () => {
   beforeEach(() => {
     toastAdd.mockReset()
+    importScreen.mockClear()
+    exportScreen.mockClear()
     // Default to desktop: phone-only confirm modal must stay off unless a case
     // opts in via usePhoneLayout().isPhone.
     usePhoneLayout().isPhone.value = false
@@ -356,6 +371,33 @@ describe('DashboardCanvas', () => {
 
     expect(removeModal().props('open')).toBe(false)
     expect(dashboard.widgets.map((w) => w.id)).toEqual(['w1'])
+  })
+
+  // Dropping the archive is the second way in, and the one that still works when a
+  // browser refuses to open a file dialog — which is how "Import did nothing" happens.
+  it('imports a dropped .zip, even onto a locked screen', async () => {
+    const dashboard = makeDashboard({ locked: true })
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const zip = new File(['PK'], 'btc-desk.zip', { type: 'application/zip' })
+    await wrapper.find('.canvas-grid').trigger('drop', {
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [zip], getData: () => '', setData: () => {} }
+    })
+    expect(importScreen).toHaveBeenCalledWith(zip)
+  })
+
+  it('leaves other dropped files to the image handler', async () => {
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard() },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const png = new File(['x'], 'chart.png', { type: 'image/png' })
+    await wrapper.find('.canvas-grid').trigger('drop', {
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [png], getData: () => '', setData: () => {} }
+    })
+    expect(importScreen).not.toHaveBeenCalled()
   })
 
   it('handles a drop with a malformed payload without throwing', async () => {

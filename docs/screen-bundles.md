@@ -76,6 +76,18 @@ unpack to at all. The API draft is re-validated with `validateApiSpec`, board el
 through the marketplace's `parseBoardElements`, and a preview is only accepted as an inline
 `data:image/…` URL.
 
+### Nothing happens in silence
+
+A picker that yields no file has three different reasons behind it, and they are not the
+same sentence: the user cancelled (say nothing), the file was not a bundle (say what was
+wrong with it), or **the dialog never opened at all** (say that, or the menu item looks
+broken). `useFilePicker.openFilesDetailed` reports which one, and a blocked dialog is
+detected rather than waited on — a file chooser only opens with transient user
+activation, and a click the browser ignores fires no `change`, no `cancel` and no
+`focus`, so a promise waiting for one of those never settles. Every notice this feature
+raises is `force`d past `notify`'s 8-second title throttle, because a deliberate one-shot
+action must never complete without a word.
+
 Records are written **before** the screen joins the workspace tree — a `WidgetBox` mounts
 the moment its box appears and reads its code immediately. Same rule as `installScreen`
 and `createScreenWithWidgets`.
