@@ -18,6 +18,7 @@ import {
   type WidgetFile
 } from '~/widgets/files'
 import { DOCS_DIR, README_PATH, isMarkdownPath } from '~/widgets/docs'
+import { importsOf, linkWidgetFiles, resolvePath } from '~/widgets/moduleGraph'
 
 /** What the file picker offers. Aliased rather than restated: the picker must accept
  *  exactly what isValidPath accepts, and a second copy of the list would drift. */
@@ -28,6 +29,71 @@ export interface UploadedFile {
   /** The name as the OS gave it — possibly with directories ('lib/format.js'). */
   name: string
   text: string
+}
+
+/**
+ * Relative import targets no file in the tree provides.
+ *
+ * The same question linkWidgetFiles answers, but as a LIST rather than the first failure,
+ * because the repair below needs every one of them.
+ */
+function danglingTargets(files: readonly WidgetFile[]): string[] {
+  const have = new Set(files.map((f) => f.path))
+  const out = new Set<string>()
+  for (const f of files) {
+    if (!f.path.endsWith('.js')) continue
+    for (const ref of importsOf(f.code)) {
+      if (!ref.specifier.startsWith('.')) continue
+      const target = resolvePath(f.path, ref.specifier)
+      if (target && !have.has(target)) out.add(target)
+    }
+  }
+  return [...out]
+}
+
+/** Does this file import anything of its own, relatively? Moving one that does changes
+ *  what those specifiers MEAN, so the repair below leaves it alone. */
+function hasRelativeImports(code: string): boolean {
+  return importsOf(code).some((r) => r.specifier.startsWith('.'))
+}
+
+/**
+ * Put uploaded files where the CODE says they belong.
+ *
+ * A browser hands JavaScript the file's NAME, never its folder: selecting
+ * `lib/format.js` from inside a widget's folder arrives as `format.js`, so the obvious
+ * gesture — "select every file in my widget and upload it" — used to land a flat tree
+ * whose `index.js` imported `./lib/format.js` that no longer existed. The widget
+ * committed BROKEN behind a green "Files added" toast; only the canvas said so.
+ *
+ * So an upload that landed at the root is re-filed when the tree itself names the
+ * destination: exactly one unresolved import must end in that basename. Conservative on
+ * purpose — ambiguity is left alone, and a file with relative imports of its own is never
+ * moved, because moving it would silently re-point those specifiers at a different folder.
+ */
+function refileByImports(
+  merged: Map<string, string>,
+  landed: readonly string[]
+): Map<string, string> {
+  const rooted = landed.filter((p) => !p.includes('/'))
+  if (!rooted.length) return merged
+
+  const tree = [...merged].map(([path, code]) => ({ path, code }))
+  const dangling = danglingTargets(tree)
+  if (!dangling.length) return merged
+
+  const next = new Map(merged)
+  for (const path of rooted) {
+    const code = next.get(path)
+    if (code === undefined || hasRelativeImports(code)) continue
+    const matches = dangling.filter((d) => d.endsWith(`/${path}`))
+    if (matches.length !== 1) continue
+    const destination = matches[0]!
+    if (next.has(destination) || !isValidPath(destination)) continue
+    next.delete(path)
+    next.set(destination, code)
+  }
+  return next
 }
 
 export interface UploadPlan {
@@ -127,7 +193,17 @@ export function planUpload(tree: readonly WidgetFile[], uploads: readonly Upload
     return { ...empty, error: 'Those files are already in this widget, byte for byte — nothing to save.' }
   }
 
-  const files = normalizeFiles([...next].map(([path, code]) => ({ path, code })))
+  // Re-file what the browser flattened, BEFORE validating: the tree that gets checked
+  // (and committed) must be the one the repair produced.
+  const refiled = refileByImports(next, [...added, ...replaced])
+  for (let i = 0; i < added.length; i++) {
+    if (!refiled.has(added[i]!)) {
+      const moved = [...refiled.keys()].find((p) => p.endsWith(`/${added[i]}`) && !existing.has(p))
+      if (moved) added[i] = moved
+    }
+  }
+
+  const files = normalizeFiles([...refiled].map(([path, code]) => ({ path, code })))
 
   // A widget with no build yet has an EMPTY entry, and validateFiles is happy with that —
   // it checks that index.js EXISTS, not that it does anything. So dropping only helper
@@ -152,6 +228,24 @@ export function planUpload(tree: readonly WidgetFile[], uploads: readonly Upload
       error: files.length > MAX_FILES
         ? `That would give the widget ${files.length} files (limit ${MAX_FILES}).`
         : invalid
+    }
+  }
+
+  // Last gate: never commit a break the widget did not already have.
+  //
+  // Everything above is about paths; this is about whether the RESULT runs. An upload
+  // that leaves `index.js` importing a module nobody supplied would otherwise ship a
+  // widget that renders one red line — and the user would have been told "Files added".
+  // A tree that was ALREADY unlinkable is left alone: uploading the missing half of a
+  // broken widget is exactly how you fix it, and refusing that would be worse.
+  const linked = linkWidgetFiles(files)
+  if (!linked.ok && linkWidgetFiles(tree).ok) {
+    return {
+      ...empty,
+      rejected,
+      error: `${linked.error} Your browser hands over file names without their folders, so a `
+        + 'file from a subfolder arrives at the root — upload the rest of the tree in the '
+        + 'same go, or ask the builder to add it.'
     }
   }
 

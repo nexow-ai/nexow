@@ -122,6 +122,83 @@ describe('planUpload', () => {
     expect(plan.files!.map((f) => f.path)).toEqual(['index.js', 'lib/color.js'])
   })
 
+  it('re-files a flattened subfolder file where the code says it belongs', () => {
+    // The bug this exists for, seen in the real app: a browser hands JavaScript the file
+    // NAME and never its folder, so selecting every file in a widget folder delivered
+    // `format.js` for `lib/format.js` — and the widget committed with `index.js`
+    // importing a module that was no longer there, behind a green success toast.
+    const entry = 'import { fmt } from "./lib/format.js"\nexport async function render(){ fmt() }'
+    const plan = planUpload([{ path: 'index.js', code: 'old' }], [
+      { name: 'index.js', text: entry },
+      { name: 'format.js', text: 'export const fmt = () => 1' }
+    ])
+    expect(plan.error).toBeNull()
+    expect(plan.files!.map((f) => f.path)).toEqual(['index.js', 'lib/format.js'])
+    // …and the summary names where it actually landed, not where it was picked from.
+    expect(plan.added).toEqual(['lib/format.js'])
+  })
+
+  it('a name that DOES carry folders is respected as given', () => {
+    // Nothing in the app produces one today (a browser multi-select hands over bare
+    // names), which is exactly why the re-filing above exists. If a name ever does
+    // arrive with its folder, that is ground truth and beats any inference.
+    const entry = 'import { fmt } from "./lib/format.js"\nexport async function render(){ fmt() }'
+    const plan = planUpload([{ path: 'index.js', code: 'old' }], [
+      { name: 'index.js', text: entry },
+      { name: 'lib/format.js', text: 'export const fmt = () => 1' }
+    ])
+    expect(plan.error).toBeNull()
+    expect(plan.files!.map((f) => f.path)).toEqual(['index.js', 'lib/format.js'])
+  })
+
+  it('does not guess when the destination is ambiguous', () => {
+    const entry = [
+      'import { a } from "./lib/format.js"',
+      'import { b } from "./ui/format.js"',
+      'export async function render(){ a(); b() }'
+    ].join('\n')
+    const plan = planUpload([{ path: 'index.js', code: 'old' }], [
+      { name: 'index.js', text: entry },
+      { name: 'format.js', text: 'export const a = 1' }
+    ])
+    // Two candidates: it must not pick one, and the link backstop must then refuse.
+    expect(plan.files).toBeNull()
+    expect(plan.error).toContain('format.js')
+  })
+
+  it('never moves a file that has relative imports of its own', () => {
+    // Moving it would silently re-point './helper.js' at another folder.
+    const entry = 'import { a } from "./lib/a.js"\nexport async function render(){ a() }'
+    const plan = planUpload([{ path: 'index.js', code: 'old' }], [
+      { name: 'index.js', text: entry },
+      { name: 'a.js', text: 'import { b } from "./b.js"\nexport const a = () => b' },
+      { name: 'b.js', text: 'export const b = 1' }
+    ])
+    expect(plan.files).toBeNull()
+    expect(plan.error).toContain('lib/a.js')
+  })
+
+  it('refuses an upload that would break a widget that currently links', () => {
+    const base = [
+      { path: 'index.js', code: 'export async function render(){}' },
+      { path: 'lib/format.js', code: 'export const fmt = 1' }
+    ]
+    const plan = planUpload(base, [
+      { name: 'index.js', text: 'import { gone } from "./lib/gone.js"\nexport async function render(){ gone() }' }
+    ])
+    expect(plan.files).toBeNull()
+    expect(plan.error).toContain('lib/gone.js')
+    expect(plan.error).toContain('folders')
+  })
+
+  it('still lets you upload the missing half of an ALREADY broken widget', () => {
+    // Refusing here would block the one gesture that fixes it.
+    const broken = [{ path: 'index.js', code: 'import { fmt } from "./lib/format.js"\nexport async function render(){ fmt() }' }]
+    const plan = planUpload(broken, [{ name: 'format.js', text: 'export const fmt = () => 1' }])
+    expect(plan.error).toBeNull()
+    expect(plan.files!.map((f) => f.path)).toEqual(['index.js', 'lib/format.js'])
+  })
+
   it('normalises the merged tree (entry first, rest sorted)', () => {
     const plan = planUpload(tree, [
       { name: 'README.md', text: '# Doc' },

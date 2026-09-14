@@ -119,6 +119,18 @@ collapsed explorer is not the only clue).
   winning over what is there, and validates the result **as a whole** against
   `MAX_FILES` / `MAX_FILE_CHARS` / `MAX_TREE_CHARS`. A rejected upload changes
   nothing; there is no partial application.
+- **A browser hands JavaScript the file's NAME, never its folder.** Selecting every
+  file in a widget folder delivers `format.js` for `lib/format.js`, so the obvious
+  gesture used to commit a tree whose `index.js` imported a module that was no
+  longer there — behind a green "Files added" toast, with only the canvas saying
+  so. `planUpload` re-files an upload that landed at the root when exactly one
+  unresolved import in the tree ends in that basename. Conservative on purpose:
+  ambiguity is left alone, and a file with relative imports of its own is never
+  moved, because moving it would silently re-point those specifiers.
+- **The last gate is `linkWidgetFiles`.** If the merged tree does not link but the
+  base tree did, the upload is refused whole — never commit a break the widget did
+  not already have. A tree that was *already* unlinkable is allowed through:
+  uploading the missing half of a broken widget is exactly how you fix it.
 - `useWidgetVersions.addFiles` commits the plan through the same `addVersion`
   path a build uses: a real commit, parented to the **selected** version, stamped
   `origin: 'manual'`, and refused outright on a compiled copy.
