@@ -135,13 +135,27 @@ describe('aiTransportError', () => {
   const errorResponse = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-  it('maps a 503 to a typed AiUnavailableError — not a credits problem', async () => {
+  it('maps a provider 503 to a typed AiUnavailableError — not a credits problem', async () => {
     const err = await aiTransportError(
       errorResponse(503, { statusCode: 503, statusMessage: 'ai_provider_unavailable' }),
       'Copilot request failed'
     )
     expect(err).toBeInstanceOf(AiUnavailableError)
     expect((err as AiUnavailableError).rateLimited).toBe(false)
+  })
+
+  it('keeps an infra 503’s own wording — a failed run insert is not “AI unavailable”', async () => {
+    const err = await aiTransportError(
+      errorResponse(503, { statusCode: 503, statusMessage: 'Could not record the Copilot run' }),
+      'Copilot request failed'
+    )
+    expect(err).not.toBeInstanceOf(AiUnavailableError)
+    expect(err.message).toBe('Could not record the Copilot run')
+  })
+
+  it('treats a body-less 503 as a provider outage so Retry still appears', async () => {
+    const err = await aiTransportError(new Response('<html>503</html>', { status: 503 }), 'Copilot request failed')
+    expect(err).toBeInstanceOf(AiUnavailableError)
   })
 
   it('flags a 429 as rate-limited so the UI can say "busy, try again"', async () => {
