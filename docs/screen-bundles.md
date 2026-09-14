@@ -114,7 +114,11 @@ bytes → folder → live records — and asserts field by field, including the 
 folder, the macOS re-zip, the stored-not-deflated archive, and the archives that should be
 refused.
 
-It runs the loop **on both storage backends**. Everything defaults to the IndexedDB driver
+`test/composables/widgets/useScreenBundle.test.ts` covers what that file cannot reach: the
+picker (cancelled, failed), a .zip that is not a bundle, the shared-screens workspace
+fallback, and that an import is a single Ctrl+Z.
+
+The format suite runs the loop **on both storage backends**. Everything defaults to the IndexedDB driver
 (`storageMode` is `'local'` with no session), which is not what a signed-in user runs: cloud
 mode decomposes a record into head + per-version + per-chat-message docs and answers reads by
 reassembling them. So the last block switches to `'cloud'` and repeats the round trip —
