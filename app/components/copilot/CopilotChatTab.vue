@@ -166,26 +166,33 @@ let resizeStartHeight = 0
 // kept as the height would hide the send row until the next resize.
 const rootEl = ref<HTMLElement | null>(null)
 const composerEl = ref<HTMLElement | null>(null)
-const promptBoxEl = ref<HTMLElement | null>(null)
+const chromeEl = ref<HTMLElement | null>(null)
+const attachEl = ref<HTMLElement | null>(null)
 const rootHeight = ref(0)
 const tabsHeight = ref(0)
 const chromeHeight = ref(0)
 let fitObserver: ResizeObserver | null = null
+
+/** pt-3 + pb-3 on the composer shell — offsetHeight skips margin/padding we
+ *  still have to reserve or the send row sits one pad below the fold. */
+const COMPOSER_PAD_Y = 24
 
 function measureComposerFit() {
   const root = rootEl.value
   if (!root) return
   const room = root.clientHeight
   if (room <= 0) return
-  rootHeight.value = room
+  if (rootHeight.value !== room) rootHeight.value = room
   const tabs = root.querySelector<HTMLElement>('.copilot-tabs')
-  tabsHeight.value = tabs?.offsetHeight ?? 0
-  const shell = composerEl.value
-  const prompt = promptBoxEl.value
-  // scrollHeight (not offsetHeight): an open controls panel can make the
-  // composer taller than its max-height; we still need the FULL chrome so the
-  // prompt shrinks instead of shoving the send row into a scroll gutter.
-  if (shell && prompt) chromeHeight.value = Math.max(0, shell.scrollHeight - prompt.offsetHeight)
+  const nextTabs = tabs?.offsetHeight ?? 0
+  if (tabsHeight.value !== nextTabs) tabsHeight.value = nextTabs
+  // Measure the send/controls block (and attachments) — never the prompt
+  // field. Deriving chrome from composer-minus-prompt fed the cap back into
+  // the observer and hung the tab under test.
+  const attachH = attachEl.value ? attachEl.value.offsetHeight + 6 : 0
+  const footerH = chromeEl.value?.offsetHeight ?? 0
+  const nextChrome = attachH + footerH + COMPOSER_PAD_Y
+  if (chromeHeight.value !== nextChrome) chromeHeight.value = nextChrome
 }
 
 const effectiveComposerHeight = computed(() => fitCopilotPromptHeight({
@@ -459,7 +466,12 @@ onMounted(() => {
   if (typeof ResizeObserver === 'undefined') return
   fitObserver = new ResizeObserver(measureComposerFit)
   if (rootEl.value) fitObserver.observe(rootEl.value)
-  if (composerEl.value) fitObserver.observe(composerEl.value)
+  if (chromeEl.value) fitObserver.observe(chromeEl.value)
+  watch(() => pending.value.length, async () => {
+    await nextTick()
+    if (fitObserver && attachEl.value) fitObserver.observe(attachEl.value)
+    measureComposerFit()
+  })
 })
 
 onBeforeUnmount(() => {
@@ -655,7 +667,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         />
       </div>
 
-      <div v-if="pending.length" class="mb-1.5 flex shrink-0 flex-wrap gap-1.5">
+      <div v-if="pending.length" ref="attachEl" class="mb-1.5 flex shrink-0 flex-wrap gap-1.5">
         <CopilotAttachment
           v-for="att in pending"
           :key="att.id"
@@ -667,7 +679,6 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
       </div>
 
       <div
-        ref="promptBoxEl"
         class="flex min-h-0 flex-col overflow-hidden"
         :style="{ height: `${effectiveComposerHeight}px` }"
       >
@@ -681,8 +692,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           @vanish="onSubmit"
         />
       </div>
+      <div ref="chromeEl">
       <div class="mt-1.5 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1">
+        <div class="flex min-w-0 items-center gap-1">
           <!-- Dictation, next to the attach button: both are ways to get
                something INTO the turn that isn't typing. -->
           <AccountMessagesEmojiTrigger
@@ -873,6 +885,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
             </div>
           </div>
         </Transition>
+      </div>
       </div>
 
       <Teleport to="body">
