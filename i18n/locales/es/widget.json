@@ -45,6 +45,13 @@
       "fullscreen": "Pantalla completa",
       "close": "Cerrar / desbloquear"
     },
+    "headerMenu": {
+      "title": "Acciones",
+      "widgetAria": "Acciones del widget",
+      "groupAria": "Acciones del grupo",
+      "editor": "Editor",
+      "window": "Ventana"
+    },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",
     "rerenderWidget": "Volver a renderizar el widget",
@@ -210,6 +217,19 @@
     "imageDropUploadError": "No se pudieron añadir una o más imágenes",
     "lockDashboard": "Bloquear panel",
     "unlockDashboard": "Desbloquear panel",
+    "bundle": {
+      "export": "Descargar pantalla (.zip)",
+      "import": "Importar pantalla desde .zip…",
+      "exported": "«{name}» descargada",
+      "exportedDetail": "{widgets} widget(s), {versions} versión(es) guardada(s): código, historial y conversaciones incluidos.",
+      "exportEmpty": "Todavía no hay nada en esta pantalla para descargar.",
+      "exportFailed": "No se pudo preparar el archivo de la pantalla",
+      "imported": "«{name}» añadida",
+      "importedDetail": "{count} widget(s) restaurados con su código, historial y conversaciones.",
+      "importedSkipped": "No se pudieron restaurar {count} widget(s): {names}",
+      "importEmpty": "Ese archivo no contenía widgets que restaurar.",
+      "importFailed": "No se pudo importar esa pantalla"
+    },
     "publishScreen": "Publicar pantalla",
     "publishWorkspace": "Publicar espacio",
     "cleanDashboard": "Limpiar panel",
@@ -377,7 +397,8 @@
           "marketplace": "el marketplace",
           "community": "la comunidad",
           "library": "la biblioteca",
-          "copy": "una copia"
+          "copy": "una copia",
+          "file": "un archivo"
         },
         "reading": "Versión {n} — mostrada en el editor",
         "readingBadge": "Viendo"
@@ -510,6 +531,7 @@
     "tabs": {
       "widget": "Widget",
       "prompt": "Chat",
+      "docs": "Docs",
       "code": "Código",
       "api": "API",
       "links": "Cables",
@@ -640,7 +662,19 @@
       "hideFiles": "Ocultar archivos",
       "showFiles": "Mostrar archivos",
       "resizeExplorer": "Redimensionar la lista de archivos",
-      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos."
+      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos.",
+      "uploadFiles": "Subir archivos ({exts})",
+      "uploadDone": "Archivos añadidos",
+      "uploadFailed": "No se subió nada",
+      "uploadUnreadable": "Esos archivos no se pudieron leer como texto",
+      "downloadZip": "Descargar {name}.zip",
+      "downloadFailed": "No se pudo preparar la descarga"
+    },
+    "docs": {
+      "emptyTitle": "Aún no hay documentación",
+      "emptyBody": "Cada build escribe un README.md que describe qué muestra este widget y de dónde vienen sus datos. Pide un cambio al constructor o sube un archivo .md desde la pestaña Código.",
+      "fileEmpty": "Este archivo está vacío.",
+      "misplaced": "va en {dir}/"
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",

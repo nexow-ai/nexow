@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { mockComponent, mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mockComponent, mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import CodeTab from '~/components/code/CodeTab.vue'
 import type { WidgetVersion } from '~/widgets/db'
 import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
@@ -25,10 +25,42 @@ mockComponent('CodeStreamWaitingAscii', {
   template: '<div data-testid="waiting-ascii" />'
 })
 
+// `ariaLabel` and `disabled` are declared so the icon-only toolbar buttons (which carry
+// no text) are findable and their disabled state assertable.
 mockComponent('UButton', {
-  props: ['label'],
+  props: ['label', 'icon', 'ariaLabel', 'loading', 'disabled'],
   emits: ['click'],
-  template: '<button @click="$emit(\'click\')">{{ label }}</button>'
+  template: '<button :aria-label="ariaLabel" :disabled="disabled" @click="$emit(\'click\')">{{ label }}</button>'
+})
+
+type SaveOutcome = 'saved' | 'downloaded' | 'cancelled' | 'failed'
+const saveFile = vi.fn<(contents: Blob | string, options: { suggestedName: string }) => Promise<SaveOutcome>>()
+const openFiles = vi.fn<(options: { multiple?: boolean }) => Promise<File[]>>()
+mockNuxtImport('useFilePicker', () => () => ({
+  nativeFilesSupported: { value: false },
+  saveFile,
+  openFiles
+}))
+
+// PARTIAL mock: app/plugins/notify.client.ts imports registerNotifySink from the same
+// module at app init, and a bare factory would break every mount in this file.
+const notify = vi.fn()
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: (n: unknown) => notify(n)
+}))
+
+/** A File the picker would hand back, without needing a real File constructor. */
+function pickedFile(name: string, text: string): File {
+  return { name, text: async () => text } as unknown as File
+}
+
+beforeEach(() => {
+  saveFile.mockClear()
+  openFiles.mockClear()
+  notify.mockClear()
+  saveFile.mockResolvedValue('saved')
+  openFiles.mockResolvedValue([])
 })
 
 const activeVersion: WidgetVersion = {
@@ -303,6 +335,114 @@ describe('CodeTab', () => {
       await wrapper.setProps({ activeVersion })
       await nextTick()
       expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
+    })
+  })
+
+  describe('upload / download', () => {
+    const multi: WidgetVersion = {
+      ...activeVersion,
+      files: [
+        { path: 'index.js', code: 'const a = 1' },
+        { path: 'lib/format.js', code: 'export const fmt = 1' },
+        { path: 'README.md', code: '# Sun clock' }
+      ]
+    }
+
+    /** The toolbar's icon buttons carry no text; find them by their tooltip hint. */
+    function toolbarButton(wrapper: Awaited<ReturnType<typeof mountSuspended>>, hint: string) {
+      const tip = wrapper
+        .findAll('[title]')
+        .find((el: { attributes(name: string): string | undefined }) => el.attributes('title')?.startsWith(hint))
+      const button = tip?.find('button')
+      return button?.exists() ? button : undefined
+    }
+
+    it('names the file being edited, so a collapsed explorer is not the only clue', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      expect(wrapper.find('.code-tab-toolbar').text()).toContain('index.js')
+    })
+
+    it('downloads the whole tree as a zip named after the widget', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion: multi, isModified: false, widgetTitle: 'Sun & Moon Clock' }
+      })
+      await toolbarButton(wrapper, 'Download')!.trigger('click')
+      await nextTick()
+      expect(saveFile).toHaveBeenCalledTimes(1)
+      const [blob, options] = saveFile.mock.calls[0] as unknown as [Blob, { suggestedName: string }]
+      expect(options.suggestedName).toBe('sun-moon-clock.zip')
+      // Read the archive back far enough to prove it holds the real files, under one folder.
+      const text = new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()))
+      for (const path of ['sun-moon-clock/index.js', 'sun-moon-clock/lib/format.js', 'sun-moon-clock/README.md']) {
+        expect(text).toContain(path)
+      }
+      expect(text).toContain('export const fmt = 1')
+    })
+
+    it('downloads what is ON SCREEN — the unsaved draft, not the stored entry', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const DRAFTED = 9', activeVersion: multi, isModified: true, widgetTitle: 'w' }
+      })
+      await toolbarButton(wrapper, 'Download')!.trigger('click')
+      await nextTick()
+      const [blob] = saveFile.mock.calls[0] as unknown as [Blob]
+      const text = new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()))
+      expect(text).toContain('const DRAFTED = 9')
+      expect(text).not.toContain('const a = 1')
+    })
+
+    it('says so when the download cannot be prepared', async () => {
+      saveFile.mockResolvedValue('failed')
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      await toolbarButton(wrapper, 'Download')!.trigger('click')
+      await nextTick()
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+    })
+
+    it('emits the picked files as TEXT — the host owns the merge and the commit', async () => {
+      openFiles.mockResolvedValue([
+        pickedFile('lib/color.js', 'export const red = 1'),
+        pickedFile('guide.md', '# Guide')
+      ])
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      await toolbarButton(wrapper, 'Upload')!.trigger('click')
+      await nextTick()
+      expect(openFiles).toHaveBeenCalledWith(expect.objectContaining({ multiple: true }))
+      expect(wrapper.emitted('upload')).toEqual([[[
+        { name: 'lib/color.js', text: 'export const red = 1' },
+        { name: 'guide.md', text: '# Guide' }
+      ]]])
+    })
+
+    it('emits nothing when the picker is cancelled', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false }
+      })
+      await toolbarButton(wrapper, 'Upload')!.trigger('click')
+      await nextTick()
+      expect(wrapper.emitted('upload')).toBeFalsy()
+    })
+
+    it('hides upload on a compiled copy, but still allows download', async () => {
+      // The store refuses these writes, so offering the button would do nothing silently.
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'const a = 1', activeVersion, isModified: false, readOnly: true }
+      })
+      expect(toolbarButton(wrapper, 'Upload')).toBeFalsy()
+      expect(toolbarButton(wrapper, 'Download')).toBeTruthy()
+    })
+
+    it('disables upload while a build is streaming', async () => {
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: '', activeVersion, isModified: false, generating: true, streamedCode: 'x' }
+      })
+      expect(toolbarButton(wrapper, 'Upload')!.attributes('disabled')).toBeDefined()
     })
   })
 })

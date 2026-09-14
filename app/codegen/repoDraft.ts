@@ -28,6 +28,7 @@ import {
   type WidgetFile
 } from '~/widgets/files'
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
+import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
 
 /** Bytes of file content this turn may read back. Reading fills the context window just as
  *  surely as writing does; past this the model must work with what it has. */
@@ -144,6 +145,16 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (!isValidPath(path)) {
       return `Invalid path "${path}". Use a relative POSIX path with an extension — chart.js, `
         + 'lib/format.js, data.json. No leading slash, no ".." segments.'
+    }
+    // The documentation layout, enforced where it is cheapest: at the tool boundary, on
+    // CREATE only. A refusal here costs one round and names the destination; letting the
+    // file land costs a verifier round to notice it and a move_file to fix it — and until
+    // then the Docs tab does not show a doc the model believes it wrote. An EXISTING
+    // stray (an old widget, an installed artifact) stays editable: refusing to let the
+    // model touch a file it can see is the one outcome worse than the misplacement.
+    if (adding && isStrayDocPath(path)) {
+      return `Documentation goes in one of two places: ${README_PATH} at the root, or ${DOCS_DIR}/ for `
+        + `everything else. Write it to ${docHomeFor(path)} instead of "${path}".`
     }
     if (content.length > MAX_FILE_CHARS) {
       return `${path} would be ${content.length} characters, over the ${MAX_FILE_CHARS} limit for one file. Split it into modules.`

@@ -20,6 +20,17 @@ const isModified = vi.fn(() => false)
 const refresh = vi.fn(async () => '')
 const saveCode = vi.fn(async () => ({ savedVersion: true }))
 const updateCurrent = vi.fn(async () => ({ savedVersion: true }))
+type AddFilesResult = {
+  savedVersion: boolean
+  files: { path: string, code: string }[]
+  error: string | null
+  added: string[]
+  replaced: string[]
+  rejected: string[]
+}
+const addFiles = vi.fn<() => Promise<AddFilesResult>>(async () => ({
+  savedVersion: true, files: [], error: null, added: ['lib/color.js'], replaced: [], rejected: []
+}))
 const select = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetVersions', () => ({
@@ -39,6 +50,7 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
     refresh,
     saveCode,
     updateCurrent,
+    addFiles,
     // A compiled install may be run but not edited; the Code tab asks before it
     // offers a save action. Ordinary widgets are editable.
     readOnly: computed(() => false)
@@ -80,12 +92,32 @@ vi.mock('~/composables/account/useAuthModal', () => ({
   useAuthModal: vi.fn(() => ({ openAuth: vi.fn() }))
 }))
 
+// PARTIAL: app/plugins/notify.client.ts imports registerNotifySink from the same module
+// at app init, so a bare factory would break every mount in this file.
+const notify = vi.fn()
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: (n: unknown) => notify(n)
+}))
+
 // Stub the heavy / DB-driven children so the panel renders deterministically. The
 // chat stub re-emits `rename` on click so we can assert PromptPanel bubbles it up.
 const stubs = {
   CodeBlock: true,
   CodeEditor: true,
-  CodeTab: true,
+  // The Code tab reads files off disk; the panel owns the commit. The stub fires the
+  // emit so the wiring can be asserted without a real file picker.
+  CodeTab: {
+    name: 'CodeTab',
+    props: ['modelValue', 'activeVersion', 'isModified', 'widgetTitle', 'uploading'],
+    emits: ['upload'],
+    template: '<button class="code-upload" :data-title="widgetTitle" :data-uploading="uploading"'
+      + ' @click="$emit(\'upload\', [{ name: \'lib/color.js\', text: \'export const red = 1\' }])">up</button>'
+  },
+  WidgetsDocsTab: {
+    props: ['files'],
+    template: '<div class="docs-stub" :data-paths="(files || []).map(f => f.path).join(\',\')">docs</div>'
+  },
   LinksTab: true,
   WidgetsVersionHistory: true,
   WidgetsPromptChat: {
@@ -133,7 +165,7 @@ function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
   throw new Error(`tab button "${label}" not found`)
 }
 
-async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'logs' | 'links' | 'stats') {
+async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'docs' | 'logs' | 'links' | 'stats') {
   const tabs = wrapper.findComponent({ name: 'UiSegmentedControl' })
   if (tabs.exists()) {
     await tabs.vm.$emit('update:modelValue', value)
@@ -394,5 +426,84 @@ describe('WidgetPromptPanel', () => {
     expect(clear.exists()).toBe(true)
     await clear.trigger('click')
     expect(wrapper.emitted('clearLogs')).toBeTruthy()
+  })
+
+  // ---- Docs tab -------------------------------------------------------------
+
+  describe('Docs tab', () => {
+    it('is offered for every widget, before Code, and renders the docs body', async () => {
+      const wrapper = await mount()
+      await selectTab(wrapper, 'docs')
+      expect(wrapper.find('.docs-stub').exists()).toBe(true)
+      expect(wrapper.find('.chat-stub').exists()).toBe(false)
+
+      const items = wrapper.findComponent({ name: 'UiSegmentedControl' }).props('items') as { value: string }[]
+      const values = items.map((i) => i.value)
+      expect(values).toContain('docs')
+      expect(values.indexOf('docs')).toBeLessThan(values.indexOf('code'))
+    })
+
+    it('hands it the SELECTED version\'s whole tree, not the editor draft', async () => {
+      activeVersion.value = { id: 'v1', prompt: 'p', code: 'running', createdAt: 1 }
+      selectedVersion.value = {
+        id: 'v2',
+        prompt: 'p',
+        code: 'entry',
+        createdAt: 2,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'README.md', code: '# Doc' }]
+      }
+      const wrapper = await mount()
+      await selectTab(wrapper, 'docs')
+      expect(wrapper.find('.docs-stub').attributes('data-paths')).toBe('index.js,README.md')
+    })
+
+    it('keeps the commit rail beside it — docs belong to a build like code does', async () => {
+      record.value = { versions: [{ id: 'v1', prompt: 'p', code: 'c', createdAt: 1 }], activeVersionId: 'v1' }
+      activeVersion.value = record.value.versions[0]
+      const wrapper = await mount()
+      await selectTab(wrapper, 'docs')
+      expect(wrapper.find('.rail-stub').isVisible()).toBe(true)
+    })
+  })
+
+  // ---- Uploading files into the repo ----------------------------------------
+
+  describe('file upload', () => {
+    it('commits the picked files and reloads the running widget', async () => {
+      const wrapper = await mount()
+      await selectTab(wrapper, 'code')
+      await wrapper.find('.code-upload').trigger('click')
+      await nextTick()
+
+      expect(addFiles).toHaveBeenCalledWith([{ name: 'lib/color.js', text: 'export const red = 1' }])
+      // `savedVersion` is what makes the host reload + snapshot the widget: an upload
+      // that left the old build running against the new files would be a silent lie.
+      expect(wrapper.emitted('generated')?.[0]).toEqual([{ savedVersion: true }])
+      expect(refresh).toHaveBeenCalled()
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'success' }))
+    })
+
+    it('reports a refusal and commits nothing', async () => {
+      addFiles.mockResolvedValueOnce({
+        savedVersion: false, files: [], error: 'That would give the widget 40 files (limit 32).',
+        added: [], replaced: [], rejected: []
+      })
+      const wrapper = await mount()
+      await selectTab(wrapper, 'code')
+      await wrapper.find('.code-upload').trigger('click')
+      await nextTick()
+
+      expect(wrapper.emitted('generated')).toBeFalsy()
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+        level: 'error',
+        description: 'That would give the widget 40 files (limit 32).'
+      }))
+    })
+
+    it('passes the widget title down so the download can be named', async () => {
+      const wrapper = await mount()
+      await selectTab(wrapper, 'code')
+      expect(wrapper.find('.code-upload').attributes('data-title')).toBe('Widget 1')
+    })
   })
 })

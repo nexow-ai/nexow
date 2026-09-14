@@ -1,3 +1,19 @@
+/**
+ * The Shiki language for a widget file, from its PATH.
+ *
+ * A path is a far better signal than the contents (guessCodeLanguage below is the
+ * fallback for strings that arrive with no name at all), and it matters now that a widget
+ * routinely carries a README and may carry .json fixtures or a .css file — all of which
+ * used to render as JavaScript. Every id here is in highlight.client.ts's LOADED_LANGS;
+ * anything else falls back to javascript there anyway.
+ */
+export function languageForPath(path: string): string {
+  if (path.endsWith('.json')) return 'json'
+  if (path.endsWith('.css')) return 'css'
+  if (path.endsWith('.md')) return 'markdown'
+  return 'javascript'
+}
+
 /** Best-effort language guess for a raw code string (no markdown fences). */
 export function guessCodeLanguage(source: string): string {
   const t = source.trim()

@@ -45,6 +45,13 @@
       "fullscreen": "Full screen",
       "close": "Close / unlock"
     },
+    "headerMenu": {
+      "title": "Actions",
+      "widgetAria": "Widget actions",
+      "groupAria": "Group actions",
+      "editor": "Editor",
+      "window": "Window"
+    },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
     "rerenderWidget": "Rerender widget",
@@ -210,6 +217,19 @@
     "imageDropUploadError": "Couldn't add one or more images",
     "lockDashboard": "Lock dashboard",
     "unlockDashboard": "Unlock dashboard",
+    "bundle": {
+      "export": "Download screen (.zip)",
+      "import": "Import screen from .zip…",
+      "exported": "“{name}” downloaded",
+      "exportedDetail": "{widgets} widget(s), {versions} saved version(s) — code, history and conversations included.",
+      "exportEmpty": "There's nothing on this screen to download yet.",
+      "exportFailed": "The screen archive could not be prepared",
+      "imported": "“{name}” added",
+      "importedDetail": "{count} widget(s) restored with their code, history and conversations.",
+      "importedSkipped": "{count} widget(s) could not be restored: {names}",
+      "importEmpty": "That archive had no widgets to restore.",
+      "importFailed": "That screen could not be imported"
+    },
     "publishScreen": "Publish screen",
     "publishWorkspace": "Publish workspace",
     "cleanDashboard": "Clean dashboard",
@@ -377,7 +397,8 @@
           "marketplace": "marketplace",
           "community": "community",
           "library": "library",
-          "copy": "a copy"
+          "copy": "a copy",
+          "file": "a file"
         },
         "reading": "Version {n} — showing in the editor",
         "readingBadge": "Reading"
@@ -510,6 +531,7 @@
     "tabs": {
       "widget": "Widget",
       "prompt": "Chat",
+      "docs": "Docs",
       "code": "Code",
       "api": "API",
       "links": "Wires",
@@ -640,7 +662,19 @@
       "hideFiles": "Hide files",
       "showFiles": "Show files",
       "resizeExplorer": "Resize the file list",
-      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files."
+      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files.",
+      "uploadFiles": "Upload files ({exts})",
+      "uploadDone": "Files added",
+      "uploadFailed": "Nothing was uploaded",
+      "uploadUnreadable": "Those files could not be read as text",
+      "downloadZip": "Download {name}.zip",
+      "downloadFailed": "The download could not be prepared"
+    },
+    "docs": {
+      "emptyTitle": "No docs yet",
+      "emptyBody": "Every build writes a README.md describing what this widget shows and where its data comes from. Ask the builder for a change, or upload a .md file from the Code tab.",
+      "fileEmpty": "This file is empty.",
+      "misplaced": "belongs in {dir}/"
     },
     "matches": {
       "title": "Existing widgets match your idea",

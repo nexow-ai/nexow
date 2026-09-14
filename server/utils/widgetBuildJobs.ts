@@ -20,7 +20,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
-import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
+import { WIDGET_CHAT_SYSTEM, buildVerifierLint, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode, sanitizeTree } from '../../app/codegen/sanitize'
 import { toolInputLabel, venueFromDocPath } from '../../app/codegen/activity'
@@ -262,7 +262,7 @@ function pushPhase(db: Db, jobId: string, phase: string): void {
  * exactly as the client's assembleRecord does, so this server keeps working against
  * accounts that have not been touched since the split.
  */
-async function readWidgetDoc(db: Db, userId: string, widgetId: string): Promise<WidgetRecord | undefined | null> {
+export async function readWidgetDoc(db: Db, userId: string, widgetId: string): Promise<WidgetRecord | undefined | null> {
   const childPrefix = `${widgetId}${WIDGET_CHILD_SEP}`
   const [head, children] = await Promise.all([
     db
@@ -757,7 +757,7 @@ async function runBuildJob(
       // the same lint + endpoint probes + one repair round the live route gets.
       // Headless: no stream to carry agent events, so onAgent stays unwired.
       verify: {
-        lint: (code, files) => lintWidgetCode(code, undefined, files),
+        lint: buildVerifierLint(),
         snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
       },
       signal: ac.signal,

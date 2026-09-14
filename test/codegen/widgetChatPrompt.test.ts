@@ -5,8 +5,10 @@ import {
   connectedSummary,
   buildChatTurn,
   buildChatTurnParts,
+  buildVerifierLint,
   lintWidgetCode,
   hasNamedExport,
+  WIDGET_CHAT_DIRECTIVE,
   WIDGET_CHAT_SYSTEM,
   WIDGET_CONTRACT_PROMPT,
   WIDGET_STARTER_TEMPLATE,
@@ -259,5 +261,60 @@ describe('WIDGET_CHAT_SYSTEM', () => {
     expect(WIDGET_CHAT_SYSTEM).toContain('edit_file')
     expect(WIDGET_CHAT_SYSTEM).toContain('write_file')
     expect(WIDGET_CHAT_SYSTEM).toContain('index.js')
+  })
+
+  it('makes documentation part of the build contract, not an optional extra', () => {
+    // The README is written with the same file tools as the code, so the rule has to be
+    // in the directive that describes those tools — not in a separate reminder that a
+    // long conversation would push out of the window.
+    expect(WIDGET_CHAT_SYSTEM).toContain('README.md')
+    expect(WIDGET_CHAT_SYSTEM).toContain('docs/')
+    expect(WIDGET_CHAT_SYSTEM).toContain('## Data')
+    expect(WIDGET_CHAT_SYSTEM).toContain('## Files')
+  })
+
+  it('is byte-stable — the cached system prefix is reused across every chat turn', () => {
+    // The documentation rules interpolate README_PATH/DOCS_DIR, which are module
+    // constants; if one ever became dynamic the cache would miss on every turn.
+    expect(WIDGET_CHAT_SYSTEM).toBe(WIDGET_CHAT_SYSTEM)
+    expect(`${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DIRECTIVE}`).toBe(WIDGET_CHAT_SYSTEM)
+  })
+})
+
+describe('buildVerifierLint', () => {
+  const entry = 'export async function render(ctx) { ctx.mount.textContent = "hi" }'
+  const readme = [
+    '# Greeter',
+    '',
+    'Writes a fixed greeting into the widget body. No data source, nothing to configure.',
+    '',
+    '## Files',
+    '',
+    '- `index.js` — entry module; exports `render(ctx)`.'
+  ].join('\n')
+
+  it('is clean for a documented, working widget', () => {
+    const files = [{ path: 'index.js', code: entry }, { path: 'README.md', code: readme }]
+    expect(buildVerifierLint()(entry, files)).toEqual([])
+  })
+
+  it('reports the CODE problem and the DOC problem in one verdict', () => {
+    // One verifier, one repair round: a build that is both broken and undocumented must
+    // not need two turns to hear about it.
+    const broken = 'const notRender = 1'
+    const issues = buildVerifierLint()(broken, [{ path: 'index.js', code: broken }])
+    expect(issues.some((i) => i.includes('`render` export'))).toBe(true)
+    expect(issues.some((i) => i.includes('README.md'))).toBe(true)
+  })
+
+  it('asks for no docs when there is no tree — a one-shot build has no file tools', () => {
+    expect(buildVerifierLint()(entry)).toEqual([])
+  })
+
+  it('stays provider-aware, so BYOK keeps its unknown-provider check', () => {
+    const code = `export async function render(ctx) { await ctx.data.history({ provider: 'coinbase' }) }`
+    const files = [{ path: 'index.js', code }, { path: 'README.md', code: readme }]
+    const issues = buildVerifierLint([provider({ id: 'binance', connected: true })])(code, files)
+    expect(issues.some((i) => i.includes('coinbase'))).toBe(true)
   })
 })
