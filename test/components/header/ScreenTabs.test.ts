@@ -215,6 +215,58 @@ describe('ScreenTabs', () => {
     expect(saved?.name).not.toContain('🗼')
   })
 
+  it('wears a picked connection logo, and prints the logo rather than its token', async () => {
+    const token = 'logo:binance/binance-icon.png'
+    const pickerStub = {
+      props: ['stickers', 'logos', 'side', 'align', 'open'],
+      emits: ['select', 'update:open'],
+      template: `<div :data-logos="String(logos)">
+        <slot />
+        <button type="button" class="test-pick-logo" @click="$emit('select', '${token}', 'logo')">B</button>
+      </div>`
+    }
+    const { dashboards, updateDashboard } = useDashboards()
+    const firstId = dashboards.value[0]!.id
+    const wrapper = await mountSuspended(ScreenTabs, {
+      global: { stubs: { AccountMessagesEmojiPicker: pickerStub } }
+    })
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    const pick = await vi.waitFor(() => {
+      const el = document.body.querySelector('.test-pick-logo') as HTMLButtonElement | null
+      if (!el) throw new Error('logo pick stub missing')
+      return el
+    })
+    // The icon picker asks for the token, not the picture: the bundler's hashed
+    // URL would stop resolving the next time the app is built.
+    expect(pick.parentElement?.getAttribute('data-logos')).toBe('icon')
+    pick.click()
+    await nextTick()
+
+    // Popovers from earlier tests are still in <body>, so read THIS one: the
+    // letter box around the picker, and the row that box sits in.
+    const box = pick.parentElement!.parentElement!
+    // A token is not something you can sensibly type over, so the letter field
+    // gives way to the logo itself (clicking it puts the letter back).
+    expect(box.querySelector('input')).toBeNull()
+    expect(box.querySelector('button[aria-label="Remove the logo"] img')).toBeTruthy()
+
+    const save = box.parentElement!.querySelector('button[aria-label="Save"]') as HTMLButtonElement
+    save.click()
+    await nextTick()
+
+    expect(dashboards.value.find((d) => d.id === firstId)?.icon).toBe(token)
+    // Every place the strip draws a letter draws this instead — the one that
+    // forgot would print "logo:binance/binance-icon.png" across its tab.
+    await vi.waitFor(() => {
+      expect(wrapper.find('img[src]').exists()).toBe(true)
+    })
+    expect(wrapper.text()).not.toContain('logo:')
+
+    updateDashboard(firstId, { icon: undefined })
+  })
+
   it('renames a dashboard via the rename popover', async () => {
     const { dashboards } = useDashboards()
     const wrapper = await mountSuspended(ScreenTabs)

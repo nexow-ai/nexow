@@ -12,6 +12,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import MessagesEmojiPicker from '~/components/account/MessagesEmojiPicker.vue'
 import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 import { EMOJI_GROUPS, STICKER_PACKS } from '~/utils/community/chatEmoji'
+import { loadConnectionLogos } from '~/connections/logoAssets'
 
 // The real popover portals its panel to <body> and only mounts it on open;
 // rendering the trigger and the #content slot inline keeps every assertion on
@@ -53,6 +54,15 @@ function gridEmojis(wrapper: VueWrapper): string[] {
     .findAll('.panel button:not([aria-pressed])')
     .map((b) => b.attributes('aria-label') ?? '')
     .filter((label) => label && !label.startsWith('Send sticker') && !label.includes(' '))
+}
+
+/** The Connections grid — its tiles are titled with the venue's name. */
+function logoTiles(wrapper: VueWrapper): string[] {
+  return wrapper.findAll('.panel button[title]').map((b) => b.attributes('title') ?? '')
+}
+
+function logoButton(wrapper: VueWrapper, label: string) {
+  return wrapper.find(`.panel button[aria-label="${label}"]`)
 }
 
 function searchInput(wrapper: VueWrapper) {
@@ -230,5 +240,80 @@ describe('AccountMessagesEmojiPicker', () => {
     await railButton(wrapper, 'Hearts').trigger('click')
     expect(searchInput(wrapper).element).toHaveProperty('value', '')
     expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS.find((g) => g.id === 'hearts')!.emojis)
+  })
+
+  it('lists every connection logo behind its own rail tab', async () => {
+    const wrapper = await mount()
+    await railButton(wrapper, 'Connections').trigger('click')
+
+    // The venue list is fetched on the first open, not by mounting the picker.
+    await vi.waitFor(() => {
+      expect(logoButton(wrapper, 'Send the Binance logo').exists()).toBe(true)
+    })
+    const logos = await loadConnectionLogos()
+    expect(logoTiles(wrapper)).toHaveLength(logos.length)
+    expect(logoButton(wrapper, 'Send the Kraken logo').exists()).toBe(true)
+  })
+
+  it('sends the logo as a picture from a composer, and closes', async () => {
+    const wrapper = await mount()
+    await railButton(wrapper, 'Connections').trigger('click')
+    await vi.waitFor(() => {
+      expect(logoButton(wrapper, 'Send the Binance logo').exists()).toBe(true)
+    })
+
+    await logoButton(wrapper, 'Send the Binance logo').trigger('click')
+
+    const binance = (await loadConnectionLogos()).find((l) => l.id === 'binance')!
+    const [value, kind, meta] = wrapper.emitted('select')![0] as [string, string, unknown]
+    expect(value.endsWith(binance.url)).toBe(true)
+    expect(kind).toBe('gif')
+    expect(meta).toEqual({ width: 128, height: 128 })
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    // A logo is art, not an emoji — it must not crowd out the recents shortlist.
+    expect(recentState().value).toEqual([])
+  })
+
+  it('hands an icon surface the token instead — a hashed URL dies with the build', async () => {
+    const wrapper = await mount({ stickers: false, logos: 'icon' })
+    await railButton(wrapper, 'Connections').trigger('click')
+    await vi.waitFor(() => {
+      expect(logoButton(wrapper, 'Use the Binance logo').exists()).toBe(true)
+    })
+
+    await logoButton(wrapper, 'Use the Binance logo').trigger('click')
+
+    const binance = (await loadConnectionLogos()).find((l) => l.id === 'binance')!
+    expect(binance.token).toBe('logo:binance/binance-icon.png')
+    expect(wrapper.emitted('select')).toEqual([[binance.token, 'logo']])
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('offers no logos to the reaction bar — you react with an emoji', async () => {
+    const wrapper = await mount({ stickers: false })
+    expect(railLabels(wrapper)).not.toContain('Connections')
+  })
+
+  it('searches connections with the same field, by name or by id', async () => {
+    const wrapper = await mount()
+    await railButton(wrapper, 'Connections').trigger('click')
+    await vi.waitFor(() => {
+      expect(logoButton(wrapper, 'Send the Binance logo').exists()).toBe(true)
+    })
+    expect(searchInput(wrapper).attributes('placeholder')).toBe('Search connections…')
+
+    await searchInput(wrapper).setValue('binance')
+    expect(logoTiles(wrapper)).toEqual(['Binance'])
+    // The emoji catalogue must not answer over the grid the tab is showing.
+    expect(wrapper.find('.panel').text()).not.toContain('No matching emoji.')
+
+    // An id the name never spells — the picker is the only place you look a
+    // venue up, so it answers to what the catalogue calls it too.
+    await searchInput(wrapper).setValue('al_jazeera')
+    expect(logoTiles(wrapper)).toEqual(['Al Jazeera'])
+
+    await searchInput(wrapper).setValue('zzzz-not-a-venue')
+    expect(logoTiles(wrapper)).toEqual([])
+    expect(wrapper.find('.panel').text()).toContain('No matching connection.')
   })
 })
