@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { buildCopilotHistory } from '~/copilot/copilotHistory'
 import type { CopilotMessage } from '~/copilot/copilotTypes'
