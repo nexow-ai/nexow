@@ -51,7 +51,7 @@ const h = vi.hoisted(() => ({
   /** Throw from inside the run's own try (window 3). */
   breakRun: false,
   /** What the agent loop emits before returning; 'nothing' = a turn with no output. */
-  emit: 'answer' as 'answer' | 'nothing',
+  emit: 'answer' as 'answer' | 'nothing' | 'thinking',
   /** Platform (credit-gated) or private (BYOK) mode. */
   mode: 'private' as 'platform' | 'private',
   notices: [] as Array<Record<string, unknown>>,
@@ -131,6 +131,12 @@ vi.mock('~/copilot/copilotAgentLoop', () => ({
     if (h.breakRun) throw new Error('transport died')
     if (h.turnUsage) opts.onUsage?.(h.turnUsage)
     if (h.emit === 'nothing') return
+    if (h.emit === 'thinking') {
+      opts.onEvent({ kind: 'thinking-start', blockKey: 't0' })
+      opts.onEvent({ kind: 'thinking-delta', blockKey: 't0', delta: 'I should list the widgets first.' })
+      opts.onEvent({ kind: 'thinking-stop', blockKey: 't0' })
+      return
+    }
     opts.onEvent({ kind: 'text-start', blockKey: 'b0' })
     opts.onEvent({ kind: 'text-delta', blockKey: 'b0', delta: 'here you go' })
     opts.onEvent({ kind: 'text-stop', blockKey: 'b0' })
@@ -313,6 +319,15 @@ describe('useCopilot.send — a turn that answers', () => {
     await useCopilot().send('hello')
     expect((assistant()?.events ?? []).some((e) => e.type === 'error')).toBe(false)
     expect(h.notices).toEqual([])
+  })
+
+  it('sends a thinking-only prior turn as an assistant message so follow-ups stay legal', async () => {
+    h.emit = 'thinking'
+    await useCopilot().send('update my oanda widgets')
+    h.emit = 'answer'
+    await useCopilot().send('did you update the widgets?')
+    expect(h.lastMessages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+    expect(h.lastMessages[1]?.content).toBe('I should list the widgets first.')
   })
 })
 

@@ -951,10 +951,11 @@ export function useCopilot() {
     // writes into `session` (captured), so if the user starts a new chat or opens
     // another thread mid-run, this one keeps streaming into its own transcript.
     const session = activeSession()
-    // Take the run lock BEFORE the awaited pre-flight / auto-compact. Those can
-    // take seconds; without the lock a second Enter during that window starts a
-    // parallel turn in the same thread (consecutive user bubbles, two Anthropic
-    // calls, the follow-up looking like "AI unavailable").
+    // Hold the run lock across the awaited pre-flight. That window can last
+    // seconds; without it a second Enter starts a parallel turn in the same
+    // thread (consecutive user bubbles, two Anthropic calls, the follow-up
+    // looking like "AI unavailable"). Released before auto-compact, which
+    // takes the same lock for itself.
     markRunning(session.id)
 
     // Pre-flight, tolerated rather than required. Both read storage — the second also
@@ -981,6 +982,7 @@ export function useCopilot() {
     } catch (err) {
       console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
     }
+    markStopped(session.id)
 
     // Nearly full: fold the old turns away BEFORE this question is appended, so the
     // summary card lands above it in the timeline rather than between the user and the
@@ -994,6 +996,7 @@ export function useCopilot() {
       // their text back to the composer (see send()).
       if (outcome === 'aborted') return false
     }
+    markRunning(session.id)
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
@@ -1023,6 +1026,7 @@ export function useCopilot() {
     }
 
     if (needsAuthGate()) {
+      markStopped(session.id)
       session.messages.value = [...session.messages.value, userMsg, authGateMessage()]
       session.status.value = 'error'
       clearPending()
@@ -1104,6 +1108,37 @@ export function useCopilot() {
         trading: copilotPrefs.value.tradingEnabled
       }
 
+      const runLocalLoop = async () => {
+        // Browser-owned loop: BYOK talks to Anthropic directly; platform without a
+        // local key relays each round through /api/copilot/stream. Used for private
+        // mode and as a fallback when the durable run cannot even start.
+        const client = mode.value === 'private' || hasKey.value
+          ? await createBrowserAnthropic(apiKey.value)
+          : createPlatformAnthropic()
+        const system = cachedSystem(buildCopilotSystemPrompt({
+          connectionsSummary: toolDeps.connectionsSummary(),
+          widgetsSummary: toolDeps.widgetsSummary(),
+          tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
+        }))
+        const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
+        await runCopilotAgentLoop({
+          client: client as unknown as AnthropicLike,
+          model: model.value,
+          maxTokens: COPILOT_MAX_TOKENS,
+          thinking: tuning.thinking,
+          outputConfig: tuning.outputConfig,
+          system,
+          messages: history,
+          serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
+          clientTools: copilotClientTools(scope),
+          executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
+          onEvent,
+          onUsage: (u) => onUsage(u),
+          maxRounds: COPILOT_MAX_ROUNDS,
+          signal: controller.signal
+        })
+      }
+
       if (serverRun) {
         // The server owns this turn from here. What goes up is everything it needs to
         // run with no browser: the Anthropic-shaped history, the user turn as it sits
@@ -1124,69 +1159,56 @@ export function useCopilot() {
           activeScreenId: active?.id,
           workspaceId: dashboards.activeWorkspaceId.value
         }
-        const end = await startCopilotRun(request, {
-          onRun: (runId) => {
-            session.remoteRunId = runId
-            const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
-            if (turn) turn.runId = runId
-          },
-          onFrame: (frame) => {
-            if (frame.type === 'event') onEvent(frame.ev)
-            else if (frame.type === 'progress') onProgress(frame.toolUseId, frame.patch)
-            else if (frame.type === 'usage') onUsage(frame.usage, frame.first)
-          }
-        }, { signal: controller.signal })
+        try {
+          const end = await startCopilotRun(request, {
+            onRun: (runId) => {
+              session.remoteRunId = runId
+              const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
+              if (turn) turn.runId = runId
+            },
+            onFrame: (frame) => {
+              if (frame.type === 'event') onEvent(frame.ev)
+              else if (frame.type === 'progress') onProgress(frame.toolUseId, frame.patch)
+              else if (frame.type === 'usage') onUsage(frame.usage, frame.first)
+            }
+          }, { signal: controller.signal })
 
-        if (end.kind === 'detached') {
-          // The connection ended, the turn did not: it is checkpointed on the server
-          // and either finishes there within the grace or is resumed by the sweep. Keep
-          // the bubble running and hand it to the mirror — a user who closes a laptop
-          // lid mid-answer must find the answer, not an "interrupted" card.
-          detached = true
-          useCopilotRuns().refreshNow()
-          return true
+          if (end.kind === 'detached') {
+            // The connection ended, the turn did not: it is checkpointed on the server
+            // and either finishes there within the grace or is resumed by the sweep. Keep
+            // the bubble running and hand it to the mirror — a user who closes a laptop
+            // lid mid-answer must find the answer, not an "interrupted" card.
+            detached = true
+            useCopilotRuns().refreshNow()
+            return true
+          }
+          if (end.kind === 'already-ran') {
+            // A retried POST for a turn the server already finished: the answer is in
+            // the doc.
+            detached = true
+            void adoptSettledTurn(session)
+            return true
+          }
+          if (end.kind === 'error') {
+            if (end.frame.code === 'insufficient_credits') failTurn(t('copilot.needCreditsInline'))
+            else failTurn(runErrorMessage(end.frame.code, end.frame.message))
+            return true
+          }
+          usage = end.usage.usage
+        } catch (err) {
+          if (
+            err instanceof InsufficientCreditsError
+            || err instanceof AuthRequiredError
+            || err instanceof AiUnavailableError
+          ) throw err
+          // The durable run never started (no service-role client, insert failed,
+          // platform codegen off). Falling back keeps Copilot usable instead of
+          // painting that as "the AI service is temporarily unavailable".
+          console.warn('[nexow] copilot durable run failed to start — falling back', err)
+          await runLocalLoop()
         }
-        if (end.kind === 'already-ran') {
-          // A retried POST for a turn the server already finished: the answer is in
-          // the doc.
-          detached = true
-          void adoptSettledTurn(session)
-          return true
-        }
-        if (end.kind === 'error') {
-          if (end.frame.code === 'insufficient_credits') failTurn(t('copilot.needCreditsInline'))
-          else failTurn(runErrorMessage(end.frame.code, end.frame.message))
-          return true
-        }
-        usage = end.usage.usage
       } else {
-        // Private/BYOK: the loop runs here, browser-direct with the user's key, its
-        // tools against the live app. Unchanged — the key never leaves the browser, so
-        // this path cannot be made durable server-side.
-        const client = await createBrowserAnthropic(apiKey.value)
-        const system = cachedSystem(buildCopilotSystemPrompt({
-          connectionsSummary: toolDeps.connectionsSummary(),
-          widgetsSummary: toolDeps.widgetsSummary(),
-          tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
-        }))
-        // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
-        const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
-        await runCopilotAgentLoop({
-          client: client as unknown as AnthropicLike,
-          model: model.value,
-          maxTokens: COPILOT_MAX_TOKENS,
-          thinking: tuning.thinking,
-          outputConfig: tuning.outputConfig,
-          system,
-          messages: history,
-          serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
-          clientTools: copilotClientTools(scope),
-          executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
-          onEvent,
-          onUsage: (u) => onUsage(u),
-          maxRounds: COPILOT_MAX_ROUNDS,
-          signal: controller.signal
-        })
+        await runLocalLoop()
       }
       // The loop finished — but "finished" is not the same as "answered". A turn that
       // emitted no event at all produced nothing to read, and marking it done painted a
