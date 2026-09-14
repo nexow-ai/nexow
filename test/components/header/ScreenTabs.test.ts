@@ -233,8 +233,11 @@ describe('ScreenTabs', () => {
     await wrapper.find('span.block.truncate').trigger('dblclick')
     await nextTick()
 
+    // Popovers from earlier tests are still in <body> (and re-render with this
+    // mount's stub), so take the newest — the one this mount just appended.
     const pick = await vi.waitFor(() => {
-      const el = document.body.querySelector('.test-pick-logo') as HTMLButtonElement | null
+      const all = document.body.querySelectorAll<HTMLButtonElement>('.test-pick-logo')
+      const el = all[all.length - 1]
       if (!el) throw new Error('logo pick stub missing')
       return el
     })
@@ -244,8 +247,7 @@ describe('ScreenTabs', () => {
     pick.click()
     await nextTick()
 
-    // Popovers from earlier tests are still in <body>, so read THIS one: the
-    // letter box around the picker, and the row that box sits in.
+    // The letter box around the picker, and the row that box sits in.
     const box = pick.parentElement!.parentElement!
     // A token is not something you can sensibly type over, so the letter field
     // gives way to the logo itself (clicking it puts the letter back).
