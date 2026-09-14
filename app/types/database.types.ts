@@ -901,6 +901,58 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Durable Copilot runs — one server-owned assistant turn per row (0150). */
+      copilot_runs: {
+        Row: {
+          id: string
+          user_id: string
+          conversation_id: string
+          turn_id: string
+          status: string
+          payload: Json
+          progress: Json | null
+          pending_confirm: Json | null
+          error: string | null
+          attempts: number
+          lease_until: string | null
+          cancelled_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          conversation_id: string
+          turn_id: string
+          status?: string
+          payload: Json
+          progress?: Json | null
+          pending_confirm?: Json | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          conversation_id?: string
+          turn_id?: string
+          status?: string
+          payload?: Json
+          progress?: Json | null
+          pending_confirm?: Json | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       /** Public-widget live rooms: per-lineage shared board config (0127). */
       widget_rooms: {
         Row: {

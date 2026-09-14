@@ -115,7 +115,9 @@ export type CopilotEvent =
     }
   | { id: string, type: 'refusal', text?: string }
   | { id: string, type: 'auth_gate' }
-  | { id: string, type: 'error', message: string }
+  /** `code` is set by the server run engine — a machine-readable reason the client
+   *  translates; `message` is the fallback wording when no translation applies. */
+  | { id: string, type: 'error', message: string, code?: string }
   /** The run was cut off before it settled (e.g. the page reloaded). Any widgets it
    *  had started building finish server-side and appear on the canvas. */
   | { id: string, type: 'interrupted' }
@@ -159,6 +161,9 @@ export interface CopilotMessage {
   /** Wall-clock the turn took, from send to settled (ms) — the whole loop, not one
    *  round, so it's what the user actually waited. */
   durationMs?: number
+  /** Set on an assistant turn that was executed as a durable server run — the
+   *  `copilot_runs` row id (see ~/copilot/copilotRun.ts). */
+  runId?: string
 }
 
 /** A persisted conversation (History tab). */

@@ -65,7 +65,19 @@ const h = vi.hoisted(() => ({
   /** Ran at the top of the summariser turn; the abort case calls stop() from here. */
   onCompactStart: null as null | (() => void),
   /** Last request the loop was handed, for asserting what compaction actually sends. */
-  lastMessages: [] as Array<{ role: string, content: unknown }>
+  lastMessages: [] as Array<{ role: string, content: unknown }>,
+  // ── durable server runs (platform mode) ──
+  /** How the fake run route ends the stream: settled, failed, or the connection died. */
+  runEnd: 'done' as 'done' | 'error' | 'detached' | 'already-ran',
+  runErrorCode: 'insufficient_credits' as string,
+  /** The last request body the fake route received. */
+  lastRun: null as null | Record<string, unknown>,
+  runsRefreshed: 0,
+  cancelled: [] as string[],
+  /** The mirror listener useCopilot registered, so a test can play the server. */
+  runsListener: null as null | ((runs: Record<string, unknown>) => void),
+  /** What getConversation() hands back (the replicated doc), per id. */
+  docs: {} as Record<string, unknown>
 }))
 
 vi.mock('~/composables/codegen/useApiKey', async () => {
@@ -170,10 +182,50 @@ vi.mock('~/composables/copilot/useCopilotPrefs', async () => {
 
 vi.mock('~/copilot/copilotDb', () => ({
   listConversations: async () => [],
-  getConversation: async () => null,
+  getConversation: async (id: string) => h.docs[id] ?? null,
   saveConversation: async () => {},
   deleteConversation: async () => {}
 }))
+
+// The durable run transport (platform mode). Plays the run route: streams the same
+// events the loop mock emits, then ends the way the case asked for.
+vi.mock('~/copilot/copilotRunClient', () => ({
+  startCopilotRun: async (
+    body: Record<string, unknown>,
+    handlers: { onRun?: (id: string) => void, onFrame: (f: Record<string, unknown>) => void }
+  ) => {
+    h.lastRun = body
+    handlers.onRun?.('run-1')
+    if (h.breakRun) throw new Error('transport died')
+    if (h.runEnd === 'already-ran') return { kind: 'already-ran' }
+    if (h.turnUsage) handlers.onFrame({ type: 'usage', usage: h.turnUsage, first: true })
+    if (h.emit === 'answer') {
+      handlers.onFrame({ type: 'event', ev: { kind: 'text-start', blockKey: 'b0' } })
+      handlers.onFrame({ type: 'event', ev: { kind: 'text-delta', blockKey: 'b0', delta: 'here you go' } })
+      handlers.onFrame({ type: 'event', ev: { kind: 'text-stop', blockKey: 'b0' } })
+    }
+    if (h.runEnd === 'error') return { kind: 'error', frame: { type: '__error', code: h.runErrorCode } }
+    if (h.runEnd === 'detached') return { kind: 'detached' }
+    return { kind: 'done', usage: { type: '__done', usage: h.turnUsage ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, durationMs: 5 } }
+  },
+  cancelCopilotRun: async (id: string) => { h.cancelled.push(id) },
+  confirmCopilotRun: async () => {}
+}))
+
+vi.mock('~/composables/copilot/useCopilotRuns', async () => {
+  const { useState } = await import('#imports')
+  return {
+    useCopilotRunState: () => useState('test-copilot-runs', () => ({})),
+    useCopilotRunsReady: () => useState('test-copilot-runs-ready', () => true),
+    onCopilotRunsChange: (fn: (runs: Record<string, unknown>) => void) => { h.runsListener = fn; return () => {} },
+    useCopilotRuns: () => ({ refreshNow: () => { h.runsRefreshed++ }, start: () => {}, stop: () => {} })
+  }
+})
+
+vi.mock('~/composables/widgets/useDashboards', async () => {
+  const { ref } = await import('vue')
+  return { useDashboards: () => ({ activeDashboard: ref({ id: 'screen-1' }), activeWorkspaceId: ref('ws-1') }) }
+})
 
 vi.mock('~/composables/account/useAuth', async () => {
   const { ref } = await import('vue')
@@ -214,6 +266,12 @@ beforeEach(() => {
   h.turnUsage = null
   h.onCompactStart = null
   h.lastMessages = []
+  h.runEnd = 'done'
+  h.runErrorCode = 'insufficient_credits'
+  h.lastRun = null
+  h.runsRefreshed = 0
+  h.cancelled = []
+  h.docs = {}
   // A fresh thread per case: activeId is persisted, so without this each test would
   // append to the previous one's transcript.
   useCopilot().newChat()
@@ -595,5 +653,137 @@ describe('useCopilot — what the context badge is measuring', () => {
     const after1 = c.contextTokens.value
     await c.send('two')
     expect(c.contextTokens.value).toBeGreaterThan(after1)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Durable server runs — platform mode. The turn executes on the server as a
+// copilot_runs row; this tab streams it while attached and FOLLOWS it when its own
+// connection drops. The guarantees: a dropped stream is not a failed turn, the lock
+// belongs to the run (not the socket), Stop goes through the server, and the answer
+// the server wrote is what the thread ends up showing.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('useCopilot.send — a durable server run (platform mode)', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+  })
+
+  it('sends the whole turn to the run route and settles from its frames', async () => {
+    await useCopilot().send('what moved today?')
+    expect(h.lastRun).toMatchObject({
+      conversationId: expect.any(String),
+      turnId: assistant()?.id,
+      userText: 'what moved today?',
+      activeScreenId: 'screen-1',
+      workspaceId: 'ws-1'
+    })
+    expect(assistant()?.status).toBe('done')
+    expect(assistant()?.runId).toBe('run-1')
+    expect((assistant()?.events ?? []).find((e) => e.type === 'text')).toMatchObject({ text: 'here you go' })
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+  })
+
+  it('keeps a turn RUNNING when the stream drops — the server still has it', async () => {
+    // The whole point: a phone that goes to sleep mid-answer used to paint an
+    // "interrupted" card and lose the turn. The run is checkpointed on the server;
+    // this tab keeps the bubble alive and follows the row instead.
+    h.runEnd = 'detached'
+    await useCopilot().send('build me a dashboard')
+    const c = useCopilot()
+    expect(assistant()?.status).toBe('running')
+    expect(c.isStreaming.value).toBe(true)
+    expect(c.isRemoteRun.value).toBe(true)
+    expect((assistant()?.events ?? []).some((e) => e.type === 'error' || e.type === 'interrupted')).toBe(false)
+    expect(h.runsRefreshed).toBeGreaterThan(0)
+  })
+
+  it('does not treat the followed run as a leaked lock on the next send', async () => {
+    h.runEnd = 'detached'
+    const c = useCopilot()
+    await c.send('first')
+    h.runEnd = 'done'
+    await expect(c.send('second')).resolves.toBe(false)
+    expect(h.notices.at(-1)).toMatchObject({ title: en.copilot.busyTitle })
+    expect(transcript().filter((m) => m.role === 'user')).toHaveLength(1)
+  })
+
+  it('adopts the server\'s finished answer when the mirror reports the run done', async () => {
+    h.runEnd = 'detached'
+    const c = useCopilot()
+    await c.send('research this')
+    const convId = c.activeId.value!
+    const turnId = assistant()!.id
+    // The server settled the turn into the replicated doc…
+    h.docs[convId] = {
+      id: convId,
+      title: 'research this',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [
+        transcript()[0],
+        { id: turnId, role: 'assistant', status: 'done', events: [{ id: 'e1', type: 'text', text: 'the finished answer', done: true }], runId: 'run-1' }
+      ]
+    }
+    // …and the row flipped to done.
+    h.runsListener?.({ [convId]: { id: 'run-1', conversationId: convId, turnId, status: 'done', progress: null, pendingConfirm: null, error: null, updatedAt: 2 } })
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(assistant()?.status).toBe('done')
+    expect((assistant()?.events ?? []).find((e) => e.type === 'text')).toMatchObject({ text: 'the finished answer' })
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+  })
+
+  it('paints another device\'s live checkpoint into the open conversation', async () => {
+    const c = useCopilot()
+    const convId = c.activeId.value!
+    // A turn this tab never sent: the doc carries the stub the sender persisted…
+    const turnId = 'turn-remote'
+    h.docs[convId] = {
+      id: convId,
+      title: 'from my phone',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [
+        { id: 'u-remote', role: 'user', parts: [{ type: 'text', text: 'from my phone' }] },
+        { id: turnId, role: 'assistant', status: 'running', events: [] }
+      ]
+    }
+    const run = { id: 'run-9', conversationId: convId, turnId, status: 'running', progress: { events: [{ id: 'e1', type: 'thinking', text: 'hmm', done: false }], usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, rounds: 0, updatedAt: 2 }, pendingConfirm: null, error: null, updatedAt: 2 }
+    h.runsListener?.({ [convId]: run })
+    await new Promise((r) => setTimeout(r, 0))
+    // Second pass: the session now holds the turn, so the checkpoint lands.
+    h.runsListener?.({ [convId]: run })
+    await nextTick()
+    expect(assistant()?.status).toBe('running')
+    expect((assistant()?.events ?? []).at(0)).toMatchObject({ type: 'thinking', text: 'hmm' })
+    expect(c.isStreaming.value).toBe(true)
+    expect(c.isRemoteRun.value).toBe(true)
+    expect(c.isRunning(convId)).toBe(true)
+  })
+
+  it('tells the server to stop a followed run, not just this tab', async () => {
+    h.runEnd = 'detached'
+    const c = useCopilot()
+    await c.send('long job')
+    c.stop()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.cancelled).toEqual(['run-1'])
+  })
+
+  it('shows the credits gate when the server refuses the turn for credits', async () => {
+    h.runEnd = 'error'
+    h.runErrorCode = 'insufficient_credits'
+    await useCopilot().send('anything')
+    expect((assistant()?.events ?? []).at(-1)).toMatchObject({ type: 'error', message: en.copilot.needCreditsInline })
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'error' })
+  })
+
+  it('does not record the spend twice — the server wrote the usage event', async () => {
+    const { recordUsage } = await import('~/composables/account/useUsage')
+    h.turnUsage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    await useCopilot().send('count me')
+    expect(recordUsage).not.toHaveBeenCalled()
+    expect(useCopilot().sessionUsage.value.inputTokens).toBe(100)
   })
 })

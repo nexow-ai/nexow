@@ -212,7 +212,9 @@ export default defineNuxtConfig({
       // widgets:build re-runs detached widget build jobs (browser closed mid-build)
       // and persists the result server-side — same every-minute trigger as bots.
       // agents:tick runs due deployed agents (scheduled cadences + run-now).
-      '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick'],
+      // copilot:run finishes detached Copilot turns (browser closed mid-answer),
+      // resuming each from its checkpoint.
+      '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
       // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
       // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
       '*/5 * * * *': ['billing:sweep']

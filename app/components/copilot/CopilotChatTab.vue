@@ -149,10 +149,13 @@ watch(scrollSignal, () => {
   if (stick) nextTick(scrollToBottom)
 })
 
-// Composer height — drag the top edge up/down to give the prompt more room.
+// Composer height is the TEXTAREA only. The send row and the controls bar sit
+// outside this box on purpose: they used to live inside a 112px overflow-hidden
+// flex column with a rows=3 field, which clipped the bottom of the panel
+// (attach / model / send / the clock) on any normal window.
 const COMPOSER_MIN = 56
 const COMPOSER_MAX = 280
-const composerHeight = ref(112)
+const composerHeight = ref(96)
 const composerResizing = ref(false)
 let resizeStartY = 0
 let resizeStartHeight = 0
@@ -428,7 +431,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
 
 <template>
-  <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+  <div class="copilot-chat flex h-full min-h-0 flex-col overflow-hidden" :class="{ 'copilot-crt': copilotCrt }">
     <CopilotThreadTabs />
 
     <div
@@ -519,6 +522,15 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
                 <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
               </div>
+              <!-- A durable server run: the turn outlives this window. Said once the
+                   server has acknowledged the run (runId), attached or mirrored. -->
+              <p
+                v-if="m.status === 'running' && m.runId"
+                class="mt-1 flex items-center gap-1.5 pl-7 text-[10px] text-dimmed"
+              >
+                <UIcon name="i-lucide-cloud-check" class="size-3 shrink-0" />
+                <span>{{ $t('copilot.backgroundRun') }}</span>
+              </p>
               <!-- What this turn cost, plus a way to say it went well or flag a
                    problem. Shown once the turn has settled — never while still
                    streaming (mirrors widget PromptChat). -->
@@ -569,7 +581,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
       :events="reportEvents || null"
     />
 
-    <!-- Composer — drag the top edge to resize vertically -->
+    <!-- Composer — drag the top edge to resize the prompt field. The send row
+         and controls stay outside the height box so they cannot be clipped. -->
     <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
       <div
         class="absolute inset-x-3 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
@@ -585,78 +598,77 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         />
       </div>
 
+      <div v-if="pending.length" class="mb-1.5 flex shrink-0 flex-wrap gap-1.5">
+        <CopilotAttachment
+          v-for="att in pending"
+          :key="att.id"
+          :attachment="att"
+          variant="chip"
+          removable
+          @remove="copilot.removeAttachment(att.id)"
+        />
+      </div>
+
       <div
-        class="flex min-h-0 flex-col gap-1.5 overflow-hidden"
+        class="flex min-h-0 flex-col overflow-hidden"
         :style="{ height: `${composerHeight}px` }"
       >
-        <div v-if="pending.length" class="flex shrink-0 flex-wrap gap-1.5">
-          <CopilotAttachment
-            v-for="att in pending"
-            :key="att.id"
-            :attachment="att"
-            variant="chip"
-            removable
-            @remove="copilot.removeAttachment(att.id)"
+        <CommonPlaceholdersAndVanishInput
+          ref="composer"
+          v-model="input"
+          class="h-full min-h-0"
+          :placeholders="copilotPlaceholders"
+          multiline
+          :rows="3"
+          @vanish="onSubmit"
+        />
+      </div>
+      <div class="mt-1.5 flex shrink-0 items-center justify-between gap-2">
+        <div class="flex items-center gap-1">
+          <!-- Dictation, next to the attach button: both are ways to get
+               something INTO the turn that isn't typing. -->
+          <AccountMessagesEmojiTrigger
+            :stickers="false"
+            side="top"
+            align="start"
+            @select="(value) => appendDictated(value)"
           />
-        </div>
-
-        <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
-          <CommonPlaceholdersAndVanishInput
-            ref="composer"
-            v-model="input"
-            :placeholders="copilotPlaceholders"
-            multiline
-            :rows="3"
-            @vanish="onSubmit"
-          />
-          <div class="flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-1">
-              <!-- Dictation, next to the attach button: both are ways to get
-                   something INTO the turn that isn't typing. -->
-              <AccountMessagesEmojiTrigger
-                :stickers="false"
-                side="top"
-                align="start"
-                @select="(value) => appendDictated(value)"
-              />
-              <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
-              <UTooltip :text="$t('copilot.attach')">
-                <UButton
-                  icon="i-lucide-paperclip"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  :aria-label="$t('copilot.attach')"
-                  @click="pickFiles"
-                />
-              </UTooltip>
-              <USelect
-                v-model="model"
-                :items="models"
-                value-key="value"
-                variant="ghost"
-                size="xs"
-                icon="i-lucide-sparkles"
-              />
-            </div>
-            <UChatPromptSubmit
-              :status="status"
+          <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
+          <UTooltip :text="$t('copilot.attach')">
+            <UButton
+              icon="i-lucide-paperclip"
               color="neutral"
+              variant="ghost"
               size="xs"
-              :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
-              @click="onSubmitClick"
-              @stop="copilot.stop()"
-              @reload="onReload"
-            >
-              <template v-if="status === 'ready'" #leading />
-              <span v-if="status === 'ready'" class="flex items-center gap-0.5">
-                <UKbd value="ctrl" size="sm" />
-                <UKbd value="enter" size="sm" />
-              </span>
-            </UChatPromptSubmit>
-          </div>
+              square
+              :aria-label="$t('copilot.attach')"
+              @click="pickFiles"
+            />
+          </UTooltip>
+          <USelect
+            v-model="model"
+            :items="models"
+            value-key="value"
+            variant="ghost"
+            size="xs"
+            icon="i-lucide-sparkles"
+          />
         </div>
+        <UChatPromptSubmit
+          :status="status"
+          color="neutral"
+          size="xs"
+          :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+          @click="onSubmitClick"
+          @stop="copilot.stop()"
+          @reload="onReload"
+        >
+          <template v-if="status === 'ready'" #leading />
+          <span v-if="status === 'ready'" class="flex items-center gap-0.5">
+            <UKbd value="ctrl" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </UChatPromptSubmit>
       </div>
 
       <input
