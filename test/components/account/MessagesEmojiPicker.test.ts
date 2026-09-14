@@ -71,8 +71,9 @@ describe('AccountMessagesEmojiPicker', () => {
     // No recents yet, so the rail is exactly the emoji groups. Stickers live
     // behind the animated button after search.
     expect(railLabels(wrapper)).toEqual([
-      'Smileys', 'Gestures', 'Hearts', 'Animals & nature', 'Food & drink',
-      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Flags'
+      'Smileys', 'Gestures', 'People', 'Hearts', 'Animals', 'Nature',
+      'Food & drink', 'Activity', 'Games', 'Travel & places', 'Weather',
+      'Clothing', 'Music', 'Objects', 'Markets', 'Symbols', 'Flags'
     ])
     expect(wrapper.find('.panel button[aria-label="Stickers & GIFs"]').exists()).toBe(true)
     expect(railLabels(wrapper)).not.toContain('Recent')

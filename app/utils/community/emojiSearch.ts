@@ -20,13 +20,19 @@ export interface EmojiSearchHits {
 
 const GROUP_KEYWORDS: Record<string, string> = {
   smileys: 'smile smiley face emotion mood',
-  gestures: 'hand gesture body people person',
+  gestures: 'hand gesture body',
+  people: 'people person family role job',
   hearts: 'heart love romance',
-  animals: 'animal nature pet plant',
+  animals: 'animal pet mammal bird',
+  nature: 'nature plant flower tree',
   food: 'food drink eat meal',
-  activity: 'sport activity game music',
+  activity: 'sport activity medal event',
+  games: 'game gaming toy puzzle chess',
   travel: 'travel place vehicle city',
-  objects: 'object thing tool clothing',
+  weather: 'weather sky sun rain clock time',
+  clothing: 'clothing clothes fashion dress',
+  music: 'music instrument sound',
+  objects: 'object thing tool',
   markets: 'market finance trade',
   symbols: 'symbol sign mark',
   flags: 'flag country nation'
