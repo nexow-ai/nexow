@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.14.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.14.0...v0.14.1-dev.1) (2026-09-15)
+
+
+### Bug Fixes
+
+* **codegen:** stop calling every 503 an AI outage ([83b03de](https://github.com/nexow-ai/nexow/commit/83b03de43e333efde30d4fbb9a38758bf9387d4a))
+* **community:** scroll the emoji rail instead of wrapping it ([5ce6795](https://github.com/nexow-ai/nexow/commit/5ce679515dbf42c7bc4cd0e944ada8bea7ac0a1e))
+* **copilot:** keep a thinking-only turn in the request history ([49cce9f](https://github.com/nexow-ai/nexow/commit/49cce9f80ad49cb007bdf657fa7fda8edc2de7fe))
+* **copilot:** keep the send row inside a short panel ([664c488](https://github.com/nexow-ai/nexow/commit/664c488eca5e4029e9a091fc3e1ff193e536c994))
+* **copilot:** measure composer chrome without looping the observer ([60ed7cf](https://github.com/nexow-ai/nexow/commit/60ed7cf64b5f6c24f61fbaec8dc9254f724c134d))
+* **copilot:** release the send lock before compact, and fall back if a run cannot start ([6e2a1fb](https://github.com/nexow-ai/nexow/commit/6e2a1fbecbd0fe0cf71f21ee02b4d9990fbeca2f))
+* **dashboard:** keep the blank widget quiet ([bb9e325](https://github.com/nexow-ai/nexow/commit/bb9e325934b8cca23dccf7e1ca36e49fb86dc50f))
+* **native:** tell callers why a file dialog produced nothing ([1fb9beb](https://github.com/nexow-ai/nexow/commit/1fb9beb202f4a734b64c78aaeb13349244eeb05d))
+* **screens:** toast a blocked import and accept a dropped zip ([1fedc25](https://github.com/nexow-ai/nexow/commit/1fedc2516d6fdec9cdebd232bcd1fb9c1d1e0d93))
+* **widgets:** re-file flattened uploads so they do not break the tree ([9146699](https://github.com/nexow-ai/nexow/commit/91466995614ec2dbb8b8842d025609338474f531))
+* **workspaces:** render a logo token in the switcher too ([f6230ff](https://github.com/nexow-ai/nexow/commit/f6230ff6e79a6f45797b83b15adbd4a08e03c1d2))
+
+
+### Features
+
+* **community:** fill the emoji picker with Unicode 17 RGI ([921d7be](https://github.com/nexow-ai/nexow/commit/921d7be75284d27551dd3f1737c100b282d742c5))
+* **community:** pick a connection logo from the emoji picker ([f016156](https://github.com/nexow-ai/nexow/commit/f016156620137c0a7168119e7ccd0cd6a152100e))
+* **community:** split the emoji rail into smaller groups ([85e4ec1](https://github.com/nexow-ai/nexow/commit/85e4ec19af4fab504cd1dd4ad695eb1e767b6045))
+* **copilot:** run signed-in turns on the server so they survive a closed tab ([79987f9](https://github.com/nexow-ai/nexow/commit/79987f95cef9ae6b49a1b8f7fcd177683184d787))
+* **dashboard:** fold header actions into a hamburger when the box is narrow ([20eaaef](https://github.com/nexow-ai/nexow/commit/20eaaef528328a0138ed110ad4fefc93b577161f))
+* **screens:** export and import a canvas as a zip folder ([c487f80](https://github.com/nexow-ai/nexow/commit/c487f807268522515d36bd9c183dccc7ddc3fc27))
+* **widgets:** keep a README true and let people move files in and out ([33e0610](https://github.com/nexow-ai/nexow/commit/33e061033192e5f27fdd1086f59ffe0d60f012a3))
+* **widgets:** mint API tokens in the browser so the server never sees the plaintext ([147b6f3](https://github.com/nexow-ai/nexow/commit/147b6f3794d1d2e72f96c02e9d96fec5716d899c))
+
 # [0.14.0](https://github.com/nexow-ai/nexow/compare/v0.13.0...v0.14.0) (2026-09-08)
 
 
