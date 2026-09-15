@@ -294,11 +294,19 @@ export function isProviderOutOfFunds(err: unknown): boolean {
 export async function aiTransportError(res: Response, fallback: string): Promise<Error> {
   const payload = await res.json().catch(() => null) as { statusMessage?: string, message?: string } | null
   const code = payload?.statusMessage ?? ''
+  const detail = payload?.message || code
 
-  if (res.status === 503 || code === 'ai_provider_unavailable') return new AiUnavailableError()
+  // Provider outage ONLY. Other 503s from this family (durable-run insert failed,
+  // billing ledger down, platform mode disabled) used to be remapped to the same
+  // "AI service is temporarily unavailable" card — which hid the real reason and
+  // told the user to switch keys for a database / config problem.
+  if (code === 'ai_provider_unavailable') return new AiUnavailableError()
   if (res.status === 429 || code === 'ai_provider_rate_limited') return new AiUnavailableError(true)
+  // A body-less 503 (Cloudflare HTML, an empty worker crash) has no code to tell
+  // apart from a provider outage — treat it as one so the user still gets Retry.
+  if (res.status === 503 && !code && !payload?.message) return new AiUnavailableError()
 
   // A real bug on our side (e.g. a request shape the API rejects) — keep the detail,
   // which is what makes it diagnosable, but not the surrounding Nitro envelope.
-  return new Error(payload?.message || code || `${fallback} (${res.status})`)
+  return new Error(detail || `${fallback} (${res.status})`)
 }

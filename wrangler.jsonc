@@ -29,7 +29,7 @@
   // runs the task(s) mapped to the firing cron expression, but because
   // nitro.cloudflare.deployConfig is false the deploy uses THIS file (not Nitro's
   // generated wrangler.json) — so every cron trigger must be declared here:
-  //   * * * * *   → bots:tick (run due bots)
+  //   * * * * *   → bots:tick, widgets:build, agents:tick, copilot:run
   //   */5 * * * * → billing:sweep (reconcile credit holds/lots)
   "triggers": {
     "crons": ["* * * * *", "*/5 * * * *"]

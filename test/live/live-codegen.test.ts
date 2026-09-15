@@ -14,8 +14,9 @@
 // So this file runs the generator for real and then puts the result through the two
 // gates a user's browser applies:
 //   1. lintWidgetCode over the whole TREE (the static contract check)
-//   2. linkWidgetFiles (the import-map builder — the source of the error above)
-//   3. a real boot in headless Chrome through that import map, with a ctx mirroring
+//   2. lintWidgetDocs (the documentation contract — a README on every build)
+//   3. linkWidgetFiles (the import-map builder — the source of the error above)
+//   4. a real boot in headless Chrome through that import map, with a ctx mirroring
 //      buildWidgetCtx() in app/widgets/sandbox.ts, asserting render() paints
 //
 // Scenario B is the reported regression in miniature: a widget stored in the OLD
@@ -45,7 +46,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { WIDGET_CHAT_SYSTEM, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { WIDGET_CHAT_SYSTEM, buildVerifierLint, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { lintWidgetDocs } from '~/widgets/docs'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, type ChatTurn } from '~/codegen/widgetToolLoop'
 import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
 import { unprobedHttpUrls, unprobedTreeWarning, writeWidgetToolResult } from '~/codegen/probe'
@@ -157,7 +159,7 @@ async function build(message: string, previous: { code: string, files?: WidgetFi
     maxRounds: 6,
     executeTool,
     verify: {
-      lint: (code, files) => lintWidgetCode(code, undefined, files),
+      lint: buildVerifierLint(),
       snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
     },
     onToolStart: ({ name, input }) => {
@@ -229,6 +231,10 @@ function expectClean(result: BuildResult) {
   expect(result.files.length, `tools: ${result.tools.join(', ')}`).toBeGreaterThan(1)
   expect(result.files[0]?.path).toBe(ENTRY_PATH)
   expect(lintWidgetCode(result.code, undefined, result.files)).toEqual([])
+  // Documentation is part of the contract, not a nicety: every build writes a README and
+  // files any other markdown under docs/. This is the only test that can catch the model
+  // ignoring that — every other codegen test scripts the model's tool calls.
+  expect(lintWidgetDocs(result.files)).toEqual([])
 
   const link = linkWidgetFiles(result.files)
   // The exact failure the users reported: an entry importing a file the linked

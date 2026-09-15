@@ -47,6 +47,23 @@ const nodeColor = computed(() => {
 
 // Reasoning is collapsible; open while it streams, foldable once done.
 const reasoningOpen = ref(true)
+
+/** An error written by the server run engine carries a machine code (see
+ *  ~/copilot/copilotRun.ts); translate it here so a turn settled on the server reads
+ *  the same as one settled in this tab. The server's wording is the fallback. */
+const errorText = computed(() => {
+  const e = props.event
+  if (e.type !== 'error') return ''
+  switch (e.code) {
+    case 'insufficient_credits': return t('copilot.needCreditsInline')
+    case 'ai_unavailable': return t('copilot.aiUnavailableInline')
+    case 'ai_rate_limited': return t('copilot.aiRateLimitedInline')
+    case 'timeout': return t('copilot.runTimeoutInline')
+    case 'interrupted': return t('copilot.streamInterruptedInline')
+    case 'failed': return t('copilot.error', { msg: e.message })
+    default: return e.message
+  }
+})
 </script>
 
 <template>
@@ -166,7 +183,7 @@ const reasoningOpen = ref(true)
 
       <!-- Error -->
       <div v-else-if="event.type === 'error'" class="rounded-md border border-error/40 bg-error/5 px-2 py-1.5 text-xs text-error">
-        <p>{{ event.message }}</p>
+        <p>{{ errorText }}</p>
         <UButton
           size="xs"
           color="error"

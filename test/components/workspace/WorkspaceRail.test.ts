@@ -70,6 +70,73 @@ describe('WorkspaceRail letter box', () => {
     expect(ws?.icon).toBe('📈')
   })
 
+  it('wears a picked connection logo, and hands the letter box back when cleared', async () => {
+    const token = 'logo:binance/binance-icon.png'
+    const logoStub = {
+      props: ['stickers', 'logos', 'side', 'align', 'open'],
+      emits: ['select', 'update:open'],
+      template: `<div :data-logos="String(logos)">
+        <slot />
+        <button type="button" class="test-pick-logo" @click="$emit('select', '${token}', 'logo')">B</button>
+      </div>`
+    }
+    // Rails from earlier tests are still mounted and re-render with this mount's
+    // stub, so every lookup takes the newest match — the one just appended.
+    const newest = <T extends Element>(sel: string): T => {
+      const all = document.body.querySelectorAll<T>(sel)
+      const el = all[all.length - 1]
+      if (!el) throw new Error(`${sel} missing`)
+      return el
+    }
+    const { workspaces, activeWorkspaceId, updateWorkspace } = useDashboards()
+    const wrapper = await mountSuspended(WorkspaceRail, {
+      global: { stubs: { AccountMessagesEmojiPicker: logoStub } }
+    }) as VueWrapper
+
+    await wrapper.find('button.chrome-tab-rail').trigger('dblclick')
+    await nextTick()
+    const pick = await vi.waitFor(() => newest<HTMLButtonElement>('.test-pick-logo'))
+    // An icon surface stores the token; only a composer sends the picture.
+    expect(pick.parentElement?.getAttribute('data-logos')).toBe('icon')
+
+    pick.click()
+    await nextTick()
+
+    // The token is not something you can sensibly type over, so the logo takes
+    // the letter field's place.
+    const box = pick.parentElement!.parentElement!
+    expect(box.querySelector('input')).toBeNull()
+    expect(box.querySelector('button[aria-label="Remove the logo"] img')).toBeTruthy()
+
+    box.parentElement!.querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click()
+    await nextTick()
+
+    const ws = workspaces.value.find((w) => w.id === activeWorkspaceId.value)
+    expect(ws?.icon).toBe(token)
+    await vi.waitFor(() => {
+      expect(wrapper.find('button.chrome-tab-rail img').exists()).toBe(true)
+    })
+    expect(wrapper.text()).not.toContain('logo:')
+
+    // Clearing gives the letter back — and drops the override, so the square
+    // follows the workspace name again rather than freezing its first letter.
+    await wrapper.find('button.chrome-tab-rail').trigger('dblclick')
+    await nextTick()
+    const clear = await vi.waitFor(() => newest<HTMLButtonElement>('button[aria-label="Remove the logo"]'))
+    // The click takes the button itself out of the DOM, so hold its box first.
+    const cleared = clear.parentElement!
+    clear.click()
+    await nextTick()
+    expect(cleared.querySelector('input[aria-label="Icon letter"]')).not.toBeNull()
+
+    cleared.parentElement!
+      .querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click()
+    await nextTick()
+    expect(workspaces.value.find((w) => w.id === activeWorkspaceId.value)?.icon).toBeUndefined()
+
+    updateWorkspace(ws!.id, { icon: undefined })
+  })
+
   it('hides stickers — a rail icon is one glyph, not chat art', async () => {
     const wrapper = await mount()
     await openEditor(wrapper)

@@ -49,6 +49,13 @@ export interface CopilotSession {
   aiTitle?: string
   /** Non-null while a turn is in flight; abort() cancels just this conversation. */
   controller: AbortController | null
+  /**
+   * The durable server run this conversation's current turn is executing as (see
+   * ~/copilot/copilotRun.ts) — set while this tab is attached to it AND while it only
+   * mirrors it (another device sent it, or this tab's stream dropped). A session with
+   * no controller but a remoteRunId is legitimately mid-turn: the lock is not leaked.
+   */
+  remoteRunId?: string | null
   /** Set when the conversation is being deleted so its in-flight run's final persist
    *  doesn't resurrect the just-deleted row. */
   discarded?: boolean
@@ -118,11 +125,17 @@ export function ensureSession(
   return s
 }
 
+/** Every live session — for reconciliation passes over the whole registry. */
+export function allSessions(): CopilotSession[] {
+  void rev.value
+  return [...registry.values()]
+}
+
 /** Forget an empty, idle scratch session (an abandoned "New chat" that was never
  *  sent). No-op if the session is running or holds any messages. */
 export function dropSessionIfIdle(id: string): void {
   const s = registry.get(id)
-  if (s && !s.controller && s.messages.value.length === 0) {
+  if (s && !s.controller && !s.remoteRunId && s.messages.value.length === 0) {
     registry.delete(id)
     rev.value++
   }

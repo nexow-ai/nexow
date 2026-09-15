@@ -9,6 +9,7 @@ import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTy
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit } from '~/copilot/copilotContract'
 import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
+import { COPILOT_THREAD_MIN, fitCopilotPromptHeight } from '~/copilot/copilotComposer'
 import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
@@ -149,13 +150,67 @@ watch(scrollSignal, () => {
   if (stick) nextTick(scrollToBottom)
 })
 
-// Composer height — drag the top edge up/down to give the prompt more room.
+// Composer height is the TEXTAREA only. The send row and the controls bar sit
+// outside this box on purpose: they used to live inside a 112px overflow-hidden
+// flex column with a rows=3 field, which clipped the bottom of the panel
+// (attach / model / send / the clock) on any normal window.
 const COMPOSER_MIN = 56
 const COMPOSER_MAX = 280
-const composerHeight = ref(112)
+const composerHeight = ref(96)
 const composerResizing = ref(false)
 let resizeStartY = 0
 let resizeStartHeight = 0
+
+// PanelStack mounts this tab while the panel is dormant (`content-visibility:
+// hidden`, 0×0). Measure from ResizeObserver, never from onMounted — a 0 read
+// kept as the height would hide the send row until the next resize.
+const rootEl = ref<HTMLElement | null>(null)
+const composerEl = ref<HTMLElement | null>(null)
+const chromeEl = ref<HTMLElement | null>(null)
+const attachEl = ref<HTMLElement | null>(null)
+const rootHeight = ref(0)
+const tabsHeight = ref(0)
+const chromeHeight = ref(0)
+let fitObserver: ResizeObserver | null = null
+
+/** pt-3 + pb-3 on the composer shell — offsetHeight skips margin/padding we
+ *  still have to reserve or the send row sits one pad below the fold. */
+const COMPOSER_PAD_Y = 24
+
+function measureComposerFit() {
+  const root = rootEl.value
+  if (!root) return
+  const room = root.clientHeight
+  if (room <= 0) return
+  if (rootHeight.value !== room) rootHeight.value = room
+  const tabs = root.querySelector<HTMLElement>('.copilot-tabs')
+  const nextTabs = tabs?.offsetHeight ?? 0
+  if (tabsHeight.value !== nextTabs) tabsHeight.value = nextTabs
+  // Measure the send/controls block (and attachments) — never the prompt
+  // field. Deriving chrome from composer-minus-prompt fed the cap back into
+  // the observer and hung the tab under test.
+  const attachH = attachEl.value ? attachEl.value.offsetHeight + 6 : 0
+  const footerH = chromeEl.value?.offsetHeight ?? 0
+  const nextChrome = attachH + footerH + COMPOSER_PAD_Y
+  if (chromeHeight.value !== nextChrome) chromeHeight.value = nextChrome
+}
+
+const effectiveComposerHeight = computed(() => fitCopilotPromptHeight({
+  room: rootHeight.value,
+  tabs: tabsHeight.value,
+  chrome: chromeHeight.value,
+  wanted: composerHeight.value,
+  min: COMPOSER_MIN,
+  max: COMPOSER_MAX,
+  threadMin: COPILOT_THREAD_MIN
+}))
+
+/** Hard ceiling so the composer cannot paint past the column, even if chrome
+ *  grows (controls open, attachments wrap, a narrow send row). */
+const composerMaxHeight = computed(() => {
+  if (rootHeight.value <= 0) return undefined
+  return Math.max(0, rootHeight.value - tabsHeight.value)
+})
 
 function onComposerResizeMove(e: PointerEvent) {
   composerHeight.value = Math.min(
@@ -175,7 +230,7 @@ function stopComposerResize() {
 function onComposerResizeStart(e: PointerEvent) {
   e.preventDefault()
   resizeStartY = e.clientY
-  resizeStartHeight = composerHeight.value
+  resizeStartHeight = effectiveComposerHeight.value
   composerResizing.value = true
   window.addEventListener('pointermove', onComposerResizeMove)
   window.addEventListener('pointerup', stopComposerResize)
@@ -408,11 +463,22 @@ onMounted(() => {
   // CopilotPanel.vue), so reading it on mount is enough; no watcher needed.
   const prefill = takePendingSkillPrompt()
   if (prefill) input.value = prefill
+  if (typeof ResizeObserver === 'undefined') return
+  fitObserver = new ResizeObserver(measureComposerFit)
+  if (rootEl.value) fitObserver.observe(rootEl.value)
+  if (chromeEl.value) fitObserver.observe(chromeEl.value)
+  watch(() => pending.value.length, async () => {
+    await nextTick()
+    if (fitObserver && attachEl.value) fitObserver.observe(attachEl.value)
+    measureComposerFit()
+  })
 })
 
 onBeforeUnmount(() => {
   if (clockTimer) clearInterval(clockTimer)
   stopComposerResize()
+  fitObserver?.disconnect()
+  fitObserver = null
 })
 
 // Built once per locale, not once per tick: constructing an Intl.DateTimeFormat is the
@@ -428,7 +494,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 </script>
 
 <template>
-  <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+  <div ref="rootEl" class="copilot-chat flex h-full min-h-0 min-w-0 flex-col overflow-hidden" :class="{ 'copilot-crt': copilotCrt }">
     <CopilotThreadTabs />
 
     <div
@@ -519,6 +585,15 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
                 <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
               </div>
+              <!-- A durable server run: the turn outlives this window. Said once the
+                   server has acknowledged the run (runId), attached or mirrored. -->
+              <p
+                v-if="m.status === 'running' && m.runId"
+                class="mt-1 flex items-center gap-1.5 pl-7 text-[10px] text-dimmed"
+              >
+                <UIcon name="i-lucide-cloud-check" class="size-3 shrink-0" />
+                <span>{{ $t('copilot.backgroundRun') }}</span>
+              </p>
               <!-- What this turn cost, plus a way to say it went well or flag a
                    problem. Shown once the turn has settled — never while still
                    streaming (mirrors widget PromptChat). -->
@@ -569,8 +644,15 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
       :events="reportEvents || null"
     />
 
-    <!-- Composer — drag the top edge to resize vertically -->
-    <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
+    <!-- Composer — drag the top edge to resize the prompt field. The send row
+         and controls stay outside the height box so they cannot be clipped.
+         max-height + overflow-y-auto is the last word on a short/narrow panel
+         (open controls, wrapped attachments): the column never paints past the fold. -->
+    <div
+      ref="composerEl"
+      class="group/composer relative min-h-0 min-w-0 shrink-0 overflow-y-auto border-t border-default px-3 pb-3 pt-3"
+      :style="composerMaxHeight != null ? { maxHeight: `${composerMaxHeight}px` } : undefined"
+    >
       <div
         class="absolute inset-x-3 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -585,78 +667,78 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         />
       </div>
 
-      <div
-        class="flex min-h-0 flex-col gap-1.5 overflow-hidden"
-        :style="{ height: `${composerHeight}px` }"
-      >
-        <div v-if="pending.length" class="flex shrink-0 flex-wrap gap-1.5">
-          <CopilotAttachment
-            v-for="att in pending"
-            :key="att.id"
-            :attachment="att"
-            variant="chip"
-            removable
-            @remove="copilot.removeAttachment(att.id)"
-          />
-        </div>
+      <div v-if="pending.length" ref="attachEl" class="mb-1.5 flex shrink-0 flex-wrap gap-1.5">
+        <CopilotAttachment
+          v-for="att in pending"
+          :key="att.id"
+          :attachment="att"
+          variant="chip"
+          removable
+          @remove="copilot.removeAttachment(att.id)"
+        />
+      </div>
 
-        <div class="min-h-0 flex-1 flex flex-col gap-1.5 overflow-hidden">
-          <CommonPlaceholdersAndVanishInput
-            ref="composer"
-            v-model="input"
-            :placeholders="copilotPlaceholders"
-            multiline
-            :rows="3"
-            @vanish="onSubmit"
+      <div
+        class="flex min-h-0 flex-col overflow-hidden"
+        :style="{ height: `${effectiveComposerHeight}px` }"
+      >
+        <CommonPlaceholdersAndVanishInput
+          ref="composer"
+          v-model="input"
+          class="h-full min-h-0"
+          :placeholders="copilotPlaceholders"
+          multiline
+          :rows="3"
+          @vanish="onSubmit"
+        />
+      </div>
+      <div ref="chromeEl">
+      <div class="mt-1.5 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-1">
+          <!-- Dictation, next to the attach button: both are ways to get
+               something INTO the turn that isn't typing. -->
+          <AccountMessagesEmojiTrigger
+            :stickers="false"
+            side="top"
+            align="start"
+            @select="(value) => appendDictated(value)"
           />
-          <div class="flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-1">
-              <!-- Dictation, next to the attach button: both are ways to get
-                   something INTO the turn that isn't typing. -->
-              <AccountMessagesEmojiTrigger
-                :stickers="false"
-                side="top"
-                align="start"
-                @select="(value) => appendDictated(value)"
-              />
-              <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
-              <UTooltip :text="$t('copilot.attach')">
-                <UButton
-                  icon="i-lucide-paperclip"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  :aria-label="$t('copilot.attach')"
-                  @click="pickFiles"
-                />
-              </UTooltip>
-              <USelect
-                v-model="model"
-                :items="models"
-                value-key="value"
-                variant="ghost"
-                size="xs"
-                icon="i-lucide-sparkles"
-              />
-            </div>
-            <UChatPromptSubmit
-              :status="status"
+          <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
+          <UTooltip :text="$t('copilot.attach')">
+            <UButton
+              icon="i-lucide-paperclip"
               color="neutral"
+              variant="ghost"
               size="xs"
-              :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
-              @click="onSubmitClick"
-              @stop="copilot.stop()"
-              @reload="onReload"
-            >
-              <template v-if="status === 'ready'" #leading />
-              <span v-if="status === 'ready'" class="flex items-center gap-0.5">
-                <UKbd value="ctrl" size="sm" />
-                <UKbd value="enter" size="sm" />
-              </span>
-            </UChatPromptSubmit>
-          </div>
+              square
+              :aria-label="$t('copilot.attach')"
+              @click="pickFiles"
+            />
+          </UTooltip>
+          <USelect
+            v-model="model"
+            :items="models"
+            value-key="value"
+            variant="ghost"
+            size="xs"
+            icon="i-lucide-sparkles"
+          />
         </div>
+        <UChatPromptSubmit
+          :status="status"
+          color="neutral"
+          size="xs"
+          :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
+          @click="onSubmitClick"
+          @stop="copilot.stop()"
+          @reload="onReload"
+        >
+          <template v-if="status === 'ready'" #leading />
+          <span v-if="status === 'ready'" class="flex items-center gap-0.5">
+            <UKbd value="ctrl" size="sm" />
+            <UKbd value="enter" size="sm" />
+          </span>
+        </UChatPromptSubmit>
       </div>
 
       <input
@@ -803,6 +885,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
             </div>
           </div>
         </Transition>
+      </div>
       </div>
 
       <Teleport to="body">
