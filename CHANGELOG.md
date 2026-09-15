@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.15.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.15.1-dev.2...v0.15.1-dev.3) (2026-09-15)
+
+
+### Bug Fixes
+
+* **dashboard:** grow the paper for notes past the fold ([65d410f](https://github.com/nexow-ai/nexow/commit/65d410f13819e879c1fe06033d08de9f5f79e6a4))
+
+
+### Features
+
+* **widgets:** generate a README from the empty Docs tab ([1820f6b](https://github.com/nexow-ai/nexow/commit/1820f6ba97ceca16b0b9b5f7ab19b9d6876dfabc))
+
 ## [0.15.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.15.1-dev.1...v0.15.1-dev.2) (2026-09-15)
 
 
