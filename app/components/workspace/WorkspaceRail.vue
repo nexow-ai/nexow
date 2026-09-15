@@ -603,7 +603,7 @@ const railVisible = computed(
                 :aria-label="$t('workspaces.clearLogo')"
                 @click="clearLogo"
               >
-                <img :src="editLogo" alt="" class="size-full rounded-[3px] bg-white object-contain p-px">
+                <img :src="editLogo" alt="" class="size-full rounded-full object-cover">
               </button>
               <input
                 v-else

@@ -7,10 +7,10 @@
 // "logo:binance/binance-icon.svg" across its tab. The box belongs to the caller
 // (they run 20px, 24px, and a measured mirror of each) and is not always square,
 // so the logo takes the box's WIDTH and squares itself off that — the rail's box
-// is a tall sliver, and a plate stretched down it would read as a white bar.
+// is a tall sliver, and a mark stretched down it would read as a bar.
 //
-// White in both themes on purpose: most brand marks are dark on transparent and
-// would vanish on a dark tab — the connections catalogue plates them the same way.
+// The mark fills a circle — no plate. Catalogue tiles still plate contain-fit
+// marks on white; a tab is too small for that frame and it reads as a halo.
 import { resolveConnectionIcon } from '~/connections/logoAssets'
 
 const props = defineProps<{ value: string }>()
@@ -22,9 +22,9 @@ const logo = computed(() => resolveConnectionIcon(props.value))
   <span class="flex size-full items-center justify-center">
     <span
       v-if="logo"
-      class="flex aspect-square w-full max-h-full items-center justify-center overflow-hidden rounded-[3px] bg-white"
+      class="flex aspect-square w-full max-h-full items-center justify-center overflow-hidden rounded-full"
     >
-      <img :src="logo" alt="" class="size-full object-contain p-px" draggable="false">
+      <img :src="logo" alt="" class="size-full object-cover" draggable="false">
     </span>
     <template v-else>{{ value }}</template>
   </span>
