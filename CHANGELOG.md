@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.14.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.14.1-dev.1...v0.14.1-dev.2) (2026-09-15)
+
+
+### Bug Fixes
+
+* **dashboard:** pass the header menu label as ariaLabel ([63e8993](https://github.com/nexow-ai/nexow/commit/63e89933ff306608a5740a55e7303861ac815582))
+
 ## [0.14.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.14.0...v0.14.1-dev.1) (2026-09-15)
 
 
