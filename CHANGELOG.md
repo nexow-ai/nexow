@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.15.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.15.1-dev.1...v0.15.1-dev.2) (2026-09-15)
+
+
+### Bug Fixes
+
+* **account:** focus the composer when a DM thread opens ([7e80321](https://github.com/nexow-ai/nexow/commit/7e803216bee4e57d6152c5bec920b72388796c01))
+
+
+### Features
+
+* **account:** open a DM from the contacts row ([fa26dd9](https://github.com/nexow-ai/nexow/commit/fa26dd95eafb764d94683e42cdb7070cc450133e))
+
 ## [0.15.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.15.0...v0.15.1-dev.1) (2026-09-15)
 
 
