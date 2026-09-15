@@ -2,7 +2,8 @@
 //
 // Public market data is keyless and CORS-open for GET (verified: /v5/market
 // echoes our origin in Access-Control-Allow-Origin), so candle history is
-// fetched straight from the browser and live candles stream over the public spot
+// fetched straight from the browser (api.bybit.com, falling back to
+// api.bytick.com on 403/451) and live candles stream over the public spot
 // WebSocket — exactly like Binance. Account/trading endpoints are SIGNED
 // (HMAC-SHA256 hex over timestamp + apiKey + recvWindow + payload) and routed
 // through the Nitro proxy at /api/connections/bybit so the secret never signs in
@@ -172,9 +173,30 @@ export function mapBybitPosition(p: BybitRawPosition): Position {
 // Public market data — keyless, browser-direct (CORS-friendly for GET).
 // ---------------------------------------------------------------------------
 
-const PUBLIC_REST = 'https://api.bybit.com'
+/** Public REST hosts, preferred first. `api.bybit.com` returns HTTP 403 from
+ *  some cloud / US egress (GitHub-hosted runners); `api.bytick.com` is Bybit's
+ *  documented alternate domain and serves the same V5 payload. */
+export const BYBIT_PUBLIC_REST_HOSTS = ['https://api.bybit.com', 'https://api.bytick.com'] as const
+
 const PUBLIC_WS_SPOT = 'wss://stream.bybit.com/v5/public/spot'
 const PUBLIC_WS_LINEAR = 'wss://stream.bybit.com/v5/public/linear'
+
+/** Build a keyless /v5/market/kline URL. `host` defaults to the preferred
+ *  public REST host; callers that walk BYBIT_PUBLIC_REST_HOSTS pass each one. */
+export function bybitKlineUrl(
+  symbol: string,
+  category: string,
+  interval: string,
+  limit: number,
+  host: string = BYBIT_PUBLIC_REST_HOSTS[0]
+): string {
+  return `${host}/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=${limit}`
+}
+
+/** HTTP statuses that mean "this egress is refused", not "the venue is down". */
+export function isBybitRestrictedStatus(status: number): boolean {
+  return status === 403 || status === 451
+}
 
 interface BybitKlineEnvelope {
   retCode?: number
@@ -187,13 +209,19 @@ async function bybitHistory(params: DataParams): Promise<Candle[]> {
   const category = bybitCategoryForSymbol(symbol)
   const interval = bybitInterval(params.interval)
   const limit = Math.min(Math.max(params.limit ?? 300, 1), 1000)
-  const res = await fetch(
-    `${PUBLIC_REST}/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=${limit}`
-  )
-  if (!res.ok) throw new Error(`Bybit market data error ${res.status} for ${symbol}`)
-  const json = (await res.json()) as BybitKlineEnvelope
-  if (json.retCode !== 0) throw new Error(json.retMsg || `Bybit error ${json.retCode} for ${symbol}`)
-  return mapBybitKlines(json.result?.list)
+  let lastStatus = 0
+  for (const host of BYBIT_PUBLIC_REST_HOSTS) {
+    const res = await fetch(bybitKlineUrl(symbol, category, interval, limit, host))
+    lastStatus = res.status
+    if (!res.ok) {
+      if (isBybitRestrictedStatus(res.status)) continue
+      throw new Error(`Bybit market data error ${res.status} for ${symbol}`)
+    }
+    const json = (await res.json()) as BybitKlineEnvelope
+    if (json.retCode !== 0) throw new Error(json.retMsg || `Bybit error ${json.retCode} for ${symbol}`)
+    return mapBybitKlines(json.result?.list)
+  }
+  throw new Error(`Bybit market data error ${lastStatus} for ${symbol}`)
 }
 
 interface BybitWsKline {

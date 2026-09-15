@@ -674,7 +674,21 @@
     },
     "docs": {
       "emptyTitle": "Aún no hay documentación",
-      "emptyBody": "Cada build escribe un README.md que describe qué muestra este widget y de dónde vienen sus datos. Pide un cambio al constructor o sube un archivo .md desde la pestaña Código.",
+      "emptyBody": "Cada build escribe un README.md que describe qué muestra este widget y de dónde vienen sus datos. Genera uno ahora, o sube un archivo .md desde la pestaña Código.",
+      "create": "Crear documentación",
+      "creatingTitle": "Escribiendo la documentación",
+      "creatingBody": "El constructor está leyendo este widget y redactando un README — archivos extra en docs/ solo si realmente ayudan.",
+      "failed": "La documentación no se guardó. Inténtalo de nuevo o pídelo desde Chat.",
+      "waitingQuotes": [
+        "Leyendo el código como un detective…",
+        "Bocetando el primer título…",
+        "Preguntando al código de dónde salen sus datos…",
+        "Decidiendo si docs/ merece un segundo archivo…",
+        "Escribiendo ## Data sin inventar nada…",
+        "Dejando el README en una sola pantalla…",
+        "Dejando el código exactamente como está…",
+        "Buscando la frase que explica el widget…"
+      ],
       "fileEmpty": "Este archivo está vacío.",
       "misplaced": "va en {dir}/"
     },

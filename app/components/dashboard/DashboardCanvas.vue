@@ -462,7 +462,11 @@ const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
 const zoom = computed(() => (reflow.value ? 1 : clampCanvasZoom(props.dashboard.zoom)))
 
 const contentSize = computed(() =>
-  contentExtents(topLevelItems.value, size.value, {
+  // Board elements live in the same fraction space as boxes — a note dragged
+  // past the fold has to grow the paper the same way a widget does, or the
+  // annotation sits in unscrollable overflow. SharedScreenView already unions
+  // both layers; the live canvas has to match.
+  contentExtents([...topLevelItems.value, ...boardElements.value], size.value, {
     allowX: allowXScroll.value,
     allowY: allowYScroll.value
   })
@@ -486,9 +490,22 @@ const scrollContentStyle = computed(() => {
   if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
   const z = zoom.value
+  const vw = size.value.w
+  const vh = size.value.h
+  // Size overflow as a *fraction of the live scrollport*, not a pixel snapshot
+  // of the last measure. Pinning `height: ${viewport}px` the moment a screen
+  // enables scroll locks the paper to that reading: a later window resize,
+  // chrome hide, or panel close grows the scrollport, but the layer stays
+  // put and the pattern pulls away from the new edge. Percentages ride the
+  // scrollport the same way SharedScreenView does. Axes that still fit the
+  // viewport stay unpinned so `min-*` can keep covering as the screen moves.
+  const overflowSize = (enabled: boolean, content: number, viewport: number) => {
+    if (!enabled || !viewport || content <= viewport) return undefined
+    return `${(content / viewport) * 100}%`
+  }
   return {
-    width: allowXScroll.value ? `${cs.w}px` : undefined,
-    height: allowYScroll.value ? `${cs.h}px` : undefined,
+    width: overflowSize(allowXScroll.value, cs.w, vw),
+    height: overflowSize(allowYScroll.value, cs.h, vh),
     // Divided by the zoom so the layer still COVERS the viewport once scaled —
     // otherwise zooming out would shrink the backdrop away from the edges of
     // the screen and leave the canvas floating in a corner.
@@ -619,6 +636,11 @@ function onVisibilityChange() {
 // Rotating (or flipping between phone and desktop layout) invalidates every
 // cached pixel size on the canvas.
 watch(viewportRevision, remeasureSettled)
+
+// Toggling a scroll axis swaps overflow:hidden ↔ overflow:auto, which can
+// change clientWidth/clientHeight by a scrollbar. Remeasure so the next
+// contentExtents pass is against the real scrollport, not the pre-toggle one.
+watch([allowXScroll, allowYScroll], () => remeasureSettled())
 
 let observer: ResizeObserver | null = null
 

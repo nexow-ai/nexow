@@ -674,7 +674,21 @@
     },
     "docs": {
       "emptyTitle": "No docs yet",
-      "emptyBody": "Every build writes a README.md describing what this widget shows and where its data comes from. Ask the builder for a change, or upload a .md file from the Code tab.",
+      "emptyBody": "Every build writes a README.md describing what this widget shows and where its data comes from. Generate one now, or upload a .md file from the Code tab.",
+      "create": "Create docs",
+      "creatingTitle": "Writing the docs",
+      "creatingBody": "The builder is reading this widget and drafting a README — extra files under docs/ only if they'd actually help.",
+      "failed": "The docs didn't land. Try again, or ask from Chat.",
+      "waitingQuotes": [
+        "Reading the source like a detective…",
+        "Sketching the first heading…",
+        "Asking the code where its data lives…",
+        "Deciding if docs/ is worth a second file…",
+        "Inking ## Data without making it up…",
+        "Keeping the README to one screen…",
+        "Leaving the code exactly as it is…",
+        "Finding the sentence that explains the widget…"
+      ],
       "fileEmpty": "This file is empty.",
       "misplaced": "belongs in {dir}/"
     },

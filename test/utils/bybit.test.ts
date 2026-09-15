@@ -9,9 +9,12 @@
 import { describe, it, expect } from 'vitest'
 import { bybitAuthPayload, bybitBaseUrl, bybitSign } from '~~/server/utils/bybit'
 import {
+  BYBIT_PUBLIC_REST_HOSTS,
   bybitSymbol,
   bybitCategoryForSymbol,
   bybitInterval,
+  bybitKlineUrl,
+  isBybitRestrictedStatus,
   mapBybitKlines,
   bybitOrderParams,
   mapBybitOrderResult,
@@ -49,6 +52,24 @@ describe('bybitSymbol / bybitCategoryForSymbol', () => {
     expect(bybitCategoryForSymbol('BTCPERP')).toBe('linear')
     expect(bybitCategoryForSymbol('btc-perp')).toBe('linear')
     expect(bybitCategoryForSymbol('BTCUSDT')).toBe('spot')
+  })
+})
+
+describe('bybit public kline URL / geo-block', () => {
+  it('builds /v5/market/kline on the preferred host, and on a caller-picked backup', () => {
+    expect(bybitKlineUrl('BTCUSDT', 'spot', '60', 50)).toBe(
+      'https://api.bybit.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=60&limit=50'
+    )
+    expect(bybitKlineUrl('BTCUSDT', 'spot', '60', 50, BYBIT_PUBLIC_REST_HOSTS[1])).toBe(
+      'https://api.bytick.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=60&limit=50'
+    )
+  })
+
+  it('treats 403/451 as a restricted-location refusal (try the next host)', () => {
+    expect(isBybitRestrictedStatus(403)).toBe(true)
+    expect(isBybitRestrictedStatus(451)).toBe(true)
+    expect(isBybitRestrictedStatus(429)).toBe(false)
+    expect(isBybitRestrictedStatus(500)).toBe(false)
   })
 })
 

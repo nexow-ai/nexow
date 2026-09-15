@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { toCandle } from '~/connections/candles'
-import { binanceSymbol } from '~/connections/providers/binance'
+import { BINANCE_SPOT_DATA_HOSTS, binanceSymbol, isBinanceRestrictedStatus } from '~/connections/providers/binance'
 import { coinbaseGranularity, coinbaseProduct, mapCoinbaseCandles } from '~/connections/providers/coinbase'
 import {
   extractOHLC,
@@ -58,9 +58,12 @@ import { lmax } from '~/connections/providers/lmax'
 import { lmaxDigital } from '~/connections/providers/lmax-digital'
 import { mapOkxCandles, okxBar, okxInstId, type OkxCandleRow } from '~/connections/providers/okx'
 import {
+  BYBIT_PUBLIC_REST_HOSTS,
   bybitCategoryForSymbol,
   bybitInterval,
+  bybitKlineUrl,
   bybitSymbol,
+  isBybitRestrictedStatus,
   mapBybitKlines,
   type BybitKlineRow
 } from '~/connections/providers/bybit'
@@ -74,6 +77,7 @@ import {
 } from '~/connections/providers/hyperliquid'
 import {
   CCXT_BROWSER_EXCHANGES,
+  ccxtExchangeOptions,
   ccxtSymbol,
   ccxtTimeframe,
   mapCcxtOhlcv,
@@ -108,14 +112,24 @@ import { LIVE, NET, corsAllowed, expectRealCandles, lazyShared, liveGet, livePos
 const nowSec = () => Math.floor(Date.now() / 1000)
 
 // ---------------------------------------------------------------------------
-// Binance — DIRECT. binanceHistory (binance.ts:159) fetches keyless klines
-// straight from the browser at api.binance.com and maps rows with toCandle.
+// Binance — DIRECT. binanceHistory fetches keyless klines from the browser at
+// data-api.binance.vision (api.binance.com is 451 from restricted locations)
+// and maps rows with toCandle.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: binance (browser-direct keyless klines)', () => {
   it('fetches real klines with permissive CORS and maps to sane ascending candles', NET, async () => {
     const symbol = binanceSymbol('BTC/USDT')
-    const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1h&limit=50`
-    const { status, acao, json } = await liveGet(url)
+    let status = 0
+    let acao: string | null = null
+    let json: unknown
+    for (const host of BINANCE_SPOT_DATA_HOSTS) {
+      const url = `${host}/api/v3/klines?symbol=${symbol}&interval=1h&limit=50`
+      const got = await liveGet(url)
+      status = got.status
+      acao = got.acao
+      json = got.json
+      if (got.status === 200 || !isBinanceRestrictedStatus(got.status)) break
+    }
     expect(status).toBe(200)
     // Browser-direct requirement: the response must be readable cross-origin.
     expect(corsAllowed(acao), `Binance klines ACAO was ${acao}`).toBe(true)
@@ -598,8 +612,8 @@ describe.runIf(LIVE)('live: okx (browser-direct keyless candles)', () => {
 
 // ---------------------------------------------------------------------------
 // Bybit — DIRECT. bybitHistory fetches keyless /v5/market/kline from the
-// browser. USDT pairs chart as SPOT (bybitCategoryForSymbol), so that is what
-// the URL asserts.
+// browser (api.bybit.com, then api.bytick.com on 403/451). USDT pairs chart
+// as SPOT (bybitCategoryForSymbol), so that is what the URL asserts.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: bybit (browser-direct keyless klines)', () => {
   it('/v5/market/kline maps through mapBybitKlines to fresh candles', NET, async () => {
@@ -607,8 +621,16 @@ describe.runIf(LIVE)('live: bybit (browser-direct keyless klines)', () => {
     const category = bybitCategoryForSymbol(symbol)
     expect(category).toBe('spot')
     const interval = bybitInterval('1h')
-    const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=50`
-    const { status, acao, json } = await liveGet(url)
+    let status = 0
+    let acao: string | null = null
+    let json: unknown
+    for (const host of BYBIT_PUBLIC_REST_HOSTS) {
+      const got = await liveGet(bybitKlineUrl(symbol, category, interval, 50, host))
+      status = got.status
+      acao = got.acao
+      json = got.json
+      if (got.status === 200 || !isBybitRestrictedStatus(got.status)) break
+    }
     expect(status).toBe(200)
     expect(corsAllowed(acao), `Bybit ACAO was ${acao}`).toBe(true)
     const body = json as { retCode?: number; retMsg?: string; result?: { list?: BybitKlineRow[] } }
@@ -683,7 +705,7 @@ describe.runIf(LIVE)('live: ccxt (library transport over a CORS-proven exchange)
       fetchOHLCV: (s: string, tf?: string, since?: number, limit?: number) => Promise<CcxtOhlcvRow[]>
     }
     expect(typeof Ctor, `the installed ccxt build has no "${exchangeId}" exchange`).toBe('function')
-    const ex = new Ctor({ enableRateLimit: true })
+    const ex = new Ctor(ccxtExchangeOptions(exchangeId))
     await ex.loadMarkets()
     const rows = await ex.fetchOHLCV(ccxtSymbol('BTC/USDT'), ccxtTimeframe('1h'), undefined, 50)
     const candles = mapCcxtOhlcv(rows)

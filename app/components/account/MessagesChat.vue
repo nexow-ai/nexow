@@ -33,6 +33,7 @@ const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useC
 const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 
 const draft = ref('')
+const composerEl = ref<HTMLElement | null>(null)
 const uid = computed(() => auth.userId.value)
 // Which bubble (if any) has its reaction picker open — keeps that bubble's
 // hover bar pinned while the popover is up and the pointer is away.
@@ -156,10 +157,25 @@ const statusText = computed(() => {
   return t('account.messages.offline')
 })
 
+function focusComposer() {
+  if (!import.meta.client) return
+  void nextTick(() => {
+    const el = composerEl.value?.querySelector('textarea')
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
+}
+
 onMounted(async () => {
+  focusComposer()
   await loadFor(props.peer.id)
   startRealtime()
   scrollToBottom()
+})
+
+watch(() => props.peer.id, () => {
+  focusComposer()
 })
 
 // New lines and typing pings follow the reader instead of yanking them down;
@@ -394,7 +410,7 @@ onBeforeUnmount(stopRealtime)
         <UIcon name="i-lucide-lock" class="size-3 shrink-0" />
         {{ t('account.messages.needsMutual', { name: peerName() }) }}
       </p>
-      <div v-else class="flex items-end gap-1.5">
+      <div v-else ref="composerEl" class="flex items-end gap-1.5">
         <AccountMessagesEmojiTrigger
           side="top"
           align="start"
@@ -409,6 +425,7 @@ onBeforeUnmount(stopRealtime)
           size="sm"
           class="min-w-0 flex-1"
           :disabled="sending"
+          autofocus
           :placeholder="t('account.messages.placeholder')"
           @update:model-value="onInput"
           @keydown.enter.exact.prevent="onSend"

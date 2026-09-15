@@ -29,6 +29,7 @@ const auth = useAuth()
 const friendsStore = useCommunityFriends()
 const friendTags = useFriendTags()
 const people = useCommunityPeople()
+const { openMessagesWith } = useMessagesPopup()
 useConnectionRequestsLive()
 
 const query = ref('')
@@ -250,6 +251,15 @@ async function submitAdd() {
 async function removeFriend(person: RelationPerson) {
   const { error } = await friendsStore.removeFriend(person)
   if (error) notify({ level: 'error', title: t('account.messages.actionFailed') })
+}
+
+function openDm(person: RelationPerson) {
+  openMessagesWith({
+    id: person.id,
+    username: person.username,
+    display_name: person.display_name,
+    avatar_url: person.avatar_url
+  })
 }
 </script>
 
@@ -505,6 +515,18 @@ async function removeFriend(person: RelationPerson) {
                   class="mt-1"
                 />
               </div>
+
+              <UTooltip :text="t('account.contacts.message')">
+                <UButton
+                  icon="i-lucide-message-circle"
+                  color="primary"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  :aria-label="t('account.contacts.message')"
+                  @click="openDm(person)"
+                />
+              </UTooltip>
 
               <CommunityFriendTagMenu
                 :friend-id="person.id"
