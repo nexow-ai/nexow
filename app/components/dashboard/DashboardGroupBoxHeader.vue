@@ -230,7 +230,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
       class="header-actions-menu"
       :class="{ 'is-open': overflowOpen }"
       :groups="overflowGroups"
-      :aria-label="t('widget.headerMenu.groupAria')"
+      :ariaLabel="t('widget.headerMenu.groupAria')"
       :title="t('widget.headerMenu.title')"
       :active="allPrompt"
     />
