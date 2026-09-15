@@ -502,6 +502,111 @@ describe('DashboardCanvas', () => {
       }
     })
   })
+  describe('scrollable canvas', () => {
+    // The paper (the patterned content layer) must keep covering the scrollport
+    // when a screen enables scroll. Pinning it to a pixel snapshot of the last
+    // measure is what left a blank band under the dots after a resize / chrome
+    // change — percentages of the live scrollport grow with it.
+    function stubCanvasSize(w: number, h: number) {
+      for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
+      }
+      return () => {
+        for (const prop of ['clientWidth', 'clientHeight'] as const) {
+          Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => 0 })
+        }
+      }
+    }
+
+    it('does not pin the paper to a pixel viewport when scroll is on and nothing is past the fold', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).not.toMatch(/height:\s*900px/)
+        expect(style).toMatch(/min-height:\s*100%/)
+        expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-y-auto')
+      } finally {
+        restore()
+      }
+    })
+
+    it('grows the paper as a fraction of the scrollport when a box sits past the fold', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0.8, fw: 0.5, fh: 0.5, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        // 0.8 + 0.5 = 1.3 viewports. A percentage tracks a later screen-size
+        // change; 1170px would stay put and leave a blank band under the pattern.
+        expect(style).toMatch(/height:\s*130%/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('grows for a board element past the fold the same way it grows for a widget', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.4, title: 'A' }],
+              boardElements: [
+                { id: 'note', kind: 'note', fx: 0.1, fy: 1.1, fw: 0.3, fh: 0.4, content: 'below' }
+              ]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/height:\s*150%/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('keeps the paper covering the viewport after the screen scroll flag flips on', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const dashboard = makeDashboard({
+          widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
+        })
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: { dashboard },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-hidden')
+
+        await wrapper.setProps({ dashboard: { ...dashboard, allowYScroll: true } })
+
+        const root = wrapper.find('.canvas-grid')
+        expect(root.classes()).toContain('overflow-y-auto')
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).not.toMatch(/height:\s*\d+px/)
+        expect(style).toMatch(/min-height:\s*100%/)
+      } finally {
+        restore()
+      }
+    })
+  })
+
   describe('canvas zoom', () => {
     // Zoom is a VIEW transform on the content layer. Everything else on the
     // canvas — every stored fraction, every px the layout engine computes — is
