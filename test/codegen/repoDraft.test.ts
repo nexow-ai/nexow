@@ -16,6 +16,37 @@ describe('isRepoTool', () => {
   })
 })
 
+describe('the documentation layout is enforced at the tool boundary', () => {
+  it('refuses a NEW markdown file outside docs/, and names where it goes', () => {
+    const d = createRepoDraft(legacy('export function render(){}'))
+    const out = d.apply('write_file', { path: 'NOTES.md', content: '# Notes' })
+    expect(out).toContain('docs/NOTES.md')
+    expect(out).toContain('README.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH])
+    expect(d.dirty).toBe(false)
+  })
+
+  it('accepts the README at the root and anything under docs/', () => {
+    const d = createRepoDraft(legacy('export function render(){}'))
+    expect(d.apply('write_file', { path: 'README.md', content: '# Widget' })).toContain('Created README.md')
+    expect(d.apply('write_file', { path: 'docs/api.md', content: '# API' })).toContain('Created docs/api.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'README.md', 'docs/api.md'])
+  })
+
+  it('still lets an EXISTING stray be edited — refusing to touch a visible file is worse', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'export function render(){}'), f('NOTES.md', '# Old')])
+    expect(d.apply('write_file', { path: 'NOTES.md', content: '# New' })).toContain('Wrote NOTES.md')
+    expect(d.apply('edit_file', { path: 'NOTES.md', old_string: 'New', new_string: 'Newer' })).toContain('Edited NOTES.md')
+  })
+
+  it('refuses a move that would put markdown back outside docs/', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'export function render(){}'), f('docs/api.md', '# API')])
+    const out = d.apply('move_file', { from: 'docs/api.md', to: 'api.md' })
+    expect(out).toContain('docs/api.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'docs/api.md'])
+  })
+})
+
 describe('write_file', () => {
   it('creates a NEW file on a legacy single-file widget — the thing the old tool could not do', () => {
     const d = createRepoDraft(legacy('export function render(){}'))

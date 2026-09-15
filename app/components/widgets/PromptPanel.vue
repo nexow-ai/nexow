@@ -7,7 +7,9 @@ import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { versionOrdinals } from '~/widgets/history'
-import { scannableCode } from '~/widgets/files'
+import { scannableCode, versionFiles } from '~/widgets/files'
+import { describeUpload, type UploadedFile } from '~/widgets/upload'
+import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -62,6 +64,10 @@ const view = useWidgetView()
 // record on entry and the Wires tab never read it at all, so clicking v4 in the chat
 // left them showing two different things.
 const scannedCode = computed(() => scannableCode(selectedVersion.value))
+
+/** The selected version's whole tree — what the Docs tab reads. Stored contents, not the
+ *  editor draft: the draft only ever holds the ENTRY module, and a doc is never that. */
+const selectedFiles = computed(() => versionFiles(selectedVersion.value))
 
 /** `v4` as the rail draws it — same numbering, from the same helper, so the chip and
  *  the rail can't disagree about which commit is which. */
@@ -151,6 +157,11 @@ const tabItems = computed((): PromptTabItem[] => {
   if (hasCode.value || tab.value === 'links') {
     items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
   }
+  // Docs before Code, and unconditional like Code: the README is what the widget says
+  // about itself, and for an installed or forked widget it is the cheapest way to find out
+  // what it does. Shown even when empty — the empty state says the next build writes it,
+  // which is truer than hiding the tab and leaving the user to wonder where docs live.
+  items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
   // API sits right after Code: it is the other thing this widget IS to the
   // outside world, and it only exists once there is a build to expose.
@@ -296,6 +307,38 @@ async function onUpdateCurrent() {
 function onCancelCode() {
   codeDraft.value = activeVersion.value?.code ?? ''
 }
+
+// ---- Uploading files into the repo ----------------------------------------
+// The Code tab reads the files; the commit belongs here, beside the other version
+// actions, for the same reason save/updateCurrent do: one component owns what writes a
+// version, so a hand-added file lands on the rail exactly like a hand-edited module.
+const uploading = ref(false)
+
+async function onUploadFiles(uploads: UploadedFile[]) {
+  if (uploading.value) return
+  uploading.value = true
+  try {
+    const plan = await versions.addFiles(uploads)
+    if (!plan.savedVersion) {
+      notify({ level: 'error', title: t('widget.code.uploadFailed'), description: plan.error ?? undefined, force: true })
+      return
+    }
+    // The upload committed a version, which makes it the active one — so the widget on the
+    // canvas has to reload, exactly as it does after a save. Without `savedVersion` the
+    // host would leave the old build running against the new files.
+    codeDraft.value = await versions.refresh()
+    emit('generated', { savedVersion: true })
+    notify({
+      level: 'success',
+      title: t('widget.code.uploadDone'),
+      description: describeUpload(plan),
+      record: false,
+      force: true
+    })
+  } finally {
+    uploading.value = false
+  }
+}
 </script>
 
 <template>
@@ -390,10 +433,20 @@ function onCancelCode() {
                   :generating="generating"
                   :streamed-code="streamedCode"
                   :read-only="versions.readOnly.value"
+                  :widget-title="widgetTitle"
+                  :uploading="uploading"
                   @save="onSaveCode"
                   @update-current="onUpdateCurrent"
                   @cancel="onCancelCode"
+                  @upload="onUploadFiles"
                 />
+              </div>
+
+              <!-- Docs tab — the README and docs/*.md of the version the rail is
+                   pointing at. Read-only: docs are written by a build (the chat
+                   directive requires a README) or uploaded from the Code tab. -->
+              <div v-else-if="tab === 'docs'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                <WidgetsDocsTab :files="selectedFiles" />
               </div>
 
               <!-- Links (Wires) tab — same reading head: the wiring shown is the

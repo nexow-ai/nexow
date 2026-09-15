@@ -7,6 +7,11 @@
 // panel is a search field, an optional stickers-view toggle after it, then
 // either the emoji category rail or four media tabs (animated stickers, GIFs,
 // memes, emoji-art stickers). KLIPY terms: "Search KLIPY" + a via-KLIPY line.
+//
+// The rail ends in Connections — every venue logo the catalogue ships. It is the
+// same grid either way, but what a pick MEANS depends on the surface, so callers
+// say (see `logos`): a composer sends the logo as a picture, the screen-tab and
+// workspace rename boxes take a `logo:` token to wear as their icon.
 import {
   EMOJI_GROUPS,
   STICKER_PACKS,
@@ -15,6 +20,7 @@ import {
 import { searchEmojiCatalogue } from '~/utils/community/emojiSearch'
 import { PROFILE_STICKERS, type ProfileSticker } from '~/utils/profile/stickers'
 import type { EmojiPickKind, EmojiPickMeta } from '~/utils/community/emojiPick'
+import { loadConnectionLogos, type ConnectionLogo } from '~/connections/logoAssets'
 import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 import { useChatGifPicker, type ChatGifKind, type ChatGifResult } from '~/composables/community/useChatGifPicker'
 
@@ -23,6 +29,11 @@ const props = withDefaults(defineProps<{
   stickers?: boolean
   /** Include GIFs/memes in that view. Defaults to the same as `stickers`. */
   gifs?: boolean
+  /** What the Connections tab hands back: 'image' sends the logo as a picture
+   *  (composers), 'icon' a `logo:` token for a surface that WEARS it (the screen
+   *  tab / workspace rename boxes). Defaults to 'image' where stickers are
+   *  allowed and 'off' where they aren't — you react with an emoji, not a logo. */
+  logos?: 'image' | 'icon' | 'off'
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
 }>(), { stickers: true, gifs: true, side: 'top', align: 'start' })
@@ -33,6 +44,7 @@ const { t } = useI18n({ useScope: 'global' })
 const open = defineModel<boolean>('open', { default: false })
 const showMedia = computed(() => props.stickers)
 const showKlipy = computed(() => props.stickers && props.gifs)
+const logoMode = computed(() => props.logos ?? (props.stickers ? 'image' : 'off'))
 
 const RECENT_MAX = 24
 const recent = usePersistedJsonState<string[]>(
@@ -41,7 +53,7 @@ const recent = usePersistedJsonState<string[]>(
   (v): v is string[] => Array.isArray(v) && v.every((e) => typeof e === 'string')
 )
 
-type EmojiTabKind = 'recent' | 'emoji'
+type EmojiTabKind = 'recent' | 'emoji' | 'logos'
 interface EmojiTab { key: string, kind: EmojiTabKind, icon: string, label: string, group?: EmojiGroup }
 
 type MediaTab = 'animated' | 'gifs' | 'memes' | 'normal'
@@ -59,6 +71,11 @@ const emojiTabs = computed<EmojiTab[]>(() => {
       label: t(`account.messages.emoji.groups.${group.id}`),
       group
     })
+  }
+  // Last: it is the one tab that isn't emoji, and the rail's order is muscle
+  // memory for everyone who used it before this existed.
+  if (logoMode.value !== 'off') {
+    out.push({ key: 'logos', kind: 'logos', icon: 'i-lucide-plug', label: t('account.messages.emoji.logos') })
   }
   return out
 })
@@ -85,10 +102,38 @@ const activeEmoji = computed<EmojiTab>(() =>
   ?? emojiTabs.value[0]!
 )
 
+const onLogos = computed(() => !mediaOpen.value && activeEmoji.value.kind === 'logos')
+
+// The venue list costs a 216KB JSON, so it is fetched the first time someone
+// opens the tab rather than by mounting the picker — which every composer in the
+// app does, most of them on a screen nobody has scrolled to yet.
+const connectionLogos = ref<ConnectionLogo[]>([])
+const logosLoading = ref(false)
+
+async function ensureLogos() {
+  if (connectionLogos.value.length || logosLoading.value) return
+  logosLoading.value = true
+  try {
+    connectionLogos.value = await loadConnectionLogos()
+  } finally {
+    logosLoading.value = false
+  }
+}
+
 const query = ref('')
 const searchingCatalogue = computed(() =>
-  query.value.trim().length >= 2 && !mediaOpen.value
+  query.value.trim().length >= 2 && !mediaOpen.value && !onLogos.value
 )
+
+/** The Connections grid, filtered by the same field that searches emoji — a
+ *  venue answers to its name or its id (`al_jazeera` for "jazeera"). */
+const visibleLogos = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return connectionLogos.value
+  return connectionLogos.value.filter((logo) =>
+    logo.name.toLowerCase().includes(q) || logo.id.includes(q)
+  )
+})
 const catalogueLabels = computed(() => ({
   groups: Object.fromEntries(
     EMOJI_GROUPS.map((group) => [group.id, t(`account.messages.emoji.groups.${group.id}`)])
@@ -146,6 +191,7 @@ function onEmojiTab(key: string) {
   mediaOpen.value = false
   query.value = ''
   activeKey.value = key
+  if (key === 'logos') void ensureLogos()
 }
 
 function openStickersView() {
@@ -161,11 +207,11 @@ const gridEmojis = computed(() =>
   activeEmoji.value.kind === 'recent' ? recent.value : activeEmoji.value.group?.emojis ?? []
 )
 
-const searchPlaceholder = computed(() =>
-  mediaOpen.value
-    ? t('community.chat.gif.searchPlaceholder')
-    : t('account.messages.emoji.searchPlaceholder')
-)
+const searchPlaceholder = computed(() => {
+  if (mediaOpen.value) return t('community.chat.gif.searchPlaceholder')
+  if (onLogos.value) return t('account.messages.emoji.searchLogos')
+  return t('account.messages.emoji.searchPlaceholder')
+})
 
 function remember(emoji: string) {
   recent.value = [emoji, ...recent.value.filter((e) => e !== emoji)].slice(0, RECENT_MAX)
@@ -181,12 +227,27 @@ function pickSticker(sticker: string) {
   open.value = false
 }
 
-function localStickerUrl(sticker: ProfileSticker): string {
-  return import.meta.client ? `${window.location.origin}${sticker.src}` : sticker.src
+/** A bundled asset path is root-relative; a sent message needs the whole URL. */
+function absoluteUrl(src: string): string {
+  return import.meta.client && src.startsWith('/') ? `${window.location.origin}${src}` : src
 }
 
 function pickLocalSticker(sticker: ProfileSticker) {
-  emit('select', localStickerUrl(sticker), 'gif', { width: 128, height: 128 })
+  emit('select', absoluteUrl(sticker.src), 'gif', { width: 128, height: 128 })
+  open.value = false
+}
+
+function logoLabel(logo: ConnectionLogo): string {
+  return logoMode.value === 'icon'
+    ? t('account.messages.emoji.useLogo', { name: logo.name })
+    : t('account.messages.emoji.sendLogo', { name: logo.name })
+}
+
+function pickLogo(logo: ConnectionLogo) {
+  // An icon surface stores the token (the hashed URL would not survive the next
+  // build); a composer sends the picture itself, exactly like a local sticker.
+  if (logoMode.value === 'icon') emit('select', logo.token, 'logo')
+  else emit('select', absoluteUrl(logo.url), 'gif', { width: 128, height: 128 })
   open.value = false
 }
 
@@ -250,7 +311,7 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
         </div>
         <div
           v-else
-          class="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-default px-1 py-1"
+          class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default px-1 py-1"
         >
           <UTooltip
             v-for="tab in emojiTabs"
@@ -400,6 +461,34 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
                 </div>
               </div>
             </template>
+          </template>
+
+          <template v-else-if="onLogos">
+            <div v-if="logosLoading && !visibleLogos.length" class="flex h-full items-center justify-center">
+              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+            </div>
+            <p v-else-if="!visibleLogos.length" class="p-3 text-center text-xs text-dimmed">
+              {{ t('account.messages.emoji.logosEmpty') }}
+            </p>
+            <div v-else class="grid grid-cols-5 gap-1">
+              <button
+                v-for="logo in visibleLogos"
+                :key="logo.id"
+                type="button"
+                class="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-white transition hover:scale-105"
+                :aria-label="logoLabel(logo)"
+                :title="logo.name"
+                @click="pickLogo(logo)"
+              >
+                <img
+                  :src="logo.url"
+                  :alt="logo.name"
+                  class="size-full"
+                  :class="logo.fit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+                  loading="lazy"
+                >
+              </button>
+            </div>
           </template>
 
           <div v-else class="grid grid-cols-8 gap-0.5">

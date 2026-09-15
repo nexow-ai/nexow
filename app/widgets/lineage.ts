@@ -50,7 +50,8 @@ export interface LineageFork extends LineageActor {
 
 /** How this copy arrived on this device, when it did not start here. */
 export interface LineageInstall extends LineageActor {
-  source: 'marketplace' | 'community' | 'library' | 'copy'
+  /** 'file' is an exported screen bundle re-imported from a .zip (app/screens). */
+  source: 'marketplace' | 'community' | 'library' | 'copy' | 'file'
   at: number
   /** Marketplace only: the published asset + version this copy materialised from. */
   assetId?: string

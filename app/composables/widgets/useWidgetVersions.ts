@@ -28,6 +28,7 @@ import {
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
 import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
+import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 
@@ -88,6 +89,10 @@ export interface UseWidgetVersions {
    *  rather than rewriting the committed one in place — an immutable history cannot have
    *  one version id standing for two different code bodies. */
   updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  /** Add files the user picked off disk to the SELECTED version's tree and commit the
+   *  result as a new version. The returned plan says what landed and why, so the caller
+   *  can report it; `savedVersion` is false for every refusal (`plan.error` explains). */
+  addFiles(uploads: UploadedFile[]): Promise<UploadPlan & { savedVersion: boolean }>
   /** Cancel the in-flight generation (Stop button). */
   cancel(): void
 }
@@ -417,6 +422,44 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return { savedVersion: true }
   }
 
+  /**
+   * Commit files the user uploaded.
+   *
+   * Goes through the same addVersion path a build does — a hand-added file is a real
+   * commit with a parent, an author stamp and a place on the rail, not a mutation of the
+   * version that happens to be open. Merging is pure (planUpload); this function owns
+   * only the refusals that need app state (compiled-read-only) and the write.
+   *
+   * The merge base is the SELECTED version, matching saveCode: files dropped while
+   * reading v4 join v4's tree and fork off v4, rather than silently landing on whatever
+   * the widget is currently running.
+   */
+  async function addFiles(uploads: UploadedFile[]): Promise<UploadPlan & { savedVersion: boolean }> {
+    const refuse = (error: string): UploadPlan & { savedVersion: boolean } =>
+      ({ files: null, error, added: [], replaced: [], rejected: [], savedVersion: false })
+    if (readOnly.value) {
+      return refuse('This widget was published compiled — its files cannot be changed.')
+    }
+    const plan = planUpload(versionFiles(selectedVersion.value), uploads)
+    if (!plan.files) return { ...plan, savedVersion: false }
+
+    const touched = [...plan.added, ...plan.replaced]
+    await addVersion(widgetId(), {
+      // Labelled for what it is, like '(manual edit)' — the rail and the version list read
+      // this, and inheriting the previous version's AI prompt would credit the model with
+      // a file a person dropped in.
+      prompt: `(uploaded ${touched.length === 1 ? touched[0] : `${touched.length} files`})`,
+      code: plan.files.find((f) => f.path === ENTRY_PATH)?.code ?? '',
+      files: plan.files,
+      parentId: selectedVersion.value?.id ?? undefined,
+      provenance: { origin: 'manual', ...authorStamp() }
+    })
+    picks.clear(widgetId())
+    await refresh()
+    broadcastStoreChange('widgets', widgetId())
+    return { ...plan, savedVersion: true }
+  }
+
   return {
     record,
     activeVersion,
@@ -438,6 +481,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     restore,
     saveCode,
     updateCurrent,
+    addFiles,
     cancel: abort
   }
 }

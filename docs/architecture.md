@@ -814,6 +814,7 @@ flowchart LR
 | [cloud-sync.md](./cloud-sync.md) | Sync engine, outbox, replicator, privacy mode |
 | [deep-links.md](./deep-links.md) | The URL contract: panels, workspace/screen, listings |
 | [marketplace-payments.md](./marketplace-payments.md) | Sharing, listing pages, USDC checkout |
+| [screen-bundles.md](./screen-bundles.md) | Downloading a screen as a .zip folder, and importing one back |
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
 | [SECURITY.md](./SECURITY.md) | BYOK, proxy hardening, v-html sinks |
 | [connectors.md](./connectors.md) | Connector/venue index: code layout, doc layers, full venue table |

@@ -58,6 +58,26 @@ describe('catalogue', () => {
     }
   })
 
+  it('is a full Unicode keyboard, not a curated handful', () => {
+    const count = (id: string) => EMOJI_GROUPS.find((g) => g.id === id)?.emojis.length ?? 0
+    // Unicode 17.0 RGI minus skin-tone variants. Flags stay the ISO country list.
+    expect(count('smileys')).toBeGreaterThan(120)
+    expect(count('gestures')).toBeGreaterThan(50)
+    expect(count('people')).toBeGreaterThan(250)
+    expect(count('hearts')).toBeGreaterThan(30)
+    expect(count('animals')).toBeGreaterThan(120)
+    expect(count('nature')).toBeGreaterThan(20)
+    expect(count('food')).toBeGreaterThan(120)
+    expect(count('activity')).toBeGreaterThan(40)
+    expect(count('games')).toBeGreaterThan(25)
+    expect(count('travel')).toBeGreaterThan(120)
+    expect(count('weather')).toBeGreaterThan(60)
+    expect(count('clothing')).toBeGreaterThan(40)
+    expect(count('music')).toBeGreaterThan(25)
+    expect(count('objects')).toBeGreaterThan(160)
+    expect(count('symbols')).toBeGreaterThan(200)
+  })
+
   it('has no duplicate entries within a group or pack', () => {
     for (const group of EMOJI_GROUPS) {
       expect(new Set(group.emojis).size, group.id).toBe(group.emojis.length)

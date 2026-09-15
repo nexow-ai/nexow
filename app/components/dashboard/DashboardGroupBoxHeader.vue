@@ -11,10 +11,12 @@ import {
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
+import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const { kbdsFor } = useShortcutConfig()
+const { t } = useI18n({ useScope: 'global' })
 
-defineProps<{
+const props = defineProps<{
   group: Group
   members: Widget[]
   activeMemberId?: string
@@ -28,6 +30,8 @@ defineProps<{
   allEditorTab: WidgetEditorTab | null
   dashboardLocked?: boolean
 }>()
+
+const overflowOpen = ref(false)
 
 const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
@@ -67,11 +71,115 @@ function onRerender() {
 onBeforeUnmount(() => {
   if (spinTimer) clearTimeout(spinTimer)
 })
+
+const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
+  const editable = !props.isLocked
+  const groups: WidgetHeaderMenuGroup[] = []
+
+  if (editable) {
+    const items = [
+      ...(props.allPrompt
+        ? [{
+            id: 'show',
+            icon: 'i-lucide-layout-dashboard',
+            label: t('widget.showWidgets'),
+            onSelect: () => emit('showAllWidgets')
+          }]
+        : []),
+      ...editorTabButtons.map(tab => ({
+        id: tab.id,
+        icon: tab.icon,
+        label: t(tab.labelKey),
+        active: props.allEditorTab === tab.id,
+        onSelect: () => emit('openEditorTab', tab.id)
+      }))
+    ]
+    groups.push({
+      id: 'editor',
+      label: t('widget.headerMenu.editor'),
+      icon: 'i-lucide-message-square',
+      submenu: true,
+      items
+    })
+  }
+
+  const actions = [
+    {
+      id: 'rerender',
+      icon: 'i-lucide-refresh-cw',
+      label: t('widget.rerenderGroup'),
+      spinning: spinning.value,
+      disabled: props.allPrompt,
+      onSelect: onRerender
+    },
+    ...(editable && props.isJoin
+      ? [{
+          id: 'layout',
+          icon: 'i-lucide-layout-grid',
+          label: props.group.layout === 'mosaic' ? t('widget.switchToTabs') : t('widget.mosaic'),
+          active: props.group.layout === 'mosaic',
+          onSelect: () => emit('setLayout', props.group.layout === 'mosaic' ? 'tabs' : 'mosaic')
+        }]
+      : [])
+  ]
+  groups.push({ id: 'actions', items: actions })
+
+  const windowItems = [
+    ...(editable
+      ? [{
+          id: 'minimize',
+          icon: 'i-lucide-minimize-2',
+          label: t('widget.minimize'),
+          kbds: kbdsFor('minimize-widget'),
+          disabled: !props.maximized && !props.fullscreen && !!props.minimized,
+          onSelect: () => emit('minimize')
+        }]
+      : []),
+    {
+      id: 'maximize',
+      icon: props.maximized ? 'i-lucide-shrink' : 'i-lucide-maximize-2',
+      label: props.maximized ? t('widget.restore') : t('widget.maximize'),
+      kbds: kbdsFor('toggle-maximize'),
+      onSelect: () => emit('toggleMaximize')
+    },
+    {
+      id: 'fullscreen',
+      icon: props.fullscreen ? 'i-lucide-shrink' : 'i-lucide-maximize',
+      label: props.fullscreen ? t('widget.restore') : t('widget.fullscreen'),
+      kbds: kbdsFor('toggle-widget-fullscreen'),
+      onSelect: () => emit('toggleFullscreen')
+    }
+  ]
+  if (windowItems.length) {
+    groups.push({
+      id: 'window',
+      label: t('widget.headerMenu.window'),
+      icon: 'i-lucide-app-window',
+      submenu: true,
+      items: windowItems
+    })
+  }
+
+  if (editable || (props.group.locked && !props.dashboardLocked)) {
+    groups.push({
+      id: 'close',
+      items: [{
+        id: 'close',
+        icon: props.group.locked ? 'i-lucide-lock' : 'i-lucide-x',
+        label: props.group.locked ? t('widget.unlockGroup') : t('widget.removeGroup'),
+        danger: !props.group.locked,
+        onSelect: () => props.group.locked ? emit('toggleLock') : emit('remove')
+      }]
+    })
+  }
+
+  return groups
+})
 </script>
 
 <template>
   <div
-    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
+    class="widget-hdr no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // Only claim the touch when the box can actually be dragged — see the same
@@ -116,6 +224,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <DashboardWidgetHeaderMenu
+      v-model:open="overflowOpen"
+      class="header-actions-menu"
+      :class="{ 'is-open': overflowOpen }"
+      :groups="overflowGroups"
+      :ariaLabel="t('widget.headerMenu.groupAria')"
+      :title="t('widget.headerMenu.title')"
+      :active="allPrompt"
+    />
 
     <div
       class="header-hover-actions hidden items-center gap-1 group-hover/box:flex focus-within:flex pointer-coarse:flex"
@@ -229,6 +347,28 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.widget-hdr {
+  container: widget-hdr / inline-size;
+}
+
+.header-actions-menu {
+  display: none;
+}
+
+.header-actions-menu.is-open {
+  display: flex;
+}
+
+@container widget-hdr (max-width: 28rem) {
+  .header-hover-actions {
+    display: none !important;
+  }
+
+  .header-actions-menu {
+    display: flex;
+  }
+}
+
 .group-rerender-spin :deep(.iconify),
 .group-rerender-spin :deep(span[class*='i-lucide']) {
   animation: group-rerender-spin 0.6s cubic-bezier(0.4, 0, 0.2, 1);

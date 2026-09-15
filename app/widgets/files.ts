@@ -48,7 +48,7 @@ export const MAX_TREE_CHARS = 300_000
 /** Extensions a widget may contain. Deliberately short: `.js` is the only thing the sandbox
  *  can import, and the rest exist to be read by the widget's own code (a fetched `.json`
  *  fixture, a `.css` string, a `.md` note). Anything else is a path the runtime cannot use. */
-const ALLOWED_EXT = ['.js', '.json', '.css', '.md']
+export const ALLOWED_EXT = ['.js', '.json', '.css', '.md'] as const
 
 /** POSIX-relative, no traversal, no absolutes, no backslashes, bounded length.
  *

@@ -2,6 +2,10 @@
 import type { WidgetVersion } from '~/widgets/db'
 import { ENTRY_PATH, versionFiles } from '~/widgets/files'
 import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
+import { languageForPath } from '~/components/code/codeLang'
+import { notify } from '~/utils/notify'
+import { UPLOAD_EXTENSIONS, type UploadedFile } from '~/widgets/upload'
+import { zipSlug, zipTextFiles } from '~/widgets/zip'
 
 // Code tab body: file explorer, native editor and save actions. The editor is always shown
 // (no separate read-only view) so scroll, selection, and editing stay predictable.
@@ -31,8 +35,13 @@ const props = withDefaults(
      * action that silently does nothing — the worst of the three options.
      */
     readOnly?: boolean
+    /** Names the downloaded archive and the folder inside it. */
+    widgetTitle?: string
+    /** True while an upload is being committed — the button waits rather than letting a
+     *  second pick race the first one's version write. */
+    uploading?: boolean
   }>(),
-  { generating: false, streamedCode: '', readOnly: false }
+  { generating: false, streamedCode: '', readOnly: false, widgetTitle: '', uploading: false }
 )
 
 const emit = defineEmits<{
@@ -41,6 +50,9 @@ const emit = defineEmits<{
   updateCurrent: []
   /** Discard unsaved edits and restore the active version's code. */
   cancel: []
+  /** Files the user picked off disk, already read as text. The host merges them into the
+   *  tree and commits a version — this component never writes. */
+  upload: [files: UploadedFile[]]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -137,6 +149,92 @@ onBeforeUnmount(() => {
   if (frame) cancelAnimationFrame(frame)
 })
 
+// --- Upload / download -------------------------------------------------------
+// A widget is a repo, and a repo you can only edit one file at a time through a browser
+// textarea is a repo you cannot actually work with. These two buttons are the doors:
+// text files in, the whole tree out.
+const { saveFile, openFiles } = useFilePicker()
+const downloading = ref(false)
+// The parent's `uploading` only goes true once the emit lands, so it cannot cover the
+// picker-open window. This does.
+const picking = ref(false)
+
+/** The archive's name, and the single folder inside it — so extracting `sun-clock.zip`
+ *  gives you `sun-clock/index.js` rather than loose files in ~/Downloads. */
+const archiveName = computed(() => zipSlug(props.widgetTitle))
+
+/**
+ * Download the tree as it is ON SCREEN — `files` already carries the unsaved editor draft
+ * as the entry's contents. Downloading the stored version instead would hand the user a
+ * different program from the one they are looking at, with nothing saying so.
+ */
+async function onDownload() {
+  if (downloading.value) return
+  downloading.value = true
+  try {
+    const bytes = zipTextFiles(
+      files.value.map((f) => ({ path: f.path, text: f.code })),
+      { prefix: archiveName.value }
+    )
+    const outcome = await saveFile(
+      new Blob([bytes as BlobPart], { type: 'application/zip' }),
+      {
+        suggestedName: `${archiveName.value}.zip`,
+        mimeType: 'application/zip',
+        extensions: ['.zip'],
+        pickerId: 'widget-source'
+      }
+    )
+    if (outcome === 'failed') {
+      notify({ level: 'error', title: t('widget.code.downloadFailed'), force: true })
+    }
+  } finally {
+    downloading.value = false
+  }
+}
+
+/**
+ * Pick files and hand their TEXT up.
+ *
+ * Read here rather than in the host because only this component has the user gesture the
+ * picker needs; everything after that (what the paths become, what the merge refuses, what
+ * gets committed) is the host's, through ~/widgets/upload.
+ *
+ * A file that cannot be decoded as text is skipped rather than committed as mojibake — the
+ * extension filter already keeps binaries out of the dialog, but a user can always type a
+ * name into it.
+ */
+async function onUpload() {
+  if (props.uploading || picking.value) return
+  picking.value = true
+  try {
+    const picked = await openFiles({
+      mimeType: 'text/plain',
+      extensions: [...UPLOAD_EXTENSIONS],
+      multiple: true,
+      pickerId: 'widget-source'
+    })
+    if (!picked.length) return
+    const read = await Promise.all(
+      picked.map(async (file): Promise<UploadedFile | null> => {
+        try {
+          return { name: file.name, text: await file.text() }
+        } catch {
+          return null
+        }
+      })
+    )
+    const uploads = read.filter((f): f is UploadedFile => !!f)
+    if (!uploads.length) {
+      notify({ level: 'error', title: t('widget.code.uploadUnreadable'), force: true })
+      return
+    }
+    emit('upload', uploads)
+  } finally {
+    picking.value = false
+  }
+}
+
 // Collapsing is a CHOICE, never a width rule.
 //
 // This started as a container query that hid the pane below 30rem, which was wrong twice:
@@ -150,6 +248,40 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
 
 <template>
   <div class="code-tab flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+    <!-- One thin row that earns its height twice: it names the file being edited (the
+         explorer can be collapsed, and then nothing else did) and it holds the two doors
+         in and out of the repo. -->
+    <div class="code-tab-toolbar flex shrink-0 items-center gap-1">
+      <UIcon name="i-lucide-file-code-2" class="size-3 shrink-0 text-dimmed" />
+      <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-dimmed">{{ activePath }}</span>
+      <UTooltip
+        v-if="!readOnly"
+        :text="t('widget.code.uploadFiles', { exts: UPLOAD_EXTENSIONS.join(' ') })"
+      >
+        <UButton
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-upload"
+          :loading="uploading || picking"
+          :disabled="generating"
+          :aria-label="t('widget.code.uploadFiles', { exts: UPLOAD_EXTENSIONS.join(' ') })"
+          @click="onUpload"
+        />
+      </UTooltip>
+      <UTooltip :text="t('widget.code.downloadZip', { name: archiveName })">
+        <UButton
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-download"
+          :loading="downloading"
+          :aria-label="t('widget.code.downloadZip', { name: archiveName })"
+          @click="onDownload"
+        />
+      </UTooltip>
+    </div>
+
     <div class="code-tab-body flex min-h-0 flex-1 gap-0 overflow-hidden">
       <!-- One element owns the width so collapse/expand is a single transition rather
            than a swap between two boxes (which reads as a jump, not a slide). -->
@@ -203,7 +335,7 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
           <CodeBlock v-else :code="previewCode" />
         </div>
         <div v-else-if="editorReadOnly && !isEntryActive" class="min-h-0 flex-1 overflow-auto">
-          <CodeBlock :code="activeFileCode" />
+          <CodeBlock :code="activeFileCode" :language="languageForPath(activePath)" />
         </div>
         <LazyCodeEditor
           v-else

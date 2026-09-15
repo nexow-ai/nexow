@@ -175,6 +175,21 @@ commit, see forks and marketplace lineage (“remake of @someone’s v3”).
 
 You can also open the generated source, inspect logs, and hand-edit.
 
+### Docs and files
+
+A widget is a folder of files, so it has the two things a folder needs.
+
+- **Docs tab** (before Code) renders the widget's `README.md` and any
+  `docs/*.md`, for the version the rail is pointing at. Every build writes and
+  updates the README — what the widget shows, where its data comes from, what
+  each file is for — enforced by the prompt, by the file tools, and by the
+  verifier's repair round.
+- **Upload** (Code tab) adds `.js` / `.json` / `.css` / `.md` files from disk;
+  **Download** takes the whole tree as a zip. Both work on the version you are
+  reading, and an upload commits a real version like any other edit.
+
+Details: [`docs/widget-docs-and-files.md`](docs/widget-docs-and-files.md).
+
 ### Its own API
 
 After the Code tab, a widget has an **API** tab: a Swagger-style console over the
@@ -688,6 +703,8 @@ Deeper architecture notes live in [`docs/`](docs/):
   what travels per kind, listing pages, and the USDC-on-Solana payment rail.
 - [Starter widgets](docs/starter-widgets.md) — how the Examples pack is built,
   smoked, and seeded.
+- [Widget docs and files](docs/widget-docs-and-files.md) — the README every build
+  keeps true, the Docs tab, and uploading / downloading a widget's source tree.
 - [Wires](docs/wires.md) — how an event travels from one widget to another, and
   how the graph is kept loop-free without swallowing anything
   (`node scripts/wire-harness.mjs` drives the whole loop in a real browser).

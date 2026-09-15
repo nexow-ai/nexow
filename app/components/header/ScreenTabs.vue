@@ -8,6 +8,7 @@ import {
   useScreenTabLabels,
   useTabLabelsMenuItem
 } from '~/composables/ui-chrome/useTabLabels'
+import { resolveConnectionIcon } from '~/connections/logoAssets'
 
 const {
   dashboards,
@@ -134,6 +135,16 @@ function onPickIcon(value: string) {
   editIcon.value = value
   iconTouched.value = true
   emojiPickerOpen.value = false
+}
+
+/** A picked connection logo takes the letter box over — the icon is a `logo:`
+ *  token, and the typed field would happily let you edit it into nonsense. */
+const editLogo = computed(() => resolveConnectionIcon(editIcon.value))
+
+/** Hands the box back to the letter, and to following the name again. */
+function clearLogo() {
+  editIcon.value = initial(editName.value)
+  iconTouched.value = false
 }
 
 function onEditorOpenChange(open: boolean) {
@@ -515,7 +526,7 @@ onBeforeUnmount(() => {
               v-if="!hideIcon"
               class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
             >
-              {{ displayLetter(d) }}
+              <UiTabIcon :value="displayLetter(d)" />
             </span>
             <span
               v-if="!hideTitle"
@@ -532,7 +543,17 @@ onBeforeUnmount(() => {
             <div
               class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
+              <button
+                v-if="editLogo"
+                type="button"
+                class="flex min-w-0 flex-1 items-center justify-center p-1"
+                :aria-label="t('screens.clearLogo')"
+                @click="clearLogo"
+              >
+                <img :src="editLogo" alt="" class="size-full rounded-[3px] bg-white object-contain p-px">
+              </button>
               <input
+                v-else
                 v-model="editIcon"
                 :maxlength="ICON_MAX_LENGTH"
                 :aria-label="t('screens.iconLabel')"
@@ -542,6 +563,7 @@ onBeforeUnmount(() => {
               <AccountMessagesEmojiPicker
                 v-model:open="emojiPickerOpen"
                 :stickers="false"
+                logos="icon"
                 side="bottom"
                 align="start"
                 @select="onPickIcon"
@@ -613,7 +635,7 @@ onBeforeUnmount(() => {
           </UTooltip>
           <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle">
             <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
-              {{ displayLetter(d) }}
+              <UiTabIcon :value="displayLetter(d)" />
             </span>
           </UTooltip>
           <!-- Layout-neutral (the tooltip renders as its child), so the mirror
@@ -688,7 +710,7 @@ onBeforeUnmount(() => {
                 />
               </UTooltip>
               <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
-                {{ letter(d) }}
+                <UiTabIcon :value="letter(d)" />
               </span>
               <!-- An overflowed live screen must still advertise that people are
                    on it — otherwise the one signal telling you where the action is
@@ -756,7 +778,7 @@ onBeforeUnmount(() => {
             v-if="!hideIcon"
             class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none"
           >
-            {{ displayLetter(d) }}
+            <UiTabIcon :value="displayLetter(d)" />
           </span>
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
           <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
@@ -789,7 +811,7 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
           <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
-            {{ displayLetter(d) }}
+            <UiTabIcon :value="displayLetter(d)" />
           </span>
           <span v-if="canFastClose(d)" class="screen-tab-fast-close" aria-hidden="true">
             <UIcon name="i-lucide-x" class="size-2.5" />

@@ -65,6 +65,14 @@ describe('EmptyHero — Insert website', () => {
     wrapper = null
   })
 
+  it('keeps the blank widget quiet — no rolled ambient chart behind the tiles', async () => {
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+    expect(wrapper.text()).toContain('Build anything you imagine!')
+    expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
+    expect(wrapper.find('.ambient-scene').exists()).toBe(false)
+  })
+
   it('fills in https for a bare host and applies the widget', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })

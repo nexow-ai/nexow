@@ -1,15 +1,19 @@
-// Which editor tab a widget's prompt panel is showing — Chat / Wires / Code /
+// Which editor tab a widget's prompt panel is showing — Chat / Wires / Docs / Code /
 // API / Terminal / Stats. Lifted out of PromptPanel into shared state so the widget
 // header (and a group's fan-out) can open a specific tab without prop-drilling.
 // Ephemeral, like useWidgetView: a reload lands every widget on Chat.
 
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
-export type WidgetEditorTab = 'prompt' | 'code' | 'api' | 'logs' | 'links' | 'stats'
+export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'api' | 'logs' | 'links' | 'stats'
 
+// Order IS the tab strip's order (and the header's icon cluster). Docs sits immediately
+// before Code: it is what the widget says about itself, and reading that first is cheaper
+// than reading the module — especially for a widget you installed or forked.
 export const WIDGET_EDITOR_TABS: readonly WidgetEditorTab[] = [
   'prompt',
   'links',
+  'docs',
   'code',
   'api',
   'logs',
@@ -23,6 +27,7 @@ export const WIDGET_EDITOR_TAB_META: Record<
 > = {
   prompt: { icon: 'i-lucide-message-square', labelKey: 'widget.tabs.prompt' },
   links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
+  docs: { icon: 'i-lucide-book-open', labelKey: 'widget.tabs.docs' },
   code: { icon: 'i-lucide-code', labelKey: 'widget.tabs.code' },
   api: { icon: 'i-lucide-webhook', labelKey: 'widget.tabs.api' },
   logs: { icon: 'i-lucide-terminal', labelKey: 'widget.tabs.logs' },

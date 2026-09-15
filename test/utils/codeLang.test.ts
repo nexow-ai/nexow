@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { guessCodeLanguage, isLikelyCode } from '~/components/code/codeLang'
+import { guessCodeLanguage, isLikelyCode, languageForPath } from '~/components/code/codeLang'
 
 describe('codeLang', () => {
   it('detects JSON blobs', () => {
@@ -16,5 +16,19 @@ describe('codeLang', () => {
 
   it('treats markdown prose as not raw code', () => {
     expect(isLikelyCode('Here is how it works:\n\n```js\nconst a = 1\n```')).toBe(false)
+  })
+
+  describe('languageForPath', () => {
+    it('reads the extension — a README used to render as JavaScript', () => {
+      expect(languageForPath('README.md')).toBe('markdown')
+      expect(languageForPath('docs/api.md')).toBe('markdown')
+      expect(languageForPath('data.json')).toBe('json')
+      expect(languageForPath('theme.css')).toBe('css')
+      expect(languageForPath('index.js')).toBe('javascript')
+    })
+
+    it('falls back to javascript for anything unrecognised', () => {
+      expect(languageForPath('weird')).toBe('javascript')
+    })
   })
 })
