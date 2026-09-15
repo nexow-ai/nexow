@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  CREATE_DOCS_PROMPT,
   DOCS_DIR,
   MIN_README_CHARS,
   README_PATH,
@@ -118,6 +119,15 @@ describe('lintWidgetDocs', () => {
   it('is NOT part of lintWidgetCode — a doc gap is not a broken widget', () => {
     const code = 'export async function render(ctx) { ctx.mount.textContent = "hi" }'
     expect(lintWidgetCode(code, [], [{ path: 'index.js', code }])).toEqual([])
+  })
+})
+
+describe('CREATE_DOCS_PROMPT', () => {
+  it('asks for a README, optional docs/, and no code changes', () => {
+    expect(CREATE_DOCS_PROMPT).toContain(README_PATH)
+    expect(CREATE_DOCS_PROMPT).toContain(`${DOCS_DIR}/`)
+    expect(CREATE_DOCS_PROMPT).toMatch(/Do not change any code files/)
+    expect(CREATE_DOCS_PROMPT).toMatch(/Do not ask questions/)
   })
 })
 

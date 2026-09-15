@@ -173,36 +173,67 @@ export function binanceDataMarket(params: DataParams, conn?: ProviderConnection 
   return marketForAccount(params.account ?? conn?.meta?.accountId)
 }
 
+/** Binance's market-data-only REST host. `api.binance.com` returns HTTP 451
+ *  from restricted locations (US / GitHub-hosted runners); this host serves the
+ *  same public kline payload with CORS `*` and is what keyless charts use. */
+export const BINANCE_SPOT_DATA_HOST = 'https://data-api.binance.vision'
+
+/** Spot public REST hosts, preferred first. Vision first (works from restricted
+ *  locations); api.binance.com is the official fallback if Vision is down. */
+export const BINANCE_SPOT_DATA_HOSTS = [BINANCE_SPOT_DATA_HOST, 'https://api.binance.com'] as const
+
+/** Matching public WebSocket host (port 443; no User Data Streams). */
+export const BINANCE_SPOT_STREAM_HOST = 'wss://data-stream.binance.vision'
+
+/** HTTP statuses that mean "this egress is refused", not "the venue is down". */
+export function isBinanceRestrictedStatus(status: number): boolean {
+  return status === 451 || status === 403
+}
+
 /** Public REST kline host per market. Charts always read LIVE public data, even
  *  for a testnet connection — testnet books are thin/synthetic and would draw a
- *  chart that looks nothing like the market being papered against. */
+ *  chart that looks nothing like the market being papered against. Spot uses
+ *  the market-data-only host (see BINANCE_SPOT_DATA_HOST). */
 export function binanceKlineUrl(market: BinanceMarket, symbol: string, interval: string, limit: number): string {
   return market === 'futures'
     ? `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
-    : `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+    : `${BINANCE_SPOT_DATA_HOST}/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
 }
 
 /** Public WebSocket kline stream host per market (lowercased symbol). */
 export function binanceStreamUrl(market: BinanceMarket, symbol: string, interval: string): string {
   return market === 'futures'
     ? `wss://fstream.binance.com/ws/${symbol}@kline_${interval}`
-    : `wss://stream.binance.com:9443/ws/${symbol}@kline_${interval}`
+    : `${BINANCE_SPOT_STREAM_HOST}/ws/${symbol}@kline_${interval}`
 }
 
 async function binanceHistory(params: DataParams, conn?: ProviderConnection | null): Promise<Candle[]> {
   const symbol = normalizeSymbol(params.symbol)
   const interval = normalizeInterval(params.interval)
   const limit = Math.min(Math.max(params.limit ?? 300, 1), 1000)
-  const url = binanceKlineUrl(binanceDataMarket(params, conn), symbol, interval, limit)
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Market data error ${res.status} for ${symbol}`)
-  const rows = (await res.json()) as unknown[][]
-  // Drop any candle whose time/OHLC is non-finite rather than charting a NaN.
-  return rows
-    .map((r) =>
-      toCandle({ time: Math.floor(Number(r[0]) / 1000), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] })
-    )
-    .filter((c): c is Candle => c !== null)
+  const market = binanceDataMarket(params, conn)
+  const hosts = market === 'futures' ? (['https://fapi.binance.com'] as const) : BINANCE_SPOT_DATA_HOSTS
+  let lastStatus = 0
+  for (const host of hosts) {
+    const url =
+      market === 'futures'
+        ? `${host}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+        : `${host}/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+    const res = await fetch(url)
+    lastStatus = res.status
+    if (!res.ok) {
+      if (isBinanceRestrictedStatus(res.status)) continue
+      throw new Error(`Market data error ${res.status} for ${symbol}`)
+    }
+    const rows = (await res.json()) as unknown[][]
+    // Drop any candle whose time/OHLC is non-finite rather than charting a NaN.
+    return rows
+      .map((r) =>
+        toCandle({ time: Math.floor(Number(r[0]) / 1000), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] })
+      )
+      .filter((c): c is Candle => c !== null)
+  }
+  throw new Error(`Market data error ${lastStatus} for ${symbol}`)
 }
 
 /** Live candle stream over Binance websocket. Returns an unsubscribe fn.

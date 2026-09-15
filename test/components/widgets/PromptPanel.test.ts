@@ -115,8 +115,8 @@ const stubs = {
       + ' @click="$emit(\'upload\', [{ name: \'lib/color.js\', text: \'export const red = 1\' }])">up</button>'
   },
   WidgetsDocsTab: {
-    props: ['files'],
-    template: '<div class="docs-stub" :data-paths="(files || []).map(f => f.path).join(\',\')">docs</div>'
+    props: ['files', 'widgetId'],
+    template: '<div class="docs-stub" :data-widget="widgetId" :data-paths="(files || []).map(f => f.path).join(\',\')">docs</div>'
   },
   LinksTab: true,
   WidgetsVersionHistory: true,
@@ -454,6 +454,7 @@ describe('WidgetPromptPanel', () => {
       }
       const wrapper = await mount()
       await selectTab(wrapper, 'docs')
+      expect(wrapper.find('.docs-stub').attributes('data-widget')).toBe('w1')
       expect(wrapper.find('.docs-stub').attributes('data-paths')).toBe('index.js,README.md')
     })
 

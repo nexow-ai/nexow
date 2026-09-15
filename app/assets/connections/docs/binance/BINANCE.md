@@ -15,9 +15,13 @@ a full **Testnet (demo)** environment. Derived from the official docs at
   rather than a silent downgrade. An omitted interval defaults to `1h`.
 - **Market data is keyless** — `ctx.data.history({ provider:'binance', symbol:'BTCUSDT' })`
   and `subscribe(...)` work with no connection (live public Spot data). Both are
-  **browser-direct** (no proxy): history is `GET https://api.binance.com/api/v3/klines`
-  (`limit` clamped 1…1000, default 300) and the live stream is
-  `wss://stream.binance.com:9443/ws/<symbol>@kline_<interval>` with auto-reconnect.
+  **browser-direct** (no proxy): history is
+  `GET https://data-api.binance.vision/api/v3/klines` (`limit` clamped 1…1000,
+  default 300) and the live stream is
+  `wss://data-stream.binance.vision/ws/<symbol>@kline_<interval>` with auto-reconnect.
+  Those are Binance's [market-data-only](https://github.com/binance/binance-spot-api-docs/blob/master/faqs/market_data_only.md)
+  hosts — `api.binance.com` returns HTTP 451 from restricted locations (US /
+  GitHub-hosted runners). USD-M charts still read `fapi.binance.com`.
 - **Capabilities:** `history`, `subscribe`, `account`, `positions`, `order`,
   `closePosition`. There is **no raw-REST surface** — the endpoint table below is
   reference for what the proxy *routes*; a widget cannot cancel or list orders.
