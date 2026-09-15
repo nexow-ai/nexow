@@ -57,7 +57,7 @@ export interface AnthropicLike {
   }
 }
 
-interface MessageParam {
+export interface MessageParam {
   role: 'user' | 'assistant'
   content: unknown
 }
@@ -143,6 +143,14 @@ export interface CopilotLoopOptions {
   /** Hard cap on assistant turns. */
   maxRounds?: number
   signal?: AbortSignal
+  /**
+   * Round boundary: fired after a round's assistant content (and any tool results)
+   * have been appended to the transcript and BEFORE the next model call. The array is
+   * the loop's own working copy at that instant — a caller that wants to resume this
+   * exact conversation later (the durable run checkpoint) snapshots it here. Not
+   * fired after the final round: nothing follows it to resume from.
+   */
+  onRound?: (transcript: MessageParam[], round: number) => void
 }
 
 /** Parse a web_search_tool_result block's content into a flat result list. */
@@ -274,6 +282,7 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
         results.push({ type: 'tool_result', tool_use_id: tu.id, content: result.content, is_error: result.isError })
       }
       messages.push({ role: 'user', content: results })
+      opts.onRound?.(messages, round + 1)
       continue
     }
 
@@ -281,6 +290,7 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
       // The server-tool loop hit its per-turn cap; resend the assistant content to
       // resume (no user turn — the API detects the trailing server_tool_use).
       messages.push({ role: 'assistant', content })
+      opts.onRound?.(messages, round + 1)
       continue
     }
 

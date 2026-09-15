@@ -300,6 +300,18 @@ export function moduleDataUrl(source: string): string {
 }
 
 /**
+ * The files that become part of the running document — everything except documentation.
+ *
+ * `.md` is the one extension a widget may hold that the sandbox can never load: it is
+ * prose for a reader (~/widgets/docs), not a module. One definition, because two places
+ * need the same answer and they must not drift: the linker (below) and the sandbox's
+ * frameKey, which decides when a running iframe has to be thrown away.
+ */
+export function linkableFiles(files: readonly WidgetFile[]): WidgetFile[] {
+  return files.filter((f) => !f.path.endsWith('.md'))
+}
+
+/**
  * Link a widget's files into an entry URL plus an import map.
  *
  * No topological order is needed and CYCLES ARE FINE — every file becomes its own
@@ -308,12 +320,22 @@ export function moduleDataUrl(source: string): string {
  *
  * Non-relative specifiers (`https://esm.sh/…`) pass through untouched: they are the
  * CDN imports the sandbox CSP already allows.
+ *
+ * MARKDOWN IS NOT LINKED. `.md` files are documentation (~/widgets/docs) — every widget
+ * carries a README and most carry more under `docs/`, and none of it is a module. Feeding
+ * them through here was actively harmful on two counts: each became a data: URL in the
+ * import map that nothing could ever import (charged against MAX_LINKED_BYTES), and
+ * `importsOf` ran over their prose — so a README containing the ordinary code sample
+ * `import { fmt } from './lib/format.js'` inside a fence made the WHOLE widget fail to
+ * link the moment that example drifted from the real tree. A doc must never be able to
+ * stop a widget booting.
  */
 export function linkWidgetFiles(files: readonly WidgetFile[], mode: 'widget' | 'link' = 'widget'): LinkResult {
   if (!files.length) return { ok: false, error: 'this widget has no code yet.' }
-  const byPath = new Map(files.map((f) => [f.path, f.code]))
+  const byPath = new Map(linkableFiles(files).map((f) => [f.path, f.code]))
+  if (!byPath.size) return { ok: false, error: 'this widget has no code yet.' }
   const entry = mode === 'link'
-    ? (byPath.has(ENTRY_PATH) ? ENTRY_PATH : files[0]!.path)
+    ? (byPath.has(ENTRY_PATH) ? ENTRY_PATH : [...byPath.keys()][0]!)
     : ENTRY_PATH
   if (!byPath.has(entry)) {
     return { ok: false, error: `this widget has no ${ENTRY_PATH} entry file.` }
@@ -346,7 +368,7 @@ export function linkWidgetFiles(files: readonly WidgetFile[], mode: 'widget' | '
     rewritten.set(path, out)
   }
 
-  const single = files.length === 1 && files[0]!.path === entry
+  const single = byPath.size === 1 && byPath.has(entry)
   const entryUrl = moduleDataUrl(rewritten.get(entry)!)
   if (single) {
     return { ok: true, linked: { entryUrl, bytes: entryUrl.length } }

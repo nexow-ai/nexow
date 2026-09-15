@@ -140,6 +140,13 @@ export interface CopilotPromptContext {
   widgetsSummary?: string
   /** Whether trading/order tools are wired for this session (Full-agent scope). */
   tradingEnabled?: boolean
+  /**
+   * The turn runs on Nexow's servers (a durable run — see ~/copilot/copilotRun.ts),
+   * not in the browser: it keeps going when every app window is closed, and a few
+   * browser-bound tools answer "not available" there. Appended AFTER the static body
+   * so the cacheable prefix is unchanged.
+   */
+  serverRun?: boolean
 }
 
 /**
@@ -158,7 +165,10 @@ export function buildCopilotSystemPrompt(ctx: CopilotPromptContext = {}): string
 
   const context = [
     ctx.connectionsSummary ? `\n# Connected venues\n${ctx.connectionsSummary}` : '\n# Connected venues\nNone connected yet. Tell the user to open the Connections panel to add one when a tool needs it.',
-    ctx.widgetsSummary ? `\n# Widgets on the dashboard\n${ctx.widgetsSummary}` : ''
+    ctx.widgetsSummary ? `\n# Widgets on the dashboard\n${ctx.widgetsSummary}` : '',
+    ctx.serverRun
+      ? `\n# This turn runs in the background\nYou are running on Nexow's servers, not in the user's browser: the turn keeps going even if they close the app, and everything you build lands on their dashboard when they return. Consequences: read_sheet, social_feed, vector_search and link_widgets are NOT available in this run (they need the live app) — if one is needed, say so briefly and continue with what you can do; market_history serves keyless venues; query_database and account_snapshot use the venues the user connected. Widgets you create and refine are built and saved normally.`
+      : ''
   ].join('')
 
   return `You are **Copilot**, the AI assistant embedded in Nexow — a local-first, private dashboard for market data, databases, and live widgets. You run in the user's browser with their own Anthropic key; nothing is sent to a Nexow server. You are helpful, precise, and act like a capable analyst who gets things done.

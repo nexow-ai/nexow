@@ -8,6 +8,7 @@
 // instrument types) the filter UI is built from.
 
 import { PROVIDERS } from '~/connections/providers'
+import { resolveLogoUrl } from '~/connections/logoAssets'
 import venuesData from '~/assets/connections/connections_venues.json'
 import metaData from '~/assets/connections/connections_meta.json'
 
@@ -567,29 +568,6 @@ export interface VenueType {
   id: string
   label: string
   description: string
-}
-
-// Logo assets are bundled by Vite; the glob hands back hashed URLs keyed by file
-// path. We map relative path (and basename as fallback) -> url so the JSON can
-// reference logos by filename or nested path; missing logos resolve to null.
-const logoUrls = import.meta.glob('../assets/connections/logos/**/*.{png,svg,jpg,jpeg,webp}', {
-  eager: true,
-  query: '?url',
-  import: 'default'
-}) as Record<string, string>
-
-const logoByPath: Record<string, string> = {}
-const logoByFile: Record<string, string> = {}
-for (const [path, url] of Object.entries(logoUrls)) {
-  const rel = path.slice(path.indexOf('logos/') + 'logos/'.length)
-  logoByPath[rel] = url
-  const file = path.split('/').pop()
-  if (file) logoByFile[file] = url
-}
-
-function resolveLogoUrl(file: string | null | undefined): string | null {
-  if (!file) return null
-  return logoByPath[file] ?? logoByFile[file] ?? null
 }
 
 const rawVenues = (venuesData as { venues: RawVenue[] }).venues

@@ -17,12 +17,16 @@
 import { formatElapsed } from '~/capture/recorderLimits'
 import { isRecordingWidget, regionCaptureSupported } from '~/composables/ui-chrome/useScreenRecorder'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   widgetId: string
   title: string
   /** Prompt/codegen view: there is no rendered widget to capture yet. */
   disabled?: boolean
-}>()
+  /** Icon button in the header cluster, or a labeled row inside the overflow menu. */
+  variant?: 'icon' | 'row'
+}>(), {
+  variant: 'icon'
+})
 
 const emit = defineEmits<{
   /** Download a PNG of this widget. */
@@ -89,8 +93,29 @@ function stopRecording() {
     </button>
   </UTooltip>
 
-  <UPopover v-else v-model:open="open">
-    <UTooltip :text="t('widget.captureWidget')">
+  <UPopover
+    v-else
+    v-model:open="open"
+    :content="variant === 'row'
+      ? { side: 'right', align: 'start', sideOffset: 6, collisionPadding: 8 }
+      : undefined"
+  >
+    <button
+      v-if="variant === 'row'"
+      type="button"
+      class="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors"
+      :class="open
+        ? 'border-primary/50 bg-elevated text-highlighted'
+        : 'border-transparent text-default hover:bg-elevated'"
+      :disabled="disabled"
+      :aria-label="t('widget.captureWidgetAria')"
+      @pointerdown.stop
+    >
+      <UIcon name="i-lucide-camera" class="size-4 shrink-0" />
+      <span class="min-w-0 flex-1 truncate">{{ t('widget.headerItems.capture') }}</span>
+      <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
+    </button>
+    <UTooltip v-else :text="t('widget.captureWidget')">
       <UButton
         icon="i-lucide-camera"
         color="neutral"

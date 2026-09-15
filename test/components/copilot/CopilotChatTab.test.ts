@@ -193,6 +193,22 @@ describe('CopilotChatTab composer after a failed turn', () => {
   })
 })
 
+// The send row used to live inside the resizable overflow box with the
+// textarea. A rows=3 field ate the 112px and clipped attach / model / send
+// (and the clock below) off the bottom of the panel.
+describe('CopilotChatTab composer chrome', () => {
+  it('keeps the send button outside the height-clipped prompt box', async () => {
+    const wrapper = await mount()
+    const submit = wrapper.find('button.submit')
+    expect(submit.exists()).toBe(true)
+    const clipped = [...wrapper.findAll('[style*="height:"]')].some((box) =>
+      box.classes().includes('overflow-hidden') && box.element.contains(submit.element)
+    )
+    expect(clipped).toBe(false)
+    expect(wrapper.find('.controls-bar').exists()).toBe(true)
+  })
+})
+
 // A URL the copilot answered with — or a source it cited — is a place the user
 // wants ON the canvas, exactly like a link inside a widget. The panel delegates
 // from the scroller so both the answer markdown and the search-result rows are

@@ -39,7 +39,7 @@ const STATEMENT_TIMEOUT_MS = 15_000
 const CONNECT_TIMEOUT_MS = 10_000
 
 /** market_history over the keyless (Tier-1) venues. */
-async function serverMarketHistory(input: Record<string, unknown>): Promise<ToolResult> {
+export async function serverMarketHistory(input: Record<string, unknown>): Promise<ToolResult> {
   const symbol = String(input.symbol ?? '').trim()
   if (!symbol) throw new Error('market_history requires a symbol')
   const venueId = typeof input.venueId === 'string' && input.venueId ? input.venueId : 'binance'
@@ -67,7 +67,7 @@ async function serverMarketHistory(input: Record<string, unknown>): Promise<Tool
 }
 
 /** Read-only SQL against the deployment's cloud db connection (postgres/clickhouse). */
-async function serverQueryDatabase(conn: OpenedConnection, input: Record<string, unknown>): Promise<ToolResult> {
+export async function serverQueryDatabase(conn: OpenedConnection, input: Record<string, unknown>): Promise<ToolResult> {
   const sql = String(input.sql ?? '').trim()
   if (!sql) throw new Error('query_database requires sql')
   const limit = Math.min(Math.max(Math.floor(Number(input.limit) || AGENT_SQL_MAX_ROWS), 1), AGENT_SQL_MAX_ROWS)
@@ -140,7 +140,7 @@ async function serverQueryDatabase(conn: OpenedConnection, input: Record<string,
 }
 
 /** Read-only broker snapshot (open trades) for the deployment's broker connection. */
-async function serverAccountSnapshot(conn: OpenedConnection): Promise<ToolResult> {
+export async function serverAccountSnapshot(conn: OpenedConnection): Promise<ToolResult> {
   const trades = await fetchOpenTrades(conn)
   const pl = trades.reduce((sum, t) => sum + t.unrealizedPL, 0)
   return {

@@ -105,6 +105,7 @@ const recordingThisScreen = computed(() =>
   isRecordingScreen() && activeDashboard.value?.id === props.dashboard.id)
 
 const shareHost = useShareHost()
+const { exportScreen, importScreen, exporting: exportingScreen, importing: importingScreen } = useScreenBundle()
 
 const toast = useToast()
 
@@ -829,6 +830,19 @@ function onDrop(e: DragEvent) {
   endLibraryDrag()
   clearDropPreview()
   fileDragging.value = false
+
+  // A dropped .zip is a screen bundle — the same import the context menu offers, by the
+  // gesture people reach for first. Deliberately BEFORE the lock check: an import adds a
+  // NEW screen and never touches this one, so the lock that protects this canvas has no
+  // say in it (the menu item is enabled on a locked screen for the same reason). It is
+  // also the route that still works when a browser refuses to open a file dialog at all.
+  const dropped = droppedFiles(e)
+  const bundle = dropped.length === 1 && /\.zip$/i.test(dropped[0]!.name) ? dropped[0]! : null
+  if (bundle) {
+    void importScreen(bundle)
+    return
+  }
+
   if (locked.value) return
   const el = canvasEl.value
   if (!el) return
@@ -836,9 +850,8 @@ function onDrop(e: DragEvent) {
   if (!pt) return
   const at = { x: pt.x, y: pt.y }
 
-  const files = droppedFiles(e)
-  if (files.length || hasFileDrag(e)) {
-    void handleImageDrop(files, at)
+  if (dropped.length || hasFileDrag(e)) {
+    void handleImageDrop(dropped, at)
     return
   }
 
@@ -1050,6 +1063,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       checked: trayVisible.value,
       kbds: kbdsFor('toggle-toolbar'),
       onSelect: () => toggleTray()
+    }
+  ],
+  [
+    // Down/up the whole screen as a folder — the canvas's counterpart to the Code
+    // tab's per-widget source download, and the only door that carries EVERYTHING
+    // (history, conversations, settings) rather than the runnable head a publish
+    // carries. See app/screens/bundle.ts.
+    {
+      label: t('widget.bundle.export'),
+      icon: 'i-lucide-folder-down',
+      disabled: exportingScreen.value || (!props.dashboard.widgets.length && !boardElements.value.length),
+      onSelect: () => { void exportScreen(props.dashboard) }
+    },
+    {
+      // Additive and never destructive: the file arrives as a NEW screen, so this
+      // stays available on a LOCKED screen — the lock protects this canvas, and an
+      // import does not touch it.
+      label: t('widget.bundle.import'),
+      icon: 'i-lucide-folder-up',
+      disabled: importingScreen.value,
+      onSelect: () => { void importScreen() }
     }
   ],
   [
@@ -1281,9 +1315,6 @@ async function confirmRemoveWidget() {
         v-if="!props.dashboard.widgets.length && !boardElements.length"
         class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4"
       >
-        <!-- A roll from the background-scene library (animated 2D/3D chart) so
-             a blank screen previews the kind of thing it's waiting to hold. -->
-        <CommonAmbientChartScene style="opacity: 0.35" />
         <DashboardAddPalette
           class="pointer-events-auto"
           :hint="$t('widget.screenEmpty')"

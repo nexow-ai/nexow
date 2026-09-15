@@ -10,6 +10,7 @@ import {
   buildSimpleWebEmbedCode,
   buildGenerationPrompt,
   buildRepairPrompt,
+  buildVerifierLint,
   lintWidgetCode,
   simpleWebEmbedRequest,
   type GenProvider
@@ -523,7 +524,7 @@ export function useWidgetAI(widgetId: string) {
         // probes its unverified endpoints while the model writes its prose, then
         // spends one automatic in-turn repair round on anything it found.
         verify: {
-          lint: (code, files) => lintWidgetCode(code, input.providers, files),
+          lint: buildVerifierLint(input.providers),
           snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
         },
         onSearchStart: ({ query }) => {

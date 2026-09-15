@@ -228,8 +228,8 @@ function onEmbedKeydown(e: KeyboardEvent) {
   }
 }
 
-// The accent pool + random helpers moved to ~/utils/dashboard/chartScenes — the
-// same library that now rolls the animated chart scene rendered behind the orbs.
+// The accent pool + random helpers live in ~/utils/dashboard/chartScenes so the
+// orbs and the add-palette CTA share one hue list.
 const GLOW_COLORS = SCENE_COLORS
 
 function randomDrift(max: number) {
@@ -281,10 +281,6 @@ const ctaGradient = {
     class="empty-hero relative flex h-full w-full flex-col items-center gap-3 overflow-x-hidden px-4 py-4 text-center"
     :class="showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto'"
   >
-    <!-- One roll from the background-scene library: an animated 2D/3D chart
-         behind the orbs, so every blank widget looks like a different living
-         dashboard. Muted hard so the starter actions stay the loudest thing. -->
-    <CommonAmbientChartScene style="opacity: 0.3" />
     <span
       v-for="(ball, index) in glowBalls"
       :key="index"

@@ -7,6 +7,7 @@ import type { EmojiPickKind, EmojiPickMeta } from '~/utils/community/emojiPick'
 withDefaults(defineProps<{
   stickers?: boolean
   gifs?: boolean
+  logos?: 'image' | 'icon' | 'off'
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
   size?: '3xs' | 'xs' | 'sm'
@@ -26,6 +27,7 @@ const { t } = useI18n({ useScope: 'global' })
     v-model:open="open"
     :stickers="stickers"
     :gifs="gifs"
+    :logos="logos"
     :side="side"
     :align="align"
     @select="(value, kind, meta) => emit('select', value, kind, meta)"

@@ -157,6 +157,41 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(wrapper.get('span').classes()).toContain('truncate')
   })
 
+  it('keeps a hamburger overflow menu for narrow bars', async () => {
+    const wrapper = await mount()
+    const trigger = wrapper.find('[aria-label="Widget actions"]')
+    expect(trigger.exists()).toBe(true)
+    expect(wrapper.find('.header-actions-menu').exists()).toBe(true)
+
+    await trigger.trigger('click')
+    await nextTick()
+
+    expect(document.body.textContent).toContain('Actions')
+    expect(document.body.textContent).toContain('Editor')
+    expect(document.body.textContent).toContain('Window')
+    expect(document.body.textContent).toContain('Rerender')
+    expect(document.body.textContent).toContain('Close widget')
+    // Editor tabs live in the flyout — the first panel stays short.
+    expect(menuRow('Chat')).toBeUndefined()
+
+    menuRow('Editor')!.click()
+    await nextTick()
+    expect(menuRow('Chat')).toBeTruthy()
+    expect(menuRow('Code')).toBeTruthy()
+  })
+
+  it('running an overflow row emits the same action as the icon', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+
+    menuRow('Rerender')!.click()
+    await nextTick()
+
+    const header = wrapper.findComponent(Header)
+    expect(header.emitted('rerender')).toBeTruthy()
+  })
+
   it('keeps the stop-recording control out of the hidden set', async () => {
     // `capture` hidden must not strip a take in progress of its stop button —
     // that control is live state, not chrome.
