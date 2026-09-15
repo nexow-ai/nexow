@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.16.0](https://github.com/nexow-ai/nexow/compare/v0.15.0...v0.16.0) (2026-09-15)
+
+
+### Bug Fixes
+
+* **account:** focus the composer when a DM thread opens ([7e80321](https://github.com/nexow-ai/nexow/commit/7e803216bee4e57d6152c5bec920b72388796c01))
+* **connections:** fall back when venue REST is geo-blocked ([06fa9f6](https://github.com/nexow-ai/nexow/commit/06fa9f685feb59faa90668b837fb7d9c87b42db0))
+* **dashboard:** grow the paper for notes past the fold ([65d410f](https://github.com/nexow-ai/nexow/commit/65d410f13819e879c1fe06033d08de9f5f79e6a4))
+* **ui:** clip tab and workspace logos to a circle ([6b3bffc](https://github.com/nexow-ai/nexow/commit/6b3bffc3d122e205f32e05858a31fb06492aa856))
+
+
+### Features
+
+* **account:** open a DM from the contacts row ([fa26dd9](https://github.com/nexow-ai/nexow/commit/fa26dd95eafb764d94683e42cdb7070cc450133e))
+* **widgets:** generate a README from the empty Docs tab ([1820f6b](https://github.com/nexow-ai/nexow/commit/1820f6ba97ceca16b0b9b5f7ab19b9d6876dfabc))
+
 ## [0.15.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.15.1-dev.2...v0.15.1-dev.3) (2026-09-15)
 
 
