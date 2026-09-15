@@ -28,7 +28,8 @@
       "notFound": "Nadie encontrado para “{query}”.",
       "thatsYou": "Ese eres tú — prueba con el usuario de otra persona.",
       "alreadyFriend": "Ya estás conectado con {name}.",
-      "noMatch": "Aún no hay contactos en esta etiqueta."
+      "noMatch": "Aún no hay contactos en esta etiqueta.",
+      "message": "Mensaje"
     },
     "profileTab": {
       "signedOutTitle": "Tu perfil",
