@@ -443,10 +443,11 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               </div>
 
               <!-- Docs tab — the README and docs/*.md of the version the rail is
-                   pointing at. Read-only: docs are written by a build (the chat
-                   directive requires a README) or uploaded from the Code tab. -->
+                   pointing at. Read-only: docs are written by a build (the empty
+                   state's Create docs button, or any chat turn) or uploaded from
+                   the Code tab. -->
               <div v-else-if="tab === 'docs'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                <WidgetsDocsTab :files="selectedFiles" />
+                <WidgetsDocsTab :widget-id="widgetId" :files="selectedFiles" />
               </div>
 
               <!-- Links (Wires) tab — same reading head: the wiring shown is the

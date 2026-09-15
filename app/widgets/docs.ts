@@ -25,6 +25,20 @@ export const README_PATH = 'README.md'
 export const DOCS_DIR = 'docs'
 
 /**
+ * The builder turn the Docs tab's empty state fires.
+ *
+ * Docs only — the code stays as it is. Extra files under `docs/` only when they
+ * would actually help. Worded as a user message so it lands in the thread the
+ * same way a typed "write the docs" would; the directive already knows the
+ * README shape, this just says do that now and nothing else.
+ */
+export const CREATE_DOCS_PROMPT
+  = `Write a ${README_PATH} for this widget from the code that is already there `
+    + '(## Data, ## Files, ## Notes). '
+    + `Add extra files under ${DOCS_DIR}/ only if they would actually help. `
+    + 'Do not change any code files. Do not ask questions — just write the docs.'
+
+/**
  * Shortest README worth calling a README.
  *
  * The check this backs exists to stop a build answering "write the docs" with `# Widget`,
