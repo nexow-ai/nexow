@@ -46,10 +46,13 @@ position through `ctx.data.order()`, pass a `*PERP` symbol — a plain
 Bybit's public REST is CORS-friendly for GET (`/v5/market/kline` echoes our
 origin, `Access-Control-Allow-Origin` present on GET-only allow-methods), so
 **candle history and the live WebSocket stream run browser-direct**, no
-proxy, no key. Signed account/position/order calls (`X-BAPI-SIGN` HMAC) route
-through the Nitro proxy `/api/connections/bybit` (allow-listed to
-`/v5/account/`, `/v5/position/`, `/v5/order/`, `/v5/execution/`) so the secret
-never signs in the browser.
+proxy, no key. History tries `https://api.bybit.com` first and falls back to
+Bybit's alternate `https://api.bytick.com` when the primary returns 403/451
+(restricted cloud / US egress, including GitHub-hosted runners). Signed
+account/position/order calls (`X-BAPI-SIGN` HMAC) route through the Nitro
+proxy `/api/connections/bybit` (allow-listed to `/v5/account/`,
+`/v5/position/`, `/v5/order/`, `/v5/execution/`) so the secret never signs in
+the browser.
 
 ## Environments (demo vs live)
 

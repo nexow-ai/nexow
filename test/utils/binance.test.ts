@@ -10,11 +10,13 @@ import { binanceBaseUrl, isBinanceWafBlock, signParams } from '~~/server/utils/b
 import type { ProviderConnection } from '~/connections/providers/lib/types'
 import {
   baseAssetOf,
+  BINANCE_SPOT_DATA_HOSTS,
   binanceDataMarket,
   binanceKlineUrl,
   binanceOrderParams,
   binanceStreamUrl,
   binanceSymbol,
+  isBinanceRestrictedStatus,
   mapBinanceOrderResult,
   marketForAccount
 } from '~/connections/providers/binance'
@@ -145,12 +147,16 @@ describe('binance chart market routing', () => {
 
   it('picks the matching public REST + WS host per market', () => {
     expect(binanceKlineUrl('spot', 'BTCUSDT', '1h', 300)).toBe(
-      'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=300'
+      'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=300'
     )
     expect(binanceKlineUrl('futures', 'BTCUSDT', '1h', 300)).toBe(
       'https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=300'
     )
-    expect(binanceStreamUrl('spot', 'btcusdt', '1h')).toBe('wss://stream.binance.com:9443/ws/btcusdt@kline_1h')
+    expect(binanceStreamUrl('spot', 'btcusdt', '1h')).toBe('wss://data-stream.binance.vision/ws/btcusdt@kline_1h')
     expect(binanceStreamUrl('futures', 'btcusdt', '1h')).toBe('wss://fstream.binance.com/ws/btcusdt@kline_1h')
+    expect(BINANCE_SPOT_DATA_HOSTS[0]).toBe('https://data-api.binance.vision')
+    expect(isBinanceRestrictedStatus(451)).toBe(true)
+    expect(isBinanceRestrictedStatus(403)).toBe(true)
+    expect(isBinanceRestrictedStatus(429)).toBe(false)
   })
 })

@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CCXT_BROWSER_EXCHANGES,
   CCXT_INTERVALS,
+  ccxtExchangeOptions,
   ccxtTimeframe,
   ccxtSymbol,
   ccxtPollMs,
@@ -33,6 +34,19 @@ describe('resolveCcxtExchangeId', () => {
   it('rejects CORS-blocked exchanges with the reason and the supported list', () => {
     expect(() => resolveCcxtExchangeId('kucoin')).toThrow(/CORS/i)
     expect(() => resolveCcxtExchangeId('kraken')).toThrow(/dedicated kraken connector/i)
+  })
+})
+
+describe('ccxtExchangeOptions', () => {
+  it('always enables the library rate limiter', () => {
+    expect(ccxtExchangeOptions('okx')).toEqual({ enableRateLimit: true })
+  })
+
+  it('points binance public REST at the market-data-only host (api.binance.com is 451 from restricted locations)', () => {
+    expect(ccxtExchangeOptions('binance')).toEqual({
+      enableRateLimit: true,
+      urls: { api: { public: 'https://data-api.binance.vision/api/v3' } }
+    })
   })
 })
 
