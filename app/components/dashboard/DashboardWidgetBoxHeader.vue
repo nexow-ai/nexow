@@ -377,7 +377,7 @@ function onDblClick(e: MouseEvent) {
         class="header-actions-menu"
         :class="{ 'is-open': overflowOpen }"
         :groups="overflowGroups"
-        :aria-label="t('widget.headerMenu.widgetAria')"
+        :ariaLabel="t('widget.headerMenu.widgetAria')"
         :title="t('widget.headerMenu.title')"
         :active="isPrompt"
       >
