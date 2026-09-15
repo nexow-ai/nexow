@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.15.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.15.0...v0.15.1-dev.1) (2026-09-15)
+
+
+### Bug Fixes
+
+* **connections:** fall back when venue REST is geo-blocked ([06fa9f6](https://github.com/nexow-ai/nexow/commit/06fa9f685feb59faa90668b837fb7d9c87b42db0))
+* **ui:** clip tab and workspace logos to a circle ([6b3bffc](https://github.com/nexow-ai/nexow/commit/6b3bffc3d122e205f32e05858a31fb06492aa856))
+
 # [0.15.0](https://github.com/nexow-ai/nexow/compare/v0.14.0...v0.15.0) (2026-09-15)
 
 
