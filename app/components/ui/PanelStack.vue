@@ -344,6 +344,7 @@ watch(
     <LazyBotsPanel v-if="mounts('bots')" :class="paneClass('bots')" />
     <LazyAgentsPanel v-if="mounts('agents')" :class="paneClass('agents')" />
     <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" />
+    <LazyKwamiPanel v-if="mounts('kwami')" :class="paneClass('kwami')" />
     <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" />
     <LazyAccountReputationPanel v-if="mounts('reputation')" :class="paneClass('reputation')" />
     <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" />

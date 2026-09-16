@@ -54,6 +54,9 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   agents: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
+  // Kwami leads with a 3D stage over a column of sliders: the stage wants room to
+  // read as a scene rather than a thumbnail, and the preset grid is two columns.
+  kwami: 380,
   account: 320,
   // Reputation leads with a level medallion over a two-column badge wall — the
   // grid needs the same room the marketplace mosaic does to read as a grid.
@@ -86,6 +89,7 @@ export function usePanelBehavior() {
   const { botsOpen } = useBotsPanel()
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
+  const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
   const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
@@ -107,6 +111,7 @@ export function usePanelBehavior() {
     bots: botsOpen,
     agents: agentsOpen,
     copilot: copilotOpen,
+    kwami: kwamiOpen,
     account: accountOpen,
     reputation: reputationOpen,
     community: communityOpen,

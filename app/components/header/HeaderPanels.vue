@@ -14,6 +14,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
@@ -24,6 +25,7 @@ const { botsOpen } = useBotsPanel()
 const { themesOpen } = useThemesPanel()
 const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
+const { kwamiOpen } = useKwamiPanel()
 const { accountOpen } = useAccount()
 const { reputationOpen } = useReputationPanel()
 const { storeOpen } = useStorePanel()
@@ -149,6 +151,15 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-store'),
         isOpen: () => storeOpen.value,
         toggle: () => { storeOpen.value = !storeOpen.value }
+      }
+    case 'kwami':
+      return {
+        id,
+        icon: KWAMI_ICON,
+        label: t('header.kwami'),
+        kbds: kbdsFor('toggle-kwami'),
+        isOpen: () => kwamiOpen.value,
+        toggle: () => { kwamiOpen.value = !kwamiOpen.value }
       }
     case 'monitor':
       return {

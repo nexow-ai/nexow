@@ -34,6 +34,7 @@ const COMPONENT_FOR: Record<string, string> = {
   marketplace: 'marketplace-panel-stub',
   store: 'store-panel-stub',
   copilot: 'copilot-panel-stub',
+  kwami: 'kwami-panel-stub',
   library: 'library-panel-stub',
   bots: 'bots-panel-stub',
   agents: 'agents-panel-stub',
@@ -49,6 +50,7 @@ mockComponent('CommunityPanel', { template: '<community-panel-stub />' })
 mockComponent('MarketplacePanel', { template: '<marketplace-panel-stub />' })
 mockComponent('MarketplaceStorePanel', { template: '<store-panel-stub />' })
 mockComponent('CopilotPanel', { template: '<copilot-panel-stub />' })
+mockComponent('KwamiPanel', { template: '<kwami-panel-stub />' })
 mockComponent('LibraryPanel', { template: '<library-panel-stub />' })
 mockComponent('BotsPanel', { template: '<bots-panel-stub />' })
 mockComponent('AgentsPanel', { template: '<agents-panel-stub />' })
