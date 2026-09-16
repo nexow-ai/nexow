@@ -4,6 +4,16 @@ definePageMeta({ layout: false })
 const route = useRoute()
 const widgetId = computed(() => String(route.params.id ?? ''))
 const headers = import.meta.server ? useRequestHeaders(['authorization']) : undefined
+const mobileAccessToken = useState<string | null>(`mobile-widget-embed-token:${widgetId.value}`, () => null)
+
+function bearerToken(value: string | null | undefined): string | null {
+  const match = /^Bearer\s+(.+)$/i.exec(value?.trim() ?? '')
+  return match?.[1]?.trim() || null
+}
+
+if (import.meta.server) {
+  mobileAccessToken.value = bearerToken(headers?.authorization)
+}
 
 const { data: widget, error } = await useAsyncData(
   () => `mobile-widget-embed:${widgetId.value}`,
@@ -32,6 +42,10 @@ useHead(() => ({
         :files="widget.files"
         :widget-id="widget.id"
         :title="widget.title"
+        :initial-state="widget.state"
+        :initial-store-items="widget.storeItems"
+        :mobile-auth-token="mobileAccessToken"
+        fill-viewport
         stats="off"
       />
       <template #fallback>
