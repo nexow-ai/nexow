@@ -53,7 +53,7 @@ const MAX_TOTAL_BASE64 = 2_000_000
  *  the reply. Raised from a flat 100k per file (#117) — that number truncated an
  *  imported dataset silently, at a quarter of what the turn could actually carry.
  *  The server's own copy of this contract is FIELD_CAPS.text. */
-const MAX_TEXT_CHARS = 400_000
+export const MAX_TEXT_CHARS = 400_000
 /** Long-edge ceiling for staged images (Anthropic's effective resolution limit). */
 const MAX_IMAGE_EDGE = 1568
 
