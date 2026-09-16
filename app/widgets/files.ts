@@ -42,8 +42,13 @@ export const ENTRY_PATH = 'index.js'
  *  (prompt, provenance, usage). Exceeding it on a shared screen would otherwise be dropped
  *  by the RPC with no error the author ever sees. */
 export const MAX_FILES = 32
-export const MAX_FILE_CHARS = 100_000
 export const MAX_TREE_CHARS = 300_000
+/** Per-file cap. Deliberately the SAME number as the tree: a single-file widget is the
+ *  common shape, so an independent (smaller) per-file ceiling only ever refused trees the
+ *  storage could hold — an imported or pasted single module of 120k characters was rejected
+ *  with "split it into modules" while 300k of it spread over three files was fine. The only
+ *  real ceiling is the version doc's, so that is the only one left (#117). */
+export const MAX_FILE_CHARS = MAX_TREE_CHARS
 
 /** Extensions a widget may contain. Deliberately short: `.js` is the only thing the sandbox
  *  can import, and the rest exist to be read by the widget's own code (a fetched `.json`
