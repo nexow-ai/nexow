@@ -15,6 +15,8 @@ import { computed, ref, watch } from 'vue'
 import { getActiveVersion } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
 import { useWidgetConnectionRows, type VenueRow, type WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
+import { addWidgetPin, useWidgetChatPrefsMap } from '~/composables/widgets/useWidgetChatPrefs'
+import { parseWidgetUrl, urlPinId } from '~/connections/urlPin'
 import type { ScannedOpenApi } from '~/connections/scanWidgetCode'
 
 const props = withDefaults(defineProps<{
@@ -28,6 +30,9 @@ const props = withDefaults(defineProps<{
 
 const { buildRows } = useWidgetConnectionRows()
 const { hydrateFor } = useWidgetConnections()
+const chatPrefs = useWidgetChatPrefsMap()
+const toast = useToast()
+const { t } = useI18n({ useScope: 'global' })
 
 const LOGO = { sm: 'size-4', lg: 'size-6' } as const
 const GLOBE = { sm: 'size-2.5', lg: 'size-3.5' } as const
@@ -76,10 +81,12 @@ const merged = computed<WidgetConnectionRows>(() => {
   // ONE thing, and the header has room for the host, not for a URL list.
   const byApi = new Map<string, ScannedOpenApi>()
   const hosts = new Set<string>()
+  const addedUrls = new Set<string>()
   let hasCustom = false
 
   for (const w of props.widgets) {
     const rows = buildRows(w.id, codes.value[w.id] ?? '')
+    for (const id of rows.addedUrls) addedUrls.add(id)
     for (const v of rows.venues) {
       const existing = byVenue.get(v.venueId)
       if (!existing) {
@@ -100,15 +107,37 @@ const merged = computed<WidgetConnectionRows>(() => {
   return {
     venues: [...byVenue.values()],
     openApis: [...byApi.values()],
-    custom: hasCustom ? { hosts: [...hosts] } : null
+    custom: hasCustom ? { hosts: [...hosts] } : null,
+    addedUrls: [...addedUrls]
   }
 })
+
+/**
+ * Turn a blocked host into an endpoint the widget owns.
+ *
+ * Pinned only on the MEMBERS that actually fetch that host: this cluster can be a
+ * whole group, and handing a sibling an endpoint it never mentions would put a row
+ * in its composer that nothing explains. The pin is what the next build turn reads
+ * (useWidgetChat resolves `url:` ids into "read this with ctx.data.http()"), so the
+ * toast says the remaining half out loud — nothing rewrites the code on its own.
+ */
+function onAddUrl(host: string): void {
+  const url = parseWidgetUrl(host)
+  if (!url) return
+  const id = urlPinId(url)
+  let pinned = 0
+  for (const w of props.widgets) {
+    if (!buildRows(w.id, codes.value[w.id] ?? '').custom?.hosts.includes(host)) continue
+    if (addWidgetPin(chatPrefs, w.id, id)) pinned++
+  }
+  if (pinned) toast.add({ title: t('widget.connections.urlAdded', { host }), color: 'primary' })
+}
 
 // A flat, ordered list of display units (venues, then the custom globe) so the
 // overflow split treats them uniformly.
 type Unit =
   | { key: string; type: 'venue'; venue: VenueRow }
-  | { key: string; type: 'api'; apis: ScannedOpenApi[] }
+  | { key: string; type: 'api'; apis: ScannedOpenApi[]; addedUrls: string[] }
   | { key: string; type: 'custom'; custom: NonNullable<WidgetConnectionRows['custom']> }
 
 const units = computed<Unit[]>(() => {
@@ -116,7 +145,12 @@ const units = computed<Unit[]>(() => {
   // ONE globe for every public endpoint, not one per host: these have no logo to tell
   // them apart, so a row of identical globes in a header would be noise. The popover
   // names them.
-  if (merged.value.openApis.length) list.push({ key: '__apis__', type: 'api', apis: merged.value.openApis })
+  // An ADDED endpoint rides the same globe: it is the same kind of thing (a keyless URL
+  // read through ctx.data.http), and without this a widget that has one but fetches
+  // nothing yet would show no mark at all — the row the user just created, invisible.
+  if (merged.value.openApis.length || merged.value.addedUrls.length) {
+    list.push({ key: '__apis__', type: 'api', apis: merged.value.openApis, addedUrls: merged.value.addedUrls })
+  }
   if (merged.value.custom) list.push({ key: '__custom__', type: 'custom', custom: merged.value.custom })
   return list
 })
@@ -133,6 +167,7 @@ const overflow = computed(() => {
 })
 const overflowVenues = computed(() => overflow.value.flatMap((u) => (u.type === 'venue' ? [u.venue] : [])))
 const overflowApis = computed(() => overflow.value.flatMap((u) => (u.type === 'api' ? u.apis : [])))
+const overflowAddedUrls = computed(() => overflow.value.flatMap((u) => (u.type === 'api' ? u.addedUrls : [])))
 const overflowCustom = computed(() => {
   const unit = overflow.value.find((u) => u.type === 'custom')
   return unit?.type === 'custom' ? unit.custom : null
@@ -214,6 +249,8 @@ function isMissing(v: VenueRow): boolean {
           :venues="u.type === 'venue' ? [u.venue] : []"
           :open-apis="u.type === 'api' ? u.apis : []"
           :custom="u.type === 'custom' ? u.custom : null"
+          :added-urls="u.type === 'api' ? u.addedUrls : []"
+          @add-url="onAddUrl"
         />
       </template>
     </UPopover>
@@ -240,7 +277,13 @@ function isMissing(v: VenueRow): boolean {
       </span>
 
       <template #content>
-        <WidgetsConnectionsList :venues="overflowVenues" :open-apis="overflowApis" :custom="overflowCustom" />
+        <WidgetsConnectionsList
+          :venues="overflowVenues"
+          :open-apis="overflowApis"
+          :custom="overflowCustom"
+          :added-urls="overflowAddedUrls"
+          @add-url="onAddUrl"
+        />
       </template>
     </UPopover>
   </div>
