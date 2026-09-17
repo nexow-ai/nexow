@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Presentational list of one widget's data sources (venue logo + name + account
-// status, the public API hosts it reads keylessly, and a BLOCKED-egress warning for
-// non-bridge fetches). Rendered as
+// status, the public API hosts it reads keylessly, the endpoints the user added by
+// URL, and a BLOCKED-egress warning for non-bridge fetches). Rendered as
 // the hover detail behind each header connection logo (WidgetConnectionsIcons) —
 // a single venue per popover, or the merged remainder behind the "+N" overflow.
 import type { VenueRow, WidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 import type { ScannedOpenApi } from '~/connections/scanWidgetCode'
+import { urlPinHost, urlPinUrl } from '~/connections/urlPin'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
 withDefaults(
@@ -15,9 +16,16 @@ withDefaults(
      *  venue, no key, no account, so they carry only a host. */
     openApis?: ScannedOpenApi[]
     custom: WidgetConnectionRows['custom']
+    /** `url:` pin ids the user added to this widget (see ~/connections/urlPin). */
+    addedUrls?: string[]
   }>(),
-  { openApis: () => [] }
+  { openApis: () => [], addedUrls: () => [] }
 )
+
+// A blocked host is one CLICK from becoming an added endpoint — the host is already
+// known, so there is nothing to type, and the popover stays a popover rather than
+// growing a form. The parent owns the pin because it owns the widget ids.
+const emit = defineEmits<{ addUrl: [host: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { openVenueConnector } = useVenueConnectorLink()
@@ -94,6 +102,22 @@ const { openVenueConnector } = useVenueConnectorLink()
       </div>
     </li>
 
+    <!-- An endpoint the USER added by URL. Not derived from the code — this is the row
+         that exists BEFORE the build that uses it, which is the whole point: a source
+         you can attach to a widget that already exists. -->
+    <li v-for="id in addedUrls" :key="id" class="rounded-md p-1.5 bg-elevated/50">
+      <div class="flex items-center gap-2">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded bg-elevated">
+          <UIcon name="i-lucide-link-2" class="size-3.5 text-primary" />
+        </span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ urlPinHost(id) }}</span>
+      </div>
+      <div class="mt-1 pl-8">
+        <div class="truncate text-[11px] text-dimmed">{{ urlPinUrl(id) }}</div>
+        <div class="text-[11px] text-dimmed">{{ t('widget.connections.addedUrl') }}</div>
+      </div>
+    </li>
+
     <!-- A direct fetch/WebSocket in the widget's code. This used to be presented as a
          working data source ("Custom source — this widget fetches its own data"), which was
          the opposite of the truth: the sandbox sets connect-src 'none', so those calls always
@@ -111,7 +135,19 @@ const { openVenueConnector } = useVenueConnectorLink()
       </div>
       <div class="mt-1 flex flex-col gap-0.5 pl-8">
         <template v-if="custom.hosts.length">
-          <div v-for="h in custom.hosts" :key="h" class="truncate text-[11px] text-muted line-through">{{ h }}</div>
+          <div v-for="h in custom.hosts" :key="h" class="flex items-center justify-between gap-2">
+            <span class="min-w-0 truncate text-[11px] text-muted line-through">{{ h }}</span>
+            <UTooltip :text="t('widget.connections.addUrlHint')">
+              <UButton
+                :label="t('widget.connections.addUrlAction')"
+                icon="i-lucide-link-2"
+                color="error"
+                variant="soft"
+                size="3xs"
+                @click="emit('addUrl', h)"
+              />
+            </UTooltip>
+          </div>
         </template>
         <div class="text-[11px] text-dimmed">
           {{ t('widget.connections.customBlockedHint') }}

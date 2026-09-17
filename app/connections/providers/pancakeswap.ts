@@ -1,8 +1,14 @@
 // PancakeSwap — token prices + OHLC via the PancakeSwap explorer API
 // (explorer.pancakeswap.com/api/cached/*), the backend of pancakeswap.finance's
-// own info pages. Probed live 2026-07-29: KEYLESS, and CORS echoes our origin on
-// both plain GETs and OPTIONS preflights, so it's called straight from the
-// browser — no key, no Nitro proxy (the Polymarket shape). The legacy public
+// own info pages. KEYLESS, but NOT browser-direct any more: re-probed live
+// 2026-09-17 the explorer answers with NO `access-control-allow-origin` at all,
+// on a Cloudflare cache HIT *and* on a forced MISS. It used to reflect our origin
+// on a MISS (2026-07-29), which is why this was the Polymarket shape; the venue
+// has since closed the door, so a call from a PAGE now rides the generic
+// open-HTTP proxy at /api/connections/http (the PredictIt shape — SSRF-guarded and
+// cached, no venue-specific server route needed). Off a page — a bot tick — it
+// still reads the explorer directly, because there is no CORS there and no origin
+// for a relative proxy URL to resolve against; see pancakeswapChart. The legacy public
 // info API (api.pancakeswap.info) is dead (HTTP 500, subgraph gone) and
 // open-api.pancakeswap.finance no longer resolves, so the explorer API is the
 // one honest keyless path; it is public but UNDOCUMENTED, so upstream errors
@@ -112,26 +118,70 @@ export function mapPancakeswapBuckets(rows: PancakeswapBucket[] | undefined): Ca
     .sort((a, b) => a.time - b.time)
 }
 
-// --- Network (browser-direct, keyless) --------------------------------------
-// Not unit-tested (live HTTP); the pure mappers above are. Mirrors polymarket.
+/** The explorer chart URL for one token. Exported so the live suite probes the
+ *  exact URL the adapter requests rather than a hand-built copy of it. */
+export function pancakeswapChartUrl(symbol: string, interval?: string): string {
+  const { chain, address, protocol } = parsePancakeswapSymbol(symbol)
+  return `${EXPLORER_BASE}/tokens/chart/${encodeURIComponent(chain)}/${address}/${encodeURIComponent(protocol)}/price`
+    + `?period=${pancakeswapPeriod(interval)}`
+}
+
+// --- Network (proxy in a browser, direct off one) ----------------------------
+// Not unit-tested (live HTTP); the pure mappers above are.
+//
+// TWO transports, because CORS is a BROWSER rule and this adapter runs in two
+// places. On a page, the missing ACAO makes a direct read unreadable, so the call
+// rides /api/connections/http (the PredictIt shape). On a bot/agent tick there is
+// no page and no CORS — and, decisively, no origin for a RELATIVE proxy URL to
+// resolve against, so routing through the proxy there would throw
+// `Failed to parse URL from /api/connections/http` on every tick. That is the exact
+// hazard app/bots/keylessProviders.ts exists to keep out, and pancakeswap is on
+// that list (test/live/live-serverside.test.ts is what proves it still belongs).
+//
+// The seam is `document`, not import.meta.client: the build-time flag is `true`
+// under vitest even in a node environment, so it cannot answer "is there a page
+// here?" — and that is precisely the question both halves turn on.
+function inBrowser(): boolean {
+  // Through globalThis because this module is type-checked without the DOM lib —
+  // the bot runtime imports it, and that runtime genuinely has no `document`.
+  return (globalThis as { document?: unknown }).document !== undefined
+}
+
+async function pancakeswapChart(symbol: string, interval: string | undefined): Promise<PancakeswapBucket[]> {
+  const { chain, address, protocol } = parsePancakeswapSymbol(symbol)
+  const url = pancakeswapChartUrl(symbol, interval)
+
+  /** The explorer's validation errors are terse ({"type":"validation"}); translate
+   *  the common case (an unindexed chain segment) into something actionable. */
+  const explain = (body: { type?: string; message?: string } | undefined, fallback: string): Error =>
+    body?.type === 'validation'
+      ? new Error(`PancakeSwap does not recognize "${chain}" / "${address}" / "${protocol}" — check the chain name and token address`)
+      : new Error(body?.message || fallback)
+
+  if (!inBrowser()) {
+    try {
+      return await $fetch<PancakeswapBucket[]>(url)
+    } catch (err) {
+      const e = err as { data?: { type?: string; message?: string }; statusMessage?: string; message?: string }
+      throw explain(e.data, e.statusMessage || e.message || 'PancakeSwap chart request failed')
+    }
+  }
+
+  // The proxy returns an upstream non-2xx as DATA rather than throwing, so the
+  // validation echo is read off the body here instead of off an exception.
+  const res = (await $fetch('/api/connections/http', {
+    method: 'POST',
+    body: { url, as: 'json', cacheSeconds: 15 }
+  })) as { status?: number; data?: unknown }
+  if (typeof res?.status === 'number' && res.status >= 400) {
+    throw explain(res.data as { type?: string; message?: string }, `PancakeSwap answered HTTP ${res.status}`)
+  }
+  return res?.data as PancakeswapBucket[]
+}
 
 async function pancakeswapCandles(symbol: string, interval: string | undefined, limit: number): Promise<Candle[]> {
   const { chain, address, protocol } = parsePancakeswapSymbol(symbol)
-  let rows: PancakeswapBucket[]
-  try {
-    rows = await $fetch<PancakeswapBucket[]>(
-      `${EXPLORER_BASE}/tokens/chart/${encodeURIComponent(chain)}/${address}/${encodeURIComponent(protocol)}/price`,
-      { query: { period: pancakeswapPeriod(interval) } }
-    )
-  } catch (err) {
-    const e = err as { data?: { type?: string; message?: string }; statusMessage?: string; message?: string }
-    // The explorer's validation errors are terse ({"type":"validation"}); translate
-    // the common case (an unindexed chain segment) into something actionable.
-    if (e.data?.type === 'validation') {
-      throw new Error(`PancakeSwap does not recognize "${chain}" / "${address}" / "${protocol}" — check the chain name and token address`)
-    }
-    throw new Error(e.data?.message || e.statusMessage || e.message || 'PancakeSwap chart request failed')
-  }
+  const rows = await pancakeswapChart(symbol, interval)
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error(`PancakeSwap has no ${protocol} price data for ${address} on ${chain} — try another protocol (e.g. "@v2")`)
   }
@@ -139,7 +189,8 @@ async function pancakeswapCandles(symbol: string, interval: string | undefined, 
   return limit < candles.length ? candles.slice(-limit) : candles
 }
 
-const CAKE_BSC = '0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82'
+/** The adapter's own probe target (deepest liquidity) — also what the live suite charts. */
+export const CAKE_BSC = '0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82'
 
 export const pancakeswap: MarketProvider = {
   id: 'pancakeswap',

@@ -806,11 +806,9 @@
         "crypto"
       ],
       "instrument_types": [
-        "spot",
-        "perpetual",
-        "future"
+        "spot"
       ],
-      "notes": "Pioneer crypto derivatives exchange. Perpetual swaps and dated futures on BTC/ETH and altcoins (Bitcoin is XBT). Public market data is keyless; trading needs an API key, with a full Testnet demo.",
+      "notes": "Pioneer crypto exchange, now SPOT only \u2014 it settled its perpetual swaps and dated futures in September 2026 (those symbols still serve history). Underscored pairs, and Bitcoin is XBT: XBT_USDT, ETH_USDT, SOL_USDT. Public market data is keyless; trading needs an API key, with a full Testnet demo.",
       "status": "available",
       "logo": "bitmex/bitmex-icon.png",
       "bannerLogo": "bitmex/bitmex-banner.jpg",

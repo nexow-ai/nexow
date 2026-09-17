@@ -7,8 +7,10 @@
 // the bridge's hot path doesn't pull in useConnections.
 import { getVenue, type CatalogVenue } from '~/connections/connectionCatalog'
 import { scanWidgetCode, type ScannedOpenApi } from '~/connections/scanWidgetCode'
+import { isUrlPin } from '~/connections/urlPin'
 import { PROVIDERS } from '~/connections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { useWidgetChatPrefsMap, widgetPinnedIds } from '~/composables/widgets/useWidgetChatPrefs'
 import { useConnections } from '~/composables/connections/useConnections'
 
 export interface ConnRow {
@@ -35,11 +37,23 @@ export interface WidgetConnectionRows {
    */
   openApis: ScannedOpenApi[]
   custom: { hosts: string[] } | null
+  /**
+   * Endpoints the USER added to this widget (`url:` pin ids — see ~/connections/urlPin).
+   *
+   * The three fields above are all DERIVED from the code: they answer "what does this
+   * widget do today". This one answers "what has it been given", which is the only way
+   * a source can be visible BEFORE the build that uses it — and that gap is what made
+   * a URL unaddable after creation. A pin stays listed once the widget calls it too:
+   * it then also appears under openApis, and dropping it from here would make the row
+   * the user added look like it had been forgotten.
+   */
+  addedUrls: string[]
 }
 
 export function useWidgetConnectionRows() {
   const { usageFor } = useWidgetConnections()
   const { connectionsForVenue } = useConnections()
+  const chatPrefs = useWidgetChatPrefsMap()
 
   function buildRows(widgetId: string, code: string, storedVenueIds?: string[]): WidgetConnectionRows {
     const ids = new Set<string>()
@@ -70,7 +84,12 @@ export function useWidgetConnectionRows() {
       }
     })
 
-    return { venues, openApis: scan.openApis, custom: scan.custom }
+    return {
+      venues,
+      openApis: scan.openApis,
+      custom: scan.custom,
+      addedUrls: widgetPinnedIds(chatPrefs.value, widgetId).filter(isUrlPin)
+    }
   }
 
   return { buildRows }
