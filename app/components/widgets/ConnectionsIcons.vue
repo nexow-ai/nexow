@@ -130,7 +130,7 @@ function onAddUrl(host: string): void {
     if (!buildRows(w.id, codes.value[w.id] ?? '').custom?.hosts.includes(host)) continue
     if (addWidgetPin(chatPrefs, w.id, id)) pinned++
   }
-  if (pinned) toast.add({ title: t('widget.connections.urlAdded', { host }), color: 'primary' })
+  if (pinned) toast.add({ title: t('widget.connections.urlAdded', { host }), icon: 'i-lucide-check', color: 'primary' })
 }
 
 // A flat, ordered list of display units (venues, then the custom globe) so the
