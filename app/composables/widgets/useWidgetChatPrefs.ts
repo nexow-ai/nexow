@@ -29,7 +29,7 @@
 // earlier pair of mutually-exclusive `fastResponse`/`deepThink` booleans (which could
 // express "neither", a state with no name).
 
-import { computed, watch } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 
 export type WidgetReasoningLevel = 'fast' | 'balanced' | 'deep'
 
@@ -85,10 +85,17 @@ function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): 
   }
 }
 
-export function useWidgetChatPrefs(widgetId: string | (() => string)) {
-  const id = () => (typeof widgetId === 'function' ? widgetId() : widgetId)
-  // Shared map of widgetId → prefs, persisted as one localStorage blob so per-widget
-  // settings don't sprawl one key per widget.
+/**
+ * The shared widgetId → prefs map, hydrated from localStorage on first use and
+ * persisted on every change.
+ *
+ * Exported because the composer is no longer the only reader: the connections popover
+ * shows which endpoints a widget has pinned (`url:` ids — see ~/connections/urlPin) and
+ * renders a whole GROUP of widgets at once, so it needs the map rather than one
+ * widget's slice. Hydration lives here, not in useWidgetChatPrefs, so a popover that
+ * mounts before any composer still sees what was saved.
+ */
+export function useWidgetChatPrefsMap() {
   const all = useState<Record<string, ChatPrefs>>(STORAGE_KEY, () => ({}))
 
   if (import.meta.client && !_initialized) {
@@ -107,6 +114,35 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)) } catch {}
     }, { deep: true })
   }
+
+  return all
+}
+
+/** The ids one widget has pinned, defaulted — the read half of toggleVenue, for
+ *  callers that only need the list and not a whole composable. */
+export function widgetPinnedIds(all: Record<string, ChatPrefs>, widgetId: string): string[] {
+  return hydrateEntry((all ?? {})[widgetId]).venueIds
+}
+
+/**
+ * Pin one id on one widget, idempotently. Returns whether anything changed.
+ *
+ * Takes the map REF rather than calling useWidgetChatPrefsMap() itself, so it is safe
+ * from an event handler: the connections popover adds a pin on click, and a composable
+ * called there would be reaching for a Nuxt instance that is no longer the active one.
+ */
+export function addWidgetPin(all: Ref<Record<string, ChatPrefs>>, widgetId: string, id: string): boolean {
+  const current = hydrateEntry(all.value[widgetId])
+  if (current.venueIds.includes(id)) return false
+  all.value = { ...all.value, [widgetId]: { ...current, venueIds: [...current.venueIds, id] } }
+  return true
+}
+
+export function useWidgetChatPrefs(widgetId: string | (() => string)) {
+  const id = () => (typeof widgetId === 'function' ? widgetId() : widgetId)
+  // Shared map of widgetId → prefs, persisted as one localStorage blob so per-widget
+  // settings don't sprawl one key per widget.
+  const all = useWidgetChatPrefsMap()
 
   /** This widget's prefs, defaulted (a widget with no saved entry gets DEFAULTS).
    *  The `?? {}` guard keeps a mounted composer render-safe even if something

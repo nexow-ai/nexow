@@ -9,11 +9,19 @@ own info pages.
 **Keyless.** No fields at all. `validate()` just proves the explorer API is
 reachable by charting one real day-bar for CAKE on BSC.
 
-## Routing — browser-direct, keyless, but **undocumented**
+## Routing — open-HTTP proxy in a browser, direct off one, keyless, **undocumented**
 
-`explorer.pancakeswap.com/api/cached/*` is probed live as CORS-open (echoes
-our origin on both plain GETs and OPTIONS preflights), so every call runs
-straight from the browser — no key, no Nitro proxy (the Polymarket shape).
+`explorer.pancakeswap.com/api/cached/*` sends **no** `Access-Control-Allow-Origin`
+(re-probed 2026-09-17: absent on a Cloudflare cache HIT *and* on a forced MISS),
+so a **browser** cannot read it. From a page every call rides the generic
+open-HTTP proxy at `/api/connections/http` — the PredictIt shape: still keyless,
+no venue-specific Nitro route, SSRF guards and a short response cache for free. It
+WAS browser-direct until the venue closed CORS (the 2026-07-29 probe echoed our
+origin).
+
+**Server-side (a bot or agent tick) still calls the explorer directly**: there is
+no CORS off a page, and a *relative* proxy URL has no origin to resolve against
+there. PancakeSwap stays in `app/bots/keylessProviders.ts` because of that split.
 
 This is **not** a published/documented API — it's PancakeSwap's own frontend
 backend, reused because the alternatives are dead: the legacy

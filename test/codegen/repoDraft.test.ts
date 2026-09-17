@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { EDIT_FAIL_LIMIT, createRepoDraft, isRepoTool, repoMap } from '~/codegen/repoDraft'
-import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
+import { ENTRY_PATH, MAX_FILES, MAX_FILE_CHARS, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
 
 const f = (path: string, code: string) => ({ path, code })
 const legacy = (code: string) => versionFiles({ code })
@@ -77,7 +77,7 @@ describe('write_file', () => {
 
   it('refuses past the per-file and file-count caps', () => {
     const d = createRepoDraft(legacy('x'))
-    expect(d.apply('write_file', { path: 'big.js', content: 'x'.repeat(200_000) })).toMatch(/over the .* limit for one file/)
+    expect(d.apply('write_file', { path: 'big.js', content: 'x'.repeat(MAX_FILE_CHARS + 1) })).toMatch(/over the .* limit for one file/)
   })
 })
 

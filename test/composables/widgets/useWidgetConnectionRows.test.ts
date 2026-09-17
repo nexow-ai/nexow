@@ -14,6 +14,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useWidgetConnectionRows } from '~/composables/widgets/useWidgetConnectionRows'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { addWidgetPin, useWidgetChatPrefsMap } from '~/composables/widgets/useWidgetChatPrefs'
+import { urlPinId } from '~/connections/urlPin'
 import type { Connection } from '~/connections/connectionTypes'
 
 // `record()` persists the venue list fire-and-forget; keep IndexedDB out of it.
@@ -43,10 +45,15 @@ function resetUsage() {
   useState<Record<string, unknown>>('nexow:widget-conn-usage', () => ({})).value = {}
 }
 
+function resetPins() {
+  useWidgetChatPrefsMap().value = {}
+}
+
 describe('useWidgetConnectionRows', () => {
   beforeEach(() => {
     seedConnections([])
     resetUsage()
+    resetPins()
   })
 
   it('merges observed venues with code literals, deduping the overlap', () => {
@@ -172,7 +179,34 @@ describe('useWidgetConnectionRows', () => {
 
   it('a widget with no usage, no literals and no fetch produces no rows at all', () => {
     const rows = useWidgetConnectionRows().buildRows('w-empty', 'export async function render() {}')
-    expect(rows).toEqual({ venues: [], openApis: [], custom: null })
+    expect(rows).toEqual({ venues: [], openApis: [], custom: null, addedUrls: [] })
+  })
+
+  // ADDED ENDPOINTS. Everything above is derived from the code, so a source could only
+  // ever appear AFTER a build used it — which is why a URL could not be attached to a
+  // widget that already existed. A `url:` pin is the row that exists before that.
+  it('lists the endpoints the user pinned to this widget, and nobody else\'s', () => {
+    const { buildRows } = useWidgetConnectionRows()
+    const prefs = useWidgetChatPrefsMap()
+    const url = 'https://api.example.com/v1/items'
+    addWidgetPin(prefs, 'w-pinned', urlPinId(url))
+    // A venue pin on the same widget is NOT an endpoint and must not leak into the list.
+    addWidgetPin(prefs, 'w-pinned', 'oanda')
+
+    expect(buildRows('w-pinned', '').addedUrls).toEqual([urlPinId(url)])
+    expect(buildRows('w-other', '').addedUrls).toEqual([])
+  })
+
+  it('keeps a pinned endpoint listed once the widget actually calls it', () => {
+    const { buildRows } = useWidgetConnectionRows()
+    const url = 'https://api.frankfurter.app/latest'
+    addWidgetPin(useWidgetChatPrefsMap(), 'w-both', urlPinId(url))
+
+    const rows = buildRows('w-both', `await ctx.data.http({ url: '${url}' })`)
+    // Two different questions: what it was given, and what it does. Dropping the pin
+    // once the code caught up would make the row the user added look forgotten.
+    expect(rows.addedUrls).toEqual([urlPinId(url)])
+    expect(rows.openApis.map((a) => a.host)).toEqual(['api.frankfurter.app'])
   })
 
   it('keeps each widget rows separate', () => {

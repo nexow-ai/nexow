@@ -35,6 +35,46 @@ export const UA = 'nexow-live-verification/0.1 (connector endpoint check; contac
  *  do not rescue it either: the retry can land on another cold worker. */
 export const NET = { timeout: 45_000, retry: 2 } as const
 
+/**
+ * Statuses that mean "THIS egress is refused", not "the connector changed".
+ *
+ * The suite runs on a GitHub-hosted runner, which is a US cloud IP, and several
+ * venues refuse exactly that: Bybit answers 403 on both of its public REST hosts,
+ * Binance answers 451 Unavailable For Legal Reasons. Neither says anything about
+ * whether the adapter still parses what the venue serves — a user in a permitted
+ * region gets a perfectly healthy connector — so a red run here would be a false
+ * alarm, and a daily false alarm is how a suite like this stops being read.
+ *
+ * Kept deliberately narrow (403/451 only, never 5xx): a venue that is DOWN, or
+ * that retired an endpoint, must still fail loudly. That is the whole job.
+ */
+export function isEgressRefused(status: number): boolean {
+  return status === 403 || status === 451
+}
+
+/** The refused status inside a thrown error, or 0. For library transports (ccxt)
+ *  there is no response object to read — the status only exists in the message. */
+export function egressRefusedStatus(err: unknown): number {
+  const text = err instanceof Error ? err.message : String(err)
+  const m = text.match(/\b(403|451)\b/)
+  return m ? Number(m[1]) : 0
+}
+
+/** Minimal shape of vitest's test context, so helpers can skip a test from
+ *  inside a plain function without importing the runner's types. */
+export interface SkippableTest {
+  skip: { (note?: string): never; (condition: boolean, note?: string): void }
+}
+
+/** Skip — do not fail — when a venue refused this runner's egress. */
+export function skipIfEgressRefused(ctx: SkippableTest, venue: string, status: number): void {
+  ctx.skip(
+    isEgressRefused(status),
+    `${venue} refused this runner's egress (HTTP ${status}) — a region/cloud-IP block, `
+      + 'not a connector change. Run the suite from a permitted region to cover it.'
+  )
+}
+
 export interface LiveResponse {
   status: number
   /** The Access-Control-Allow-Origin header on the ACTUAL response (what a

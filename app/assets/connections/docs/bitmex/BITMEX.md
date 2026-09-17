@@ -1,21 +1,32 @@
 # BitMEX
 
-Local reference for the BitMEX API used in Nexow. Covers crypto **derivatives**
-(perpetual swaps + dated futures) for market data, account data and trading, with
-a full **Testnet (demo)** environment. Derived from the official docs at
+Local reference for the BitMEX API used in Nexow. Covers crypto **spot pairs** for
+market data, account data and trading, with a full **Testnet (demo)** environment.
+Derived from the official docs at
 [bitmex.com/app/apiOverview](https://www.bitmex.com/app/apiOverview) and trimmed
 for offline use.
 
+> **The derivatives are settled.** Probed 2026-09-17 against `/api/v1/instrument`:
+> 489 `Settled`, 7 `Delisted`, and only **spot** pairs still `Open` — `XBT_USDT`,
+> `ETH_USDT`, `SOL_USDT`, `BMEX_USDT`, `XRP_USDT`, `RLUSD_USDT`, `XAUT_USDT`.
+> `XBTUSD`, the inverse perpetual this connector was built around, last traded
+> 2026-09-16T12:00Z. **Build on spot.** A settled symbol still answers
+> `/trade/bucketed` with its history, so an existing chart keeps rendering — it
+> just stops moving, and nothing can be traded on it.
+
 ## How Nexow exposes BitMEX (read this first)
 
-- **Symbols** are concatenated, uppercase, no separator — and **Bitcoin is `XBT`,
-  not BTC**: `XBTUSD` (inverse perpetual), `ETHUSD`, `XBTUSDT` (linear). Nexow maps
-  a typed `BTC` to `XBT` for you, so `BTC/USD` resolves to `XBTUSD`.
+- **Symbols** are **underscored pairs**, uppercase — and **Bitcoin is `XBT`, not
+  BTC**: `XBT_USDT`, `ETH_USDT`, `SOL_USDT`. Nexow maps a typed `BTC` to `XBT` and
+  normalises whatever separator you write, so `BTC/USDT`, `btc-usdt` and `XBT_USDT`
+  all resolve to `XBT_USDT`. A symbol written with **no** separator is left exactly
+  as typed — that is the settled derivatives' shape (`XBTUSD`, `ETHUSD`), kept
+  reachable for history.
 - **Intervals:** `1m, 5m, 1h, 1d` — the only bucket sizes BitMEX serves (both for
   history and the live `tradeBin` stream). **Anything else (`15m`, `4h`, `1w`, …)
   silently falls back to `1m`** — no error, just far finer bars than asked for — as
   does an omitted interval. Only offer users those four.
-- **Market data is keyless** — `ctx.data.history({ provider:'bitmex', symbol:'XBTUSD' })`
+- **Market data is keyless** — `ctx.data.history({ provider:'bitmex', symbol:'XBT_USDT' })`
   and `subscribe(...)` work with no connection (live public data).
 - **Account data + trading need an API key** (key + secret). One BitMEX key reaches
   a single trading account, so there is no `account` selector.
@@ -32,12 +43,12 @@ for offline use.
 
 ## Sizing, settlement & P/L (important)
 
-- **`units` are CONTRACTS, not coins.** On `XBTUSD`, 1 contract = 1 USD of
-  notional. `ctx.data.order({ provider:'bitmex', symbol:'XBTUSD', units: 100 })`
-  buys 100 contracts (positive = long / buy, negative = short / sell).
+- **`units` are the instrument's own unit.** On a spot pair that is the BASE
+  currency: `ctx.data.order({ provider:'bitmex', symbol:'XBT_USDT', units: 0.01 })`
+  buys 0.01 XBT (positive = buy, negative = sell). On the settled derivatives it was
+  contracts (1 = 1 USD on `XBTUSD`) — the same signed `orderQty` either way.
 - Account **wallet, margin and P/L are reported in XBT** (converted from satoshis).
-  These figures assume **XBT-settled** contracts (the `XBTUSD` family); for
-  USDT-settled (`*USDT`) contracts treat the XBT-scaled figures as indicative only.
+  On USDT-quoted spot pairs treat the XBT-scaled figures as indicative only.
 - `averagePrice` / position entry prices are in the contract's quote price (USD).
 
 ## Routing & CORS

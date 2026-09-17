@@ -42,10 +42,11 @@ const mount = (
     venues?: VenueRow[]
     openApis?: { host: string, url: string }[]
     custom?: WidgetConnectionRows['custom']
+    addedUrls?: string[]
   } = {}
 ) =>
   mountSuspended(ConnectionsList, {
-    props: { venues: [], openApis: [], custom: null, ...props }
+    props: { venues: [], openApis: [], custom: null, addedUrls: [], ...props }
   })
 
 const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('li')
@@ -229,6 +230,28 @@ describe('ConnectionsList', () => {
     })
 
     expect(rows(wrapper)).toHaveLength(3)
+  })
+
+  // ADDED ENDPOINTS. The blocked row names the fix; this is the fix being one click
+  // away, because the host it would refuse is already on screen.
+  describe('an added endpoint', () => {
+    it('offers to adopt a blocked host as an endpoint', async () => {
+      const wrapper = await mount({ custom: custom(['api.example.com']) })
+
+      const button = wrapper.findAll('button').at(-1)!
+      await button.trigger('click')
+
+      expect(wrapper.emitted('addUrl')).toEqual([['api.example.com']])
+    })
+
+    it('shows a pinned endpoint as a real source, with its full URL', async () => {
+      const wrapper = await mount({ addedUrls: ['url:https://api.example.com/v1/items'] })
+
+      expect(rows(wrapper)).toHaveLength(1)
+      expect(wrapper.text()).toContain('api.example.com')
+      // The path matters: two pins can share a host and mean different endpoints.
+      expect(wrapper.text()).toContain('https://api.example.com/v1/items')
+    })
   })
 
   it('renders nothing for a widget with no connections at all', async () => {
