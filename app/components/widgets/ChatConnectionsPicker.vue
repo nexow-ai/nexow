@@ -18,6 +18,7 @@ import {
   publicApiPinId,
   type PublicApi
 } from '~/connections/publicApiDirectory'
+import { isUrlPin, parseWidgetUrl, urlPinHost, urlPinId, urlPinUrl } from '~/connections/urlPin'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
@@ -117,6 +118,29 @@ function isSelected(id: string): boolean {
   return props.selected.includes(id)
 }
 
+// ── a URL the catalog has never heard of ────────────────────────────────────
+// The search box doubles as the URL field rather than earning a second input: what
+// the user types is either a name to find or an endpoint to add, and only one of
+// those can ever parse as a URL. So a paste that parses simply grows a row at the
+// top, and everything else searches as before.
+const typedUrl = computed(() => parseWidgetUrl(query.value))
+
+/** URLs already pinned to this widget, newest pin last (the order they were added).
+ *  Always shown, whatever the search box holds — otherwise the only way to remove
+ *  one would be to retype it. */
+const pinnedUrls = computed(() => props.selected.filter(isUrlPin))
+
+/** Adding clears the box: the row it produced is gone the instant it is pinned, and
+ *  leaving the URL behind would otherwise re-offer an "Add" for something already on
+ *  the list. */
+function onAddUrl() {
+  const url = typedUrl.value
+  if (!url) return
+  const id = urlPinId(url)
+  if (!isSelected(id)) emit('toggle', id)
+  query.value = ''
+}
+
 /** Pinning a directory entry also pins the venue that owns the directory, so the turn
  *  carries the Public APIs brief (how ctx.data.http() reaches these) alongside the one
  *  API the user actually chose. Unpinning the last entry leaves the venue pinned on
@@ -143,10 +167,55 @@ function onConnect(venueId: string) {
       icon="i-lucide-search"
       :placeholder="$t('widget.chat.connections.searchAll')"
       autofocus
+      @keydown.enter.prevent="onAddUrl"
     />
 
     <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <p v-if="!groups.length && !apiMatches.rows.length" class="px-1 py-3 text-center text-[11px] text-dimmed">
+      <!-- Any endpoint, pinned by URL. Sits above the catalog because when the user
+           has pasted one, it is the only row they came for. -->
+      <div v-if="typedUrl || pinnedUrls.length" class="mb-1">
+        <p class="px-1 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ $t('widget.chat.connections.groupUrls') }}
+        </p>
+        <button
+          v-if="typedUrl && !isSelected(urlPinId(typedUrl))"
+          type="button"
+          class="picker-row"
+          @click="onAddUrl"
+        >
+          <span class="flex size-5 shrink-0 items-center justify-center rounded bg-elevated">
+            <UIcon name="i-lucide-link-2" class="size-3 text-primary" />
+          </span>
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate text-[11.5px] font-medium text-highlighted">
+              {{ $t('widget.chat.connections.addUrl') }}
+            </span>
+            <span class="block truncate text-[10px] text-dimmed">{{ typedUrl }}</span>
+          </span>
+          <UIcon name="i-lucide-plus-circle" class="size-3.5 shrink-0 text-primary" />
+        </button>
+
+        <button
+          v-for="id in pinnedUrls"
+          :key="id"
+          type="button"
+          class="picker-row picker-row-on"
+          :aria-pressed="true"
+          @click="emit('toggle', id)"
+        >
+          <span class="flex size-5 shrink-0 items-center justify-center rounded bg-elevated">
+            <UIcon name="i-lucide-link-2" class="size-3 text-muted" />
+          </span>
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate text-[11.5px] font-medium text-highlighted">{{ urlPinHost(id) }}</span>
+            <span class="block truncate text-[10px] text-dimmed">{{ urlPinUrl(id) }}</span>
+          </span>
+          <span class="picker-tag picker-tag-open">{{ $t('widget.chat.connections.keyless') }}</span>
+          <UIcon name="i-lucide-check-circle-2" class="size-3.5 shrink-0 text-primary" />
+        </button>
+      </div>
+
+      <p v-if="!groups.length && !apiMatches.rows.length && !typedUrl && !pinnedUrls.length" class="px-1 py-3 text-center text-[11px] text-dimmed">
         {{ $t('widget.chat.connections.noMatches') }}
       </p>
 

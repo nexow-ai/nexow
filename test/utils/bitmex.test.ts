@@ -45,11 +45,19 @@ describe('bitmex server helpers', () => {
 })
 
 describe('bitmex mappers', () => {
-  it('normalizes symbols and maps Bitcoin BTC -> XBT', () => {
-    expect(bitmexSymbol('btc/usd')).toBe('XBTUSD')
-    expect(bitmexSymbol('BTC-USDT')).toBe('XBTUSDT')
+  it('normalizes a written pair to the underscored SPOT form, BTC -> XBT', () => {
+    // Spot is all BitMEX still lists, and spot pairs are underscored. Stripping the
+    // separator (the pre-2026-09 behaviour) aimed every pair at a settled contract.
+    expect(bitmexSymbol('btc/usdt')).toBe('XBT_USDT')
+    expect(bitmexSymbol('BTC-USDT')).toBe('XBT_USDT')
+    expect(bitmexSymbol('XBT_USDT')).toBe('XBT_USDT')
+    expect(bitmexSymbol('eth usdt')).toBe('ETH_USDT')
+    expect(bitmexSymbol(undefined as unknown as string)).toBe('XBT_USDT')
+    // A symbol written WITHOUT a separator is BitMEX's own derivative shape and
+    // passes through untouched — settled, but still queryable for history.
     expect(bitmexSymbol('ethusd')).toBe('ETHUSD')
     expect(bitmexSymbol('XBTUSD')).toBe('XBTUSD')
+    expect(bitmexSymbol('btc/usd')).toBe('XBT_USD')
   })
 
   it('resolves supported bin sizes and throws on the rest', () => {
@@ -73,9 +81,9 @@ describe('bitmex mappers', () => {
     expect(Number.isNaN(bitmexBucketStart('not-a-date', '1m'))).toBe(true)
   })
 
-  it('builds order params from signed units (contracts)', () => {
-    expect(bitmexOrderParams({ symbol: 'btc/usd', units: 100 })).toEqual({
-      symbol: 'XBTUSD',
+  it('builds order params from signed units (the instrument\'s own unit)', () => {
+    expect(bitmexOrderParams({ symbol: 'btc/usdt', units: 100 })).toEqual({
+      symbol: 'XBT_USDT',
       orderQty: 100,
       ordType: 'Market'
     })

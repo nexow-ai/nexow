@@ -287,7 +287,11 @@
       "customHint": "Este widget obtiene sus propios datos",
       "customBlocked": "Llamada de red bloqueada",
       "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor.",
-      "publicApi": "API pública (sin cuenta)"
+      "publicApi": "API pública (sin cuenta)",
+      "addedUrl": "Endpoint añadido",
+      "addUrlAction": "Añadir URL",
+      "addUrlHint": "Añade este endpoint al widget para que la próxima construcción lo lea con ctx.data.http().",
+      "urlAdded": "{host} añadido — pide al constructor que lo use."
     },
     "usageBadge": {
       "title": "Registra tu actividad",
@@ -469,13 +473,15 @@
       "connections": {
         "title": "Conexiones",
         "search": "Buscar conexiones…",
-        "searchAll": "Buscar conexiones y APIs públicas…",
+        "searchAll": "Buscar conexiones y APIs públicas, o pega una URL…",
         "noMatches": "Ninguna conexión coincide.",
         "moreApis": "{count} más — afina la búsqueda",
         "groupConnected": "Tus conexiones",
         "groupKeyless": "Datos públicos — sin clave",
         "groupPublicApis": "APIs públicas gratuitas — sin clave",
         "groupNeedsKey": "Necesita clave API",
+        "groupUrls": "Endpoints que has añadido",
+        "addUrl": "Añadir esta URL al widget",
         "connected": "Conectada",
         "connectedCount": "{count} cuentas",
         "keyless": "Sin clave",
