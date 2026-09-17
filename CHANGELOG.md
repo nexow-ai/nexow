@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.19.0](https://github.com/nexow-ai/nexow/compare/v0.18.0...v0.19.0) (2026-09-17)
+
+
+### Bug Fixes
+
+* **bitmex:** chart underscored spot pairs after the swaps settled ([73e103a](https://github.com/nexow-ai/nexow/commit/73e103a093de14db20309e2dc5f6c23b30599573))
+* **pancakeswap:** proxy the explorer from the page now that CORS is gone ([043ae51](https://github.com/nexow-ai/nexow/commit/043ae51c85931c257694bdefdd959552d88289a3))
+
+
+### Features
+
+* **widgets:** pin a URL as a keyless widget endpoint ([31ea0fc](https://github.com/nexow-ai/nexow/commit/31ea0fcb2ec32861155421989fe7d8c0ade74228))
+
 ## [0.17.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.17.0...v0.17.1-dev.1) (2026-09-17)
 
 
