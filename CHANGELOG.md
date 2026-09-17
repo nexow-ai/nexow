@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.20.0](https://github.com/nexow-ai/nexow/compare/v0.19.0...v0.20.0) (2026-09-17)
+
+
+### Bug Fixes
+
+* **starter:** ask BitMEX for what it still lists ([fe05cd9](https://github.com/nexow-ai/nexow/commit/fe05cd9f99d0e2c4710c057eebd9695d85d6ba5c))
+
 ## [0.19.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.19.0...v0.19.1-dev.1) (2026-09-17)
 
 
