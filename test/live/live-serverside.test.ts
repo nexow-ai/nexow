@@ -26,6 +26,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { ofetch } from 'ofetch'
 import { KEYLESS_PROVIDERS, KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
 import { PROVIDERS } from '~/connections'
+import { egressRefusedStatus, skipIfEgressRefused } from './liveHelpers'
 
 const LIVE = process.env.NEXOW_LIVE === '1'
 const NET = { timeout: 45_000, retry: 2 } as const
@@ -38,12 +39,24 @@ beforeAll(() => {
 })
 
 describe.runIf(LIVE)('live: server-side reachability (bot/agent data sources)', () => {
-  it.each(KEYLESS_PROVIDER_IDS)('%s serves candles with no browser and no proxy', NET, async (id) => {
+  // `it.for`, not `it.each`: only `for` hands the callback a test CONTEXT, and the
+  // egress-refusal branch below needs ctx.skip. With `each` the second argument is
+  // simply undefined, so the skip would throw instead of skipping.
+  it.for(KEYLESS_PROVIDER_IDS)('%s serves candles with no browser and no proxy', NET, async (id, ctx) => {
     const provider = KEYLESS_PROVIDERS[id]!
     const symbol = provider.spec?.symbolExamples?.[0]
     expect(symbol, `${id} offers no symbolExample, so a bot has nothing to ask for`).toBeTruthy()
 
-    const candles = await provider.fetchHistory!({ symbol: symbol!, interval: '1h', limit: 10 } as never, undefined as never)
+    // Bybit (403) and Binance (451) refuse this runner's US cloud IP outright. That
+    // is a region block on the RUNNER, not a proxy-bound adapter — the one thing
+    // this file exists to catch — so it skips rather than accusing the connector.
+    let candles
+    try {
+      candles = await provider.fetchHistory!({ symbol: symbol!, interval: '1h', limit: 10 } as never, undefined as never)
+    } catch (err) {
+      skipIfEgressRefused(ctx, id, egressRefusedStatus(err))
+      throw err
+    }
 
     expect(Array.isArray(candles), `${id} returned a non-array from fetchHistory`).toBe(true)
     expect(candles.length, `${id} returned no candles — a bot on this venue would never fire`).toBeGreaterThan(0)
