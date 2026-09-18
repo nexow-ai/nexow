@@ -26,6 +26,15 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
   })
 
+  it('requires phone-width and touch-accessible widget layouts', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('MOBILE AND TOUCH LAYOUTS')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('phone width')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('44px')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('16px+ input text')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('hover-only interactions')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('horizontally scrollable region')
+  })
+
   it('documents the host-rendered media embed API', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.media')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.web')

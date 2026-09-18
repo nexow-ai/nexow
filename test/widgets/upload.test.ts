@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { describeUpload, planUpload, uploadPath } from '~/widgets/upload'
 import { DOCS_DIR, README_PATH } from '~/widgets/docs'
-import { MAX_FILES, type WidgetFile } from '~/widgets/files'
+import { MAX_FILE_CHARS, MAX_FILES, type WidgetFile } from '~/widgets/files'
 
 const tree: WidgetFile[] = [
   { path: 'index.js', code: 'export async function render(){}' },
@@ -98,7 +98,7 @@ describe('planUpload', () => {
   })
 
   it('refuses a file over the per-file cap, and changes nothing', () => {
-    const plan = planUpload(tree, [{ name: 'big.js', text: 'x'.repeat(100_001) }])
+    const plan = planUpload(tree, [{ name: 'big.js', text: 'x'.repeat(MAX_FILE_CHARS + 1) }])
     expect(plan.files).toBeNull()
     expect(plan.error).toContain('too large')
   })

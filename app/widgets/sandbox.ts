@@ -526,7 +526,15 @@ export function hash(s: string): string {
 // delivered. v32 also QUEUES link:in until connect() has actually registered its
 // handlers — a wire's first event used to arrive while its module was still being
 // imported and was dropped on the floor.
-export const SANDBOX_VERSION = 'sandbox-v32'
+// v35: mobile embeds get a responsive safety stylesheet injected by sandboxSrcdoc().
+// Existing widgets often ship desktop assumptions (fixed widths, table overflow,
+// small click targets, bottom forms) because they were authored for draggable
+// dashboard boxes. The mobile route is one full-phone viewer, so it gives the
+// sandbox its own touch scroll surface and clamps common fixed-size content enough
+// for controls to stay visible and reachable. The full-height child rule only
+// targets a single wrapper child; direct-mount widgets often append header/body
+// siblings, and stretching the first child pushes the body below the phone viewport.
+export const SANDBOX_VERSION = 'sandbox-v35'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1560,6 +1568,26 @@ parent.postMessage({ __nexow:true, type:'ready' }, '*');
 // Cached: the srcdoc string keys iframe identity in the runtimes, so it must be
 // stable across calls within a session.
 let _appSrcdoc: string | null = null
+const MOBILE_EMBED_CSS = [
+  'body{position:fixed;inset:0;width:100%;height:100%;overscroll-behavior:contain}',
+  '#root{height:100%!important;min-height:100%!important;width:100%!important;max-width:100vw!important;overflow:auto!important;-webkit-overflow-scrolling:touch;touch-action:manipulation;box-sizing:border-box!important;padding-bottom:max(0px,env(safe-area-inset-bottom))!important}',
+  '#root,#root *{box-sizing:border-box}',
+  '#root>:only-child{min-height:100%;width:100%;max-width:100%;min-width:0!important;overflow:visible!important}',
+  '#root *{max-width:100%!important}',
+  '#root img,#root video,#root canvas,#root svg{max-width:100%!important}',
+  '#root img,#root video{height:auto}',
+  '#root canvas,#root svg{max-height:min(48dvh,360px)!important}',
+  '@supports selector(:has(*)){#root:has(>div>canvas:only-child)>div:has(>canvas:only-child){flex:0 0 min(48dvh,360px)!important;height:min(48dvh,360px)!important;min-height:180px!important;max-height:min(48dvh,360px)!important}}',
+  '#root table{display:block;width:100%;max-width:100%;overflow-x:auto;border-collapse:collapse}',
+  '#root thead,#root tbody,#root tr{max-width:none!important}',
+  '#root input,#root select,#root textarea,#root button{max-width:100%;font:inherit;font-size:max(16px,1em)}',
+  '#root input,#root select,#root textarea{min-height:40px}',
+  '#root button,#root [role="button"],#root input[type="button"],#root input[type="submit"],#root input[type="reset"]{min-height:44px;min-width:44px;touch-action:manipulation}',
+  '#root textarea{resize:vertical}',
+  '#root dialog,#root [role="dialog"],#root [data-modal],#root .modal{max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px)!important;overflow:auto}',
+  '#root [style*="position: fixed"],#root [style*="position:fixed"]{max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important}',
+  '#root p,#root h1,#root h2,#root h3,#root h4,#root h5,#root h6,#root li,#root label,#root button{overflow-wrap:anywhere}'
+].join('')
 
 /**
  * The sandbox document with the app's own origin(s) allowed in img-src, media-src
@@ -1574,8 +1602,8 @@ let _appSrcdoc: string | null = null
  *   module is also imported by unit tests with no DOM.
  * Falls back to the static SANDBOX_SRCDOC when neither is reachable.
  */
-export function sandboxSrcdoc(): string {
-  if (_appSrcdoc) return _appSrcdoc
+export function sandboxSrcdoc(opts?: { fillRootChild?: boolean }): string {
+  if (_appSrcdoc) return opts?.fillRootChild ? withMobileFillRoot(_appSrcdoc) : _appSrcdoc
   let assets = ''
   let connect = ''
   try {
@@ -1592,5 +1620,10 @@ export function sandboxSrcdoc(): string {
   _appSrcdoc = assets || connect
     ? SANDBOX_SRCDOC.replace(SANDBOX_CSP, sandboxCsp(assets, connect))
     : SANDBOX_SRCDOC
-  return _appSrcdoc
+  return opts?.fillRootChild ? withMobileFillRoot(_appSrcdoc) : _appSrcdoc
+}
+
+function withMobileFillRoot(srcdoc: string): string {
+  if (srcdoc.includes(MOBILE_EMBED_CSS)) return srcdoc
+  return srcdoc.replace('</style>', `${MOBILE_EMBED_CSS}</style>`)
 }

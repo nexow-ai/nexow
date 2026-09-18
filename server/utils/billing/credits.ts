@@ -20,8 +20,7 @@
 
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../authUserId'
+import { requestUserId } from '../requestUser'
 import { serviceRoleClient } from '../supabaseService'
 import type { Database, Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
@@ -92,8 +91,8 @@ export interface CreditGate {
  * sweep releases it.
  */
 export async function openCreditGate(event: H3Event, opts: CreditGateOptions): Promise<CreditGate> {
-  const user = await serverSupabaseUser(event)
-  if (!user) {
+  const userId = await requestUserId(event)
+  if (!userId) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
   }
   // Metering off-switch for dev / self-hosted single-user deployments where the
@@ -102,9 +101,9 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   // never set it on a deployment with real users — it disables the one guarantee this
   // module exists for. Auth is still required either way.
   if (!readBoolEnvDefault(event, 'NEXOW_CREDIT_GATE', true)) {
-    return ungatedCreditGate(authUserId(user), opts)
+    return ungatedCreditGate(userId, opts)
   }
-  return openCreditGateForUser(authUserId(user), {
+  return openCreditGateForUser(userId, {
     ...opts,
     strict: opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
   })
