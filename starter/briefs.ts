@@ -187,19 +187,30 @@ export const BRIEFS: StarterBrief[] = [
   // DERIVATIVES — the keyless derivatives venues, each showing the number that
   // venue is actually consulted for: funding, open interest, implied vol, basis.
   // -------------------------------------------------------------------------
+  // BitMEX SETTLED ITS DERIVATIVES in September 2026 — /api/v1/instrument answers
+  // 489 Settled, 7 Delisted and only SPOT still Open (XBT_USDT, ETH_USDT, SOL_USDT,
+  // XRP_USDT, XAUT_USDT, RLUSD_USDT, BMEX_USDT). Spot instruments carry no
+  // `fundingRate` at all, so the funding radar this brief used to ask for renders a
+  // board of blank cells against a live venue — the exact "advertises what it cannot
+  // deliver" failure the pack exists to prevent. The ask is now what BitMEX IS.
+  //
+  // The slug stays `bitmex-funding`: it is the folder name, the manifest key and the
+  // widget_templates row, and renaming it means retiring one curated row and adding
+  // another (service-role) rather than rebuilding a widget. Worth doing as its own
+  // curation change; not worth coupling to this one.
   {
     slug: 'bitmex-funding',
-    title: 'Funding radar',
-    description: 'Funding rates across every BitMEX perpetual, annualised, with the history behind each one. Keyless.',
+    title: 'BitMEX spot board',
+    description: 'Every pair BitMEX still lists, live, next to the archive of the derivatives it settled. Keyless.',
     category: 'markets',
-    tags: ['funding', 'perpetuals', 'bitmex', 'derivatives'],
+    tags: ['spot', 'bitmex', 'crypto', 'markets'],
     venues: ['bitmex'],
     turns: [
-      'A funding radar for BitMEX perpetual swaps — XBTUSD, ETHUSD and the rest — as a sortable board: current funding rate, the annualised equivalent, mark price, and 24h change. BitMEX public market data needs no key, so this has to work with nothing connected.',
-      'Colour each row by who is paying whom — longs paying shorts one way, shorts paying longs the other — and put a countdown to the next funding stamp at the top. Let me sort by rate, by annualised rate or by 24h volume, and remember the sort.',
-      'Clicking a contract opens a detail strip under the board: its last couple of hundred funding stamps as a bar chart with the mean marked, and the same contract\'s price above it, so I can see whether funding leads price or follows it.',
-      'Add a filter box, keep the selection and the filter across reloads, refresh a couple of times a minute with a discreet "updated 34s ago", and if BitMEX answers with nothing or an error, say what happened in the widget instead of leaving a blank board.',
-      'When I pick a contract, broadcast the symbol on the widget bus so a chart wired to this one follows along. And make it readable at half width — drop to the columns that matter when it gets narrow rather than scrolling sideways.'
+      'A board of every instrument BitMEX currently lists — read /api/v1/instrument/active and show only the ones whose state is Open, which today is the seven spot pairs (XBT_USDT, ETH_USDT, SOL_USDT, XRP_USDT, XAUT_USDT, RLUSD_USDT, BMEX_USDT). Last price, 24h change, 24h volume. Derive the list from the venue rather than hardcoding it, because that list is exactly what changed. BitMEX public market data needs no key, so this has to work with nothing connected.',
+      'Clicking a pair opens a chart strip underneath it — /trade/bucketed candles for that symbol, with a 1h/1d toggle. Note that BitMEX stamps a bucket with the instant it CLOSED, so shift each candle back one bin or every point sits one period late.',
+      'BitMEX settled its perpetuals and futures in September 2026, and that archive is still readable: add a second tab that lets me pick a settled contract (XBTUSD, ETHUSD and the rest, from /api/v1/instrument with state Settled) and chart its history up to the settlement, with the settlement date and final price called out. Make the two shapes obvious — a live spot pair is underscored, a settled contract is concatenated.',
+      'Add a filter box, keep the selected pair, the tab and the filter across reloads, refresh a couple of times a minute with a discreet "updated 34s ago", and if BitMEX answers with nothing or an error, say what happened in the widget instead of leaving a blank board.',
+      'When I pick a pair, broadcast the symbol on the widget bus so a chart wired to this one follows along. And make it readable at half width — drop to the columns that matter when it gets narrow rather than scrolling sideways.'
     ]
   },
   {

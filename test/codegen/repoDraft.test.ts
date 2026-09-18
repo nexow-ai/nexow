@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { EDIT_FAIL_LIMIT, createRepoDraft, isRepoTool, repoMap } from '~/codegen/repoDraft'
-import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
+import { ENTRY_PATH, MAX_FILES, MAX_FILE_CHARS, MAX_TREE_CHARS, versionFiles } from '~/widgets/files'
 
 const f = (path: string, code: string) => ({ path, code })
 const legacy = (code: string) => versionFiles({ code })
@@ -13,6 +13,37 @@ describe('isRepoTool', () => {
     }
     expect(isRepoTool('probe_url')).toBe(false)
     expect(isRepoTool('write_widget')).toBe(false)
+  })
+})
+
+describe('the documentation layout is enforced at the tool boundary', () => {
+  it('refuses a NEW markdown file outside docs/, and names where it goes', () => {
+    const d = createRepoDraft(legacy('export function render(){}'))
+    const out = d.apply('write_file', { path: 'NOTES.md', content: '# Notes' })
+    expect(out).toContain('docs/NOTES.md')
+    expect(out).toContain('README.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH])
+    expect(d.dirty).toBe(false)
+  })
+
+  it('accepts the README at the root and anything under docs/', () => {
+    const d = createRepoDraft(legacy('export function render(){}'))
+    expect(d.apply('write_file', { path: 'README.md', content: '# Widget' })).toContain('Created README.md')
+    expect(d.apply('write_file', { path: 'docs/api.md', content: '# API' })).toContain('Created docs/api.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'README.md', 'docs/api.md'])
+  })
+
+  it('still lets an EXISTING stray be edited — refusing to touch a visible file is worse', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'export function render(){}'), f('NOTES.md', '# Old')])
+    expect(d.apply('write_file', { path: 'NOTES.md', content: '# New' })).toContain('Wrote NOTES.md')
+    expect(d.apply('edit_file', { path: 'NOTES.md', old_string: 'New', new_string: 'Newer' })).toContain('Edited NOTES.md')
+  })
+
+  it('refuses a move that would put markdown back outside docs/', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'export function render(){}'), f('docs/api.md', '# API')])
+    const out = d.apply('move_file', { from: 'docs/api.md', to: 'api.md' })
+    expect(out).toContain('docs/api.md')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH, 'docs/api.md'])
   })
 })
 
@@ -46,7 +77,7 @@ describe('write_file', () => {
 
   it('refuses past the per-file and file-count caps', () => {
     const d = createRepoDraft(legacy('x'))
-    expect(d.apply('write_file', { path: 'big.js', content: 'x'.repeat(200_000) })).toMatch(/over the .* limit for one file/)
+    expect(d.apply('write_file', { path: 'big.js', content: 'x'.repeat(MAX_FILE_CHARS + 1) })).toMatch(/over the .* limit for one file/)
   })
 })
 

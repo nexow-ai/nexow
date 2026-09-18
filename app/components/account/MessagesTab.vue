@@ -79,7 +79,13 @@ function closeChat() {
 <template>
   <div class="dm-surface flex h-full flex-col" :class="{ 'dm-crt': crt }">
     <!-- A 1:1 or group thread takes over the whole surface -->
-    <AccountMessagesChat v-if="activeChat" :peer="activeChat" :crt="crt" @back="closeChat" />
+    <AccountMessagesChat
+      v-if="activeChat"
+      :key="activeChat.id"
+      :peer="activeChat"
+      :crt="crt"
+      @back="closeChat"
+    />
     <AccountMessagesGroupChat
       v-else-if="activeGroup"
       :group="activeGroup"

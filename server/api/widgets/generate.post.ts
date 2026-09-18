@@ -8,7 +8,7 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, lintWidgetCode, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buildVerifierLint, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
   widgetGenerationTools,
@@ -472,7 +472,7 @@ export default defineEventHandler(async (event) => {
           // text), so the lint runs provider-less; BYOK lints provider-aware.
           verify: isChat
             ? {
-                lint: (code, files) => lintWidgetCode(code, undefined, files),
+                lint: buildVerifierLint(),
                 snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
               }
             : undefined,

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
@@ -10,6 +11,18 @@ import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
 
+// The screen-bundle doors: spied so the canvas's own wiring (menu items, the .zip drop)
+// can be asserted without a file picker or a real archive. test/composables/widgets/
+// useScreenBundle.test.ts covers what they do.
+const exportScreen = vi.fn(async () => true)
+const importScreen = vi.fn(async () => 'imported-screen')
+mockNuxtImport('useScreenBundle', () => () => ({
+  exportScreen,
+  importScreen,
+  exporting: ref(false),
+  importing: ref(false)
+}))
+
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
 // be exercised without booting the heavy widget/iframe machinery.
@@ -20,6 +33,8 @@ function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
 describe('DashboardCanvas', () => {
   beforeEach(() => {
     toastAdd.mockReset()
+    importScreen.mockClear()
+    exportScreen.mockClear()
     // Default to desktop: phone-only confirm modal must stay off unless a case
     // opts in via usePhoneLayout().isPhone.
     usePhoneLayout().isPhone.value = false
@@ -39,6 +54,8 @@ describe('DashboardCanvas', () => {
     for (const label of ['Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
+    // Empty screens stay quiet — no rolled ambient chart behind the palette.
+    expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
   })
 
   it('renders one stubbed WidgetBox per widget and no empty state', async () => {
@@ -212,6 +229,39 @@ describe('DashboardCanvas', () => {
     expect(shareGroup[collabIdx]!.disabled).toBe(false)
   })
 
+  it('offers the screen archive pair, with export gated on there being something to export', async () => {
+    const { addDashboard } = useDashboards()
+    const empty = addDashboard()
+
+    const emptyWrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: empty },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    type Item = { label: string; disabled?: boolean }
+    const itemsOf = (w: typeof emptyWrapper) =>
+      (w.vm as unknown as { menuItems: Item[][] }).menuItems
+    const find = (w: typeof emptyWrapper, label: string) => itemsOf(w).flat().find((i) => i.label === label)
+
+    // Nothing on the screen: there is no archive to write, but a file can still come IN.
+    expect(find(emptyWrapper, 'Download screen (.zip)')?.disabled).toBe(true)
+    expect(find(emptyWrapper, 'Import screen from .zip…')?.disabled).toBe(false)
+
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+    dashboard.locked = true
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    expect(find(wrapper, 'Download screen (.zip)')?.disabled).toBe(false)
+    // Importing is additive — it never touches this canvas, so the screen lock does not
+    // gate it the way Add widget or Clean dashboard are gated.
+    expect(find(wrapper, 'Import screen from .zip…')?.disabled).toBe(false)
+    // Both live in one group, next to each other.
+    const group = itemsOf(wrapper).find((g) => g.some((i) => i.label === 'Download screen (.zip)'))!
+    expect(group.map((i) => i.label)).toEqual(['Download screen (.zip)', 'Import screen from .zip…'])
+  })
+
   // Quick insert: the toolbar flashes the empty screen's add composition over a
   // screen that already has widgets, so adding anything stays two clicks.
   it('flashes the add palette over a live screen and inserts from it', async () => {
@@ -323,6 +373,35 @@ describe('DashboardCanvas', () => {
     expect(dashboard.widgets.map((w) => w.id)).toEqual(['w1'])
   })
 
+  // Dropping the archive is the second way in, and the one that still works when a
+  // browser refuses to open a file dialog — which is how "Import did nothing" happens.
+  it('imports a dropped .zip, even onto a locked screen', async () => {
+    const dashboard = makeDashboard({ locked: true })
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const zip = new File(['PK'], 'btc-desk.zip', { type: 'application/zip' })
+    await wrapper.find('.canvas-grid').trigger('drop', {
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [zip], getData: () => '', setData: () => {} }
+    })
+    expect(importScreen).toHaveBeenCalledWith(zip)
+  })
+
+  it('leaves other dropped files to the image handler', async () => {
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard() },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    // A non-image on purpose: the image branch prompts for sign-in when signed out,
+    // which drags global auth state into a test that is only about routing.
+    const notes = new File(['x'], 'notes.txt', { type: 'text/plain' })
+    await wrapper.find('.canvas-grid').trigger('drop', {
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [notes], getData: () => '', setData: () => {} }
+    })
+    expect(importScreen).not.toHaveBeenCalled()
+  })
+
   it('handles a drop with a malformed payload without throwing', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },
@@ -423,6 +502,111 @@ describe('DashboardCanvas', () => {
       }
     })
   })
+  describe('scrollable canvas', () => {
+    // The paper (the patterned content layer) must keep covering the scrollport
+    // when a screen enables scroll. Pinning it to a pixel snapshot of the last
+    // measure is what left a blank band under the dots after a resize / chrome
+    // change — percentages of the live scrollport grow with it.
+    function stubCanvasSize(w: number, h: number) {
+      for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
+      }
+      return () => {
+        for (const prop of ['clientWidth', 'clientHeight'] as const) {
+          Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => 0 })
+        }
+      }
+    }
+
+    it('does not pin the paper to a pixel viewport when scroll is on and nothing is past the fold', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).not.toMatch(/height:\s*900px/)
+        expect(style).toMatch(/min-height:\s*100%/)
+        expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-y-auto')
+      } finally {
+        restore()
+      }
+    })
+
+    it('grows the paper as a fraction of the scrollport when a box sits past the fold', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0.8, fw: 0.5, fh: 0.5, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        // 0.8 + 0.5 = 1.3 viewports. A percentage tracks a later screen-size
+        // change; 1170px would stay put and leave a blank band under the pattern.
+        expect(style).toMatch(/height:\s*130%/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('grows for a board element past the fold the same way it grows for a widget', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.4, title: 'A' }],
+              boardElements: [
+                { id: 'note', kind: 'note', fx: 0.1, fy: 1.1, fw: 0.3, fh: 0.4, content: 'below' }
+              ]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/height:\s*150%/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('keeps the paper covering the viewport after the screen scroll flag flips on', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const dashboard = makeDashboard({
+          widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
+        })
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: { dashboard },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-hidden')
+
+        await wrapper.setProps({ dashboard: { ...dashboard, allowYScroll: true } })
+
+        const root = wrapper.find('.canvas-grid')
+        expect(root.classes()).toContain('overflow-y-auto')
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).not.toMatch(/height:\s*\d+px/)
+        expect(style).toMatch(/min-height:\s*100%/)
+      } finally {
+        restore()
+      }
+    })
+  })
+
   describe('canvas zoom', () => {
     // Zoom is a VIEW transform on the content layer. Everything else on the
     // canvas — every stored fraction, every px the layout engine computes — is

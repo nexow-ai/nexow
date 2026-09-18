@@ -9,6 +9,7 @@ import {
   toChatAttachment,
   useWidgetChatAttachments,
   MAX_ATTACHMENTS,
+  MAX_TEXT_CHARS,
   type StagedAttachment
 } from '~/composables/widgets/useWidgetChatAttachments'
 
@@ -52,6 +53,21 @@ describe('useWidgetChatAttachments', () => {
     // Text is inlined as decoded text; binaries carry base64 (no data: prefix).
     expect(a.staged.value[2]!.text).toBe('# Brief')
     expect(a.staged.value[0]!.data).not.toContain('data:')
+  })
+
+  it('shares one inlined-text budget across the turn, not one cap per file', async () => {
+    const a = fresh()
+    const half = Math.floor(MAX_TEXT_CHARS * 0.6)
+    await a.addFiles([file('a.csv', 'text/csv', 'x'.repeat(half))])
+    // The second file only gets what the first left — four files each under a
+    // per-file cap is the same prompt to the model as one file over it.
+    await a.addFiles([file('b.csv', 'text/csv', 'x'.repeat(half))])
+    const total = a.staged.value.reduce((n, x) => n + (x.text?.length ?? 0), 0)
+    expect(a.staged.value).toHaveLength(2)
+    expect(total).toBe(MAX_TEXT_CHARS)
+    // With the budget spent, a third text file is refused rather than silently empty.
+    const { rejected } = await a.addFiles([file('c.csv', 'text/csv', 'more')])
+    expect(rejected).toEqual([{ name: 'c.csv', reason: 'tooLarge' }])
   })
 
   it('classifies by extension when the browser reports no MIME type', async () => {

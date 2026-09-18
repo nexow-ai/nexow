@@ -9,10 +9,11 @@
 // internet.
 //
 // The first sweep of exactly these checks (2026-08-07) caught four real
-// defects before they shipped: World Bank rejecting `mrnev` (now `mrv`),
-// REST Countries going keyed/deprecated (removed from the docs), worldtimeapi
-// dying (replaced by timeapi.io), and Jikan's MAL-down 504 mode. Keep this in
-// sync with the docs: a check here should exist because a doc names the URL.
+// defects before they shipped: World Bank rejecting `mrnev` (it works again;
+// the doc now prefers it for "current" values), REST Countries going
+// keyed/deprecated (removed from the docs), worldtimeapi dying (replaced by
+// timeapi.io), and Jikan's MAL-down 504 mode. Keep this in sync with the docs:
+// a check here should exist because a doc names the URL.
 //
 // Venue liveness/CORS in general is live-openData.test.ts; this file is only
 // about what the DOCS promise. Nominatim is deliberately absent (covered there;
@@ -53,18 +54,20 @@ describe.runIf(LIVE)('live: endpoints the venue reference docs recommend', () =>
     expect(Array.isArray((json as { hourly?: { pm2_5?: unknown[] } }).hourly?.pm2_5)).toBe(true)
   })
 
-  it('world bank: mrv=3 answers rows (mrnev is REJECTED — the defect this suite caught)', NET, async () => {
+  it('world bank: mrv=3 and mrnev=1 both answer rows', { ...NET, timeout: 60_000 }, async () => {
     const { status, json } = await liveGet('https://api.worldbank.org/v2/country/us/indicator/NY.GDP.MKTP.CD?format=json&mrv=3')
     expect(status).toBe(200)
     const rows = (json as [Rec, Rec[]])[1]
     expect(Array.isArray(rows)).toBe(true)
     expect(typeof rows[0]?.date).toBe('string')
-    // The "current GDP" recipe: first non-null value within mrv rows.
+    // mrv includes unreported (null) years; at least one of the last 3 must be real.
     expect(rows.some((r) => typeof r.value === 'number')).toBe(true)
-    // And the regression that started all this: mrnev must NOT come back — if the
-    // API ever accepts it again, the doc's warning is stale and should be revisited.
+    // mrnev skips nulls — the "current GDP" recipe in WORLD_BANK.md.
     const mrnev = await liveGet('https://api.worldbank.org/v2/country/us/indicator/NY.GDP.MKTP.CD?format=json&mrnev=1')
-    expect(mrnev.status, 'mrnev works again — update WORLD_BANK.md').toBe(400)
+    expect(mrnev.status).toBe(200)
+    const latest = (mrnev.json as [Rec, Rec[]])[1]
+    expect(Array.isArray(latest)).toBe(true)
+    expect(typeof latest[0]?.value).toBe('number')
   })
 
   it('wikipedia full-text search: rest.php v1 pages carry key + title', NET, async () => {

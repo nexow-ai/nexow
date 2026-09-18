@@ -6,6 +6,7 @@ import {
   MAX_LINKED_BYTES,
   importsOf,
   linkWidgetFiles,
+  linkableFiles,
   moduleDataUrl,
   resolvePath,
   specifierFor
@@ -196,6 +197,48 @@ describe('linkWidgetFiles', () => {
     if (r.ok) return
     expect(r.error).toMatch(/too large to run/)
     expect(MAX_LINKED_BYTES).toBeGreaterThan(0)
+  })
+
+  it('ignores markdown entirely — a doc must never stop a widget booting', () => {
+    // The exact shape that used to break a widget: a README whose code SAMPLE imports a
+    // module that is not in the tree (or is no longer). It is prose, not a module.
+    const readme = '# Chart\n\n```js\nimport { fmt } from "./lib/format.js"\n```\n'
+    const r = linkWidgetFiles([
+      f(ENTRY_PATH, 'export function render(){}'),
+      f('README.md', readme),
+      f('docs/api.md', '# API\n\n```js\nimport x from "./gone.js"\n```\n')
+    ])
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    // And it is not in the import map either: nothing could ever import it, and its
+    // bytes would be charged against the link budget for no reason.
+    expect(r.linked.imports).toBeUndefined()
+    expect(decode(r.linked.entryUrl)).toBe('export function render(){}')
+  })
+
+  it('still links the .js half of a documented multi-file widget', () => {
+    const r = linkWidgetFiles([
+      f(ENTRY_PATH, 'import { fmt } from "./lib/format.js"\nexport function render(){ fmt() }'),
+      f('lib/format.js', 'export const fmt = () => 1'),
+      f('README.md', '# Widget')
+    ])
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(Object.keys(r.linked.imports ?? {})).toEqual(['@w/index.js', '@w/lib/format.js'])
+  })
+
+  it('linkableFiles is the one definition of "what reaches the document"', () => {
+    // frameKey reads it too: two trees differing only in their README must produce the
+    // same running frame, or every doc update would throw away a live widget.
+    const tree = [f(ENTRY_PATH, 'x'), f('README.md', '# a'), f('lib/a.js', 'y'), f('docs/b.md', '# b')]
+    expect(linkableFiles(tree).map((x) => x.path)).toEqual([ENTRY_PATH, 'lib/a.js'])
+  })
+
+  it('a widget of nothing but docs has no code to run', () => {
+    const r = linkWidgetFiles([f('README.md', '# Widget')])
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.error).toMatch(/no code yet/)
   })
 
   it('round-trips every real starter widget byte-for-byte', () => {

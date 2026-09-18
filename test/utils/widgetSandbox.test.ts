@@ -48,6 +48,24 @@ describe('frameKey', () => {
     expect(frameKey(a, true)).not.toBe(frameKey(b, true))
   })
 
+  it('ignores documentation — a README update must not reboot a running widget', () => {
+    // `.md` never reaches the document (linkWidgetFiles skips it), so two trees that
+    // differ only in their docs produce byte-identical frames. The builder now updates
+    // the README on every build; keying on it would throw away the widget's boot, its
+    // data subscriptions and its in-memory state each time.
+    const bare = one('CODE')
+    const documented = [...bare, { path: 'README.md', code: '# Widget' }]
+    const rewritten = [...bare, { path: 'README.md', code: '# Widget\n\nNow with prose.' }]
+    expect(frameKey(documented, true)).toBe(frameKey(bare, true))
+    expect(frameKey(rewritten, true)).toBe(frameKey(documented, true))
+  })
+
+  it('still changes when code changes in a documented widget', () => {
+    const a = [{ path: 'index.js', code: 'E' }, { path: 'README.md', code: '# W' }]
+    const b = [{ path: 'index.js', code: 'F' }, { path: 'README.md', code: '# W' }]
+    expect(frameKey(a, true)).not.toBe(frameKey(b, true))
+  })
+
   it('keeps a one-file widget on its pre-repo identity, modulo the version prefix', () => {
     // canonicalTree of a lone index.js IS the bare source, so an existing widget's
     // frame identity does not churn just because repos landed.

@@ -45,6 +45,13 @@
       "fullscreen": "Pantalla completa",
       "close": "Cerrar / desbloquear"
     },
+    "headerMenu": {
+      "title": "Acciones",
+      "widgetAria": "Acciones del widget",
+      "groupAria": "Acciones del grupo",
+      "editor": "Editor",
+      "window": "Ventana"
+    },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",
     "rerenderWidget": "Volver a renderizar el widget",
@@ -210,6 +217,21 @@
     "imageDropUploadError": "No se pudieron añadir una o más imágenes",
     "lockDashboard": "Bloquear panel",
     "unlockDashboard": "Desbloquear panel",
+    "bundle": {
+      "export": "Descargar pantalla (.zip)",
+      "import": "Importar pantalla desde .zip…",
+      "exported": "«{name}» descargada",
+      "exportedDetail": "{widgets} widget(s), {versions} versión(es) guardada(s): código, historial y conversaciones incluidos.",
+      "exportEmpty": "Todavía no hay nada en esta pantalla para descargar.",
+      "exportFailed": "No se pudo preparar el archivo de la pantalla",
+      "imported": "«{name}» añadida",
+      "importedDetail": "{count} widget(s) restaurados con su código, historial y conversaciones.",
+      "importedSkipped": "No se pudieron restaurar {count} widget(s): {names}",
+      "importEmpty": "Ese archivo no contenía widgets que restaurar.",
+      "importFailed": "No se pudo importar esa pantalla",
+      "pickerFailed": "No se abrió el selector de archivos",
+      "pickerFailedHint": "Tu navegador lo bloqueó. Vuelve a pulsar Importar pantalla y, si no se abre nada, prueba en una ventana normal (no privada)."
+    },
     "publishScreen": "Publicar pantalla",
     "publishWorkspace": "Publicar espacio",
     "cleanDashboard": "Limpiar panel",
@@ -265,7 +287,11 @@
       "customHint": "Este widget obtiene sus propios datos",
       "customBlocked": "Llamada de red bloqueada",
       "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor.",
-      "publicApi": "API pública (sin cuenta)"
+      "publicApi": "API pública (sin cuenta)",
+      "addedUrl": "Endpoint añadido",
+      "addUrlAction": "Añadir URL",
+      "addUrlHint": "Añade este endpoint al widget para que la próxima construcción lo lea con ctx.data.http().",
+      "urlAdded": "{host} añadido — pide al constructor que lo use."
     },
     "usageBadge": {
       "title": "Registra tu actividad",
@@ -377,7 +403,8 @@
           "marketplace": "el marketplace",
           "community": "la comunidad",
           "library": "la biblioteca",
-          "copy": "una copia"
+          "copy": "una copia",
+          "file": "un archivo"
         },
         "reading": "Versión {n} — mostrada en el editor",
         "readingBadge": "Viendo"
@@ -446,13 +473,15 @@
       "connections": {
         "title": "Conexiones",
         "search": "Buscar conexiones…",
-        "searchAll": "Buscar conexiones y APIs públicas…",
+        "searchAll": "Buscar conexiones y APIs públicas, o pega una URL…",
         "noMatches": "Ninguna conexión coincide.",
         "moreApis": "{count} más — afina la búsqueda",
         "groupConnected": "Tus conexiones",
         "groupKeyless": "Datos públicos — sin clave",
         "groupPublicApis": "APIs públicas gratuitas — sin clave",
         "groupNeedsKey": "Necesita clave API",
+        "groupUrls": "Endpoints que has añadido",
+        "addUrl": "Añadir esta URL al widget",
         "connected": "Conectada",
         "connectedCount": "{count} cuentas",
         "keyless": "Sin clave",
@@ -510,6 +539,7 @@
     "tabs": {
       "widget": "Widget",
       "prompt": "Chat",
+      "docs": "Docs",
       "code": "Código",
       "api": "API",
       "links": "Cables",
@@ -640,7 +670,33 @@
       "hideFiles": "Ocultar archivos",
       "showFiles": "Mostrar archivos",
       "resizeExplorer": "Redimensionar la lista de archivos",
-      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos."
+      "onlyEntryEditable": "Por ahora solo se puede editar {entry} aquí — es el módulo que ejecuta la app. Pide al constructor que cambie los demás archivos.",
+      "uploadFiles": "Subir archivos ({exts})",
+      "uploadDone": "Archivos añadidos",
+      "uploadFailed": "No se subió nada",
+      "uploadUnreadable": "Esos archivos no se pudieron leer como texto",
+      "downloadZip": "Descargar {name}.zip",
+      "downloadFailed": "No se pudo preparar la descarga"
+    },
+    "docs": {
+      "emptyTitle": "Aún no hay documentación",
+      "emptyBody": "Cada build escribe un README.md que describe qué muestra este widget y de dónde vienen sus datos. Genera uno ahora, o sube un archivo .md desde la pestaña Código.",
+      "create": "Crear documentación",
+      "creatingTitle": "Escribiendo la documentación",
+      "creatingBody": "El constructor está leyendo este widget y redactando un README — archivos extra en docs/ solo si realmente ayudan.",
+      "failed": "La documentación no se guardó. Inténtalo de nuevo o pídelo desde Chat.",
+      "waitingQuotes": [
+        "Leyendo el código como un detective…",
+        "Bocetando el primer título…",
+        "Preguntando al código de dónde salen sus datos…",
+        "Decidiendo si docs/ merece un segundo archivo…",
+        "Escribiendo ## Data sin inventar nada…",
+        "Dejando el README en una sola pantalla…",
+        "Dejando el código exactamente como está…",
+        "Buscando la frase que explica el widget…"
+      ],
+      "fileEmpty": "Este archivo está vacío.",
+      "misplaced": "va en {dir}/"
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",

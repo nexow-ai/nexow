@@ -105,6 +105,7 @@ const recordingThisScreen = computed(() =>
   isRecordingScreen() && activeDashboard.value?.id === props.dashboard.id)
 
 const shareHost = useShareHost()
+const { exportScreen, importScreen, exporting: exportingScreen, importing: importingScreen } = useScreenBundle()
 
 const toast = useToast()
 
@@ -461,7 +462,11 @@ const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
 const zoom = computed(() => (reflow.value ? 1 : clampCanvasZoom(props.dashboard.zoom)))
 
 const contentSize = computed(() =>
-  contentExtents(topLevelItems.value, size.value, {
+  // Board elements live in the same fraction space as boxes — a note dragged
+  // past the fold has to grow the paper the same way a widget does, or the
+  // annotation sits in unscrollable overflow. SharedScreenView already unions
+  // both layers; the live canvas has to match.
+  contentExtents([...topLevelItems.value, ...boardElements.value], size.value, {
     allowX: allowXScroll.value,
     allowY: allowYScroll.value
   })
@@ -485,9 +490,22 @@ const scrollContentStyle = computed(() => {
   if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
   const z = zoom.value
+  const vw = size.value.w
+  const vh = size.value.h
+  // Size overflow as a *fraction of the live scrollport*, not a pixel snapshot
+  // of the last measure. Pinning `height: ${viewport}px` the moment a screen
+  // enables scroll locks the paper to that reading: a later window resize,
+  // chrome hide, or panel close grows the scrollport, but the layer stays
+  // put and the pattern pulls away from the new edge. Percentages ride the
+  // scrollport the same way SharedScreenView does. Axes that still fit the
+  // viewport stay unpinned so `min-*` can keep covering as the screen moves.
+  const overflowSize = (enabled: boolean, content: number, viewport: number) => {
+    if (!enabled || !viewport || content <= viewport) return undefined
+    return `${(content / viewport) * 100}%`
+  }
   return {
-    width: allowXScroll.value ? `${cs.w}px` : undefined,
-    height: allowYScroll.value ? `${cs.h}px` : undefined,
+    width: overflowSize(allowXScroll.value, cs.w, vw),
+    height: overflowSize(allowYScroll.value, cs.h, vh),
     // Divided by the zoom so the layer still COVERS the viewport once scaled —
     // otherwise zooming out would shrink the backdrop away from the edges of
     // the screen and leave the canvas floating in a corner.
@@ -618,6 +636,11 @@ function onVisibilityChange() {
 // Rotating (or flipping between phone and desktop layout) invalidates every
 // cached pixel size on the canvas.
 watch(viewportRevision, remeasureSettled)
+
+// Toggling a scroll axis swaps overflow:hidden ↔ overflow:auto, which can
+// change clientWidth/clientHeight by a scrollbar. Remeasure so the next
+// contentExtents pass is against the real scrollport, not the pre-toggle one.
+watch([allowXScroll, allowYScroll], () => remeasureSettled())
 
 let observer: ResizeObserver | null = null
 
@@ -829,6 +852,19 @@ function onDrop(e: DragEvent) {
   endLibraryDrag()
   clearDropPreview()
   fileDragging.value = false
+
+  // A dropped .zip is a screen bundle — the same import the context menu offers, by the
+  // gesture people reach for first. Deliberately BEFORE the lock check: an import adds a
+  // NEW screen and never touches this one, so the lock that protects this canvas has no
+  // say in it (the menu item is enabled on a locked screen for the same reason). It is
+  // also the route that still works when a browser refuses to open a file dialog at all.
+  const dropped = droppedFiles(e)
+  const bundle = dropped.length === 1 && /\.zip$/i.test(dropped[0]!.name) ? dropped[0]! : null
+  if (bundle) {
+    void importScreen(bundle)
+    return
+  }
+
   if (locked.value) return
   const el = canvasEl.value
   if (!el) return
@@ -836,9 +872,8 @@ function onDrop(e: DragEvent) {
   if (!pt) return
   const at = { x: pt.x, y: pt.y }
 
-  const files = droppedFiles(e)
-  if (files.length || hasFileDrag(e)) {
-    void handleImageDrop(files, at)
+  if (dropped.length || hasFileDrag(e)) {
+    void handleImageDrop(dropped, at)
     return
   }
 
@@ -1050,6 +1085,27 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       checked: trayVisible.value,
       kbds: kbdsFor('toggle-toolbar'),
       onSelect: () => toggleTray()
+    }
+  ],
+  [
+    // Down/up the whole screen as a folder — the canvas's counterpart to the Code
+    // tab's per-widget source download, and the only door that carries EVERYTHING
+    // (history, conversations, settings) rather than the runnable head a publish
+    // carries. See app/screens/bundle.ts.
+    {
+      label: t('widget.bundle.export'),
+      icon: 'i-lucide-folder-down',
+      disabled: exportingScreen.value || (!props.dashboard.widgets.length && !boardElements.value.length),
+      onSelect: () => { void exportScreen(props.dashboard) }
+    },
+    {
+      // Additive and never destructive: the file arrives as a NEW screen, so this
+      // stays available on a LOCKED screen — the lock protects this canvas, and an
+      // import does not touch it.
+      label: t('widget.bundle.import'),
+      icon: 'i-lucide-folder-up',
+      disabled: importingScreen.value,
+      onSelect: () => { void importScreen() }
     }
   ],
   [
@@ -1281,9 +1337,6 @@ async function confirmRemoveWidget() {
         v-if="!props.dashboard.widgets.length && !boardElements.length"
         class="screen-empty pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4"
       >
-        <!-- A roll from the background-scene library (animated 2D/3D chart) so
-             a blank screen previews the kind of thing it's waiting to hold. -->
-        <CommonAmbientChartScene style="opacity: 0.35" />
         <DashboardAddPalette
           class="pointer-events-auto"
           :hint="$t('widget.screenEmpty')"

@@ -7,6 +7,7 @@ import {
   useTabLabelsMenuItem,
   useWorkspaceTabLabels
 } from '~/composables/ui-chrome/useTabLabels'
+import { resolveConnectionIcon } from '~/connections/logoAssets'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -111,6 +112,16 @@ function onPickIcon(value: string) {
   editIcon.value = value
   iconTouched.value = true
   emojiPickerOpen.value = false
+}
+
+/** A picked connection logo takes the letter box over — the icon is a `logo:`
+ *  token, and the typed field would happily let you edit it into nonsense. */
+const editLogo = computed(() => resolveConnectionIcon(editIcon.value))
+
+/** Hands the box back to the letter, and to following the name again. */
+function clearLogo() {
+  editIcon.value = initial(editName.value)
+  iconTouched.value = false
 }
 
 function onEditorOpenChange(open: boolean) {
@@ -571,7 +582,9 @@ const railVisible = computed(
               @dragover.prevent
               @dragend="onDragEnd"
             >
-              <span v-if="!hideIcon" class="chrome-tab-rail__letter">{{ displayLetter(ws) }}</span>
+              <span v-if="!hideIcon" class="chrome-tab-rail__letter">
+                <UiTabIcon :value="displayLetter(ws)" />
+              </span>
               <span v-if="!hideTitle" class="chrome-tab-rail__name">{{ tabLabel(ws) }}</span>
             </button>
           </UTooltip>
@@ -583,7 +596,17 @@ const railVisible = computed(
             <div
               class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
+              <button
+                v-if="editLogo"
+                type="button"
+                class="flex min-w-0 flex-1 items-center justify-center p-1"
+                :aria-label="$t('workspaces.clearLogo')"
+                @click="clearLogo"
+              >
+                <img :src="editLogo" alt="" class="size-full rounded-full object-cover">
+              </button>
               <input
+                v-else
                 v-model="editIcon"
                 :maxlength="ICON_MAX_LENGTH"
                 :aria-label="$t('workspaces.iconLabel')"
@@ -593,6 +616,7 @@ const railVisible = computed(
               <AccountMessagesEmojiPicker
                 v-model:open="emojiPickerOpen"
                 :stickers="false"
+                logos="icon"
                 side="bottom"
                 align="start"
                 @select="onPickIcon"
@@ -679,7 +703,7 @@ const railVisible = computed(
                 @click="activateOverflow(ws)"
               >
                 <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
-                  {{ letter(ws) }}
+                  <UiTabIcon :value="letter(ws)" />
                 </span>
                 <span class="flex-1 truncate">{{ ws.name }}</span>
               </button>

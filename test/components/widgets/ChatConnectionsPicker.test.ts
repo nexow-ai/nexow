@@ -134,6 +134,47 @@ describe('WidgetsChatConnectionsPicker', () => {
     expect(wrapper.emitted('toggle')).toEqual([['public_apis:cat-facts@catfact.ninja']])
   })
 
+  // ANY endpoint, not only the catalogued ones. The search box doubles as the URL
+  // field: what you type is either a name to find or an endpoint to add, and only one
+  // of those can ever parse as a URL — so no second input had to appear.
+  it('offers a pasted URL as an endpoint to add, and pins it verbatim', async () => {
+    const wrapper = await mount()
+    await wrapper.vm.$nextTick()
+    await search(wrapper, 'https://api.example.com/v1/items')
+
+    const add = wrapper.findAll('.picker-row')[0]!
+    expect(add.text()).toContain('https://api.example.com/v1/items')
+    await add.trigger('click')
+
+    expect(wrapper.emitted('toggle')).toEqual([['url:https://api.example.com/v1/items']])
+    // The box clears, so the row it produced cannot be offered a second time.
+    expect(wrapper.find('input').element.value).toBe('')
+  })
+
+  it('assumes https for a bare host and searches normally for anything unparseable', async () => {
+    const wrapper = await mount()
+    await wrapper.vm.$nextTick()
+    await search(wrapper, 'api.frankfurter.app/latest')
+    await wrapper.findAll('.picker-row')[0]!.trigger('click')
+    expect(wrapper.emitted('toggle')).toEqual([['url:https://api.frankfurter.app/latest']])
+
+    // A plain word is a search term, not an endpoint — no add row appears.
+    const plain = await mount()
+    await plain.vm.$nextTick()
+    await search(plain, 'kraken')
+    expect(plain.text()).not.toContain('Add this URL')
+  })
+
+  it('lists an already-added endpoint so it can be removed without retyping it', async () => {
+    const wrapper = await mount(['url:https://api.example.com/v1'])
+    await wrapper.vm.$nextTick()
+
+    const row = wrapper.findAll('.picker-row-on')[0]!
+    expect(row.text()).toContain('api.example.com')
+    await row.trigger('click')
+    expect(wrapper.emitted('toggle')).toEqual([['url:https://api.example.com/v1']])
+  })
+
   // A 76-row list plus 700 APIs: what this conversation already carries must not be
   // something you have to scroll for.
   it('floats what is already pinned to the top of its group', async () => {

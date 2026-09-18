@@ -35,7 +35,7 @@ function onAdd() {
       @click="activate(ws)"
     >
       <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
-        {{ letter(ws) }}
+        <UiTabIcon :value="letter(ws)" />
       </span>
       <span class="flex-1 truncate">{{ ws.name }}</span>
     </button>

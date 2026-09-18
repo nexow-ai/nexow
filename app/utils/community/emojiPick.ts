@@ -2,7 +2,10 @@
 // DMs, comments, posts — receives the same (value, kind, meta) so a GIF or a
 // real sticker cannot be handled in one surface and dropped in another.
 
-export type EmojiPickKind = 'emoji' | 'sticker' | 'gif'
+/** 'logo' is a connection logo picked to be WORN as an icon (a screen tab, a
+ *  workspace square) — its value is a `logo:` token, not text and not a URL, so
+ *  it never reaches a composer: those receive the same pick as a 'gif' picture. */
+export type EmojiPickKind = 'emoji' | 'sticker' | 'gif' | 'logo'
 
 export interface EmojiPickMeta {
   width?: number

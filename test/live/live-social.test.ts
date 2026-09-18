@@ -177,7 +177,16 @@ describe.runIf(LIVE)('live: lemmy (instance API v3, keyless)', () => {
     const url = lemmyFeedUrl({ limit: 25 })
     expect(url).toContain('lemmy.world/api/v3/post/list')
     const { status, acao, json } = await liveGet(url)
-    expect(status, 'lemmy.world /api/v3 is gone — the adapter targets a removed API version').toBe(200)
+    // The message has to be read off the STATUS, not guessed: a 503 from a
+    // volunteer-run instance having a bad hour once got reported as "/api/v3 is
+    // gone", which sent the triage after a version bump that never happened
+    // (v3 answered 200 the same day; there is no /api/v4 on lemmy.world).
+    expect(
+      status,
+      status >= 500
+        ? `lemmy.world answered HTTP ${status} — the INSTANCE is unavailable right now; /api/v3 itself is unchanged`
+        : `lemmy.world /api/v3 answered HTTP ${status} — the adapter may be targeting a removed API version`
+    ).toBe(200)
     expect(corsAllowed(acao), `Lemmy ACAO was ${acao}`).toBe(true)
     const posts = mapLemmyPosts(json as Parameters<typeof mapLemmyPosts>[0], { limit: 25 })
     expectRealFeed(posts, 'lemmy', { min: 10, freshWithinSec: 7 * 24 * 3600 })

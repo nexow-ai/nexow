@@ -291,3 +291,64 @@ describe('openFiles through the <input> fallback', () => {
     await expect(pending).resolves.toEqual([])
   }, 5_000)
 })
+
+// A picker that yields no file is three different events wearing one face. Collapsing
+// them into `[]` is what turned "the browser blocked the dialog" into a menu item that
+// did nothing, said nothing and never finished.
+describe('openFilesDetailed — why there is no file', () => {
+  it('separates a real pick from a cancelled dialog', async () => {
+    const file = new File(['{}'], 'a.json', { type: 'application/json' })
+    withNativePickers()
+    const { openFilesDetailed } = await withPicker()
+
+    showOpenFilePicker.mockResolvedValueOnce([handleFor(file)])
+    await expect(openFilesDetailed(OPEN)).resolves.toEqual({ files: [file], outcome: 'picked' })
+
+    showOpenFilePicker.mockRejectedValueOnce(new DOMException('no', 'AbortError'))
+    await expect(openFilesDetailed(OPEN)).resolves.toEqual({ files: [], outcome: 'cancelled' })
+  })
+
+  it('reports FAILED when the dialog could not be opened, instead of never settling', async () => {
+    // The path that produced the bug: the native picker rejects with something that is
+    // not a cancel, the fallback runs one await later — and by then the click that
+    // authorised it has been spent, so the browser ignores the <input>. Nothing is
+    // clicked, so no `change`, no `cancel` and no `focus` will ever arrive.
+    stub(navigator, 'userActivation', { isActive: false, hasBeenActive: true })
+    withNativePickers()
+    showOpenFilePicker.mockRejectedValueOnce(new DOMException('gesture', 'SecurityError'))
+    const { openFilesDetailed } = await withPicker()
+
+    await expect(openFilesDetailed(OPEN)).resolves.toEqual({ files: [], outcome: 'failed' })
+    // …and it did not leave an orphan <input> behind in the document either.
+    expect(created.filter((el) => el.tagName === 'INPUT' && el.isConnected)).toEqual([])
+  })
+
+  it('still opens the <input> while the click that authorised it is live', async () => {
+    stub(navigator, 'userActivation', { isActive: true, hasBeenActive: true })
+    const file = new File(['{}'], 'a.json', { type: 'application/json' })
+    const { openFilesDetailed } = await withPicker()
+
+    const pending = openFilesDetailed(OPEN)
+    const input = lastInput()
+    setFiles(input, [file])
+    input.dispatchEvent(new Event('change'))
+
+    await expect(pending).resolves.toEqual({ files: [file], outcome: 'picked' })
+    expect(input.isConnected).toBe(false)
+  })
+
+  it('takes the `cancel` event as the answer where the engine fires one', async () => {
+    const { openFilesDetailed } = await withPicker()
+    const pending = openFilesDetailed(OPEN)
+    lastInput().dispatchEvent(new Event('cancel'))
+    await expect(pending).resolves.toEqual({ files: [], outcome: 'cancelled' })
+  }, 5_000)
+
+  it('keeps openFiles a plain File[] for the callers that only want the files', async () => {
+    const file = new File(['{}'], 'a.json', { type: 'application/json' })
+    withNativePickers()
+    showOpenFilePicker.mockResolvedValueOnce([handleFor(file)])
+    const { openFiles } = await withPicker()
+    await expect(openFiles(OPEN)).resolves.toEqual([file])
+  })
+})

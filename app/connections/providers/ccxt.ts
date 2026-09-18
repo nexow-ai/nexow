@@ -41,6 +41,18 @@ export function ccxtTimeframe(interval?: string): string {
   return CCXT_INTERVALS.includes(i) ? i : '1h'
 }
 
+/** Constructor opts for a browser-side ccxt exchange. Binance's default
+ *  `api.binance.com` host returns HTTP 451 from restricted locations (US /
+ *  GitHub-hosted runners); public OHLCV goes through Binance's market-data-only
+ *  host instead (same payload, CORS `*`). */
+export function ccxtExchangeOptions(exchangeId: string): Record<string, unknown> {
+  const opts: Record<string, unknown> = { enableRateLimit: true }
+  if (exchangeId === 'binance') {
+    opts.urls = { api: { public: 'https://data-api.binance.vision/api/v3' } }
+  }
+  return opts
+}
+
 /** Normalize + gate the exchange id: lower-cased, must be on the proven
  *  browser-safe list. Throws listing the supported ids otherwise. */
 export function resolveCcxtExchangeId(exchangeId?: string): string {
@@ -114,7 +126,7 @@ function ccxtInstance(exchangeId: string): Promise<CcxtExchangeLike> {
       const lib = (mod.default ?? mod) as Record<string, unknown>
       const Ctor = lib[id] as (new (opts: Record<string, unknown>) => CcxtExchangeLike) | undefined
       if (typeof Ctor !== 'function') throw new Error(`The installed ccxt build has no "${id}" exchange`)
-      const ex = new Ctor({ enableRateLimit: true })
+      const ex = new Ctor(ccxtExchangeOptions(id))
       await ex.loadMarkets()
       return ex
     })()

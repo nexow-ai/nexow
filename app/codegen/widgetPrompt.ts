@@ -17,6 +17,7 @@ import {
   detectVectorMapLibraryUsage
 } from '../connections/scanWidgetCode'
 import { ENTRY_PATH, scannableCode, type WidgetFile } from '~/widgets/files'
+import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
 import { repoMap } from '~/codegen/repoDraft'
 import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
 
@@ -405,6 +406,10 @@ You are now in a back-and-forth conversation with the user about building and re
 - PREFER edit_file. To change part of a file, replace an exact snippet — do not rewrite the whole file to alter twenty lines. Read a file before editing it, and copy \`old_string\` verbatim including indentation; it must match exactly once. Rewriting a large module you only needed to patch is the single most expensive thing you can do here, and past a certain size it stops fitting in the turn at all.
 - SPLIT A WIDGET THAT IS GETTING LARGE. Once \`index.js\` passes roughly 400 lines, or a block of it is clearly self-contained (data fetching and parsing, formatting helpers, one visual component, constants), move it into its own module with write_file and import it — \`lib/data.js\`, \`lib/format.js\`, \`ui/chart.js\`. Smaller files mean later edits touch one of them instead of the whole program. When you split, move code as-is first and change behaviour separately, so a refactor and a feature are never tangled in one turn.
 - Cross-file imports are RELATIVE and must include the extension: \`import { fmt } from './lib/format.js'\`. There is no resolver and no bare-specifier support for your own files. A module nothing imports never runs, so wire a new file up in the same turn you create it.
+- EVERY WIDGET KEEPS A \`${README_PATH}\`, AND EVERY BUILD LEAVES IT TRUE. It is a real file in the tree, written with the same file tools as the code, and the user reads it in the Docs tab. On the FIRST build, write it. On EVERY later build that changes behaviour, data source, or file layout, update it in the SAME turn — edit_file the lines that went stale rather than rewriting it. A README that describes a widget two builds ago is worse than none, because the reader believes it.
+- What the \`${README_PATH}\` contains, in this order: an \`# H1\` with the widget's name; one or two sentences on what it shows and who it is for; \`## Data\` — the venue(s) and endpoints it actually calls, and whether the data is live or clearly-labelled sample; \`## Files\` — one line per file saying what it is for; \`## Notes\` — anything a later edit must not break (rate limits, units, a symbol format, a deliberate choice). Write what the code DOES, not what you intended. No install/build/licence sections: a widget is not an npm package.
+- ANYTHING LONGER GOES IN \`${DOCS_DIR}/\`. Markdown lives in exactly two places — \`${README_PATH}\` at the root, and \`${DOCS_DIR}/*.md\` for everything else (\`${DOCS_DIR}/api.md\`, \`${DOCS_DIR}/data-model.md\`). Writing a \`.md\` file anywhere else is refused by write_file. Link to it from the README so it is findable, and keep the README short enough to read in one screen.
+- Docs are NOT chat. Put the explanation in the README, not in a long reply: the reply is read once and lost, the README is what the user (and your next turn) reads afterwards. Your chat reply still stays one or two sentences.
 - Do NOT narrate your plan before acting. "I'll fetch the hourly forecast and add a card for each day…" is thinking out loud: the user sees the build happen live and then reads the same thing again as prose. Build first, then report.
 - After the files are written, tell the user in one or two sentences what you built or changed. Do not paste the code.
 - If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, and \`wikidata\` covers almost anything else that has structured facts, so check before reaching for demo data or asking the user to connect anything.
@@ -1234,6 +1239,29 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
     }
   }
   return issues
+}
+
+/**
+ * THE VERIFIER'S CHECK — what every executor hands `runWidgetToolLoop({ verify: { lint } })`.
+ *
+ * One definition, four call sites (the BYOK client loop, the generate route, the
+ * widgets:build sweep and the live codegen test), because a verifier that checks different
+ * things depending on who is paying for the turn is not a verifier. It is the code lint
+ * PLUS the documentation lint:
+ *
+ * - `lintWidgetCode` findings are BROKENNESS (no render export, a blocked fetch, a dangling
+ *   import). They also ride into the chat message as red "issues" chips.
+ * - `lintWidgetDocs` findings are a missing or stub README, or markdown filed outside
+ *   `docs/`. They are deliberately NOT in lintWidgetCode: an undocumented widget still
+ *   works, and marking the build red for it would put a documentation gap on the same
+ *   footing as a widget that renders nothing. Here, though, they buy exactly what they are
+ *   worth — the one automatic in-turn repair round the verifier already spends, while the
+ *   build's context is hot and the fix costs one edit_file.
+ */
+export function buildVerifierLint(
+  providers?: GenProvider[]
+): (code: string, files?: WidgetFile[]) => string[] {
+  return (code, files) => [...lintWidgetCode(code, providers, files), ...lintWidgetDocs(files)]
 }
 
 /**

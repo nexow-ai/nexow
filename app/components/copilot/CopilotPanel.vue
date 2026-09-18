@@ -38,7 +38,7 @@ const tabItems = computed(() => [
     <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div
-      class="flex flex-col"
+      class="flex min-h-0 flex-col overflow-hidden"
       :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
       :style="expanded ? undefined : { width: widthFor('copilot') + 'px' }"
     >
@@ -79,9 +79,9 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="copilotTab" :items="tabItems" />
 
-      <div class="min-h-0 flex-1 overflow-hidden">
+      <div class="relative min-h-0 flex-1 overflow-hidden">
         <Transition name="copilot-tab" mode="out-in">
-          <div :key="copilotTab" class="h-full overflow-hidden">
+          <div :key="copilotTab" class="h-full min-h-0 overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />
             <CopilotHistoryTab v-else-if="copilotTab === 'history'" />
             <CopilotSkillsTab v-else />

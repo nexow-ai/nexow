@@ -631,7 +631,10 @@ function parseLinks(value: unknown): AssetLink[] {
   return out
 }
 
-function parseBoardElements(value: unknown): BoardElement[] {
+/** Whiteboard annotations off the wire, field by field. Exported because the screen
+ *  BUNDLE (app/screens) reads the same shape out of a file a stranger may have written,
+ *  and a second copy of this list would be a second thing to forget to update. */
+export function parseBoardElements(value: unknown): BoardElement[] {
   if (!Array.isArray(value)) return []
   const out: BoardElement[] = []
   for (const raw of value) {

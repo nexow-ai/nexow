@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { toCandle } from '~/connections/candles'
-import { binanceSymbol } from '~/connections/providers/binance'
+import { BINANCE_SPOT_DATA_HOSTS, binanceSymbol, isBinanceRestrictedStatus } from '~/connections/providers/binance'
 import { coinbaseGranularity, coinbaseProduct, mapCoinbaseCandles } from '~/connections/providers/coinbase'
 import {
   extractOHLC,
@@ -58,9 +58,12 @@ import { lmax } from '~/connections/providers/lmax'
 import { lmaxDigital } from '~/connections/providers/lmax-digital'
 import { mapOkxCandles, okxBar, okxInstId, type OkxCandleRow } from '~/connections/providers/okx'
 import {
+  BYBIT_PUBLIC_REST_HOSTS,
   bybitCategoryForSymbol,
   bybitInterval,
+  bybitKlineUrl,
   bybitSymbol,
+  isBybitRestrictedStatus,
   mapBybitKlines,
   type BybitKlineRow
 } from '~/connections/providers/bybit'
@@ -74,6 +77,7 @@ import {
 } from '~/connections/providers/hyperliquid'
 import {
   CCXT_BROWSER_EXCHANGES,
+  ccxtExchangeOptions,
   ccxtSymbol,
   ccxtTimeframe,
   mapCcxtOhlcv,
@@ -82,7 +86,9 @@ import {
 } from '~/connections/providers/ccxt'
 import { jupiterChartInterval, jupiterMint, mapJupiterCandles, type JupiterChartBar } from '~/connections/providers/jupiter'
 import {
+  CAKE_BSC,
   mapPancakeswapBuckets,
+  pancakeswapChartUrl,
   pancakeswapPeriod,
   parsePancakeswapSymbol,
   type PancakeswapBucket
@@ -103,19 +109,39 @@ import {
   type PredictitContract
 } from '~/connections/providers/predictit'
 import { KUCOIN_BASE_URL } from '~~/server/utils/kucoin'
-import { LIVE, NET, corsAllowed, expectRealCandles, lazyShared, liveGet, livePost } from './liveHelpers'
+import {
+  LIVE,
+  NET,
+  corsAllowed,
+  egressRefusedStatus,
+  expectRealCandles,
+  lazyShared,
+  liveGet,
+  livePost,
+  skipIfEgressRefused
+} from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
 // ---------------------------------------------------------------------------
-// Binance — DIRECT. binanceHistory (binance.ts:159) fetches keyless klines
-// straight from the browser at api.binance.com and maps rows with toCandle.
+// Binance — DIRECT. binanceHistory fetches keyless klines from the browser at
+// data-api.binance.vision (api.binance.com is 451 from restricted locations)
+// and maps rows with toCandle.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: binance (browser-direct keyless klines)', () => {
   it('fetches real klines with permissive CORS and maps to sane ascending candles', NET, async () => {
     const symbol = binanceSymbol('BTC/USDT')
-    const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1h&limit=50`
-    const { status, acao, json } = await liveGet(url)
+    let status = 0
+    let acao: string | null = null
+    let json: unknown
+    for (const host of BINANCE_SPOT_DATA_HOSTS) {
+      const url = `${host}/api/v3/klines?symbol=${symbol}&interval=1h&limit=50`
+      const got = await liveGet(url)
+      status = got.status
+      acao = got.acao
+      json = got.json
+      if (got.status === 200 || !isBinanceRestrictedStatus(got.status)) break
+    }
     expect(status).toBe(200)
     // Browser-direct requirement: the response must be readable cross-origin.
     expect(corsAllowed(acao), `Binance klines ACAO was ${acao}`).toBe(true)
@@ -215,7 +241,8 @@ describe.runIf(LIVE)('live: kraken (keyless OHLC via proxy transport)', () => {
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: bitmex (keyless bucketed trades via proxy transport)', () => {
   it('/api/v1/trade/bucketed returns real buckets that map to fresh candles', NET, async () => {
-    const symbol = bitmexSymbol('BTC/USD') // -> XBTUSD
+    const symbol = bitmexSymbol('BTC/USDT') // -> XBT_USDT (spot; the swaps settled)
+    expect(symbol, 'BitMEX only lists spot now — a concatenated symbol is a settled contract').toBe('XBT_USDT')
     const interval = '1h'
     const binSize = bitmexBinSize(interval)
     const url = `https://www.bitmex.com/api/v1/trade/bucketed?binSize=${binSize}&symbol=${symbol}&count=50&reverse=true&partial=true`
@@ -598,17 +625,29 @@ describe.runIf(LIVE)('live: okx (browser-direct keyless candles)', () => {
 
 // ---------------------------------------------------------------------------
 // Bybit — DIRECT. bybitHistory fetches keyless /v5/market/kline from the
-// browser. USDT pairs chart as SPOT (bybitCategoryForSymbol), so that is what
-// the URL asserts.
+// browser (api.bybit.com, then api.bytick.com on 403/451). USDT pairs chart
+// as SPOT (bybitCategoryForSymbol), so that is what the URL asserts.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: bybit (browser-direct keyless klines)', () => {
-  it('/v5/market/kline maps through mapBybitKlines to fresh candles', NET, async () => {
+  it('/v5/market/kline maps through mapBybitKlines to fresh candles', NET, async (ctx) => {
     const symbol = bybitSymbol('BTC/USDT')
     const category = bybitCategoryForSymbol(symbol)
     expect(category).toBe('spot')
     const interval = bybitInterval('1h')
-    const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=50`
-    const { status, acao, json } = await liveGet(url)
+    let status = 0
+    let acao: string | null = null
+    let json: unknown
+    for (const host of BYBIT_PUBLIC_REST_HOSTS) {
+      const got = await liveGet(bybitKlineUrl(symbol, category, interval, 50, host))
+      status = got.status
+      acao = got.acao
+      json = got.json
+      if (got.status === 200 || !isBybitRestrictedStatus(got.status)) break
+    }
+    // Both documented hosts refused: that is Bybit's region block on the runner's
+    // cloud IP (the adapter's own host-walk already exhausted its options), not a
+    // change to /v5/market/kline. Skipping keeps a real breakage visible.
+    skipIfEgressRefused(ctx, 'Bybit', status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `Bybit ACAO was ${acao}`).toBe(true)
     const body = json as { retCode?: number; retMsg?: string; result?: { list?: BybitKlineRow[] } }
@@ -674,19 +713,38 @@ describe.runIf(LIVE)('live: hyperliquid (browser-direct keyless candleSnapshot)'
 // breaks here instead of in a user's widget.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: ccxt (library transport over a CORS-proven exchange)', () => {
-  it('fetchOHLCV on the default exchange maps through mapCcxtOhlcv', { timeout: 60_000, retry: 1 }, async () => {
-    const exchangeId = resolveCcxtExchangeId(CCXT_BROWSER_EXCHANGES[0])
+  it('fetchOHLCV on an allow-listed exchange maps through mapCcxtOhlcv', { timeout: 90_000, retry: 1 }, async (ctx) => {
     const mod = (await import('ccxt')) as unknown as Record<string, unknown> & { default?: Record<string, unknown> }
     const lib = (mod.default ?? mod) as Record<string, unknown>
-    const Ctor = lib[exchangeId] as new (opts: Record<string, unknown>) => {
-      loadMarkets: () => Promise<unknown>
-      fetchOHLCV: (s: string, tf?: string, since?: number, limit?: number) => Promise<CcxtOhlcvRow[]>
+    // The allow-list is walked rather than pinned to its first entry, for the same
+    // reason bybitHistory walks two hosts: the default (binance) answers 451 to a US
+    // cloud IP, which says nothing about whether mapCcxtOhlcv still parses ccxt's
+    // rows. The FIRST exchange this runner is permitted to reach proves the mapper;
+    // the allow-list's completeness is the sibling test's job.
+    let rows: CcxtOhlcvRow[] | null = null
+    let refused = 0
+    for (const candidate of CCXT_BROWSER_EXCHANGES) {
+      const exchangeId = resolveCcxtExchangeId(candidate)
+      const Ctor = lib[exchangeId] as new (opts: Record<string, unknown>) => {
+        loadMarkets: () => Promise<unknown>
+        fetchOHLCV: (s: string, tf?: string, since?: number, limit?: number) => Promise<CcxtOhlcvRow[]>
+      }
+      expect(typeof Ctor, `the installed ccxt build has no "${exchangeId}" exchange`).toBe('function')
+      const ex = new Ctor(ccxtExchangeOptions(exchangeId))
+      try {
+        await ex.loadMarkets()
+        rows = await ex.fetchOHLCV(ccxtSymbol('BTC/USDT'), ccxtTimeframe('1h'), undefined, 50)
+        break
+      } catch (err) {
+        // Only a REGION refusal is allowed to move on to the next exchange. A shape
+        // change, a renamed market or a dead endpoint still fails, on the spot.
+        const status = egressRefusedStatus(err)
+        if (!status) throw err
+        refused = status
+      }
     }
-    expect(typeof Ctor, `the installed ccxt build has no "${exchangeId}" exchange`).toBe('function')
-    const ex = new Ctor({ enableRateLimit: true })
-    await ex.loadMarkets()
-    const rows = await ex.fetchOHLCV(ccxtSymbol('BTC/USDT'), ccxtTimeframe('1h'), undefined, 50)
-    const candles = mapCcxtOhlcv(rows)
+    skipIfEgressRefused(ctx, 'Every allow-listed ccxt exchange', refused)
+    const candles = mapCcxtOhlcv(rows ?? [])
     expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
   })
 
@@ -730,43 +788,36 @@ describe.runIf(LIVE)('live: jupiter (browser-direct keyless Solana charts)', () 
 })
 
 // ---------------------------------------------------------------------------
-// PancakeSwap — DIRECT. pancakeswapCandles reads the explorer's cached token
-// price chart. Data-only by design (placing a swap would need the wallet's
-// private key, which this codebase refuses).
+// PancakeSwap — PROXY. pancakeswapCandles reads the explorer's cached token
+// price chart through /api/connections/http, because the explorer sends no CORS
+// headers. Data-only by design (placing a swap would need the wallet's private
+// key, which this codebase refuses).
 // ---------------------------------------------------------------------------
-describe.runIf(LIVE)('live: pancakeswap (browser-direct keyless token chart)', () => {
+describe.runIf(LIVE)('live: pancakeswap (keyless token chart via proxy transport)', () => {
   it('explorer token chart maps through mapPancakeswapBuckets for CAKE on BSC', NET, async () => {
     // The adapter's own default probe target (CAKE on BSC, v3 — deepest liquidity).
-    const { chain, address, protocol } = parsePancakeswapSymbol('0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82')
+    const { chain, address, protocol } = parsePancakeswapSymbol(CAKE_BSC)
     expect({ chain, protocol }).toEqual({ chain: 'bsc', protocol: 'v3' })
-    const url =
-      `https://explorer.pancakeswap.com/api/cached/tokens/chart/${chain}/${address}/${protocol}/price` +
-      `?period=${pancakeswapPeriod('1h')}`
+    // The URL the adapter itself builds, not a copy of it.
+    const url = pancakeswapChartUrl(CAKE_BSC, '1h')
+    expect(url).toContain(`/tokens/chart/bsc/${address}/v3/price`)
+    expect(url).toContain(`period=${pancakeswapPeriod('1h')}`)
     const { status, acao, json } = await liveGet(url)
     expect(status).toBe(200)
-    // PANCAKESWAP'S CORS IS CACHE-DEPENDENT — do NOT tighten this back to a plain
-    // corsAllowed(acao) assertion. Probed 2026-08-02: the explorer sits behind
-    // Cloudflare and the edge caches this response WITHOUT varying on Origin, so
-    // `cf-cache-status: HIT` serves a copy with NO access-control-allow-origin at
-    // all, while a MISS reflects the origin correctly. Both are reproducible on
-    // demand (add a cache-buster param to force a MISS). So the header flaps with
-    // edge cache state, not with anything we or the venue changed — which is why
-    // this test passed in the morning and failed the same afternoon.
-    //
-    // What that means for the app is a REAL defect, not a test problem: a browser
-    // reading this direct gets an intermittent CORS error. Recorded in
-    // docs/browser-direct-connectors.md; the transport decision is open.
-    //
-    // What is still worth asserting is that the ORIGIN is CORS-capable at all — a
-    // forced MISS must reflect our origin. If that stops being true the venue has
-    // genuinely closed the door, and that is a finding rather than cache noise.
-    const bustUrl = `${url}&cb=live-${status}-${(json as unknown[])?.length ?? 0}`
-    const fresh = await liveGet(bustUrl)
+    // PINNED, and this is the whole reason the transport is what it is. The explorer
+    // sits behind Cloudflare and used to reflect our origin on a cache MISS — that
+    // flapping is what the 2026-08-02 comment here described. Re-probed 2026-09-17 it
+    // sends NO access-control-allow-origin on a HIT *or* a forced MISS, so the venue
+    // has genuinely closed the door and the adapter routes through the open-HTTP
+    // proxy (docs/browser-direct-connectors.md). A forced MISS is still what we
+    // assert against: if THAT ever reflects our origin again, the direct path
+    // reopened and this hop can be reconsidered — the KuCoin pin, same shape.
+    const fresh = await liveGet(`${url}&cb=live-${status}-${(json as unknown[])?.length ?? 0}`)
     expect(fresh.status, 'PancakeSwap rejected a cache-busted read').toBe(200)
     expect(
       corsAllowed(fresh.acao),
-      `PancakeSwap sent no usable ACAO even on a cache MISS (was ${fresh.acao}); cached-hit ACAO was ${acao}`
-    ).toBe(true)
+      `PancakeSwap now sends ACAO ${fresh.acao} on a cache MISS (cached-hit ACAO was ${acao}) — the proxy hop could be dropped`
+    ).toBe(false)
     const candles = mapPancakeswapBuckets(json as PancakeswapBucket[])
     // The 1W period buckets hourly, so the newest bucket is within a couple of hours.
     expectRealCandles(candles, { min: 20, freshWithinSec: 3 * 3600 })

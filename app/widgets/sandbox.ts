@@ -9,6 +9,7 @@
 import type { WidgetDataApi } from '~/connections/contract'
 import { REPL_RUNTIME_SRC } from '~/widgets/replRuntime'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
+import { linkableFiles } from '~/widgets/moduleGraph'
 import type { WidgetTheme } from '~/widgets/theme'
 
 /** The person currently viewing/running a widget — sourced from the host's own
@@ -542,7 +543,13 @@ export function frameKey(files: readonly WidgetFile[], dark: boolean): string {
   // which is the worst kind. canonicalTree() is entry-first and path-sorted, and for a
   // single-file widget it IS the bare source, so existing frame identity is unchanged
   // apart from the version prefix.
-  const canon = canonicalTree(files)
+  //
+  // DOCUMENTATION IS EXCLUDED, for the same reason linkWidgetFiles excludes it: a `.md`
+  // file never reaches the document, so two trees that differ only in their README
+  // produce byte-identical frames. Keying on it would throw away a running widget — its
+  // boot, its data subscriptions, its in-memory state — every time the builder updated
+  // the README, which it now does on every build.
+  const canon = canonicalTree(linkableFiles(files))
   // Include length alongside the 32-bit hash: two distinct bodies that collide on
   // hash() alone would otherwise share a key and skip a needed iframe rebuild.
   // Length + hash makes an accidental collision vanishingly unlikely.

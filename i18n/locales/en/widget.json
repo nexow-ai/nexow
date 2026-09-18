@@ -45,6 +45,13 @@
       "fullscreen": "Full screen",
       "close": "Close / unlock"
     },
+    "headerMenu": {
+      "title": "Actions",
+      "widgetAria": "Widget actions",
+      "groupAria": "Group actions",
+      "editor": "Editor",
+      "window": "Window"
+    },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
     "rerenderWidget": "Rerender widget",
@@ -210,6 +217,21 @@
     "imageDropUploadError": "Couldn't add one or more images",
     "lockDashboard": "Lock dashboard",
     "unlockDashboard": "Unlock dashboard",
+    "bundle": {
+      "export": "Download screen (.zip)",
+      "import": "Import screen from .zip…",
+      "exported": "“{name}” downloaded",
+      "exportedDetail": "{widgets} widget(s), {versions} saved version(s) — code, history and conversations included.",
+      "exportEmpty": "There's nothing on this screen to download yet.",
+      "exportFailed": "The screen archive could not be prepared",
+      "imported": "“{name}” added",
+      "importedDetail": "{count} widget(s) restored with their code, history and conversations.",
+      "importedSkipped": "{count} widget(s) could not be restored: {names}",
+      "importEmpty": "That archive had no widgets to restore.",
+      "importFailed": "That screen could not be imported",
+      "pickerFailed": "The file chooser didn't open",
+      "pickerFailedHint": "Your browser blocked it. Click Import screen again — and if nothing opens, try a normal (non-private) window."
+    },
     "publishScreen": "Publish screen",
     "publishWorkspace": "Publish workspace",
     "cleanDashboard": "Clean dashboard",
@@ -265,7 +287,11 @@
       "customHint": "This widget fetches its own data",
       "customBlocked": "Blocked network call",
       "customBlockedHint": "Widgets cannot fetch directly — use ctx.data.http() for public APIs, or connect the venue.",
-      "publicApi": "Public API (no account)"
+      "publicApi": "Public API (no account)",
+      "addedUrl": "Added endpoint",
+      "addUrlAction": "Add URL",
+      "addUrlHint": "Add this endpoint to the widget so the next build reads it with ctx.data.http().",
+      "urlAdded": "{host} added — ask the builder to use it."
     },
     "usageBadge": {
       "title": "Records your activity",
@@ -377,7 +403,8 @@
           "marketplace": "marketplace",
           "community": "community",
           "library": "library",
-          "copy": "a copy"
+          "copy": "a copy",
+          "file": "a file"
         },
         "reading": "Version {n} — showing in the editor",
         "readingBadge": "Reading"
@@ -446,13 +473,15 @@
       "connections": {
         "title": "Connections",
         "search": "Search connections…",
-        "searchAll": "Search connections and public APIs…",
+        "searchAll": "Search connections and public APIs, or paste a URL…",
         "noMatches": "No connections match that.",
         "moreApis": "{count} more — refine the search",
         "groupConnected": "Your connections",
         "groupKeyless": "Public data — no key needed",
         "groupPublicApis": "Free public APIs — no key needed",
         "groupNeedsKey": "Needs an API key",
+        "groupUrls": "Endpoints you added",
+        "addUrl": "Add this URL to the widget",
         "connected": "Connected",
         "connectedCount": "{count} accounts",
         "keyless": "No key needed",
@@ -510,6 +539,7 @@
     "tabs": {
       "widget": "Widget",
       "prompt": "Chat",
+      "docs": "Docs",
       "code": "Code",
       "api": "API",
       "links": "Wires",
@@ -640,7 +670,33 @@
       "hideFiles": "Hide files",
       "showFiles": "Show files",
       "resizeExplorer": "Resize the file list",
-      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files."
+      "onlyEntryEditable": "Only {entry} can be edited here for now — it's the module the app runs. Ask the builder to change the other files.",
+      "uploadFiles": "Upload files ({exts})",
+      "uploadDone": "Files added",
+      "uploadFailed": "Nothing was uploaded",
+      "uploadUnreadable": "Those files could not be read as text",
+      "downloadZip": "Download {name}.zip",
+      "downloadFailed": "The download could not be prepared"
+    },
+    "docs": {
+      "emptyTitle": "No docs yet",
+      "emptyBody": "Every build writes a README.md describing what this widget shows and where its data comes from. Generate one now, or upload a .md file from the Code tab.",
+      "create": "Create docs",
+      "creatingTitle": "Writing the docs",
+      "creatingBody": "The builder is reading this widget and drafting a README — extra files under docs/ only if they'd actually help.",
+      "failed": "The docs didn't land. Try again, or ask from Chat.",
+      "waitingQuotes": [
+        "Reading the source like a detective…",
+        "Sketching the first heading…",
+        "Asking the code where its data lives…",
+        "Deciding if docs/ is worth a second file…",
+        "Inking ## Data without making it up…",
+        "Keeping the README to one screen…",
+        "Leaving the code exactly as it is…",
+        "Finding the sentence that explains the widget…"
+      ],
+      "fileEmpty": "This file is empty.",
+      "misplaced": "belongs in {dir}/"
     },
     "matches": {
       "title": "Existing widgets match your idea",

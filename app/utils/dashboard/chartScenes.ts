@@ -1,19 +1,14 @@
-// The random background-scene library behind the app's empty surfaces.
-//
-// An empty widget (EmptyHero) and an empty screen (DashboardAddPalette's host)
-// used to dress themselves from one tiny pool — a few blurred glow orbs and a
-// random gradient pair. This module is that idea grown up: a library of animated
-// DATA-CHART scenes — 2D (candles, lines, bars, donut, radar, heatmap, scatter,
-// order-book depth, gauge) and 3D (spinning wireframe cube, isometric bar grid,
-// wireframe globe, layered ribbon) — rolled at random per mount so every blank
-// surface looks like a different living dashboard.
+// Shared accent hues and random helpers for empty-surface decoration
+// (EmptyHero's glow orbs, DashboardAddPalette's CTA gradient). The chart-scene
+// roller below is the data half of CommonAmbientChartScene.vue — kept so the
+// component and its tests stay deterministic; no host mounts a scene today.
 //
 // Pure data only: each roll fabricates the scene's numbers (a candle walk, bar
-// heights, heat cells…) and picks its accent pair; CommonAmbientChartScene.vue
-// turns a roll into SVG/CSS. `rand` is injectable so tests are deterministic.
+// heights, heat cells…) and picks its accent pair. `rand` is injectable so
+// tests are deterministic.
 
 /** The shared accent pool — the same nine hues EmptyHero's orbs and the add
- *  palette's CTA gradient have always rolled from. One list, three consumers. */
+ *  palette's CTA gradient have always rolled from. One list, two hosts. */
 export const SCENE_COLORS = [
   '#ec4899', // pink
   '#ef4444', // red

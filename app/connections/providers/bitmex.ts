@@ -1,4 +1,17 @@
-// BitMEX — crypto derivatives (perpetual swaps + dated futures), data and trading.
+// BitMEX — crypto SPOT pairs, data and trading. (Derivatives until 2026-09.)
+//
+// THE DERIVATIVES ARE GONE. Re-probed 2026-09-17 against /api/v1/instrument:
+// 489 Settled, 7 Delisted, and exactly FOUR instruments still `state: Open` —
+// XBT_USDT, ETH_USDT, SOL_USDT, BMEX_USDT (plus XRP/RLUSD/XAUT_USDT in
+// /instrument/active), all `typ: IFXXXP`, i.e. SPOT. XBTUSD — the perpetual this
+// adapter was written around and still named in its examples — is Settled, and its
+// last trade printed 2026-09-16T12:00Z. A chart of it is a flat line at the
+// settlement price, which is what took the live suite red.
+//
+// The visible consequence is the SYMBOL SHAPE: settled derivatives were
+// concatenated (XBTUSD), the live spot pairs carry an UNDERSCORE (XBT_USDT). So
+// bitmexSymbol can no longer strip separators unconditionally — that is exactly
+// the character the venue now needs. See the function for the split.
 //
 // BitMEX serves NO CORS headers for our origin, so every REST call routes through
 // the Nitro proxy at /api/connections/bitmex — public market data (unsigned) and
@@ -9,12 +22,13 @@
 // docs/browser-direct-connectors.md for why REST-blocked venues are proxy-only.
 //
 // Quirks this adapter normalizes:
-//  - Bitcoin is `XBT`, not BTC (XBTUSD, XBTUSDT). `bitmexSymbol` maps BTC -> XBT.
+//  - Bitcoin is `XBT`, not BTC (XBT_USDT). `bitmexSymbol` maps BTC -> XBT.
 //  - Bucketed candle timestamps mark the END of the period; charts want the start,
 //    so we shift each candle back one bin (`bitmexBucketStart`).
 //  - XBT-settled amounts (wallet, margin, P/L) come in satoshis — scaled to XBT.
-//  - `orderQty` is in CONTRACTS (for XBTUSD, 1 contract = 1 USD), so `units` maps
-//    straight to signed contract quantity.
+//  - `orderQty` is the quantity in the INSTRUMENT'S own unit — base currency on a
+//    spot pair (it was contracts on the settled swaps, 1 = 1 USD on XBTUSD) — so
+//    `units` maps straight to a signed orderQty either way.
 //
 // The pure symbol/bin/order mappers below are browser-safe and unit-tested.
 // Anything needing the secret (request signing) lives server-side in
@@ -33,13 +47,29 @@ import { resolveInterval } from './lib/intervals'
 /** 1 XBT = 100,000,000 satoshis. BitMEX returns XBT-settled amounts in satoshis. */
 const SATOSHI = 1e8
 
-/** Canonical BitMEX symbol: uppercase, separators stripped, Bitcoin's BTC -> XBT.
- *  BTC/USD -> XBTUSD, btc-usdt -> XBTUSDT, ETHUSD -> ETHUSD, XBTUSD passes through. */
+/** The only BitMEX instruments still open are spot, and spot pairs are underscored. */
+export const BITMEX_DEFAULT_SYMBOL = 'XBT_USDT'
+
+/**
+ * Canonical BitMEX symbol: uppercase, Bitcoin's BTC -> XBT, and a PAIR written with
+ * any separator normalised to BitMEX's underscored spot form.
+ *
+ *   BTC/USDT -> XBT_USDT      btc-usdt -> XBT_USDT      XBT_USDT -> XBT_USDT
+ *   XBTUSD   -> XBTUSD        ETHUSD   -> ETHUSD        XBTZ26   -> XBTZ26
+ *
+ * The split is on whether the caller WROTE a separator, and it is doing real work:
+ * stripping one (the old behaviour) turned every pair into a concatenated symbol,
+ * which is the shape of the now-settled derivatives — `BTC/USDT` charted `XBTUSDT`,
+ * a dead contract, instead of the live `XBT_USDT` spot pair. An already-concatenated
+ * symbol still passes through untouched: a settled contract remains queryable for
+ * HISTORY, and a relisting must not need a code change.
+ */
 export function bitmexSymbol(symbol: string): string {
-  return (symbol || 'XBTUSD')
-    .replace(/[\/\-_\s]/g, '')
-    .toUpperCase()
-    .replace(/BTC/g, 'XBT')
+  const raw = (symbol || BITMEX_DEFAULT_SYMBOL).trim().toUpperCase().replace(/BTC/g, 'XBT')
+  if (!raw) return BITMEX_DEFAULT_SYMBOL
+  // Collapse whatever separator was written (/, -, _, space) to BitMEX's underscore;
+  // a symbol with none is left exactly as the caller typed it.
+  return raw.replace(/[\/\-_\s]+/g, '_')
 }
 
 /** Bucket sizes BitMEX's `/trade/bucketed` (and the `tradeBin*` WS topics) accept,
@@ -340,10 +370,10 @@ interface BitmexPosition {
 export const bitmex: MarketProvider = {
   id: 'bitmex',
   name: 'BitMEX',
-  description: 'Crypto derivatives — perpetual swaps and futures. Public market data is keyless; trading needs an API key.',
+  description: 'Crypto SPOT pairs (XBT_USDT, ETH_USDT, SOL_USDT…). BitMEX settled its perpetual swaps and futures in September 2026; those symbols still serve history but no longer trade. Public market data is keyless; trading needs an API key.',
   spec: {
-    symbolFormat: 'concatenated, no separator; Bitcoin is XBT (not BTC)',
-    symbolExamples: ['XBTUSD', 'ETHUSD', 'XBTUSDT'],
+    symbolFormat: 'underscored pair; Bitcoin is XBT (not BTC). A settled derivative symbol (XBTUSD) is concatenated and still charts its history.',
+    symbolExamples: ['XBT_USDT', 'ETH_USDT', 'SOL_USDT'],
     intervals: ['1m', '5m', '1h', '1d']
   },
   // Public market data is keyless; a key is only needed to trade / read account.

@@ -44,8 +44,16 @@ const MAX_FILE_BASE64 = 1_500_000
 /** Ceiling on all staged payloads together — sized against the codegen body cap
  *  (MAX_BODY_BYTES.codegen), which also has to fit the code and the venue briefs. */
 const MAX_TOTAL_BASE64 = 2_000_000
-/** Decoded text attachments (md/txt/csv) are inlined, so cap the characters. */
-const MAX_TEXT_CHARS = 100_000
+/** Decoded text attachments (md/txt/csv/xlsx) are inlined, so cap the characters —
+ *  across the whole turn, not per file, because four files each under a per-file cap
+ *  is the same prompt to the model as one file over it.
+ *
+ *  400k characters is ~100k tokens: half of the 200k-token window the default build
+ *  model has, leaving the other half for the widget's own source, the venue briefs and
+ *  the reply. Raised from a flat 100k per file (#117) — that number truncated an
+ *  imported dataset silently, at a quarter of what the turn could actually carry.
+ *  The server's own copy of this contract is FIELD_CAPS.text. */
+export const MAX_TEXT_CHARS = 400_000
 /** Long-edge ceiling for staged images (Anthropic's effective resolution limit). */
 const MAX_IMAGE_EDGE = 1568
 
@@ -146,6 +154,9 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
     const result: AttachResult = { accepted: [], rejected: [] }
     let current = staged.value.slice()
     let total = current.reduce((n, a) => n + (a.data?.length ?? a.text?.length ?? 0), 0)
+    // Inlined text has its own budget on top of `total` (which is sized for base64,
+    // ~50x denser per token than prose) — see MAX_TEXT_CHARS.
+    let textRoom = MAX_TEXT_CHARS - current.reduce((n, a) => n + (a.text?.length ?? 0), 0)
 
     for (const file of Array.from(files)) {
       if (current.length >= MAX_ATTACHMENTS) {
@@ -164,8 +175,12 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
           // A workbook becomes plain CSV text — from here on it is
           // indistinguishable from a picked .csv, chips and blocks included.
           const csv = await spreadsheetToCsv(file)
-          const text = csv.length > MAX_TEXT_CHARS
-            ? `${csv.slice(0, MAX_TEXT_CHARS)}\n[truncated]`
+          if (textRoom <= 0) {
+            result.rejected.push({ name: file.name, reason: 'tooLarge' })
+            continue
+          }
+          const text = csv.length > textRoom
+            ? `${csv.slice(0, textRoom)}\n[truncated]`
             : csv
           att = {
             id: attachmentId(),
@@ -177,7 +192,11 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
             text
           }
         } else if (kind === 'text') {
-          const text = (await readFile(file, 'text')).slice(0, MAX_TEXT_CHARS)
+          if (textRoom <= 0) {
+            result.rejected.push({ name: file.name, reason: 'tooLarge' })
+            continue
+          }
+          const text = (await readFile(file, 'text')).slice(0, textRoom)
           att = {
             id: attachmentId(),
             kind,
@@ -211,6 +230,7 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
           continue
         }
         total += weight
+        textRoom -= att.text?.length ?? 0
         current = [...current, att]
         result.accepted.push(att)
       } catch {

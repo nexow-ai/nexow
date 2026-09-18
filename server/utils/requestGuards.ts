@@ -171,6 +171,11 @@ export const DETACH_MAX_REMAINING_MS = 15_000
 export const FIELD_CAPS = {
   prompt: 16_000,
   code: 200_000, // previousCode, source.code, target.code
+  // One TEXT content block. Separate from `code` because this one carries an
+  // IMPORTED file (a CSV / markdown brief inlined by useWidgetChatAttachments),
+  // not a widget's source — and the client's MAX_TEXT_CHARS must fit under it or
+  // every large import 413s instead of arriving truncated (#117).
+  text: 400_000,
   historyItems: 100,
   historyPrompt: 16_000,
   providers: 64,
@@ -202,7 +207,7 @@ export const FIELD_CAPS = {
   // MAX_FILES / MAX_FILE_CHARS / MAX_TREE_CHARS in app/widgets/files.ts (this module
   // stays import-free on purpose); a test pins the three pairs equal.
   fileCount: 32,
-  file: 100_000,
+  file: 300_000,
   filesTotal: 300_000,
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
@@ -367,7 +372,7 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
       checks.push(capArray('messages.content', content, FIELD_CAPS.messageBlocks))
       for (const block of content) {
         const bl = asRecord(block)
-        checks.push(capString('messages.content.text', bl.text, FIELD_CAPS.code))
+        checks.push(capString('messages.content.text', bl.text, FIELD_CAPS.text))
         const data = asRecord(bl.source).data
         if (typeof data !== 'string') continue
         checks.push(capString('messages.content.source.data', data, FIELD_CAPS.attachmentBase64))

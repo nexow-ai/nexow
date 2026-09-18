@@ -53,12 +53,11 @@ import {
   estimateTokens,
   planCompaction
 } from '~/copilot/copilotContext'
-import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
+import { buildCopilotHistory } from '~/copilot/copilotHistory'
+import { runCopilotAgentLoop, type AnthropicLike } from '~/copilot/copilotAgentLoop'
 import {
   COPILOT_SERVER_TOOLS,
   copilotClientTools,
-  copilotToolKind,
-  copilotToolTitle,
   makeCopilotExecutor
 } from '~/copilot/copilotTools'
 import {
@@ -70,12 +69,12 @@ import {
   type CopilotMessage,
   type CopilotPart,
   type CopilotStatus,
-  type CopilotSummary,
-  type CopilotToolProgress
+  type CopilotSummary
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
 import { closeTab, isTabIdList, sanitizeTabIds, withTab } from '~/copilot/copilotTabs'
 import {
+  allSessions,
   ensureSession,
   getSession,
   dropSessionIfIdle,
@@ -88,6 +87,11 @@ import {
 } from '~/copilot/copilotSessions'
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { registerCollectionApplier } from '~/sync/replicator'
+import { createCopilotEventRecorder, settleOpenSteps } from '~/copilot/copilotEvents'
+import { isActiveRunStatus, type CopilotRunErrorCode } from '~/copilot/copilotRun'
+import { cancelCopilotRun, confirmCopilotRun, startCopilotRun, type CopilotRunRequest } from '~/copilot/copilotRunClient'
+import { onCopilotRunsChange, useCopilotRuns, useCopilotRunState, useCopilotRunsReady, type MirroredCopilotRun } from '~/composables/copilot/useCopilotRuns'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 
 // Re-export the shared types so existing imports (`~/composables/copilot/useCopilot`)
 // keep working.
@@ -98,6 +102,15 @@ const persistTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let hydrated = false
 // One remote-applier registration per tab (the replicator keeps one per collection).
 let remoteApplierRegistered = false
+// One durable-run mirror listener per tab (see applyMirroredRuns).
+let runsListenerRegistered = false
+// Trade confirmations this tab already put in front of the user (by tool use id) —
+// the run row keeps re-reporting a pending ask until it is answered.
+const confirmsAsked = new Set<string>()
+// Consecutive mirror refreshes in which a session's remote run was absent. One miss
+// is normal right after a detach (the row is there, the refresh just hasn't landed);
+// two in a row means the run really is gone.
+const remoteMisses = new Map<string, number>()
 
 /** Allow Copilot history to reload after an account switch. */
 export function resetCopilotHydration(): void {
@@ -109,9 +122,6 @@ function slug(title: string | undefined, fallback: string): string {
   const base = (title ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
   return base || fallback
 }
-
-// Cap an inlined data attachment so a huge JSON/CSV never blows the request.
-const MAX_DATA_INLINE = 20000
 
 // The system prompt is the same on every turn and is most of a fresh conversation's
 // prompt, so the context estimate has to include it — but building it is a few KB of
@@ -160,6 +170,9 @@ export function useCopilot() {
   const capture = useWidgetCapture()
   const toolDeps = useCopilotToolDeps()
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
+  const dashboards = useDashboards()
+  const runsState = useCopilotRunState()
+  const runsReady = useCopilotRunsReady()
 
   // The Copilot's own model preference (independent of the codegen model).
   const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
@@ -267,8 +280,16 @@ export function useCopilot() {
   // The VIEW is streaming when the conversation on screen is running; ANY background
   // run keeps the header "AI active" pulse alive via anyStreaming.
   const isStreaming = computed(() => !!activeId.value && runningIds.has(activeId.value))
-  const anyStreaming = computed(() => runningIds.size > 0)
-  const isRunning = (id: string) => runningIds.has(id)
+  // A durable run counts even when this tab holds no session for its conversation
+  // (another device sent it): the header pulse and the History badge read the mirror.
+  const anyStreaming = computed(() => runningIds.size > 0 || Object.values(runsState.value).some((r) => isActiveRunStatus(r.status)))
+  const isRunning = (id: string) => runningIds.has(id) || isActiveRunStatus(runsState.value[id]?.status ?? '')
+  /** The conversation on screen is executing on the server and this tab is only
+   *  following it (its own stream dropped, or another device sent the turn). */
+  const isRemoteRun = computed(() => {
+    const s = activeId.value ? getSession(activeId.value) : undefined
+    return !!s && !s.controller && !!s.remoteRunId && runningIds.has(s.id)
+  })
 
   /** A tab's label. The saved conversation carries the title persistSession derived
    *  from the first user turn; a thread that hasn't been sent yet has no saved row, so
@@ -287,7 +308,7 @@ export function useCopilot() {
   const tabs = computed(() => openTabIds.value.map((id) => ({
     id,
     title: tabTitle(id),
-    running: runningIds.has(id),
+    running: isRunning(id),
     active: id === activeId.value
   })))
 
@@ -304,12 +325,12 @@ export function useCopilot() {
       if (activeId.value && !getSession(activeId.value)) {
         const c = await getConversation(activeId.value)
         if (c) {
-          // A turn that was streaming when the tab died is stale on reload — settle it
-          // and note it was interrupted (its widgets finish via the build sweep).
-          const decorated = decorateStaleRun(c.messages)
-          const s = ensureSession(c.id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+          const s = ensureSession(c.id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
           if (c.reasoningLevel) setReasoning(c.reasoningLevel)
-          if (decorated) void persistSession(s)
+          // A turn that was streaming when the tab died is either still running on
+          // the server (mirror it) or really gone (mark it interrupted) — see
+          // reconcileTail; never declared dead before the run mirror has answered.
+          reconcileTail(s)
         }
       }
     } catch (err) {
@@ -344,7 +365,206 @@ export function useCopilot() {
           })
           .catch(() => {})
       }
+      // A conversation this tab is only MIRRORING (its turn runs on the server) gets
+      // the server's own writes: the settled answer lands here as a doc change, often
+      // before the run row reports 'done'.
+      for (const s of allSessions()) {
+        if (!ids.includes(s.id) || s.controller || !s.remoteRunId) continue
+        void adoptSettledTurn(s)
+      }
     })
+  }
+
+  // ── Durable runs: mirror what the server is doing ──────────────────────────
+  //
+  // In platform mode a turn executes on the server as a `copilot_runs` row. This tab
+  // sees every row of the account through useCopilotRuns; here is what it does with
+  // them: paint a run's checkpoint into the conversation while it runs (another
+  // device sent it, or this tab's own stream dropped), adopt the finished doc when it
+  // settles, and put a parked trade confirmation in front of the user.
+  if (import.meta.client && !runsListenerRegistered) {
+    runsListenerRegistered = true
+    onCopilotRunsChange((runs) => applyMirroredRuns(runs))
+  }
+
+  /** The assistant turn a run belongs to, in a loaded session. */
+  function turnOf(s: CopilotSession, turnId: string): CopilotMessage | undefined {
+    return s.messages.value.find((m) => m.id === turnId && m.role === 'assistant')
+  }
+
+  /** Follow a run in this session: lock the composer and paint its checkpoint. */
+  function mirrorRun(s: CopilotSession, run: MirroredCopilotRun): void {
+    const turn = turnOf(s, run.turnId)
+    if (!turn) return
+    s.remoteRunId = run.id
+    remoteMisses.delete(s.id)
+    markRunning(s.id)
+    s.status.value = 'streaming'
+    turn.runId = run.id
+    if (turn.status !== 'running') turn.status = 'running'
+    if (run.progress) {
+      turn.events = JSON.parse(JSON.stringify(run.progress.events)) as CopilotEvent[]
+      if (run.progress.contextTokens && !s.contextTokens.value) {
+        s.contextTokens.value = run.progress.contextTokens
+        s.contextAt.value = Math.max(0, s.messages.value.findIndex((m) => m.id === run.turnId))
+        recomputeContext()
+      }
+    }
+  }
+
+  /** Stop following a run: release the lock; the doc (if settled) is adopted. */
+  function unmirrorRun(s: CopilotSession, status: 'ready' | 'error'): void {
+    s.remoteRunId = null
+    remoteMisses.delete(s.id)
+    markStopped(s.id)
+    s.status.value = status
+  }
+
+  /**
+   * Replace a mirrored session's transcript with the stored conversation once the
+   * stored copy carries the SETTLED turn. Called when the run reports done/error and
+   * when the doc itself changes; whichever lands second finds the work already done.
+   */
+  async function adoptSettledTurn(s: CopilotSession, run?: MirroredCopilotRun): Promise<boolean> {
+    if (s.controller) return false
+    const c = await getConversation(s.id).catch(() => undefined)
+    const running = s.messages.value.find((m) => m.role === 'assistant' && m.status === 'running')
+    const last = c ? [...c.messages].reverse().find((m) => m.role === 'assistant') : undefined
+    // Only adopt a copy that has moved past what we are showing: a stale doc (the
+    // send-time stub) must not overwrite a live checkpoint with an empty bubble.
+    const docSettled = !!c && !(running && (!last || last.id !== running.id || last.status === 'running'))
+    if (docSettled) {
+      unmirrorRun(s, last?.status === 'error' ? 'error' : 'ready')
+      ensureSession(s.id, { messages: c!.messages, usage: c!.usage ?? zeroUsage(), reasoningLevel: c!.reasoningLevel })
+      recomputeContext()
+      return true
+    }
+    // The row says the run settled but the doc still shows the stub — the server's
+    // write lost to a stale client write (a journal replayed after the sending tab
+    // died). The row's final checkpoint IS the settled turn: take it from there and
+    // repair the doc.
+    if (run && !isActiveRunStatus(run.status) && run.progress && running && running.id === run.turnId) {
+      running.events = settleOpenSteps(JSON.parse(JSON.stringify(run.progress.events)) as CopilotEvent[])
+      running.status = run.status === 'error' ? 'error' : 'done'
+      running.runId = run.id
+      if (run.progress.usage) running.usage = usageForAnswerDisplay(run.progress.usage, assistantText(running))
+      unmirrorRun(s, run.status === 'error' ? 'error' : 'ready')
+      schedulePersist(s)
+      return true
+    }
+    return false
+  }
+
+  /**
+   * A conversation loaded from storage whose last assistant turn is still 'running'
+   * is one of two things: a turn executing on the server right now (follow it), or
+   * one whose tab died with it (settle it as interrupted, retryable). The run
+   * mirror decides which — and until it has answered once, neither is assumed: a
+   * reload used to declare every live turn dead here, and overwrite the row with
+   * that verdict while the server was still writing the real answer.
+   */
+  function reconcileTail(s: CopilotSession): void {
+    const last = s.messages.value[s.messages.value.length - 1]
+    if (!last || last.role !== 'assistant' || last.status !== 'running') return
+    if (s.controller) return
+    const run = runsState.value[s.id]
+    if (run && run.turnId === last.id) {
+      if (isActiveRunStatus(run.status)) {
+        mirrorRun(s, run)
+        return
+      }
+      // Settled on the server: the doc has (or is about to have) the real answer.
+      void adoptSettledTurn(s, run).then((adopted) => {
+        if (!adopted) decorateAsInterrupted(s)
+      })
+      return
+    }
+    // No run known for it. In platform mode wait for the mirror's first answer; a
+    // BYOK turn ran in a browser that is gone, and nothing will finish it.
+    if (mode.value === 'platform' && !runsReady.value) return
+    if (s.remoteRunId) return
+    decorateAsInterrupted(s)
+  }
+
+  function decorateAsInterrupted(s: CopilotSession): void {
+    if (s.controller || s.remoteRunId) return
+    const decorated = decorateStaleRun(s.messages.value)
+    if (!decorated) return
+    s.messages.value = decorated
+    s.status.value = 'error'
+    void persistSession(s)
+  }
+
+  /** Put a parked trade confirmation in front of the user, once per ask, on
+   *  whichever device is awake; the first answer wins server-side. */
+  function offerConfirm(run: MirroredCopilotRun): void {
+    const ask = run.pendingConfirm
+    if (!ask || ask.decision || confirmsAsked.has(ask.toolUseId)) return
+    confirmsAsked.add(ask.toolUseId)
+    void toolDeps
+      .buildDeps()
+      .requestOrderConfirm(ask.request)
+      .then((ok) => confirmCopilotRun(run.id, ask.toolUseId, ok))
+      .catch(() => confirmCopilotRun(run.id, ask.toolUseId, false))
+  }
+
+  function applyMirroredRuns(runs: Record<string, MirroredCopilotRun>): void {
+    for (const run of Object.values(runs)) {
+      offerConfirm(run)
+      const s = getSession(run.conversationId)
+      if (!s) continue
+      if (isActiveRunStatus(run.status)) {
+        // This tab's own attached stream paints it; the mirror only fills in when the
+        // stream is gone (the session then has no controller but a remoteRunId).
+        if (s.controller) continue
+        if (!turnOf(s, run.turnId)) {
+          // Another device sent a turn this tab has not seen yet: pick the stub up
+          // from the doc, then follow it.
+          void getConversation(s.id)
+            .then((c) => {
+              if (!c || s.controller) return
+              ensureSession(s.id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+              const now = runsState.value[s.id]
+              if (now && isActiveRunStatus(now.status)) mirrorRun(s, now)
+            })
+            .catch(() => {})
+          continue
+        }
+        mirrorRun(s, run)
+      } else if (s.remoteRunId === run.id || (!s.controller && turnOf(s, run.turnId)?.status === 'running')) {
+        void adoptSettledTurn(s, run).then((adopted) => {
+          if (adopted) return
+          // Settled without a settled doc (a deleted conversation, a write that
+          // failed): don't leave a spinner — show it as interrupted and retryable.
+          if (turnOf(s, run.turnId)?.status === 'running') {
+            unmirrorRun(s, 'error')
+            decorateAsInterrupted(s)
+          } else unmirrorRun(s, run.status === 'error' ? 'error' : 'ready')
+        })
+      }
+    }
+    // Sessions following a run the mirror no longer reports: gone from the table
+    // (retention, a wipe) or never there. Two consecutive misses before acting —
+    // the first refresh after a detach can legitimately predate the row's update.
+    for (const s of allSessions()) {
+      if (s.controller || !s.remoteRunId) continue
+      if (runs[s.id] && isActiveRunStatus(runs[s.id]!.status)) continue
+      if (runs[s.id]) continue // settled: handled above
+      const misses = (remoteMisses.get(s.id) ?? 0) + 1
+      remoteMisses.set(s.id, misses)
+      if (misses < 2) continue
+      void adoptSettledTurn(s).then((adopted) => {
+        if (adopted) return
+        unmirrorRun(s, 'error')
+        decorateAsInterrupted(s)
+      })
+    }
+    // Storage-loaded tails that were waiting for the mirror's first answer.
+    if (runsReady.value) {
+      for (const s of allSessions()) {
+        if (!s.controller && !s.remoteRunId) reconcileTail(s)
+      }
+    }
   }
 
   if (import.meta.client) {
@@ -473,168 +693,20 @@ export function useCopilot() {
   // ── Building the Anthropic request ───────────────────────────────────────
 
   /** Map the transcript to Anthropic message params. User turns carry multimodal
-   *  content (text + images + inlined data); assistant turns carry their answer text. */
+   *  content (text + images + inlined data); assistant turns carry their answer
+   *  (or reasoning / error, so a hole can never become two user turns in a row). */
   function buildHistory(upto: CopilotMessage[]): Array<{ role: 'user' | 'assistant', content: unknown }> {
-    const out: Array<{ role: 'user' | 'assistant', content: unknown }> = []
-    for (const m of upto) {
-      // A compaction summary IS the history it replaced — sent as the user turn it
-      // structurally is, tagged so the model reads it as a record rather than as
-      // something the user just said.
-      if (m.summary) {
-        out.push({
-          role: 'user',
-          content: [{ type: 'text', text: `<conversation_summary>\n${m.summary.text}\n</conversation_summary>` }]
-        })
-      } else if (m.role === 'user') {
-        const blocks: unknown[] = []
-        for (const part of m.parts ?? []) {
-          if (part.type === 'text') {
-            if (part.text.trim()) blocks.push({ type: 'text', text: part.text })
-          } else {
-            const att = part.attachment
-            if (att.kind === 'image') {
-              const comma = att.url.indexOf(',')
-              const data = comma >= 0 ? att.url.slice(comma + 1) : att.url
-              blocks.push({ type: 'image', source: { type: 'base64', media_type: att.mediaType || 'image/png', data } })
-            } else {
-              const bodyText = (att.text ?? '').slice(0, MAX_DATA_INLINE)
-              blocks.push({ type: 'text', text: `Attached file ${att.name} (${att.mediaType}):\n${bodyText}` })
-            }
-          }
-        }
-        if (blocks.length) out.push({ role: 'user', content: blocks })
-      } else {
-        const text = assistantText(m)
-        if (text && m.status !== 'error') out.push({ role: 'assistant', content: text })
-      }
-    }
-    return out
+    return buildCopilotHistory(upto)
   }
 
 
   // ── The send / stream / tool loop ────────────────────────────────────────
 
-  /** Live mutation helpers over the last assistant message's timeline. Mutating the
-   *  reactive event objects in place (Vue deep reactivity) keeps delta painting
-   *  cheap — no whole-array reassignment per token. */
+  /** Live mutation helpers over the last assistant message's timeline — the shared
+   *  recorder (also what the server run engine records with), bound to the live
+   *  reactive `events` array so delta painting stays an in-place string append. */
   function makeEventSink(session: CopilotSession, assistantMsgId: string) {
-    const liveEvents = () => session.messages.value.find((m) => m.id === assistantMsgId)?.events
-    const byKey = new Map<string, string>() // blockKey/toolUseId → event id
-    // Progress patches can arrive before the tool-run event has created the step
-    // (the executor is called synchronously after tool-run, but a fake/test client
-    // or a future reorder must not lose the binding) — so they're replayed on create.
-    const pendingProgress = new Map<string, CopilotToolProgress>()
-
-    function applyProgress(e: CopilotEvent | undefined, patch: CopilotToolProgress) {
-      if (e?.type !== 'tool') return
-      if (patch.build) e.build = patch.build
-      if (patch.ask) e.ask = patch.ask
-    }
-
-    function push(ev: CopilotEvent) {
-      liveEvents()?.push(ev)
-    }
-    function find(eventId: string): CopilotEvent | undefined {
-      return liveEvents()?.find((e) => e.id === eventId)
-    }
-    function ensureStep(mapKey: string, make: () => CopilotEvent): CopilotEvent | undefined {
-      let e = find(byKey.get(mapKey) ?? '')
-      if (!e) {
-        e = make()
-        byKey.set(mapKey, e.id)
-        push(e)
-        const queued = pendingProgress.get(mapKey)
-        if (queued) {
-          pendingProgress.delete(mapKey)
-          applyProgress(find(e.id), queued)
-        }
-      }
-      return e
-    }
-
-    /** Live patch from a running tool (see makeCopilotExecutor hooks). */
-    function onProgress(toolUseId: string, patch: CopilotToolProgress) {
-      const e = find(byKey.get(toolUseId) ?? '')
-      if (e) applyProgress(e, patch)
-      else pendingProgress.set(toolUseId, patch)
-    }
-
-    function onEvent(ev: LoopEvent) {
-      switch (ev.kind) {
-        case 'thinking-start': {
-          const id = copilotUid()
-          byKey.set(ev.blockKey, id)
-          push({ id, type: 'thinking', text: '', done: false })
-          break
-        }
-        case 'thinking-delta': {
-          const e = find(byKey.get(ev.blockKey) ?? '')
-          if (e?.type === 'thinking') e.text += ev.delta
-          break
-        }
-        case 'thinking-stop': {
-          const e = find(byKey.get(ev.blockKey) ?? '')
-          if (e?.type === 'thinking') e.done = true
-          break
-        }
-        case 'text-start': {
-          const id = copilotUid()
-          byKey.set(ev.blockKey, id)
-          push({ id, type: 'text', text: '', done: false })
-          break
-        }
-        case 'text-delta': {
-          const e = find(byKey.get(ev.blockKey) ?? '')
-          if (e?.type === 'text') e.text += ev.delta
-          break
-        }
-        case 'text-stop': {
-          const e = find(byKey.get(ev.blockKey) ?? '')
-          if (e?.type === 'text') e.done = true
-          break
-        }
-        case 'search-start': {
-          const id = copilotUid()
-          byKey.set(ev.toolUseId, id)
-          push({ id, type: 'search', useId: ev.toolUseId, query: ev.query, status: 'running', startedAt: Date.now() })
-          break
-        }
-        case 'search-result': {
-          const e = ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'search', useId: ev.toolUseId, query: ev.query, status: 'running', startedAt: Date.now() }))
-          if (e?.type === 'search') {
-            e.results = ev.results
-            e.error = ev.error
-            e.status = ev.error ? 'error' : 'done'
-          }
-          break
-        }
-        case 'tool-start': {
-          ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'tool', useId: ev.toolUseId, name: ev.name, kind: copilotToolKind(ev.name), title: copilotToolTitle(ev.name), status: 'running', startedAt: Date.now() }))
-          break
-        }
-        case 'tool-run': {
-          const e = ensureStep(ev.toolUseId, () => ({ id: copilotUid(), type: 'tool', useId: ev.toolUseId, name: ev.name, kind: copilotToolKind(ev.name), title: copilotToolTitle(ev.name), status: 'running', startedAt: Date.now() }))
-          if (e?.type === 'tool') e.input = ev.input
-          break
-        }
-        case 'tool-result': {
-          const e = find(byKey.get(ev.toolUseId) ?? '')
-          if (e?.type === 'tool') {
-            e.resultText = ev.result.content
-            e.meta = ev.result.meta
-            e.status = ev.result.isError ? 'error' : 'done'
-            e.durationMs = Date.now() - e.startedAt
-          }
-          break
-        }
-        case 'refusal': {
-          push({ id: copilotUid(), type: 'refusal', text: ev.explanation })
-          break
-        }
-      }
-    }
-
-    return { onEvent, onProgress }
+    return createCopilotEventRecorder(() => session.messages.value.find((m) => m.id === assistantMsgId)?.events)
   }
 
   function setAssistantStatus(session: CopilotSession, id: string, s: CopilotMessage['status']) {
@@ -851,7 +923,10 @@ export function useCopilot() {
    */
   function releaseStaleLock(id: string): boolean {
     if (!runningIds.has(id)) return true
-    if (getSession(id)?.controller) return false
+    const s = getSession(id)
+    // A remoteRunId with no controller is a turn executing on the server that this
+    // tab is following — mid-turn, not leaked.
+    if (s?.controller || s?.remoteRunId) return false
     console.warn('[nexow] copilot released a leaked run lock', id)
     markStopped(id)
     return true
@@ -876,6 +951,12 @@ export function useCopilot() {
     // writes into `session` (captured), so if the user starts a new chat or opens
     // another thread mid-run, this one keeps streaming into its own transcript.
     const session = activeSession()
+    // Hold the run lock across the awaited pre-flight. That window can last
+    // seconds; without it a second Enter starts a parallel turn in the same
+    // thread (consecutive user bubbles, two Anthropic calls, the follow-up
+    // looking like "AI unavailable"). Released before auto-compact, which
+    // takes the same lock for itself.
+    markRunning(session.id)
 
     // Pre-flight, tolerated rather than required. Both read storage — the second also
     // re-reads the account vault — so on a flaky connection either can reject, and a
@@ -901,6 +982,7 @@ export function useCopilot() {
     } catch (err) {
       console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
     }
+    markStopped(session.id)
 
     // Nearly full: fold the old turns away BEFORE this question is appended, so the
     // summary card lands above it in the timeline rather than between the user and the
@@ -914,6 +996,7 @@ export function useCopilot() {
       // their text back to the composer (see send()).
       if (outcome === 'aborted') return false
     }
+    markRunning(session.id)
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
@@ -943,6 +1026,7 @@ export function useCopilot() {
     }
 
     if (needsAuthGate()) {
+      markStopped(session.id)
       session.messages.value = [...session.messages.value, userMsg, authGateMessage()]
       session.status.value = 'error'
       clearPending()
@@ -969,6 +1053,7 @@ export function useCopilot() {
 
     const controller = new AbortController()
     session.controller = controller
+    session.remoteRunId = null
     markRunning(session.id)
     let usage = zeroUsage()
     // Flipped by the first onUsage callback — see the measurement note there.
@@ -976,6 +1061,12 @@ export function useCopilot() {
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
     const startedAt = Date.now()
+    // Platform mode executes the turn as a durable SERVER run (see ~/copilot/copilotRun.ts):
+    // the loop, its tools and the settled answer all live server-side, this tab only
+    // streams the steps. `detached` is set when this tab's stream ended before the turn
+    // did — the turn is still running; the run mirror takes over painting it.
+    const serverRun = mode.value === 'platform'
+    let detached = false
     await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
     /** Append an event to THIS turn's message (the timeline the UI paints). */
@@ -996,54 +1087,129 @@ export function useCopilot() {
       // mid-thought with nothing on screen to explain it and no way back but a reload.
       const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
       const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
-      // Private mode → browser-direct with the user's key; platform mode → the
-      // credit-gated Nexow proxy adapter. Both satisfy the same loop client contract.
-      const client = mode.value === 'platform'
-        ? createPlatformAnthropic()
-        : await createBrowserAnthropic(apiKey.value)
-      const system = cachedSystem(buildCopilotSystemPrompt({
-        connectionsSummary: toolDeps.connectionsSummary(),
-        widgetsSummary: toolDeps.widgetsSummary(),
-        tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
-      }))
-      // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
-      const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
-      const serverTools = copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : []
-      const clientTools = copilotClientTools({
+      // ROUND ONE ONLY is the context measurement: its input is exactly system +
+      // history, the conversation as it stood when the user hit send. Later rounds
+      // carry the turn's own tool traffic, which is discarded when the turn ends
+      // (buildHistory keeps only the answer text), so counting them would report a
+      // prompt size that never existed.
+      const onUsage = (u: TokenUsage, first = firstRound) => {
+        if (first && firstRound) {
+          firstRound = false
+          const idx = session.messages.value.findIndex((m) => m.id === assistantMsg.id)
+          session.contextTokens.value = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens
+          session.contextAt.value = idx >= 0 ? idx : session.messages.value.length
+          recomputeContext()
+        }
+        usage = addUsage(usage, u)
+      }
+      const scope = {
         connectors: copilotPrefs.value.connectorsEnabled,
         widgets: copilotPrefs.value.widgetsEnabled,
         trading: copilotPrefs.value.tradingEnabled
-      })
-      await runCopilotAgentLoop({
-        client: client as unknown as AnthropicLike,
-        model: model.value,
-        maxTokens: COPILOT_MAX_TOKENS,
-        thinking: tuning.thinking,
-        outputConfig: tuning.outputConfig,
-        system,
-        messages: history,
-        serverTools,
-        clientTools: clientTools,
-        executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
-        onEvent,
-        onUsage: (u) => {
-          // ROUND ONE ONLY is the context measurement: its input is exactly system +
-          // history, the conversation as it stood when the user hit send. Later rounds
-          // carry the turn's own tool traffic, which is discarded when the turn ends
-          // (buildHistory keeps only the answer text), so counting them would report a
-          // prompt size that never existed.
-          if (firstRound) {
-            firstRound = false
-            const idx = session.messages.value.findIndex((m) => m.id === assistantMsg.id)
-            session.contextTokens.value = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens
-            session.contextAt.value = idx >= 0 ? idx : session.messages.value.length
-            recomputeContext()
+      }
+
+      const runLocalLoop = async () => {
+        // Browser-owned loop: BYOK talks to Anthropic directly; platform without a
+        // local key relays each round through /api/copilot/stream. Used for private
+        // mode and as a fallback when the durable run cannot even start.
+        const client = mode.value === 'private' || hasKey.value
+          ? await createBrowserAnthropic(apiKey.value)
+          : createPlatformAnthropic()
+        const system = cachedSystem(buildCopilotSystemPrompt({
+          connectionsSummary: toolDeps.connectionsSummary(),
+          widgetsSummary: toolDeps.widgetsSummary(),
+          tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
+        }))
+        const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
+        await runCopilotAgentLoop({
+          client: client as unknown as AnthropicLike,
+          model: model.value,
+          maxTokens: COPILOT_MAX_TOKENS,
+          thinking: tuning.thinking,
+          outputConfig: tuning.outputConfig,
+          system,
+          messages: history,
+          serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
+          clientTools: copilotClientTools(scope),
+          executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
+          onEvent,
+          onUsage: (u) => onUsage(u),
+          maxRounds: COPILOT_MAX_ROUNDS,
+          signal: controller.signal
+        })
+      }
+
+      if (serverRun) {
+        // The server owns this turn from here. What goes up is everything it needs to
+        // run with no browser: the Anthropic-shaped history, the user turn as it sits
+        // in the doc (so a settle can recreate it), the dial, and which screen the user
+        // is looking at (where create_widget lands). Images ride in the history only —
+        // the doc copy is stripped, exactly as the cloud sanitizer strips it.
+        const active = dashboards.activeDashboard.value
+        const request: CopilotRunRequest = {
+          conversationId: session.id,
+          turnId: assistantMsg.id,
+          model: model.value,
+          reasoningLevel: copilotPrefs.value.reasoningLevel,
+          webSearch: copilotPrefs.value.webSearch,
+          scope,
+          history,
+          userText: body,
+          userMessage: stripHeavyAttachments(userMsg),
+          activeScreenId: active?.id,
+          workspaceId: dashboards.activeWorkspaceId.value
+        }
+        try {
+          const end = await startCopilotRun(request, {
+            onRun: (runId) => {
+              session.remoteRunId = runId
+              const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
+              if (turn) turn.runId = runId
+            },
+            onFrame: (frame) => {
+              if (frame.type === 'event') onEvent(frame.ev)
+              else if (frame.type === 'progress') onProgress(frame.toolUseId, frame.patch)
+              else if (frame.type === 'usage') onUsage(frame.usage, frame.first)
+            }
+          }, { signal: controller.signal })
+
+          if (end.kind === 'detached') {
+            // The connection ended, the turn did not: it is checkpointed on the server
+            // and either finishes there within the grace or is resumed by the sweep. Keep
+            // the bubble running and hand it to the mirror — a user who closes a laptop
+            // lid mid-answer must find the answer, not an "interrupted" card.
+            detached = true
+            useCopilotRuns().refreshNow()
+            return true
           }
-          usage = addUsage(usage, u)
-        },
-        maxRounds: COPILOT_MAX_ROUNDS,
-        signal: controller.signal
-      })
+          if (end.kind === 'already-ran') {
+            // A retried POST for a turn the server already finished: the answer is in
+            // the doc.
+            detached = true
+            void adoptSettledTurn(session)
+            return true
+          }
+          if (end.kind === 'error') {
+            if (end.frame.code === 'insufficient_credits') failTurn(t('copilot.needCreditsInline'))
+            else failTurn(runErrorMessage(end.frame.code, end.frame.message))
+            return true
+          }
+          usage = end.usage.usage
+        } catch (err) {
+          if (
+            err instanceof InsufficientCreditsError
+            || err instanceof AuthRequiredError
+            || err instanceof AiUnavailableError
+          ) throw err
+          // The durable run never started (no service-role client, insert failed,
+          // platform codegen off). Falling back keeps Copilot usable instead of
+          // painting that as "the AI service is temporarily unavailable".
+          console.warn('[nexow] copilot durable run failed to start — falling back', err)
+          await runLocalLoop()
+        }
+      } else {
+        await runLocalLoop()
+      }
       // The loop finished — but "finished" is not the same as "answered". A turn that
       // emitted no event at all produced nothing to read, and marking it done painted a
       // blank COPILOT block the user could neither understand nor retry. That happens
@@ -1085,12 +1251,18 @@ export function useCopilot() {
       }
     } finally {
       session.controller = null
-      markStopped(session.id)
+      // A detached turn keeps its lock: it is still running, on the server, and the
+      // mirror (not this finally) settles it. Everything below is about a turn that
+      // ended here.
+      if (!detached) {
+        session.remoteRunId = null
+        markStopped(session.id)
+      }
       // Platform mode just settled credits server-side — sync the displayed balance.
       if (mode.value === 'platform') credits.refresh()
       // Stamp the turn's cost onto the message here, not on the success path: a turn
       // that errored or was stopped mid-flight still spent the tokens it spent.
-      const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
+      const turn = detached ? undefined : session.messages.value.find((m) => m.id === assistantMsg.id)
       if (turn) {
         turn.durationMs = Date.now() - startedAt
         const stamped = usageForAnswerDisplay(
@@ -1107,19 +1279,56 @@ export function useCopilot() {
           failTurn(t('copilot.streamInterruptedInline'))
         }
       }
-      if (usage.inputTokens + usage.outputTokens > 0) {
+      if (!detached && usage.inputTokens + usage.outputTokens > 0) {
         session.usage.value = addUsage(session.usage.value, usage)
-        void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
+        // A server run wrote its own usage event (Account → Usage) when it settled;
+        // recording it here too would count the turn twice.
+        if (!serverRun) void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
-      schedulePersist(session)
+      if (!detached) schedulePersist(session)
     }
     return true
   }
 
-  /** Cancel the in-flight run on the conversation currently in view. */
+  /** What a server-run failure code says to the user (the server's own wording is
+   *  the fallback for codes this build does not know). */
+  function runErrorMessage(code: CopilotRunErrorCode | string, message?: string): string {
+    switch (code) {
+      case 'insufficient_credits': return t('copilot.needCreditsInline')
+      case 'ai_unavailable': return t('copilot.aiUnavailableInline')
+      case 'ai_rate_limited': return t('copilot.aiRateLimitedInline')
+      case 'timeout': return t('copilot.runTimeoutInline')
+      case 'interrupted': return t('copilot.streamInterruptedInline')
+      default: return t('copilot.error', { msg: message || code })
+    }
+  }
+
+  /** The user turn as the server should store it: attachments without their inline
+   *  data (the cloud sanitizer's rule — the model already has them in the history). */
+  function stripHeavyAttachments(m: CopilotMessage): CopilotMessage {
+    const copy = JSON.parse(JSON.stringify(m)) as CopilotMessage
+    for (const part of copy.parts ?? []) {
+      if (part.type === 'attachment' && part.attachment.url.length > 2048) part.attachment.url = ''
+    }
+    return copy
+  }
+
+  /** Cancel the in-flight run on the conversation currently in view — the tab's own
+   *  stream, or a server run this tab is only following. The server is told FIRST
+   *  so the route reads the disconnect that follows as a Stop, not as a lost tab. */
   function stop() {
     const id = activeId.value
-    if (id) getSession(id)?.controller?.abort()
+    const s = id ? getSession(id) : undefined
+    if (!s) return
+    const runId = s.remoteRunId
+    if (runId) {
+      void cancelCopilotRun(runId).then(() => {
+        s.controller?.abort()
+        useCopilotRuns().refreshNow()
+      })
+      return
+    }
+    s.controller?.abort()
   }
 
   /** Re-run the last user turn (drops a trailing assistant turn first). */
@@ -1168,9 +1377,8 @@ export function useCopilot() {
     if (!getSession(id)) {
       const c = await getConversation(id)
       if (c) {
-        const decorated = decorateStaleRun(c.messages)
-        const s = ensureSession(id, { messages: decorated ?? c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
-        if (decorated) void persistSession(s)
+        const s = ensureSession(id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+        reconcileTail(s)
       } else ensureSession(id)
     }
     activeId.value = id
@@ -1203,7 +1411,13 @@ export function useCopilot() {
     const s = getSession(id)
     if (s) {
       s.discarded = true
+      if (s.remoteRunId) void cancelCopilotRun(s.remoteRunId)
       s.controller?.abort()
+      s.remoteRunId = null
+    } else {
+      // Not loaded here but running on the server (another device's turn): stop it too.
+      const run = runsState.value[id]
+      if (run && isActiveRunStatus(run.status)) void cancelCopilotRun(run.id)
     }
     const wasActive = activeId.value === id
     const next = closeTab(openTabIds.value, id, activeId.value)
@@ -1276,6 +1490,7 @@ export function useCopilot() {
     isStreaming,
     anyStreaming,
     isRunning,
+    isRemoteRun,
     model,
     copilotPrefs,
     conversations,
