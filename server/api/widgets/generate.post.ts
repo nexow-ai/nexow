@@ -50,8 +50,7 @@ import { createRepoDraft, isRepoTool } from '../../../app/codegen/repoDraft'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../../app/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { authUserId } from '../../utils/authUserId'
-import { serverSupabaseUser } from '#supabase/server'
+import { requestUserId } from '../../utils/requestUser'
 import {
   createBuildJob,
   finishGenerationResult,
@@ -174,11 +173,11 @@ export default defineEventHandler(async (event) => {
   // start() AFTER an immediate phase ping flushes headers. Auth still runs here so an
   // anonymous caller gets a real HTTP 401 (status is spent once the stream opens).
   const thinkingOn = !body.fast
-  const user = await serverSupabaseUser(event)
-  if (!user) {
+  // Cookie on the web, `Authorization: Bearer` from the mobile app — see requestUser.ts.
+  const userId = await requestUserId(event)
+  if (!userId) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
   }
-  const userId = authUserId(user)
 
   // Durable-build bookkeeping: a chat turn bound to a widget is recorded as a job
   // once the stream is open (see start()). Attached completion just marks it done
