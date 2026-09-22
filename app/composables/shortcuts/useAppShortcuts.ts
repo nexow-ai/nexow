@@ -9,6 +9,7 @@ const PANEL_TOGGLES = new Set([
   'toggle-mission-control',
   'toggle-agents',
   'toggle-copilot',
+  'toggle-kwami',
   'toggle-account',
   'toggle-reputation',
   'toggle-community',
@@ -76,6 +77,7 @@ function useShortcutActions(): Record<string, () => void> {
     await nuxtApp.runWithContext(() => useCopilot().newChat())
   }
   const { prefs: copilotPrefs, toggle: toggleCopilotPref, setReasoning, toggleControlsOpen } = useCopilotPrefs()
+  const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
   const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
@@ -145,6 +147,7 @@ function useShortcutActions(): Record<string, () => void> {
     'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
+    'toggle-kwami': () => { kwamiOpen.value = !kwamiOpen.value },
     'toggle-reputation': () => { reputationOpen.value = !reputationOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
     'toggle-marketplace': () => { marketplaceOpen.value = !marketplaceOpen.value },
@@ -162,6 +165,7 @@ function isOverlayOpen(): boolean {
   const { mcOpen } = useBotsMissionControl()
   const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
+  const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
   const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
@@ -171,7 +175,7 @@ function isOverlayOpen(): boolean {
   const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
   const { anyOpen: customPanelOpen } = useCustomPanels()
-  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
+  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || kwamiOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {

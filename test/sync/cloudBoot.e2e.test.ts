@@ -48,11 +48,12 @@ import {
 import { wipeLocalData } from '~/backup'
 import { setStorageMode } from '~/sync/mode'
 import { setSyncSession } from '~/sync/session'
-import { rowFromRecord } from '~/sync/docTypes'
+import { FLUSH_TIER_MS, rowFromRecord, type DocCollection } from '~/sync/docTypes'
 import { cacheHas, cacheReplaceAll, watermark, __resetDocCache } from '~/sync/cache'
 import { flushOutbox, pendingWrites, __resetOutbox } from '~/sync/outbox'
 import {
   cloudHydrated,
+  DEFERRED_HYDRATION_COLLECTIONS,
   feedStatus,
   hydrateFromCloud,
   registerSettingsApplier,
@@ -771,6 +772,31 @@ describe('cloud-default end to end', () => {
     const names = (await indexedDB.databases()).map((d) => d.name)
     expect(names).toContain('nexow-accounts')
     expect(names).toContain('nexow-keyring')
+  })
+
+  // The boot pull runs as several CONCURRENT keyset scans, partitioned by collection
+  // (the two unbounded widget child collections get a stream each; everything else
+  // shares the third). The hazard that buys is silent: a collection that falls
+  // through the partition is not an error, it is a boot that quietly comes up
+  // missing those docs — and 'meta' alone holds the migration marker, so losing it
+  // would re-run the legacy migration on every boot. This asserts the partition is
+  // exhaustive against the collection registry itself, so a NEW collection cannot be
+  // added without being pulled.
+  it('the split boot pull still fetches every collection that is not deferred', async () => {
+    setStorageMode('cloud')
+    const all = Object.keys(FLUSH_TIER_MS) as DocCollection[]
+    peerUpsert(all.map((c) => ({ collection: c, doc_id: `probe-${c}`, data: { probe: c } })))
+
+    const { rows } = await hydrateFromCloud()
+
+    const deferred = all.filter((c) => DEFERRED_HYDRATION_COLLECTIONS.includes(c))
+    const eager = all.filter((c) => !deferred.includes(c))
+    expect(eager.length).toBeGreaterThan(15) // the registry, not a hand-written list
+    for (const c of eager) expect([c, cacheHas(c, `probe-${c}`)]).toEqual([c, true])
+    // ...and the deferred half is still deferred — the streams must not have widened
+    // into "pull everything", which is the other way to make this test pass.
+    for (const c of deferred) expect([c, cacheHas(c, `probe-${c}`)]).toEqual([c, false])
+    expect(rows).toBe(eager.length)
   })
 })
 

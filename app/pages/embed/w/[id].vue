@@ -4,6 +4,16 @@ definePageMeta({ layout: false })
 const route = useRoute()
 const widgetId = computed(() => String(route.params.id ?? ''))
 const headers = import.meta.server ? useRequestHeaders(['authorization']) : undefined
+const mobileAccessToken = useState<string | null>(`mobile-widget-embed-token:${widgetId.value}`, () => null)
+
+function bearerToken(value: string | null | undefined): string | null {
+  const match = /^Bearer\s+(.+)$/i.exec(value?.trim() ?? '')
+  return match?.[1]?.trim() || null
+}
+
+if (import.meta.server) {
+  mobileAccessToken.value = bearerToken(headers?.authorization)
+}
 
 const { data: widget, error } = await useAsyncData(
   () => `mobile-widget-embed:${widgetId.value}`,
@@ -24,24 +34,34 @@ useHead(() => ({
 </script>
 
 <template>
-  <main class="min-h-dvh bg-default text-default">
+  <main class="h-dvh w-full overflow-hidden bg-default text-default">
     <ClientOnly v-if="widget?.code">
-      <WidgetsRuntime
-        class="h-dvh w-full"
-        :code="widget.code"
-        :files="widget.files"
-        :widget-id="widget.id"
-        :title="widget.title"
-        stats="off"
-      />
+      <!-- The runtime's own root is `h-full`, so its height comes from THIS box.
+           Passing `h-dvh` as a class used to land beside that `h-full` on the
+           same element, `h-full` won the cascade, the root resolved to auto
+           against a min-height parent, and the iframe inside fell back to the
+           150px an unsized iframe gets — half a phone of widget, then white. -->
+      <div class="h-dvh w-full">
+        <WidgetsRuntime
+          :code="widget.code"
+          :files="widget.files"
+          :widget-id="widget.id"
+          :title="widget.title"
+          :initial-state="widget.state"
+          :initial-store-items="widget.storeItems"
+          :mobile-auth-token="mobileAccessToken"
+          fill-viewport
+          stats="off"
+        />
+      </div>
       <template #fallback>
-        <div class="flex min-h-dvh items-center justify-center text-sm text-muted">
+        <div class="flex h-dvh items-center justify-center text-sm text-muted">
           Loading widget...
         </div>
       </template>
     </ClientOnly>
 
-    <section v-else class="flex min-h-dvh items-center justify-center px-6 text-center">
+    <section v-else class="flex h-dvh items-center justify-center px-6 text-center">
       <div class="max-w-sm space-y-3">
         <div class="mx-auto flex size-10 items-center justify-center rounded-full bg-muted">
           <UIcon name="i-lucide-cloud-off" class="size-5 text-muted" />

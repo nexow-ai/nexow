@@ -109,6 +109,7 @@ export function useDeepLinks() {
   const marketplace = useMarketplacePanel()
   const store = useStorePanel()
   const copilot = useCopilotPanel()
+  const kwami = useKwamiPanel()
   const library = useWidgetLibrary()
   const bots = useBotsPanel()
   const agents = useAgentsPanel()
@@ -294,6 +295,15 @@ export function useDeepLinks() {
         themes.themesOpen.value = true
       },
       readSub: () => appearance.editingThemeId.value || ''
+    },
+
+    // `?kwami` — the whole address. The blob's look is an account PREFERENCE, not
+    // a place: encoding it here would make a shared link repaint the recipient's
+    // own companion, the same hostile move `?themes=<id>` refuses to make.
+    kwami: {
+      isOpen: () => kwami.kwamiOpen.value,
+      setOpen: (open) => { kwami.kwamiOpen.value = open },
+      readSub: () => ''
     },
 
     // `?monitor` — the whole address: the panel is one scroller of live

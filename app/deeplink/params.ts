@@ -42,6 +42,7 @@ export const PANEL_KEYS = [
   'marketplace',
   'store',
   'copilot',
+  'kwami',
   'library',
   'bots',
   'agents',

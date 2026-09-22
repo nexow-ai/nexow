@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vite
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { drainActivity } from '~/codegen/activity'
+import { MAX_FILE_CHARS } from '~/widgets/files'
 import { WIDGET_BUILD_TIMEOUT_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
@@ -450,7 +451,7 @@ describe('POST /api/widgets/generate', () => {
   // wire, so the model moved on and the client committed code the caps had just rejected.
   it('reports a refused write_widget as refused, and puts nothing on the wire', async () => {
     bodyToReturn = { messages: [{ role: 'user', content: 'make it huge' }], label: 'huge' }
-    const tooBig = `export async function render(ctx){ ctx.mount.textContent = '${'x'.repeat(100_001)}' }`
+    const tooBig = `export async function render(ctx){ ctx.mount.textContent = '${'x'.repeat(MAX_FILE_CHARS + 1)}' }`
     let round = 0
     const toolResults: string[] = []
     streamFn.mockImplementation((args: unknown) => {

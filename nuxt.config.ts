@@ -651,6 +651,7 @@ export default defineNuxtConfig({
         'codemirror',
         'hls.js',
         'idb',
+        'kwami',
         'marked',
         'shiki/core',
         'shiki/engine/javascript',

@@ -30,6 +30,18 @@ describe('widgetEmbedFromDocs', () => {
           data: { version: { id: 'v2', prompt: 'new', code: 'render()', files: [{ path: 'index.js', code: 'render()' }], createdAt: 2 } },
           deleted: false
         }
+      ],
+      {
+        data: { widgetId: 'widget-1', state: { filter: 'open' } },
+        deleted: false
+      },
+      [
+        {
+          collection: 'widget-data',
+          doc_id: 'widget-1:task-1',
+          data: { widgetId: 'widget-1', key: 'task-1', value: { done: false }, updatedAt: 2 },
+          deleted: false
+        }
       ]
     )
 
@@ -38,9 +50,13 @@ describe('widgetEmbedFromDocs', () => {
       versionId: 'v2',
       title: 'Revenue monitor',
       code: 'render()',
+      state: { filter: 'open' },
       updatedAt: '2026-09-08T10:00:00Z'
     })
     expect(embed?.files).toHaveLength(1)
+    expect(embed?.storeItems).toEqual([
+      { widgetId: 'widget-1', key: 'task-1', value: { done: false }, updatedAt: 2 }
+    ])
   })
 
   it('falls back to legacy inline versions and picks the newest runnable version', () => {
