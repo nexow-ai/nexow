@@ -21,9 +21,12 @@ export interface BootTrace {
   mark(label: string): void
   /** Attach a number to the last mark (doc counts, etc.). */
   detail(text: string): void
-  /** Wait for the workspace to paint, mark that as `label`, then print. Mounting
-   *  every widget runtime is often the largest single slice, and it happens after
-   *  the boot chain hands over — reporting before it would blame the wrong step. */
+  /** Wait for the workspace to paint and mark that as `label`. Resolves after the
+   *  mark, so the caller can go on timing what happens next — the widget sandboxes
+   *  booting behind the splash, which is often the largest slice of all and happens
+   *  after the boot chain hands over. */
+  afterPaint(label: string): Promise<void>
+  /** `afterPaint` + `report`, for a boot with nothing to time after the paint. */
   finishAfterPaint(label: string): void
   /** Print the line. Safe to call once; later calls are ignored. */
   report(): void
@@ -88,11 +91,16 @@ export function startBootTrace(): BootTrace {
       const i = steps.length - 1
       if (i >= 0) steps[i] = `${steps[i]} (${text})`
     },
-    finishAfterPaint(label: string) {
-      afterPaint(() => {
-        trace.mark(label)
-        trace.report()
+    afterPaint(label: string) {
+      return new Promise<void>((resolve) => {
+        afterPaint(() => {
+          trace.mark(label)
+          resolve()
+        })
       })
+    },
+    finishAfterPaint(label: string) {
+      void trace.afterPaint(label).then(() => trace.report())
     },
     report() {
       if (reported) return

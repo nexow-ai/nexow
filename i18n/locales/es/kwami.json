@@ -1,0 +1,21 @@
+{
+  "kwami": {
+    "title": "Kwami",
+    "close": "Cerrar Kwami",
+    "loading": "Despertando a tu Kwami…",
+    "failed": "El renderizador 3D no ha podido arrancar aquí. Tus ajustes siguen guardados.",
+    "presets": "Preajustes",
+    "skin": "Acabado",
+    "colors": "Colores",
+    "colorAxis": "Color {axis}",
+    "shape": "Forma",
+    "scale": "Tamaño",
+    "surface": "Superficie",
+    "shininess": "Brillo",
+    "opacity": "Opacidad",
+    "wireframe": "Malla",
+    "spin": "Giro",
+    "randomize": "Aleatorio",
+    "reset": "Restablecer"
+  }
+}

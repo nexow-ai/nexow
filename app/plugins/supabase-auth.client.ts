@@ -28,7 +28,9 @@ import {
   registerCollectionApplier,
   registerSettingsApplier
 } from '~/sync/replicator'
-import { startBootTrace } from '~/sync/bootTrace'
+import { startBootTrace, type BootTrace } from '~/sync/bootTrace'
+import { bootStage } from '~/sync/bootProgress'
+import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 import { primePostersSoon } from '~/widgets/posters'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
 import { whenAppUnlocked } from '~/utils/security/appLockGate'
@@ -354,6 +356,23 @@ export default defineNuxtPlugin((nuxtApp) => {
   let bootedUid: string | null = null
   let bootInFlight: Promise<void> | null = null
 
+  /**
+   * Print the boot line once the first screen is genuinely up.
+   *
+   * 'mount' is the workspace painting under the splash; 'widgets' is what used to
+   * happen AFTER the loading screen went away and was therefore missing from every
+   * boot line — the sandboxed iframes building themselves a few at a time. Reporting
+   * at the paint blamed the wrong step for a boot people experienced as much longer.
+   */
+  function reportTraceAfterWidgets(trace: BootTrace): void {
+    void trace.afterPaint('mount')
+      .then(() => whenBootWidgetsSettled())
+      .then((gate) => {
+        trace.mark(`widgets ${gate.done}/${gate.total}`)
+        trace.report()
+      })
+  }
+
   /** The cloud boot: resolve mode → migrate legacy copies → hydrate → go live. */
   async function bootForUser(u: { sub?: string; id?: string }): Promise<void> {
     const uid = userId(u)
@@ -371,6 +390,10 @@ export default defineNuxtPlugin((nuxtApp) => {
     setBootState('hydrating')
 
     const trace = startBootTrace()
+    // The splash's progress bar from here on is this boot's own phases, not a timer
+    // (see ~/sync/bootProgress). Reported at the START of each phase: the bar creeps
+    // within a phase and steps between them, so the checkpoints mark entries.
+    bootStage('auth', 0.4)
     const run = (async () => {
       try {
         // App Lock first: hydrating the account and mounting the workspace behind
@@ -381,6 +404,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         // on the vault gate, so a locked boot could park here indefinitely.
         // Resolves synchronously on any device without App Lock.
         await whenAppUnlocked()
+        bootStage('auth', 1)
         const prof = profile.value as { storage_mode?: string } | null
         if (!prof) {
           // FAIL CLOSED: a failed/empty profile read must never default to 'cloud' —
@@ -416,7 +440,9 @@ export default defineNuxtPlugin((nuxtApp) => {
           // mounts, not after. Here the previews are on the device anyway — this only
           // moves the read in front of the race.
           await primePostersSoon()
+          bootStage('widgets', 0)
           setBootState('ready')
+          reportTraceAfterWidgets(trace)
           return
         }
         // The layout row lives in its own table and the useDashboards chunk is
@@ -439,14 +465,17 @@ export default defineNuxtPlugin((nuxtApp) => {
         dashboardsMod.catch(() => {})
         // Legacy copies migrate while the store seams still read IndexedDB.
         setStorageMode('local')
+        bootStage('migrate')
         await migrateLegacyIfNeeded()
         trace.mark('migrate')
+        bootStage('hydrate')
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
         const { rows } = await hydrateFromCloud()
         trace.mark('hydrate')
         trace.detail(`${rows} docs`)
+        bootStage('layout')
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
         startDocFeed(uid)
@@ -460,6 +489,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
         trace.mark('layout')
+        bootStage('layout', 0.7)
         // The device's own copy of the widget previews, so every box on the canvas can
         // paint its last rendered still on the FIRST frame instead of a blank rectangle
         // (see ~/widgets/posters). It has to land before 'ready': the render queue
@@ -470,8 +500,12 @@ export default defineNuxtPlugin((nuxtApp) => {
         // IndexedDB, not the plan.
         await primePostersSoon()
         trace.mark('posters')
+        // The workspace is about to mount UNDER the splash, and the splash stays up
+        // until its widgets have painted (~/widgets/bootGate). The last quarter of the
+        // bar is that: "3 of 12 widgets".
+        bootStage('widgets', 0)
         setBootState('ready')
-        trace.finishAfterPaint('mount')
+        reportTraceAfterWidgets(trace)
         // The rest of the account (previews, usage, notices, assistant transcripts)
         // streams in behind the mounted app — see DEFERRED_HYDRATION_COLLECTIONS.
         // Never awaited: nothing on the first frame reads any of it.

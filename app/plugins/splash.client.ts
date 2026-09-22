@@ -15,6 +15,8 @@ import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 import { ACCOUNT_SWITCH_NOTICE_KEY } from '~/composables/account/useAccounts'
 import { isSettledBoot, useAppBoot } from '~/composables/account/useAppBoot'
 import { appLockBootResumedAt, isAppLockHoldingBoot } from '~/utils/security/appLockGate'
+import { onBootWidgetProgress, rearmBootGate, releaseBootGate, whenBootWidgetsSettled } from '~/widgets/bootGate'
+import { bootStage, quietBootSplash, resetBootProgress } from '~/sync/bootProgress'
 
 /** How long a boot may sit unsettled before the splash gives up on it. */
 const HANG_FALLBACK_MS = 30000
@@ -54,6 +56,13 @@ export default defineNuxtPlugin((nuxtApp) => {
   let done = false
   let wallDismissed = false
   let paintToken = 0
+  // The last gate before the hand-over: the workspace has painted under the overlay
+  // and its widgets are building their sandboxes. See `awaitWidgets` below.
+  let widgetsUp = false
+  let awaitingWidgets = false
+  /** Bumped when a new boot starts, so a wait left over from the previous one cannot
+   *  report its widgets as this boot's (same idea as `paintToken`). */
+  let widgetToken = 0
 
   // Cloud-default boot: the splash must also outlast auth resolution + cloud
   // hydration — Vue's suspense resolves long before the account's data is in
@@ -69,6 +78,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (state === 'wall') {
       if (!wallDismissed) {
         wallDismissed = true
+        // Nothing is mounting behind the sign-in form; let go of the widget gate so a
+        // stray registration can't hold a later boot's clock.
+        releaseBootGate()
         win.nexowSplashFinish?.({ retain: true })
       }
       return
@@ -77,8 +89,38 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (state === 'hydrating' || state === 'pending') return
 
     if (!['ready', 'error'].includes(state) || done) return
+    // 'ready' means the DATA is in memory — not that the app is up. The workspace has
+    // just painted underneath this overlay and every widget on the visible screen is
+    // building its sandboxed iframe; fading now uncovers a stage of empty boxes and
+    // makes the user watch a second, undressed load. Stay up for it (bounded — see
+    // ~/widgets/bootGate) so 100% means the screen is actually there.
+    if (state === 'ready' && !widgetsUp) {
+      awaitWidgets()
+      return
+    }
+    if (state === 'error') releaseBootGate()
     done = true
     win.nexowSplashFinish?.()
+  }
+
+  /** Hold the overlay while the first screen's widgets boot, reporting their count
+   *  into the progress bar. Runs at most once; every exit is bounded by the gate. */
+  const awaitWidgets = () => {
+    if (awaitingWidgets) return
+    awaitingWidgets = true
+    const token = widgetToken
+    // Everything left is main-thread work in other people's iframes — stop repainting
+    // the decorative dot field and give them the frames.
+    quietBootSplash()
+    const stop = onBootWidgetProgress((count, total) => {
+      bootStage('widgets', total ? count / total : 1, { key: 'widgets', done: count, total })
+    })
+    void whenBootWidgetsSettled().then(() => {
+      stop()
+      if (token !== widgetToken) return
+      widgetsUp = true
+      finish()
+    })
   }
 
   /** After a settled boot state, wait for that surface to mount + paint. */
@@ -111,6 +153,17 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   watch(bootState, (state) => {
+    // A boot is starting. Anything the previous one (typically the auth wall, which
+    // releases the gate to dismiss itself) left behind belongs to that boot, not this
+    // one: re-arm the widget gate and the progress bar so a post-wall sign-in gets the
+    // same held hand-over a signed-in reload gets.
+    if (state === 'hydrating') {
+      widgetToken++
+      rearmBootGate()
+      resetBootProgress()
+      widgetsUp = false
+      awaitingWidgets = false
+    }
     // Only restore when the splash was actually soft-dismissed for the wall.
     // A brief pending→wall→hydrating race (session present, claims lagging) used
     // to call restore whenever prev==='wall', which RESET the progress bar to 0%

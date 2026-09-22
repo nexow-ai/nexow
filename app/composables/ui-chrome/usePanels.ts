@@ -12,6 +12,7 @@
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 export interface PanelActionDef {
   id: string
@@ -35,6 +36,10 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
+  // Kwami: the 3D companion from the npm `kwami` library — a live blob you shape
+  // from the panel. Sits with the other AI surfaces rather than with the system
+  // ones; it is a presence, not a readout.
+  { id: 'kwami', labelKey: 'kwami', icon: KWAMI_ICON },
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
   // Reputation: your points, level and badge wall. Sits next to Account — it is
   // still about you, it just outgrew being a tab of the account sheet.
