@@ -603,6 +603,20 @@
     let target = 0
     let lastTick = performance.now()
     let ticking = false
+    // ── Real progress ─────────────────────────────────────────────────────────
+    // Until the app reports a checkpoint (app/sync/bootProgress.ts) the bar runs on
+    // the synthetic crawl below — that window covers the bundle download and parse,
+    // which this script cannot see into. From the first report onward the boot drives
+    // the bar: `realTarget` is the furthest point actually reached and `realCeiling`
+    // is the end of the phase in progress, which the idle creep may approach but never
+    // pass. Both are monotonic; a bar that gives ground reads as the app failing.
+    let realDriven = false
+    let realTarget = 0
+    let realCeiling = 0
+    // Set while the app is naming a real step ("3 of 12 widgets"); the deadpan
+    // rotation below stands down for as long as there is something true to say.
+    let pinnedStatus = null
+    let writeStatus = null
     // Set while the App Lock glass covers the splash — see nexowSplashPause below.
     let paused = false
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -806,26 +820,42 @@
       dropTimer = setTimeout(drop, 800)
     }
 
+    // The easing is per-SECOND, not per-frame. The last phase of the boot is a dozen
+    // widget sandboxes compiling on this same main thread, so frames arrive 50ms+
+    // apart there — a fixed per-frame fraction made the bar visibly crawl exactly
+    // when it had the most real progress to show.
+    const easeRate = (perFrame, elapsed) => {
+      if (prefersReducedMotion) return 1
+      return 1 - Math.pow(1 - perFrame, elapsed / 16.7)
+    }
+
     const tick = (now) => {
       ticking = false
       const elapsed = Math.min(now - lastTick, 48)
       lastTick = now
 
       if (phase === 'loading') {
-        if (target < 88) {
-          target += elapsed * (target < 55 ? 0.026 : 0.009)
+        if (realDriven) {
+          // Creep toward the end of the phase the boot says it is in, so the bar
+          // keeps breathing between two checkpoints without ever claiming work that
+          // has not happened. A checkpoint itself moves the bar in one step.
+          if (target < realCeiling) target = Math.min(realCeiling, target + elapsed * 0.0016)
+          if (target < realTarget) target = realTarget
+        } else if (target < 55) {
+          // Nothing has reported yet: this is the bundle downloading and parsing,
+          // which no checkpoint can see into. Cover it, but stop WELL SHORT of the
+          // phases that do report — a head start of 88% would swallow the entire
+          // hydration and leave the honest signal with nowhere to show.
+          target += elapsed * (target < 35 ? 0.026 : 0.009)
         } else if (target < 98) {
-          // The real boot (auth + cloud hydration) is still settling. Keep
-          // crawling ~1%/s instead of parking dead at 88 — a frozen bar reads
-          // as a hang even when the app is a round-trip away from ready.
+          // Still nothing (a boot that never reaches the app's own reporting — the
+          // auth wall). Keep crawling ~1%/s rather than parking dead.
           target += elapsed * 0.0012
         }
-        const rate = prefersReducedMotion ? 1 : 0.07
-        current += (target - current) * rate
+        current += (target - current) * easeRate(0.07, elapsed)
       } else if (phase === 'finishing') {
         target = 100
-        const rate = prefersReducedMotion ? 1 : 0.24
-        current += (target - current) * rate
+        current += (target - current) * easeRate(0.24, elapsed)
         if (current >= 99.5) current = 100
         // Starved rAF: frames are arriving too slowly for the easing to land —
         // snap to 100 on real time instead of waiting out ~30 more frames.
@@ -870,6 +900,48 @@
       ensureTick()
     }
 
+    // ── Driven from the app: app/sync/bootProgress.ts ─────────────────────────
+    // `value` is where the boot actually is (0-98), `ceiling` the end of the phase
+    // it is in, and `status` an optional real step to print under the bar. Ignored
+    // once the splash is finishing: nothing the boot says can reopen it.
+    const STATUS_TEXT = {
+      widgets: {
+        en: (s) => `Starting your widgets… ${s.done}/${s.total}`,
+        es: (s) => `Arrancando tus widgets… ${s.done}/${s.total}`
+      }
+    }
+    window.nexowSplashProgress = (value, ceiling, status) => {
+      if (phase !== 'loading') return
+      const v = Math.max(0, Math.min(98, Number(value) || 0))
+      const c = Math.max(v, Math.min(98, Number(ceiling == null ? v : ceiling) || 0))
+      if (!realDriven) {
+        realDriven = true
+        // Adopt whatever the synthetic crawl had reached rather than snapping back
+        // to the first checkpoint: the bar may only ever move forward.
+        realTarget = target
+        realCeiling = target
+      }
+      if (v > realTarget) realTarget = v
+      if (c > realCeiling) realCeiling = c
+      if (realTarget > target) target = realTarget
+      if (status && STATUS_TEXT[status.key]) {
+        const line = STATUS_TEXT[status.key][readLocale() === 'es' ? 'es' : 'en'](status)
+        if (line !== pinnedStatus) {
+          pinnedStatus = line
+          writeStatus?.(line)
+        }
+      }
+      ensureTick()
+    }
+
+    // The boot's last phase is the widgets building their sandboxes — dozens of
+    // milliseconds of main-thread work each, on the same thread this canvas repaints
+    // every frame. Nobody is looking at the dots by then; the bar and the ring carry
+    // the rest on their own.
+    window.nexowSplashQuiet = () => {
+      stopField?.()
+    }
+
     window.nexowSplashRestore = () => {
       if (phase === 'done') return
       clearTimeout(dropTimer)
@@ -878,6 +950,10 @@
       phase = 'loading'
       current = 0
       target = 0
+      realDriven = false
+      realTarget = 0
+      realCeiling = 0
+      pinnedStatus = null
       lastTick = performance.now()
       retainInDom = false
       splash.classList.remove('nexow-splash--hide', 'nexow-splash--reveal', 'nexow-splash--finishing')
@@ -1157,6 +1233,13 @@
       order.unshift(lines[0])
       let statusIdx = 0
       statusEl.textContent = order[0]
+      writeStatus = (text) => {
+        statusEl.classList.add('nexow-splash__status--swap')
+        setTimeout(() => {
+          statusEl.textContent = text
+          statusEl.classList.remove('nexow-splash__status--swap')
+        }, 250)
+      }
       const statusTimer = setInterval(() => {
         // Splash gone for good — stop. 'dismissed' (wall) idles instead: a
         // post-wall sign-in restores the splash and the rotation picks back up.
@@ -1165,6 +1248,8 @@
           return
         }
         if (phase !== 'loading') return
+        // The app is naming a real step — don't talk over it.
+        if (pinnedStatus) return
         statusIdx = (statusIdx + 1) % order.length
         statusEl.classList.add('nexow-splash__status--swap')
         setTimeout(() => {
