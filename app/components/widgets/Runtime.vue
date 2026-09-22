@@ -5,7 +5,8 @@ import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
-import type { WidgetLogEntry } from '~/widgets/db'
+import { trackBootWidget } from '~/widgets/bootGate'
+import type { WidgetDataItem, WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
@@ -43,6 +44,14 @@ const props = defineProps<{
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
   demoData?: import('~/widgets/demoData').WidgetDemoData | null
+  /** Mobile private embed bootstrap: initial persisted ctx.state payload. */
+  initialState?: Record<string, unknown> | null
+  /** Mobile private embed bootstrap: initial durable ctx.store rows. */
+  initialStoreItems?: WidgetDataItem[] | null
+  /** Short-lived access token used only by the mobile embed store/state endpoints. */
+  mobileAuthToken?: string | null
+  /** Mobile embeds should fill the viewer instead of preserving dashboard-card height. */
+  fillViewport?: boolean
   /**
    * The widget's own last rendered still, shown while this runtime is queued and
    * booting so the box looks like itself instead of like an empty rectangle.
@@ -264,6 +273,12 @@ function reveal() {
   clearHandoverTimers()
   covering.value = false
   endBootLoader()
+  // ...and the one place the boot splash learns this box is done. Deliberately here
+  // rather than on 'boot:done': the hand-over already waits for the widget's first
+  // DATA (see above), and "the loading screen ended and the chart is empty" is the
+  // exact complaint holding the splash is meant to answer.
+  settleBootGate?.()
+  settleBootGate = null
 }
 
 /** Hand over once the widget has painted AND has whatever it was waiting for. Safe to
@@ -292,7 +307,17 @@ let cancelMountSlot: (() => void) | null = null
 // behind the widgets on the screen that is actually up.
 const mountPriority = () => (props.paused ? 1 : 0)
 
+/** While the boot splash is still up, this box is one of the things it is waiting for
+ *  (see ~/widgets/bootGate). Null for a parked widget — its screen is off-view, so
+ *  nobody is waiting on it — and for every mount after the boot, when the gate is
+ *  closed and tracking is inert. */
+let settleBootGate: (() => void) | null = null
+
 onMounted(() => {
+  // Register BEFORE asking for a mount slot: a widget queued behind two others is
+  // precisely the one the splash must keep waiting for, and it has no runtime to
+  // report with until its turn comes.
+  if (!props.paused) settleBootGate = trackBootWidget()
   // `requestWidgetMount` grants synchronously when the queue has room, which is the
   // common case (a screen with a couple of widgets) — that path must behave exactly as
   // it did before the queue existed, loader delay included.
@@ -343,6 +368,9 @@ const bridge = useWidgetBridge({
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
   demoData: () => props.demoData ?? null,
+  initialState: () => props.initialState ?? null,
+  initialStoreItems: () => props.initialStoreItems ?? null,
+  mobileAuthToken: () => props.mobileAuthToken ?? null,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window
@@ -488,6 +516,9 @@ onBeforeUnmount(() => {
   // hold the queue for the rest of its deadline.
   cancelMountSlot?.()
   cancelMountSlot = null
+  // A box that went away is no longer something the splash can wait for.
+  settleBootGate?.()
+  settleBootGate = null
   clearBootTimers()
   setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
@@ -503,7 +534,7 @@ onBeforeUnmount(() => {
       v-if="mounted"
       :key="frameKey"
       ref="iframeEl"
-      :srcdoc="sandboxSrcdoc()"
+      :srcdoc="sandboxSrcdoc({ fillRootChild: !!fillViewport })"
       sandbox="allow-scripts"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"

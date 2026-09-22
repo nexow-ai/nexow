@@ -28,7 +28,8 @@ import { ref, type Ref } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
+import { FLUSH_TIER_MS, TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
+import { hydrateProgress, rememberHydrationSize } from '~/sync/bootProgress'
 import {
   cacheApplyRow,
   cacheEntries,
@@ -252,7 +253,12 @@ async function fetchRowsSince(
   client: SupabaseClient,
   uid: string,
   sinceExclusive: string,
-  scope?: { only?: readonly DocCollection[]; except?: readonly DocCollection[] }
+  scope?: {
+    only?: readonly DocCollection[]
+    except?: readonly DocCollection[]
+    /** Called with each page's row count as it lands — the boot's progress bar. */
+    onPage?: (rows: number) => void
+  }
 ): Promise<DocRow[] | null> {
   const byKey = new Map<string, DocRow>()
   let cursor = sinceExclusive
@@ -275,6 +281,7 @@ async function fetchRowsSince(
       const row = rowFromRecord(r)
       byKey.set(`${row.collection}\0${row.docId}`, row)
     }
+    scope?.onPage?.(data.length)
     if (data.length < PAGE_SIZE) return [...byKey.values()]
     const last = (data[data.length - 1] as { updated_at: string }).updated_at
     if (inclusive && last === cursor) return null // a ≥PAGE_SIZE tie group — cannot advance
@@ -375,6 +382,32 @@ export interface HydrationStats {
 }
 
 /**
+ * The boot pull, split into streams that run CONCURRENTLY.
+ *
+ * Keyset pagination is serial by construction — each page's cursor comes out of the
+ * one before it — so one pull over everything costs the sum of its pages, and on an
+ * account with any history most of those pages are widget code. Splitting by
+ * collection makes the boot cost the SLOWEST stream instead of the sum of all three:
+ * 'widget-version' (bulk: every version's full source) and 'widget-chat' (count:
+ * every message ever sent) are the two that grow without bound, and everything the
+ * layout actually needs is in the third, which finishes first.
+ *
+ * Safe to split precisely because the partitions are disjoint by collection: each
+ * one is the same complete, tie-safe keyset scan it was before, no key can appear in
+ * two of them, and the watermark is the max over the union either way.
+ */
+const HEAVY_BOOT_COLLECTIONS: readonly DocCollection[] = ['widget-version', 'widget-chat']
+
+/** Everything the boot pulls that isn't one of the two heavy streams. FLUSH_TIER_MS
+ *  is the registry of every collection, so a new one joins this stream by default —
+ *  the conservative side: it is pulled, not silently skipped. */
+function lightBootCollections(): DocCollection[] {
+  return (Object.keys(FLUSH_TIER_MS) as DocCollection[]).filter(
+    (c) => !DEFERRED_HYDRATION_COLLECTIONS.includes(c) && !HEAVY_BOOT_COLLECTIONS.includes(c)
+  )
+}
+
+/**
  * Boot hydration: pull the docs the app needs to mount, clean-replace the cache,
  * rewrite the localStorage mirrors. Called on boot and on account switch, BEFORE the
  * workspace mounts / rehydrates. Throws on failure — the caller decides whether to
@@ -391,8 +424,22 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
 
   _hydrated.value = false
   _deferredHydrated = false
-  const rows = await fetchRowsSince(client, uid, '', { except: DEFERRED_HYDRATION_COLLECTIONS })
-  if (!rows) throw new Error('cloud hydration failed')
+  // Every page of every stream feeds one running total, which is what the splash's
+  // progress bar reads (against the previous boot's count — see ~/sync/bootProgress).
+  let pulled = 0
+  const onPage = (n: number) => {
+    pulled += n
+    hydrateProgress(pulled)
+  }
+  const streams = await Promise.all([
+    fetchRowsSince(client, uid, '', { only: lightBootCollections(), onPage }),
+    ...HEAVY_BOOT_COLLECTIONS.map((c) => fetchRowsSince(client, uid, '', { only: [c], onPage }))
+  ])
+  // One failed stream fails the hydration, exactly as one failed page always has: a
+  // half-hydrated cache is never left behind.
+  if (streams.some((part) => !part)) throw new Error('cloud hydration failed')
+  const rows = (streams as DocRow[][]).flat()
+  rememberHydrationSize(rows.length)
   // Tombstones matter for the watermark but not the working set — cacheApplyRow
   // handles both.
   cacheReplaceAll(rows)

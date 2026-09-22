@@ -1,0 +1,21 @@
+{
+  "kwami": {
+    "title": "Kwami",
+    "close": "Close Kwami",
+    "loading": "Waking your Kwami…",
+    "failed": "The 3D renderer could not start here. Your settings are still saved.",
+    "presets": "Presets",
+    "skin": "Skin",
+    "colors": "Colors",
+    "colorAxis": "Color {axis}",
+    "shape": "Shape",
+    "scale": "Size",
+    "surface": "Surface",
+    "shininess": "Shine",
+    "opacity": "Opacity",
+    "wireframe": "Wireframe",
+    "spin": "Spin",
+    "randomize": "Randomize",
+    "reset": "Reset to default"
+  }
+}

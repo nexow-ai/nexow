@@ -7,6 +7,7 @@ import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import { setPremiumTier } from '~/billing/entitlements'
 import { __resetWidgetMountQueue } from '~/widgets/mountQueue'
+import { bootGateState, __resetBootGate } from '~/widgets/bootGate'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no
@@ -670,6 +671,47 @@ describe('WidgetRuntime', () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+  })
+
+  // The boot splash stays up until the widgets of the screen the user booted onto have
+  // painted (see ~/widgets/bootGate) — this is the half of that contract the runtime
+  // owns: registering while it is still a blank box, and reporting when it is not.
+  describe('the boot splash gate', () => {
+    beforeEach(__resetBootGate)
+    afterEach(__resetBootGate)
+
+    it('is something the boot splash waits for, until it hands over', async () => {
+      const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w-gate' }
+      })
+      expect(bootGateState()).toMatchObject({ total: 1, done: 0 })
+
+      vi.mocked(useWidgetBridge).mock.calls.at(-1)![0].onBooted!()
+      await nextTick()
+      expect(bootGateState()).toMatchObject({ total: 1, done: 1 })
+      wrapper.unmount()
+    })
+
+    it('stops being one when its box goes away mid-boot', async () => {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w-gone' }
+      })
+      expect(bootGateState().done).toBe(0)
+      wrapper.unmount()
+      expect(bootGateState()).toMatchObject({ total: 1, done: 1 })
+    })
+
+    it('does not hold the splash for a screen nobody is looking at', async () => {
+      // Off-screen screens of the visible workspace mount too (warm-up), a couple of
+      // seconds behind. Waiting for those would keep the loading screen up long after
+      // the screen the user booted onto was ready.
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId: 'w-parked', paused: true }
+      })
+      expect(bootGateState().total).toBe(0)
+      wrapper.unmount()
     })
   })
 })

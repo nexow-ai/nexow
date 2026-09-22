@@ -95,6 +95,7 @@ function panelFlags() {
     useBotsPanel().botsOpen,
     useAgentsPanel().agentsOpen,
     useCopilotPanel().copilotOpen,
+    useKwamiPanel().kwamiOpen,
     useAccount().accountOpen,
     useReputationPanel().reputationOpen,
     communityOpen,
@@ -187,6 +188,7 @@ async function assertShortcutFired(
     case 'toggle-mission-control': expect(mcOpen.value, id).toBe(true); break
     case 'toggle-agents': expect(useAgentsPanel().agentsOpen.value, id).toBe(true); break
     case 'toggle-copilot': expect(useCopilotPanel().copilotOpen.value, id).toBe(true); break
+    case 'toggle-kwami': expect(useKwamiPanel().kwamiOpen.value, id).toBe(true); break
     case 'copilot-toggle-controls': expect(copilotPrefs.toggleControlsOpen, id).toHaveBeenCalledTimes(1); break
     case 'copilot-toggle-connectors': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('connectorsEnabled'); break
     case 'copilot-toggle-widgets': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('widgetsEnabled'); break

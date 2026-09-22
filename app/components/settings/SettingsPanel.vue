@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
+import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 const { t } = useI18n({ useScope: 'global' })
 // `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
@@ -84,6 +85,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'toggle-mission-control': 'i-lucide-radar',
   'toggle-agents': 'i-lucide-brain-circuit',
   'toggle-copilot': 'i-lucide-sparkles',
+  'toggle-kwami': KWAMI_ICON,
   'toggle-account': 'i-lucide-circle-user',
   'toggle-reputation': 'i-lucide-award',
   'toggle-community': COMMUNITY_ICON,

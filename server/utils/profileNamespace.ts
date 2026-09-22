@@ -20,9 +20,9 @@ export const USERNAME_RE = /^[a-z0-9_]{3,24}$/
  * First path segments the app itself serves, so a profile can never shadow one.
  *
  * Sourced from the real route table (app/pages/**) plus the Nuxt/Nitro prefixes:
- * `/`, `/community`, `/docs/*`, `/oauth/[venue]`, `/p/[id]`, `/r/[id]`, `/share`,
- * `/[username]`, `/[username]/d/[slug]`. Add to this when a top-level page route
- * is added — test/server/profileNamespace.test.ts checks the two stay in step.
+ * `/`, `/community`, `/docs/*`, `/embed/{w,p}/[id]`, `/oauth/[venue]`, `/p/[id]`, `/r/[id]`,
+ * `/share`, `/[username]`, `/[username]/d/[slug]`. Add to this when a top-level page
+ * route is added — test/server/profileNamespace.test.ts checks the two stay in step.
  */
 export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'api',
@@ -31,6 +31,7 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'docs',
   'share',
   'community',
+  'embed',
   'oauth',
   '_nuxt',
   '__nuxt',

@@ -28,7 +28,7 @@ import type {
 } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
-import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
+import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem, type WidgetLogEntry } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
 import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/credentials'
@@ -171,6 +171,13 @@ export function useWidgetBridge(opts: {
    *  replayed when a history request fails, so preview surfaces render alive for
    *  readers without the author's connectors. */
   demoData?: () => WidgetDemoData | null
+  /** Mobile private embeds boot without the full dashboard hydration. These provide
+   *  the widget-local durable state/store the sandbox expects. */
+  initialState?: () => Record<string, unknown> | null
+  initialStoreItems?: () => WidgetDataItem[] | null
+  /** Access token for mobile-only state/store endpoints. It is intentionally not a
+   *  refresh token; the WebView can reload to get a fresh access token from Flutter. */
+  mobileAuthToken?: () => string | null
   /** 'repl' = a Terminal frame (the Logs tab): the same ctx, built by a sandbox
    *  that never imports the widget module. Every data/store/room/wallet request it
    *  makes is answered exactly as a widget's would be — reusing this bridge is the
@@ -222,6 +229,57 @@ export function useWidgetBridge(opts: {
   const siteQuota = useSiteLaunchQuota()
   const auth = useAuth()
   const supabase = useSupabaseClient()
+  const mobileStore = new Map<string, WidgetDataItem>()
+  let mobileStoreSeeded = false
+
+  function cloneJson<T>(value: T): T {
+    return JSON.parse(JSON.stringify(value)) as T
+  }
+
+  function mobileToken(): string | null {
+    return opts.mobileAuthToken?.() || null
+  }
+
+  function mobileHeaders(): Record<string, string> {
+    const token = mobileToken()
+    return token ? { authorization: `Bearer ${token}` } : {}
+  }
+
+  function seedMobileStore(): void {
+    if (mobileStoreSeeded) return
+    mobileStoreSeeded = true
+    for (const item of opts.initialStoreItems?.() ?? []) {
+      if (!item || typeof item.key !== 'string') continue
+      mobileStore.set(item.key, cloneJson(item))
+    }
+  }
+
+  async function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
+    const token = mobileToken()
+    if (!token) throw new Error('Mobile widget session expired')
+    const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
+      method: 'POST',
+      headers: mobileHeaders(),
+      body: { method, key, value }
+    })
+    return res.result
+  }
+
+  async function persistMobileState(state: Record<string, unknown>): Promise<void> {
+    const token = mobileToken()
+    if (!token) throw new Error('Mobile widget session expired')
+    await $fetch(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
+      method: 'PUT',
+      headers: mobileHeaders(),
+      body: { state }
+    })
+  }
+
+  async function readInitialWidgetState(): Promise<Record<string, unknown>> {
+    const seeded = opts.initialState?.()
+    if (seeded && typeof seeded === 'object') return cloneJson(seeded)
+    return await getWidgetState(opts.widgetId())
+  }
 
   // The person currently viewing this widget, for ctx.user — null when signed out
   // (the same sandboxed runtime also mounts on public, signed-out-reachable
@@ -868,6 +926,24 @@ export function useWidgetBridge(opts: {
     }
   }
 
+  function flushPendingState() {
+    if (!mobileToken()) {
+      flushState()
+      return
+    }
+    if (stateTimer) {
+      clearTimeout(stateTimer)
+      stateTimer = null
+    }
+    const state = pendingState
+    pendingState = null
+    if (state) {
+      persistMobileState(state).catch((err) => {
+        console.warn('[nexow] failed to persist mobile widget state', err)
+      })
+    }
+  }
+
   function clearSubs() {
     for (const entry of hostSubs.values()) {
       try {
@@ -1142,7 +1218,7 @@ export function useWidgetBridge(opts: {
       // 'ready', re-reading the same widgetId — that's the best-effort restore
       // across code regenerations.
       Promise.resolve()
-        .then(() => getWidgetState(opts.widgetId()))
+        .then(() => readInitialWidgetState())
         .catch(() => ({}))
         .then((state) => {
           // Link HERE, on the host: the frame receives module URLs and (for a
@@ -1187,7 +1263,7 @@ export function useWidgetBridge(opts: {
       if (stateTimer) clearTimeout(stateTimer)
       stateTimer = setTimeout(() => {
         stateTimer = null
-        flushState()
+        flushPendingState()
       }, 300)
     },
     'embed:request'(m) {
@@ -1202,6 +1278,45 @@ export function useWidgetBridge(opts: {
       Promise.resolve()
         .then(async (): Promise<unknown> => {
           const widgetId = opts.widgetId()
+          if (mobileToken()) {
+            seedMobileStore()
+            if (method === 'list') {
+              const result = await mobileStoreRequest('list')
+              if (Array.isArray(result)) {
+                mobileStore.clear()
+                for (const item of result as WidgetDataItem[]) {
+                  if (item && typeof item.key === 'string') mobileStore.set(item.key, cloneJson(item))
+                }
+              }
+              return [...mobileStore.values()].map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
+            }
+            if (!key || key.length > 200) throw new Error('ctx.store: a key (string, ≤200 chars) is required')
+            if (method === 'get') {
+              if (mobileStore.has(key)) return mobileStore.get(key)?.value ?? null
+              const result = await mobileStoreRequest('get', key)
+              return result ?? null
+            }
+            if (method === 'delete') {
+              await mobileStoreRequest('delete', key)
+              mobileStore.delete(key)
+              return true
+            }
+            if (method === 'put') {
+              let value: unknown = null
+              try {
+                value = m.value === undefined ? null : JSON.parse(JSON.stringify(m.value))
+              } catch {
+                throw new Error('ctx.store.put: value must be JSON-serializable')
+              }
+              if ((JSON.stringify(value)?.length ?? 0) > 64_000) {
+                throw new Error('ctx.store.put: value too large (64 KB max per key)')
+              }
+              await mobileStoreRequest('put', key, value)
+              mobileStore.set(key, { widgetId, key, value, updatedAt: Date.now() })
+              return true
+            }
+            throw new Error(`ctx.store: unknown method '${method}'`)
+          }
           if (method === 'list') {
             return (await listWidgetData(widgetId)).map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
           }
@@ -1971,7 +2086,7 @@ export function useWidgetBridge(opts: {
     leaveRoomChannel()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
-    flushState()
+    flushPendingState()
     // Fail any capture still in flight so its caller's promise never dangles.
     for (const reqId of [...pendingCaptures.keys()]) {
       settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))

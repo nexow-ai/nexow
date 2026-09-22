@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.20.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.20.1-dev.1...v0.20.1-dev.2) (2026-09-22)
+
+
+### Bug Fixes
+
+* **kwami:** keep the companion with the account that owns it ([b1d34c9](https://github.com/nexow-ai/nexow/commit/b1d34c9d917b598ec6541fb101ac3f74cedb6769))
+
+
+### Features
+
+* **boot:** hold the splash until the first screen has painted ([fc40413](https://github.com/nexow-ai/nexow/commit/fc4041327949e8f49508b813795d575d6d613659))
+* **kwami:** add the Kwami panel with the kwami blob library ([a41ac11](https://github.com/nexow-ai/nexow/commit/a41ac1173e437ced194c64ab26b67930b6b14fdd))
+
+
+### Performance Improvements
+
+* **sync:** hydrate the boot pull as concurrent collection streams ([2094000](https://github.com/nexow-ai/nexow/commit/2094000288d076ae65398e7883913ca00bec9bb7))
+
+## [0.20.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.20.0...v0.20.1-dev.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* **mobile:** give the embed runtime a real viewport height ([3f5fe76](https://github.com/nexow-ai/nexow/commit/3f5fe76b74ad9335ae1d53b5eb153d1008dfa1f4))
+* **mobile:** hydrate widget state and store in the private embed ([14164df](https://github.com/nexow-ai/nexow/commit/14164dfa1f179fcd95b86843ad2ae4c5a4ff942b))
+* **profiles:** reserve embed so a username cannot shadow the embed routes ([1d2b61a](https://github.com/nexow-ai/nexow/commit/1d2b61a5ac750e2cfa5f934b5dd3273063e79edd))
+* **widgets:** accept the mobile Bearer token on platform AI routes ([71773f7](https://github.com/nexow-ai/nexow/commit/71773f7a7e285431579948ab0f69cd85da4ed092))
+
+
+### Features
+
+* **mobile:** run a post's widget on its own embed route ([1d66d04](https://github.com/nexow-ai/nexow/commit/1d66d04f920db29b0ea4448383f2a2ea387bb436))
+
 # [0.20.0](https://github.com/nexow-ai/nexow/compare/v0.19.0...v0.20.0) (2026-09-17)
 
 
