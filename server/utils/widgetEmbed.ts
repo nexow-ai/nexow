@@ -1,9 +1,9 @@
 import { createError, getRequestHeader, type H3Event } from 'h3'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import type { WidgetVersion } from '~/widgets/db'
+import type { WidgetDataItem, WidgetVersion } from '~/widgets/db'
 import type { WidgetFile } from '~/widgets/files'
-import { WIDGET_CHILD_SEP } from '~/sync/docTypes'
+import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
 
 type Db = SupabaseClient<Database>
 
@@ -21,8 +21,12 @@ export interface WidgetEmbedPayload {
   title: string
   code: string
   files?: WidgetFile[]
+  state: Record<string, unknown>
+  storeItems: WidgetDataItem[]
   updatedAt?: string | null
 }
+
+export type WidgetStoreMethod = 'list' | 'get' | 'put' | 'delete'
 
 export function bearerTokenFromAuthorization(value: string | null | undefined): string | null {
   const match = /^Bearer\s+(.+)$/i.exec(value?.trim() ?? '')
@@ -37,12 +41,28 @@ export function requireBearerToken(event: H3Event): string {
   return token
 }
 
-export async function userIdFromBearerToken(token: string, db: Db): Promise<string> {
-  const { data, error } = await db.auth.getUser(token)
+export async function userIdFromBearerToken(token: string): Promise<string> {
+  const { data, error } = await publicAuthClient().auth.getUser(token)
   if (error || !data.user?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Invalid mobile session token' })
   }
   return data.user.id
+}
+
+interface SupabasePublicConfig {
+  public: { supabase?: { url?: string; key?: string } }
+}
+
+function publicAuthClient(): Db {
+  const config = useRuntimeConfig() as unknown as SupabasePublicConfig
+  const url = config.public.supabase?.url
+  const key = config.public.supabase?.key
+  if (!url || !key) {
+    throw new Error('Missing Supabase public URL or key')
+  }
+  return createClient<Database>(url, key, {
+    auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false }
+  })
 }
 
 export function assertSafeWidgetId(value: string): string {
@@ -55,7 +75,7 @@ export function assertSafeWidgetId(value: string): string {
 
 export async function readWidgetEmbed(db: Db, userId: string, widgetId: string): Promise<WidgetEmbedPayload | null> {
   const childPrefix = `${widgetId}${WIDGET_CHILD_SEP}`
-  const [head, versions] = await Promise.all([
+  const [head, versions, state, storeItems] = await Promise.all([
     db
       .from('user_docs')
       .select('data, deleted, updated_at')
@@ -68,6 +88,19 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string):
       .select('collection, doc_id, data, deleted, updated_at')
       .eq('user_id', userId)
       .eq('collection', 'widget-version')
+      .like('doc_id', `${childPrefix}%`),
+    db
+      .from('user_docs')
+      .select('data, deleted, updated_at')
+      .eq('user_id', userId)
+      .eq('collection', 'state')
+      .eq('doc_id', widgetId)
+      .maybeSingle(),
+    db
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, updated_at')
+      .eq('user_id', userId)
+      .eq('collection', 'widget-data')
       .like('doc_id', `${childPrefix}%`)
   ])
 
@@ -75,14 +108,20 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string):
   if (versions.error) {
     throw createError({ statusCode: 500, statusMessage: `Widget version read failed: ${versions.error.message}` })
   }
+  if (state.error) throw createError({ statusCode: 500, statusMessage: `Widget state read failed: ${state.error.message}` })
+  if (storeItems.error) {
+    throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${storeItems.error.message}` })
+  }
 
-  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [])
+  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems.data ?? [])
 }
 
 export function widgetEmbedFromDocs(
   widgetId: string,
   headRow: UserDocRow | null,
-  versionRows: UserDocRow[]
+  versionRows: UserDocRow[],
+  stateRow: UserDocRow | null = null,
+  dataRows: UserDocRow[] = []
 ): WidgetEmbedPayload | null {
   if (headRow?.deleted) return null
 
@@ -109,8 +148,93 @@ export function widgetEmbedFromDocs(
     title: titleFromHead(head, version),
     code: version.code,
     ...(version.files?.length ? { files: version.files } : {}),
+    state: stateFromRow(stateRow),
+    storeItems: storeItemsFromRows(widgetId, dataRows),
     updatedAt: headRow?.updated_at ?? null
   }
+}
+
+export async function writeWidgetState(
+  db: Db,
+  userId: string,
+  widgetId: string,
+  state: Record<string, unknown>
+): Promise<void> {
+  const { error } = await db.from('user_docs').upsert({
+    user_id: userId,
+    collection: 'state',
+    doc_id: widgetId,
+    data: { widgetId, state },
+    deleted: false,
+    origin: 'mobile-embed'
+  } as never)
+  if (error) throw createError({ statusCode: 500, statusMessage: `Widget state write failed: ${error.message}` })
+}
+
+export async function runWidgetStoreMethod(
+  db: Db,
+  userId: string,
+  widgetId: string,
+  method: WidgetStoreMethod,
+  key?: string,
+  value?: unknown
+): Promise<unknown> {
+  if (method === 'list') {
+    const { data, error } = await db
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, updated_at')
+      .eq('user_id', userId)
+      .eq('collection', 'widget-data')
+      .like('doc_id', `${widgetId}${WIDGET_CHILD_SEP}%`)
+    if (error) throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${error.message}` })
+    return storeItemsFromRows(widgetId, data ?? [])
+  }
+
+  const safeKey = assertSafeStoreKey(key)
+  const docId = widgetChildId(widgetId, safeKey)
+
+  if (method === 'get') {
+    const { data, error } = await db
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, updated_at')
+      .eq('user_id', userId)
+      .eq('collection', 'widget-data')
+      .eq('doc_id', docId)
+      .maybeSingle()
+    if (error) throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${error.message}` })
+    return widgetDataItemFromRow(widgetId, data)?.value ?? null
+  }
+
+  if (method === 'delete') {
+    const { error } = await db.from('user_docs').upsert({
+      user_id: userId,
+      collection: 'widget-data',
+      doc_id: docId,
+      data: null,
+      deleted: true,
+      origin: 'mobile-embed'
+    } as never)
+    if (error) throw createError({ statusCode: 500, statusMessage: `Widget data delete failed: ${error.message}` })
+    return true
+  }
+
+  const item: WidgetDataItem = {
+    widgetId,
+    key: safeKey,
+    value: jsonClone(value ?? null),
+    updatedAt: Date.now()
+  }
+  assertMaxJsonSize(item.value, 64_000, 'ctx.store.put: value too large')
+  const { error } = await db.from('user_docs').upsert({
+    user_id: userId,
+    collection: 'widget-data',
+    doc_id: docId,
+    data: item,
+    deleted: false,
+    origin: 'mobile-embed'
+  } as never)
+  if (error) throw createError({ statusCode: 500, statusMessage: `Widget data write failed: ${error.message}` })
+  return true
 }
 
 function titleFromHead(head: Record<string, unknown> | null, version: WidgetVersion): string {
@@ -125,6 +249,67 @@ function titleFromHead(head: Record<string, unknown> | null, version: WidgetVers
 function isWidgetVersion(value: unknown): value is WidgetVersion {
   const version = objectValue(value)
   return typeof version?.id === 'string' && typeof version.code === 'string'
+}
+
+function stateFromRow(row: UserDocRow | null): Record<string, unknown> {
+  if (row?.deleted) return {}
+  const data = objectValue(row?.data)
+  return objectValue(data?.state) ?? {}
+}
+
+function storeItemsFromRows(widgetId: string, rows: UserDocRow[]): WidgetDataItem[] {
+  return rows
+    .filter((row) => !row.deleted)
+    .map((row) => widgetDataItemFromRow(widgetId, row))
+    .filter((item): item is WidgetDataItem => !!item)
+    .sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))
+}
+
+function widgetDataItemFromRow(widgetId: string, row: UserDocRow | null): WidgetDataItem | null {
+  if (!row || row.deleted) return null
+  const data = objectValue(row.data)
+  const key = stringValue(data?.key) ?? keyFromWidgetDataDocId(widgetId, row.doc_id ?? '')
+  if (!key) return null
+  return {
+    widgetId,
+    key,
+    value: data?.value ?? null,
+    updatedAt: numberValue(data?.updatedAt) || Date.parse(row.updated_at ?? '') || 0
+  }
+}
+
+function keyFromWidgetDataDocId(widgetId: string, docId: string): string | null {
+  const prefix = `${widgetId}${WIDGET_CHILD_SEP}`
+  return docId.startsWith(prefix) ? docId.slice(prefix.length) : null
+}
+
+function assertSafeStoreKey(value: unknown): string {
+  const key = typeof value === 'string' ? value : ''
+  if (!key || key.length > 200) {
+    throw createError({ statusCode: 400, statusMessage: 'ctx.store: a key (string, <=200 chars) is required' })
+  }
+  return key
+}
+
+export function assertPlainObject(value: unknown, message: string): Record<string, unknown> {
+  const obj = objectValue(value)
+  if (!obj) throw createError({ statusCode: 400, statusMessage: message })
+  assertMaxJsonSize(obj, 128_000, message)
+  return obj
+}
+
+function assertMaxJsonSize(value: unknown, max: number, message: string): void {
+  if ((JSON.stringify(value)?.length ?? 0) > max) {
+    throw createError({ statusCode: 400, statusMessage: message })
+  }
+}
+
+function jsonClone(value: unknown): unknown {
+  try {
+    return JSON.parse(JSON.stringify(value))
+  } catch {
+    throw createError({ statusCode: 400, statusMessage: 'Value must be JSON-serializable' })
+  }
 }
 
 function objectValue(value: unknown): Record<string, unknown> | null {

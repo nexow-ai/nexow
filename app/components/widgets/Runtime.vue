@@ -6,7 +6,7 @@ import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
 import { trackBootWidget } from '~/widgets/bootGate'
-import type { WidgetLogEntry } from '~/widgets/db'
+import type { WidgetDataItem, WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
@@ -44,6 +44,14 @@ const props = defineProps<{
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
   demoData?: import('~/widgets/demoData').WidgetDemoData | null
+  /** Mobile private embed bootstrap: initial persisted ctx.state payload. */
+  initialState?: Record<string, unknown> | null
+  /** Mobile private embed bootstrap: initial durable ctx.store rows. */
+  initialStoreItems?: WidgetDataItem[] | null
+  /** Short-lived access token used only by the mobile embed store/state endpoints. */
+  mobileAuthToken?: string | null
+  /** Mobile embeds should fill the viewer instead of preserving dashboard-card height. */
+  fillViewport?: boolean
   /**
    * The widget's own last rendered still, shown while this runtime is queued and
    * booting so the box looks like itself instead of like an empty rectangle.
@@ -360,6 +368,9 @@ const bridge = useWidgetBridge({
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
   demoData: () => props.demoData ?? null,
+  initialState: () => props.initialState ?? null,
+  initialStoreItems: () => props.initialStoreItems ?? null,
+  mobileAuthToken: () => props.mobileAuthToken ?? null,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window
@@ -523,7 +534,7 @@ onBeforeUnmount(() => {
       v-if="mounted"
       :key="frameKey"
       ref="iframeEl"
-      :srcdoc="sandboxSrcdoc()"
+      :srcdoc="sandboxSrcdoc({ fillRootChild: !!fillViewport })"
       sandbox="allow-scripts"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"

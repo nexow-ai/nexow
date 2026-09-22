@@ -1,0 +1,121 @@
+// The widget a community post carries, reduced to what the mobile embed page
+// needs to run it: one runnable version, its file tree, the published demo data.
+//
+// Reads go through an RLS-scoped client — the caller's Bearer token when the
+// mobile app sends one, otherwise the request's own cookie session (or none) —
+// so a restricted post resolves exactly as it does on /p/<id>: the database
+// decides who may see it, never this file.
+//
+// The artifact at rest is already the public projection: the insert trigger
+// `sanitize_post_artifact` (0065, redefined through 0146) strips prompts, spend
+// and history it must not carry and keeps `files` and `demo`. Nothing here
+// re-sanitizes, because a second sanitizer that lagged the SQL one is how
+// multi-file widgets silently lost their helpers on the anonymous snapshot.
+
+import { createError, getRequestHeader, type H3Event } from 'h3'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { serverSupabaseClient } from '#supabase/server'
+import type { Database } from '~/types/database.types'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { bearerTokenFromAuthorization } from './widgetEmbed'
+
+type Db = SupabaseClient<Database>
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+export interface PostEmbedPayload {
+  /** The post id — also the key the runtime scopes state and store under. */
+  id: string
+  title: string
+  code: string
+  files?: WidgetFile[]
+  /** Untrusted wire shape; the page parses it with parseWidgetDemoData. */
+  demo: unknown
+  lineageId: string | null
+  connectors: string[]
+  updatedAt?: string | null
+}
+
+interface PostRow {
+  id?: string | null
+  kind?: string | null
+  artifact?: unknown
+  updated_at?: string | null
+}
+
+export function assertSafePostId(value: string): string {
+  const id = value.trim().toLowerCase()
+  if (!UUID_RE.test(id)) throw createError({ statusCode: 400, statusMessage: 'Invalid post id' })
+  return id
+}
+
+/** Null when the post is not a widget post, or carries nothing runnable. */
+export function postEmbedFromRow(row: PostRow | null): PostEmbedPayload | null {
+  if (!row || row.kind !== 'widget') return null
+  const artifact = objectValue(row.artifact)
+  if (!artifact) return null
+
+  const versions = arrayValue(artifact.versions).map(objectValue).filter((v): v is Record<string, unknown> => !!v)
+  const activeId = stringValue(artifact.activeVersionId)
+  const active = (activeId ? versions.find((v) => v.id === activeId) : undefined)
+    ?? (versions.length === 1 ? versions[0] : undefined)
+  const code = typeof active?.code === 'string' ? active.code : ''
+  if (!code.trim()) return null
+
+  const rawFiles = arrayValue(active?.files)
+    .map(objectValue)
+    .filter((f): f is Record<string, unknown> => !!f && typeof f.path === 'string' && typeof f.code === 'string')
+    .map((f) => ({ path: f.path as string, code: f.code as string }))
+  const files = versionFiles({ code, files: rawFiles })
+  const lineage = objectValue(artifact.lineage)
+
+  return {
+    id: String(row.id ?? ''),
+    title: stringValue(artifact.title) ?? 'Widget',
+    code,
+    ...(files.length > 1 ? { files } : {}),
+    demo: artifact.demo ?? null,
+    lineageId: stringValue(lineage?.id),
+    connectors: arrayValue(artifact.connectors).filter((c): c is string => typeof c === 'string').slice(0, 20),
+    updatedAt: row.updated_at ?? null
+  }
+}
+
+/** The post as the caller may see it: RLS through their Bearer token, else
+ *  through the request's cookie session (anonymous callers get public posts). */
+export async function readPostEmbed(event: H3Event, postId: string): Promise<PostEmbedPayload | null> {
+  const db = await scopedClient(event)
+  const { data, error } = await db
+    .from('profile_posts')
+    .select('id, kind, artifact, updated_at')
+    .eq('id', postId)
+    .maybeSingle()
+  if (error) throw createError({ statusCode: 500, statusMessage: `Post read failed: ${error.message}` })
+  return postEmbedFromRow(data)
+}
+
+async function scopedClient(event: H3Event): Promise<Db> {
+  const token = bearerTokenFromAuthorization(getRequestHeader(event, 'authorization'))
+  if (!token) return await serverSupabaseClient<Database>(event)
+
+  const config = useRuntimeConfig() as unknown as { public: { supabase?: { url?: string; key?: string } } }
+  const url = config.public.supabase?.url
+  const key = config.public.supabase?.key
+  if (!url || !key) throw new Error('Missing Supabase public URL or key')
+  return createClient<Database>(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false }
+  })
+}
+
+function objectValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+function arrayValue(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
+}
+
+function stringValue(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}

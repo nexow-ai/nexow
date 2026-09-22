@@ -5,8 +5,8 @@ import { serviceRoleClient } from '~~/server/utils/supabaseService'
 export default defineEventHandler(async (event) => {
   const widgetId = assertSafeWidgetId(getRouterParam(event, 'id') ?? '')
   const token = requireBearerToken(event)
+  const userId = await userIdFromBearerToken(token)
   const db = serviceRoleClient()
-  const userId = await userIdFromBearerToken(token, db)
   const embed = await readWidgetEmbed(db, userId, widgetId)
 
   if (!embed) {

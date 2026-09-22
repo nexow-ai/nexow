@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey, sandboxCsp } from '~/widgets/sandbox'
+import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey, sandboxCsp, sandboxSrcdoc } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -136,6 +136,21 @@ describe('SANDBOX_SRCDOC', () => {
     // media — skip those nodes so a PNG shot does not spam the console.
     expect(SANDBOX_SRCDOC).toContain('captureUrlAllowed')
     expect(SANDBOX_SRCDOC).toContain('filter: captureNodeAllowed')
+  })
+
+  it('adds responsive touch safeguards only for mobile embeds', () => {
+    const desktop = sandboxSrcdoc()
+    const mobile = sandboxSrcdoc({ fillRootChild: true })
+
+    expect(desktop).not.toContain('-webkit-overflow-scrolling:touch')
+    expect(desktop).not.toContain('min-height:44px')
+    expect(mobile).toContain('-webkit-overflow-scrolling:touch')
+    expect(mobile).toContain('#root table{display:block')
+    expect(mobile).toContain('#root>:only-child{min-height:100%')
+    expect(mobile).not.toContain('#root>*:first-child{min-height:100%')
+    expect(mobile).toContain('font-size:max(16px,1em)')
+    expect(mobile).toContain('min-height:44px')
+    expect(mobile).toContain('max-width:calc(100vw - 24px)')
   })
 
   it('wires the host-rendered media embed channel', () => {

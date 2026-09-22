@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.20.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.20.0...v0.20.1-dev.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* **mobile:** give the embed runtime a real viewport height ([3f5fe76](https://github.com/nexow-ai/nexow/commit/3f5fe76b74ad9335ae1d53b5eb153d1008dfa1f4))
+* **mobile:** hydrate widget state and store in the private embed ([14164df](https://github.com/nexow-ai/nexow/commit/14164dfa1f179fcd95b86843ad2ae4c5a4ff942b))
+* **profiles:** reserve embed so a username cannot shadow the embed routes ([1d2b61a](https://github.com/nexow-ai/nexow/commit/1d2b61a5ac750e2cfa5f934b5dd3273063e79edd))
+* **widgets:** accept the mobile Bearer token on platform AI routes ([71773f7](https://github.com/nexow-ai/nexow/commit/71773f7a7e285431579948ab0f69cd85da4ed092))
+
+
+### Features
+
+* **mobile:** run a post's widget on its own embed route ([1d66d04](https://github.com/nexow-ai/nexow/commit/1d66d04f920db29b0ea4448383f2a2ea387bb436))
+
 # [0.20.0](https://github.com/nexow-ai/nexow/compare/v0.19.0...v0.20.0) (2026-09-17)
 
 
