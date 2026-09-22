@@ -18,6 +18,7 @@
 import {
   DEFAULT_BLOB_CONFIG, sanitizeBlobConfig, type KwamiBlobConfig
 } from '~/kwami/blobConfig'
+import { reloadPersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 
 export const KWAMI_ICON = 'i-lucide-orbit'
 
@@ -68,4 +69,22 @@ export function useKwamiPanel() {
   }
 
   return { kwamiOpen, openKwami, blobConfig, setBlob, patchBlob, resetBlob }
+}
+
+/** Adopt the newly-active account's blob on an in-place account switch. The config
+ *  is a SYNCED per-account preference (SETTINGS_DOC_KEYS), so leaving it alone would
+ *  leave the previous account's companion on screen — the same reason
+ *  rehydrateWorkspace reloads appearance and shortcut overrides.
+ *
+ *  Re-clamps after the read: the once-per-session normalize above has already fired
+ *  by the time anyone can switch accounts, so the adopted record would otherwise
+ *  reach the renderer unsanitized. */
+export function reloadKwamiBlob() {
+  reloadPersistedJsonState<KwamiBlobConfig>(
+    KWAMI_CONFIG_KEY,
+    () => ({ ...DEFAULT_BLOB_CONFIG }),
+    isObjectLike
+  )
+  const state = useState<KwamiBlobConfig>(KWAMI_CONFIG_KEY)
+  state.value = sanitizeBlobConfig(state.value)
 }

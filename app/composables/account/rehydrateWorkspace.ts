@@ -6,6 +6,7 @@ import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
 import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedNullableStringState } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
+import { reloadKwamiBlob } from '~/composables/ui-chrome/useKwamiPanel'
 import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
 import { resetThumbnailLoad } from '~/composables/widgets/useWidgetThumbnails'
@@ -205,6 +206,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-agents-open')
   reloadPersistedBooleanState('nexow-copilot-open')
   reloadPersistedBooleanState('nexow-copilot-crt', true)
+  reloadPersistedBooleanState('nexow-kwami-open')
   reloadPersistedBooleanState('nexow-account-open')
   reloadPersistedBooleanState('nexow-reputation-open')
   reloadPersistedBooleanState('nexow-store-open')
@@ -222,6 +224,10 @@ export async function rehydrateWorkspace(): Promise<void> {
   // tour (armed by markNewAccount) silently never started.
   reloadPersistedBooleanState('nexow-onboarding-seen')
   reloadPersistedJsonState('nexow-onboarding-answers', emptyAnswers, isOnboardingAnswers)
+  // The Kwami blob is a SYNCED per-account preference, so the new account's
+  // companion has to replace the previous one's (the composable owns the reload —
+  // it re-clamps the adopted record before the renderer can see it).
+  reloadKwamiBlob()
   // Same reason: without it an in-place account switch would read the OUTGOING
   // account's "already celebrated" flag and skip (or re-show) the bonus modal.
   reloadPersistedBooleanState('nexow-signup-bonus-seen')
