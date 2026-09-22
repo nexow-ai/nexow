@@ -39,37 +39,77 @@ password every visit".
 Boot sequence (cloud mode): splash → session restore (supabase pre-plugin) →
 `supabase-auth.client.ts` resolves the profile + storage mode → **App Lock gate** →
 legacy migration if needed → `hydrateFromCloud()` (rows → memory + mirrors) →
-realtime feed up → workspace mounts → splash fades → the deferred collections stream
-in behind it. The splash deliberately outlasts hydration — fading into an empty stage
-reads as a broken app. `'wall'`, `'ready'` and `'error'` are the three states with a
-real surface to fade into.
+realtime feed up → workspace mounts **under the splash** → its widgets build their
+sandboxes → splash fades → the deferred collections stream in behind it. The splash
+deliberately outlasts all of that: fading into an empty stage — or into a stage of
+empty boxes — reads as a broken app. `'wall'`, `'ready'` and `'error'` are the three
+states with a real surface to fade into.
 
-Two things keep that chain short:
+**`'ready'` is not "the app is up".** It means the data is in memory. The workspace
+then mounts and every widget on the visible screen builds a sandboxed iframe, a few
+at a time (`~/widgets/mountQueue`) — seconds of work that used to happen *after* the
+loading screen had run to 100% and gone, so people experienced two loads back to back
+and the second one uncovered. `~/widgets/bootGate` closes that gap: a widget runtime
+registers as it mounts (skipping the parked ones — off-screen screens are warmed
+later and nobody is waiting on them) and reports when it hands over to the live
+widget, and the splash stays up until they all have. Every exit is bounded, because a
+splash that never leaves is worse than one that leaves early: `settled` (all in),
+`stalled` (3.5s with no further progress — one dead feed must not hold the app
+hostage), `timeout` (10s in total). The overlay also stops repainting its dot field
+for that phase (`nexowSplashQuiet`) — the main thread belongs to the sandboxes.
+
+**The progress bar is the boot, not a timer.** It used to ease to 88% in six seconds
+and then crawl, so on a large account it sat at "95%" for ten or twenty seconds and
+snapped to 100% whenever the real work happened to finish. `~/sync/bootProgress.ts`
+(a leaf module: the replicator, the boot gate and the splash plugin all import it, so
+it pulls in nothing) maps the phases the boot actually goes through onto spans of the
+bar — auth, migrate, hydrate, layout, widgets — and the splash creeps *within* the
+current phase toward the next one without ever entering it. Reports are monotonic by
+construction. Two of the spans carry a real fraction rather than a creep: hydration
+counts rows against the previous boot's total (remembered in
+`nexow-boot-doc-count`; a first boot falls back to a saturating curve that always
+moves and never arrives), and the widget phase is the literal count, printed under
+the bar as "Starting your widgets… 3/12".
+
+Two things keep the chain short:
 
 * **Nothing boots behind the PIN glass.** On a device with App Lock on, the whole
   sequence waits at `whenAppUnlocked()` — see [app-lock.md](./app-lock.md).
-* **The boot pull is not the whole account.** `DEFERRED_HYDRATION_COLLECTIONS`
-  (`thumbnail`, `usage`, `notice`, `copilot`, `widget-version`, `widget-chat`) are
+* **The boot pull is not the whole account, and it is not one queue.**
+  `DEFERRED_HYDRATION_COLLECTIONS` (`thumbnail`, `usage`, `notice`, `copilot`) are
   excluded from `hydrateFromCloud()` and fetched by `hydrateDeferredCollections()`
   once the app is up. They are the append-only, grow-forever collections that no
   first frame reads — previews load when a panel opens, and the rest refresh through
   their registered collection appliers exactly as a remote change would.
 
-  The two widget child collections are the biggest of them (version history is
-  unbounded in practice — `pruneVersions`' cap almost never fires, because every
-  commit extends the active parent chain), and the first frame needs exactly ONE of
-  them per widget: the version it is about to run. `hydrateActiveVersions()` fetches
-  precisely those, by doc id, before `'ready'`.
+  What remains is pulled as THREE CONCURRENT keyset scans instead of one:
+  `widget-version` (bulk — every version's full source), `widget-chat` (count — every
+  message ever sent) and everything else, which is what the layout needs and finishes
+  first. Pagination is serial by construction (each page's cursor comes out of the one
+  before it), so a single scan costs the sum of its pages; splitting by collection
+  makes the boot cost the slowest stream instead. It is safe precisely because the
+  partitions are disjoint by collection: each is the same complete, tie-safe scan it
+  always was, no key can appear in two of them, and the watermark is the max over the
+  union either way. One failed stream fails the hydration, exactly as one failed page
+  always did.
 
-  Deferring them has one hazard, and it is handled rather than avoided: a widget's
-  identity is derived from its child docs (`docStore.allWidgetIds`), so deleting one
-  while its children were missing from the cache would leave orphan rows that
-  resurrect it. Every entry point in `~/sync/cloudDb` whose answer depends on the
-  whole picture — `getWidgetRecord`, `getAllWidgetIds`, the version mutators,
-  `deleteWidgetRecord`, the recycle snapshot, the export, and privacy-mode bundling —
-  therefore awaits **`~/sync/hydrationGate`** first. `getActiveVersion` is the one
-  deliberate exception: it is the canvas mount path, and by construction it needs
-  only the doc already in hand.
+  `widget-version` / `widget-chat` are NOT deferred, and an earlier attempt to defer
+  them (fetching only each widget's active version by doc id) was reverted the same
+  day it shipped: version doc ids are `<uuid>:<uuid>`, so a client-built PostgREST
+  `in.(…)` of a hundred of them blows the URL cap, and a head with no
+  `activeVersionId` has nothing to fall back on while the versions are absent — every
+  widget came up empty. Retrying it needs a server-side surface (a view or RPC
+  returning "the active version of every widget for this user" in one round trip),
+  not an id list. Deferring them also has a second hazard: a widget's identity is
+  derived from its child docs (`docStore.allWidgetIds`), so deleting one while its
+  children were missing from the cache would leave orphan rows that resurrect it.
+
+  That hazard is why **`~/sync/hydrationGate`** exists and still guards the deferred
+  set: every entry point in `~/sync/cloudDb` whose answer depends on the whole picture
+  — `getWidgetRecord`, `getAllWidgetIds`, the version mutators, `deleteWidgetRecord`,
+  the recycle snapshot, the export, and privacy-mode bundling — awaits it first.
+  `getActiveVersion` is the one deliberate exception: it is the canvas mount path, and
+  by construction it needs only the doc already in hand.
 
   The gate is a leaf module with no imports of its own, and it PULLS rather than
   merely waiting (the replicator registers its own `hydrateDeferredCollections` via
@@ -79,10 +119,11 @@ Two things keep that chain short:
   is a deadlock waiting for one of the four boot paths to forget the pairing.
 
 `app/sync/bootTrace.ts` prints the resulting split once per boot at info level
-(`[nexow] boot 3.4s (6.1 MB downloaded) — migrate … · hydrate … (N docs, M live
-versions) · layout … · mount …`), so "why is it slow" is a glance at the console
-rather than a bisect. The second hydrate figure is the split working: that many
-widget versions came down by id instead of the account's whole build history.
+(`[nexow] boot 3.9s (6.1 MB downloaded) — migrate … · hydrate … (N docs) · layout … ·
+posters … · mount … · widgets 9/9 1.6s`), so "why is it slow" is a glance at the
+console rather than a bisect. The last field is the phase that used to be invisible:
+the sandboxes building themselves, which the trace now waits for instead of reporting
+at the workspace's first paint and blaming `mount` for all of it.
 
 ## The data model
 
