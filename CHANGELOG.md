@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.21.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.5...v0.21.1-dev.6) (2026-09-23)
+
+
+### Performance Improvements
+
+* **dev:** skip the task graph and changelog inline ([5b72283](https://github.com/nexow-ai/nexow/commit/5b72283e13dd7fbcbe7cfe9a0e211648d3d03c1f))
+
 ## [0.21.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.4...v0.21.1-dev.5) (2026-09-23)
 
 
