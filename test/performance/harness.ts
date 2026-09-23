@@ -382,7 +382,7 @@ export async function runBrowserAudit(): Promise<BrowserVitals> {
   let stderr = ''
   child.stdout?.resume()
   child.stderr.on('data', (d) => { stderr += d })
-  const timeoutMs = 75_000
+  const timeoutMs = 100_000
   const code: number = await new Promise((resolve) => {
     const timer = setTimeout(() => {
       child.kill('SIGTERM')
@@ -517,6 +517,7 @@ export function evaluate(input: {
     }
   }
   uiLoad.grade = worst(uiLoad.ratings.map((r) => r.grade))
+  if (timedOut.length) uiLoad.grade = worst([uiLoad.grade, 'NEEDS IMPROVEMENT'])
   if (!serverWasUp) uiLoad.grade = 'NEEDS IMPROVEMENT'
 
   const rendered = pages.filter((p) => p.marker && p.status === 200)

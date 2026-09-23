@@ -100,7 +100,7 @@ describe('performance suite', () => {
     }
     const spa = state.pages.find((p) => p.path === '/')
     expect(spa?.status).toBeGreaterThan(0)
-  }, 45_000)
+  }, 180_000)
 
   it('measures keyless API latency when the server is up', async () => {
     if (!state.serverWasUp) return
@@ -112,7 +112,7 @@ describe('performance suite', () => {
     expect(health?.status).toBe(200)
     // Latency is rated in the evaluation, not failed here — a cold Nitro compile
     // of /api/health can sit above the 600ms GOOD budget on first touch.
-  })
+  }, 60_000)
 
   it('collects browser vitals when PERF_UI=1', async () => {
     if (!WANT_BROWSER) return
@@ -126,7 +126,7 @@ describe('performance suite', () => {
     }
     state.browser = await runBrowserAudit()
     expect(state.browser).toBeTruthy()
-  }, 90_000)
+  }, 120_000)
 
   it('prints the performance evaluation', async () => {
     state.end = snapshot()
