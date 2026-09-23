@@ -90,6 +90,85 @@ export function pickDiverseHighlights(items: string[], max = 6): string[] {
   return picked
 }
 
+export interface ChangelogRelease {
+  version: string
+  heading: string
+  body: string
+}
+
+/** Split a semantic-release CHANGELOG.md into preamble + per-version bodies. */
+export function splitChangelogReleases(changelog: string): {
+  preamble: string
+  releases: ChangelogRelease[]
+} {
+  const lines = changelog.split('\n')
+  const releases: ChangelogRelease[] = []
+  const preamble: string[] = []
+  let current: { version: string, heading: string, lines: string[] } | null = null
+
+  for (const line of lines) {
+    const match = line.match(VERSION_HEADING)
+    if (match?.[1]) {
+      if (current) {
+        releases.push({
+          version: current.version,
+          heading: current.heading,
+          body: current.lines.join('\n').trimEnd()
+        })
+      }
+      current = { version: match[1], heading: line, lines: [line] }
+    }
+    else if (current) {
+      current.lines.push(line)
+    }
+    else {
+      preamble.push(line)
+    }
+  }
+  if (current) {
+    releases.push({
+      version: current.version,
+      heading: current.heading,
+      body: current.lines.join('\n').trimEnd()
+    })
+  }
+
+  return { preamble: preamble.join('\n').trimEnd(), releases }
+}
+
+/** First HTML/API page. Recent history only — the full file is ~480 KB. */
+export const CHANGELOG_PAGE_SIZE = 8
+
+export interface ChangelogPage {
+  markdown: string
+  offset: number
+  limit: number
+  total: number
+  hasMore: boolean
+}
+
+/** Slice of the changelog for the public docs page / API. */
+export function paginateChangelog(
+  changelog: string,
+  offset = 0,
+  limit = CHANGELOG_PAGE_SIZE
+): ChangelogPage {
+  const { preamble, releases } = splitChangelogReleases(changelog)
+  const start = Math.max(0, Math.floor(offset) || 0)
+  const size = Math.min(40, Math.max(1, Math.floor(limit) || CHANGELOG_PAGE_SIZE))
+  const slice = releases.slice(start, start + size)
+  const parts: string[] = []
+  if (start === 0 && preamble) parts.push(preamble)
+  for (const release of slice) parts.push(release.body)
+  return {
+    markdown: parts.filter(Boolean).join('\n\n'),
+    offset: start,
+    limit: slice.length,
+    total: releases.length,
+    hasMore: start + slice.length < releases.length
+  }
+}
+
 /** Highlights for `version`, baked into runtimeConfig.public at build time. */
 export function parseChangelogHighlights(
   changelog: string,

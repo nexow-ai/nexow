@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
+  CHANGELOG_PAGE_SIZE,
   formatChangelogBullet,
+  paginateChangelog,
   parseChangelogHighlights,
-  pickDiverseHighlights
+  pickDiverseHighlights,
+  splitChangelogReleases
 } from '~/utils/parseChangelog'
 
 const SAMPLE = `
@@ -78,5 +81,39 @@ describe('parseChangelogHighlights', () => {
     const highlights = parseChangelogHighlights(changelog, version!)
     expect(highlights.length).toBeGreaterThan(0)
     expect(highlights.length).toBeLessThanOrEqual(6)
+  })
+})
+
+describe('splitChangelogReleases / paginateChangelog', () => {
+  it('splits the sample into two version bodies', () => {
+    const { preamble, releases } = splitChangelogReleases(SAMPLE)
+    expect(preamble).toBe('')
+    expect(releases.map((r) => r.version)).toEqual(['0.4.0-dev.5', '0.4.0-dev.4'])
+    expect(releases[0]?.body).toContain('### Bug Fixes')
+    expect(releases[1]?.body).toContain('### Features')
+  })
+
+  it('keeps the first page small and leaves older releases for later', () => {
+    const first = paginateChangelog(SAMPLE, 0, 1)
+    expect(first.total).toBe(2)
+    expect(first.hasMore).toBe(true)
+    expect(first.limit).toBe(1)
+    expect(first.markdown).toContain('0.4.0-dev.5')
+    expect(first.markdown).not.toContain('### Features')
+
+    const rest = paginateChangelog(SAMPLE, 1, 1)
+    expect(rest.hasMore).toBe(false)
+    expect(rest.markdown).toContain('### Features')
+    expect(rest.markdown).not.toContain('### Bug Fixes')
+  })
+
+  it('pages the repo CHANGELOG well under the raw file size', () => {
+    const root = fileURLToPath(new URL('../..', import.meta.url))
+    const changelog = readFileSync(`${root}/CHANGELOG.md`, 'utf8')
+    const page = paginateChangelog(changelog, 0, CHANGELOG_PAGE_SIZE)
+    expect(page.total).toBeGreaterThan(CHANGELOG_PAGE_SIZE)
+    expect(page.hasMore).toBe(true)
+    expect(page.markdown.length).toBeLessThan(80_000)
+    expect(page.markdown.length).toBeLessThan(changelog.length / 4)
   })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Public changelog — renders the generated CHANGELOG.md for /docs/changelog links.
-import changelog from '../../../CHANGELOG.md?raw'
+// Public changelog — first page of CHANGELOG.md only. Older releases load on demand
+// so the SSR HTML stays small (the full file is ~480 KB of markdown).
+import { CHANGELOG_PAGE_SIZE, type ChangelogPage } from '~/utils/parseChangelog'
 
 const highlights = [
   {
@@ -28,6 +29,44 @@ useHead({
     { property: 'og:description', content: 'Release notes and notable changes for Nexow.' }
   ]
 })
+
+const { data: firstPage } = await useAsyncData(
+  'docs-changelog',
+  () => $fetch<ChangelogPage>('/api/docs/changelog', { query: { offset: 0, limit: CHANGELOG_PAGE_SIZE } })
+)
+
+const extra = ref<string[]>([])
+const nextOffset = ref(CHANGELOG_PAGE_SIZE)
+const hasMore = ref(true)
+const loadingMore = ref(false)
+
+watchEffect(() => {
+  const page = firstPage.value
+  if (!page) return
+  hasMore.value = page.hasMore
+  nextOffset.value = page.offset + page.limit
+})
+
+const markdown = computed(() => {
+  const first = firstPage.value?.markdown ?? ''
+  return [first, ...extra.value].filter(Boolean).join('\n\n')
+})
+
+async function loadOlder() {
+  if (loadingMore.value || !hasMore.value) return
+  loadingMore.value = true
+  try {
+    const page = await $fetch<ChangelogPage>('/api/docs/changelog', {
+      query: { offset: nextOffset.value, limit: CHANGELOG_PAGE_SIZE }
+    })
+    extra.value.push(page.markdown)
+    hasMore.value = page.hasMore
+    nextOffset.value = page.offset + page.limit
+  }
+  finally {
+    loadingMore.value = false
+  }
+}
 </script>
 
 <template>
@@ -86,7 +125,18 @@ useHead({
       </section>
 
       <section class="mt-8 rounded-3xl border border-default bg-default p-5 shadow-sm sm:p-7">
-        <ConnectionsMarkdownView :source="changelog" />
+        <ConnectionsMarkdownView :source="markdown" />
+        <div v-if="hasMore" class="mt-6 flex justify-center">
+          <UButton
+            color="neutral"
+            variant="outline"
+            :loading="loadingMore"
+            icon="i-lucide-history"
+            @click="loadOlder"
+          >
+            Older releases
+          </UButton>
+        </div>
       </section>
     </main>
   </div>
