@@ -310,12 +310,15 @@ export default defineNuxtConfig({
     // glob in app/utils/connectionDocs.ts never ships the heavy v20 tree to the
     // browser). Same files, no physical move — read server-side via
     // useStorage('assets:connection-docs') in server/utils/connectionDocs.ts.
-    serverAssets: [
-      {
-        baseName: 'connection-docs',
-        dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
-      }
-    ]
+    // Skip the 1.9 MB tree on local `nuxt dev` (no secrets → no platform codegen).
+    serverAssets: isNuxtDev
+      ? []
+      : [
+        {
+          baseName: 'connection-docs',
+          dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
+        }
+      ]
   },
   runtimeConfig: {
     // Override with NUXT_ANTHROPIC_API_KEY in the environment.
