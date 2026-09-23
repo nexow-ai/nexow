@@ -8,6 +8,13 @@ import { parseChangelogHighlights } from './app/utils/parseChangelog'
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
 const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 
+// `nuxt dev` argv contains `dev`; `nuxt build` / `nuxt prepare` / typecheck do not.
+// Local scheduled sweeps cannot run without NUXT_SUPABASE_SECRET_KEY and they still
+// import the copilot/agent/widget runners every minute. Skip the cron map unless
+// someone explicitly opts back in with NUXT_DEV_TASKS=1.
+const isNuxtDev = process.argv.includes('dev')
+const enableScheduledTasks = !isNuxtDev || process.env.NUXT_DEV_TASKS === '1'
+
 // Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
 // The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
 // and we have to supply a version ourselves. It must change on every DEPLOY (the shell
@@ -208,17 +215,19 @@ export default defineNuxtConfig({
     experimental: {
       tasks: true
     },
-    scheduledTasks: {
-      // widgets:build re-runs detached widget build jobs (browser closed mid-build)
-      // and persists the result server-side — same every-minute trigger as bots.
-      // agents:tick runs due deployed agents (scheduled cadences + run-now).
-      // copilot:run finishes detached Copilot turns (browser closed mid-answer),
-      // resuming each from its checkpoint.
-      '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
-      // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
-      // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
-      '*/5 * * * *': ['billing:sweep']
-    },
+    scheduledTasks: enableScheduledTasks
+      ? {
+        // widgets:build re-runs detached widget build jobs (browser closed mid-build)
+        // and persists the result server-side — same every-minute trigger as bots.
+        // agents:tick runs due deployed agents (scheduled cadences + run-now).
+        // copilot:run finishes detached Copilot turns (browser closed mid-answer),
+        // resuming each from its checkpoint.
+        '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
+        // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
+        // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
+        '*/5 * * * *': ['billing:sweep']
+      }
+      : {},
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
     // auto-generates .output/server/wrangler.json + a .wrangler/deploy redirect and
     // forces `no_nodejs_compat_v2` into the compat flags. That pins the worker to
@@ -382,7 +391,23 @@ export default defineNuxtConfig({
     }
   },
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: true },
+  // Nuxt DevTools + the Vue inspector add a large Vite plugin graph on `nuxt dev`.
+  // Opt in with NUXT_DEVTOOLS=1; leave off for the default local/perf footprint.
+  devtools: { enabled: process.env.NUXT_DEVTOOLS === '1' },
+  // @nuxt/icon local mode otherwise loads every installed collection into the
+  // Nitro/Vite process (simple-icons alone is 4.6 MB of JSON). Docs/community
+  // SSR only needs lucide; the handful of simple-icons used in the SPA are
+  // picked up by the client scan instead of the full brand set.
+  icon: {
+    collections: ['lucide', 'simple-icons'],
+    serverBundle: {
+      collections: ['lucide']
+    },
+    clientBundle: {
+      scan: true,
+      sizeLimitKb: 512
+    }
+  },
   pwa: {
     // 'prompt', NOT 'autoUpdate': autoUpdate makes vite-plugin-pwa call
     // window.location.reload() the moment an updated worker activates — on the first
@@ -622,41 +647,15 @@ export default defineNuxtConfig({
         }
       }
     },
+    // Do not prebundle ccxt / xlsx / solana / shiki / anthropic at Vite boot —
+    // those are lazy connector/editor paths and forcing them into optimizeDeps
+    // keeps tens of MB of AST in the `nuxt dev` RSS for every session.
     optimizeDeps: {
       include: [
-        '@anthropic-ai/sdk',
-        '@codemirror/commands',
-        '@codemirror/lang-javascript',
-        '@codemirror/language',
-        '@codemirror/state',
-        '@codemirror/theme-one-dark',
-        '@codemirror/view',
-        '@lezer/highlight',
-        '@shikijs/langs/bash',
-        '@shikijs/langs/css',
-        '@shikijs/langs/html',
-        '@shikijs/langs/javascript',
-        '@shikijs/langs/json',
-        '@shikijs/langs/markdown',
-        '@shikijs/langs/typescript',
-        '@shikijs/langs/vue',
-        '@shikijs/themes/material-theme-lighter',
-        '@shikijs/themes/material-theme-palenight',
-        '@solana/spl-token',
-        '@solana/web3.js',
-        '@vue/devtools-core',
-        '@vue/devtools-kit',
         'buffer',
-        'ccxt',
-        'codemirror',
-        'hls.js',
         'idb',
-        'kwami',
         'marked',
-        'shiki/core',
-        'shiki/engine/javascript',
-        'tweetnacl',
-        'xlsx'
+        'tweetnacl'
       ]
     }
   }
