@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.21.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.7...v0.21.1-dev.8) (2026-09-23)
+
+
+### Bug Fixes
+
+* **dev:** register connection docs during nuxt dev ([0e80a20](https://github.com/nexow-ai/nexow/commit/0e80a20af9484dc34a680206af45b44637561801))
+
 ## [0.21.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.6...v0.21.1-dev.7) (2026-09-23)
 
 
