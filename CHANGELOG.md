@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.21.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.3...v0.21.1-dev.4) (2026-09-23)
+
+
+### Bug Fixes
+
+* **tasks:** survive a missing service-role key ([4eef0a6](https://github.com/nexow-ai/nexow/commit/4eef0a68142feade48e686f560378e85cd892786))
+
+
+### Features
+
+* **docs:** page the public changelog ([09d911d](https://github.com/nexow-ai/nexow/commit/09d911d2a14884ee35de67abc510008a3c2abb72))
+
+
+### Performance Improvements
+
+* **dev:** lighten the local Nuxt process ([2ed5dd7](https://github.com/nexow-ai/nexow/commit/2ed5dd74dbef27abeb72ec62ee26366fdf95f10c))
+
 ## [0.21.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.2...v0.21.1-dev.3) (2026-09-23)
 
 ## [0.21.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.1...v0.21.1-dev.2) (2026-09-23)
