@@ -24,8 +24,9 @@ export const THRESHOLDS = {
   memoryRssMb: { good: 512, poor: 1024, unit: 'MB', label: 'Test RSS', why: 'Vitest worker RSS after the run' },
   memoryHeapMb: { good: 256, poor: 512, unit: 'MB', label: 'Test heap', why: 'V8 heap used' },
   memoryDeltaMb: { good: 96, poor: 256, unit: 'MB', label: 'RSS delta', why: 'Growth during this suite' },
-  serverRssMb: { good: 768, poor: 1536, unit: 'MB', label: 'Server RSS', why: 'nuxt dev process, if found' },
+  serverRssMb: { good: 768, poor: 1536, unit: 'MB', label: 'Server RSS', why: 'nuxt/vite process tree, if found' },
   cpuPct: { good: 60, poor: 90, unit: '%', label: 'CPU (run)', why: '% of wall time this process burned' },
+  serverCpuPct: { good: 120, poor: 300, unit: '%', label: 'Server CPU', why: 'nuxt/vite tree % of one core during the run' },
   loadPerCore: { good: 0.7, poor: 1.4, unit: '', label: 'Load/core', why: '1-min load average / CPU count' },
   pageTtfbMs: { good: 250, poor: 1000, unit: 'ms', label: 'Page TTFB', why: 'Warm localhost HTML (headers)' },
   pageTotalMs: { good: 800, poor: 2500, unit: 'ms', label: 'Page download', why: 'Warm localhost HTML (full body)' },
@@ -73,6 +74,7 @@ export interface Snapshot {
   netTx: number | null
   serverPid: number | null
   serverRssMb: number | null
+  serverCpuMs: number | null
   serverIoRead: number | null
   serverIoWrite: number | null
 }
@@ -153,18 +155,63 @@ export function findNuxtDevPid(): number | null {
       let cmd = ''
       try { cmd = readFileSync(`/proc/${pid}/cmdline`, 'utf8') }
       catch { continue }
-      if (cmd.includes('nuxt') && cmd.includes('dev')) return Number(pid)
+      const looksLikeDev = (cmd.includes('nuxt') || cmd.includes('nuxi')) && cmd.includes('dev')
+      if (looksLikeDev) return Number(pid)
     }
   }
   catch { /* not Linux or /proc is hidden */ }
   return null
 }
 
-function readProcRssMb(pid: number): number | null {
+function parseProcStat(pid: number): { ppid: number, cpuMs: number } | null {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    const close = stat.lastIndexOf(')')
+    if (close < 0) return null
+    const rest = stat.slice(close + 2).split(' ')
+    const ppid = Number(rest[1])
+    const utime = Number(rest[11])
+    const stime = Number(rest[12])
+    if (![ppid, utime, stime].every(Number.isFinite)) return null
+    // Linux USER_HZ is 100 on every machine this suite is expected to run on.
+    return { ppid, cpuMs: ((utime + stime) / 100) * 1000 }
+  }
+  catch { return null }
+}
+
+function walkProcTree(root: number): number[] {
+  const kids = new Map<number, number[]>()
+  try {
+    for (const name of readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue
+      const pid = Number(name)
+      const parsed = parseProcStat(pid)
+      if (!parsed) continue
+      const list = kids.get(parsed.ppid)
+      if (list) list.push(pid)
+      else kids.set(parsed.ppid, [pid])
+    }
+  }
+  catch { return [root] }
+  const out: number[] = []
+  const stack = [root]
+  const seen = new Set<number>()
+  while (stack.length) {
+    const pid = stack.pop()!
+    if (seen.has(pid)) continue
+    seen.add(pid)
+    out.push(pid)
+    const children = kids.get(pid)
+    if (children) for (const child of children) stack.push(child)
+  }
+  return out
+}
+
+function readProcRssKb(pid: number): number | null {
   try {
     const status = readFileSync(`/proc/${pid}/status`, 'utf8')
     const m = status.match(/^VmRSS:\s+(\d+)\s+kB$/m)
-    return m ? Math.round(Number(m[1]) / 1024) : null
+    return m ? Number(m[1]) : null
   }
   catch { return null }
 }
@@ -180,6 +227,32 @@ function readProcIo(pid: number): { read: number, write: number } | null {
   catch { return null }
 }
 
+function readServerTree(root: number): { rssMb: number, cpuMs: number, ioRead: number | null, ioWrite: number | null } {
+  let rssKb = 0
+  let cpuMs = 0
+  let ioRead = 0
+  let ioWrite = 0
+  let sawIo = false
+  for (const pid of walkProcTree(root)) {
+    const rss = readProcRssKb(pid)
+    if (rss != null) rssKb += rss
+    const stat = parseProcStat(pid)
+    if (stat) cpuMs += stat.cpuMs
+    const io = readProcIo(pid)
+    if (io) {
+      sawIo = true
+      ioRead += io.read
+      ioWrite += io.write
+    }
+  }
+  return {
+    rssMb: rssKb / 1024,
+    cpuMs,
+    ioRead: sawIo ? ioRead : null,
+    ioWrite: sawIo ? ioWrite : null
+  }
+}
+
 export function snapshot(): Snapshot {
   const mem = process.memoryUsage()
   const cpu = process.cpuUsage()
@@ -187,7 +260,7 @@ export function snapshot(): Snapshot {
   const net = readNetDev()
   const ncpu = Math.max(1, cpus().length)
   const serverPid = findNuxtDevPid()
-  const serverIo = serverPid != null ? readProcIo(serverPid) : null
+  const server = serverPid != null ? readServerTree(serverPid) : null
   return {
     at: new Date().toISOString(),
     rssMb: mem.rss / MB,
@@ -205,9 +278,10 @@ export function snapshot(): Snapshot {
     netRx: net?.rx ?? null,
     netTx: net?.tx ?? null,
     serverPid,
-    serverRssMb: serverPid != null ? readProcRssMb(serverPid) : null,
-    serverIoRead: serverIo?.read ?? null,
-    serverIoWrite: serverIo?.write ?? null
+    serverRssMb: server?.rssMb ?? null,
+    serverCpuMs: server?.cpuMs ?? null,
+    serverIoRead: server?.ioRead ?? null,
+    serverIoWrite: server?.ioWrite ?? null
   }
 }
 
@@ -215,6 +289,11 @@ export function cpuPctBetween(start: Snapshot, end: Snapshot, wallMs: number): n
   if (wallMs <= 0) return null
   const used = (end.cpuUserMs - start.cpuUserMs) + (end.cpuSystemMs - start.cpuSystemMs)
   return (used / wallMs) * 100
+}
+
+export function serverCpuPctBetween(start: Snapshot, end: Snapshot, wallMs: number): number | null {
+  if (wallMs <= 0 || start.serverCpuMs == null || end.serverCpuMs == null) return null
+  return ((end.serverCpuMs - start.serverCpuMs) / wallMs) * 100
 }
 
 export async function probeHttp(path: string, opts: {
@@ -301,13 +380,24 @@ export async function runBrowserAudit(): Promise<BrowserVitals> {
     '--out', out
   ], { stdio: ['ignore', 'pipe', 'pipe'] })
   let stderr = ''
+  child.stdout?.resume()
   child.stderr.on('data', (d) => { stderr += d })
+  const timeoutMs = 75_000
   const code: number = await new Promise((resolve) => {
-    child.on('exit', (c) => resolve(c ?? 1))
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      setTimeout(() => { if (!child.killed) child.kill('SIGKILL') }, 2000)
+      resolve(124)
+    }, timeoutMs)
+    child.on('exit', (c) => {
+      clearTimeout(timer)
+      resolve(c ?? 1)
+    })
   })
   if (code !== 0) {
     const hint = stderr.trim().split('\n').slice(-3).join(' | ')
-    return { ttfb: null, fcp: null, lcp: null, cls: null, tbt: null, phase: null, wireKb: null, heapMb: null, error: hint || `perf-audit exited ${code}` }
+    const reason = code === 124 ? `perf-audit timed out after ${timeoutMs}ms` : (hint || `perf-audit exited ${code}`)
+    return { ttfb: null, fcp: null, lcp: null, cls: null, tbt: null, phase: null, wireKb: null, heapMb: null, error: reason }
   }
   try {
     const raw = JSON.parse(readFileSync(join(out, 'vitest-perf.json'), 'utf8')) as {
@@ -351,6 +441,7 @@ export function evaluate(input: {
   const reasons: string[] = []
 
   const cpu = cpuPctBetween(start, end, wallMs)
+  const serverCpu = serverCpuPctBetween(start, end, wallMs)
   const rssDelta = end.rssMb - start.rssMb
   const transferKb = [...pages, ...apis].reduce((n, p) => n + p.bytes, 0) / 1024
 
@@ -372,6 +463,7 @@ export function evaluate(input: {
     grade: 'n/a',
     ratings: [
       rated('cpuPct', cpu),
+      rated('serverCpuPct', serverCpu),
       rated('loadPerCore', end.loadPerCore)
     ],
     notes: []
