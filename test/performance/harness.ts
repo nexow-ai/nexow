@@ -440,7 +440,7 @@ export function evaluate(input: {
   const hints: string[] = []
   const reasons: string[] = []
 
-  const cpu = cpuPctBetween(start, end, wallMs)
+  const cpu = wallMs >= 2000 ? cpuPctBetween(start, end, wallMs) : null
   const serverCpu = serverCpuPctBetween(start, end, wallMs)
   const rssDelta = end.rssMb - start.rssMb
   const transferKb = [...pages, ...apis].reduce((n, p) => n + p.bytes, 0) / 1024
@@ -466,7 +466,7 @@ export function evaluate(input: {
       rated('serverCpuPct', serverCpu),
       rated('loadPerCore', end.loadPerCore)
     ],
-    notes: []
+    notes: wallMs < 2000 ? ['Test-process CPU is not rated on runs shorter than 2s (startup spike).'] : []
   }
   cpuCat.grade = worst(cpuCat.ratings.map((r) => r.grade))
 
@@ -499,14 +499,22 @@ export function evaluate(input: {
     notes: []
   }
 
+  const timedOut = pages.filter((p) => p.status === 0 || p.error)
   const ssrFails = pages.filter((p) => p.supabaseMissing || (p.status >= 500 && p.path !== '/'))
   if (ssrFails.length) {
     uiLoad.notes.push(`SSR routes failed without Supabase public env: ${ssrFails.map((p) => p.path).join(', ')}`)
     limitations.push('SSR pages (/docs, /community, …) 500 until NUXT_PUBLIC_SUPABASE_URL and NUXT_PUBLIC_SUPABASE_KEY are set. Client-only `/` and `/share` still load.')
   }
+  if (timedOut.length) {
+    uiLoad.notes.push(`Timed out or unreachable: ${timedOut.map((p) => p.path).join(', ')}`)
+    limitations.push('A first Vite compile of an SSR page can exceed the probe timeout. Re-run against a warmed `bun dev`.')
+  }
   if (!serverWasUp) {
     uiLoad.notes.push(`No server at ${BASE_URL}`)
     limitations.push(`Start \`bun dev\` (or set PERF_BASE_URL) and re-run to measure UI load.`)
+    if (end.serverPid != null) {
+      limitations.push(`A nuxt/vite process was visible (pid ${end.serverPid}) but HTTP to ${BASE_URL} failed — check the port or that the runner can reach localhost.`)
+    }
   }
   uiLoad.grade = worst(uiLoad.ratings.map((r) => r.grade))
   if (!serverWasUp) uiLoad.grade = 'NEEDS IMPROVEMENT'

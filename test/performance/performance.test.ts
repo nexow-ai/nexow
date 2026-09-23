@@ -29,13 +29,13 @@ import {
 } from './harness'
 
 const UI_PAGES: { path: string, marker: string | null, timeoutMs: number }[] = [
-  { path: '/', marker: 'id="__nuxt"', timeoutMs: 5000 },
-  { path: '/share', marker: 'id="__nuxt"', timeoutMs: 5000 },
-  { path: '/docs', marker: 'Nexow docs', timeoutMs: 4000 },
-  { path: '/docs/privacy', marker: 'Privacy policy', timeoutMs: 4000 },
-  { path: '/docs/changelog', marker: 'Changelog', timeoutMs: 4000 },
-  { path: '/community', marker: 'Community', timeoutMs: 4000 },
-  { path: '/community/feed', marker: 'Community', timeoutMs: 4000 }
+  { path: '/', marker: 'id="__nuxt"', timeoutMs: 8000 },
+  { path: '/share', marker: 'id="__nuxt"', timeoutMs: 8000 },
+  { path: '/docs', marker: 'Nexow docs', timeoutMs: 20000 },
+  { path: '/docs/privacy', marker: 'Privacy policy', timeoutMs: 20000 },
+  { path: '/docs/changelog', marker: 'Changelog', timeoutMs: 20000 },
+  { path: '/community', marker: 'Community', timeoutMs: 20000 },
+  { path: '/community/feed', marker: 'Community', timeoutMs: 20000 }
 ]
 
 const API_PATHS = [
@@ -94,11 +94,8 @@ describe('performance suite', () => {
       return
     }
     for (const page of UI_PAGES) {
-      // Warm only the client-only shells — SSR docs 500 without public Supabase
-      // env and a first compile can sit on the timeout.
-      if (page.path === '/' || page.path === '/share') {
-        await probeHttp(page.path, { timeoutMs: page.timeoutMs, marker: page.marker })
-      }
+      // First Vite/Nitro compile of an SSR page can exceed 4s. Warm, then measure.
+      await probeHttp(page.path, { timeoutMs: page.timeoutMs, marker: page.marker })
       state.pages.push(await probeHttp(page.path, { timeoutMs: page.timeoutMs, marker: page.marker }))
     }
     const spa = state.pages.find((p) => p.path === '/')
@@ -107,8 +104,8 @@ describe('performance suite', () => {
 
   it('measures keyless API latency when the server is up', async () => {
     if (!state.serverWasUp) return
-    await probeHttp('/api/health', { timeoutMs: 4000 })
     for (const path of API_PATHS) {
+      await probeHttp(path, { timeoutMs: 8000 })
       state.apis.push(await probeHttp(path, { timeoutMs: 4000 }))
     }
     const health = state.apis.find((p) => p.path === '/api/health')
@@ -166,9 +163,10 @@ describe('performance suite', () => {
       browser: state.browser,
       serverWasUp: state.serverWasUp
     })
-    // The evaluation MUST appear at the end of the test run.
-    console.log(text)
-    console.log(`  JSON → ${file}\n`)
+    // The evaluation MUST appear at the end of the test run. Write the
+    // fd directly so Vitest's console interceptor cannot swallow it.
+    process.stdout.write(text)
+    process.stdout.write(`  JSON → ${file}\n`)
     expect(evaluation.overall === 'GOOD' || evaluation.overall === 'NEEDS IMPROVEMENT' || evaluation.overall === 'BAD').toBe(true)
     expect(evaluation.categories).toHaveLength(5)
     expect(text).toContain('OVERALL')
@@ -190,7 +188,7 @@ afterAll(() => {
       browser: state.browser,
       serverWasUp: state.serverWasUp
     })
-    console.log(formatReport({
+    process.stdout.write(formatReport({
       evaluation,
       start: state.start,
       end: state.end,
