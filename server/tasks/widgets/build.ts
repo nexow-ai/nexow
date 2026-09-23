@@ -58,7 +58,6 @@ export default defineTask({
     description: 'Re-run detached widget build jobs (client disconnected mid-build)'
   },
   async run() {
-    const supabase = serviceRoleClient()
     const nowIso = new Date().toISOString()
     const summary: {
       due: number
@@ -75,6 +74,15 @@ export default defineTask({
       ok: 0,
       failed: 0,
       requeued: 0
+    }
+
+    let supabase
+    try {
+      supabase = serviceRoleClient()
+    }
+    catch (err) {
+      summary.error = err instanceof Error ? err.message : String(err)
+      return { result: summary }
     }
 
     // The ISO timestamp is double-quoted: colons are reserved characters in

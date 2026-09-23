@@ -36,7 +36,6 @@ export default defineTask({
     description: 'Reconcile credit holds + lots (finish crashed holds, expire lots, check invariant)'
   },
   async run() {
-    const db = serviceRoleClient()
     const summary: {
       holdsResolved?: number
       lotsExpired?: number
@@ -44,6 +43,18 @@ export default defineTask({
       errors?: string[]
     } = {}
     const errors: string[] = []
+
+    let db
+    try {
+      db = serviceRoleClient()
+    }
+    catch (err) {
+      return {
+        result: {
+          errors: [err instanceof Error ? err.message : String(err)]
+        }
+      }
+    }
 
     // 1. Finish crashed holds (settle-from-pending or release). Money-leak closure.
     try {

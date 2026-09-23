@@ -36,7 +36,6 @@ export default defineTask({
     description: 'Finish detached Copilot runs (browser closed mid-turn)'
   },
   async run() {
-    const supabase = serviceRoleClient()
     const nowIso = new Date().toISOString()
     const summary: { due: number, ok: number, failed: number, requeued: number, cancelled: number, deferred?: number, error?: string } = {
       due: 0,
@@ -44,6 +43,15 @@ export default defineTask({
       failed: 0,
       requeued: 0,
       cancelled: 0
+    }
+
+    let supabase
+    try {
+      supabase = serviceRoleClient()
+    }
+    catch (err) {
+      summary.error = err instanceof Error ? err.message : String(err)
+      return { result: summary }
     }
 
     // The ISO timestamp is double-quoted: colons are reserved in PostgREST's or= grammar.

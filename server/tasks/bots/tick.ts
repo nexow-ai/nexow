@@ -57,7 +57,6 @@ export default defineTask({
     description: 'Run due bots (Tier-1 processors)'
   },
   async run() {
-    const supabase = serviceRoleClient()
     const nowIso = new Date().toISOString()
     const summary: {
       due: number
@@ -73,6 +72,15 @@ export default defineTask({
       paused?: number
       error?: string
     } = { due: 0, ok: 0, failed: 0, raced: 0, stuck: 0 }
+
+    let supabase
+    try {
+      supabase = serviceRoleClient()
+    }
+    catch (err) {
+      summary.error = err instanceof Error ? err.message : String(err)
+      return { result: summary }
+    }
 
     // The ISO timestamp is double-quoted: colons are reserved characters in
     // PostgREST's or= filter grammar and break the parse unquoted.
