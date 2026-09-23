@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.21.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.7...v0.21.1-dev.8) (2026-09-23)
+
+
+### Bug Fixes
+
+* **dev:** register connection docs during nuxt dev ([0e80a20](https://github.com/nexow-ai/nexow/commit/0e80a20af9484dc34a680206af45b44637561801))
+
+## [0.21.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.6...v0.21.1-dev.7) (2026-09-23)
+
+
+### Performance Improvements
+
+* **dev:** skip connection docs in the local Nitro bundle ([4707dd0](https://github.com/nexow-ai/nexow/commit/4707dd0f7188ca6a7ebf5357f28fccbbe549c9b2))
+
+## [0.21.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.5...v0.21.1-dev.6) (2026-09-23)
+
+
+### Performance Improvements
+
+* **dev:** skip the task graph and changelog inline ([5b72283](https://github.com/nexow-ai/nexow/commit/5b72283e13dd7fbcbe7cfe9a0e211648d3d03c1f))
+
 ## [0.21.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.4...v0.21.1-dev.5) (2026-09-23)
 
 

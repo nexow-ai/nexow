@@ -213,14 +213,19 @@ export default defineNuxtConfig({
     // TRIGGER itself is declared in wrangler.jsonc (cloudflare.deployConfig is
     // false, so the deploy uses that file rather than Nitro's generated wrangler).
     experimental: {
-      tasks: true
+      // Keep defineTask available for `nuxt build` / NUXT_DEV_TASKS=1. In plain
+      // `nuxt dev` skip the task graph so Nitro does not import copilot/agent/
+      // widget runners that cannot run without a service-role key.
+      tasks: enableScheduledTasks
     },
     // Inline CHANGELOG.md for the public docs API on hosts without a repo
-    // checkout (Cloudflare Workers). Local `nuxt dev` still reads the file
-    // from disk in server/utils/changelogSource.ts.
-    virtual: {
-      '#nexow-changelog': `export default ${JSON.stringify(changelog)}`
-    },
+    // checkout (Cloudflare Workers). Local `nuxt dev` reads the file from disk
+    // in server/utils/changelogSource.ts — skip the 480 KB virtual string there.
+    virtual: isNuxtDev
+      ? {}
+      : {
+        '#nexow-changelog': `export default ${JSON.stringify(changelog)}`
+      },
     scheduledTasks: enableScheduledTasks
       ? {
         // widgets:build re-runs detached widget build jobs (browser closed mid-build)
