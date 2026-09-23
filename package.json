@@ -44,6 +44,7 @@
     "test": "vitest",
     "test:ci": "vitest run",
     "test:live": "NEXOW_LIVE=1 vitest run test/live",
+    "test:perf": "PERF_UI=1 vitest run test/performance",
     "test:coverage": "vitest run --coverage",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "list:secrets": "node scripts/list-deploy-secrets.mjs",
