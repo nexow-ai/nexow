@@ -481,6 +481,10 @@ export function evaluate(input: {
     notes: []
   }
   bandwidth.grade = worst(bandwidth.ratings.map((r) => r.grade))
+  const changelog = pages.find((p) => p.path === '/docs/changelog' && p.status === 200)
+  if (changelog && changelog.bytes > 200_000) {
+    bandwidth.notes.push(`/docs/changelog is ${(changelog.bytes / 1024).toFixed(0)} KB of SSR HTML and dominates probe bytes.`)
+  }
 
   const warmPages = pages.filter((p) => p.status === 200 && p.ttfbMs != null)
   const worstTtfb = warmPages.length ? Math.max(...warmPages.map((p) => p.ttfbMs!)) : null
@@ -582,7 +586,7 @@ export function evaluate(input: {
     if (ssrFails.length) reasons.push('SSR data-render paths were not measurable (missing Supabase public URL/key).')
   }
 
-  if (memory.grade !== 'GOOD') hints.push('If RSS keeps climbing across repeats, inspect widget sandboxes and IndexedDB caches (app/monitor).')
+  if (memory.grade !== 'GOOD') hints.push('A long-lived `bun dev` Vite tree often sits above 1 GB after compiling SSR routes. Restart the server to confirm it is not a leak; inspect widget sandboxes and IndexedDB caches (app/monitor) if RSS keeps climbing across repeats.')
   if (cpuCat.grade !== 'GOOD') hints.push('High CPU on an idle probe usually means the Vite/Nitro compile is still warm-up, or a scheduled task is looping — scheduled bots/widgets error without NUXT_SUPABASE_SECRET_KEY.')
   if (bandwidth.grade !== 'GOOD') hints.push('Dev shells are larger than production. Compare a build with `node scripts/perf-audit.mjs --bundle .output/public`.')
   if (uiLoad.grade !== 'GOOD') hints.push(serverWasUp
