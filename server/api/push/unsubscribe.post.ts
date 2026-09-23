@@ -4,14 +4,12 @@
 // has, and an unauthenticated delete-by-endpoint would let anyone who learns one
 // silence someone else's alerts.
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
 
   const body = await readBody<{ endpoint?: unknown }>(event)
   if (typeof body?.endpoint !== 'string' || !body.endpoint) {
