@@ -379,6 +379,20 @@ export default defineNuxtConfig({
       // RFC 8292 §2.1 contact for the push service operator.
       subject: 'mailto:support@nexow.ai'
     },
+    // Firebase Cloud Messaging, the transport for push to the NATIVE app (both
+    // platforms: FCM delivers to iOS through APNs on our behalf, so one
+    // credential covers both and there is no .p8 key here). From a service
+    // account JSON in the Firebase console → Project settings → Service
+    // accounts. Set FCM_PROJECT_ID / FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY (raw
+    // names, read by server/utils/fcmPush.ts) or these NUXT_FCM_* fallbacks.
+    // The private key may keep its literal \n escapes — most secret stores
+    // mangle real newlines. When any of the three is missing, native push is
+    // simply absent, exactly as web push is without VAPID keys.
+    fcm: {
+      projectId: '',
+      clientEmail: '',
+      privateKey: ''
+    },
     // The native app's identity, for the deep-link association files served at
     // /.well-known/. Without them a shared https://x.nexow.ai/p/<id> link opens
     // the browser even on a phone that has the app installed: both platforms
