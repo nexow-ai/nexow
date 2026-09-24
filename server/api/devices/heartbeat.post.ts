@@ -17,8 +17,8 @@
 // location, timestamps, login counts and the revoked flag are all server-owned;
 // see app/devices/deviceContract.ts for why that seam is where it is.
 
-import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
+import { requestUserClaims } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { clientIp, edgeCountryCode, resolveGeo } from '../../utils/deviceGeo'
 import { findBlockingRule } from '../../utils/ipBlocks'
@@ -40,7 +40,9 @@ function sessionIdOf(user: { session_id?: unknown }): string | null {
 }
 
 export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
-  const user = await serverSupabaseUser(event)
+  // Claims, not just the id: `session_id` below is a token claim and exists in
+  // no column anywhere, which is why this route reads the whole payload.
+  const user = await requestUserClaims(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
   const userId = authUserId(user)
 

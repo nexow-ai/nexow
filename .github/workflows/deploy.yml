@@ -28,7 +28,7 @@ jobs:
   deploy:
     if: >
       github.event_name == 'workflow_dispatch'
-      || !contains(github.event.head_commit.message, '[skip actions]')
+      || !contains(github.event.head_commit.message, '[release-commit]')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

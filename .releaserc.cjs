@@ -60,7 +60,7 @@ module.exports = {
       {
         assets: ['CHANGELOG.md', 'package.json'],
         message:
-          'chore(release): ${nextRelease.version} [skip actions]\n\n${nextRelease.notes}',
+          'chore(release): ${nextRelease.version} [release-commit]\n\n${nextRelease.notes}',
       },
     ],
     '@semantic-release/github',

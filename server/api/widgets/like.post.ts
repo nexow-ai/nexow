@@ -8,8 +8,7 @@
 // an idempotent success here, not an error, so the client never has to ask
 // "have I already liked this?" before it can render its checked state.
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { validateWidgetLikeBody } from '../../utils/requestGuards'
 
@@ -23,9 +22,8 @@ interface LikeBody {
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to send feedback' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to send feedback' })
 
   const body = await readBody<LikeBody>(event)
   const widgetId = strOrNull(body?.widgetId)
