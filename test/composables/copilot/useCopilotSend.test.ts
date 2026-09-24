@@ -71,6 +71,8 @@ const h = vi.hoisted(() => ({
   // ── durable server runs (platform mode) ──
   /** How the fake run route ends the stream: settled, failed, or the connection died. */
   runEnd: 'done' as 'done' | 'error' | 'detached' | 'already-ran',
+  /** The route refuses the run before its row exists (503, insert failed, …). */
+  runRefused: false,
   runErrorCode: 'insufficient_credits' as string,
   /** The last request body the fake route received. */
   lastRun: null as null | Record<string, unknown>,
@@ -203,6 +205,7 @@ vi.mock('~/copilot/copilotRunClient', () => ({
     handlers: { onRun?: (id: string) => void, onFrame: (f: Record<string, unknown>) => void }
   ) => {
     h.lastRun = body
+    if (h.runRefused) throw new Error('Copilot runs are not available right now')
     handlers.onRun?.('run-1')
     if (h.breakRun) throw new Error('transport died')
     if (h.runEnd === 'already-ran') return { kind: 'already-ran' }
@@ -280,6 +283,7 @@ beforeEach(() => {
   h.onCompactStart = null
   h.lastMessages = []
   h.runEnd = 'done'
+  h.runRefused = false
   h.runErrorCode = 'insufficient_credits'
   h.lastRun = null
   h.runsRefreshed = 0
@@ -836,6 +840,23 @@ describe('useCopilot.send — platform mode in privacy mode', () => {
     vi.mocked(recordUsage).mockClear()
     h.turnUsage = { inputTokens: 50, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
     await useCopilot().send('count me')
+    expect(recordUsage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useCopilot.send — a server run that never started', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+  })
+
+  it('falls back to the browser loop and records that turn\'s spend', async () => {
+    const { recordUsage } = await import('~/composables/account/useUsage')
+    vi.mocked(recordUsage).mockClear()
+    h.runRefused = true
+    h.turnUsage = { inputTokens: 70, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    await quietly(() => useCopilot().send('still answer me'))
+    expect(h.lastRun).not.toBeNull()
+    expect(assistant()?.status).toBe('done')
     expect(recordUsage).toHaveBeenCalledTimes(1)
   })
 })

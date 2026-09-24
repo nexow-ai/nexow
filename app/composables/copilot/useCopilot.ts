@@ -1075,6 +1075,10 @@ export function useCopilot() {
     // whose tools read the local stores (platform credits still relay through
     // /api/copilot/stream).
     const serverRun = mode.value === 'platform' && isCloudMode()
+    // Whether a copilot_runs row exists for this turn. Only then does the server write
+    // the turn's usage event; a server run that never started falls back to the
+    // browser loop, and that turn's usage is recorded here like any browser turn.
+    let ranOnServer = false
     let detached = false
     await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
@@ -1171,6 +1175,7 @@ export function useCopilot() {
         try {
           const end = await startCopilotRun(request, {
             onRun: (runId) => {
+              ranOnServer = true
               session.remoteRunId = runId
               const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
               if (turn) turn.runId = runId
@@ -1292,7 +1297,7 @@ export function useCopilot() {
         session.usage.value = addUsage(session.usage.value, usage)
         // A server run wrote its own usage event (Account → Usage) when it settled;
         // recording it here too would count the turn twice.
-        if (!serverRun) void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
+        if (!ranOnServer) void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
       if (!detached) schedulePersist(session)
     }
