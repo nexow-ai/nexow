@@ -16,7 +16,7 @@ const SYNC_BRANCH = 'dev'
 const MAIN_BRANCH = 'main'
 const AUTO_RESOLVE = new Set(['package.json', 'CHANGELOG.md'])
 const SYNC_MESSAGE =
-  'chore: sync dev with main after release [skip actions]'
+  'chore: sync dev with main after release [release-commit]'
 
 function run(cmd, options = {}) {
   return execSync(cmd, {
