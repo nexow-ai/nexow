@@ -5,7 +5,8 @@
 // share one endpoint. Whoever subscribes last owns it; see the 0089 migration
 // comment for why the alternative leaks one account's alerts to another.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { DEFAULT_PUSH_TOPICS, isPushTopic, type PushTopic } from '~/native/pushContract'
 
@@ -15,16 +16,11 @@ interface SubscribeRequest {
   deviceKey?: unknown
   userAgent?: unknown
   topics?: unknown
-  /** 'web' (default), or 'ios' | 'android' from the native app. */
-  platform?: unknown
 }
 
-const NATIVE_PLATFORMS = new Set(['ios', 'android'])
-
-/** Web push endpoints are https URLs at the browser vendor's push service.
- *  Anything else is either a mistake or someone trying to make our server POST
- *  at a host of their choosing — the row is a fetch target, so it is validated
- *  as one. */
+/** Push endpoints are https URLs at the browser vendor's push service. Anything
+ *  else is either a mistake or someone trying to make our server POST at a host
+ *  of their choosing — this row is a fetch target, so it is validated as one. */
 function isPushEndpoint(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 2048) return false
   try {
@@ -32,22 +28,6 @@ function isPushEndpoint(value: unknown): value is string {
   } catch {
     return false
   }
-}
-
-/**
- * A native registration token, which is NOT a fetch target.
- *
- * The URL check above exists because the server later POSTs to the stored
- * value; an FCM token is handed to Google instead, so the danger it guards
- * against does not apply — but the field still has to be bounded and free of
- * anything that is not a token. FCM tokens are long opaque strings of
- * url-safe characters, colons and dots.
- */
-function isRegistrationToken(value: unknown): value is string {
-  return typeof value === 'string'
-    && value.length >= 32
-    && value.length <= 4096
-    && /^[A-Za-z0-9_\-:.]+$/.test(value)
 }
 
 /** base64url key material, length-bounded. p256dh is a 65-byte point (88 chars
@@ -58,30 +38,16 @@ function isKeyMaterial(value: unknown, max: number): value is string {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = authUserId(user)
 
   const body = await readBody<SubscribeRequest>(event)
-
-  // Two shapes, one row. A browser sends a push-service URL plus the keys its
-  // payloads are encrypted to; a native install sends a registration token and
-  // has neither — the platform does that part (see migration 0152).
-  const platform = typeof body?.platform === 'string' && NATIVE_PLATFORMS.has(body.platform)
-    ? body.platform
-    : 'web'
-  const native = platform !== 'web'
-
-  if (native) {
-    if (!isRegistrationToken(body?.endpoint)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid registration token' })
-    }
-  } else {
-    if (!isPushEndpoint(body?.endpoint)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid push endpoint' })
-    }
-    if (!isKeyMaterial(body?.keys?.p256dh, 128) || !isKeyMaterial(body?.keys?.auth, 64)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid subscription keys' })
-    }
+  if (!isPushEndpoint(body?.endpoint)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid push endpoint' })
+  }
+  if (!isKeyMaterial(body?.keys?.p256dh, 128) || !isKeyMaterial(body?.keys?.auth, 64)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid subscription keys' })
   }
 
   const topics: PushTopic[] = Array.isArray(body?.topics)
@@ -99,9 +65,8 @@ export default defineEventHandler(async (event) => {
       {
         user_id: userId,
         endpoint: body.endpoint,
-        platform,
-        p256dh: native ? null : (body.keys!.p256dh as string),
-        auth: native ? null : (body.keys!.auth as string),
+        p256dh: body.keys.p256dh as string,
+        auth: body.keys.auth as string,
         device_key: deviceKey,
         user_agent: userAgent,
         topics,

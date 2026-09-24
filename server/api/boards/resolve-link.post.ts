@@ -2,13 +2,8 @@
 // Auth-gated: it makes the server fetch an arbitrary URL on the caller's
 // behalf, which is not something anonymous traffic gets to do. The SSRF gate
 // lives in resolveLinkPreview (shared with the web-embed service).
-//
-// The caller is the browser's cookie session or the mobile app's Bearer token
-// (requestUserId): the app's post composer previews links through this route
-// too. An invalid token is a 401 and never falls back to the cookie; the
-// per-IP guard middleware limits both the same way.
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
 import { resolveLinkPreview } from '../../utils/linkPreview'
 
 interface Body {
@@ -16,8 +11,8 @@ interface Body {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to save links' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to save links' })
 
   const body = await readBody<Body>(event)
   setResponseHeader(event, 'cache-control', 'no-store')

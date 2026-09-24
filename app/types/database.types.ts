@@ -2653,13 +2653,9 @@ export interface Database {
         Row: {
           id: string
           user_id: string
-          // Web: the push service URL. Native: the FCM registration token (0152).
           endpoint: string
-          // Null on a native row — a registration token carries no key material.
-          // A CHECK keeps both required when platform is 'web'.
-          p256dh: string | null
-          auth: string | null
-          platform: string
+          p256dh: string
+          auth: string
           device_key: string | null
           user_agent: string | null
           topics: string[]
@@ -2672,9 +2668,8 @@ export interface Database {
           id?: string
           user_id: string
           endpoint: string
-          p256dh?: string | null
-          auth?: string | null
-          platform?: string
+          p256dh: string
+          auth: string
           device_key?: string | null
           user_agent?: string | null
           topics?: string[]
