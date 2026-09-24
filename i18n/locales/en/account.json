@@ -570,7 +570,10 @@
       "crtOn": "Terminal skin on",
       "crtOff": "Terminal skin off",
       "loadOlder": "Load older messages",
-      "jumpToLatest": "Latest"
+      "jumpToLatest": "Latest",
+      "attachmentPhoto": "Photo",
+      "attachmentVideo": "Video {duration}",
+      "attachmentUnavailable": "Not available"
     },
     "signIn": "Sign in",
     "signedInAs": "Signed in as",

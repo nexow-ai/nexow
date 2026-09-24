@@ -27,6 +27,8 @@ export interface DirectMessage {
   sender_id: string
   recipient_id: string
   body: string
+  /** Photos and videos (0154), as stored; read with parseDmAttachments. */
+  attachments?: unknown
   read_at: string | null
   created_at: string
 }

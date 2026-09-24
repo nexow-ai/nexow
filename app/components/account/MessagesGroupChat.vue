@@ -31,7 +31,7 @@ const openedAt = Date.now()
 
 const rows = computed(() => buildChatRows<DmGroupMessage>(
   chat.messages.value,
-  (m) => ({ id: m.id, senderId: m.senderId, createdAt: m.createdAt, body: m.body }),
+  (m) => ({ id: m.id, senderId: m.senderId, createdAt: m.createdAt, body: m.body, attachments: m.attachments }),
   { viewerId: auth.userId.value, openedAt }
 ))
 

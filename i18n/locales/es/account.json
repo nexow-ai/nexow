@@ -570,7 +570,10 @@
       "crtOn": "Piel de terminal activada",
       "crtOff": "Piel de terminal desactivada",
       "loadOlder": "Cargar mensajes anteriores",
-      "jumpToLatest": "Recientes"
+      "jumpToLatest": "Recientes",
+      "attachmentPhoto": "Foto",
+      "attachmentVideo": "Vídeo {duration}",
+      "attachmentUnavailable": "No disponible"
     },
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",

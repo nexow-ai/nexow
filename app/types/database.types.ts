@@ -1976,6 +1976,7 @@ export interface Database {
           sender_id: string
           recipient_id: string
           body: string
+          attachments: Json
           read_at: string | null
           created_at: string
         }
@@ -1985,6 +1986,7 @@ export interface Database {
           sender_id: string
           recipient_id: string
           body: string
+          attachments?: Json
           read_at?: string | null
           created_at?: string
         }
@@ -1994,6 +1996,7 @@ export interface Database {
           sender_id?: string
           recipient_id?: string
           body?: string
+          attachments?: Json
           read_at?: string | null
           created_at?: string
         }
@@ -2080,6 +2083,7 @@ export interface Database {
           group_id: string
           sender_id: string
           body: string
+          attachments: Json
           created_at: string
         }
         Insert: {
@@ -2087,6 +2091,7 @@ export interface Database {
           group_id: string
           sender_id: string
           body: string
+          attachments?: Json
           created_at?: string
         }
         Update: {
@@ -2094,6 +2099,7 @@ export interface Database {
           group_id?: string
           sender_id?: string
           body?: string
+          attachments?: Json
           created_at?: string
         }
         Relationships: []
@@ -3535,6 +3541,20 @@ export interface Database {
           sender_id: string
           recipient_id: string
           body: string
+          attachments: Json
+          read_at: string | null
+          created_at: string
+        }
+      }
+      send_direct_message_media: {
+        Args: { p_recipient: string; p_body: string; p_attachments: Json }
+        Returns: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          attachments: Json
           read_at: string | null
           created_at: string
         }
@@ -3545,6 +3565,10 @@ export interface Database {
       }
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
+        Returns: string
+      }
+      send_dm_group_message_media: {
+        Args: { p_group: string; p_body: string; p_attachments: Json }
         Returns: string
       }
       create_chat_room: {
