@@ -1,125 +1,53 @@
 name: CI
 
-# Test depth follows the promote path:
-#   PR → dev   typecheck only (fast feedback)
-#   PR → stg   typecheck + coverage (the production gate)
-#   push       no suite — stg already ran it, main just clones stg
+# THROWAWAY DIAGNOSTIC BRANCH — never merge. Finds which test file hangs the stg
+# gate: each job runs a slice of the suite under a hard timeout, and the files a
+# timed-out slice never reported are the ones that hung.
 on:
-  push:
-    branches: [main, stg, dev]
   pull_request:
-    branches: [main, stg, dev]
+    branches: [dev]
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
-  promotion:
-    name: Reject direct pushes
-    if: >
-      github.event_name == 'push'
-      && contains(fromJSON('["main","stg"]'), github.ref_name)
+  slice:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    steps:
-      - name: Require a promote PR or the stg → main clone
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SHA: ${{ github.sha }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-
-          login="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.author.login // empty')"
-          message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}" --jq '.commit.message')"
-
-          if [ "$BRANCH" = "main" ] && [ "$login" = "github-actions[bot]" ]; then
-            if printf '%s\n' "$message" | grep -q '^chore(release):' \
-              && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
-              echo "OK: release commit on main"
-              exit 0
-            fi
-            if printf '%s\n' "$message" | grep -q '^chore: promote stg to main'; then
-              echo "OK: stg → main clone"
-              exit 0
-            fi
-          fi
-
-          expected_head="stg"
-          if [ "$BRANCH" = "stg" ]; then
-            expected_head="dev"
-          fi
-
-          matched="0"
-          for _ in 1 2 3 4 5; do
-            matched="$(
-              gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
-                --jq "[.[] | select(.merged_at != null) | select(.base.ref == \"${BRANCH}\") | select(.head.ref == \"${expected_head}\")] | length"
-            )"
-            if [ "$matched" != "0" ]; then
-              echo "OK: ${expected_head} → ${BRANCH} via promote PR"
-              exit 0
-            fi
-            sleep 2
-          done
-
-          echo "::error::Direct pushes to ${BRANCH} are not allowed. Promote via ${expected_head} → ${BRANCH}."
-          exit 1
-
-  checks:
-    name: Checks
-    needs: [promotion]
-    if: >
-      always()
-      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'dev' || github.base_ref == 'stg')
-    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: send-now, paths: 'test/composables/copilot/useCopilotSend.test.ts', mins: 10, before: '' }
+          - { name: send-before-fix, paths: 'test/composables/copilot/useCopilotSend.test.ts', mins: 10, before: '112b424e' }
+          - { name: components, paths: 'test/components', mins: 40, before: '' }
+          - { name: composables, paths: 'test/composables', mins: 40, before: '' }
+          - { name: utils, paths: 'test/utils', mins: 40, before: '' }
+          - { name: server, paths: 'test/server', mins: 40, before: '' }
+          - { name: rest, paths: 'test/account test/agents test/backup test/billing test/bots test/capture test/codegen test/collab test/community test/connections test/copilot test/devices test/geometry test/i18n test/marketplace test/monitor test/native test/onboarding test/pages test/panels test/screens test/sync test/themes test/widgets', mins: 40, before: '' }
     env:
-      # Dummy Supabase client config for `nuxt prepare` / typecheck / tests.
-      # Production deploys set real values at build time (see nuxt.config guard).
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
       NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
       NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-
-      # Installs deps and runs `nuxt prepare` via the postinstall script, which
-      # generates the .nuxt types the typecheck and Nuxt-env tests depend on.
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      # Covers the 404-file test suite too, not just app/ and server/ — see the
-      # `typescript.tsConfig` block in nuxt.config.ts for why that needs saying.
-      - name: Typecheck
-        run: bun run typecheck
-
-      # Full suite only on the stg gate. PRs into `dev` stop after typecheck so
-      # review is not blocked for ~45 minutes. Coverage is the same tests as
-      # `test:ci` plus the floor in vitest.config.ts — do not run both.
-      - name: Test (with coverage floor)
-        if: github.base_ref == 'stg'
-        run: bun run test:coverage
-
-  # Push to dev/stg/main used to skip every job, so the workflow concluded
-  # "skipped" and the old workflow_run Deploy never fired. Keep a green gate
-  # on those pushes so branch status is success after a merge.
-  gate:
-    name: CI gate
-    needs: [promotion, checks]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require no failures
+      - run: bun install --frozen-lockfile
+      - name: Use the pre-fix Copilot code
+        if: matrix.before != ''
+        run: git checkout ${{ matrix.before }} -- app/composables/copilot/useCopilot.ts test/composables/copilot/useCopilotSend.test.ts
+      - name: Run slice
         run: |
-          set -euo pipefail
-          promo='${{ needs.promotion.result }}'
-          checks='${{ needs.checks.result }}'
-          echo "promotion=${promo} checks=${checks}"
-          if [ "$promo" = failure ] || [ "$checks" = failure ]; then
-            echo "::error::CI failed (promotion=${promo} checks=${checks})"
-            exit 1
-          fi
-
+          set +e
+          timeout ${{ matrix.mins }}m bunx vitest run ${{ matrix.paths }} --reporter=default --reporter=json --outputFile.json=report.json 2>&1 | tee out.log
+          code=${PIPESTATUS[0]}
+          echo "exit=$code"
+          find ${{ matrix.paths }} -name '*.test.ts' | sort > all.txt
+          grep -oE 'test/[^ ]+\.test\.ts' out.log | sort -u > seen.txt
+          echo "::group::files never reported (hung or never started)"
+          comm -23 all.txt seen.txt | grep -v '^test/live/\|^test/performance/'
+          echo "::endgroup::"
+          exit $code
