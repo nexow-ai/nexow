@@ -218,8 +218,13 @@ vi.mock('~/copilot/copilotRunClient', () => ({
   confirmCopilotRun: async () => {}
 }))
 
+// useState from '#app', NOT `await import('#imports')`: #imports re-exports every
+// auto-imported composable — useCopilotRuns among them — so importing it from inside
+// this module's own mock factory waits on the factory it is running in. The file then
+// never finished collecting: no test ran, no timeout fired, and the full suite sat idle
+// until CI killed it at GitHub's 6 h limit.
 vi.mock('~/composables/copilot/useCopilotRuns', async () => {
-  const { useState } = await import('#imports')
+  const { useState } = await import('#app')
   return {
     useCopilotRunState: () => useState('test-copilot-runs', () => ({})),
     useCopilotRunsReady: () => useState('test-copilot-runs-ready', () => true),
@@ -796,6 +801,9 @@ describe('useCopilot.send — a durable server run (platform mode)', () => {
 
   it('does not record the spend twice — the server wrote the usage event', async () => {
     const { recordUsage } = await import('~/composables/account/useUsage')
+    // The mock is module-wide: a private-mode turn earlier in the file legitimately
+    // recorded its own spend. Only THIS turn's calls are the question.
+    vi.mocked(recordUsage).mockClear()
     h.turnUsage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }
     await useCopilot().send('count me')
     expect(recordUsage).not.toHaveBeenCalled()
