@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.24.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.24.0...v0.24.1-dev.1) (2026-09-24)
+
+
+### Bug Fixes
+
+* **api:** refuse copilot runs for privacy-mode accounts ([708f7bd](https://github.com/nexow-ai/nexow/commit/708f7bdfcc64d622fdc843dc7c601afd52ed5886))
+* **copilot:** record usage for a server run that never started ([3fda99d](https://github.com/nexow-ai/nexow/commit/3fda99dd074b836a14e7357c19a0f6802dbdf0e4))
+* **copilot:** run privacy-mode turns in the browser loop ([4157d52](https://github.com/nexow-ai/nexow/commit/4157d5276658a76711cc55d0f4842b1e0d1e5051))
+
 # [0.24.0](https://github.com/nexow-ai/nexow/compare/v0.23.0...v0.24.0) (2026-09-24)
 
 
