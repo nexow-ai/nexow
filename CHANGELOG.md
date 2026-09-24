@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.23.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.23.1-dev.1...v0.23.1-dev.2) (2026-09-24)
+
+## [0.23.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.23.0...v0.23.1-dev.1) (2026-09-24)
+
+
+### Reverts
+
+* roll the mobile app backend back out of production ([a020eae](https://github.com/nexow-ai/nexow/commit/a020eae79ec55129b33469a5dc6c77028d4b7259)), closes [#134](https://github.com/nexow-ai/nexow/issues/134) [#134](https://github.com/nexow-ai/nexow/issues/134)
+
 # [0.23.0](https://github.com/nexow-ai/nexow/compare/v0.22.0...v0.23.0) (2026-09-24)
 
 

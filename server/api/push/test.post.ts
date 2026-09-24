@@ -6,21 +6,20 @@
 // otherwise — so this route deliberately goes all the way out to the push
 // service rather than faking a local notification.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { readVapidKeys } from '../../utils/webPush'
-import { readFcmCredentials } from '../../utils/fcmPush'
 import { pushToSubscriptions } from '../../utils/pushSender'
 import { buildPushPayload } from '~/native/pushContract'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = authUserId(user)
 
-  // Either transport is enough to have something to test: a deployment may
-  // push to phones and not browsers, or the reverse.
-  const transports = { vapid: readVapidKeys(event), fcm: readFcmCredentials(event) }
-  if (!transports.vapid && !transports.fcm) {
+  const keys = readVapidKeys(event)
+  if (!keys) {
     throw createError({ statusCode: 503, statusMessage: 'Push is not configured on this server' })
   }
 
@@ -31,7 +30,7 @@ export default defineEventHandler(async (event) => {
   // browser the user is looking at), otherwise every device they have.
   let query = supabase
     .from('user_push_subscriptions')
-    .select('id, endpoint, p256dh, auth, failure_count, platform')
+    .select('id, endpoint, p256dh, auth, failure_count')
     .eq('user_id', userId)
   if (typeof body?.endpoint === 'string' && body.endpoint) query = query.eq('endpoint', body.endpoint)
 
@@ -49,7 +48,7 @@ export default defineEventHandler(async (event) => {
     url: '/'
   })!
 
-  const summary = await pushToSubscriptions(supabase, transports, data, payload)
+  const summary = await pushToSubscriptions(supabase, keys, data, payload)
   // A test that reached nobody is a failed test, even though nothing threw —
   // say so rather than returning a cheerful { sent: 0 }.
   if (summary.sent === 0) {
