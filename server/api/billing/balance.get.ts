@@ -1,22 +1,20 @@
 // The signed-in user's credit balance + billing state, for the Account panel /
-// Usage tab / prompt UI. Read through the caller-scoped client (the "own credit
-// account" policy) so a user only ever sees their own row — no service role needed
-// for a read.
-//
-// Cookie OR Bearer: the mobile app shows this balance in its widget builder, and
-// against the cookie-only resolver it read 401 forever — a credit count that was
-// simply never displayed, and a 402 discovered only after a build had been spent.
+// Usage tab / prompt UI. Read through the RLS-scoped client (the "own credit account"
+// policy) so a user only ever sees their own row — no service role needed for a read.
 //
 // available = balance − held is what actually gates a new generation (held covers
 // in-flight reservations), so we surface it pre-computed.
 
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser, serverSupabaseClient } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
+import type { Database } from '~/types/database.types'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Not signed in' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Not signed in' })
+  const userId = authUserId(user)
 
-  const client = await requestClient(event)
+  const client = await serverSupabaseClient<Database>(event)
   const { data, error } = await client
     .from('credit_accounts')
     .select('balance, held, plan_key, subscription_status, current_period_end, cancel_at_period_end')
