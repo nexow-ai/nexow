@@ -54,6 +54,8 @@ const h = vi.hoisted(() => ({
   emit: 'answer' as 'answer' | 'nothing' | 'thinking',
   /** Platform (credit-gated) or private (BYOK) mode. */
   mode: 'private' as 'platform' | 'private',
+  /** Account storage: cloud (user_docs rows) or privacy mode (browser stores only). */
+  storage: 'cloud' as 'cloud' | 'local',
   notices: [] as Array<Record<string, unknown>>,
   // ── compaction ──
   /** What the summariser turn "writes". Empty = a turn that answered nothing. */
@@ -245,6 +247,10 @@ vi.mock('~/composables/widgets/useWidgetCapture', () => ({
 }))
 vi.mock('~/widgets/db', () => ({ getWidgetState: async () => null }))
 vi.mock('~/sync/replicator', () => ({ registerCollectionApplier: vi.fn() }))
+vi.mock('~/sync/mode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/mode')>()),
+  isCloudMode: () => h.storage === 'cloud'
+}))
 vi.mock('~/utils/notify', () => ({
   notify: (n: Record<string, unknown>) => { h.notices.push(n) },
   clearNotifyThrottle: () => {}
@@ -266,6 +272,7 @@ beforeEach(() => {
   h.breakRun = false
   h.emit = 'answer'
   h.mode = 'private'
+  h.storage = 'cloud'
   h.notices = []
   h.summaryText = 'Earlier: the user built a BTC board (w-17, w-18).'
   h.compactions = 0
@@ -800,5 +807,35 @@ describe('useCopilot.send — a durable server run (platform mode)', () => {
     await useCopilot().send('count me')
     expect(recordUsage).not.toHaveBeenCalled()
     expect(useCopilot().sessionUsage.value.inputTokens).toBe(100)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Privacy mode (storage 'local'). A server run reads the account from user_docs,
+// which privacy mode keeps empty — it answered "no active screen" for a canvas full
+// of widgets. The turn must run in the browser loop, whose tools see the local
+// stores, and nothing about it may be sent to the run route.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('useCopilot.send — platform mode in privacy mode', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+    h.storage = 'local'
+  })
+
+  it('runs the turn in the browser loop, never as a server run', async () => {
+    await useCopilot().send('summarise my widgets')
+    expect(h.lastRun).toBeNull()
+    expect(assistant()?.runId).toBeUndefined()
+    expect((assistant()?.events ?? []).find((e) => e.type === 'text')).toMatchObject({ text: 'here you go' })
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+  })
+
+  it('records the spend locally — no server run wrote it', async () => {
+    const { recordUsage } = await import('~/composables/account/useUsage')
+    vi.mocked(recordUsage).mockClear()
+    h.turnUsage = { inputTokens: 50, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    await useCopilot().send('count me')
+    expect(recordUsage).toHaveBeenCalledTimes(1)
   })
 })

@@ -87,6 +87,7 @@ import {
 } from '~/copilot/copilotSessions'
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { registerCollectionApplier } from '~/sync/replicator'
+import { isCloudMode } from '~/sync/mode'
 import { createCopilotEventRecorder, settleOpenSteps } from '~/copilot/copilotEvents'
 import { isActiveRunStatus, type CopilotRunErrorCode } from '~/copilot/copilotRun'
 import { cancelCopilotRun, confirmCopilotRun, startCopilotRun, type CopilotRunRequest } from '~/copilot/copilotRunClient'
@@ -1065,7 +1066,15 @@ export function useCopilot() {
     // the loop, its tools and the settled answer all live server-side, this tab only
     // streams the steps. `detached` is set when this tab's stream ended before the turn
     // did — the turn is still running; the run mirror takes over painting it.
-    const serverRun = mode.value === 'platform'
+    //
+    // CLOUD STORAGE ONLY. A server run sees the account through its user_docs rows —
+    // screens, widgets, wires — and persists the settled turn there too. In privacy
+    // mode (storage 'local') those rows do not exist: the run answered "no active
+    // screen" for a canvas full of widgets, and would have written the conversation
+    // to the cloud the user opted out of. Those turns run the browser loop instead,
+    // whose tools read the local stores (platform credits still relay through
+    // /api/copilot/stream).
+    const serverRun = mode.value === 'platform' && isCloudMode()
     let detached = false
     await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
