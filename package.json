@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.23.1-dev.1",
+  "version": "0.23.1-dev.2",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
