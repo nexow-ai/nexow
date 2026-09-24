@@ -74,12 +74,26 @@ export function useCopilotRuns() {
   async function refresh(userId: string): Promise<void> {
     if (!userId) return
     const since = new Date(Date.now() - RECENT_SETTLED_MS).toISOString()
-    const { data, error } = await supabase
+    // Every caller fires this and forgets it (`void refresh(…)`), so a query that
+    // THROWS rather than returning `{ error }` became an unhandled rejection — in the
+    // app, and in 54 test files whose mocked client stops short of `.or()`, which is
+    // what kept the full suite red with every test passing. A failed background
+    // refresh just leaves the mirror as it was; the next wake or realtime event
+    // refreshes again.
+    const query = () => supabase
       .from('copilot_runs')
       .select('id, conversation_id, turn_id, status, progress, pending_confirm, error, updated_at')
       .eq('user_id', userId)
       .or(`status.in.(queued,running),updated_at.gte."${since}"`)
       .order('updated_at', { ascending: true })
+    let result: Awaited<ReturnType<typeof query>>
+    try {
+      result = await query()
+    } catch (err) {
+      console.warn('[nexow] copilot runs refresh failed', err)
+      return
+    }
+    const { data, error } = result
     if (error || !data || channelUserId !== userId) return
     const now = Date.now()
     const next: Record<string, MirroredCopilotRun> = {}
