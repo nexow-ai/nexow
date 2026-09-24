@@ -2,7 +2,8 @@ name: CI
 
 # Test depth follows the promote path:
 #   PR → dev   typecheck only (fast feedback)
-#   PR → stg   typecheck + coverage (the production gate)
+#   PR → stg   typecheck, then the full suite in 6 parallel shards whose
+#              merged report must meet the coverage floor (the production gate)
 #   push       no suite — stg already ran it, main just clones stg
 on:
   push:
@@ -96,19 +97,90 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      # Full suite only on the stg gate. PRs into `dev` stop after typecheck so
-      # review is not blocked for ~45 minutes. Coverage is the same tests as
-      # `test:ci` plus the floor in vitest.config.ts — do not run both.
-      - name: Test (with coverage floor)
-        if: github.base_ref == 'stg'
-        run: bun run test:coverage
+
+  # The full suite, only on the stg gate (PRs into `dev` stop after typecheck).
+  # Split across parallel runners: in one job it took ~50 minutes on a 2-core
+  # runner — ~540 of the files boot a Nuxt environment each. Every shard runs a
+  # slice with coverage ON but no floor (a slice cannot meet a whole-app floor)
+  # and uploads a blob report; `coverage` merges them and applies the floor in
+  # vitest.config.ts to the whole run, exactly as `bun run test:coverage` does.
+  tests:
+    name: Tests (${{ matrix.shard }}/6)
+    needs: [promotion]
+    if: >
+      always()
+      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
+      && github.event_name == 'pull_request'
+      && github.base_ref == 'stg'
+    runs-on: ubuntu-latest
+    strategy:
+      # One red shard must not cancel the others: the merged report is what
+      # says which tests failed, and it needs every slice.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test shard ${{ matrix.shard }}/6
+        run: >
+          bunx vitest run --shard=${{ matrix.shard }}/6 --reporter=blob --reporter=default
+          --coverage
+          --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
+          --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+
+      - name: Upload the shard's blob report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: .vitest-reports/*
+          # The reports directory is a dotfolder, which v4 skips by default.
+          include-hidden-files: true
+          retention-days: 1
+
+  coverage:
+    name: Coverage floor
+    needs: [tests]
+    if: always() && needs.tests.result != 'skipped' && needs.tests.result != 'cancelled'
+    runs-on: ubuntu-latest
+    env:
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      # Fails on any failed test in any shard, and on the coverage floor.
+      - name: Merge the shards and check the coverage floor
+        run: bunx vitest --merge-reports --reporter=default --coverage
 
   # Push to dev/stg/main used to skip every job, so the workflow concluded
   # "skipped" and the old workflow_run Deploy never fired. Keep a green gate
   # on those pushes so branch status is success after a merge.
   gate:
     name: CI gate
-    needs: [promotion, checks]
+    needs: [promotion, checks, tests, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -117,9 +189,13 @@ jobs:
           set -euo pipefail
           promo='${{ needs.promotion.result }}'
           checks='${{ needs.checks.result }}'
-          echo "promotion=${promo} checks=${checks}"
-          if [ "$promo" = failure ] || [ "$checks" = failure ]; then
-            echo "::error::CI failed (promotion=${promo} checks=${checks})"
-            exit 1
-          fi
+          tests='${{ needs.tests.result }}'
+          coverage='${{ needs.coverage.result }}'
+          echo "promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage}"
+          for r in "$promo" "$checks" "$tests" "$coverage"; do
+            if [ "$r" = failure ] || [ "$r" = cancelled ]; then
+              echo "::error::CI failed (promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage})"
+              exit 1
+            fi
+          done
 
