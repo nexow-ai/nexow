@@ -111,7 +111,7 @@ jobs:
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
-      && (github.base_ref == 'stg' || github.head_ref == 'ci/shard-promotion-suite')
+      && github.base_ref == 'stg'
     runs-on: ubuntu-latest
     strategy:
       # One red shard must not cancel the others: the merged report is what
