@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.24.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.24.1-dev.1...v0.24.1-dev.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **ci:** stop the release commit from skipping promotion pull request CI ([03bb64d](https://github.com/nexow-ai/nexow/commit/03bb64d1ecfee2323354f4e0be26b63f99887a9c))
+* **copilot:** keep a failing runs refresh from escaping as an unhandled rejection ([6e9abe8](https://github.com/nexow-ai/nexow/commit/6e9abe8225dadff7fe50f42c7d2b0a77503214db))
+* **copilot:** keep a turn the server still runs from being failed on send ([ebd2d0b](https://github.com/nexow-ai/nexow/commit/ebd2d0b82d7c29856a1aadaae3fa2f23cb675632))
+
+
+### Features
+
+* **api:** bring the mobile app backend back ([9b6e7f7](https://github.com/nexow-ai/nexow/commit/9b6e7f7bd352eb4dab90ac71872be97da91b7073))
+
 ## [0.24.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.24.0...v0.24.1-dev.1) (2026-09-24)
 
 
