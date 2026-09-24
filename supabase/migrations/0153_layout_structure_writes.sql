@@ -256,7 +256,7 @@ begin
   if coalesce((v_from->>'locked')::boolean, false) or coalesce((v_to->>'locked')::boolean, false) then
     raise exception 'screen is locked';
   end if;
-  if v_from ? 'collabId' or v_to ? 'collabId' then
+  if nullif(v_from->>'collabId', '') is not null or nullif(v_to->>'collabId', '') is not null then
     raise exception 'screen is shared live';
   end if;
 

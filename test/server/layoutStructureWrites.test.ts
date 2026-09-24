@@ -58,6 +58,6 @@ describe('0153 layout structure writes', () => {
     const move = body('move_widget_to_screen')
     expect(move).toContain("raise exception 'widget is in a group'")
     expect(move).toContain("raise exception 'screen is locked'")
-    expect(move).toContain("v_from ? 'collabId' or v_to ? 'collabId'")
+    expect(move).toContain("nullif(v_from->>'collabId', '') is not null or nullif(v_to->>'collabId', '') is not null")
   })
 })
