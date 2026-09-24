@@ -2,9 +2,14 @@ name: Release
 
 # Commit-driven releases: semantic-release reads the Conventional Commits since
 # the last release, determines the next version, regenerates CHANGELOG.md, tags,
-# and creates a GitHub Release. The "[skip actions]" in its release commit prevents
-# the Release workflow from re-triggering itself while Cloudflare Workers Builds
-# still deploys the version bump.
+# and creates a GitHub Release. Its release commit is marked "[release-commit]",
+# which this workflow and Deploy check for so they do not re-run on it.
+#
+# Deliberately NOT one of GitHub's own skip tokens ([skip actions], [skip ci]):
+# those also skip pull_request runs whose head commit carries them, and the
+# release commit is always the head of dev — so every dev → stg promotion PR
+# ran with no CI at all, and the production gate never ran. A GITHUB_TOKEN push
+# does not trigger workflows anyway; the marker only has to stop the checks.
 #   - push to dev:  +0.0.1 prerelease (e.g. 0.8.11 → 0.8.12-dev.1). GitHub
 #                   Releases are marked Pre-release. See .releaserc.cjs.
 #   - push to main: +0.1.0 stable (e.g. 0.8.11 → 0.9.0), then back-merges
@@ -18,7 +23,7 @@ permissions:
   contents: write # tag, push the release commit, create the GitHub Release
   issues: write
   pull-requests: write
-  actions: write # dispatch Deploy after a main release (release commits skip actions)
+  actions: write # dispatch Deploy after a main release (release commits do not trigger Deploy)
 
 concurrency:
   group: release-${{ github.ref }}
@@ -28,7 +33,7 @@ jobs:
   release:
     if: >
       github.event_name == 'workflow_dispatch'
-      || !contains(github.event.head_commit.message, '[skip actions]')
+      || !contains(github.event.head_commit.message, '[release-commit]')
     runs-on: ubuntu-latest
     env:
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
@@ -49,7 +54,7 @@ jobs:
 
           if [ "$login" = "github-actions[bot]" ]; then
             if printf '%s\n' "$message" | grep -q '^chore(release):' \
-              && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
+              && printf '%s\n' "$message" | grep -q '\[release-commit\]'; then
               echo "OK: release commit on main"
               exit 0
             fi
@@ -100,7 +105,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # The release commit includes [skip actions], so Deploy would not run.
+      # Deploy skips a [release-commit] head (and a GITHUB_TOKEN push triggers no
+      # workflow), so dispatch it explicitly for the released version.
       - name: Deploy the released Worker
         if: github.ref_name == 'main'
         env:
