@@ -47,6 +47,12 @@ vi.mock('~~/server/utils/webPush', () => ({
   readVapidKeys: () => vapid.keys
 }))
 
+// This suite covers the HTTP surface, not either transport. FCM reports itself
+// unconfigured so these routes behave exactly as they did before it existed.
+vi.mock('~~/server/utils/fcmPush', () => ({
+  readFcmCredentials: () => null
+}))
+
 vi.mock('~~/server/utils/pushSender', () => ({
   pushToSubscriptions: vi.fn(async (_db: unknown, _keys: unknown, rows: Row[]) => {
     db.pushCalls.push(rows)
@@ -162,6 +168,38 @@ describe('POST /api/push/subscribe', () => {
     expect(res).toEqual({ ok: true, topics: [...DEFAULT_PUSH_TOPICS] })
     expect(db.subs).toHaveLength(1)
     expect(db.subs[0]).toMatchObject({ user_id: 'user-1', endpoint: ENDPOINT, p256dh: KEYS.p256dh, auth: KEYS.auth })
+  })
+
+  it('marks a browser subscription as the web platform', async () => {
+    await subscribe(event())
+    expect(db.subs[0]!.platform).toBe('web')
+  })
+
+  it('takes a registration token from the native app, with no keys', async () => {
+    // A phone has no PushSubscription and therefore no p256dh/auth: the
+    // platform encrypts, and the server authenticates to FCM rather than to
+    // the device (see migration 0152).
+    bodyToReturn = { endpoint: 'f'.repeat(140), platform: 'ios' }
+
+    await expect(subscribe(event())).resolves.toMatchObject({ ok: true })
+    expect(db.subs[0]).toMatchObject({ platform: 'ios', p256dh: null, auth: null })
+  })
+
+  it('refuses a native token that is too short to be one', async () => {
+    bodyToReturn = { endpoint: 'nope', platform: 'android' }
+    await expect(subscribe(event())).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('refuses a native token with characters a token never has', async () => {
+    bodyToReturn = { endpoint: `${'a'.repeat(60)} or 1=1`, platform: 'android' }
+    await expect(subscribe(event())).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('still demands a URL and keys when no platform is claimed', async () => {
+    // An unknown platform falls back to 'web' rather than trusting the client
+    // into the laxer branch.
+    bodyToReturn = { endpoint: 'f'.repeat(140), platform: 'windows' }
+    await expect(subscribe(event())).rejects.toMatchObject({ statusCode: 400 })
   })
 
   it('re-owns an endpoint another account registered, and clears its failure history', async () => {

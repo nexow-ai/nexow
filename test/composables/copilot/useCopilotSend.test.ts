@@ -54,6 +54,8 @@ const h = vi.hoisted(() => ({
   emit: 'answer' as 'answer' | 'nothing' | 'thinking',
   /** Platform (credit-gated) or private (BYOK) mode. */
   mode: 'private' as 'platform' | 'private',
+  /** Account storage: cloud (user_docs rows) or privacy mode (browser stores only). */
+  storage: 'cloud' as 'cloud' | 'local',
   notices: [] as Array<Record<string, unknown>>,
   // ── compaction ──
   /** What the summariser turn "writes". Empty = a turn that answered nothing. */
@@ -69,6 +71,8 @@ const h = vi.hoisted(() => ({
   // ── durable server runs (platform mode) ──
   /** How the fake run route ends the stream: settled, failed, or the connection died. */
   runEnd: 'done' as 'done' | 'error' | 'detached' | 'already-ran',
+  /** The route refuses the run before its row exists (503, insert failed, …). */
+  runRefused: false,
   runErrorCode: 'insufficient_credits' as string,
   /** The last request body the fake route received. */
   lastRun: null as null | Record<string, unknown>,
@@ -201,6 +205,7 @@ vi.mock('~/copilot/copilotRunClient', () => ({
     handlers: { onRun?: (id: string) => void, onFrame: (f: Record<string, unknown>) => void }
   ) => {
     h.lastRun = body
+    if (h.runRefused) throw new Error('Copilot runs are not available right now')
     handlers.onRun?.('run-1')
     if (h.breakRun) throw new Error('transport died')
     if (h.runEnd === 'already-ran') return { kind: 'already-ran' }
@@ -218,8 +223,13 @@ vi.mock('~/copilot/copilotRunClient', () => ({
   confirmCopilotRun: async () => {}
 }))
 
+// useState from '#app', NOT `await import('#imports')`: #imports re-exports every
+// auto-imported composable — useCopilotRuns among them — so importing it from inside
+// this module's own mock factory waits on the factory it is running in. The file then
+// never finished collecting: no test ran, no timeout fired, and the full suite sat idle
+// until CI killed it at GitHub's 6 h limit.
 vi.mock('~/composables/copilot/useCopilotRuns', async () => {
-  const { useState } = await import('#imports')
+  const { useState } = await import('#app')
   return {
     useCopilotRunState: () => useState('test-copilot-runs', () => ({})),
     useCopilotRunsReady: () => useState('test-copilot-runs-ready', () => true),
@@ -245,6 +255,10 @@ vi.mock('~/composables/widgets/useWidgetCapture', () => ({
 }))
 vi.mock('~/widgets/db', () => ({ getWidgetState: async () => null }))
 vi.mock('~/sync/replicator', () => ({ registerCollectionApplier: vi.fn() }))
+vi.mock('~/sync/mode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/mode')>()),
+  isCloudMode: () => h.storage === 'cloud'
+}))
 vi.mock('~/utils/notify', () => ({
   notify: (n: Record<string, unknown>) => { h.notices.push(n) },
   clearNotifyThrottle: () => {}
@@ -266,6 +280,7 @@ beforeEach(() => {
   h.breakRun = false
   h.emit = 'answer'
   h.mode = 'private'
+  h.storage = 'cloud'
   h.notices = []
   h.summaryText = 'Earlier: the user built a BTC board (w-17, w-18).'
   h.compactions = 0
@@ -273,6 +288,7 @@ beforeEach(() => {
   h.onCompactStart = null
   h.lastMessages = []
   h.runEnd = 'done'
+  h.runRefused = false
   h.runErrorCode = 'insufficient_credits'
   h.lastRun = null
   h.runsRefreshed = 0
@@ -796,9 +812,59 @@ describe('useCopilot.send — a durable server run (platform mode)', () => {
 
   it('does not record the spend twice — the server wrote the usage event', async () => {
     const { recordUsage } = await import('~/composables/account/useUsage')
+    // The mock is module-wide: a private-mode turn earlier in the file legitimately
+    // recorded its own spend. Only THIS turn's calls are the question.
+    vi.mocked(recordUsage).mockClear()
     h.turnUsage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }
     await useCopilot().send('count me')
     expect(recordUsage).not.toHaveBeenCalled()
     expect(useCopilot().sessionUsage.value.inputTokens).toBe(100)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Privacy mode (storage 'local'). A server run reads the account from user_docs,
+// which privacy mode keeps empty — it answered "no active screen" for a canvas full
+// of widgets. The turn must run in the browser loop, whose tools see the local
+// stores, and nothing about it may be sent to the run route.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('useCopilot.send — platform mode in privacy mode', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+    h.storage = 'local'
+  })
+
+  it('runs the turn in the browser loop, never as a server run', async () => {
+    await useCopilot().send('summarise my widgets')
+    expect(h.lastRun).toBeNull()
+    expect(assistant()?.runId).toBeUndefined()
+    expect((assistant()?.events ?? []).find((e) => e.type === 'text')).toMatchObject({ text: 'here you go' })
+    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
+  })
+
+  it('records the spend locally — no server run wrote it', async () => {
+    const { recordUsage } = await import('~/composables/account/useUsage')
+    vi.mocked(recordUsage).mockClear()
+    h.turnUsage = { inputTokens: 50, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    await useCopilot().send('count me')
+    expect(recordUsage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useCopilot.send — a server run that never started', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+  })
+
+  it('falls back to the browser loop and records that turn\'s spend', async () => {
+    const { recordUsage } = await import('~/composables/account/useUsage')
+    vi.mocked(recordUsage).mockClear()
+    h.runRefused = true
+    h.turnUsage = { inputTokens: 70, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    await quietly(() => useCopilot().send('still answer me'))
+    expect(h.lastRun).not.toBeNull()
+    expect(assistant()?.status).toBe('done')
+    expect(recordUsage).toHaveBeenCalledTimes(1)
   })
 })

@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.24.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.24.1-dev.1...v0.24.1-dev.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **ci:** stop the release commit from skipping promotion pull request CI ([03bb64d](https://github.com/nexow-ai/nexow/commit/03bb64d1ecfee2323354f4e0be26b63f99887a9c))
+* **copilot:** keep a failing runs refresh from escaping as an unhandled rejection ([6e9abe8](https://github.com/nexow-ai/nexow/commit/6e9abe8225dadff7fe50f42c7d2b0a77503214db))
+* **copilot:** keep a turn the server still runs from being failed on send ([ebd2d0b](https://github.com/nexow-ai/nexow/commit/ebd2d0b82d7c29856a1aadaae3fa2f23cb675632))
+
+
+### Features
+
+* **api:** bring the mobile app backend back ([9b6e7f7](https://github.com/nexow-ai/nexow/commit/9b6e7f7bd352eb4dab90ac71872be97da91b7073))
+
+## [0.24.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.24.0...v0.24.1-dev.1) (2026-09-24)
+
+
+### Bug Fixes
+
+* **api:** refuse copilot runs for privacy-mode accounts ([708f7bd](https://github.com/nexow-ai/nexow/commit/708f7bdfcc64d622fdc843dc7c601afd52ed5886))
+* **copilot:** record usage for a server run that never started ([3fda99d](https://github.com/nexow-ai/nexow/commit/3fda99dd074b836a14e7357c19a0f6802dbdf0e4))
+* **copilot:** run privacy-mode turns in the browser loop ([4157d52](https://github.com/nexow-ai/nexow/commit/4157d5276658a76711cc55d0f4842b1e0d1e5051))
+
+# [0.24.0](https://github.com/nexow-ai/nexow/compare/v0.23.0...v0.24.0) (2026-09-24)
+
+
+### Reverts
+
+* roll the mobile app backend back out of production ([a020eae](https://github.com/nexow-ai/nexow/commit/a020eae79ec55129b33469a5dc6c77028d4b7259)), closes [#134](https://github.com/nexow-ai/nexow/issues/134) [#134](https://github.com/nexow-ai/nexow/issues/134)
+
 ## [0.23.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.23.1-dev.1...v0.23.1-dev.2) (2026-09-24)
 
 ## [0.23.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.23.0...v0.23.1-dev.1) (2026-09-24)

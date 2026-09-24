@@ -7,8 +7,7 @@
 // read serves the live realtime patches, which carry raw rows through the same
 // mapper. Realtime keeps it fresh; this is the initial load and the manual refresh.
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import {
   readDevices,
@@ -22,9 +21,8 @@ import {
 import type { DevicesResponse } from '~/devices/deviceContract'
 
 export default defineEventHandler(async (event): Promise<DevicesResponse> => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
 
   const supabase = serviceRoleClient() as ServiceClient
   const [devices, logins, blocks] = await Promise.all([
