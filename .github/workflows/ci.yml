@@ -35,7 +35,7 @@ jobs:
 
           if [ "$BRANCH" = "main" ] && [ "$login" = "github-actions[bot]" ]; then
             if printf '%s\n' "$message" | grep -q '^chore(release):' \
-              && printf '%s\n' "$message" | grep -q '\[skip actions\]'; then
+              && printf '%s\n' "$message" | grep -q '\[release-commit\]'; then
               echo "OK: release commit on main"
               exit 0
             fi

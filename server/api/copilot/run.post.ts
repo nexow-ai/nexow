@@ -51,6 +51,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'Copilot runs are not available right now' })
   }
 
+  // Privacy mode (profiles.storage_mode = 'local') keeps the account's screens,
+  // widgets and conversations off our servers. A run could not see any of them — its
+  // tools read user_docs — and settling it would write the conversation there. Refuse
+  // BEFORE the row exists; the client runs the turn in the browser loop instead. Read
+  // from the profile, not the request, so the client cannot choose which side of
+  // this line it falls on.
+  const { data: profileRow } = await db.from('profiles').select('storage_mode').eq('id', userId).maybeSingle()
+  if (profileRow?.storage_mode === 'local') {
+    throw createError({ statusCode: 412, statusMessage: 'copilot_run_private_mode', message: 'Copilot runs are not available in privacy mode' })
+  }
+
   // The row FIRST, before any model call: from this point the turn exists somewhere
   // that outlives this request. A retried POST for the same turn gets its existing row.
   const run = await createCopilotRun(db, { userId, conversationId, turnId, payload })
