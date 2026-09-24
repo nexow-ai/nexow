@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.22.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.22.1-dev.1...v0.22.1-dev.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **api:** accept the mobile Bearer session on boards/resolve-link ([826a7bb](https://github.com/nexow-ai/nexow/commit/826a7bba0ea2721095bea69af3847e058964cbb1))
+
+## [0.22.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.22.0...v0.22.1-dev.1) (2026-09-24)
+
+
+### Features
+
+* **api:** resolve the caller from a Bearer token on the routes a native app calls ([15a6f07](https://github.com/nexow-ai/nexow/commit/15a6f07456742f7df576dcd2051b763c70786f0b))
+* **db:** rename and place widgets without rewriting the canvas layout ([046a918](https://github.com/nexow-ai/nexow/commit/046a918f337ab8c645a3cde1ef0b6625ab1d5664))
+* **deeplinks:** publish the app-link association files ([09fe1c8](https://github.com/nexow-ai/nexow/commit/09fe1c85f2f549b11dddc7ad5750e168b171edce))
+* **push:** deliver notifications to the native app through FCM ([d51efc2](https://github.com/nexow-ai/nexow/commit/d51efc26d451394274f184cf01925d5d72496713))
+
 # [0.22.0](https://github.com/nexow-ai/nexow/compare/v0.21.0...v0.22.0) (2026-09-23)
 
 
