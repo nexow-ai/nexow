@@ -892,7 +892,13 @@ export function useCopilot() {
       // is none of the three, so this can never clobber a real done/error result.
       const b = bound as { session: CopilotSession, assistantId: string } | null
       const turn = b ? b.session.messages.value.find((m) => m.id === b.assistantId) : undefined
-      const stuck = !!b && (isRunning(b.session.id) || turn?.status === 'running' || b.session.status.value === 'streaming')
+      // A turn this tab now only FOLLOWS (its stream dropped, the server still runs it)
+      // is running on purpose: runSend kept its lock and handed it to the mirror. Taking
+      // that for a leak failed a live server turn as "interrupted" the moment send()
+      // returned — the exact case durable runs exist for.
+      const followed = !!b && !!b.session.remoteRunId && !b.session.controller
+      const stuck = !!b && !followed
+        && (isRunning(b.session.id) || turn?.status === 'running' || b.session.status.value === 'streaming')
       if (b && stuck) {
         markStopped(b.session.id)
         b.session.status.value = 'error'
