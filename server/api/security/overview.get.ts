@@ -12,8 +12,7 @@
 // service-role-written; every query is scoped by `userId` from the verified JWT, so
 // the filter IS the authorization (the deviceRows.ts rule).
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import {
   readPolicyState,
@@ -23,9 +22,8 @@ import {
 import { RECOVERY_CODE_COUNT, type SecurityOverviewResponse } from '~/utils/security/securityContract'
 
 export default defineEventHandler(async (event): Promise<SecurityOverviewResponse> => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
 
   const supabase = serviceRoleClient()
   const { tier, stored } = await readPolicyState(supabase, userId)

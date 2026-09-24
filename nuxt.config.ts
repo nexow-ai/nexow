@@ -379,6 +379,38 @@ export default defineNuxtConfig({
       // RFC 8292 §2.1 contact for the push service operator.
       subject: 'mailto:support@nexow.ai'
     },
+    // Firebase Cloud Messaging, the transport for push to the NATIVE app (both
+    // platforms: FCM delivers to iOS through APNs on our behalf, so one
+    // credential covers both and there is no .p8 key here). From a service
+    // account JSON in the Firebase console → Project settings → Service
+    // accounts. Set FCM_PROJECT_ID / FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY (raw
+    // names, read by server/utils/fcmPush.ts) or these NUXT_FCM_* fallbacks.
+    // The private key may keep its literal \n escapes — most secret stores
+    // mangle real newlines. When any of the three is missing, native push is
+    // simply absent, exactly as web push is without VAPID keys.
+    fcm: {
+      projectId: '',
+      clientEmail: '',
+      privateKey: ''
+    },
+    // The native app's identity, for the deep-link association files served at
+    // /.well-known/. Without them a shared https://x.nexow.ai/p/<id> link opens
+    // the browser even on a phone that has the app installed: both platforms
+    // verify the association by fetching these files from the domain itself.
+    //
+    // The Apple side is public information (team id + bundle id) and ships as a
+    // default. The Android side is the fingerprint of the RELEASE signing
+    // certificate, which lives in a keystore deliberately kept out of this repo
+    // — so it comes from the environment, and while it is unset the route
+    // answers 404 rather than publishing an association that verifies nothing.
+    // Read it with: keytool -list -v -keystore <upload.jks> -alias <alias>
+    mobileApp: {
+      appleAppId: 'H2JT653RZB.ai.nexow.nexowMobile',
+      androidPackage: 'ai.nexow.nexow_mobile',
+      // Comma-separated, so a key rotation can publish both at once. Override
+      // with NUXT_MOBILE_APP_ANDROID_CERT_SHA256.
+      androidCertSha256: ''
+    },
     public: {
       // Profit margin (%) on AI credits over real provider cost. Override with
       // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)

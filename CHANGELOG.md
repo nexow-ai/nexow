@@ -2,6 +2,44 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.22.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.22.1-dev.1...v0.22.1-dev.2) (2026-09-24)
+
+
+### Bug Fixes
+
+* **api:** accept the mobile Bearer session on boards/resolve-link ([826a7bb](https://github.com/nexow-ai/nexow/commit/826a7bba0ea2721095bea69af3847e058964cbb1))
+
+## [0.22.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.22.0...v0.22.1-dev.1) (2026-09-24)
+
+
+### Features
+
+* **api:** resolve the caller from a Bearer token on the routes a native app calls ([15a6f07](https://github.com/nexow-ai/nexow/commit/15a6f07456742f7df576dcd2051b763c70786f0b))
+* **db:** rename and place widgets without rewriting the canvas layout ([046a918](https://github.com/nexow-ai/nexow/commit/046a918f337ab8c645a3cde1ef0b6625ab1d5664))
+* **deeplinks:** publish the app-link association files ([09fe1c8](https://github.com/nexow-ai/nexow/commit/09fe1c85f2f549b11dddc7ad5750e168b171edce))
+* **push:** deliver notifications to the native app through FCM ([d51efc2](https://github.com/nexow-ai/nexow/commit/d51efc26d451394274f184cf01925d5d72496713))
+
+# [0.22.0](https://github.com/nexow-ai/nexow/compare/v0.21.0...v0.22.0) (2026-09-23)
+
+
+### Bug Fixes
+
+* **dev:** register connection docs during nuxt dev ([0e80a20](https://github.com/nexow-ai/nexow/commit/0e80a20af9484dc34a680206af45b44637561801))
+* **docs:** read CHANGELOG.md from disk instead of a raw import ([418206d](https://github.com/nexow-ai/nexow/commit/418206df6b929da14f2b990d8a516da59b6d17bf))
+* **tasks:** survive a missing service-role key ([4eef0a6](https://github.com/nexow-ai/nexow/commit/4eef0a68142feade48e686f560378e85cd892786))
+
+
+### Features
+
+* **docs:** page the public changelog ([09d911d](https://github.com/nexow-ai/nexow/commit/09d911d2a14884ee35de67abc510008a3c2abb72))
+
+
+### Performance Improvements
+
+* **dev:** lighten the local Nuxt process ([2ed5dd7](https://github.com/nexow-ai/nexow/commit/2ed5dd74dbef27abeb72ec62ee26366fdf95f10c))
+* **dev:** skip connection docs in the local Nitro bundle ([4707dd0](https://github.com/nexow-ai/nexow/commit/4707dd0f7188ca6a7ebf5357f28fccbbe549c9b2))
+* **dev:** skip the task graph and changelog inline ([5b72283](https://github.com/nexow-ai/nexow/commit/5b72283e13dd7fbcbe7cfe9a0e211648d3d03c1f))
+
 ## [0.21.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.21.1-dev.7...v0.21.1-dev.8) (2026-09-23)
 
 
