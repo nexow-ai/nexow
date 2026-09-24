@@ -8,20 +8,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const sendWebPush = vi.fn()
 const readVapidKeys = vi.fn()
-const sendFcmPush = vi.fn()
-// Rest-typed so the forwarding mock below can spread into it.
-const readFcmCredentials = vi.fn((..._args: unknown[]) => null)
 
 vi.mock('~~/server/utils/webPush', () => ({
   sendWebPush: (...args: unknown[]) => sendWebPush(...args),
   readVapidKeys: (...args: unknown[]) => readVapidKeys(...args)
-}))
-
-// The native transport is mocked for the same reason the web one is: this suite
-// is about the bookkeeping around a send, not about either wire format.
-vi.mock('~~/server/utils/fcmPush', () => ({
-  sendFcmPush: (...args: unknown[]) => sendFcmPush(...args),
-  readFcmCredentials: (...args: unknown[]) => readFcmCredentials(...args)
 }))
 
 const { pushToUser, MAX_PUSH_FAILURES } = await import('~~/server/utils/pushSender')

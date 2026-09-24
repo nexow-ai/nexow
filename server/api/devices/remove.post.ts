@@ -8,7 +8,8 @@
 // re-register itself, and reappear in the list looking brand new. Revoke first,
 // then remove — the UI enforces the same order.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { readOwnedDevice, type ServiceClient } from '../../utils/deviceRows'
 
@@ -20,8 +21,9 @@ interface RemoveBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = authUserId(user)
 
   const body = await readBody<RemoveBody>(event)
   const deviceId = body?.deviceId

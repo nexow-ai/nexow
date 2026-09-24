@@ -18,19 +18,9 @@
 // state, so they need a session even though the fingerprint itself isn't secret.
 // Unlike its siblings this route does NOT 503 when the key is missing — "no key is
 // configured here" is precisely one of the answers it exists to give.
-//
-// Cookie OR Bearer, unlike its siblings, because this is the ONE vault route a
-// native client should be able to call: it returns names and counts, never a
-// secret. The mobile app needs it to answer "is this widget's venue actually
-// usable?" — a `connection` doc can say `hasCredentials: true` while the key is
-// unreadable HERE, which is exactly why that state is transient by design
-// (app/connections/connectionTypes.ts) and must never be written back into the
-// shared doc: it is a fact about a DEPLOYMENT, not about the row, and persisting
-// it would make one environment's misconfiguration every client's belief.
-// Asking the deployment is the honest way to learn it. /api/vault/list, which
-// decrypts, stays cookie-only.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { cloudSecretsConfigured, decryptSecret, keyFingerprint } from '../../utils/secretBox'
 import { selectVaultRows, type VaultRow } from '../../utils/vaultRows'
@@ -38,8 +28,9 @@ import { selectVaultRows, type VaultRow } from '../../utils/vaultRows'
 const UNKNOWN_FINGERPRINT = 'unknown'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to check the vault' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to check the vault' })
+  const userId = authUserId(user)
 
   const configured = cloudSecretsConfigured(event)
   if (!configured) {

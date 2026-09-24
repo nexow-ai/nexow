@@ -24,7 +24,6 @@ import type { H3Event } from 'h3'
 import type { Database } from '~/types/database.types'
 import { buildPushPayload, type PushPayload, type PushTopic } from '~/native/pushContract'
 import { readVapidKeys, sendWebPush, type VapidKeys } from './webPush'
-import { readFcmCredentials, sendFcmPush, type FcmCredentials } from './fcmPush'
 
 /** Consecutive failures before a subscription is retired. Generous: a phone that
  *  is off for a week produces timeouts, not a dead endpoint. */
@@ -52,54 +51,9 @@ const EMPTY: PushSendSummary = { sent: 0, failed: 0, removed: 0, skipped: true }
 interface SubscriptionRow {
   id: string
   endpoint: string
-  /** Null on a native row: an FCM token carries no key material. */
-  p256dh: string | null
-  auth: string | null
+  p256dh: string
+  auth: string
   failure_count: number
-  /** 'web' | 'ios' | 'android'. Absent on rows read before 0152 shipped. */
-  platform?: string | null
-}
-
-/**
- * The credentials for each transport, read once per send.
- *
- * Either may be null — a deployment can have Web Push configured and not FCM,
- * or the reverse, and each set of rows is simply skipped without the other
- * noticing. "Push isn't set up here" is only true when BOTH are missing.
- */
-interface Transports {
-  vapid: VapidKeys | null
-  fcm: FcmCredentials | null
-}
-
-function isNative(sub: SubscriptionRow): boolean {
-  return sub.platform === 'ios' || sub.platform === 'android'
-}
-
-/** One row, over whichever transport it belongs to. */
-async function send(
-  transports: Transports,
-  sub: SubscriptionRow,
-  payload: PushPayload,
-  body: string
-) {
-  if (isNative(sub)) {
-    if (!transports.fcm) {
-      return { ok: false, status: 0, expired: false, error: 'FCM not configured' }
-    }
-    return sendFcmPush(transports.fcm, sub, payload)
-  }
-
-  if (!transports.vapid) {
-    return { ok: false, status: 0, expired: false, error: 'Web Push not configured' }
-  }
-  if (!sub.p256dh || !sub.auth) {
-    // 0152 made these nullable for native rows; a web row without them cannot
-    // be encrypted to. Retired by the failure counter rather than deleted on
-    // sight — the row is malformed, which is worth noticing, not hiding.
-    return { ok: false, status: 0, expired: false, error: 'Web subscription is missing its keys' }
-  }
-  return sendWebPush(transports.vapid, { ...sub, p256dh: sub.p256dh, auth: sub.auth }, body)
 }
 
 /**
@@ -121,37 +75,37 @@ export async function pushToUser(
   },
   event?: H3Event
 ): Promise<PushSendSummary> {
-  const transports: Transports = { vapid: readVapidKeys(event), fcm: readFcmCredentials(event) }
-  if (!transports.vapid && !transports.fcm) return { ...EMPTY }
+  const keys = readVapidKeys(event)
+  if (!keys) return { ...EMPTY }
 
   const payload = buildPushPayload(message)
   if (!payload) return { sent: 0, failed: 0, removed: 0, skipped: false }
 
   const { data, error } = await supabase
     .from('user_push_subscriptions')
-    .select('id, endpoint, p256dh, auth, failure_count, platform')
+    .select('id, endpoint, p256dh, auth, failure_count')
     .eq('user_id', userId)
     .contains('topics', [message.topic])
     .limit(MAX_SUBSCRIPTIONS_PER_SEND)
 
   if (error || !data?.length) return { sent: 0, failed: 0, removed: 0, skipped: false }
 
-  return deliver(supabase, transports, data as SubscriptionRow[], payload)
+  return deliver(supabase, keys, data as SubscriptionRow[], payload)
 }
 
 /** Send to an explicit set of subscriptions (the "test this device" route). */
 export async function pushToSubscriptions(
   supabase: ServiceClient,
-  transports: Transports,
+  keys: VapidKeys,
   subscriptions: SubscriptionRow[],
   payload: PushPayload
 ): Promise<PushSendSummary> {
-  return deliver(supabase, transports, subscriptions, payload)
+  return deliver(supabase, keys, subscriptions, payload)
 }
 
 async function deliver(
   supabase: ServiceClient,
-  transports: Transports,
+  keys: VapidKeys,
   subscriptions: SubscriptionRow[],
   payload: PushPayload
 ): Promise<PushSendSummary> {
@@ -159,12 +113,9 @@ async function deliver(
   const nowIso = new Date().toISOString()
 
   // Concurrent: these are independent HTTP calls to (often) different services,
-  // and a bot run is on a clock. Neither sender ever rejects, so no settled
-  // dance — and a row whose transport is not configured on this deployment is
-  // reported as a plain failure rather than retired, because the endpoint is
-  // fine and the deployment is what is missing.
+  // and a bot run is on a clock. sendWebPush never rejects, so no settled dance.
   const results = await Promise.all(
-    subscriptions.map(async (sub) => ({ sub, result: await send(transports, sub, payload, body) }))
+    subscriptions.map(async (sub) => ({ sub, result: await sendWebPush(keys, sub, body) }))
   )
 
   const expired: string[] = []

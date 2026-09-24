@@ -21,7 +21,7 @@
 // public chain state, and a buyer must be able to check a balance before an order
 // exists.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
 import { solanaRpc, solanaSettings } from '../../utils/solana'
 
 /** Read-only methods the payment flow calls. `sendTransaction` is absent on
@@ -47,8 +47,8 @@ interface Body {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to reach the chain' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to reach the chain' })
 
   const body = await readBody<Body>(event)
   const method = typeof body?.method === 'string' ? body.method : ''

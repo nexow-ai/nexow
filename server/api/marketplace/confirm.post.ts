@@ -13,7 +13,8 @@
 // tx_signature: one signature can pay for exactly one order, so a buyer cannot
 // present the same transfer for a second asset.
 
-import { requestUserId } from '../../utils/requestUser'
+import { serverSupabaseUser } from '#supabase/server'
+import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { solanaSettings, verifyUsdcPayment } from '../../utils/solana'
 
@@ -26,8 +27,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BASE58_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,120}$/
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to complete a purchase' })
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to complete a purchase' })
+  const userId = authUserId(user)
 
   const body = await readBody<Body>(event)
   const orderId = (body?.orderId ?? '').trim()
