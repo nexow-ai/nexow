@@ -17,6 +17,10 @@ export interface ChatEntry {
   body: string
   /** Photos and videos sent with the message (0154). */
   attachments?: DmAttachment[]
+  /** The author changed the text (0155). */
+  editedAt?: string | null
+  /** The author took the message back for everyone (0155). */
+  deletedAt?: string | null
 }
 
 export interface BodySegment {
@@ -33,6 +37,10 @@ export interface BubbleContent {
   sticker?: string | null
   /** Private photos and videos, shown through signed URLs. */
   attachments?: DmAttachment[]
+  /** Shown with an "edited" mark. */
+  edited?: boolean
+  /** Taken back for everyone: the bubble says so, and holds nothing else. */
+  deleted?: boolean
 }
 
 export type ChatRow<T> =
@@ -163,12 +171,20 @@ export function buildChatRows<T>(
       firstOfGroup: !samePrev,
       lastOfGroup: !sameNext,
       animate: Date.parse(entry.createdAt) > options.openedAt,
-      content: withAttachments(parseBody(entry.body), entry.attachments)
+      content: contentOf(entry)
     })
     prev = entry
   }
 
   return rows
+}
+
+/** What a row's bubble shows: the parsed body and attachments, marked when
+ *  edited — or only the fact that it was deleted. */
+function contentOf(entry: ChatEntry): BubbleContent {
+  if (entry.deletedAt) return { jumbo: null, segments: [], images: [], deleted: true }
+  const content = withAttachments(parseBody(entry.body), entry.attachments)
+  return entry.editedAt ? { ...content, edited: true } : content
 }
 
 /** A body's content plus the message's own attachments. A photo sent with no

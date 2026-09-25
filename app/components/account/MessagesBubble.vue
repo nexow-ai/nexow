@@ -27,9 +27,19 @@ const { t } = useI18n({ useScope: 'global' })
 </script>
 
 <template>
+  <!-- Taken back for everyone: the line stays, so the thread keeps its shape -->
+  <div
+    v-if="content.deleted"
+    class="dm-bubble dm-bubble-deleted flex items-center gap-1.5"
+    :class="[tail ? 'dm-bubble-tail' : '', mid ? 'dm-bubble-mid' : '']"
+  >
+    <UIcon name="i-lucide-ban" class="size-3.5 shrink-0" />
+    <span>{{ mine ? t('account.messages.deletedMine') : t('account.messages.deleted') }}</span>
+  </div>
+
   <!-- Sticker art: the glyphs are the message, so no slab around them -->
   <div
-    v-if="content.jumbo"
+    v-else-if="content.jumbo"
     class="dm-sticker"
     :class="animate ? 'dm-bubble-in' : ''"
   >{{ content.jumbo }}</div>
@@ -104,5 +114,6 @@ const { t } = useI18n({ useScope: 'global' })
         @load="emit('media-load')"
       >
     </a>
+    <span v-if="content.edited" class="dm-edited">{{ t('account.messages.edited') }}</span>
   </div>
 </template>

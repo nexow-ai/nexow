@@ -15,6 +15,10 @@ export interface DmGroupMessage {
   /** Photos and videos sent with the message (0154). */
   attachments: DmAttachment[]
   createdAt: string
+  /** Set when the author changed the text (0155). */
+  editedAt: string | null
+  /** Set when the author took the message back for everyone (0155). */
+  deletedAt: string | null
   sender: CommentAuthor | null
 }
 
@@ -52,7 +56,15 @@ export function useDmGroupChat(groupId: string) {
     }
   }
 
-  type GroupRow = { id: string, sender_id: string, body: string, attachments?: unknown, created_at: string }
+  type GroupRow = {
+    id: string
+    sender_id: string
+    body: string
+    attachments?: unknown
+    created_at: string
+    edited_at?: string | null
+    deleted_at?: string | null
+  }
 
   async function toMessages(rows: GroupRow[]): Promise<DmGroupMessage[]> {
     await resolveSenders(rows.map((row) => row.sender_id))
@@ -62,6 +74,8 @@ export function useDmGroupChat(groupId: string) {
       body: row.body,
       attachments: parseDmAttachments(row.attachments),
       createdAt: row.created_at,
+      editedAt: row.edited_at ?? null,
+      deletedAt: row.deleted_at ?? null,
       sender: senders.get(row.sender_id) ?? null
     }))
   }
@@ -117,6 +131,53 @@ export function useDmGroupChat(groupId: string) {
     if (mapped) messages.value = [...messages.value, mapped]
   }
 
+  /** An edit or a delete, from the RPC or from Realtime, applied in place. */
+  function applyChange(row: GroupRow): void {
+    const target = messages.value.find((m) => m.id === row.id)
+    if (!target) return
+    target.body = row.body
+    target.attachments = parseDmAttachments(row.attachments)
+    target.editedAt = row.edited_at ?? null
+    target.deletedAt = row.deleted_at ?? null
+  }
+
+  /** Change the text of one of the viewer's messages (15-minute window). */
+  async function edit(id: string, text: string): Promise<{ error?: string }> {
+    const body = text.trim()
+    if (!body) return { error: 'empty' }
+    const { data, error } = await supabase.rpc('edit_dm_group_message', { p_message: id, p_body: body })
+    if (error) return { error: error.message?.trim() || 'failed' }
+    if (data) applyChange(data as GroupRow)
+    return {}
+  }
+
+  /** Hide a message for the viewer, or — their own, within 48 hours — take it
+   *  back for everyone, removing its photos and videos from storage. */
+  async function remove(id: string, forEveryone: boolean): Promise<{ error?: string }> {
+    const { data, error } = await supabase.rpc('delete_dm_group_message', { p_message: id, p_for_everyone: forEveryone })
+    if (error) return { error: error.message?.trim() || 'failed' }
+    const result = (data ?? {}) as { hidden?: boolean, paths?: string[] }
+    if (result.hidden) {
+      messages.value = messages.value.filter((m) => m.id !== id)
+      return {}
+    }
+    const target = messages.value.find((m) => m.id === id)
+    if (target) {
+      target.body = ''
+      target.attachments = []
+      target.editedAt = null
+      target.deletedAt = new Date().toISOString()
+    }
+    if (result.paths?.length) {
+      try {
+        await supabase.storage.from('dm-media').remove(result.paths)
+      } catch {
+        // Best effort: the row no longer names the files.
+      }
+    }
+    return {}
+  }
+
   /** Send a message. Returns an i18n error code on failure. */
   async function send(text: string): Promise<{ error?: string }> {
     const uid = auth.userId.value
@@ -155,6 +216,14 @@ export function useDmGroupChat(groupId: string) {
           void appendRow(payload.new as GroupRow)
         }
       )
+      // Edits and deletes by any member.
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'dm_group_messages', filter: `group_id=eq.${groupId}` },
+        (payload) => {
+          applyChange(payload.new as GroupRow)
+        }
+      )
       .subscribe()
   }
 
@@ -170,6 +239,8 @@ export function useDmGroupChat(groupId: string) {
     load,
     loadOlder,
     send,
+    edit,
+    remove,
     startRealtime,
     stopRealtime
   }

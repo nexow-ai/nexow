@@ -27,11 +27,28 @@ const chat = useDmGroupChat(props.group.id)
 const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
 
 const draft = ref('')
+const composerEl = ref<HTMLElement | null>(null)
 const openedAt = Date.now()
+const {
+  editing, confirmingDelete, saving: savingEdit, menuItems, cancelEdit, saveEdit, confirmDelete
+} = useMessageEditing(chat, draft, { focus: focusComposer })
+
+function focusComposer() {
+  if (!import.meta.client) return
+  void nextTick(() => composerEl.value?.querySelector('textarea')?.focus({ preventScroll: true }))
+}
 
 const rows = computed(() => buildChatRows<DmGroupMessage>(
   chat.messages.value,
-  (m) => ({ id: m.id, senderId: m.senderId, createdAt: m.createdAt, body: m.body, attachments: m.attachments }),
+  (m) => ({
+    id: m.id,
+    senderId: m.senderId,
+    createdAt: m.createdAt,
+    body: m.body,
+    attachments: m.attachments,
+    editedAt: m.editedAt,
+    deletedAt: m.deletedAt
+  }),
   { viewerId: auth.userId.value, openedAt }
 ))
 
@@ -67,6 +84,10 @@ async function sendBody(body: string): Promise<boolean> {
 }
 
 async function onSend() {
+  if (editing.value) {
+    await saveEdit()
+    return
+  }
   const body = draft.value.trim()
   if (!body || chat.sending.value) return
   draft.value = ''
@@ -170,7 +191,7 @@ watch(() => chat.messages.value.length, () => {
 
                 <li
                   v-else
-                  class="flex items-end gap-1.5"
+                  class="group/msg flex items-end gap-1.5"
                   :class="[row.mine ? 'justify-end' : 'justify-start', row.firstOfGroup ? 'mt-1.5' : '']"
                 >
                   <!-- Member avatar rail (only on the last of a run) -->
@@ -183,6 +204,23 @@ watch(() => chat.messages.value.length, () => {
                     />
                   </div>
 
+                  <!-- The viewer's own lines keep their menu on the left, the
+                       others' on the right: always on the side facing the room. -->
+                  <UDropdownMenu
+                    v-if="row.mine"
+                    :items="menuItems(row.entry)"
+                    :content="{ align: 'end' }"
+                  >
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="self-center opacity-0 transition group-hover/msg:opacity-100 focus-visible:opacity-100"
+                      :aria-label="t('account.messages.messageMenu')"
+                    />
+                  </UDropdownMenu>
                   <div class="flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
                     <AccountMessagesBubble
                       :content="row.content"
@@ -198,6 +236,21 @@ watch(() => chat.messages.value.length, () => {
                       class="mt-0.5 font-mono text-[9.5px] tabular-nums text-dimmed"
                     >{{ clockTime(row.entry.createdAt) }}</span>
                   </div>
+                  <UDropdownMenu
+                    v-if="!row.mine"
+                    :items="menuItems(row.entry)"
+                    :content="{ align: 'start' }"
+                  >
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="self-center opacity-0 transition group-hover/msg:opacity-100 focus-visible:opacity-100"
+                      :aria-label="t('account.messages.messageMenu')"
+                    />
+                  </UDropdownMenu>
                 </li>
               </template>
             </ul>
@@ -219,7 +272,23 @@ watch(() => chat.messages.value.length, () => {
     </div>
 
     <!-- Composer -->
-    <div class="relative z-[2] flex shrink-0 items-end gap-1.5 border-t border-default p-2">
+    <div
+      v-if="editing"
+      class="relative z-[2] mx-2 mt-1.5 flex items-center gap-1.5 rounded-md border-l-2 border-primary bg-elevated/60 px-2 py-1 text-[11px] text-muted"
+    >
+      <UIcon name="i-lucide-pencil" class="size-3 shrink-0 text-primary" />
+      <span class="min-w-0 flex-1 truncate">{{ t('account.messages.editing') }}</span>
+      <UButton
+        icon="i-lucide-x"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        :aria-label="t('account.messages.cancelEdit')"
+        @click="cancelEdit"
+      />
+    </div>
+    <div ref="composerEl" class="relative z-[2] flex shrink-0 items-end gap-1.5 border-t border-default p-2">
       <AccountMessagesEmojiTrigger
         side="top"
         align="start"
@@ -236,18 +305,29 @@ watch(() => chat.messages.value.length, () => {
         :disabled="chat.sending.value"
         :placeholder="t('community.groups.messagePlaceholder')"
         @keydown.enter.exact.prevent="onSend"
+        @keydown.esc="cancelEdit"
       />
       <UButton
-        icon="i-lucide-send"
+        :icon="editing ? 'i-lucide-check' : 'i-lucide-send'"
         color="primary"
         size="sm"
         square
         class="dm-glow"
-        :loading="chat.sending.value"
+        :loading="chat.sending.value || savingEdit"
         :disabled="!draft.trim()"
-        :aria-label="t('account.messages.send')"
+        :aria-label="editing ? t('account.messages.saveEdit') : t('account.messages.send')"
         @click="onSend"
       />
     </div>
+
+    <UiConfirmModal
+      :open="!!confirmingDelete"
+      :title="t('account.messages.deleteForEveryoneTitle')"
+      :description="t('account.messages.deleteForEveryoneBody')"
+      :confirm-label="t('account.messages.deleteForEveryone')"
+      :cancel-label="t('common.cancel')"
+      @update:open="(v: boolean) => { if (!v) confirmingDelete = null }"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
