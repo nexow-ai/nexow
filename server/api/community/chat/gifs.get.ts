@@ -2,7 +2,10 @@
 // with a platform-held key appended server-side, so the key never reaches the
 // browser. See ../../../utils/klipyAccess for the quota reasoning (fixed
 // upstream host + platform key ⇒ not an SSRF boundary, a cost/quota one).
-import { serverSupabaseUser } from '#supabase/server'
+//
+// The browser signs in with its cookie; the mobile app sends a Bearer token
+// (see ../../../utils/requestUser). Both pick from the same catalogue, so a
+// sticker sent from the phone is the same URL the web would have sent.
 import {
   KlipyError,
   buildKlipyFeaturedUrl,
@@ -11,6 +14,7 @@ import {
   klipyProviderConfig,
   toKlipySearchResponse
 } from '../../../utils/klipyAccess'
+import { requestUserId } from '../../../utils/requestUser'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../utils/rateLimit'
 import { readBoolEnv } from '../../../utils/runtimeEnv'
 
@@ -19,8 +23,8 @@ const RATE_WINDOW_MS = 60_000
 const rateStore = new Map<string, RateLimitState>()
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to search GIFs' })
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to search GIFs' })
 
   let query
   try {

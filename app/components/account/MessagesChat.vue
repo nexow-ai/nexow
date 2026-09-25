@@ -16,8 +16,9 @@ import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
-import { buildChatRows, dayKey } from '~/utils/community/chatRows'
-import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
+import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
+import { parseDmAttachments } from '~/utils/community/dmMedia'
+import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -27,13 +28,16 @@ const auth = useAuth()
 const { isOnline } = useDmPresence()
 const {
   messages, reactions, loading, loadingMore, hasMore, sending, peerTyping,
-  loadFor, loadOlder, send, toggleReaction, notifyTyping, startRealtime, stopRealtime
+  loadFor, loadOlder, send, edit, remove, toggleReaction, notifyTyping, startRealtime, stopRealtime
 } = useCommunityMessages()
 const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
 const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 
 const draft = ref('')
 const composerEl = ref<HTMLElement | null>(null)
+const {
+  editing, confirmingDelete, saving: savingEdit, menuItems, cancelEdit, saveEdit, confirmDelete
+} = useMessageEditing({ edit, remove }, draft, { focus: () => focusComposer() })
 const uid = computed(() => auth.userId.value)
 // Which bubble (if any) has its reaction picker open — keeps that bubble's
 // hover bar pinned while the popover is up and the pointer is away.
@@ -54,7 +58,15 @@ const openedAt = Date.now()
 
 const rows = computed(() => buildChatRows<DirectMessage>(
   messages.value,
-  (m) => ({ id: m.id, senderId: m.sender_id, createdAt: m.created_at, body: m.body }),
+  (m) => ({
+    id: m.id,
+    senderId: m.sender_id,
+    createdAt: m.created_at,
+    body: m.body,
+    attachments: parseDmAttachments(m.attachments),
+    editedAt: m.edited_at ?? null,
+    deletedAt: m.deleted_at ?? null
+  }),
   { viewerId: uid.value, openedAt }
 ))
 
@@ -131,6 +143,10 @@ async function sendBody(body: string): Promise<boolean> {
 }
 
 async function onSend() {
+  if (editing.value) {
+    await saveEdit()
+    return
+  }
   const body = draft.value.trim()
   if (!body || sending.value) return
   draft.value = ''
@@ -139,8 +155,8 @@ async function onSend() {
 }
 
 /** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: EmojiPickKind) {
-  if (isImmediateSendPick(kind)) void sendBody(value)
+function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta) {
+  if (isImmediateSendPick(kind)) void sendBody(meta?.sticker ? stickerBody(value) : value)
   else draft.value += value
 }
 
@@ -300,16 +316,19 @@ onBeforeUnmount(stopRealtime)
                         pickerFor === row.entry.id ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
                       ]"
                     >
-                      <button
-                        v-for="e in QUICK_REACTIONS"
-                        :key="e"
-                        type="button"
-                        class="rounded-full px-0.5 text-sm leading-none transition hover:scale-125"
-                        :aria-label="t('account.messages.react', { emoji: e })"
-                        @click="onReact(row.entry.id, e)"
-                      >{{ e }}</button>
-                      <span class="mx-0.5 h-3.5 w-px bg-border" />
+                      <template v-if="!row.entry.deletedAt">
+                        <button
+                          v-for="e in QUICK_REACTIONS"
+                          :key="e"
+                          type="button"
+                          class="rounded-full px-0.5 text-sm leading-none transition hover:scale-125"
+                          :aria-label="t('account.messages.react', { emoji: e })"
+                          @click="onReact(row.entry.id, e)"
+                        >{{ e }}</button>
+                        <span class="mx-0.5 h-3.5 w-px bg-border" />
+                      </template>
                       <AccountMessagesEmojiPicker
+                        v-if="!row.entry.deletedAt"
                         :open="pickerFor === row.entry.id"
                         :stickers="false"
                         side="top"
@@ -325,6 +344,19 @@ onBeforeUnmount(stopRealtime)
                           <UIcon name="i-lucide-smile-plus" class="size-3.5" />
                         </button>
                       </AccountMessagesEmojiPicker>
+                      <UDropdownMenu
+                        :items="menuItems(row.entry)"
+                        :content="{ align: row.mine ? 'end' : 'start' }"
+                        @update:open="pickerFor = $event ? row.entry.id : null"
+                      >
+                        <button
+                          type="button"
+                          class="ml-0.5 flex size-4 items-center justify-center rounded-full text-dimmed transition hover:text-default"
+                          :aria-label="t('account.messages.messageMenu')"
+                        >
+                          <UIcon name="i-lucide-ellipsis" class="size-3.5" />
+                        </button>
+                      </UDropdownMenu>
                     </div>
 
                     <AccountMessagesBubble
@@ -410,7 +442,23 @@ onBeforeUnmount(stopRealtime)
         <UIcon name="i-lucide-lock" class="size-3 shrink-0" />
         {{ t('account.messages.needsMutual', { name: peerName() }) }}
       </p>
-      <div v-else ref="composerEl" class="flex items-end gap-1.5">
+      <div
+        v-if="allowed && editing"
+        class="mb-1.5 flex items-center gap-1.5 rounded-md border-l-2 border-primary bg-elevated/60 px-2 py-1 text-[11px] text-muted"
+      >
+        <UIcon name="i-lucide-pencil" class="size-3 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate">{{ t('account.messages.editing') }}</span>
+        <UButton
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="t('account.messages.cancelEdit')"
+          @click="cancelEdit"
+        />
+      </div>
+      <div v-if="allowed" ref="composerEl" class="flex items-end gap-1.5">
         <AccountMessagesEmojiTrigger
           side="top"
           align="start"
@@ -429,19 +477,30 @@ onBeforeUnmount(stopRealtime)
           :placeholder="t('account.messages.placeholder')"
           @update:model-value="onInput"
           @keydown.enter.exact.prevent="onSend"
+          @keydown.esc="cancelEdit"
         />
         <UButton
-          icon="i-lucide-send"
+          :icon="editing ? 'i-lucide-check' : 'i-lucide-send'"
           color="primary"
           size="sm"
           square
           class="dm-glow"
-          :loading="sending"
+          :loading="sending || savingEdit"
           :disabled="!draft.trim()"
-          :aria-label="t('account.messages.send')"
+          :aria-label="editing ? t('account.messages.saveEdit') : t('account.messages.send')"
           @click="onSend"
         />
       </div>
     </div>
+
+    <UiConfirmModal
+      :open="!!confirmingDelete"
+      :title="t('account.messages.deleteForEveryoneTitle')"
+      :description="t('account.messages.deleteForEveryoneBody')"
+      :confirm-label="t('account.messages.deleteForEveryone')"
+      :cancel-label="t('common.cancel')"
+      @update:open="(v: boolean) => { if (!v) confirmingDelete = null }"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>

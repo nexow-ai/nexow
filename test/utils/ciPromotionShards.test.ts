@@ -1,0 +1,61 @@
+// @vitest-environment node
+//
+// The stg gate runs the suite in parallel shards and only a MERGED report is
+// held to the coverage floor. Three ways that silently stops being the gate,
+// pinned here: a shard count that drifts from the matrix (a slice of files that
+// never runs), a floor applied per shard (every shard fails, or someone drops
+// the floor to make it pass), and a gate job that no longer waits on the tests.
+
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const ci = readFileSync(
+  fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)),
+  'utf8'
+)
+
+function job(name: string): string {
+  const start = ci.indexOf(`\n  ${name}:\n`)
+  if (start < 0) throw new Error(`no ${name} job in ci.yml`)
+  const next = ci.slice(start + 1).search(/\n {2}[a-z][\w-]*:\n/)
+  return next < 0 ? ci.slice(start) : ci.slice(start, start + 1 + next)
+}
+
+describe('the promotion suite in CI', () => {
+  const tests = job('tests')
+
+  it('runs every shard of the matrix, each exactly once', () => {
+    const matrix = /shard: \[([\d, ]+)\]/.exec(tests)?.[1]?.split(',').map((s) => Number(s.trim())) ?? []
+    const total = Number(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/.exec(tests)?.[1])
+    expect(matrix.length).toBeGreaterThanOrEqual(4)
+    expect(total).toBe(matrix.length)
+    expect(matrix).toEqual(Array.from({ length: total }, (_, i) => i + 1))
+  })
+
+  it('only runs on the stg gate, with coverage and no per-shard floor', () => {
+    expect(tests).toContain("github.base_ref == 'stg'")
+    expect(tests).toContain('--reporter=blob')
+    expect(tests).toContain('--coverage')
+    for (const metric of ['lines', 'functions', 'statements', 'branches']) {
+      expect(tests).toContain(`--coverage.thresholds.${metric}=0`)
+    }
+    expect(tests).toContain('fail-fast: false')
+    expect(tests).toContain('include-hidden-files: true')
+  })
+
+  it('holds the merged report to the floor in vitest.config.ts', () => {
+    const coverage = job('coverage')
+    expect(coverage).toContain('needs: [tests]')
+    expect(coverage).toContain('--merge-reports')
+    expect(coverage).toContain('--coverage')
+    // The floor comes from the config: nothing here may lower it.
+    expect(coverage).not.toMatch(/coverage\.thresholds/)
+  })
+
+  it('does not let the gate pass while tests failed or were cancelled', () => {
+    const gate = job('gate')
+    expect(gate).toMatch(/needs: \[promotion, checks, tests, coverage\]/)
+    expect(gate).toContain('cancelled')
+  })
+})

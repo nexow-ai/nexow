@@ -5,7 +5,7 @@
 // than re-derived in each component.
 
 import { describe, it, expect } from 'vitest'
-import { buildChatRows, parseBody, GROUP_GAP_MS, type ChatEntry } from '~/utils/community/chatRows'
+import { buildChatRows, parseBody, stickerBody, stickerOf, GROUP_GAP_MS, type ChatEntry } from '~/utils/community/chatRows'
 
 const T0 = Date.UTC(2026, 6, 29, 12, 0, 0)
 const at = (offsetMs: number) => new Date(T0 + offsetMs).toISOString()
@@ -105,5 +105,57 @@ describe('parseBody', () => {
     expect(parseBody('https://c.tenor.com/abc/aaa.webp').images).toEqual(['https://c.tenor.com/abc/aaa.webp'])
     expect(parseBody('https://cdn.klipy.com/abc/clip.webp').images).toEqual(['https://cdn.klipy.com/abc/clip.webp'])
     expect(parseBody('https://app.test/stickers/rocket.svg').images).toEqual(['https://app.test/stickers/rocket.svg'])
+  })
+})
+
+describe('stickers', () => {
+  const klipy = 'https://static.klipy.com/ii/a5166a66/0f/ab/1Sv8sUEx.gif'
+
+  it('paints a marked sticker alone, without a bubble', () => {
+    expect(parseBody(stickerBody(klipy))).toEqual({ jumbo: null, segments: [], images: [], sticker: klipy })
+  })
+
+  it('keeps an unmarked KLIPY URL an image in a bubble — the GIFs, and every sticker sent before the mark', () => {
+    expect(parseBody(klipy)).toEqual({ jumbo: null, segments: [], images: [klipy] })
+  })
+
+  it('is a sticker only when the mark is the whole message', () => {
+    expect(stickerOf(`look ${stickerBody(klipy)}`)).toBeNull()
+    expect(stickerOf('https://example.com/page#sticker')).toBeNull()
+    expect(stickerOf(`http://static.klipy.com/a.gif#sticker`)).toBeNull()
+    expect(stickerOf(` ${stickerBody(klipy)}\n`)).toBe(klipy)
+  })
+
+  it('reads the same body the phone sends', () => {
+    // nexow-mobile's `stickerBody` appends the same fragment; a sticker picked
+    // on either side paints the same on the other.
+    expect(stickerBody(klipy)).toBe(`${klipy}#sticker`)
+  })
+
+  it('falls back to a plain picture when the message also carries attachments', () => {
+    const rows = buildChatRows(
+      [{ id: 'a', senderId: 'me', createdAt: at(0), body: stickerBody(klipy), attachments: [{ path: 'x/y.jpg', kind: 'image', mime: 'image/jpeg', size: 1 }] }],
+      (m) => m as ChatEntry,
+      OPTS
+    )
+    const row = rows.find((r) => r.kind === 'msg')
+    expect(row && row.kind === 'msg' && row.content.images).toEqual([klipy])
+    expect(row && row.kind === 'msg' && row.content.sticker).toBeFalsy()
+  })
+})
+
+describe('edited and deleted messages', () => {
+  it('marks an edited message, and paints a deleted one as nothing but the fact', () => {
+    const rows = buildChatRows(
+      [
+        { id: 'a', senderId: 'me', createdAt: at(0), body: 'fixed', editedAt: at(1000) },
+        { id: 'b', senderId: 'me', createdAt: at(2000), body: '', deletedAt: at(3000) }
+      ],
+      (m) => m as ChatEntry,
+      OPTS
+    )
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs[0]!.kind === 'msg' && msgs[0]!.content).toMatchObject({ edited: true, segments: [{ type: 'text', value: 'fixed' }] })
+    expect(msgs[1]!.kind === 'msg' && msgs[1]!.content).toEqual({ jumbo: null, segments: [], images: [], deleted: true })
   })
 })
