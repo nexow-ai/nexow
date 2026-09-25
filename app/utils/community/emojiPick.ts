@@ -10,6 +10,9 @@ export type EmojiPickKind = 'emoji' | 'sticker' | 'gif' | 'logo'
 export interface EmojiPickMeta {
   width?: number
   height?: number
+  /** An animated sticker rather than a GIF: the direct-message threads send it
+   *  marked (chatRows `stickerBody`) so it is painted without a bubble. */
+  sticker?: boolean
 }
 
 /** Stickers that are emoji-art stay a "send now" message; GIFs and image

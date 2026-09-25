@@ -14,8 +14,8 @@ import { notify } from '~/utils/notify'
 import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
-import { buildChatRows, dayKey } from '~/utils/community/chatRows'
-import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
+import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
+import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ group: DmGroup, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -74,8 +74,8 @@ async function onSend() {
 }
 
 /** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: EmojiPickKind) {
-  if (isImmediateSendPick(kind)) void sendBody(value)
+function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta) {
+  if (isImmediateSendPick(kind)) void sendBody(meta?.sticker ? stickerBody(value) : value)
   else draft.value += value
 }
 

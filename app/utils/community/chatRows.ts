@@ -29,6 +29,8 @@ export interface BubbleContent {
   jumbo: string | null
   segments: BodySegment[]
   images: string[]
+  /** A picked sticker: the picture alone, painted with no bubble around it. */
+  sticker?: string | null
   /** Private photos and videos, shown through signed URLs. */
   attachments?: DmAttachment[]
 }
@@ -56,6 +58,29 @@ const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|svg)(\?[^\s]*)?$/i
 const TENOR_HOST_RE = /^https?:\/\/(?:media\d*\.|c\.)?tenor\.com\//i
 const KLIPY_HOST_RE = /^https?:\/\/(?:[\w-]+\.)?klipy\.com\//i
 
+/**
+ * What marks a message as a sticker rather than a GIF. KLIPY serves both from
+ * the same host with the same file names, so the kind cannot be read off the
+ * URL: the picker appends this fragment when it sends one. A fragment never
+ * reaches the server that serves the file, so an older client that knows
+ * nothing about it still shows the picture — only inside a bubble.
+ */
+export const STICKER_MARK = '#sticker'
+
+/** The body a picked sticker is sent as. */
+export function stickerBody(url: string): string {
+  return `${url}${STICKER_MARK}`
+}
+
+/** The sticker's picture when [body] is one marked sticker URL and nothing else. */
+export function stickerOf(body: string): string | null {
+  const text = body.trim()
+  if (!text.endsWith(STICKER_MARK) || /\s/.test(text)) return null
+  const url = text.slice(0, -STICKER_MARK.length)
+  if (!/^https:\/\//i.test(url)) return null
+  return IMAGE_RE.test(url) || TENOR_HOST_RE.test(url) || KLIPY_HOST_RE.test(url) ? url : null
+}
+
 export function dayKey(iso: string): string {
   const d = new Date(iso)
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
@@ -64,6 +89,8 @@ export function dayKey(iso: string): string {
 export function parseBody(body: string): BubbleContent {
   const jumbo = jumboBody(body)
   if (jumbo) return { jumbo, segments: [], images: [] }
+  const sticker = stickerOf(body)
+  if (sticker) return { jumbo: null, segments: [], images: [], sticker }
 
   const images: string[] = []
   const segments: BodySegment[] = []
@@ -151,6 +178,9 @@ function withAttachments(content: BubbleContent, attachments: DmAttachment[] | u
   if (!attachments?.length) return content
   if (content.jumbo) {
     return { jumbo: null, segments: [{ type: 'text', value: content.jumbo }], images: [], attachments }
+  }
+  if (content.sticker) {
+    return { jumbo: null, segments: [], images: [content.sticker], sticker: null, attachments }
   }
   return { ...content, attachments }
 }

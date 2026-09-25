@@ -1132,6 +1132,13 @@ html.dark .shiki span,
   letter-spacing: 0.05em;
   padding: 0.1rem 0.15rem;
 }
+/* Picked stickers: the same idea for a picture — its own size, no bubble. */
+.dm-sticker-img {
+  display: block;
+  width: 8rem;
+  height: 8rem;
+  object-fit: contain;
+}
 .dm-crt .dm-sticker {
   filter: drop-shadow(0 0 10px color-mix(in oklch, var(--dm-accent) 35%, transparent));
 }

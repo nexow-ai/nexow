@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One message bubble, shared by the 1:1 and group threads so both read as the
-// same chat. Handles the three shapes a body can take: emoji-art stickers
-// (painted large, no chrome), linkified text, and inline image previews.
+// same chat. Handles the four shapes a body can take: emoji-art stickers
+// (painted large, no chrome), picked stickers (the picture alone, no chrome),
+// linkified text, and inline image previews.
 //
 // Corner shaping is driven by the caller's run flags rather than baked into the
 // colour classes — `tail` is the last line of a run, `mid` continues one — so a
@@ -21,6 +22,8 @@ defineProps<{
 // Images arrive with unknown dimensions, so the list grows after layout has
 // already settled — the thread re-runs its follow() on this.
 const emit = defineEmits<{ 'media-load': [] }>()
+
+const { t } = useI18n({ useScope: 'global' })
 </script>
 
 <template>
@@ -30,6 +33,18 @@ const emit = defineEmits<{ 'media-load': [] }>()
     class="dm-sticker"
     :class="animate ? 'dm-bubble-in' : ''"
   >{{ content.jumbo }}</div>
+
+  <!-- A picked sticker: transparent art, so a bubble behind it would only box it in -->
+  <img
+    v-else-if="content.sticker"
+    :src="content.sticker"
+    :alt="t('account.messages.emoji.sticker')"
+    class="dm-sticker-img"
+    :class="animate ? 'dm-bubble-in' : ''"
+    loading="lazy"
+    decoding="async"
+    @load="emit('media-load')"
+  >
 
   <div
     v-else

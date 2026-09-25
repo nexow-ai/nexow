@@ -252,7 +252,9 @@ function pickLogo(logo: ConnectionLogo) {
 }
 
 function pickMedia(result: ChatGifResult) {
-  emit('select', result.fullUrl, 'gif', { width: result.width, height: result.height })
+  const meta: EmojiPickMeta = { width: result.width, height: result.height }
+  if (mediaTab.value === 'animated') meta.sticker = true
+  emit('select', result.fullUrl, 'gif', meta)
   open.value = false
 }
 

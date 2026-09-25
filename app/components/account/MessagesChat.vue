@@ -16,9 +16,9 @@ import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
-import { buildChatRows, dayKey } from '~/utils/community/chatRows'
+import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { parseDmAttachments } from '~/utils/community/dmMedia'
-import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
+import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -146,8 +146,8 @@ async function onSend() {
 }
 
 /** Emoji land in the draft; a sticker or GIF IS the message, so it goes out at once. */
-function onPickCompose(value: string, kind: EmojiPickKind) {
-  if (isImmediateSendPick(kind)) void sendBody(value)
+function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta) {
+  if (isImmediateSendPick(kind)) void sendBody(meta?.sticker ? stickerBody(value) : value)
   else draft.value += value
 }
 
