@@ -7,6 +7,7 @@
 // which have i18n; rows carry the timestamp instead.
 
 import { jumboBody } from '~/utils/community/chatEmoji'
+import type { DmAttachment } from '~/utils/community/dmMedia'
 
 /** The minimum a thread message must expose to be laid out. */
 export interface ChatEntry {
@@ -14,6 +15,8 @@ export interface ChatEntry {
   senderId: string
   createdAt: string
   body: string
+  /** Photos and videos sent with the message (0154). */
+  attachments?: DmAttachment[]
 }
 
 export interface BodySegment {
@@ -26,6 +29,8 @@ export interface BubbleContent {
   jumbo: string | null
   segments: BodySegment[]
   images: string[]
+  /** Private photos and videos, shown through signed URLs. */
+  attachments?: DmAttachment[]
 }
 
 export type ChatRow<T> =
@@ -131,10 +136,21 @@ export function buildChatRows<T>(
       firstOfGroup: !samePrev,
       lastOfGroup: !sameNext,
       animate: Date.parse(entry.createdAt) > options.openedAt,
-      content: parseBody(entry.body)
+      content: withAttachments(parseBody(entry.body), entry.attachments)
     })
     prev = entry
   }
 
   return rows
+}
+
+/** A body's content plus the message's own attachments. A photo sent with no
+ *  text is a bubble of pictures, never an empty-text bubble — and never a
+ *  sticker, even when the caption is a lone emoji. */
+function withAttachments(content: BubbleContent, attachments: DmAttachment[] | undefined): BubbleContent {
+  if (!attachments?.length) return content
+  if (content.jumbo) {
+    return { jumbo: null, segments: [{ type: 'text', value: content.jumbo }], images: [], attachments }
+  }
+  return { ...content, attachments }
 }

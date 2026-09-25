@@ -56,6 +56,21 @@ const emit = defineEmits<{ 'media-load': [] }>()
         <template v-else>{{ seg.value }}</template>
       </template>
     </p>
+    <div
+      v-if="content.attachments?.length"
+      class="grid gap-1"
+      :class="[
+        content.attachments.length > 1 ? 'grid-cols-2' : 'grid-cols-1',
+        content.segments.length || authorName ? 'mt-1.5' : ''
+      ]"
+    >
+      <AccountMessagesAttachment
+        v-for="file in content.attachments"
+        :key="file.path"
+        :attachment="file"
+        @media-load="emit('media-load')"
+      />
+    </div>
     <a
       v-for="img in content.images"
       :key="img"

@@ -17,6 +17,7 @@ import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { buildChatRows, dayKey } from '~/utils/community/chatRows'
+import { parseDmAttachments } from '~/utils/community/dmMedia'
 import { isImmediateSendPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
@@ -54,7 +55,13 @@ const openedAt = Date.now()
 
 const rows = computed(() => buildChatRows<DirectMessage>(
   messages.value,
-  (m) => ({ id: m.id, senderId: m.sender_id, createdAt: m.created_at, body: m.body }),
+  (m) => ({
+    id: m.id,
+    senderId: m.sender_id,
+    createdAt: m.created_at,
+    body: m.body,
+    attachments: parseDmAttachments(m.attachments)
+  }),
   { viewerId: uid.value, openedAt }
 ))
 

@@ -6,11 +6,14 @@ import { onBeforeUnmount, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor } from '~/types/profileFeed'
+import { parseDmAttachments, type DmAttachment } from '~/utils/community/dmMedia'
 
 export interface DmGroupMessage {
   id: string
   senderId: string
   body: string
+  /** Photos and videos sent with the message (0154). */
+  attachments: DmAttachment[]
   createdAt: string
   sender: CommentAuthor | null
 }
@@ -49,7 +52,7 @@ export function useDmGroupChat(groupId: string) {
     }
   }
 
-  type GroupRow = { id: string, sender_id: string, body: string, created_at: string }
+  type GroupRow = { id: string, sender_id: string, body: string, attachments?: unknown, created_at: string }
 
   async function toMessages(rows: GroupRow[]): Promise<DmGroupMessage[]> {
     await resolveSenders(rows.map((row) => row.sender_id))
@@ -57,6 +60,7 @@ export function useDmGroupChat(groupId: string) {
       id: row.id,
       senderId: row.sender_id,
       body: row.body,
+      attachments: parseDmAttachments(row.attachments),
       createdAt: row.created_at,
       sender: senders.get(row.sender_id) ?? null
     }))

@@ -149,3 +149,26 @@ describe('AccountMessagesBubble', () => {
     expect(withText.find('a').classes()).toContain('mt-1.5')
   })
 })
+
+describe('AccountMessagesBubble attachments', () => {
+  it('shows a private photo through a signed URL, labelled for screen readers', async () => {
+    const { resetDmMediaUrlCache } = await import('~/composables/community/useDmMediaUrl')
+    resetDmMediaUrlCache()
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: {
+        content: content({
+          attachments: [{ path: 'dm/a_b/a/p.jpg', kind: 'image', mime: 'image/jpeg', size: 1, width: 4, height: 3 }]
+        }),
+        mine: true,
+        tail: true,
+        mid: false
+      }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+    const holder = wrapper.find('.dm-attachment')
+    expect(holder.exists()).toBe(true)
+    expect(holder.attributes('style')).toContain('aspect-ratio: 4 / 3')
+    expect(wrapper.find('[aria-label], img[alt]').exists()).toBe(true)
+  })
+})
