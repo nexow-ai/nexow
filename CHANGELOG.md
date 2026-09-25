@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.26.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.26.0...v0.26.1-dev.1) (2026-09-25)
+
+
+### Bug Fixes
+
+* **messages:** the message menu no longer opens the reaction picker ([df639a3](https://github.com/nexow-ai/nexow/commit/df639a3e8860bbda3eaaefd821a372b865eb2c66))
+
 # [0.26.0](https://github.com/nexow-ai/nexow/compare/v0.25.0...v0.26.0) (2026-09-25)
 
 
