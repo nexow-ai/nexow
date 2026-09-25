@@ -50,7 +50,8 @@ const state = {
   reactionTableMissing: false,
   reactionWrites: [] as Array<{ op: 'insert' | 'delete', payload: Record<string, unknown> }>,
   rpcCalls: [] as Array<{ fn: string, args: Record<string, unknown> }>,
-  rpcData: null as DirectMessage | null,
+  rpcData: null as unknown,
+  removedFiles: [] as string[][],
   rpcError: null as { message: string } | null,
   channels: [] as ChannelRec[]
 }
@@ -156,7 +157,15 @@ const client = {
     state.channels.push(rec)
     return channel
   }),
-  removeChannel: vi.fn()
+  removeChannel: vi.fn(),
+  storage: {
+    from: (bucket: string) => ({
+      remove: (paths: string[]) => {
+        if (bucket === 'dm-media') state.removedFiles.push(paths)
+        return Promise.resolve({ error: null })
+      }
+    })
+  }
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
@@ -211,6 +220,7 @@ describe('useCommunityMessages', () => {
     state.rpcCalls = []
     state.rpcData = null
     state.rpcError = null
+    state.removedFiles = []
     state.channels = []
     authMock.userId.value = 'viewer-1'
     vi.clearAllMocks()
@@ -503,6 +513,10 @@ describe('useCommunityMessages', () => {
     expect(messages.bindings[1]!.opts).toEqual({
       event: 'UPDATE', schema: 'public', table: 'dm_messages', filter: 'sender_id=eq.zeta'
     })
+    // The peer's edits and deletes (0155).
+    expect(messages.bindings[2]!.opts).toEqual({
+      event: 'UPDATE', schema: 'public', table: 'dm_messages', filter: 'recipient_id=eq.zeta'
+    })
     expect(channelBy('dm-reactions-').bindings[0]!.opts).toEqual({
       event: '*', schema: 'public', table: 'dm_message_reactions'
     })
@@ -565,6 +579,61 @@ describe('useCommunityMessages', () => {
     // An update for a message this page never loaded is simply ignored.
     updates({ new: message({ id: 'unknown', sender_id: 'viewer-1', recipient_id: 'peer-a', read_at: 'x' }) })
     expect(chat.messages.value).toHaveLength(1)
+  })
+
+  it('edit sends the trimmed text and shows the row the RPC hands back', async () => {
+    state.rows = [message({ id: 'out', sender_id: 'viewer-1', recipient_id: 'peer-a', body: 'teh' })]
+    const chat = useCommunityMessages()
+    await chat.loadFor('peer-a')
+    state.rpcData = { ...state.rows[0], body: 'the', edited_at: '2026-07-30T00:01:00.000Z' }
+
+    await expect(chat.edit('out', '  the ')).resolves.toEqual({})
+    expect(state.rpcCalls.at(-1)).toEqual({ fn: 'edit_direct_message', args: { p_message: 'out', p_body: 'the' } })
+    expect(chat.messages.value[0]).toMatchObject({ body: 'the', edited_at: '2026-07-30T00:01:00.000Z' })
+
+    state.rpcError = { message: 'edit window has passed' }
+    await expect(chat.edit('out', 'late')).resolves.toEqual({ error: 'edit window has passed' })
+    await expect(chat.edit('out', '   ')).resolves.toEqual({ error: 'empty' })
+  })
+
+  it('delete for me drops the line; for everyone empties it and removes its files', async () => {
+    state.rows = [
+      message({ id: 'a', sender_id: 'peer-a', recipient_id: 'viewer-1' }),
+      message({ id: 'b', sender_id: 'viewer-1', recipient_id: 'peer-a', attachments: [{ path: 'dm/x/viewer-1/p.jpg', kind: 'image' }] })
+    ]
+    state.reactionRows = [{ message_id: 'b', user_id: 'peer-a', emoji: '🔥' }]
+    const chat = useCommunityMessages()
+    await chat.loadFor('peer-a')
+
+    state.rpcData = { hidden: true, paths: [] }
+    await chat.remove('a', false)
+    expect(state.rpcCalls.at(-1)).toEqual({ fn: 'delete_direct_message', args: { p_message: 'a', p_for_everyone: false } })
+    expect(chat.messages.value.map((m) => m.id)).toEqual(['b'])
+
+    state.rpcData = { deleted: true, paths: ['dm/x/viewer-1/p.jpg'] }
+    await chat.remove('b', true)
+    expect(chat.messages.value[0]).toMatchObject({ id: 'b', body: '', attachments: [] })
+    expect(chat.messages.value[0]!.deleted_at).toBeTruthy()
+    expect(chat.reactions.value.b).toBeUndefined()
+    expect(state.removedFiles).toEqual([['dm/x/viewer-1/p.jpg']])
+  })
+
+  it('the peer editing or taking back a message shows up live', async () => {
+    state.rows = [message({ id: 'in', sender_id: 'peer-a', recipient_id: 'viewer-1', body: 'hi' })]
+    const chat = useCommunityMessages()
+    await chat.loadFor('peer-a')
+    chat.startRealtime()
+    const peerUpdates = channelBy('community-dm-').handlers[2]!
+
+    // Another thread's message never reaches this one.
+    peerUpdates({ new: message({ id: 'in', sender_id: 'peer-z', recipient_id: 'viewer-1', body: 'forged' }) })
+    expect(chat.messages.value[0]!.body).toBe('hi')
+
+    peerUpdates({ new: message({ id: 'in', sender_id: 'peer-a', recipient_id: 'viewer-1', body: 'hello', edited_at: 'e' }) })
+    expect(chat.messages.value[0]).toMatchObject({ body: 'hello', edited_at: 'e' })
+
+    peerUpdates({ new: message({ id: 'in', sender_id: 'peer-a', recipient_id: 'viewer-1', body: '', deleted_at: 'd' }) })
+    expect(chat.messages.value[0]).toMatchObject({ body: '', deleted_at: 'd' })
   })
 
   it('a reaction change on the shared channel re-reads the reaction map', async () => {

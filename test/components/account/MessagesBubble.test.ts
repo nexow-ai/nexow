@@ -42,6 +42,24 @@ describe('AccountMessagesBubble', () => {
     expect(wrapper.emitted('media-load')).toHaveLength(1)
   })
 
+  it('says a message was deleted, in the viewer\'s own words when it was theirs', async () => {
+    const theirs = await mountSuspended(MessagesBubble, {
+      props: { content: content({ deleted: true }), mine: false, tail: true, mid: false }
+    })
+    expect(theirs.find('.dm-bubble-deleted').text()).toBe('This message was deleted')
+    const mine = await mountSuspended(MessagesBubble, {
+      props: { content: content({ deleted: true }), mine: true, tail: true, mid: false }
+    })
+    expect(mine.text()).toBe('You deleted this message')
+  })
+
+  it('marks an edited message', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: { ...text('fixed'), edited: true }, mine: true, tail: true, mid: false }
+    })
+    expect(wrapper.find('.dm-edited').text()).toBe('edited')
+  })
+
   it('linkifies link segments and leaves the surrounding text intact', async () => {
     const wrapper = await mountSuspended(MessagesBubble, {
       props: {

@@ -143,3 +143,19 @@ describe('stickers', () => {
     expect(row && row.kind === 'msg' && row.content.sticker).toBeFalsy()
   })
 })
+
+describe('edited and deleted messages', () => {
+  it('marks an edited message, and paints a deleted one as nothing but the fact', () => {
+    const rows = buildChatRows(
+      [
+        { id: 'a', senderId: 'me', createdAt: at(0), body: 'fixed', editedAt: at(1000) },
+        { id: 'b', senderId: 'me', createdAt: at(2000), body: '', deletedAt: at(3000) }
+      ],
+      (m) => m as ChatEntry,
+      OPTS
+    )
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs[0]!.kind === 'msg' && msgs[0]!.content).toMatchObject({ edited: true, segments: [{ type: 'text', value: 'fixed' }] })
+    expect(msgs[1]!.kind === 'msg' && msgs[1]!.content).toEqual({ jumbo: null, segments: [], images: [], deleted: true })
+  })
+})
