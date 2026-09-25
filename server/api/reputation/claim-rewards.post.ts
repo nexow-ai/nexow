@@ -13,8 +13,7 @@
 // only ever means "not verified yet", and the client asks again next session.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import type { Database } from '~/types/database.types'
 import { badgeRewardKey, computeReputation, earnedBadgeRewards } from '~/utils/reputation'
@@ -65,9 +64,10 @@ async function readBalance(db: Db, userId: string): Promise<{ balance: number; a
 }
 
 export default defineEventHandler(async (event): Promise<ClaimRewardsResponse> => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to claim badge rewards' })
-  const userId = authUserId(user)
+  // Cookie (web) or Bearer (the mobile app's reputation screen): both resolve
+  // to the same owner, and the server recomputes for that owner regardless.
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to claim badge rewards' })
 
   const db = serviceRoleClient()
 

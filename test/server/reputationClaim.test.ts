@@ -41,6 +41,17 @@ vi.mock('#supabase/server', () => ({
   serverSupabaseUser: vi.fn(async () => authState.user)
 }))
 
+// The mobile app claims with `Authorization: Bearer <token>` and no cookie.
+const bearer = vi.hoisted(() => ({ tokens: {} as Record<string, string> }))
+vi.mock('~~/server/utils/widgetEmbed', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetEmbed')>()),
+  userIdFromBearerToken: async (token: string) => {
+    const id = bearer.tokens[token]
+    if (!id) throw createError({ statusCode: 401, statusMessage: 'Invalid mobile session token' })
+    return id
+  }
+}))
+
 vi.mock('~~/server/utils/supabaseService', () => {
   type Filter = { col: string; values: unknown[] }
 
@@ -200,6 +211,23 @@ describe('POST /api/reputation/claim-rewards', () => {
   it('refuses a signed-out caller before touching the ledger', async () => {
     authState.user = null
     await expect(claim({})).rejects.toMatchObject({ statusCode: 401 })
+    expect(db.ctl.rpcCalls).toHaveLength(0)
+  })
+
+  it('pays the mobile app\'s caller by its Bearer token, cookie or not', async () => {
+    authState.user = null
+    bearer.tokens = { 'phone-token': 'user-1' }
+    db.tables.profile_posts = posts('user-1', 10)
+    const res = await claim({ headers: new Headers({ authorization: 'Bearer phone-token' }), context: {} })
+    expect(res.granted.length).toBeGreaterThan(0)
+    expect(db.ctl.rpcCalls[0]?.args.p_user_id).toBe('user-1')
+  })
+
+  it('refuses a forged Bearer token even with a web session alongside', async () => {
+    bearer.tokens = {}
+    await expect(
+      claim({ headers: new Headers({ authorization: 'Bearer forged' }), context: {} })
+    ).rejects.toMatchObject({ statusCode: 401 })
     expect(db.ctl.rpcCalls).toHaveLength(0)
   })
 
