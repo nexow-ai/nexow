@@ -211,15 +211,26 @@ describe('billing/balance — an RLS-scoped route', () => {
 })
 
 describe('the vault, which is deliberately only half open', () => {
-  it('leaves the decrypting routes on the cookie', async () => {
+  it('leaves the decrypting route on the cookie', async () => {
     // /api/vault/list returns every secret in PLAINTEXT — it exists to hydrate
     // the web client's in-memory vault. A native app has no business holding
-    // connector credentials, so these three must not learn to read a Bearer
-    // token, however convenient that would be.
-    for (const route of ['list.get', 'set.post', 'delete.post']) {
+    // the account's whole credential set, so this one must not learn to read a
+    // Bearer token, however convenient that would be. (The frame's per-widget
+    // listing is a different door with its own scope and its own tests —
+    // server/api/mobile/widgets/[id]/connections.get.ts.)
+    const source = await readFile(new URL('../../server/api/vault/list.get.ts', import.meta.url), 'utf8')
+    expect(source).toContain('serverSupabaseUser')
+    expect(source).not.toContain('requestUserId')
+  })
+
+  it('opens the writing routes to the phone', async () => {
+    // set and delete carry a secret IN, never out: the phone's connect form
+    // posts a key here and never reads it back. Both resolve the caller as
+    // the platform-AI routes do — cookie or Bearer, a forged token refused.
+    for (const route of ['set.post', 'delete.post']) {
       const source = await readFile(new URL(`../../server/api/vault/${route}.ts`, import.meta.url), 'utf8')
-      expect(source).toContain('serverSupabaseUser')
-      expect(source).not.toContain('requestUserId')
+      expect(source).toContain('requestUserId')
+      expect(source).not.toContain('serverSupabaseUser')
     }
   })
 

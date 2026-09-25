@@ -38,6 +38,19 @@ vi.mock('#supabase/server', () => ({
   serverSupabaseUser: vi.fn(async () => authState.user)
 }))
 
+// The mobile app has no cookie — it sends `Authorization: Bearer <token>`.
+// requestUserId resolves that through userIdFromBearerToken; here a token is
+// accepted when the test registered it.
+const bearer = vi.hoisted(() => ({ tokens: {} as Record<string, string> }))
+vi.mock('~~/server/utils/widgetEmbed', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetEmbed')>()),
+  userIdFromBearerToken: async (token: string) => {
+    const id = bearer.tokens[token]
+    if (!id) throw createError({ statusCode: 401, statusMessage: 'Invalid mobile session token' })
+    return id
+  }
+}))
+
 vi.mock('~~/server/utils/supabaseService', () => ({
   serviceRoleClient: () => ({
     from: (table: string) => {
@@ -103,6 +116,11 @@ beforeEach(() => {
 })
 
 const fakeEvent = () => ({}) as unknown
+
+/** A request from the mobile app: a Bearer header and no cookie session. */
+function bearerEvent(token: string) {
+  return { headers: new Headers({ authorization: `Bearer ${token}` }), context: {} } as unknown
+}
 
 function cfEvent(secret: string) {
   return { context: { cloudflare: { env: { NUXT_SECRETS_KEY: secret } } } } as unknown
@@ -458,5 +476,44 @@ describe('a database without the key_fingerprint column', () => {
     }
     expect(res.undecryptable).toEqual(['connection:stale'])
     expect(res.undecryptableFingerprints).toEqual(['unknown'])
+  })
+})
+
+describe('vault routes from the mobile app (Bearer, no cookie)', () => {
+  beforeEach(() => {
+    authState.user = null
+    bearer.tokens = { 'phone-token': 'phone-user' }
+  })
+
+  it('stores a secret the phone typed under the token owner', async () => {
+    bodyToReturn = { name: 'connection:from-phone', value: '{"apiKey":"k"}' }
+    await expect(setSecret(bearerEvent('phone-token'))).resolves.toEqual({ ok: true })
+    expect(db.rows.get('phone-user:connection:from-phone')).toBeDefined()
+    // …and the web tab of the same account lists it, decrypted.
+    authState.user = { sub: 'phone-user' }
+    const listed = (await listSecrets(fakeEvent())) as { secrets: { name: string; value: string }[] }
+    expect(listed.secrets).toEqual([{ name: 'connection:from-phone', value: '{"apiKey":"k"}' }])
+  })
+
+  it('deletes a secret the phone disconnected', async () => {
+    db.rows.set('phone-user:connection:gone', {
+      user_id: 'phone-user', name: 'connection:gone', ciphertext: 'x', iv: 'y', key_version: 1, updated_at: ''
+    })
+    bodyToReturn = { names: ['connection:gone'] }
+    await expect(deleteSecrets(bearerEvent('phone-token'))).resolves.toEqual({ ok: true })
+    expect(db.rows.has('phone-user:connection:gone')).toBe(false)
+  })
+
+  it('refuses a bad token instead of falling back to the cookie', async () => {
+    authState.user = { sub: 'web-user' }
+    bodyToReturn = { name: 'anthropic', value: 'sk' }
+    await expect(setSecret(bearerEvent('forged'))).rejects.toMatchObject({ statusCode: 401 })
+    expect(db.rows.size).toBe(0)
+  })
+
+  it('keeps the listing cookie-only: a phone never pulls every secret down', async () => {
+    // The mobile app's contract (nexow-mobile connections_repository.dart):
+    // it writes keys and never reads them back. The listing stays the web's.
+    await expect(listSecrets(bearerEvent('phone-token'))).rejects.toMatchObject({ statusCode: 401 })
   })
 })
