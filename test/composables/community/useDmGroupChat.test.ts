@@ -56,7 +56,8 @@ const state = {
   queries: [] as Array<{ group: string | null, lt: string | null, desc: boolean, limit: number }>,
   profileQueries: [] as string[][],
   rpcCalls: [] as Array<{ fn: string, args: Record<string, unknown> }>,
-  rpcData: 'm-sent' as string | null,
+  rpcData: 'm-sent' as unknown,
+  removedFiles: [] as string[][],
   rpcError: null as { message: string } | null,
   topics: [] as string[],
   bindings: [] as Array<Record<string, unknown>>,
@@ -118,7 +119,12 @@ const client = {
     state.topics.push(topic)
     return channelMock
   }),
-  removeChannel: vi.fn()
+  removeChannel: vi.fn(),
+  storage: {
+    from: () => ({
+      remove: (paths: string[]) => { state.removedFiles.push(paths); return Promise.resolve({ error: null }) }
+    })
+  }
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
@@ -168,6 +174,7 @@ describe('useDmGroupChat', () => {
     state.rpcCalls = []
     state.rpcData = 'm-sent'
     state.rpcError = null
+    state.removedFiles = []
     state.topics = []
     state.bindings = []
     state.handlers = []
@@ -380,6 +387,34 @@ describe('useDmGroupChat', () => {
 
     wrapper.unmount()
     expect(client.removeChannel).toHaveBeenCalledTimes(2)
+  })
+
+  it('edits and deletes in place, and a member\'s change arrives live', async () => {
+    state.rows = history(3)
+    mountChat()
+    await api.load()
+    api.startRealtime()
+    expect(state.bindings[1]).toEqual({
+      event: 'UPDATE', schema: 'public', table: 'dm_group_messages', filter: 'group_id=eq.g1'
+    })
+
+    state.rpcData = { ...state.rows[0], body: 'fixed', edited_at: 'e1' }
+    await expect(api.edit('m1', ' fixed ')).resolves.toEqual({})
+    expect(state.rpcCalls.at(-1)).toEqual({ fn: 'edit_dm_group_message', args: { p_message: 'm1', p_body: 'fixed' } })
+    expect(api.messages.value[0]).toMatchObject({ body: 'fixed', editedAt: 'e1' })
+
+    state.rpcData = { hidden: true, paths: [] }
+    await api.remove('m2', false)
+    expect(api.messages.value.map((m) => m.id)).toEqual(['m1', 'm3'])
+
+    state.rpcData = { deleted: true, paths: ['g/g1/viewer-1/v.mp4'] }
+    await api.remove('m1', true)
+    expect(api.messages.value[0]).toMatchObject({ body: '', attachments: [] })
+    expect(api.messages.value[0]!.deletedAt).toBeTruthy()
+    expect(state.removedFiles).toEqual([['g/g1/viewer-1/v.mp4']])
+
+    state.handlers[1]!({ new: { ...state.rows[2], body: 'changed', edited_at: 'e3' } })
+    expect(api.messages.value[1]).toMatchObject({ body: 'changed', editedAt: 'e3' })
   })
 
   it('stopRealtime is safe when nothing was ever subscribed', () => {

@@ -9,8 +9,9 @@
 // useCommunityFriends instead.
 //
 // Three Realtime channels, each with its own lifecycle:
-//   • messages   — postgres_changes INSERT on dm_messages (incoming) + read_at
-//                  UPDATE (so "Seen" lights up when the peer reads).
+//   • messages   — postgres_changes INSERT on dm_messages (incoming) + UPDATE
+//                  both ways: read_at (so "Seen" lights up when the peer reads)
+//                  and edits / deletes (0155), from the peer or another device.
 //   • typing     — a broadcast channel on a topic *shared* by both peers (sorted
 //                  pair key) so each side hears the other's keystrokes.
 //   • reactions  — postgres_changes on dm_message_reactions. Isolated on its own
@@ -31,6 +32,10 @@ export interface DirectMessage {
   attachments?: unknown
   read_at: string | null
   created_at: string
+  /** Set when the author changed the text (0155). */
+  edited_at?: string | null
+  /** Set when the author took the message back for everyone (0155). */
+  deleted_at?: string | null
 }
 
 export interface MessageReaction {
@@ -77,6 +82,21 @@ export function useCommunityMessages() {
   function upsert(row: DirectMessage): void {
     if (messages.value.some((m) => m.id === row.id)) return
     messages.value = sortAsc([...messages.value, row])
+  }
+
+  /** An edit or a delete, from the RPC or from Realtime, applied in place. */
+  function applyChange(row: DirectMessage): void {
+    const target = messages.value.find((m) => m.id === row.id)
+    if (!target) return
+    target.body = row.body
+    target.attachments = row.attachments
+    target.edited_at = row.edited_at ?? null
+    target.deleted_at = row.deleted_at ?? null
+    target.read_at = row.read_at
+    if (row.deleted_at && reactions.value[row.id]) {
+      const { [row.id]: _gone, ...rest } = reactions.value
+      reactions.value = rest
+    }
   }
 
   /** Both directions of the pair. RLS already restricts to the viewer's own
@@ -154,6 +174,45 @@ export function useCommunityMessages() {
       return {}
     } finally {
       sending.value = false
+    }
+  }
+
+  /** Change the text of one of the viewer's messages (15-minute window). */
+  async function edit(id: string, body: string): Promise<{ error?: string }> {
+    const clean = body.trim()
+    if (!clean) return { error: 'empty' }
+    const { data, error: err } = await supabase.rpc('edit_direct_message', { p_message: id, p_body: clean })
+    if (err) return { error: err.message?.trim() || 'failed' }
+    if (data) applyChange(data as DirectMessage)
+    return {}
+  }
+
+  /** Hide a message for the viewer, or — their own, within 48 hours — take it
+   *  back for everyone, removing its photos and videos from storage. */
+  async function remove(id: string, forEveryone: boolean): Promise<{ error?: string }> {
+    const { data, error: err } = await supabase.rpc('delete_direct_message', { p_message: id, p_for_everyone: forEveryone })
+    if (err) return { error: err.message?.trim() || 'failed' }
+    const result = (data ?? {}) as { hidden?: boolean, deleted?: boolean, paths?: string[] }
+    if (result.hidden) {
+      messages.value = messages.value.filter((m) => m.id !== id)
+      return {}
+    }
+    const target = messages.value.find((m) => m.id === id)
+    if (target) {
+      applyChange({ ...target, body: '', attachments: [], edited_at: null, deleted_at: new Date().toISOString() })
+    }
+    await removeFiles(result.paths)
+    return {}
+  }
+
+  /** Best effort: the row no longer names the files, so a leftover is
+   *  unreachable rather than exposed. */
+  async function removeFiles(paths: string[] | undefined): Promise<void> {
+    if (!paths?.length) return
+    try {
+      await supabase.storage.from('dm-media').remove(paths)
+    } catch {
+      // Nothing to show the reader: the message is already gone for everyone.
     }
   }
 
@@ -288,8 +347,17 @@ export function useCommunityMessages() {
         (payload) => {
           const row = payload.new as DirectMessage
           if (row.recipient_id !== peer) return
-          const target = messages.value.find((m) => m.id === row.id)
-          if (target) target.read_at = row.read_at
+          applyChange(row)
+        }
+      )
+      // The peer edited or took back one of their messages.
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'dm_messages', filter: `recipient_id=eq.${uid}` },
+        (payload) => {
+          const row = payload.new as DirectMessage
+          if (row.sender_id !== peer) return
+          applyChange(row)
         }
       )
       .subscribe()
@@ -328,6 +396,8 @@ export function useCommunityMessages() {
     loadFor,
     loadOlder,
     send,
+    edit,
+    remove,
     markRead,
     toggleReaction,
     notifyTyping,
