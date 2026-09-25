@@ -41,7 +41,10 @@ const db = vi.hoisted(() => ({
 // A bare `useRuntimeConfig()` auto-import is rewritten by the unimport transform
 // into an import from #app/nuxt under vitest, so a global shim never sees it —
 // and the real one throws "[nuxt] instance unavailable" outside an app.
-const runtimeConfig = { public: { supabase: { url: 'https://db.test', key: 'anon-key' } } }
+const runtimeConfig = {
+  klipyApiKey: 'klipy-key',
+  public: { supabase: { url: 'https://db.test', key: 'anon-key' } }
+}
 vi.mock('#imports', () => ({ useRuntimeConfig: () => runtimeConfig }))
 vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => runtimeConfig }))
 
@@ -117,15 +120,21 @@ beforeAll(() => {
   g.defineEventHandler = defineEventHandler
   g.createError = createError
   g.readBody = vi.fn(async () => bodyToReturn)
+  g.getQuery = vi.fn(() => queryToReturn)
+  g.getRequestIP = vi.fn(() => '203.0.113.7')
+  g.setResponseHeader = vi.fn()
 })
 
 let bodyToReturn: unknown
+let queryToReturn: Record<string, string> = {}
 
 type Handler = (event: unknown) => Promise<any>
 let balance: Handler
 let subscribe: Handler
+let gifs: Handler
 
 beforeAll(async () => {
+  gifs = (await import('~~/server/api/community/chat/gifs.get')).default as unknown as Handler
   balance = (await import('~~/server/api/billing/balance.get')).default as unknown as Handler
   subscribe = (await import('~~/server/api/push/subscribe.post')).default as unknown as Handler
 })
@@ -137,6 +146,7 @@ beforeEach(() => {
   db.lastAuthHeader = null
   db.subs = []
   bodyToReturn = undefined
+  queryToReturn = {}
 })
 
 /** An event carrying a Bearer token, the way the mobile app sends one. */
@@ -247,5 +257,62 @@ describe('push/subscribe — a service-role route', () => {
 
     await subscribe(cookieEvent())
     expect(db.subs.at(-1)?.user_id).toBe('user-2')
+  })
+})
+
+describe('community/chat/gifs — the sticker and GIF catalogue', () => {
+  const sticker = 'https://static.klipy.com/ii/abc/0f/ab/1Sv8sUEx.gif'
+
+  function stubKlipy() {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      return new Response(JSON.stringify({
+        next: '',
+        results: [{
+          id: 'k1',
+          media_formats: {
+            gif: { url: sticker, dims: [200, 200] },
+            tinygif: { url: sticker.replace('1Sv8sUEx', 'tiny'), dims: [100, 100] }
+          }
+        }]
+      }), { headers: { 'content-type': 'application/json' } })
+    }))
+    return calls
+  }
+
+  it('answers the mobile caller the same stickers the web picks from', async () => {
+    // The phone has no cookie. Before this route read the Bearer token, its
+    // sticker tab could only ever be empty, and "stickers" on the phone meant
+    // emoji art under the wrong name.
+    authState.tokens = { 'mobile-token': 'user-1' }
+    queryToReturn = { kind: 'sticker' }
+    const calls = stubKlipy()
+
+    const result = await gifs(bearerEvent('mobile-token'))
+
+    expect(result.results).toEqual([
+      expect.objectContaining({ id: 'k1', fullUrl: sticker })
+    ])
+    expect(calls[0]).toContain('searchfilter=sticker')
+    vi.unstubAllGlobals()
+  })
+
+  it('still serves the browser through its cookie', async () => {
+    authState.cookieUser = { sub: 'user-2' }
+    stubKlipy()
+
+    await expect(gifs(cookieEvent())).resolves.toMatchObject({ next: null })
+    vi.unstubAllGlobals()
+  })
+
+  it('refuses a caller with no session, and an invalid token', async () => {
+    const calls = stubKlipy()
+
+    await expect(gifs(cookieEvent())).rejects.toMatchObject({ statusCode: 401 })
+    await expect(gifs(bearerEvent('expired'))).rejects.toMatchObject({ statusCode: 401 })
+    // Nothing reaches the paid upstream for a caller who is not signed in.
+    expect(calls).toHaveLength(0)
+    vi.unstubAllGlobals()
   })
 })
