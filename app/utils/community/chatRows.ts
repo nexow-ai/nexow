@@ -7,6 +7,7 @@
 // which have i18n; rows carry the timestamp instead.
 
 import { jumboBody } from '~/utils/community/chatEmoji'
+import type { DmAttachment } from '~/utils/community/dmMedia'
 
 /** The minimum a thread message must expose to be laid out. */
 export interface ChatEntry {
@@ -14,6 +15,12 @@ export interface ChatEntry {
   senderId: string
   createdAt: string
   body: string
+  /** Photos and videos sent with the message (0154). */
+  attachments?: DmAttachment[]
+  /** The author changed the text (0155). */
+  editedAt?: string | null
+  /** The author took the message back for everyone (0155). */
+  deletedAt?: string | null
 }
 
 export interface BodySegment {
@@ -26,6 +33,14 @@ export interface BubbleContent {
   jumbo: string | null
   segments: BodySegment[]
   images: string[]
+  /** A picked sticker: the picture alone, painted with no bubble around it. */
+  sticker?: string | null
+  /** Private photos and videos, shown through signed URLs. */
+  attachments?: DmAttachment[]
+  /** Shown with an "edited" mark. */
+  edited?: boolean
+  /** Taken back for everyone: the bubble says so, and holds nothing else. */
+  deleted?: boolean
 }
 
 export type ChatRow<T> =
@@ -51,6 +66,29 @@ const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|svg)(\?[^\s]*)?$/i
 const TENOR_HOST_RE = /^https?:\/\/(?:media\d*\.|c\.)?tenor\.com\//i
 const KLIPY_HOST_RE = /^https?:\/\/(?:[\w-]+\.)?klipy\.com\//i
 
+/**
+ * What marks a message as a sticker rather than a GIF. KLIPY serves both from
+ * the same host with the same file names, so the kind cannot be read off the
+ * URL: the picker appends this fragment when it sends one. A fragment never
+ * reaches the server that serves the file, so an older client that knows
+ * nothing about it still shows the picture — only inside a bubble.
+ */
+export const STICKER_MARK = '#sticker'
+
+/** The body a picked sticker is sent as. */
+export function stickerBody(url: string): string {
+  return `${url}${STICKER_MARK}`
+}
+
+/** The sticker's picture when [body] is one marked sticker URL and nothing else. */
+export function stickerOf(body: string): string | null {
+  const text = body.trim()
+  if (!text.endsWith(STICKER_MARK) || /\s/.test(text)) return null
+  const url = text.slice(0, -STICKER_MARK.length)
+  if (!/^https:\/\//i.test(url)) return null
+  return IMAGE_RE.test(url) || TENOR_HOST_RE.test(url) || KLIPY_HOST_RE.test(url) ? url : null
+}
+
 export function dayKey(iso: string): string {
   const d = new Date(iso)
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
@@ -59,6 +97,8 @@ export function dayKey(iso: string): string {
 export function parseBody(body: string): BubbleContent {
   const jumbo = jumboBody(body)
   if (jumbo) return { jumbo, segments: [], images: [] }
+  const sticker = stickerOf(body)
+  if (sticker) return { jumbo: null, segments: [], images: [], sticker }
 
   const images: string[] = []
   const segments: BodySegment[] = []
@@ -131,10 +171,32 @@ export function buildChatRows<T>(
       firstOfGroup: !samePrev,
       lastOfGroup: !sameNext,
       animate: Date.parse(entry.createdAt) > options.openedAt,
-      content: parseBody(entry.body)
+      content: contentOf(entry)
     })
     prev = entry
   }
 
   return rows
+}
+
+/** What a row's bubble shows: the parsed body and attachments, marked when
+ *  edited — or only the fact that it was deleted. */
+function contentOf(entry: ChatEntry): BubbleContent {
+  if (entry.deletedAt) return { jumbo: null, segments: [], images: [], deleted: true }
+  const content = withAttachments(parseBody(entry.body), entry.attachments)
+  return entry.editedAt ? { ...content, edited: true } : content
+}
+
+/** A body's content plus the message's own attachments. A photo sent with no
+ *  text is a bubble of pictures, never an empty-text bubble — and never a
+ *  sticker, even when the caption is a lone emoji. */
+function withAttachments(content: BubbleContent, attachments: DmAttachment[] | undefined): BubbleContent {
+  if (!attachments?.length) return content
+  if (content.jumbo) {
+    return { jumbo: null, segments: [{ type: 'text', value: content.jumbo }], images: [], attachments }
+  }
+  if (content.sticker) {
+    return { jumbo: null, segments: [], images: [content.sticker], sticker: null, attachments }
+  }
+  return { ...content, attachments }
 }

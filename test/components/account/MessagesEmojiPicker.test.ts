@@ -212,6 +212,25 @@ describe('AccountMessagesEmojiPicker', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
+  it('sends an animated sticker marked as one, so the thread paints it without a bubble', async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      next: null,
+      results: [{ id: 's1', previewUrl: 'https://t.test/sp.gif', fullUrl: 'https://t.test/s.gif', width: 100, height: 100 }]
+    })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mount()
+    await railButton(wrapper, 'Stickers & GIFs').trigger('click')
+    const send = '.panel button[aria-label="Send sticker Animated stickers"]'
+    await vi.waitFor(() => {
+      expect(wrapper.find(send).exists()).toBe(true)
+    })
+    expect(String(fetch.mock.calls[0]?.[0])).toContain('kind=sticker')
+    await wrapper.find(send).trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual([
+      'https://t.test/s.gif', 'gif', { width: 100, height: 100, sticker: true }
+    ])
+  })
+
   it('places the panel where the caller asked — the reaction bar hangs it elsewhere', async () => {
     const composer = await mount()
     expect(composer.find('.panel').attributes('data-side')).toBe('top')

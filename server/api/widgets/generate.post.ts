@@ -51,6 +51,7 @@ import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } f
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { requestUserId } from '../../utils/requestUser'
+import { isWidgetTurn, messagesForTurn, type WidgetTurnRequest } from '../../utils/widgetTurn'
 import {
   createBuildJob,
   finishGenerationResult,
@@ -100,6 +101,9 @@ interface GenerateBody {
   /** The raw user message of this turn, uncapped (version prompt / detached chat
    *  turn); `label` stays the capped ledger copy. */
   userText?: string
+  /** A chat turn for the server to assemble (the mobile app): the request and its
+   *  prior turns. Becomes `messages` — see utils/widgetTurn.ts. */
+  turn?: WidgetTurnRequest
 }
 
 // Mirror of the client cap (useWidgetAI) so a doc reads the same length whichever
@@ -118,6 +122,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody<GenerateBody>(event)
+  // A client that cannot assemble a chat turn sends `turn`; the route builds the same
+  // messages the web would, so everything below runs the ordinary chat path.
+  if (body && !Array.isArray(body.messages) && isWidgetTurn(body.turn)) {
+    body.messages = messagesForTurn(body.turn, { code: body.previousCode, files: body.previousFiles })
+    body.userText ??= body.turn.text
+    body.label ??= body.turn.text.slice(0, 200)
+  }
   // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
   const isChat = Array.isArray(body?.messages) && body.messages.length > 0
   const prompt = (body?.prompt ?? '').trim()

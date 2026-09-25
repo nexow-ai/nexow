@@ -29,6 +29,37 @@ describe('AccountMessagesBubble', () => {
     expect(wrapper.find('.dm-bubble').exists()).toBe(false)
   })
 
+  it('paints a picked sticker bare too, and tells the thread when it lands', async () => {
+    const url = 'https://static.klipy.com/ii/a/0f/ab/1Sv8sUEx.gif'
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: content({ sticker: url }), mine: true, tail: true, mid: false }
+    })
+    const img = wrapper.find('img.dm-sticker-img')
+    expect(img.attributes('src')).toBe(url)
+    expect(img.attributes('alt')).toBe('Sticker')
+    expect(wrapper.find('.dm-bubble').exists()).toBe(false)
+    await img.trigger('load')
+    expect(wrapper.emitted('media-load')).toHaveLength(1)
+  })
+
+  it('says a message was deleted, in the viewer\'s own words when it was theirs', async () => {
+    const theirs = await mountSuspended(MessagesBubble, {
+      props: { content: content({ deleted: true }), mine: false, tail: true, mid: false }
+    })
+    expect(theirs.find('.dm-bubble-deleted').text()).toBe('This message was deleted')
+    const mine = await mountSuspended(MessagesBubble, {
+      props: { content: content({ deleted: true }), mine: true, tail: true, mid: false }
+    })
+    expect(mine.text()).toBe('You deleted this message')
+  })
+
+  it('marks an edited message', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: { ...text('fixed'), edited: true }, mine: true, tail: true, mid: false }
+    })
+    expect(wrapper.find('.dm-edited').text()).toBe('edited')
+  })
+
   it('linkifies link segments and leaves the surrounding text intact', async () => {
     const wrapper = await mountSuspended(MessagesBubble, {
       props: {
@@ -147,5 +178,28 @@ describe('AccountMessagesBubble', () => {
       }
     })
     expect(withText.find('a').classes()).toContain('mt-1.5')
+  })
+})
+
+describe('AccountMessagesBubble attachments', () => {
+  it('shows a private photo through a signed URL, labelled for screen readers', async () => {
+    const { resetDmMediaUrlCache } = await import('~/composables/community/useDmMediaUrl')
+    resetDmMediaUrlCache()
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: {
+        content: content({
+          attachments: [{ path: 'dm/a_b/a/p.jpg', kind: 'image', mime: 'image/jpeg', size: 1, width: 4, height: 3 }]
+        }),
+        mine: true,
+        tail: true,
+        mid: false
+      }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+    const holder = wrapper.find('.dm-attachment')
+    expect(holder.exists()).toBe(true)
+    expect(holder.attributes('style')).toContain('aspect-ratio: 4 / 3')
+    expect(wrapper.find('[aria-label], img[alt]').exists()).toBe(true)
   })
 })
