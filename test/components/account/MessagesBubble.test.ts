@@ -29,6 +29,19 @@ describe('AccountMessagesBubble', () => {
     expect(wrapper.find('.dm-bubble').exists()).toBe(false)
   })
 
+  it('paints a picked sticker bare too, and tells the thread when it lands', async () => {
+    const url = 'https://static.klipy.com/ii/a/0f/ab/1Sv8sUEx.gif'
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: content({ sticker: url }), mine: true, tail: true, mid: false }
+    })
+    const img = wrapper.find('img.dm-sticker-img')
+    expect(img.attributes('src')).toBe(url)
+    expect(img.attributes('alt')).toBe('Sticker')
+    expect(wrapper.find('.dm-bubble').exists()).toBe(false)
+    await img.trigger('load')
+    expect(wrapper.emitted('media-load')).toHaveLength(1)
+  })
+
   it('linkifies link segments and leaves the surrounding text intact', async () => {
     const wrapper = await mountSuspended(MessagesBubble, {
       props: {
