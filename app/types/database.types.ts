@@ -1979,6 +1979,8 @@ export interface Database {
           attachments: Json
           read_at: string | null
           created_at: string
+          edited_at: string | null
+          deleted_at: string | null
         }
         Insert: {
           id?: string
@@ -1989,6 +1991,8 @@ export interface Database {
           attachments?: Json
           read_at?: string | null
           created_at?: string
+          edited_at?: string | null
+          deleted_at?: string | null
         }
         Update: {
           id?: string
@@ -1999,6 +2003,29 @@ export interface Database {
           attachments?: Json
           read_at?: string | null
           created_at?: string
+          edited_at?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
+      dm_message_hides: {
+        Row: {
+          profile_id: string
+          message_id: string | null
+          group_message_id: string | null
+          hidden_at: string
+        }
+        Insert: {
+          profile_id: string
+          message_id?: string | null
+          group_message_id?: string | null
+          hidden_at?: string
+        }
+        Update: {
+          profile_id?: string
+          message_id?: string | null
+          group_message_id?: string | null
+          hidden_at?: string
         }
         Relationships: []
       }
@@ -2085,6 +2112,8 @@ export interface Database {
           body: string
           attachments: Json
           created_at: string
+          edited_at: string | null
+          deleted_at: string | null
         }
         Insert: {
           id?: string
@@ -2093,6 +2122,8 @@ export interface Database {
           body: string
           attachments?: Json
           created_at?: string
+          edited_at?: string | null
+          deleted_at?: string | null
         }
         Update: {
           id?: string
@@ -2101,6 +2132,8 @@ export interface Database {
           body?: string
           attachments?: Json
           created_at?: string
+          edited_at?: string | null
+          deleted_at?: string | null
         }
         Relationships: []
       }
@@ -3566,6 +3599,42 @@ export interface Database {
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
         Returns: string
+      }
+      edit_direct_message: {
+        Args: { p_message: string; p_body: string }
+        Returns: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          recipient_id: string
+          body: string
+          attachments: Json
+          read_at: string | null
+          created_at: string
+          edited_at: string | null
+          deleted_at: string | null
+        }
+      }
+      delete_direct_message: {
+        Args: { p_message: string; p_for_everyone?: boolean }
+        Returns: Json
+      }
+      edit_dm_group_message: {
+        Args: { p_message: string; p_body: string }
+        Returns: {
+          id: string
+          group_id: string
+          sender_id: string
+          body: string
+          attachments: Json
+          created_at: string
+          edited_at: string | null
+          deleted_at: string | null
+        }
+      }
+      delete_dm_group_message: {
+        Args: { p_message: string; p_for_everyone?: boolean }
+        Returns: Json
       }
       send_dm_group_message_media: {
         Args: { p_group: string; p_body: string; p_attachments: Json }
