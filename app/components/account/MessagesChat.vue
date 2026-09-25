@@ -42,6 +42,9 @@ const uid = computed(() => auth.userId.value)
 // Which bubble (if any) has its reaction picker open — keeps that bubble's
 // hover bar pinned while the popover is up and the pointer is away.
 const pickerFor = ref<string | null>(null)
+// Which bubble has its "…" menu open — pins the bar the same way, without
+// opening the reaction picker that shares it.
+const menuFor = ref<string | null>(null)
 
 const allowed = computed(() => canDm(props.peer))
 const online = computed(() => isOnline(props.peer.id))
@@ -313,7 +316,7 @@ onBeforeUnmount(stopRealtime)
                       class="absolute -top-6 z-20 flex items-center gap-0.5 rounded-full border border-default bg-default/95 px-1 py-0.5 shadow-sm backdrop-blur transition group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
                       :class="[
                         row.mine ? 'right-0' : 'left-0',
-                        pickerFor === row.entry.id ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+                        pickerFor === row.entry.id || menuFor === row.entry.id ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
                       ]"
                     >
                       <template v-if="!row.entry.deletedAt">
@@ -347,7 +350,7 @@ onBeforeUnmount(stopRealtime)
                       <UDropdownMenu
                         :items="menuItems(row.entry)"
                         :content="{ align: row.mine ? 'end' : 'start' }"
-                        @update:open="pickerFor = $event ? row.entry.id : null"
+                        @update:open="menuFor = $event ? row.entry.id : null"
                       >
                         <button
                           type="button"

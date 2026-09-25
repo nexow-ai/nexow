@@ -27,8 +27,11 @@ vi.mock('~/composables/community/useCommunityFriends', () => ({
 mockNuxtImport('useDmPresence', () => () => ({
   isOnline: () => false
 }))
+const thread = vi.hoisted(() => ({
+  rows: [] as Array<Record<string, unknown>>
+}))
 mockNuxtImport('useCommunityMessages', () => () => ({
-  messages: ref([]),
+  messages: ref(thread.rows),
   reactions: ref({}),
   loading: ref(false),
   loadingMore: ref(false),
@@ -58,6 +61,7 @@ const stubs = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  thread.rows = []
 })
 
 describe('AccountMessagesChat', () => {
@@ -73,5 +77,25 @@ describe('AccountMessagesChat', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(textarea.element)
     })
+  })
+
+  it('opens the message menu without opening the reaction picker beside it', async () => {
+    thread.rows = [{
+      id: 'm1',
+      conversation_id: 'c1',
+      sender_id: 'viewer-1',
+      recipient_id: 'p1',
+      body: 'hello',
+      read_at: null,
+      created_at: new Date().toISOString()
+    }]
+    const wrapper = await mountSuspended(MessagesChat, {
+      props: { peer },
+      global: { stubs: { ...stubs, AccountMessagesEmojiPicker: { props: ['open'], template: '<div class="picker" :data-open="open"><slot /></div>' } } }
+    })
+    const menu = wrapper.getComponent({ name: 'UDropdownMenu' })
+    menu.vm.$emit('update:open', true)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.picker').attributes('data-open')).toBe('false')
   })
 })
