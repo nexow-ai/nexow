@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.25.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.25.0...v0.25.1-dev.1) (2026-09-25)
+
+
+### Bug Fixes
+
+* **db:** read a null or empty collabId as no live screen when moving a widget ([b6bfc4f](https://github.com/nexow-ai/nexow/commit/b6bfc4f9094a2e52b4993d1473c727993cf97e1b))
+
+
+### Features
+
+* **db:** add workspaces and screens and move widgets without rewriting the canvas ([c35ba7d](https://github.com/nexow-ai/nexow/commit/c35ba7d680511b58bc4fdb3240717627555183ba))
+* **db:** private photos and videos in direct and group messages ([206dbe1](https://github.com/nexow-ai/nexow/commit/206dbe19a121480e5c644b560d2b949866ff700a))
+* **messages:** show photos and videos sent from the app in threads ([494eca4](https://github.com/nexow-ai/nexow/commit/494eca43eac39928c5dc6953df1dd5ca3e2d1fed))
+* **widgets:** let the app send a chat turn for the server to assemble ([3862bf0](https://github.com/nexow-ai/nexow/commit/3862bf01e1359a5bee1a0d2156f964e8fca3b694))
+
 # [0.25.0](https://github.com/nexow-ai/nexow/compare/v0.24.0...v0.25.0) (2026-09-24)
 
 
