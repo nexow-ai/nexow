@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.25.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.25.1-dev.1...v0.25.1-dev.2) (2026-09-25)
+
+
+### Features
+
+* **community:** let the mobile app search stickers and GIFs ([26c7340](https://github.com/nexow-ai/nexow/commit/26c734034626e01f2e9b90f298440193b4b4a86b))
+* **db:** edit and delete private messages ([4f61a8e](https://github.com/nexow-ai/nexow/commit/4f61a8e9867d0122f65debf72d1dfa22f57703a3))
+* **messages:** edit and delete messages in direct and group chats ([5249706](https://github.com/nexow-ai/nexow/commit/524970611cbb79ff2510f2d5fb9eee24e79b1c82))
+* **messages:** paint a picked sticker on its own, without a bubble ([7f12892](https://github.com/nexow-ai/nexow/commit/7f128929c7a2771a1dea821d052a562e2b6f5c9b)), closes [#sticker](https://github.com/nexow-ai/nexow/issues/sticker)
+
 ## [0.25.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.25.0...v0.25.1-dev.1) (2026-09-25)
 
 
