@@ -8,6 +8,7 @@ import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
 import { trackBootWidget } from '~/widgets/bootGate'
 import type { WidgetDataItem, WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
+import { mobileConnectionsSource } from '~/connections/mobileConnections'
 import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
@@ -84,7 +85,12 @@ const emit = defineEmits<{
   openSite: [SiteOpenRequest]
 }>()
 
-const { ensureLoaded } = useConnections()
+const { ensureLoaded, useSource } = useConnections()
+// A mobile embed has no cookie session, so its connections come from the
+// worker, scoped to this widget (~/connections/mobileConnections). Set before
+// the first load: the boot plugins may already have listed an empty local
+// store, and useSource retires that.
+if (props.mobileAuthToken) useSource(mobileConnectionsSource(props.widgetId, props.mobileAuthToken))
 onMounted(ensureLoaded)
 
 const colorMode = useColorMode()

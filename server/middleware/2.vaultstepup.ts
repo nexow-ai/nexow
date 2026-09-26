@@ -19,7 +19,8 @@
 // open on a KNOWN policy, which is why the aal check happens only after the policy
 // read has succeeded.
 
-import { serverSupabaseUser } from '#supabase/server'
+import type { JwtPayload } from '@supabase/supabase-js'
+import { requestUserClaims } from '../utils/requestUser'
 import { cachedSecurityPolicy } from '../utils/securityPolicyCache'
 import { hasClearedSecondFactor } from '../utils/sessionAal'
 import { serviceRoleClient } from '../utils/supabaseService'
@@ -28,14 +29,23 @@ import { serviceRoleClient } from '../utils/supabaseService'
  *  the deployment has a vault key at all and carries nothing sensitive — gating it
  *  would only turn a configuration answer into a login puzzle. */
 const GUARDED = ['/api/vault/list', '/api/vault/set', '/api/vault/delete']
+/** The mobile widget frame's own listing — the same secrets, decrypted, so the
+ *  same door (server/api/mobile/widgets/[id]/connections.get.ts). */
+const MOBILE_LISTING = /^\/api\/mobile\/widgets\/[^/]+\/connections$/
+
+export function guardsVaultSecrets(path: string): boolean {
+  return GUARDED.some((prefix) => path.startsWith(prefix)) || MOBILE_LISTING.test(path)
+}
 
 export default defineEventHandler(async (event) => {
   const path = (event.path || '').split('?')[0] ?? ''
-  if (!GUARDED.some((prefix) => path.startsWith(prefix))) return
+  if (!guardsVaultSecrets(path)) return
 
-  let user: Awaited<ReturnType<typeof serverSupabaseUser>> | null = null
+  // Cookie or Bearer: the mobile app saves keys from the phone with a token,
+  // and its `aal` claim is the same signed one the cookie session carries.
+  let user: JwtPayload | null = null
   try {
-    user = await serverSupabaseUser(event)
+    user = await requestUserClaims(event)
   } catch {
     // The route will 401 on its own; nothing to step up.
     return

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.26.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.26.1-dev.1...v0.26.1-dev.2) (2026-09-25)
+
+
+### Features
+
+* **mobile:** serve a widget's connections to the mobile frame ([1e204e8](https://github.com/nexow-ai/nexow/commit/1e204e8521ca80d34e71ebc9b5def336ffe86180))
+* **reputation:** accept the mobile app's Bearer token on claim-rewards ([02160e7](https://github.com/nexow-ai/nexow/commit/02160e7437b5065c0412fa1aab5841d0b59d1c79))
+* **vault:** accept the mobile app's Bearer token on set and delete ([043916a](https://github.com/nexow-ai/nexow/commit/043916a8e28be00dfab007409c63a521c9770d90))
+
 ## [0.26.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.26.0...v0.26.1-dev.1) (2026-09-25)
 
 

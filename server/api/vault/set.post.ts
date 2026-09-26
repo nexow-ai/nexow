@@ -13,8 +13,7 @@
 // updated_at is set here from the server clock (unlike user_docs there is no
 // touch trigger on user_secrets, and the default only covers the initial insert).
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../utils/authUserId'
+import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { cloudSecretsConfigured, encryptSecret, keyFingerprint } from '../../utils/secretBox'
 import { FIELD_CAPS, isVaultSecretName } from '../../utils/requestGuards'
@@ -26,9 +25,10 @@ interface SetBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to store secrets' })
-  const userId = authUserId(user)
+  // Cookie (web) or Bearer (the mobile app saving a key from the phone) —
+  // both resolve to the same owner, and a bad Bearer is refused outright.
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to store secrets' })
 
   if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })

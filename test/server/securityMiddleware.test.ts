@@ -184,7 +184,13 @@ describe('the location guard, on every authenticated request', () => {
 describe('vault step-up', () => {
   it('refuses an aal1 session when the account demands a second factor', async () => {
     dbState.policy = { alerts_enabled: false, allowed_countries: [], require_mfa_for_vault: true }
-    for (const path of ['/api/vault/list', '/api/vault/set', '/api/vault/delete']) {
+    for (const path of [
+      '/api/vault/list',
+      '/api/vault/set',
+      '/api/vault/delete',
+      // The mobile frame's own listing decrypts the same secrets.
+      '/api/mobile/widgets/w-1/connections'
+    ]) {
       await expect(vaultStepUp(request(path))).rejects.toMatchObject({
         statusCode: 403,
         data: { stepUp: 'mfa' }
