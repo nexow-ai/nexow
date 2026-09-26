@@ -65,6 +65,13 @@ function normalizedCredential(value: string | undefined): string {
 
 /** In-flight listing shared by every useConnections() caller in this tab. */
 let _loading: Promise<void> | null = null
+/**
+ * Where a listing comes from instead of this browser's own store. Null — the
+ * web — reads the local/cloud driver; the mobile widget frame sets a source that
+ * asks the worker for its widget's connections (~/connections/mobileConnections),
+ * since the frame has no cookie session to hydrate a vault cache with.
+ */
+let _source: (() => Promise<Connection[]>) | null = null
 /** Bumped by reloadFromStorage; a listing from an older generation discards its
  *  result rather than racing the fresher one it was superseded by. */
 let _loadGen = 0
@@ -82,17 +89,33 @@ export function useConnections() {
     return _loading
   }
 
+  /**
+   * Read every listing from [source] instead of this browser's store — the
+   * mobile frame's one call. Retires whatever was loaded or in flight: the boot
+   * plugins may already have listed an EMPTY local store before the frame mounted,
+   * and `loaded` true over that would answer "nothing connected" for the rest of
+   * the page's life. Null restores the browser's own driver.
+   */
+  function useSource(source: (() => Promise<Connection[]>) | null): void {
+    _source = source
+    _loadGen++
+    _loading = null
+    loaded.value = false
+  }
+
   async function doLoad(): Promise<void> {
     const gen = _loadGen
-    const all = await listConnections()
+    const source = _source
+    const all = source ? await source() : await listConnections()
     if (gen !== _loadGen) return
     // A cloud listing whose vault fetch FAILED comes back with empty credentials
     // (listing degrades rather than throwing — see cloudListConnections). Writing
     // that over a connection this tab already holds credentials for would break a
     // working venue on one flaky request, which is exactly what a phone on a weak
     // link produces. Keep what we have and leave `loaded` false so the next call
-    // retries the vault.
-    const degraded = isCloudMode() && !vaultCacheHydrated()
+    // retries the vault. A source answers joined records or throws — never a
+    // degraded list.
+    const degraded = !source && isCloudMode() && !vaultCacheHydrated()
     const map: Record<string, Connection> = {}
     for (const c of all) {
       const prev = degraded && !Object.keys(c.credentials).length ? connections.value[c.id] : undefined
@@ -540,6 +563,7 @@ export function useConnections() {
     venueBriefs,
     venueDocs,
     reloadFromStorage,
-    stripCredentialsForLock
+    stripCredentialsForLock,
+    useSource
   }
 }
