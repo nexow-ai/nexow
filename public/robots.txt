@@ -1,2 +1,7 @@
 User-Agent: *
-Disallow:
+Disallow: /embed/
+Disallow: /oauth/
+Disallow: /share
+Disallow: /ws/
+
+Sitemap: https://x.nexow.ai/sitemap.xml
