@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.28.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.28.0...v0.28.1-dev.1) (2026-09-28)
+
+
+### Bug Fixes
+
+* **profile:** answer 404 for an unknown handle and set a canonical URL ([e633c0f](https://github.com/nexow-ai/nexow/commit/e633c0fbdc657c892c9a4f62de392da1638273dc))
+
+
+### Features
+
+* **seo:** serve a sitemap and point robots.txt at it ([2038665](https://github.com/nexow-ai/nexow/commit/203866546b8ad4f5ec4cf7d1118a7550a09330aa))
+* **widgets:** share a widget privately with one person ([5afee68](https://github.com/nexow-ai/nexow/commit/5afee68b4841620eac619ed55f843c29cf0145a0))
+
 # [0.28.0](https://github.com/nexow-ai/nexow/compare/v0.27.0...v0.28.0) (2026-09-26)
 
 
