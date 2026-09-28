@@ -8,7 +8,7 @@
 // presence) overlaying it all.
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
-import { publicProfileBoardsUrl, publicProfileUrl } from '~/utils/profile/publicUrl'
+import { publicProfileBoardsUrl, publicProfilePath, publicProfileUrl, publicShareOrigin } from '~/utils/profile/publicUrl'
 import { asProfileTab, type ProfileTab } from '~/utils/profile/tabs'
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
 
@@ -28,7 +28,19 @@ const profileSnapshot = import.meta.server
       () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
       { lazy: true, watch: [username] }
     )
-const { data, pending } = profileSnapshot
+const { data, pending, error: profileError } = profileSnapshot
+
+// An unknown handle is a missing page, not an empty profile: answer 404 so
+// crawlers drop it instead of indexing a blank "@whatever" (every unmatched
+// path lands here — /privacy, /terms, /sitemap.xml before it had a route).
+// A lookup that failed is NOT a missing profile: that stays a server error.
+if (
+  import.meta.server
+  && (profileError.value ? profileError.value.statusCode === 404 : !data.value?.profile)
+) {
+  const event = useRequestEvent()
+  if (event) setResponseStatus(event, 404, 'Profile not found')
+}
 
 const ssrProfile = computed(() => data.value?.profile ?? null)
 const profileLoading = computed(() => pending.value && !data.value)
@@ -244,6 +256,15 @@ const description = computed(() =>
   profile.value?.description || 'Follow this Nexow user public feed.'
 )
 
+// Resolved here, during setup: unhead evaluates the entry below in a later
+// tick on the server, where runtime config (and the request) are out of reach
+// and publicProfileUrl() falls back to a relative URL. A canonical link must be
+// absolute, and must not carry ?tab= / ?board=.
+const pageOrigin = publicShareOrigin() || useRequestURL().origin
+const canonicalUrl = computed(() =>
+  profile.value?.username ? `${pageOrigin}${publicProfilePath(profile.value.username)}` : null
+)
+
 useHead(() => ({
   title: title.value,
   meta: [
@@ -251,8 +272,11 @@ useHead(() => ({
     { property: 'og:title', content: title.value },
     { property: 'og:description', content: description.value },
     ...(publicUrl.value ? [{ property: 'og:url', content: publicUrl.value }] : []),
-    ...(profile.value?.avatar_url ? [{ property: 'og:image', content: profile.value.avatar_url }] : [])
-  ]
+    ...(profile.value?.avatar_url ? [{ property: 'og:image', content: profile.value.avatar_url }] : []),
+    // A handle that resolves to nothing is not a page worth indexing.
+    ...(!profile.value && !profileLoading.value ? [{ name: 'robots', content: 'noindex' }] : [])
+  ],
+  link: canonicalUrl.value ? [{ rel: 'canonical', href: canonicalUrl.value }] : []
 }))
 </script>
 
