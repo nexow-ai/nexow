@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.28.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.28.0...v0.28.1-dev.1) (2026-09-28)
+
+
+### Bug Fixes
+
+* **profile:** answer 404 for an unknown handle and set a canonical URL ([e633c0f](https://github.com/nexow-ai/nexow/commit/e633c0fbdc657c892c9a4f62de392da1638273dc))
+
+
+### Features
+
+* **seo:** serve a sitemap and point robots.txt at it ([2038665](https://github.com/nexow-ai/nexow/commit/203866546b8ad4f5ec4cf7d1118a7550a09330aa))
+* **widgets:** share a widget privately with one person ([5afee68](https://github.com/nexow-ai/nexow/commit/5afee68b4841620eac619ed55f843c29cf0145a0))
+
+# [0.28.0](https://github.com/nexow-ai/nexow/compare/v0.27.0...v0.28.0) (2026-09-26)
+
+
+### Features
+
+* **mobile:** serve a widget's connections to the mobile frame ([1e204e8](https://github.com/nexow-ai/nexow/commit/1e204e8521ca80d34e71ebc9b5def336ffe86180))
+* **reputation:** accept the mobile app's Bearer token on claim-rewards ([02160e7](https://github.com/nexow-ai/nexow/commit/02160e7437b5065c0412fa1aab5841d0b59d1c79))
+* **vault:** accept the mobile app's Bearer token on set and delete ([043916a](https://github.com/nexow-ai/nexow/commit/043916a8e28be00dfab007409c63a521c9770d90))
+
 ## [0.26.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.26.1-dev.1...v0.26.1-dev.2) (2026-09-25)
 
 
