@@ -95,6 +95,7 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
       const s = evt.data.object as Stripe.Checkout.Session
       const userId = s.client_reference_id
       if (!userId) return
+      if (await accountGone(db, userId)) return
 
       if (s.mode === 'payment') {
         if (s.payment_status !== 'paid') {
@@ -137,6 +138,7 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
       const s = evt.data.object as Stripe.Checkout.Session
       const userId = s.client_reference_id
       if (!userId || s.mode !== 'payment') break
+      if (await accountGone(db, userId)) break
       await fulfillPaymentSession(db, s, userId)
       break
     }
@@ -152,6 +154,7 @@ async function handleEvent(event: Parameters<typeof getStripe>[0], db: Db, strip
         console.warn('[stripe] invoice.paid: no user for invoice', inv.id)
         return
       }
+      if (await accountGone(db, userId)) return
       const plan = planForPriceId(event, subscriptionPriceId(sub))
       if (!plan) {
         console.warn('[stripe] invoice.paid: unrecognised price on invoice', inv.id)
@@ -273,6 +276,25 @@ async function updateAccount(db: Db, userId: string, patch: Partial<AccountUpdat
   for (const k of Object.keys(clean)) if (clean[k] === undefined) delete clean[k]
   const { error } = await db.from('credit_accounts').update(clean as AccountUpdate).eq('user_id', userId)
   if (error) throw new Error(`account update: ${error.message}`)
+}
+
+/**
+ * True when the user this event names has deleted their account
+ * (/api/account/delete). Every account has a credit_accounts row from signup
+ * (0018), and it cascades away with the auth user — so no row means no account.
+ *
+ * Deletion cancels the subscriptions and deletes the customer first, but an
+ * event already in flight (a renewal paid a second before, a late async
+ * settlement) can still arrive. Granting it would hit the ledger's foreign key,
+ * answer 500, and have Stripe retry it for days; there is nobody left to credit,
+ * so it is acknowledged and logged instead. An unreadable row is NOT "gone":
+ * the normal path runs and fails loudly if it must.
+ */
+async function accountGone(db: Db, userId: string): Promise<boolean> {
+  const { data, error } = await db.from('credit_accounts').select('user_id').eq('user_id', userId).maybeSingle()
+  if (error || data) return false
+  console.warn('[stripe] event for a deleted account acknowledged without effect')
+  return true
 }
 
 /** Map a subscription to our user: prefer the metadata we stamped at checkout, else
