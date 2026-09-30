@@ -19,12 +19,19 @@
 // and decrypted server-side as /api/vault/list does. The vault step-up
 // middleware guards this path alongside the vault routes.
 //
+// An empty read on such a session is "hidden", not "none": answering it with an
+// empty list is how the frame came to say "Connect OANDA" to a connected account.
+// So an aal1 session on an account with a verified factor gets a 403 carrying
+// `{ stepUp: 'mfa' }` — the same shape the step-up middleware uses — and the app
+// can ask for the code instead of the widget blaming the connection.
+//
 // Bearer only. A cookie session has the web's own listing; a route that took
 // both would be a second way to hydrate the browser's vault cache.
 
 import { createError, getRouterParam, setResponseHeader } from 'h3'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
-import { requestClient, requestUserId } from '~~/server/utils/requestUser'
+import { requestClient, requestUserClaims, requestUserId } from '~~/server/utils/requestUser'
+import { secondFactorHidesRows } from '~~/server/utils/sessionAal'
 import { assertSafeWidgetId, readWidgetEmbed, requireBearerToken } from '~~/server/utils/widgetEmbed'
 import { cloudSecretsConfigured } from '~~/server/utils/secretBox'
 import { selectVaultRows } from '~~/server/utils/vaultRows'
@@ -54,7 +61,17 @@ export default defineEventHandler(async (event) => {
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read the connections' })
 
   setResponseHeader(event, 'cache-control', 'no-store')
-  if (!docs?.length) return { connections: [], undecryptable: [] }
+  if (!docs?.length) {
+    const claims = await requestUserClaims(event).catch(() => null)
+    if (await secondFactorHidesRows(claims, service as never, userId)) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Verify your authenticator app to read your connections',
+        data: { stepUp: 'mfa' }
+      })
+    }
+    return { connections: [], undecryptable: [] }
+  }
 
   let rows
   try {
