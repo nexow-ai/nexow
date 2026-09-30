@@ -79,6 +79,19 @@ describe('widgetEmbedFromDocs', () => {
     expect(embed?.code).toBe('second()')
   })
 
+  it('carries the venues the runtime recorded on the head, for the connections scope', () => {
+    const version = { version: { id: 'v1', prompt: 'p', code: 'x()', createdAt: 1 } }
+    const embed = widgetEmbedFromDocs(
+      'widget-1',
+      { data: { activeVersionId: 'v1', venues: ['oanda', '', 7, 'finnhub'] }, deleted: false },
+      [{ data: version, deleted: false }]
+    )
+    expect(embed?.venues).toEqual(['oanda', 'finnhub'])
+
+    const none = widgetEmbedFromDocs('widget-1', { data: { activeVersionId: 'v1' }, deleted: false }, [{ data: version, deleted: false }])
+    expect(none).not.toHaveProperty('venues')
+  })
+
   it('does not expose deleted or empty widgets', () => {
     expect(widgetEmbedFromDocs('widget-1', { data: {}, deleted: true }, [])).toBeNull()
     expect(widgetEmbedFromDocs('widget-1', { data: { activeVersionId: null }, deleted: false }, [])).toBeNull()

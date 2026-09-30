@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   const service = serviceRoleClient()
   const embed = await readWidgetEmbed(service, userId, widgetId)
   if (!embed) throw createError({ statusCode: 404, statusMessage: 'Widget not found or has no runnable version' })
-  const scope = widgetVenueScope(embed.code, embed.files ?? [])
+  const scope = widgetVenueScope(embed.code, embed.files ?? [], embed.venues ?? [])
 
   const rls = await requestClient(event)
   const { data: docs, error } = await rls
