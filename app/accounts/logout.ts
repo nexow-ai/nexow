@@ -21,7 +21,8 @@ import { flushOutbox, pendingWrites } from '~/sync/outbox'
 import { teardownCloudReplication } from '~/sync/replicator'
 import { isCloudMode } from '~/sync/mode'
 import { syncClient, uid } from '~/sync/session'
-import { deleteSealedSession, deleteSnapshot } from '~/accounts/db'
+import { deleteAccount, deleteSealedSession, deleteSnapshot, getActiveUserId, setActiveUserId } from '~/accounts/db'
+import { clearPosterCacheFor } from '~/widgets/posterCache'
 
 export async function signOutAndClean(opts?: {
   keepLocalData?: boolean
@@ -77,4 +78,47 @@ export async function signOutAndClean(opts?: {
   }
 
   window.location.reload()
+}
+
+/** Where the browser lands once an account has been deleted: the public page,
+ *  which reads `?deleted=1` and says it is done. */
+export const ACCOUNT_DELETED_LANDING = '/docs/delete-account?deleted=1'
+
+/**
+ * Leave the device after the account itself was deleted (/api/account/delete).
+ *
+ * Not signOutAndClean: there is no cloud left to flush the outbox to (and asking
+ * "sign out anyway?" about edits to a deleted account would be absurd), and the
+ * switcher must FORGET the account rather than keep it listed for re-entry —
+ * db.ts deleteAccount drops its row, sealed session and snapshot together. The
+ * poster cache goes too: it is the one durable picture of the account's
+ * dashboards. Everything else on the device is wiped as on any logout, in both
+ * sync modes — the person asked for their data to be gone.
+ *
+ * Other accounts stored on this device keep their sealed sessions. Ends on the
+ * public deletion page, which confirms it; a full navigation, like the reload
+ * every logout ends in, so no singleton outlives the account.
+ */
+export async function signOutAfterDeletion(userId: string | null): Promise<void> {
+  if (isCloudMode()) teardownCloudReplication()
+
+  try {
+    // Local only: the server already revoked every session with the user.
+    await syncClient()?.auth.signOut({ scope: 'local' })
+  } catch {
+    /* the local wipe still proceeds */
+  }
+
+  if (userId) {
+    try {
+      await deleteAccount(userId)
+      await clearPosterCacheFor(userId)
+      if ((await getActiveUserId()) === userId) await setActiveUserId(null)
+    } catch {
+      /* best-effort: the wipe below still clears the workspace */
+    }
+  }
+
+  await wipeLocalData()
+  window.location.assign(ACCOUNT_DELETED_LANDING)
 }
