@@ -2022,6 +2022,70 @@ export function useDashboards() {
     return useWidgetLibrary().recoverOrphans(placed)
   }
 
+  /**
+   * Put one of this account's OWN widget records on the canvas, by id — the record
+   * itself, not a copy — and focus it. Used by `/?widget=<id>` when that id is on no
+   * screen yet: a widget accepted from a private share (/ws/<id>, 0156) is filed
+   * server-side as a `widget` head + version with no box anywhere, and a box whose id
+   * matches is exactly what makes it a placed widget rather than an orphan.
+   *
+   *   'focused' — it was already on a screen; that screen is now showing.
+   *   'placed'  — a box for it now sits on the active screen.
+   *   'missing' — no record with that id (yet): replication may still be bringing it.
+   *   'blocked' — the layout is not provably current, or there is no screen that can
+   *               take a box (locked, or a live shared screen, which is not ours to
+   *               add private widgets to).
+   *
+   * The layout must be CURRENT before "on no screen" is believed — the same bar
+   * recoverOrphanWidgets sets: a box pushed into a pre-hydration tree is overwritten
+   * by the adopted row, and one pushed next to a stale copy of a screen that already
+   * holds this id would place it twice.
+   */
+  async function placeOwnWidget(widgetId: string): Promise<'focused' | 'placed' | 'missing' | 'blocked'> {
+    const locate = () => {
+      for (const ws of workspaces.value) {
+        if (ws.id === COLLAB_WORKSPACE_ID) continue
+        const board = ws.dashboards.find((d) => d.widgets.some((w) => w.id === widgetId))
+        if (board) return { ws, board }
+      }
+      return null
+    }
+    const focusFound = (found: NonNullable<ReturnType<typeof locate>>) => {
+      if (found.ws.id !== activeWorkspaceId.value) setActiveWorkspace(found.ws.id)
+      focusWidget(found.board.id, widgetId)
+      return 'focused' as const
+    }
+
+    const early = locate()
+    if (early) return focusFound(early)
+
+    if (isCloudMode()) {
+      if (!cloudHydrated().value || isGesturing()) return 'blocked'
+      const { ensureLayoutFresh } = await import('~/sync/layoutSync')
+      if (!(await ensureLayoutFresh())) return 'blocked'
+    }
+    const rec = await getWidgetRecord(widgetId)
+    if (!rec) return 'missing'
+
+    // Everything above awaited: the tree may have moved under us.
+    const found = locate()
+    if (found) return focusFound(found)
+
+    const d = activeDashboard.value
+    if (!d || d.locked || d.collabId || activeWorkspace.value?.id === COLLAB_WORKSPACE_ID) return 'blocked'
+    // The server files the share's title on the head (0156 accept_widget_share);
+    // WidgetMeta does not declare it, so it is read loosely.
+    const headTitle = (rec as { meta?: { title?: unknown } }).meta?.title
+    const title = (typeof headTitle === 'string' && headTitle.trim())
+      || rec.versions.find((v) => v.id === rec.activeVersionId)?.prompt?.trim().slice(0, 60)
+      || 'Widget'
+    snapshot()
+    const geom = nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
+    d.widgets.push({ id: widgetId, title, ...geom })
+    focusWidget(d.id, widgetId)
+    return 'placed'
+  }
+
   /** Deploy a copy of an already-open widget (dragged from the panel). */
   async function deployFromWidget(widgetId: string, at?: { x: number; y: number }) {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
@@ -2603,6 +2667,7 @@ export function useDashboards() {
     deployFromLibrary,
     deployWidgetArtifact,
     deployFromWidget,
+    placeOwnWidget,
     recoverOrphanWidgets,
     highlightWidgetId,
     reloadFromStorage,

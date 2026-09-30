@@ -66,10 +66,21 @@ describe('apple-app-site-association', () => {
     const components = body.applinks.details[0].components as { '/': string, exclude?: boolean }[]
     const claimed = components.filter((c) => !c.exclude).map((c) => c['/'])
 
-    expect(claimed).toEqual(['/p/*', '/@*'])
+    expect(claimed).toEqual(['/p/*', '/@*', '/ws/*'])
     // No wildcard: the canvas, the panels and everything else stay in the
     // browser, where the session and the sandbox already live.
     expect(claimed).not.toContain('/*')
+  })
+
+  it('opens a widget sent privately in the app', () => {
+    // The mobile app's "Send privately" messages /ws/<share-id>; the recipient's
+    // tap must reach WidgetShareScreen, not Safari.
+    const body = aasa({})
+    const components = body.applinks.details[0].components as { '/': string, exclude?: boolean, comment?: string }[]
+    const ws = components.find((c) => c['/'] === '/ws/*')
+    expect(ws).toBeDefined()
+    expect(ws?.exclude).toBeFalsy()
+    expect(ws?.comment).toBeTruthy()
   })
 
   it('keeps sign-in redirects in the browser', () => {

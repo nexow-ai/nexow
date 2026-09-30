@@ -13,7 +13,8 @@
 //
 // The paths mirror the deep-link contract the mobile app implements
 // (nexow-mobile lib/src/core/route_policy.dart): public post permalinks and
-// public profiles, which are exactly the links worth sharing. NOT `*`: every
+// public profiles, which are exactly the links worth sharing — plus /ws/<id>,
+// a widget sent privately, whose link travels in a DM to the one person it is for. NOT `*`: every
 // other path — the canvas, the panels, OAuth callbacks — must stay in the
 // browser, and `NOT ` entries are how you say so.
 
@@ -33,7 +34,11 @@ export default defineEventHandler((event) => {
         // Auth callbacks belong to the browser that started them.
         { '/': '/auth/*', exclude: true, comment: 'sign-in redirects stay in the browser' },
         { '/': '/p/*', comment: 'post permalinks' },
-        { '/': '/@*', comment: 'public profiles' }
+        { '/': '/@*', comment: 'public profiles' },
+        // Not public, but a link to one person: the mobile app's "Send privately"
+        // messages `/ws/<share-id>`, and the app has a screen for it
+        // (WidgetShareScreen). Without this, the recipient's tap opened Safari.
+        { '/': '/ws/*', comment: 'widgets sent privately to one person' }
       ]
     }
   ]
