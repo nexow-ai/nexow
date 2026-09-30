@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.30.0](https://github.com/nexow-ai/nexow/compare/v0.29.0...v0.30.0) (2026-09-30)
+
+
+### Bug Fixes
+
+* **billing:** acknowledge Stripe events for deleted accounts ([a420fbe](https://github.com/nexow-ai/nexow/commit/a420fbe1c0f659da0e80de7a016919c838c6b69a))
+* **mobile:** ask for the second factor instead of listing no connections ([ac9389b](https://github.com/nexow-ai/nexow/commit/ac9389bb0477a0a5af2e29e9ac31ab5b6d4af59b))
+* **mobile:** hand the widget frame every venue its code leaves to the runtime ([995fe3f](https://github.com/nexow-ai/nexow/commit/995fe3ffca9ff83200fede3933d4bb3a45e7fb1b))
+* **pwa:** never answer embed navigations with the SPA shell ([65d5ae6](https://github.com/nexow-ai/nexow/commit/65d5ae6ba8d27262c3b9d9dd577431e35cbb858c))
+* **widgets:** explain a step-up refusal inside the mobile frame ([578ed03](https://github.com/nexow-ai/nexow/commit/578ed0312311aa2a4f8f17d1556816a8da760255))
+
+
+### Features
+
+* **account:** add the account deletion endpoint ([83255a5](https://github.com/nexow-ai/nexow/commit/83255a5058e45826c35d1097a59ff107a7038e4a))
+* **canvas:** place an unplaced widget from a ?widget=<id> link ([162eb5a](https://github.com/nexow-ai/nexow/commit/162eb5a6ffbe190c3ad6868f3b10d43028f7aa6e))
+* **db:** prepare the schema for real account deletion ([84eff90](https://github.com/nexow-ai/nexow/commit/84eff903ff3094c3e69a516c66f9d7610d133e7a))
+* **docs:** add a public account deletion page ([2e68f58](https://github.com/nexow-ai/nexow/commit/2e68f58a62d51fe001b2a0c52473fbd324c519bb))
+* **links:** open /ws/ share links in the iOS app ([5b5eb4e](https://github.com/nexow-ai/nexow/commit/5b5eb4e7785dd33b4ace83ab9b0097c47373e0a6))
+* **messages:** draw a privately sent widget link as a card ([7b82a5b](https://github.com/nexow-ai/nexow/commit/7b82a5be347b9b8fa9f3f7e7803d1dba9edb3e30))
+* **settings:** delete the account from the danger zone ([6861057](https://github.com/nexow-ai/nexow/commit/6861057317c652317776abe3feb02869eae76087))
+* **share:** add the /ws/<id> page for widgets sent privately ([fb5e900](https://github.com/nexow-ai/nexow/commit/fb5e900742690840146611631c47a22663e52af7))
+
 ## [0.29.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.29.0...v0.29.1-dev.1) (2026-09-30)
 
 
