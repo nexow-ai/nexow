@@ -19,7 +19,7 @@ vi.mock('~/connections/connectionDocs', () => ({
   listDocs: vi.fn(() => [])
 }))
 
-import { connectionFromMobilePayload, mobileConnectionsSource } from '~/connections/mobileConnections'
+import { MobileStepUpError, connectionFromMobilePayload, mobileConnectionsSource } from '~/connections/mobileConnections'
 import { useConnections } from '~/composables/connections/useConnections'
 import { listConnections } from '~/connections/connectionDb'
 
@@ -89,6 +89,22 @@ describe('useConnections with a mobile source', () => {
     useSource(mobileConnectionsSource('widget-1', 'tok'))
     await ensureLoaded()
     expect(Object.keys(connections.value)).toEqual(['c-9'])
+  })
+
+  it('a step-up refusal says so instead of reading as "not connected"', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async () => {
+      throw Object.assign(new Error('403'), { statusCode: 403, data: { statusCode: 403, data: { stepUp: 'mfa' } } })
+    }))
+    const err = await mobileConnectionsSource('widget-1', 'tok')().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(MobileStepUpError)
+    expect((err as MobileStepUpError).stepUp).toBe('mfa')
+    expect((err as Error).message).toMatch(/authenticator/)
+  })
+
+  it('any other failure is passed through untouched', async () => {
+    const boom = Object.assign(new Error('500'), { statusCode: 500 })
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw boom }))
+    await expect(mobileConnectionsSource('widget-1', 'tok')()).rejects.toBe(boom)
   })
 
   it('null restores the browser store', async () => {
