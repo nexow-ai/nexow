@@ -22,7 +22,7 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 
 /** Pages that exist whatever is in the database. */
-export const STATIC_PATHS = ['/', '/community', '/docs', '/docs/privacy', '/docs/changelog']
+export const STATIC_PATHS = ['/', '/community', '/docs', '/docs/privacy', '/docs/delete-account', '/docs/changelog']
 
 /** Per-kind cap, well under the protocol's 50,000 URLs per file. When a kind
  *  gets near it, this becomes a sitemap index; until then one file is simpler
