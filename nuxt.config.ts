@@ -200,7 +200,14 @@ export default defineNuxtConfig({
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
-    '/share': { ssr: false }
+    '/share': { ssr: false },
+    // A widget sent privately to one person (0156). Client-only for the same
+    // reasons as /share — it only ever renders through the viewer's own session,
+    // so there is nothing a server render could show — and never indexed: the
+    // row behind it is readable by its sender and recipient only. robots.txt
+    // disallows /ws/ and the sitemap leaves it out; this is the response-level
+    // belt for crawlers that ignore both.
+    '/ws/**': { ssr: false, headers: { 'x-robots-tag': 'noindex, nofollow' } }
   },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
