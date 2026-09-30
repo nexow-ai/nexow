@@ -70,6 +70,19 @@ interface Surface {
  */
 const HYDRATE_GRACE_MS = 15000
 
+/** How often a `?widget=<id>` that is on no screen yet retries its placement. */
+const PLACEMENT_RETRY_MS = 600
+
+/** Widget ids are uuids (crypto.randomUUID / gen_random_uuid). Only an id — never a
+ *  title — may put a box on the canvas: a name that matches nothing is a stale link,
+ *  not an instruction to create something. */
+const WIDGET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// App-lifetime, like the binding itself: which `?widget=` ids are being placed,
+// and which have been (so a re-applied link focuses rather than re-places).
+const placing = new Set<string>()
+const placedWidgets = new Set<string>()
+
 /**
  * The canvas half of a link: a coordinate, the legacy names it replaced, and the
  * widget to focus once the screen is showing.
@@ -433,11 +446,54 @@ export function useDeepLinks() {
       // not a strip — so this one key stays a name.
       const boxes = (board?.widgets ?? []).map((w) => ({ id: w.id, name: w.title }))
       const found = resolveNamed(boxes, widget)
-      if (!found) return true
-      if (board) dashboards.focusWidget(board.id, found.id)
+      if (found) {
+        if (board) dashboards.focusWidget(board.id, found.id)
+        return false
+      }
+      // An ID that is on no screen of this one: one of the account's own widgets,
+      // placed or not. A widget accepted from a private share (/ws/<id>) lands
+      // here — filed server-side with no box anywhere — and the link that page
+      // hands off is exactly `/?widget=<its id>`.
+      if (WIDGET_ID_RE.test(widget)) {
+        if (placedWidgets.has(widget)) return false
+        requestPlacement(widget)
+      }
+      return true
     }
 
     return false
+  }
+
+  /**
+   * Put `?widget=<id>` on the canvas once it can be (see placeOwnWidget): the
+   * record may still be replicating and the layout may not be current yet, so this
+   * retries until it lands or the link's grace window closes. Once placed (or found
+   * on another screen and focused) the id is remembered, so the pending loop in
+   * bindDeepLinks settles on its next pass instead of waiting it out.
+   */
+  function requestPlacement(widgetId: string) {
+    if (placing.has(widgetId) || !import.meta.client) return
+    placing.add(widgetId)
+    const deadline = Date.now() + HYDRATE_GRACE_MS
+    const attempt = async () => {
+      let outcome: Awaited<ReturnType<typeof dashboards.placeOwnWidget>> = 'blocked'
+      try {
+        outcome = await dashboards.placeOwnWidget(widgetId)
+      } catch {
+        // A failed read is a retry, not a verdict.
+      }
+      if (outcome === 'placed' || outcome === 'focused') {
+        placedWidgets.add(widgetId)
+        placing.delete(widgetId)
+        return
+      }
+      if (Date.now() >= deadline) {
+        placing.delete(widgetId)
+        return
+      }
+      setTimeout(() => { void attempt() }, PLACEMENT_RETRY_MS)
+    }
+    void attempt()
   }
 
   // ---- state → URL -------------------------------------------------------------

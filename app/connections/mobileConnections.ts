@@ -29,12 +29,47 @@ export function connectionFromMobilePayload(raw: unknown): Connection | null {
   return conn
 }
 
+/**
+ * Raised when the worker refused the listing for want of the account's second
+ * factor (`{ stepUp: 'mfa' | 'enrol' }` — the route and the vault step-up
+ * middleware both answer that shape). The connections exist; this session may
+ * not read them yet. Its message is what the widget shows in place of the
+ * misleading "Connect <venue>", and the app offers the code prompt natively.
+ */
+export class MobileStepUpError extends Error {
+  readonly stepUp: string
+
+  constructor(stepUp: string) {
+    super(
+      stepUp === 'enrol'
+        ? 'Set two-factor authentication up again to unlock your connections'
+        : 'Verify your authenticator code in the Nexow app to unlock your connections'
+    )
+    this.name = 'MobileStepUpError'
+    this.stepUp = stepUp
+  }
+}
+
+function stepUpOf(error: unknown): string | null {
+  const e = error as { statusCode?: number, data?: { data?: { stepUp?: unknown }, stepUp?: unknown } } | null
+  if (e?.statusCode !== 403) return null
+  // ofetch's `data` is the error body; h3 nests createError's `data` inside it.
+  const stepUp = e.data?.data?.stepUp ?? e.data?.stepUp
+  return typeof stepUp === 'string' ? stepUp : null
+}
+
 /** The listing for [widgetId], as a useConnections source (see `useSource`). */
 export function mobileConnectionsSource(widgetId: string, token: string): () => Promise<Connection[]> {
   return async () => {
-    const res = await $fetch<MobileListing>(`/api/mobile/widgets/${encodeURIComponent(widgetId)}/connections`, {
-      headers: { authorization: `Bearer ${token}` }
-    })
+    let res: MobileListing
+    try {
+      res = await $fetch<MobileListing>(`/api/mobile/widgets/${encodeURIComponent(widgetId)}/connections`, {
+        headers: { authorization: `Bearer ${token}` }
+      })
+    } catch (error) {
+      const stepUp = stepUpOf(error)
+      throw stepUp ? new MobileStepUpError(stepUp) : error
+    }
     if (res.undecryptable?.length) {
       console.warn('[nexow] some connection credentials could not be read on this deployment:', res.undecryptable.join(', '))
     }

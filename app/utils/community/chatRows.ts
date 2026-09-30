@@ -8,6 +8,7 @@
 
 import { jumboBody } from '~/utils/community/chatEmoji'
 import type { DmAttachment } from '~/utils/community/dmMedia'
+import { widgetShareHosts, widgetShareIn } from '~/utils/community/widgetShareUrl'
 
 /** The minimum a thread message must expose to be laid out. */
 export interface ChatEntry {
@@ -41,6 +42,9 @@ export interface BubbleContent {
   edited?: boolean
   /** Taken back for everyone: the bubble says so, and holds nothing else. */
   deleted?: boolean
+  /** A widget sent privately (/ws/<id>, 0156): drawn as a card that opens it,
+   *  with the message's other text as its title — the mobile app's shape. */
+  widgetShare?: { shareId: string, title: string | null } | null
 }
 
 export type ChatRow<T> =
@@ -94,11 +98,17 @@ export function dayKey(iso: string): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
-export function parseBody(body: string): BubbleContent {
+export function parseBody(body: string, shareHosts: readonly string[] = widgetShareHosts()): BubbleContent {
   const jumbo = jumboBody(body)
   if (jumbo) return { jumbo, segments: [], images: [] }
   const sticker = stickerOf(body)
   if (sticker) return { jumbo: null, segments: [], images: [], sticker }
+  // "Send privately" writes `<title>\n<origin>/ws/<id>`: the link IS the message,
+  // so it becomes the card rather than a raw URL under a title.
+  const share = widgetShareIn(body, shareHosts)
+  if (share) {
+    return { jumbo: null, segments: [], images: [], widgetShare: { shareId: share.shareId, title: share.rest } }
+  }
 
   const images: string[] = []
   const segments: BodySegment[] = []

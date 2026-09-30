@@ -8,7 +8,7 @@
 // needs it to choose from).
 
 import { describe, it, expect } from 'vitest'
-import { joinMobileConnections, widgetVenueScope } from '~~/server/utils/mobileConnections'
+import { joinMobileConnections, leavesVenueToRuntime, widgetVenueScope } from '~~/server/utils/mobileConnections'
 import type { VaultRow } from '~~/server/utils/vaultRows'
 
 const docs = [
@@ -45,6 +45,69 @@ describe('widgetVenueScope', () => {
 
   it('is empty for a widget that names none', () => {
     expect(widgetVenueScope('ctx.data.history({ symbol: "EUR_USD" })').size).toBe(0)
+  })
+
+  // The reported bug: a widget naming ONE venue literally and reading OANDA
+  // through defaultProviderFor was scoped to the literal, so the frame said
+  // "Connect OANDA" while the web tab read it fine.
+  it('is every venue when one call leaves the venue to the runtime', () => {
+    const code = `
+      const quote = await ctx.data.feed({ provider: 'finnhub', symbol: 'AAPL' })
+      const bars = await ctx.data.history({ symbol: 'EUR_USD', interval: '1h' })
+    `
+    expect(widgetVenueScope(code).size).toBe(0)
+  })
+
+  it('is every venue for a computed provider', () => {
+    expect(widgetVenueScope("const v = 'oanda'\nctx.data.history({ provider: v, symbol })").size).toBe(0)
+    expect(widgetVenueScope('ctx.data.history({ provider, symbol })').size).toBe(0)
+    expect(widgetVenueScope('ctx.data.history({ provider: `${venue}`, symbol })').size).toBe(0)
+  })
+
+  it('is every venue when ctx.data is handed around', () => {
+    expect(widgetVenueScope("const data = ctx.data\nawait data.history({ provider: 'oanda' })").size).toBe(0)
+  })
+
+  it('adds the venues the runtime recorded to the literals', () => {
+    const scope = widgetVenueScope("ctx.data.history({ provider: 'finnhub', symbol })", [], ['oanda', 'polygon_io'])
+    expect([...scope].sort()).toEqual(['finnhub', 'massive', 'oanda'])
+  })
+
+  it('a dynamic file widens the whole widget', () => {
+    const scope = widgetVenueScope(
+      "ctx.data.history({ provider: 'oanda', symbol })",
+      [{ path: 'feed.js', code: 'ctx.data.history({ symbol })' }]
+    )
+    expect(scope.size).toBe(0)
+  })
+})
+
+describe('leavesVenueToRuntime', () => {
+  it('is false when every venue call names its provider literally', () => {
+    expect(leavesVenueToRuntime(`
+      const a = await ctx.data.history({ provider: 'oanda', symbol: 'EUR_USD', interval: '1h' })
+      const b = await ctx.data.account({ provider: "oanda" })
+      const c = await ctx.data.positions({
+        provider: 'oanda',
+        account: opts.account
+      })
+    `)).toBe(false)
+  })
+
+  it('ignores the keyless proxy, which names no venue', () => {
+    expect(leavesVenueToRuntime("ctx.data.http('https://api.frankfurter.app/latest')\nctx.data.asset({ url })")).toBe(false)
+  })
+
+  it('reads a destructured data object', () => {
+    expect(leavesVenueToRuntime('const { data } = ctx\nawait data.history({ symbol })')).toBe(true)
+  })
+
+  it('reads an options object built elsewhere as unnamed', () => {
+    expect(leavesVenueToRuntime("const opts = { symbol: 'EUR_USD' }\nctx.data.history(opts)")).toBe(true)
+  })
+
+  it('is false for empty code', () => {
+    expect(leavesVenueToRuntime('')).toBe(false)
   })
 })
 
