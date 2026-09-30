@@ -592,7 +592,8 @@
       "jumpToLatest": "Recientes",
       "attachmentPhoto": "Foto",
       "attachmentVideo": "Vídeo {duration}",
-      "attachmentUnavailable": "No disponible"
+      "attachmentUnavailable": "No disponible",
+      "widgetShareCard": "Widget · enviado en privado"
     },
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
