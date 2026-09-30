@@ -61,6 +61,7 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useAuthModal } from '~/composables/account/useAuthModal'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { createWidgetRecord } from '~/widgets/db'
 
 let links: ReturnType<typeof useDeepLinks>
 
@@ -422,6 +423,38 @@ describe('URL → state: the canvas', () => {
     expect(links.applyLayout({ workspaceIndex: 1, workspace: 'Named Target' })).toBe(false)
     expect(b.activeWorkspaceId.value).toBe(b.workspaces.value[0]!.id)
     expect(position).not.toBe(1)
+  })
+
+  // A widget accepted from a private share (/ws/<id>) is filed with no box
+  // anywhere; the page hands off `/?widget=<its id>`, which must put THAT record
+  // (not a copy) on the current screen.
+  it('places one of your own widgets that is on no screen, by id', async () => {
+    const b = boards()
+    b.setCanvasSize(1000, 800)
+    const ws = b.addWorkspace()
+    const screen = ws.dashboards[0]!
+    b.setActiveWorkspace(ws.id)
+    b.setActive(screen.id)
+    const id = '0b6f5d1e-3f7c-4a53-9d2e-7c1a2b3c4d5e'
+    await createWidgetRecord(id, [{ id: 'v1', prompt: 'A revenue chart', code: 'export function render() {}', createdAt: 1 }], 'v1')
+
+    expect(links.applyLayout({ widget: id })).toBe(true)
+    await vi.waitFor(() => {
+      expect(screen.widgets.some((w) => w.id === id)).toBe(true)
+    })
+    expect(b.highlightWidgetId.value).toBe(id)
+    // Placed once: re-applying the link focuses it instead of adding another box.
+    expect(links.applyLayout({ widget: id })).toBe(false)
+    expect(screen.widgets.filter((w) => w.id === id)).toHaveLength(1)
+  })
+
+  it('never creates a box from a title, or for an id with no record', async () => {
+    const b = boards()
+    const before = b.activeDashboard.value!.widgets.length
+    expect(links.applyLayout({ widget: 'Some Title That Matches Nothing' })).toBe(true)
+    expect(links.applyLayout({ widget: '9f9f9f9f-0000-4000-8000-000000000000' })).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(b.activeDashboard.value!.widgets.length).toBe(before)
   })
 
   it('stays pending on a screen or widget that is not there', () => {
