@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.31.0](https://github.com/nexow-ai/nexow/compare/v0.30.0...v0.31.0) (2026-09-30)
+
+
+### Features
+
+* **app:** skip the boot splash when NUXT_NO_SPLASH is set ([cb7f2f6](https://github.com/nexow-ai/nexow/commit/cb7f2f68980e8c53dd05129341575e1ef799d984)), closes [#__nuxt](https://github.com/nexow-ai/nexow/issues/__nuxt)
+
 ## [0.30.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.30.0...v0.30.1-dev.1) (2026-09-30)
 
 
