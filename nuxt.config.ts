@@ -589,7 +589,11 @@ export default defineNuxtConfig({
       // connection should hit the cached shell instead of the network. Shares
       // carrying a query string already miss this pattern (workbox matches
       // pathname + search); the carve-out is what saves a bare /share.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      // /embed/… is SSR-only too: the mobile app's WebView loads /embed/w/<id> with
+      // a Bearer header the server reads to render the widget and hand the frame
+      // its token. The cached shell has neither, so a WebView that once installed
+      // the worker would boot a tokenless frame.
+      navigateFallbackDenylist: [/^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a
