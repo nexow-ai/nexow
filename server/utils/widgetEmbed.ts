@@ -23,6 +23,9 @@ export interface WidgetEmbedPayload {
   files?: WidgetFile[]
   state: Record<string, unknown>
   storeItems: WidgetDataItem[]
+  /** Venue ids the widget's runtime has requested (the head's `venues`, recorded
+   *  by the bridge — see useWidgetConnections). Absent when none were recorded. */
+  venues?: string[]
   updatedAt?: string | null
 }
 
@@ -141,6 +144,7 @@ export function widgetEmbedFromDocs(
   const version = (activeVersionId ? versions.find((v) => v.id === activeVersionId) : undefined)
     ?? versions[versions.length - 1]
   if (!version) return null
+  const venues = arrayValue(head?.venues).filter((v): v is string => typeof v === 'string' && v.length > 0)
 
   return {
     id: widgetId,
@@ -150,6 +154,7 @@ export function widgetEmbedFromDocs(
     ...(version.files?.length ? { files: version.files } : {}),
     state: stateFromRow(stateRow),
     storeItems: storeItemsFromRows(widgetId, dataRows),
+    ...(venues.length ? { venues } : {}),
     updatedAt: headRow?.updated_at ?? null
   }
 }

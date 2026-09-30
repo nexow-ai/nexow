@@ -264,6 +264,8 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/vault/')) return 'vault'
   if (p.startsWith('/api/devices/')) return 'device'
   if (p.startsWith('/api/security/')) return 'security'
+  // Account deletion: user-initiated, rare and irreversible — the security budget.
+  if (p.startsWith('/api/account/')) return 'security'
   // The MFA recovery routes sit under /api/auth/ but are security surface, not the
   // email-lookup oracle the `auth` budget is sized for — match them first.
   if (p.startsWith('/api/auth/mfa/')) return 'security'

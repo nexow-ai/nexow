@@ -571,6 +571,13 @@ describe('idempotency', () => {
 // ---------------------------------------------------------------------------
 
 describe('checkout.session.completed — one-time credit pack', () => {
+  it('acknowledges a pack purchase for a deleted account without granting', async () => {
+    db.tables.credit_accounts = []
+    expect(await deliver(stripeEvent('evt_1', 'checkout.session.completed', packSession()))).toEqual({ received: true })
+    expect(db.rpcCalls).toEqual([])
+    expect(db.tables.credit_lots).toEqual([])
+  })
+
   it('grants the stamped credits, records the purchase and stores the customer id', async () => {
     expect(await deliver(stripeEvent('evt_1', 'checkout.session.completed', packSession()))).toEqual({ received: true })
 
@@ -804,6 +811,18 @@ describe('invoice.paid', () => {
     await deliver(stripeEvent('evt_1', 'invoice.paid', invoice({ customer: 'cus_never_seen' })))
     expect(account().balance).toBe(SEED_BALANCE + 800_000)
     expect(account().plan_key).toBe('sponsor')
+  })
+
+  it('acknowledges a renewal for a deleted account without touching the ledger', async () => {
+    // /api/account/delete cancels first, but an invoice paid a moment before can
+    // still arrive after the account (and its credit row) is gone. A 500 here
+    // would have Stripe retry for days against a foreign key that can never hold.
+    seedSubscription({ metadata: { user_id: USER } })
+    db.tables.credit_accounts = []
+    expect(await deliver(stripeEvent('evt_1', 'invoice.paid', invoice()))).toEqual({ received: true })
+    expect(db.rpcCalls).toEqual([])
+    expect(db.tables.credit_lots).toEqual([])
+    expect(db.tables.billing_transactions).toEqual([])
   })
 
   it('leaves the event unacknowledged when Stripe cannot return the subscription', async () => {

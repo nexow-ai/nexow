@@ -19,6 +19,18 @@ function text(value: string): BubbleContent {
 }
 
 describe('AccountMessagesBubble', () => {
+  it('draws a widget sent privately as a card that opens its page', async () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: content({ widgetShare: { shareId: id, title: 'Revenue monitor' } }), mine: false, tail: true, mid: false }
+    })
+    const card = wrapper.find('[data-testid="widget-share-card"]')
+    expect(card.exists()).toBe(true)
+    expect(card.attributes('href')).toBe(`/ws/${id}`)
+    expect(card.text()).toContain('Revenue monitor')
+    expect(card.text()).toContain('Widget · sent privately')
+  })
+
   it('paints emoji art bare — no bubble slab around it', async () => {
     const wrapper = await mountSuspended(MessagesBubble, {
       props: { content: content({ jumbo: '🚀🌕' }), mine: false, tail: true, mid: false }

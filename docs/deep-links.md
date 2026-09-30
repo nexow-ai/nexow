@@ -91,7 +91,7 @@ re-fire them and a copied link carries a place rather than an instruction.
 
 | Key | Does |
 | --- | --- |
-| `widget` | focuses + highlights one box (by title or id) on the screen `?x=` selected |
+| `widget` | focuses + highlights one box (by title or id) on the screen `?x=` selected; given the **id** of one of your widgets that is on no screen yet, places it on the current screen first |
 | `tag` | opens the Community feed filtered to a hashtag |
 | `signup` / `signin` | opens the auth modal, if signed out |
 
@@ -107,6 +107,42 @@ the canvas is a free grid rather than a strip. Names go in readable (`?widget=BT
 Chart`) and are matched by slug, so capitalisation, punctuation and accents don't
 break a link, and a name wins over a position so a box literally called "2" is still
 reachable. The legacy `?w=`/`?screen=` values resolve through the same matcher.
+
+### Placing a widget that is on no screen
+
+A widget record can exist with no box anywhere — most visibly one just accepted
+from a private share (`/ws/<id>`, below), which the server files straight into the
+account's `widget` docs. `?widget=<id>` then does more than focus: when the id is on
+no screen, `placeOwnWidget` (useDashboards) adds a box **for that record** — not a
+copy — to the current screen and focuses it; when it is on another screen, that
+screen is shown instead. Only an id does this (a uuid); a title that matches
+nothing stays a stale link, never an instruction to create something.
+
+It waits for the same things the orphan sweep waits for — a complete cloud
+hydration, no gesture in flight, and a freshly re-read layout row — because a box
+pushed into a stale tree is either overwritten by the adopted row or lands next to
+a copy of the screen that already holds it. It retries while the record replicates
+and gives up with the rest of the link after the 15s grace window.
+
+## Private widget shares: `/ws/<id>`
+
+Not a query key but its own page, like `/p/<id>` and `/r/<id>`: a widget sent
+privately to one person (0156 `widget_direct_shares`). The mobile app's "Send
+privately" snapshots the widget server-side and messages the recipient
+`<title>\n<origin>/ws/<share-id>`; both clients draw that message as a card.
+
+| Who opens it | Sees |
+| --- | --- |
+| signed out | a sign-in prompt; the page loads the share once a session appears |
+| the recipient | sender, title, prompt, code, and **Add to my widgets** (`accept_widget_share`) — then `/?widget=<new id>` on the canvas; once added, **Open in my widgets** reopens the same copy |
+| the sender | the same card, "Sent to …", and no button |
+| anyone else | "not available" — identical to a share that was taken back, because RLS cannot tell them apart |
+
+The page is client-only (`routeRules`), `noindex` (meta and `X-Robots-Tag`),
+disallowed in `robots.txt`, absent from the sitemap, and claimed by the iOS app
+through `apple-app-site-association` (`/ws/*`) and by Android through its
+`/ws/` App Link. The hand-off to the canvas is a full page load: this engine binds
+when the app boots on `/`, not on a client-side hop from another route.
 
 ## How it works
 
@@ -200,4 +236,5 @@ nobody can link to.
 | Where and when it binds | `app/plugins/deeplink.client.ts` |
 | Copy-link for workspaces / screens / widgets | `app/composables/ui-chrome/useCanvasLink.ts` |
 | The listing page a `?market=` link opens | `app/components/marketplace/AssetPage.vue` |
+| The private share page (`/ws/<id>`) | `app/pages/ws/[id].vue`, `app/composables/share/useWidgetDirectShare.ts` |
 | Tests | `test/utils/deeplinkParams.test.ts`, `test/utils/deeplinkCoverage.test.ts` |

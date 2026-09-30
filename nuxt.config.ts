@@ -200,7 +200,14 @@ export default defineNuxtConfig({
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
-    '/share': { ssr: false }
+    '/share': { ssr: false },
+    // A widget sent privately to one person (0156). Client-only for the same
+    // reasons as /share — it only ever renders through the viewer's own session,
+    // so there is nothing a server render could show — and never indexed: the
+    // row behind it is readable by its sender and recipient only. robots.txt
+    // disallows /ws/ and the sitemap leaves it out; this is the response-level
+    // belt for crawlers that ignore both.
+    '/ws/**': { ssr: false, headers: { 'x-robots-tag': 'noindex, nofollow' } }
   },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
@@ -589,7 +596,11 @@ export default defineNuxtConfig({
       // connection should hit the cached shell instead of the network. Shares
       // carrying a query string already miss this pattern (workbox matches
       // pathname + search); the carve-out is what saves a bare /share.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      // /embed/… is SSR-only too: the mobile app's WebView loads /embed/w/<id> with
+      // a Bearer header the server reads to render the widget and hand the frame
+      // its token. The cached shell has neither, so a WebView that once installed
+      // the worker would boot a tokenless frame.
+      navigateFallbackDenylist: [/^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a
