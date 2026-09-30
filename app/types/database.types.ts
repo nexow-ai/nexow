@@ -382,7 +382,8 @@ export interface Database {
       community_reports: {
         Row: {
           id: string
-          reporter_id: string
+          // Nulled when the reporter deletes their account (0157).
+          reporter_id: string | null
           target_kind: 'post' | 'comment' | 'profile'
           post_id: string | null
           comment_id: string | null
@@ -1579,6 +1580,30 @@ export interface Database {
         }
         Relationships: []
       }
+      // One row per completed account deletion (0157). Service role only, and
+      // deliberately names nobody: no user id, email or IP.
+      account_deletion_log: {
+        Row: {
+          id: string
+          deleted_at: string
+          surface: 'web' | 'mobile'
+          second_factor: boolean
+          subscriptions_cancelled: number
+          stripe_customer_removed: boolean
+          storage_objects_removed: number
+        }
+        Insert: {
+          id?: string
+          deleted_at?: string
+          surface: 'web' | 'mobile'
+          second_factor?: boolean
+          subscriptions_cancelled?: number
+          stripe_customer_removed?: boolean
+          storage_objects_removed?: number
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
       badge_rewards: {
         Row: {
           user_id: string
@@ -2454,7 +2479,8 @@ export interface Database {
           title: string
           seller_id: string | null
           seller_wallet: string
-          buyer_id: string
+          // Nulled when the buyer deletes their account (0157): a paid order outlives them.
+          buyer_id: string | null
           amount_usdc: number
           currency: string
           chain: string
@@ -2813,6 +2839,18 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      /** Account deletion (0157, service role only): drop the leaving account's
+       *  unpaid orders and blank its handle on payout rows the FKs keep. */
+      prepare_account_deletion: {
+        Args: { p_user: string }
+        Returns: Json
+      }
+      /** Account deletion (0157, service role only): a page of every Storage
+       *  object the account leaves behind, across buckets. */
+      account_storage_objects: {
+        Args: { p_user: string; p_limit?: number }
+        Returns: { bucket_id: string; name: string }[]
+      }
       email_lookup: {
         Args: { p_email: string }
         Returns: { exists: boolean; providers: string[] }[]
@@ -3254,7 +3292,7 @@ export interface Database {
           amount_usdc: number
           bps: number
           depth: number
-          buyer_id: string
+          buyer_id: string | null
           seller_username: string
           paid_at: string | null
           tx_signature: string | null
