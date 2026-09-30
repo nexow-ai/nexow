@@ -9,6 +9,11 @@ const docMeta: Record<string, { title: string, description: string, icon: string
     description: 'Release notes and notable product changes.',
     icon: 'i-lucide-scroll-text'
   },
+  'delete-account': {
+    title: 'Delete your account',
+    description: 'How to delete your Nexow account, what is deleted, what is kept and when.',
+    icon: 'i-lucide-user-x'
+  },
   privacy: {
     title: 'Privacy policy',
     description: 'How Nexow handles local data, cookies, credentials, and optional cloud sync.',
@@ -27,7 +32,7 @@ const docs = Object.keys(pageModules)
   .map((path) => path.match(/^\.\/(.+)\.vue$/)?.[1])
   .filter((slug): slug is string => Boolean(slug && slug !== 'index'))
   .sort((a, b) => {
-    const order = ['privacy', 'changelog']
+    const order = ['privacy', 'delete-account', 'changelog']
     const ai = order.indexOf(a)
     const bi = order.indexOf(b)
     if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)

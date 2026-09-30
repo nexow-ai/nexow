@@ -517,5 +517,8 @@ async function test() {
 
     <!-- Report a bug + version / Beta -->
     <SettingsAbout />
+
+    <!-- Danger zone: delete the account for real (signed-in accounts only) -->
+    <SettingsDangerZone v-if="auth.isAuthenticated.value" />
   </div>
 </template>
