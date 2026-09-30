@@ -159,3 +159,20 @@ describe('edited and deleted messages', () => {
     expect(msgs[1]!.kind === 'msg' && msgs[1]!.content).toEqual({ jumbo: null, segments: [], images: [], deleted: true })
   })
 })
+
+describe('parseBody — a widget sent privately', () => {
+  const id = '11111111-2222-4333-8444-555555555555'
+
+  it('draws the share link as a card titled by the rest of the message', () => {
+    const content = parseBody(`Revenue monitor\nhttps://x.nexow.ai/ws/${id}`, ['x.nexow.ai'])
+    expect(content.widgetShare).toEqual({ shareId: id, title: 'Revenue monitor' })
+    // The raw link is the card — it is not repeated as text.
+    expect(content.segments).toEqual([])
+  })
+
+  it('leaves a /ws/ link on another host as an ordinary link', () => {
+    const content = parseBody(`https://evil.test/ws/${id}`, ['x.nexow.ai'])
+    expect(content.widgetShare).toBeUndefined()
+    expect(content.segments).toEqual([{ type: 'link', value: `https://evil.test/ws/${id}` }])
+  })
+})
