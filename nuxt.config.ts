@@ -151,9 +151,11 @@ export default defineNuxtConfig({
   // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
-  // NUXT_NO_SPLASH=1 skips app/spa-loading-template.html so the app renders straight
-  // into #__nuxt (splash.client.ts no-ops without #nexow-splash). Experiment toggle.
-  ...(process.env.NUXT_NO_SPLASH ? { spaLoadingTemplate: false } : {}),
+  // The boot splash (app/spa-loading-template.html) holds the screen on a fake
+  // progress line ("Initializing widgets…") until widgets finish. Leave it out so
+  // the app renders straight into #__nuxt. splash.client.ts no-ops without
+  // #nexow-splash. NUXT_SPLASH=1 puts the overlay back for a comparison build.
+  ...(process.env.NUXT_SPLASH ? {} : { spaLoadingTemplate: false }),
   // Nuxt's generated tsconfig.app.json includes `test/nuxt/**` — a default that
   // matches nothing here, because this repo's suite lives in `test/**`. Without
   // this, `nuxt typecheck` skips every test file and mock shapes drift silently
