@@ -22,9 +22,32 @@ export function widgetSharePath(shareId: string): string {
   return `/ws/${shareId}`
 }
 
-export function widgetShareUrl(shareId: string): string {
-  const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
-  return `${origin}${widgetSharePath(shareId)}`
+/**
+ * The production app origin. The mobile app only draws a share as a card when
+ * the link's host is exactly this one (its Env.webHost), so a message written
+ * from a preview or a local build must still point here — the page it opens is
+ * the same row, read through the recipient's own session.
+ */
+export const CANONICAL_APP_ORIGIN = 'https://x.nexow.ai'
+
+/** The origin a share link is written with: the configured canonical one
+ *  (runtimeConfig.public.publicProfileOrigin) when set, production otherwise —
+ *  never the page's own origin, which on a preview is a host nobody else reads. */
+export function widgetShareOrigin(): string {
+  return publicShareOrigin() || CANONICAL_APP_ORIGIN
+}
+
+export function widgetShareUrl(shareId: string, origin: string = widgetShareOrigin()): string {
+  return `${origin.replace(/\/+$/, '')}${widgetSharePath(shareId)}`
+}
+
+/**
+ * The DM that carries a share: its title on one line, its link on the next.
+ * Byte for byte what the mobile app's widgetShareMessage writes, so both
+ * clients draw it as the same card whoever sent it.
+ */
+export function widgetShareMessage(title: string, shareId: string, origin: string = widgetShareOrigin()): string {
+  return `${title}\n${widgetShareUrl(shareId, origin)}`
 }
 
 // Same shape as the mobile app's `_shareLinkRe`: the host is captured so it can
@@ -65,13 +88,17 @@ function hostOf(origin: string): string | null {
 
 /**
  * The hosts a share link may point at: the canonical share origin (the one the
- * mobile app's APP_ORIGIN defaults to) and the origin this page is served from
- * (a preview deployment, localhost).
+ * mobile app's APP_ORIGIN defaults to, and the one this app writes) and the
+ * origin this page is served from (a preview deployment, localhost).
  */
 export function widgetShareHosts(): string[] {
   const hosts = new Set<string>()
-  const canonical = hostOf(publicShareOrigin())
+  const canonical = hostOf(widgetShareOrigin())
   if (canonical) hosts.add(canonical)
+  // Production too when another canonical origin is configured: links written
+  // by the mobile app always point there.
+  const production = hostOf(CANONICAL_APP_ORIGIN)
+  if (production) hosts.add(production)
   // `typeof window`, not only import.meta.client: the chat parsers also run in
   // plain node (unit tests, and any server caller), where there is no page host.
   if (import.meta.client && typeof window !== 'undefined') hosts.add(window.location.host)

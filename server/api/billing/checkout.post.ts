@@ -2,8 +2,11 @@
 // and the session is tied to them (client_reference_id + subscription metadata) so the
 // webhook can grant credits to the right account. Returns { url } for the client to
 // redirect to. The actual credit grant happens later, on the invoice.paid webhook.
+//
+// The caller is the web (session cookie) or the mobile app (Bearer token), resolved
+// by requestUserClaims like the other billing routes the app already calls.
 
-import { serverSupabaseUser } from '#supabase/server'
+import { requestUserClaims } from '../../utils/requestUser'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe, priceIdFor } from '../../utils/billing/stripe'
@@ -16,7 +19,7 @@ interface CheckoutBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
+  const user = await requestUserClaims(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to subscribe' })
   const userId = authUserId(user)
 

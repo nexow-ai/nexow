@@ -390,6 +390,13 @@ async function shareToCommunity() {
   await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
 }
 
+// "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
+// so — like the rest of Share — it stays available on a locked widget.
+const sendPrivately = useSendWidgetPrivately()
+function sendWidgetPrivately() {
+  sendPrivately.start({ id: props.widget.id, title: props.widget.title })
+}
+
 // A link that lands on this exact box: the right workspace, the right screen, and
 // this widget highlighted on arrival.
 const { copyCanvasLink } = useCanvasLink()
@@ -734,6 +741,12 @@ const shareSection = computed<ContextMenuItem>(() => ({
         onSelect: copyWidgetLink
       },
       {
+        // To one person, by message — the server snapshots the active version.
+        label: t('widget.sendPrivately.menu'),
+        icon: 'i-lucide-lock',
+        onSelect: sendWidgetPrivately
+      },
+      {
         // Needs a running iframe (dropped in prompt mode) and a real box (a tile
         // has nothing worth capturing).
         label: t('widget.downloadImage'),
@@ -935,6 +948,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
       @share="shareToCommunity"
+      @send-privately="sendWidgetPrivately"
       @screenshot="downloadImage"
       @share-image="sendImageToPost"
       @remove="requestRemove"
