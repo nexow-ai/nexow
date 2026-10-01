@@ -5,7 +5,15 @@
 // `/ws/<id>` somewhere else is somebody else's page.
 
 import { describe, it, expect } from 'vitest'
-import { isWidgetShareId, widgetShareIn, widgetSharePath } from '~/utils/community/widgetShareUrl'
+import {
+  CANONICAL_APP_ORIGIN,
+  isWidgetShareId,
+  widgetShareHosts,
+  widgetShareIn,
+  widgetShareMessage,
+  widgetSharePath,
+  widgetShareUrl
+} from '~/utils/community/widgetShareUrl'
 
 const ID = '11111111-2222-4333-8444-555555555555'
 const HOSTS = ['x.nexow.ai']
@@ -41,5 +49,26 @@ describe('widgetShareIn', () => {
     expect(widgetSharePath(ID)).toBe(`/ws/${ID}`)
     expect(isWidgetShareId(ID)).toBe(true)
     expect(isWidgetShareId('abc')).toBe(false)
+  })
+})
+
+describe('widgetShareMessage', () => {
+  it('writes exactly what the mobile app writes: the title, then the link', () => {
+    expect(widgetShareMessage('Revenue monitor', ID, 'https://x.nexow.ai'))
+      .toBe(`Revenue monitor\nhttps://x.nexow.ai/ws/${ID}`)
+  })
+
+  it('points at production by default, never at the page it was sent from', () => {
+    expect(CANONICAL_APP_ORIGIN).toBe('https://x.nexow.ai')
+    expect(widgetShareUrl(ID)).toBe(`https://x.nexow.ai/ws/${ID}`)
+  })
+
+  it('reads back as the same card on every client', () => {
+    const sent = widgetShareMessage('Revenue monitor', ID)
+    expect(widgetShareIn(sent, HOSTS)).toEqual({ shareId: ID, rest: 'Revenue monitor' })
+  })
+
+  it('recognises production links even when served from another host', () => {
+    expect(widgetShareHosts()).toContain('x.nexow.ai')
   })
 })
