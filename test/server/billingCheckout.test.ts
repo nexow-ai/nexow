@@ -81,7 +81,9 @@ const db = vi.hoisted(() => ({
 }))
 
 const authState = vi.hoisted(() => ({
-  user: null as Record<string, unknown> | null
+  user: null as Record<string, unknown> | null,
+  /** Verified claims per mobile Bearer token. */
+  tokens: {} as Record<string, Record<string, unknown>>
 }))
 
 const cfgState = vi.hoisted(() => ({
@@ -90,6 +92,23 @@ const cfgState = vi.hoisted(() => ({
 
 vi.mock('#supabase/server', () => ({
   serverSupabaseUser: vi.fn(async () => authState.user)
+}))
+
+// The subscription route resolves its caller through requestUserClaims (cookie OR
+// the mobile app's Bearer token; its own contract is held by requestUser.test.ts).
+// This stand-in keeps that contract: a Bearer header is verified on its own and is
+// a 401 when unknown, never a fall-through to the cookie.
+vi.mock('~~/server/utils/requestUser', () => ({
+  requestUserClaims: vi.fn(async (event: { headers?: Headers }) => {
+    const authorization = event.headers?.get('authorization')
+    if (!authorization) return authState.user
+    const claims = authState.tokens[authorization.replace(/^Bearer\s+/i, '')]
+    if (!claims) {
+      const fail = (globalThis as unknown as { createError: typeof createError }).createError
+      throw fail({ statusCode: 401, statusMessage: 'Invalid mobile session token' })
+    }
+    return claims
+  })
 }))
 
 // `useRuntimeConfig` is rewritten by the unimport transform into an import from
@@ -310,11 +329,14 @@ interface Req {
   host?: string
   proto?: string
   env?: Record<string, string>
+  /** The mobile app's `Authorization: Bearer <token>`; the web sends a cookie instead. */
+  bearer?: string
 }
 
 function eventFor(path: string, req: Req = {}) {
   return {
     path,
+    headers: new Headers(req.bearer ? { authorization: `Bearer ${req.bearer}` } : {}),
     node: {
       req: {
         url: path,
@@ -361,6 +383,7 @@ beforeEach(() => {
   cfgState.runtimeConfig = { public: { creditMarginPct: DEFAULT_CREDIT_MARGIN_PCT } }
   db.credit_accounts = [{ user_id: USER, stripe_customer_id: null }]
   authState.user = { sub: USER, email: 'buyer@example.com' }
+  authState.tokens = {}
 
   stripe.keys = []
   stripe.customers = new Map()
@@ -648,6 +671,29 @@ describe('POST /api/billing/checkout', () => {
       success_url: 'http://localhost:3000/?billing=success',
       cancel_url: 'http://localhost:3000/?billing=cancelled'
     })
+  })
+
+  it('accepts the mobile app, which signs in with a Bearer token and no cookie', async () => {
+    authState.user = null
+    authState.tokens = { 'mobile-token': { sub: USER, email: 'buyer@example.com' } }
+
+    const res = await startCheckout({ plan: 'supporter' }, { bearer: 'mobile-token' })
+
+    expect(stripe.checkouts).toHaveLength(1)
+    expect(stripe.checkouts[0]).toMatchObject({
+      client_reference_id: USER,
+      subscription_data: { metadata: { user_id: USER } }
+    })
+    expect(res.url).toBe('https://checkout.stripe.test/subscription')
+  })
+
+  it('refuses an invalid Bearer token even when a cookie session is present', async () => {
+    authState.tokens = {}
+
+    await expect(startCheckout({ plan: 'supporter' }, { bearer: 'forged' })).rejects.toMatchObject({
+      statusCode: 401
+    })
+    expect(stripe.checkouts).toHaveLength(0)
   })
 })
 
