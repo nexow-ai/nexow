@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.33.0](https://github.com/nexow-ai/nexow/compare/v0.32.0...v0.33.0) (2026-10-01)
+
+
+### Bug Fixes
+
+* **app:** reload an outdated tab into the deployed build on a 404 ([f9ea0c0](https://github.com/nexow-ai/nexow/commit/f9ea0c0cb02e9a841d6178ec13166cdc83972be4))
+* **billing:** let the mobile app start a subscription checkout ([26a5b85](https://github.com/nexow-ai/nexow/commit/26a5b85206c9e2f72e323b7764a52e3669211664))
+
+
+### Features
+
+* **share:** write private share links in the mobile message format ([2a25d6a](https://github.com/nexow-ai/nexow/commit/2a25d6a4b6f683d0a2b8e70cc046686d4b0b83cd))
+* **widgets:** send a widget privately to one person ([8702a40](https://github.com/nexow-ai/nexow/commit/8702a405555f8a8b5dec3b910e9d5aded1088866))
+
 ## [0.32.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.32.0...v0.32.1-dev.1) (2026-10-01)
 
 
