@@ -46,6 +46,7 @@ const emit = defineEmits<{
   toggleFullscreen: []
   rerender: []
   share: []
+  sendPrivately: []
   remove: []
   toggleLock: []
   jumpOffScreen: [entry: OffScreenLinkEntry]
@@ -180,6 +181,13 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
           icon: 'i-lucide-share-2',
           label: t('widget.shareToCommunity'),
           onSelect: () => emit('share')
+        }, {
+          // Beside Publish: the other way a widget leaves the account, to one
+          // person instead of everyone.
+          id: 'sendPrivately',
+          icon: 'i-lucide-lock',
+          label: t('widget.sendPrivately.menu'),
+          onSelect: () => emit('sendPrivately')
         }]
       : []),
     ...(shows('rerender')

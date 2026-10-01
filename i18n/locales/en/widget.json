@@ -97,6 +97,31 @@
     "shareToCommunityStaged": "{name} is ready to publish",
     "shareToCommunityNoCode": "Generate this widget before publishing it",
     "shareToCommunityError": "Couldn’t prepare this widget for publishing",
+    "sendPrivately": {
+      "menu": "Send privately",
+      "title": "Send “{title}” privately",
+      "description": "Pick someone who follows you. Only they can open it — nothing is posted.",
+      "search": "Search people",
+      "loading": "Loading people…",
+      "emptyTitle": "Nobody to send to yet",
+      "emptyBody": "You can send a widget to people who follow you. When someone follows you, they show up here.",
+      "noMatch": "No one matches this search.",
+      "sendTo": "Send to {name}",
+      "hint": "They receive a copy of the current version, as a message. It joins their widgets only if they add it.",
+      "compiled": "This widget was installed compiled, so it can't be passed on.",
+      "sent": "Widget sent to {name}",
+      "error": {
+        "notFollower": "You can only send a widget to someone who follows you.",
+        "notBuilt": "This widget has no built version to send yet.",
+        "tooMany": "Too many widgets sent in a row. Try again later.",
+        "unavailable": "Sending widgets privately isn't available on this server yet.",
+        "localOnly": "This widget is stored only on this device, so it can't be sent. Turn cloud sync back on to send it.",
+        "signedOut": "Sign in to send a widget.",
+        "messageFailed": "The message couldn't be sent, so the widget was not shared.",
+        "network": "Couldn't reach Nexow. Check your connection and try again.",
+        "other": "Couldn't send this widget."
+      }
+    },
     "publishLinks": {
       "marketplace": "Open marketplace listing",
       "community": "Open community post"

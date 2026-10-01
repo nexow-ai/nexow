@@ -11,6 +11,9 @@ const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.v
 
 useAppShortcuts()
 
+// "Send privately" (0156): one dialog for every widget box, mounted below.
+const { target: sendPrivatelyTarget } = sendPrivatelyState()
+
 // Layout reads only. The coordinator's global watches are wired at the app root
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
 // scope that owns them. `overlayActive` drives whether open panels push or float over the
@@ -130,6 +133,10 @@ watch(
        are transient and numerous, so they hand a request to this host instead of
        each carrying a modal. -->
   <MarketplaceShareHost />
+
+  <!-- "Send privately": a widget to one person, as a DM — same hoisting as the
+       share host. Lazy and gated on a request, so its chunk loads on first use. -->
+  <LazyShareSendWidgetPrivatelyModal v-if="sendPrivatelyTarget" />
 
   <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
        not inside the Marketplace panel: the link has to open over whatever you
