@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.33.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.33.1-dev.1...v0.33.1-dev.2) (2026-10-02)
+
+
+### Bug Fixes
+
+* **connections:** resolve the accounts of a venue the phone saved unverified ([edf57fa](https://github.com/nexow-ai/nexow/commit/edf57fac618d6f743cb7edf7e9d35146547708b8))
+* **marketplace:** let the gallery sanitizer compile its URL check ([db48761](https://github.com/nexow-ai/nexow/commit/db48761b46b31fceed1d3d5555577aa8f90ca63a))
+* **widgets:** give a widget built from the phone the user's connections ([a1a9bd6](https://github.com/nexow-ai/nexow/commit/a1a9bd6427c29e12299ef2d4fca6c149c7dbead9))
+
+
+### Features
+
+* **connections:** report the mobile frame's connector steps to the app ([7e942f4](https://github.com/nexow-ai/nexow/commit/7e942f463c76ab6c2da57f16014bba9f32577c3c))
+* **share:** snapshot a widget's icon onto private shares ([b9cbecf](https://github.com/nexow-ai/nexow/commit/b9cbecf47e41962355c2af4057b0c63f7c16e6e2))
+* **widgets:** show the icon a widget's owner chose ([c42a319](https://github.com/nexow-ai/nexow/commit/c42a319565001de7c12a2328bb8fe2f5a99d022d))
+
 ## [0.33.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.33.0...v0.33.1-dev.1) (2026-10-02)
 
 
