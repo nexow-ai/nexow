@@ -20,7 +20,11 @@ const state = vi.hoisted(() => ({
   shareError: null as { code?: string, message?: string } | null,
   profiles: {} as Record<string, Record<string, unknown>>,
   rpc: vi.fn(),
-  tables: [] as string[]
+  tables: [] as string[],
+  selects: [] as string[],
+  filters: [] as [string, unknown][],
+  ownHead: null as Record<string, unknown> | null,
+  cloud: true
 }))
 
 function client() {
@@ -29,11 +33,13 @@ function client() {
       state.tables.push(table)
       let id = ''
       const chain = {
-        select: () => chain,
-        eq: (_c: string, v: string) => { id = v; return chain },
+        select: (columns: string) => { state.selects.push(`${table}:${columns}`); return chain },
+        eq: (c: string, v: string) => { id = v; state.filters.push([c, v]); return chain },
         maybeSingle: async () => table === 'widget_direct_shares'
           ? { data: state.shareError ? null : state.shareRow, error: state.shareError }
-          : { data: state.profiles[id] ?? null, error: null }
+          : table === 'user_docs'
+            ? { data: state.ownHead, error: null }
+            : { data: state.profiles[id] ?? null, error: null }
       }
       return chain
     },
@@ -42,14 +48,19 @@ function client() {
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client())
+vi.mock('~/sync/mode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/mode')>()),
+  isCloudMode: () => state.cloud
+}))
+
 mockNuxtImport('useAuth', () => () => ({ userId: ref(state.viewer), isAuthenticated: ref(!!state.viewer) }))
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: ID,
   sender_id: 'alice',
   recipient_id: 'me',
+  source_widget_id: 'w-original',
   title: 'Revenue monitor',
-  prompt: 'A revenue chart',
   code: 'export function render() {}',
   files: [],
   created_at: '2026-09-28T10:00:00Z',
@@ -64,6 +75,10 @@ describe('useWidgetDirectShare', () => {
     state.shareRow = row()
     state.shareError = null
     state.tables = []
+    state.selects = []
+    state.filters = []
+    state.ownHead = null
+    state.cloud = true
     state.profiles = {
       alice: { id: 'alice', username: 'alice', display_name: 'Alice', avatar_url: 'https://a/x.png' },
       me: { id: 'me', username: 'me', display_name: 'Me', avatar_url: null }
@@ -76,11 +91,22 @@ describe('useWidgetDirectShare', () => {
     expect(share).toMatchObject({
       id: ID,
       title: 'Revenue monitor',
-      prompt: 'A revenue chart',
+      sourceWidgetId: 'w-original',
       acceptedWidgetId: null,
       sender: { display_name: 'Alice' },
       recipient: null
     })
+  })
+
+  it('never asks for the sender\'s prompt, so the recipient cannot get it (0158)', async () => {
+    // A row from a backend without 0158 still carries the prompt: the client
+    // must not select it, and must not pass it on if it came back anyway.
+    state.shareRow = { ...row(), prompt: 'my private intent' }
+    const share = await useWidgetDirectShare().load(ID)
+    const shareSelect = state.selects.find((s) => s.startsWith('widget_direct_shares:'))
+    expect(shareSelect).toBeDefined()
+    expect(shareSelect).not.toMatch(/\bprompt\b/)
+    expect(JSON.stringify(share)).not.toContain('my private intent')
   })
 
   it('names the recipient only for the sender', async () => {
@@ -119,6 +145,31 @@ describe('useWidgetDirectShare', () => {
 
     state.rpc.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(useWidgetDirectShare().accept(ID)).rejects.toMatchObject({ problem: 'network' })
+  })
+})
+
+describe('hasOwnWidget', () => {
+  beforeEach(() => {
+    state.viewer = 'alice'
+    state.ownHead = null
+    state.filters = []
+    state.cloud = true
+  })
+
+  it('finds the viewer\'s own live widget head in user_docs', async () => {
+    state.ownHead = { doc_id: 'w-original' }
+    expect(await useWidgetDirectShare().hasOwnWidget('w-original')).toBe(true)
+    expect(state.filters).toEqual(expect.arrayContaining([
+      ['user_id', 'alice'],
+      ['collection', 'widget'],
+      ['doc_id', 'w-original'],
+      ['deleted', false]
+    ]))
+  })
+
+  it('answers false for a deleted widget, or no id at all', async () => {
+    expect(await useWidgetDirectShare().hasOwnWidget('w-original')).toBe(false)
+    expect(await useWidgetDirectShare().hasOwnWidget(null)).toBe(false)
   })
 })
 

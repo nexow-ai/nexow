@@ -34,6 +34,22 @@ function heuristicMeta(title: string, code: string): WidgetMeta {
   return { description: title, category: 'other', tags }
 }
 
+/**
+ * The name a head carries in `meta.title` — set by a rename from the mobile app, by
+ * the server's auto-title for a build it finished alone (server/utils/widgetAutoTitle.ts)
+ * and by an accepted private share (0156). WidgetMeta does not declare it, so it is
+ * read loosely; it must survive a discovery-metadata write, which replaces `meta`.
+ */
+function headTitle(meta: unknown): string | null {
+  const title = meta && typeof meta === 'object' ? (meta as { title?: unknown }).title : undefined
+  return typeof title === 'string' && title.trim() ? title : null
+}
+
+/** A meta that holds only a name is not discovery metadata yet. */
+function hasDiscoveryMeta(meta: WidgetMeta | undefined): meta is WidgetMeta {
+  return !!meta && (!!meta.description?.trim() || !!meta.tags?.length)
+}
+
 // One in-flight generation per widget — the composer and the post-codegen hook
 // can both ask around the same time.
 const inflight = new Map<string, Promise<WidgetMeta | null>>()
@@ -47,7 +63,7 @@ export function useWidgetMeta() {
     if (!import.meta.client) return null
     const rec = await getWidgetRecord(widgetId)
     if (!rec || !rec.versions.length) return null
-    if (rec.meta && !opts?.force) return rec.meta
+    if (hasDiscoveryMeta(rec.meta) && !opts?.force) return rec.meta
 
     const running = inflight.get(widgetId)
     if (running) return running
@@ -63,9 +79,10 @@ export function useWidgetMeta() {
         })
         meta = res.meta
       } catch {
-        meta = rec.meta ?? heuristicMeta(title, code)
+        meta = hasDiscoveryMeta(rec.meta) ? rec.meta : heuristicMeta(title, code)
       }
-      await setWidgetMeta(widgetId, meta)
+      const name = headTitle(rec.meta)
+      await setWidgetMeta(widgetId, name ? ({ ...meta, title: name } as WidgetMeta) : meta)
       return meta
     })().finally(() => inflight.delete(widgetId))
 

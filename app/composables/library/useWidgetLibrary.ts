@@ -25,6 +25,7 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import { canonicalTree, versionFiles } from '~/widgets/files'
+import { titleFromPrompt } from '~/codegen/titleContract'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // Registers the cross-tab library subscriber only once, however many components
@@ -233,10 +234,18 @@ export function useWidgetLibrary() {
       // is instantiated inside useDashboards, so taking an i18n dependency here would force
       // an i18n context on every consumer of the dashboard store. The first user message is
       // also simply a better label than "Recovered widget" — it is how the user thinks of it.
+      //
+      // A name the head already carries comes first: a widget built in the mobile app
+      // lives on no screen until it is placed, and its name — the user's rename or the
+      // auto-title — is filed in `meta.title` (WidgetMeta does not declare it, so it is
+      // read loosely). A prompt is shortened to a title rather than cut mid-word.
       const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
-      const title = rec.meta?.description?.slice(0, 60)
-        || firstAsk?.slice(0, 60)
-        || rec.versions[0]?.prompt?.slice(0, 60)
+      const named = (rec.meta as { title?: unknown } | undefined)?.title
+      const fromPrompt = (p: string | undefined) => (p ? titleFromPrompt(p) || p.slice(0, 60) : '')
+      const title = (typeof named === 'string' && named.trim())
+        || rec.meta?.description?.slice(0, 60)
+        || fromPrompt(firstAsk)
+        || fromPrompt(rec.versions[0]?.prompt?.trim())
         || 'Widget'
       const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon)
       if (!entry) continue
