@@ -9,7 +9,7 @@
 // mode is what gives it the file tools (edit_file instead of a full rewrite) and the
 // durable build job (the turn survives the app being closed).
 
-import { buildChatTurnParts } from '../../app/codegen/widgetPrompt'
+import { buildChatTurnParts, type GenProvider } from '../../app/codegen/widgetPrompt'
 import type { ChatTurn } from '../../app/codegen/widgetToolLoop'
 import type { WidgetFile } from '../../app/widgets/files'
 
@@ -38,16 +38,22 @@ export function isWidgetTurn(value: unknown): value is WidgetTurnRequest {
   return typeof turn.text === 'string' && turn.text.trim().length > 0
 }
 
-/** The chat messages for [turn], shaped exactly as the web client sends them. */
+/** The chat messages for [turn], shaped exactly as the web client sends them.
+ *  [context] is the venue context the route derived for the caller
+ *  (utils/turnContext.ts) — the capability cards, briefs and doc index the web tab
+ *  puts in the same place. */
 export function messagesForTurn(
   turn: WidgetTurnRequest,
-  previous: { code?: string; files?: WidgetFile[] }
+  previous: { code?: string; files?: WidgetFile[] },
+  context: { providers?: GenProvider[]; docIndex?: { id: string; name: string; paths: string[] }[] } = {}
 ): ChatTurn[] {
   const request = turn.singleFile ? `${turn.text.trim()}\n\n${SINGLE_FILE_NOTE}` : turn.text.trim()
   const { stable, volatile } = buildChatTurnParts({
     text: request,
     previousCode: previous.code,
-    previousFiles: previous.files
+    previousFiles: previous.files,
+    providers: context.providers,
+    docIndex: context.docIndex
   })
   const history: ChatTurn[] = (Array.isArray(turn.history) ? turn.history : [])
     .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
