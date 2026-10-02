@@ -57,6 +57,7 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
 vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
   useWidgetThumbnails: () => ({
     thumbnailFor: () => undefined,
+    pictureFor: () => undefined,
     loadThumbnails: vi.fn(async () => {})
   })
 }))

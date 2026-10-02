@@ -22,7 +22,7 @@ const {
   moveWidgetToScreen
 } = useDashboards()
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
-const { thumbnailFor, isFresh } = useWidgetThumbnails()
+const { pictureFor, isFresh } = useWidgetThumbnails()
 // A widget showing a host-level embed has a BLANK sandbox — the site is painted
 // over it by the host — so its capture is a white rectangle. These rows show the
 // site itself instead (see LibrarySitePreview).
@@ -270,7 +270,7 @@ function headerDropClass(key: string): string {
               :key="w.widgetId"
               :title="w.title"
               :layout="layout"
-              :thumbnail="embedUrlFor(w.widgetId) ? undefined : thumbnailFor(w.widgetId)"
+              :thumbnail="embedUrlFor(w.widgetId) ? undefined : pictureFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
               :class="w.hidden ? 'opacity-50' : ''"
               @rename="updateWidget(screen.dashboardId, w.widgetId, { title: $event })"

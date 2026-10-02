@@ -60,6 +60,8 @@ mockNuxtImport('useWidgetDnD', () => () => ({
 }))
 mockNuxtImport('useWidgetThumbnails', () => () => ({
   thumbnailFor: () => store.thumbnail,
+  // The rows show the chosen icon before the captured preview (pictureFor).
+  pictureFor: () => store.thumbnail,
   isFresh: () => false
 }))
 // Which widgets are showing a host-level embed right now (the runtime fills this
