@@ -50,6 +50,7 @@ import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars } from './requestGuards'
+import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -342,7 +343,7 @@ export async function persistBuildResult(
      *  stamped with it, this turn was already persisted and nothing is appended. */
     turnId?: string | null
   }
-): Promise<{ versionId: string | null }> {
+): Promise<{ versionId: string | null, needsTitle?: boolean }> {
   const existing = await readWidgetDoc(db, args.userId, args.widgetId)
   if (existing === null) throw new Error('widget was deleted')
   const record: WidgetRecord = existing
@@ -486,7 +487,10 @@ export async function persistBuildResult(
     { onConflict: 'user_id,collection,doc_id' }
   )
   if (error) throw new Error(`widget doc write failed: ${error.message}`)
-  return { versionId: version?.id ?? null }
+  // The widget's FIRST version, on a head nobody has named: the client that would
+  // have named it is gone (see widgetAutoTitle.ts), so the caller names it here.
+  const needsTitle = !!version && !version.parentId && !headHasTitle(head)
+  return { versionId: version?.id ?? null, needsTitle }
 }
 
 /**
@@ -533,7 +537,7 @@ export async function finishGenerationResult(
       throw new Error('the model produced no reply and no widget code')
     }
 
-    const { versionId } = await persistBuildResult(db, {
+    const { versionId, needsTitle } = await persistBuildResult(db, {
       userId: job.user_id,
       widgetId: job.widget_id,
       // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
@@ -552,6 +556,16 @@ export async function finishGenerationResult(
       durationMs: args.durationMs
     })
     await markJobDone(db, job.id, versionId)
+    // After the job is done, never before: a name is cosmetic and must not hold the
+    // build up. Best effort — nameUnnamedWidget never throws and never overwrites one.
+    if (needsTitle) {
+      await nameUnnamedWidget(db, {
+        userId: job.user_id,
+        payerId: job.payer_id,
+        widgetId: job.widget_id,
+        prompt: args.userText
+      })
+    }
     return { versionId }
   } catch (err) {
     await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
