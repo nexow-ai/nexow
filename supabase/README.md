@@ -40,6 +40,7 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0067_marketplace_install_dedupe.sql` | Count marketplace installs from unique `(asset_id, installer_id)` rows so `install_count` cannot be inflated by anon spam or reinstalls; anonymous callers still receive the payload but do not move ranking. |
 | `0102_widget_publish_scope.sql` | Widget publish scope: authors can include build history and chat in a listing without leaking private prompts into the public artifact. |
 | `0103_asset_social_and_lineage.sql` | Marketplace social surface: indexed `lineage_id` / forks, per-viewer view counts, always-on listing posts (`feed_listed`), and `marketplace_activity` for the public activity feed. |
+| `0158_widget_direct_shares_private_prompt.sql` | Private widget shares (`0156`) stop carrying the sender's prompt: existing rows are cleared, a check keeps `prompt` null, `share_widget_direct` no longer writes it (nor uses it as a fallback title) and `accept_widget_share` files the recipient's copy with an empty prompt. The column stays so clients built against `0156` keep working; not deploy-order sensitive. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).

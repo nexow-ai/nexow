@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.33.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.33.0...v0.33.1-dev.1) (2026-10-02)
+
+
+### Bug Fixes
+
+* **db:** stop private widget shares carrying the sender's prompt ([f0cae23](https://github.com/nexow-ai/nexow/commit/f0cae23f5ea52d262a9a30ff455424a00553d86a))
+* **share:** hide the prompt on /ws and let the sender run the widget ([ee4c986](https://github.com/nexow-ai/nexow/commit/ee4c9864d445f217065ae5f1c0263f4468101df1))
+* **widgets:** keep a widget's head title through metadata and orphan recovery ([c6057b0](https://github.com/nexow-ai/nexow/commit/c6057b03dc48e6313269338dabb428c9b621b8de))
+
+
+### Features
+
+* **embed:** run a private share's snapshot in the mobile frame ([c265087](https://github.com/nexow-ai/nexow/commit/c265087c7b9c46ebe8fb04f090cb2d67bbeb8968))
+* **widgets:** name a widget whose first build the server finished alone ([97ef333](https://github.com/nexow-ai/nexow/commit/97ef333f1848e4f511b16baa5496f1493a280565))
+
 # [0.33.0](https://github.com/nexow-ai/nexow/compare/v0.32.0...v0.33.0) (2026-10-01)
 
 
