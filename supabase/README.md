@@ -40,6 +40,7 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0067_marketplace_install_dedupe.sql` | Count marketplace installs from unique `(asset_id, installer_id)` rows so `install_count` cannot be inflated by anon spam or reinstalls; anonymous callers still receive the payload but do not move ranking. |
 | `0102_widget_publish_scope.sql` | Widget publish scope: authors can include build history and chat in a listing without leaking private prompts into the public artifact. |
 | `0103_asset_social_and_lineage.sql` | Marketplace social surface: indexed `lineage_id` / forks, per-viewer view counts, always-on listing posts (`feed_listed`), and `marketplace_activity` for the public activity feed. |
+| `0160_asset_media_url_check.sql` | Fix `sanitize_asset_media_item` (0087): its URL pattern used a `{3,1000}` bound, above Postgres' 255 limit, so ANY gallery item raised 2201B and failed the publish. Same rule, with the length checked apart from the pattern. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).
