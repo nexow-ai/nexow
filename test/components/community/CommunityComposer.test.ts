@@ -74,7 +74,7 @@ const library = ref<LibraryEntry[]>([])
 const loadLibrary = vi.fn(async () => {})
 
 mockNuxtImport('useWidgetLibrary', () => () => ({ library, loadLibrary }))
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => undefined }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => undefined, pictureFor: () => undefined }))
 
 const mentions = {
   suggestions: ref<MentionSuggestion[]>([]),

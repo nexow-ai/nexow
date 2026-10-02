@@ -62,7 +62,8 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
   renameLibrary: store.renameLibrary,
   removeFromLibrary: store.removeFromLibrary
 }))
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, isFresh: () => false }))
+// The rows show the chosen icon before the captured preview (pictureFor).
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, pictureFor: () => store.thumbnail, isFresh: () => false }))
 mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
 mockNuxtImport('useAssetPublish', () => () => ({
   publish: store.publish,

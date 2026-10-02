@@ -64,7 +64,7 @@ const attachmentsStore = useWidgetAttachments()
 const widgetConn = useWidgetConnections()
 const inventory = useLinkInventory(() => props.widgetId)
 const { titleFor } = inventory
-const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
+const { pictureFor, loadThumbnails } = useWidgetThumbnails()
 
 /** Gates the "this bot no longer exists" verdict below: before the bots/agents stores
  *  have answered, EVERY attachment looks dangling. */
@@ -408,7 +408,7 @@ const radialNodes = computed<LinksRadialNode[]>(() => [
       kind: 'widget' as const,
       label: peer.title,
       widgetId: peer.id,
-      imageUrl: thumbnailFor(peer.id),
+      imageUrl: pictureFor(peer.id),
       detail: arrow(l)
     }
   }),
@@ -475,7 +475,7 @@ const radialEdges = computed<LinksRadialEdge[]>(() => {
   return [...spokes, ...chords]
 })
 
-const centerImage = computed(() => thumbnailFor(props.widgetId))
+const centerImage = computed(() => pictureFor(props.widgetId))
 
 const wiringCount = computed(() =>
   myLinks.value.length + myAttachments.value.length + usedConnections.value.length + usedApis.value.length
