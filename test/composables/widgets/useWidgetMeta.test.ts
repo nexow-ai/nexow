@@ -217,4 +217,32 @@ describe('useWidgetMeta', () => {
       tags: []
     })
   })
+  // A head's NAME also lives in meta (`meta.title`: a rename from the mobile app, the
+  // server's auto-title, an accepted private share). It is not discovery metadata, so it
+  // must neither stop the description from being generated nor be dropped when the
+  // generated meta replaces the object.
+  it('a meta holding only a name is still completed, and the name survives the write', async () => {
+    put({
+      widgetId: 'named',
+      versions: [{ id: 'v1', code: 'export function render(){}', prompt: 'prix eur usd' }],
+      activeVersionId: 'v1',
+      meta: { title: 'Prix EUR/USD en direct' } as unknown as WidgetMeta
+    })
+    const { ensureWidgetMeta } = useWidgetMeta()
+    expect(await ensureWidgetMeta('named', 'Prix EUR/USD en direct')).toEqual(GENERATED)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(setWidgetMeta).toHaveBeenCalledWith('named', { ...GENERATED, title: 'Prix EUR/USD en direct' })
+  })
+
+  it('a forced refresh keeps the name too', async () => {
+    put({
+      widgetId: 'named2',
+      versions: [{ id: 'v1', code: 'export function render(){}', prompt: 'p' }],
+      activeVersionId: 'v1',
+      meta: { description: 'old', category: 'other', tags: [], title: 'My board' } as unknown as WidgetMeta
+    })
+    const { ensureWidgetMeta } = useWidgetMeta()
+    await ensureWidgetMeta('named2', 'My board', { force: true })
+    expect(setWidgetMeta).toHaveBeenCalledWith('named2', { ...GENERATED, title: 'My board' })
+  })
 })
