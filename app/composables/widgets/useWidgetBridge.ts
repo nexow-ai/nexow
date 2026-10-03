@@ -31,6 +31,7 @@ import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem, type WidgetLogEntry } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
+import { mobileDiag } from '~/connections/mobileDiagnostics'
 import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/credentials'
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
@@ -541,6 +542,8 @@ export function useWidgetBridge(opts: {
 
   const dataCalls = useWidgetDataCalls()
   const pendingDataCalls = new Map<number, { method: string; params: unknown; venueId: string }>()
+  /** Subscriptions whose first tick the mobile journal has already been told about. */
+  const diagTicked = new Set<number>()
 
   // FIRST CONTENT (see the `onContent` option). Two booleans per document: the widget
   // asked the host for something to draw, and the host has answered at least once.
@@ -992,6 +995,17 @@ export function useWidgetBridge(opts: {
           outBytes: pending?.outBytes ?? 0
         })
       }
+      // The phone's connector journal: what this call reached and how it ended.
+      if (mobileToken()) {
+        mobileDiag({
+          step: 'call',
+          ok: msg.error === undefined,
+          venue: track?.venueId || pending?.venueId,
+          method: track?.method || pending?.method,
+          latMs: latMs ?? undefined,
+          detail: msg.error === undefined ? undefined : String(msg.error)
+        })
+      }
     } else if (msg.type === 'data:tick') {
       const entry = typeof msg.subId === 'number' ? hostSubs.get(msg.subId) : undefined
       const tickBytes = msg.error === undefined ? roughByteSize(msg.candle) : 0
@@ -1003,6 +1017,20 @@ export function useWidgetBridge(opts: {
           bytes: tickBytes,
           ok: msg.error === undefined
         })
+      }
+      // A stream reports its first tick and every failure — not each tick, which
+      // would flood the journal at one line per second.
+      if (mobileToken() && typeof msg.subId === 'number') {
+        const first = msg.error === undefined && !diagTicked.has(msg.subId)
+        if (first) diagTicked.add(msg.subId)
+        if (first || msg.error !== undefined) {
+          mobileDiag({
+            step: 'stream',
+            ok: msg.error === undefined,
+            venue: entry?.provider.id,
+            detail: msg.error === undefined ? 'first tick' : String(msg.error)
+          })
+        }
       }
     }
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')

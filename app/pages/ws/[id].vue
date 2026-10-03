@@ -12,10 +12,20 @@
 //                       and the share loads the moment a session appears.
 //   not a party       → the same "not available" as a share taken back. RLS
 //                       cannot tell them apart and neither should the page.
-//   the recipient     → who sent it, what it was built from, its code, and
+//   the recipient     → who sent it, its title, "Run" (the snapshot, inline,
+//                       without adding anything), its code folded away, and
 //                       "Add to my widgets" (accept_widget_share). Nothing is
 //                       added until that button: a share is an offer.
-//   the sender        → the same card, "Sent to <name>", and no button.
+//   the sender        → the same card, "Sent to <name>", and "Run": their own
+//                       widget on the canvas while it still exists, otherwise
+//                       the snapshot they sent, inline.
+//
+// Neither sees the sender's prompt. It is the sender's private intent, not
+// something the widget needs to run, and 0158 stops the share carrying it at
+// all; this page does not even select the column, so it reads the same with
+// or without 0158 applied. The CODE stays readable (folded by default): it is
+// what runs on the recipient's device, so hiding it would protect nothing and
+// would take away the one way to check a widget before adding it.
 //
 // Adding files a copy server-side and then opens the canvas at
 // `/?widget=<new id>`, which places that widget on the current screen (see
@@ -24,6 +34,7 @@
 import { notify } from '~/utils/notify'
 import { isCloudMode } from '~/sync/mode'
 import { createWidgetRecord, getWidgetRecord } from '~/widgets/db'
+import { versionFiles, type WidgetFile } from '~/widgets/files'
 import {
   useWidgetDirectShare,
   WidgetShareError,
@@ -36,7 +47,7 @@ const route = useRoute()
 const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { load, accept } = useWidgetDirectShare()
+const { load, accept, hasOwnWidget } = useWidgetDirectShare()
 
 const shareId = computed(() => String(route.params.id ?? ''))
 const signedIn = computed(() => auth.isAuthenticated.value && !!auth.userId.value)
@@ -48,6 +59,10 @@ const missing = ref(false)
 const problem = ref<WidgetShareProblem | null>(null)
 const adding = ref(false)
 const codeOpen = ref(false)
+/** The share's snapshot is running inline. */
+const running = ref(false)
+/** Looking for the sender's original before running anything. */
+const launching = ref(false)
 
 let loadSeq = 0
 async function refresh() {
@@ -57,6 +72,8 @@ async function refresh() {
   loading.value = true
   problem.value = null
   missing.value = false
+  running.value = false
+  codeOpen.value = false
   try {
     const row = await load(id)
     if (seq !== loadSeq) return
@@ -105,6 +122,42 @@ const codeSummary = computed(() => {
   })
 })
 
+const snapshotFiles = computed<WidgetFile[]>(() => versionFiles({
+  code: share.value?.code ?? '',
+  files: (share.value?.files ?? []) as WidgetFile[]
+}))
+
+/**
+ * Run the widget from the share. The sender gets their own widget on the canvas
+ * (`/?widget=<id>` focuses it, or places it on the current screen) while it
+ * still exists — the live thing, with its state — and the snapshot they sent
+ * otherwise. The recipient always gets the snapshot, inline, which adds nothing
+ * to their account. A second press closes the inline run.
+ */
+async function onRun() {
+  const current = share.value
+  if (!current || launching.value) return
+  if (running.value) {
+    running.value = false
+    return
+  }
+  if (mine.value && current.sourceWidgetId) {
+    launching.value = true
+    try {
+      if (await hasOwnWidget(current.sourceWidgetId)) {
+        await navigateTo(`/?widget=${encodeURIComponent(current.sourceWidgetId)}`, { external: true })
+        return
+      }
+    } catch {
+      notify({ level: 'error', title: t('community.widgetSharePage.runFailed') })
+      return
+    } finally {
+      launching.value = false
+    }
+  }
+  running.value = true
+}
+
 const problemText = computed(() => {
   switch (problem.value) {
     case 'unavailable': return t('community.widgetSharePage.unavailable')
@@ -124,7 +177,8 @@ async function fileLocally(widgetId: string, from: WidgetDirectShare) {
   const versionId = crypto.randomUUID()
   await createWidgetRecord(widgetId, [{
     id: versionId,
-    prompt: from.prompt ?? '',
+    // Never the sender's prompt — the server-side copy has none either (0158).
+    prompt: '',
     code: from.code,
     ...(from.files.length ? { files: from.files as { path: string, code: string }[] } : {}),
     createdAt: Date.now(),
@@ -292,11 +346,35 @@ useHead(() => ({
               : t('community.widgetSharePage.recipientPending', { name: recipientName }) }}
           </p>
 
-          <section v-if="share.prompt">
-            <p class="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-dimmed">
-              {{ t('community.widgetSharePage.builtFrom') }}
+          <section class="flex flex-col gap-2" data-section="run">
+            <UButton
+              block
+              :size="mine ? 'lg' : 'md'"
+              :color="mine ? 'primary' : 'neutral'"
+              :variant="mine ? 'solid' : 'soft'"
+              :icon="running ? 'i-lucide-x' : 'i-lucide-play'"
+              :loading="launching"
+              :disabled="launching"
+              @click="onRun"
+            >
+              {{ running ? t('community.widgetSharePage.stopRun') : t('community.widgetSharePage.run') }}
+            </UButton>
+            <div
+              v-if="running"
+              data-run="snapshot"
+              class="h-[420px] w-full overflow-hidden rounded-xl border border-default"
+            >
+              <WidgetsRuntime
+                :code="share.code"
+                :files="snapshotFiles"
+                :widget-id="`share:${share.id}`"
+                :title="share.title"
+                stats="off"
+              />
+            </div>
+            <p v-if="running && mine" class="text-xs text-dimmed">
+              {{ t('community.widgetSharePage.runningSnapshot') }}
             </p>
-            <p class="whitespace-pre-wrap rounded-xl bg-muted/50 px-3 py-2 text-sm text-default">{{ share.prompt }}</p>
           </section>
 
           <section>
@@ -316,8 +394,8 @@ useHead(() => ({
               </UButton>
             </div>
             <pre
-              class="overflow-auto rounded-xl border border-default bg-elevated/60 p-3 font-mono text-xs leading-relaxed text-default"
-              :class="codeOpen ? 'max-h-[28rem]' : 'max-h-28'"
+              v-if="codeOpen"
+              class="max-h-[28rem] overflow-auto rounded-xl border border-default bg-elevated/60 p-3 font-mono text-xs leading-relaxed text-default"
             ><code>{{ share.code }}</code></pre>
           </section>
 

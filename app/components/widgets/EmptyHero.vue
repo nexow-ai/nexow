@@ -36,7 +36,7 @@ const { uploadDashboardImage } = useDashboardImageUpload()
 const webAccess = useWebEmbedAccess()
 const requiredWebPlan = computed(() => webAccess.planName('insert'))
 const { library, loadLibrary } = useWidgetLibrary()
-const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
+const { pictureFor, loadThumbnails } = useWidgetThumbnails()
 
 // Only one starter action may run at a time (upload / embed submit); tiles
 // disable themselves meanwhile so a double click can't apply code twice.
@@ -433,8 +433,8 @@ const ctaGradient = {
               @click="onPickLibraryWidget(entry)"
             >
             <img
-              v-if="thumbnailFor(entry.id)"
-              :src="thumbnailFor(entry.id)"
+              v-if="pictureFor(entry.id)"
+              :src="pictureFor(entry.id)"
               :alt="entry.title"
               class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
               loading="lazy"

@@ -134,9 +134,13 @@ privately" snapshots the widget server-side and messages the recipient
 | Who opens it | Sees |
 | --- | --- |
 | signed out | a sign-in prompt; the page loads the share once a session appears |
-| the recipient | sender, title, prompt, code, and **Add to my widgets** (`accept_widget_share`) — then `/?widget=<new id>` on the canvas; once added, **Open in my widgets** reopens the same copy |
-| the sender | the same card, "Sent to …", and no button |
+| the recipient | sender, title, **Run** (the snapshot, inline — nothing is added), the code folded away, and **Add to my widgets** (`accept_widget_share`) — then `/?widget=<new id>` on the canvas; once added, **Open in my widgets** reopens the same copy |
+| the sender | the same card, "Sent to …", and **Run**: their own widget at `/?widget=<source id>` while it exists, the snapshot inline otherwise |
 | anyone else | "not available" — identical to a share that was taken back, because RLS cannot tell them apart |
+
+Neither party sees the sender's prompt: since `0158` a share does not carry it, and the
+clients do not select the column. The mobile app runs a snapshot at `/embed/ws/<share-id>`
+(Bearer, sender or recipient only).
 
 The page is client-only (`routeRules`), `noindex` (meta and `X-Robots-Tag`),
 disallowed in `robots.txt`, absent from the sitemap, and claimed by the iOS app

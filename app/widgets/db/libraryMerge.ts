@@ -18,6 +18,7 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { newerWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { MAX_CHAT_MESSAGES, pruneVersions } from './prune'
 import { mergeChatThreads } from './plainChat'
 
@@ -31,6 +32,7 @@ export interface LibraryHistoryPatch {
   lineage?: WidgetLineage
   ancestry?: PublicCommit[]
   api?: WidgetApiSpec
+  icon?: WidgetIconSpec
 }
 
 /** Endpoints a spec declares, across all its controllers — the only measure of "more
@@ -82,6 +84,11 @@ export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHist
   // loses to the archived copy, and that is the deliberate limit of a rule that has
   // no way to tell "newer" from "different".
   if (patch.api && endpointCount(patch.api) > endpointCount(entry.api)) { next.api = patch.api; changed = true }
+  // The icon is the one field where the latest wins rather than the first: it is an
+  // explicit choice of its owner's, not history, so a widget re-iconed since the entry
+  // was written carries the newer pick in (see newerWidgetIcon).
+  const icon = newerWidgetIcon(entry.icon, patch.icon)
+  if (icon && icon !== entry.icon) { next.icon = icon; changed = true }
 
   if (!changed) return null
   next.updatedAt = Date.now()

@@ -36,6 +36,7 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
 }))
 mockNuxtImport('useWidgetThumbnails', () => () => ({
   thumbnailFor: () => undefined,
+  pictureFor: () => undefined,
   loadThumbnails: vi.fn(async () => {})
 }))
 

@@ -26,7 +26,7 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
-const { thumbnailFor, isFresh } = useWidgetThumbnails()
+const { pictureFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
@@ -303,7 +303,7 @@ async function onPublish(meta: ShareMeta) {
   // every reader's app (which is exactly what shipped before this existed).
   // The TREE for the mount — a joined string is not a module the sandbox can run.
   const staged = code ? await thumbnailStage.value?.stage?.(versionFiles(active)) : null
-  const thumbnail = thumbnailFor(entry.id) ?? staged?.thumbnail ?? undefined
+  const thumbnail = pictureFor(entry.id) ?? staged?.thumbnail ?? undefined
   if (staged?.verdict && !staged.verdict.ok) warnSmokeIssues(staged.verdict)
   // Projected to exactly what the author chose to publish — the head alone or the
   // whole rail, with or without the conversation. What isn't ticked never leaves.
@@ -482,7 +482,7 @@ function createWidget() {
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
-            :thumbnail="embedUrls.has(entry.id) ? undefined : thumbnailFor(entry.id)"
+            :thumbnail="embedUrls.has(entry.id) ? undefined : pictureFor(entry.id)"
             :version="entry.versions.length"
             :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
             badge-class="text-warning"

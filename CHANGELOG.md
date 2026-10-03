@@ -2,6 +2,51 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.33.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.33.1-dev.1...v0.33.1-dev.2) (2026-10-02)
+
+
+### Bug Fixes
+
+* **connections:** resolve the accounts of a venue the phone saved unverified ([edf57fa](https://github.com/nexow-ai/nexow/commit/edf57fac618d6f743cb7edf7e9d35146547708b8))
+* **marketplace:** let the gallery sanitizer compile its URL check ([db48761](https://github.com/nexow-ai/nexow/commit/db48761b46b31fceed1d3d5555577aa8f90ca63a))
+* **widgets:** give a widget built from the phone the user's connections ([a1a9bd6](https://github.com/nexow-ai/nexow/commit/a1a9bd6427c29e12299ef2d4fca6c149c7dbead9))
+
+
+### Features
+
+* **connections:** report the mobile frame's connector steps to the app ([7e942f4](https://github.com/nexow-ai/nexow/commit/7e942f463c76ab6c2da57f16014bba9f32577c3c))
+* **share:** snapshot a widget's icon onto private shares ([b9cbecf](https://github.com/nexow-ai/nexow/commit/b9cbecf47e41962355c2af4057b0c63f7c16e6e2))
+* **widgets:** show the icon a widget's owner chose ([c42a319](https://github.com/nexow-ai/nexow/commit/c42a319565001de7c12a2328bb8fe2f5a99d022d))
+
+## [0.33.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.33.0...v0.33.1-dev.1) (2026-10-02)
+
+
+### Bug Fixes
+
+* **db:** stop private widget shares carrying the sender's prompt ([f0cae23](https://github.com/nexow-ai/nexow/commit/f0cae23f5ea52d262a9a30ff455424a00553d86a))
+* **share:** hide the prompt on /ws and let the sender run the widget ([ee4c986](https://github.com/nexow-ai/nexow/commit/ee4c9864d445f217065ae5f1c0263f4468101df1))
+* **widgets:** keep a widget's head title through metadata and orphan recovery ([c6057b0](https://github.com/nexow-ai/nexow/commit/c6057b03dc48e6313269338dabb428c9b621b8de))
+
+
+### Features
+
+* **embed:** run a private share's snapshot in the mobile frame ([c265087](https://github.com/nexow-ai/nexow/commit/c265087c7b9c46ebe8fb04f090cb2d67bbeb8968))
+* **widgets:** name a widget whose first build the server finished alone ([97ef333](https://github.com/nexow-ai/nexow/commit/97ef333f1848e4f511b16baa5496f1493a280565))
+
+# [0.33.0](https://github.com/nexow-ai/nexow/compare/v0.32.0...v0.33.0) (2026-10-01)
+
+
+### Bug Fixes
+
+* **app:** reload an outdated tab into the deployed build on a 404 ([f9ea0c0](https://github.com/nexow-ai/nexow/commit/f9ea0c0cb02e9a841d6178ec13166cdc83972be4))
+* **billing:** let the mobile app start a subscription checkout ([26a5b85](https://github.com/nexow-ai/nexow/commit/26a5b85206c9e2f72e323b7764a52e3669211664))
+
+
+### Features
+
+* **share:** write private share links in the mobile message format ([2a25d6a](https://github.com/nexow-ai/nexow/commit/2a25d6a4b6f683d0a2b8e70cc046686d4b0b83cd))
+* **widgets:** send a widget privately to one person ([8702a40](https://github.com/nexow-ai/nexow/commit/8702a405555f8a8b5dec3b910e9d5aded1088866))
+
 ## [0.32.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.32.0...v0.32.1-dev.1) (2026-10-01)
 
 
