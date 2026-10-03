@@ -15,7 +15,7 @@ const ENTRIES: LinkableWidgetEntry[] = [
 ]
 
 vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
-  useWidgetThumbnails: () => ({ thumbnailFor: () => undefined, loadThumbnails: vi.fn(async () => {}) })
+  useWidgetThumbnails: () => ({ thumbnailFor: () => undefined, pictureFor: () => undefined, loadThumbnails: vi.fn(async () => {}) })
 }))
 
 function mount(entries: LinkableWidgetEntry[] = ENTRIES) {

@@ -38,6 +38,7 @@ import type {
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
@@ -106,6 +107,16 @@ export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | 
 /** Every widget id this account has a record for — see the IndexedDB twin for why. */
 export async function getAllWidgetIds(): Promise<string[]> {
   return allWidgetIds()
+}
+
+/** Every chosen icon — see the IndexedDB twin. Heads are small and already cached, so
+ *  this never assembles a record. */
+export async function getAllWidgetIcons(): Promise<Record<string, string>> {
+  // Keyed by doc id, not by the payload's own `widgetId`: the doc id IS the widget id,
+  // and a head written by another client is not obliged to repeat it.
+  const heads = cacheEntries<WidgetRecord | null>('widget').map(([id, h]) => ({ id, icon: h?.icon }))
+  const entries = cacheEntries<LibraryEntry | null>('library').map(([id, e]) => ({ id, icon: e?.icon }))
+  return { ...collectWidgetIcons(heads), ...collectWidgetIcons(entries) }
 }
 
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
@@ -421,6 +432,8 @@ export async function saveToLibrary(input: {
   ancestry?: PublicCommit[]
   /** The declared API spec to archive alongside the code — see LibraryEntry.api. */
   api?: WidgetApiSpec
+  /** The widget's chosen icon — see LibraryEntry.icon. */
+  icon?: WidgetIconSpec
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -435,7 +448,8 @@ export async function saveToLibrary(input: {
     ...(input.chat?.length ? { chat: clone(input.chat) } : {}),
     ...(input.lineage ? { lineage: clone(input.lineage) } : {}),
     ...(input.ancestry?.length ? { ancestry: clone(input.ancestry) } : {}),
-    ...(input.api ? { api: clone(input.api) } : {})
+    ...(input.api ? { api: clone(input.api) } : {}),
+    ...(input.icon ? { icon: clone(input.icon) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry

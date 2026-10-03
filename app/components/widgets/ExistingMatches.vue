@@ -22,7 +22,7 @@ const emit = defineEmits<{ adopted: [title: string] }>()
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
 const { library, loadLibrary } = useWidgetLibrary()
-const { thumbnailFor, copyThumbnailTo } = useWidgetThumbnails()
+const { pictureFor, copyThumbnailTo } = useWidgetThumbnails()
 
 /** Flat local shape (not the deep Database index type — Vue's template
  *  inference over that blows TS2589). Mirrors search_widget_posts' row. */
@@ -234,7 +234,7 @@ function marketSubtitle(match: MarketMatch): string {
           @click="adoptEntry(entry)"
         >
           <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
-            <img v-if="thumbnailFor(entry.id)" :src="thumbnailFor(entry.id)" :alt="entry.title" class="size-full object-cover">
+            <img v-if="pictureFor(entry.id)" :src="pictureFor(entry.id)" :alt="entry.title" class="size-full object-cover">
             <UIcon v-else name="i-lucide-layout-dashboard" class="size-3.5 text-dimmed" />
           </span>
           <span class="min-w-0 flex-1">

@@ -9,6 +9,10 @@
 //     copy in the recipient's own user_docs (a `widget` head + one
 //     `widget-version`) and returns that widget's id; a second call returns the
 //     same id while the copy still exists.
+//   * 0158 — a share never carries the sender's prompt. The `prompt` column
+//     stays (always null) for clients built against 0156; this one no longer
+//     selects it, so it reads the same before and after 0158 is applied, and
+//     shows no prompt either way.
 //
 // Reads go through the viewer's own session (the /p/[id] and /r/[id] restricted
 // path): there is no anonymous snapshot, because there is nothing public here.
@@ -17,6 +21,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import { isWidgetShareId } from '~/utils/community/widgetShareUrl'
+import { isCloudMode } from '~/sync/mode'
+import { getWidgetRecord } from '~/widgets/db'
 
 export interface WidgetShareSender {
   id: string
@@ -29,8 +35,10 @@ export interface WidgetDirectShare {
   id: string
   senderId: string
   recipientId: string
+  /** The sender's widget the snapshot was taken from — theirs, not the viewer's
+   *  unless the viewer is the sender. */
+  sourceWidgetId: string | null
   title: string
-  prompt: string | null
   code: string
   files: unknown[]
   createdAt: string
@@ -94,15 +102,16 @@ function toError(error: unknown): WidgetShareError {
   return new WidgetShareError(widgetShareProblemOf(error), message ?? undefined)
 }
 
+// Never `prompt`: the sender's prompt is not the recipient's to read (0158).
 const SHARE_COLUMNS =
-  'id, sender_id, recipient_id, title, prompt, code, files, created_at, accepted_at, accepted_widget_id'
+  'id, sender_id, recipient_id, source_widget_id, title, code, files, created_at, accepted_at, accepted_widget_id'
 
 interface ShareRow {
   id: string
   sender_id: string
   recipient_id: string
+  source_widget_id?: string | null
   title: string
-  prompt: string | null
   code: string
   files: unknown
   created_at: string
@@ -119,8 +128,8 @@ export function shareFromRow(
     id: row.id,
     senderId: row.sender_id,
     recipientId: row.recipient_id,
+    sourceWidgetId: row.source_widget_id?.trim() || null,
     title: row.title?.trim() || 'Widget',
-    prompt: row.prompt?.trim() ? row.prompt : null,
     code: row.code ?? '',
     files: Array.isArray(row.files) ? row.files : [],
     createdAt: row.created_at,
@@ -193,5 +202,29 @@ export function useWidgetDirectShare() {
     }
   }
 
-  return { load, accept }
+  /** Whether the viewer still has the widget [widgetId] — the sender's original,
+   *  which "Run" prefers over the share's snapshot. Read from the account's own
+   *  store: user_docs (owner-only RLS) in cloud mode, this device otherwise. Any
+   *  failure answers false, and the snapshot runs instead. */
+  async function hasOwnWidget(widgetId: string | null): Promise<boolean> {
+    if (!widgetId) return false
+    try {
+      if (!isCloudMode()) return !!(await getWidgetRecord(widgetId))
+      const viewer = auth.userId.value
+      if (!viewer) return false
+      const { data, error } = await db
+        .from('user_docs')
+        .select('doc_id')
+        .eq('user_id', viewer)
+        .eq('collection', 'widget')
+        .eq('doc_id', widgetId)
+        .eq('deleted', false)
+        .maybeSingle()
+      return !error && !!data
+    } catch {
+      return false
+    }
+  }
+
+  return { load, accept, hasOwnWidget }
 }

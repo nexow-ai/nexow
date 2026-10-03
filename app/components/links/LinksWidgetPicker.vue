@@ -28,7 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{ pick: [targetId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
+const { pictureFor, loadThumbnails } = useWidgetThumbnails()
 onMounted(loadThumbnails)
 
 const SCOPE_ORDER: LinkableScope[] = ['screen', 'workspace', 'other']
@@ -89,8 +89,8 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
               <UIcon name="i-lucide-link" class="size-2.5" />
             </span>
             <img
-              v-if="thumbnailFor(entry.id)"
-              :src="thumbnailFor(entry.id)"
+              v-if="pictureFor(entry.id)"
+              :src="pictureFor(entry.id)"
               :alt="entry.title"
               class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
               loading="lazy"

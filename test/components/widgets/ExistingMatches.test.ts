@@ -44,6 +44,8 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
 }))
 mockNuxtImport('useWidgetThumbnails', () => () => ({
   thumbnailFor: () => '',
+  // The cards show the chosen icon before the captured preview (pictureFor).
+  pictureFor: () => '',
   copyThumbnailTo: vi.fn(async () => {})
 }))
 

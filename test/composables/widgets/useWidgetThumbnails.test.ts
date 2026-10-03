@@ -24,6 +24,7 @@ interface FakeRecord { widgetId: string; versions: FakeVersion[]; activeVersionI
 
 const dbState = vi.hoisted(() => ({
   thumbs: new Map<string, string>(),
+  icons: {} as Record<string, string>,
   records: new Map<string, { widgetId: string; versions: { id: string; code: string }[]; activeVersionId: string | null }>()
 }))
 
@@ -31,6 +32,7 @@ vi.mock('~/widgets/db', () => ({
   getAllThumbnails: vi.fn(async () =>
     [...dbState.thumbs].map(([id, dataUrl]) => ({ id, dataUrl, updatedAt: 1 }))
   ),
+  getAllWidgetIcons: vi.fn(async () => ({ ...dbState.icons })),
   saveThumbnail: vi.fn(async (id: string, dataUrl: string) => { dbState.thumbs.set(id, dataUrl) }),
   getThumbnail: vi.fn(async (id: string) =>
     dbState.thumbs.has(id) ? { id, dataUrl: dbState.thumbs.get(id)!, updatedAt: 1 } : undefined
@@ -135,6 +137,7 @@ const rec = (widgetId: string, versions: FakeVersion[], activeVersionId: string 
 describe('useWidgetThumbnails', () => {
   beforeEach(() => {
     dbState.thumbs.clear()
+    dbState.icons = {}
     dbState.records.clear()
     libState.setEntries([])
     libState.persisted = []
@@ -146,6 +149,23 @@ describe('useWidgetThumbnails', () => {
   afterEach(() => {
     const { unregister } = useWidgetCapture()
     for (const id of registered.splice(0)) unregister(id)
+  })
+
+  it('shows a chosen icon before the captured preview, without making it one', async () => {
+    dbState.thumbs.set('a', 'data:image/jpeg;a')
+    dbState.thumbs.set('b', 'data:image/jpeg;b')
+    dbState.icons = { a: 'https://x.supabase.co/storage/v1/object/public/profile-posts/u/widget-icons/a-1.jpg' }
+
+    const { loadThumbnails, thumbnailFor, iconFor, pictureFor } = useWidgetThumbnails()
+    await loadThumbnails()
+
+    expect(pictureFor('a')).toBe(dbState.icons.a)
+    expect(iconFor('a')).toBe(dbState.icons.a)
+    // The capture pipeline asks thumbnailFor whether a preview exists yet; an icon is
+    // not one, so it must not answer for it.
+    expect(thumbnailFor('a')).toBe('data:image/jpeg;a')
+    expect(pictureFor('b')).toBe('data:image/jpeg;b')
+    expect(pictureFor('missing')).toBeUndefined()
   })
 
   it('loadThumbnails mirrors the persisted previews into reactive state', async () => {

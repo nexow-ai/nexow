@@ -23,7 +23,7 @@ const {
   linkPreview, refreshLinkPreview, dismissLinkPreview, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
-const { thumbnailFor } = useWidgetThumbnails()
+const { pictureFor } = useWidgetThumbnails()
 
 const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   label: t(`community.visibility.${tier}`),
@@ -136,7 +136,7 @@ function pickWidget(entry: LibraryEntry) {
   // Best-effort mosaic picture: reuse the library row's own thumbnail when it has
   // one (most do), otherwise stage the widget off-screen just long enough to
   // capture one. Either way the post ships fine even if this never resolves.
-  const cached = thumbnailFor(entry.id)
+  const cached = pictureFor(entry.id)
   if (cached) {
     setArtifactThumbnail(cached, entry.activeVersionId)
     return

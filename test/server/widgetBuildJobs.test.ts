@@ -56,6 +56,14 @@ const store = vi.hoisted(() => ({
 
 vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
 
+// The auto-title has its own suite (widgetAutoTitle.test.ts); here only WHEN it is asked
+// for matters. headHasTitle stays real — it decides that.
+const autoTitle = vi.hoisted(() => ({ name: vi.fn(async () => null as string | null) }))
+vi.mock('~~/server/utils/widgetAutoTitle', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetAutoTitle')>()),
+  nameUnnamedWidget: autoTitle.name
+}))
+
 /**
  * A deliberately small PostgREST stand-in: only the query shapes this module actually uses.
  * Building a general fake would hide which shapes are relied on.
@@ -440,6 +448,48 @@ describe('finishGenerationResult — the shared success/catch tail', () => {
     expect(docsOf('widget-version')).toHaveLength(1)
     expect(job.status).toBe('done')
     expect(job.version_id).toBe(versionId)
+  })
+
+  // A build the server finishes alone has no client left to name the widget, so a
+  // FIRST version on an unnamed head asks for a title — and nothing else does.
+  it('names the widget after its first version, only when it has no name yet', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    autoTitle.name.mockClear()
+    const db = makeDb()
+    const base = {
+      label: 'eur usd', model: 'claude-test', text: 'Built it.', code: 'export async function render(){}',
+      thinking: '', actions: [], usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      outChars: 1, durationMs: 1
+    }
+
+    const job = seedJob({ id: 'job-t1', turn_id: 'turn-t1', payer_id: 'host' } as Partial<JobRow>)
+    await finishGenerationResult(db, fakeGate().gate as never, job, { ...base, userText: 'prix eur usd stp', turnId: 'turn-t1' })
+    expect(autoTitle.name).toHaveBeenCalledTimes(1)
+    expect(autoTitle.name).toHaveBeenCalledWith(db, { userId: 'u1', payerId: 'host', widgetId: 'w1', prompt: 'prix eur usd stp' })
+    expect(job.status).toBe('done')
+
+    // A second version amends an existing widget: never renamed.
+    const job2 = seedJob({ id: 'job-t2', turn_id: 'turn-t2' })
+    await finishGenerationResult(db, fakeGate().gate as never, job2, { ...base, userText: 'make it blue', turnId: 'turn-t2' })
+    expect(autoTitle.name).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask for a title when the user already named the widget', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    autoTitle.name.mockClear()
+    store.docs.push({
+      user_id: 'u1', collection: 'widget', doc_id: 'w1', deleted: false, origin: 'mobile',
+      data: { widgetId: 'w1', versions: [], activeVersionId: null, meta: { title: 'My FX board' } }
+    })
+    const job = seedJob({ id: 'job-t3', turn_id: 'turn-t3' })
+    await finishGenerationResult(makeDb(), fakeGate().gate as never, job, {
+      label: 'x', userText: 'prix eur usd', turnId: 'turn-t3', text: 'Built.', code: 'export async function render(){}',
+      thinking: '', actions: [], usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      outChars: 1, durationMs: 1
+    })
+    expect(autoTitle.name).not.toHaveBeenCalled()
+    const head = store.docs.find((d) => d.collection === 'widget')!.data as { meta: { title: string } }
+    expect(head.meta.title).toBe('My FX board')
   })
 
   it('a genuinely empty result throws and never marks the job done', async () => {

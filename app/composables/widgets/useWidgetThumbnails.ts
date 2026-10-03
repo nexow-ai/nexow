@@ -8,7 +8,7 @@
 // The reactive map mirrors the persisted store so a preview captured while the
 // panel is open shows up immediately; `loadThumbnails()` hydrates it on open.
 
-import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
+import { getAllThumbnails, getAllWidgetIcons, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -102,6 +102,11 @@ function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null)
 export function useWidgetThumbnails() {
   // Reactive mirror of the persisted previews, keyed by id (widget or entry).
   const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
+  // The icons owners CHOSE (see ~/widgets/widgetIcon), same id space. Kept apart from the
+  // captured previews on purpose: a preview is telemetry the capture pipeline owns and
+  // rewrites after every build, an icon is a choice nothing here may overwrite — and the
+  // boot posters (adoptPosters) must keep showing what the widget looks like, not its icon.
+  const icons = useState<Record<string, string>>('nexow-widget-icons', () => ({}))
   const widgetLibrary = useWidgetLibrary()
   // Ids whose preview was (re)captured very recently, so the library / on-canvas
   // rows can pulse — making a new version's thumbnail update perceptible. Keyed by
@@ -131,8 +136,9 @@ export function useWidgetThumbnails() {
 
   async function loadThumbnails() {
     if (!import.meta.client) return
-    const all = await getAllThumbnails()
+    const [all, chosen] = await Promise.all([getAllThumbnails(), getAllWidgetIcons().catch(() => ({}))])
     thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
+    icons.value = chosen
   }
 
   /** Await the stored previews once per session — see `_loadedOnce`. */
@@ -152,6 +158,20 @@ export function useWidgetThumbnails() {
   /** The reactive preview data URL for an id, or undefined. */
   function thumbnailFor(id: string): string | undefined {
     return thumbnails.value[id]
+  }
+
+  /** The icon its owner chose for an id, or undefined. */
+  function iconFor(id: string): string | undefined {
+    return icons.value[id]
+  }
+
+  /**
+   * The picture to SHOW for an id: its chosen icon, else its captured preview. What every
+   * row, card and picker uses; `thumbnailFor` stays the capture pipeline's own question
+   * ("is there a preview yet?"), which an icon must not answer.
+   */
+  function pictureFor(id: string): string | undefined {
+    return icons.value[id] ?? thumbnails.value[id]
   }
 
   /** Persist a preview and update the reactive map. */
@@ -276,8 +296,11 @@ export function useWidgetThumbnails() {
 
   return {
     thumbnails,
+    icons,
     loadThumbnails,
     thumbnailFor,
+    iconFor,
+    pictureFor,
     isFresh,
     setThumbnail,
     copyThumbnailTo,

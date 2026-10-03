@@ -25,6 +25,7 @@ import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStora
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import * as collab from '~/sync/collabDb'
 import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
 import { flushCollabOutbox } from '~/sync/collabOutbox'
@@ -449,6 +450,12 @@ export interface WidgetRecord {
    * here only changes the draft.
    */
   api?: WidgetApiSpec
+  /**
+   * The icon its owner chose (see ~/widgets/widgetIcon for the contract). Head-only and
+   * written by the mobile app today; every head write here spreads the head it found, so
+   * it survives them.
+   */
+  icon?: WidgetIconSpec
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -509,6 +516,8 @@ export interface LibraryEntry {
    * two live APIs.
    */
   api?: WidgetApiSpec
+  /** The archived widget's chosen icon (see WidgetRecord.icon). */
+  icon?: WidgetIconSpec
 }
 
 /** A library entry that holds a conversation but no built version yet — archived
@@ -820,6 +829,25 @@ export async function getAllWidgetIds(): Promise<string[]> {
   if (isCloudMode()) return cloud.getAllWidgetIds()
   const keys = await (await db()).getAllKeys(STORE)
   return keys.map((k) => String(k))
+}
+
+/**
+ * Every chosen icon, keyed like the thumbnails: a live widget's id or a library entry's
+ * id, mapped to its picture (see ~/widgets/widgetIcon). Read when the panels load their
+ * previews; an id absent here shows its captured preview as before.
+ */
+export async function getAllWidgetIcons(): Promise<Record<string, string>> {
+  if (isCloudMode()) return cloud.getAllWidgetIcons()
+  const database = await db()
+  const icons: Record<string, string> = {}
+  // A cursor rather than getAll: only the `icon` of each record is wanted, and getAll
+  // would hold every widget's whole version history in memory at once to get it.
+  for (let cursor = await database.transaction(STORE).store.openCursor(); cursor; cursor = await cursor.continue()) {
+    const rec = cursor.value as WidgetRecord
+    if (rec.icon) Object.assign(icons, collectWidgetIcons([{ id: rec.widgetId, icon: rec.icon }]))
+  }
+  const entries = (await database.getAll(LIBRARY_STORE)) as LibraryEntry[]
+  return { ...icons, ...collectWidgetIcons(entries) }
 }
 
 /** The currently active version of a widget, or null if none generated yet. */
@@ -1312,6 +1340,8 @@ export async function saveToLibrary(input: {
   ancestry?: PublicCommit[]
   /** The declared API spec to archive alongside the code — see LibraryEntry.api. */
   api?: WidgetApiSpec
+  /** The widget's chosen icon — see LibraryEntry.icon. */
+  icon?: WidgetIconSpec
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -1329,7 +1359,8 @@ export async function saveToLibrary(input: {
     ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {}),
     ...(input.lineage ? { lineage: input.lineage } : {}),
     ...(input.ancestry?.length ? { ancestry: input.ancestry } : {}),
-    ...(input.api ? { api: input.api } : {})
+    ...(input.api ? { api: input.api } : {}),
+    ...(input.icon ? { icon: input.icon } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry

@@ -23,7 +23,9 @@ import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import { canonicalTree, versionFiles } from '~/widgets/files'
+import { titleFromPrompt } from '~/codegen/titleContract'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // Registers the cross-tab library subscriber only once, however many components
@@ -114,7 +116,10 @@ export function useWidgetLibrary() {
      *  the same reason it carries `lineage`: closing a widget and putting it back is
      *  a round trip, and a round trip that silently emptied the API tab would destroy
      *  a spec its author had spent a conversation writing. */
-    api?: WidgetApiSpec
+    api?: WidgetApiSpec,
+    /** The widget's chosen icon (see LibraryEntry.icon): a library round trip must not
+     *  hand a widget back with the default face its owner replaced. */
+    icon?: WidgetIconSpec
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client) return null
     // A conversation with no build yet is still worth archiving (a DRAFT) — it is
@@ -130,7 +135,7 @@ export function useWidgetLibrary() {
       ? null
       : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
     if (!entry) {
-      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api })
+      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api, icon })
     } else {
       // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
       // that is all it has in common. It is routinely the entry written after the last
@@ -139,7 +144,7 @@ export function useWidgetLibrary() {
       // Returning the match unchanged therefore destroyed the conversation on the ordinary
       // act of closing a widget. Folding is additive: nothing already on the entry is
       // overwritten (see applyLibraryHistoryPatch).
-      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry, api })
+      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry, api, icon })
     }
     library.value = await getLibrary()
     broadcastStoreChange('library')
@@ -158,7 +163,7 @@ export function useWidgetLibrary() {
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon)
   }
 
   /**
@@ -184,7 +189,8 @@ export function useWidgetLibrary() {
         rec.lineage,
         rec.ancestry,
         rec.origin,
-        rec.api
+        rec.api,
+        rec.icon
       )
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
@@ -228,12 +234,20 @@ export function useWidgetLibrary() {
       // is instantiated inside useDashboards, so taking an i18n dependency here would force
       // an i18n context on every consumer of the dashboard store. The first user message is
       // also simply a better label than "Recovered widget" — it is how the user thinks of it.
+      //
+      // A name the head already carries comes first: a widget built in the mobile app
+      // lives on no screen until it is placed, and its name — the user's rename or the
+      // auto-title — is filed in `meta.title` (WidgetMeta does not declare it, so it is
+      // read loosely). A prompt is shortened to a title rather than cut mid-word.
       const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
-      const title = rec.meta?.description?.slice(0, 60)
-        || firstAsk?.slice(0, 60)
-        || rec.versions[0]?.prompt?.slice(0, 60)
+      const named = (rec.meta as { title?: unknown } | undefined)?.title
+      const fromPrompt = (p: string | undefined) => (p ? titleFromPrompt(p) || p.slice(0, 60) : '')
+      const title = (typeof named === 'string' && named.trim())
+        || rec.meta?.description?.slice(0, 60)
+        || fromPrompt(firstAsk)
+        || fromPrompt(rec.versions[0]?.prompt?.trim())
         || 'Widget'
-      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon)
       if (!entry) continue
       await copyThumbnail(id, entry.id).catch(() => {})
       await deleteWidgetRecord(id)

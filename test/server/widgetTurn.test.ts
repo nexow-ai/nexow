@@ -59,6 +59,10 @@ describe('generate route', () => {
     const modeAt = src.indexOf('const isChat =')
     expect(turnAt).toBeGreaterThan(0)
     expect(turnAt).toBeLessThan(modeAt)
-    expect(src).toContain('body.messages = messagesForTurn(body.turn')
+    // The turn is now assembled in two steps — with the caller's venue context when it
+    // can be read and fits the caps, else without — so the assignment is spelled
+    // `??=` (see turnContext.test.ts for the context itself).
+    expect(src).toContain('body.messages ??= messagesForTurn(body.turn')
+    expect(src.indexOf('turnVenueContextFor(event')).toBeLessThan(modeAt)
   })
 })
