@@ -297,7 +297,7 @@ describe('POST /api/contact — acceptance', () => {
       ['support', 'support@nexow.ai'],
       ['sales', 'partners@nexow.ai'],
       ['partnership', 'partners@nexow.ai'],
-      ['other', 'hello@nexow.ai'],
+      ['other', 'admin@nexow.ai'],
       // The fold is case-insensitive, so the routing must survive it.
       ['Support', 'support@nexow.ai'],
       ['  PARTNERSHIP  ', 'partners@nexow.ai']
@@ -319,7 +319,7 @@ describe('POST /api/contact — acceptance', () => {
       // The prototype-chain names matter: `INBOXES[rawType]` would have resolved
       // 'constructor'/'toString' to a function and routed the message to `[object …]`.
       expect(record.type, String(type)).toBe('other')
-      expect(record.inbox, String(type)).toBe('hello@nexow.ai')
+      expect(record.inbox, String(type)).toBe('admin@nexow.ai')
     }
   })
 
