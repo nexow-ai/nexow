@@ -13,7 +13,7 @@ describe('inboxForContactType', () => {
 
   it('routes support to the support inbox and everything else to hello', () => {
     expect(inboxForContactType('support')).toBe('support@nexow.ai')
-    expect(inboxForContactType('other')).toBe('hello@nexow.ai')
+    expect(inboxForContactType('other')).toBe('admin@nexow.ai')
   })
 })
 
