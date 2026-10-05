@@ -56,8 +56,8 @@ Desktop.ini
 .claude
 .cursor
 
-# Local env & secrets
-.env
+# `.env` is tracked and encrypted with git-crypt. Unlock with
+# ~/.config/git-crypt/nexow.ai/nexow.key. `.env.*` still ignores local overrides.
 .env.*
 !.env.example
 *.pem

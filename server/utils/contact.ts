@@ -18,7 +18,7 @@ const INBOXES: Record<ContactType, string> = {
   support: 'support@nexow.ai',
   sales: 'partners@nexow.ai',
   partnership: 'partners@nexow.ai',
-  other: 'hello@nexow.ai',
+  other: 'admin@nexow.ai',
 }
 
 export function inboxForContactType(type: ContactType): string {

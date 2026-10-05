@@ -65,7 +65,7 @@ match its style).
 
 ## 3. Environment keys
 
-See `.env.example`. In short:
+`.env` is committed encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key` once. The working tree stays plaintext; the committed blob is ciphertext. See `.env.example`. In short:
 
 - `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY` — public, inlined into the client at
   build time (must be present in dev **and** the build/CI env).
