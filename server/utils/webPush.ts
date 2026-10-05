@@ -119,7 +119,7 @@ export function readVapidKeys(event?: H3Event): VapidKeys | null {
   const publicKey = env('VAPID_PUBLIC_KEY') ?? config.vapid?.publicKey ?? config.public.vapid?.publicKey ?? ''
   const privateKey = env('VAPID_PRIVATE_KEY') ?? config.vapid?.privateKey ?? ''
   if (!publicKey || !privateKey) return null
-  const subject = env('VAPID_SUBJECT') ?? config.vapid?.subject ?? 'mailto:support@nexow.ai'
+  const subject = env('VAPID_SUBJECT') ?? config.vapid?.subject ?? 'mailto:admin@nexow.ai'
   return { publicKey, privateKey, subject }
 }
 

@@ -42,7 +42,7 @@ export interface PlanMeta {
 }
 
 // Where the Partner "Contact us" button points. Placeholder — swap for the real inbox.
-export const PARTNER_CONTACT = 'mailto:partners@nexow.ai'
+export const PARTNER_CONTACT = 'mailto:admin@nexow.ai'
 
 /** Build the plan cards at a given credit margin (the coins stat shows the DERIVED monthly
  *  grant, so it always matches what the invoice will grant). Callers pass useCreditMargin();
