@@ -655,7 +655,7 @@ NUXT_ANTHROPIC_API_KEY=sk-ant-...   # operator key, only spent in platform mode
 # NUXT_CODEGEN_SECRET=…             # optional: also require this header on those routes
 ```
 
-`.env` is committed encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.key` once. The working tree stays plaintext; the blob in git is ciphertext. Plaintext `.env.*` overrides stay gitignored, and the key file is never committed.
+`.env` is committed encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key` once. The working tree stays plaintext; the blob in git is ciphertext. Plaintext `.env.*` overrides stay gitignored, and the key file is never committed.
 
 ---
 

@@ -116,7 +116,7 @@ flowchart LR
 > secret to `.env.example`, and check it before a fresh environment's first
 > deploy.
 
-Local `.env` is in git, encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.key` once. The working tree stays plaintext for the runtime; the committed blob is ciphertext. Plaintext `.env.*` overrides stay gitignored. The key file stays outside the repo and is never committed.
+Local `.env` is in git, encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key` once. The working tree stays plaintext for the runtime; the committed blob is ciphertext. Plaintext `.env.*` overrides stay gitignored. The key file stays outside the repo and is never committed.
 
 ---
 

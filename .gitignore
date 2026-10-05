@@ -56,8 +56,8 @@ Desktop.ini
 .claude
 .cursor
 
-# `.env` is tracked and encrypted with git-crypt. The key stays outside the repo
-# at ~/.config/git-crypt/nexow.key. `.env.*` still ignores local overrides and dumps.
+# `.env` is tracked and encrypted with git-crypt. Unlock with
+# ~/.config/git-crypt/nexow.ai/nexow.key. `.env.*` still ignores local overrides.
 .env.*
 !.env.example
 *.pem
