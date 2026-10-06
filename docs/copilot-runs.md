@@ -82,7 +82,12 @@ the old bug: a reload marked a live turn interrupted and overwrote the row with 
 | `list_widgets`, `read_widget`, `list_screens`, `create_screen`, `switch_screen`, `arrange_widgets`, `list_links` | |
 | `create_widget`, `refine_widget` — through a real `widget_build_jobs` row executed by `executeBuildJob`, so the version, thread, spend and cross-device "building…" state match a browser build | |
 
-Screens are edited as `screen` docs against a nominal 1440×860 canvas; every device
+Screens and widget boxes are read from, and edited in, the account's
+`workspace_layouts` row — the layout's only home since that cutover; the legacy
+`user_docs` `workspaces`/`screen` collections are never read. Each edit replaces one
+screen inside the blob under compare-and-set on `rev`, stamped with the run origin so
+every open tab adopts it live. Live-collaboration screens are refused (their geometry
+lives in `screen_collab_layout`). Edits target a nominal 1440×860 canvas; every device
 re-tiles for its own viewport. `switch_screen` updates the account's last-active
 pointer (not live-applied, by design).
 
