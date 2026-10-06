@@ -1,19 +1,19 @@
 // The account's replicated state, as a server-side Copilot run sees it.
 //
-// A run executes with no browser: what the user "has" — screens, widgets,
-// connections, wires — is exactly what their user_docs rows say (see
-// app/sync/docTypes.ts for the collections). This module is the read/write
-// adapter over those rows for the server tool executor. Every write carries a
-// server origin so each device's replicator treats it as a foreign change and
-// pulls it, and edits to a screen are read-modify-write of ONE doc so a
-// concurrent client edit of another screen is never touched.
+// A run executes with no browser: what the user "has" is what the cloud rows say —
+// screens and widget boxes in the account's workspace_layouts row (see the section
+// below), and connections, wires, widget state and settings in user_docs (see
+// app/sync/docTypes.ts for the collections). This module is the read/write adapter
+// over those rows for the server tool executor. Every write carries a server origin
+// so each device treats it as a foreign change and pulls it, and a screen edit
+// replaces only that screen inside the layout, under compare-and-set, so a concurrent
+// client edit of another screen is never touched.
 //
 // Credentials never live in user_docs; a connection's secrets are decrypted here
 // from the vault (user_secrets) for one call only — the ownerConnection.ts rule.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import { TREE_DOC_ID } from '~/sync/docTypes'
 import { decryptSecret } from './secretBox'
 import type { OpenedConnection } from './cloudConnections'
 
@@ -131,20 +131,152 @@ export async function writeUserDocs(db: Db, userId: string, writes: UserDocWrite
 }
 
 // ───────────────────────────── workspaces / screens ──────────────────────
+//
+// The layout's ONE home is public.workspace_layouts (migration 0053, app/sync/layoutSync.ts):
+// a single jsonb blob per account — workspaces, each with its screens and their widget
+// boxes. The legacy user_docs 'workspaces'/'screen' collections stopped being written at
+// that cutover, so reading them answered "no workspace yet" for every account created
+// since, and a stale frozen tree for every account older than it — while the user's
+// canvas was full of widgets.
+//
+// Writes go through the same compare-and-set on `rev` as push_workspace_layout (0062),
+// done here as a conditional UPDATE because a run executes with the service role (no
+// auth.uid() for the RPC). The row is stamped with the run origin, so every open tab
+// sees a foreign write with a higher rev and adopts it live (layoutSync's realtime
+// handler). A lost race re-reads and re-applies the edit to the fresh blob.
+
+/** A workspace as stored in the layout blob (useDashboards' Workspace minus its
+ *  local-only active pointer). */
+export interface LayoutWorkspace {
+  id: string
+  name: string
+  icon?: string
+  dashboards: Dashboard[]
+  [k: string]: unknown
+}
+
+export interface LayoutBlob {
+  schemaVersion?: number
+  workspaces: LayoutWorkspace[]
+}
+
+const LAYOUT_CAS_ATTEMPTS = 4
+
+function isLayoutBlob(v: unknown): v is LayoutBlob {
+  return !!v && typeof v === 'object' && Array.isArray((v as LayoutBlob).workspaces)
+}
+
+/** The account's authoritative layout and its rev, or null when it has none yet. */
+export async function readLayout(db: Db, userId: string): Promise<{ layout: LayoutBlob, rev: number } | null> {
+  const { data, error } = await db
+    .from('workspace_layouts')
+    .select('layout, rev')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw new Error(`layout read failed: ${error.message}`)
+  if (!data || !isLayoutBlob(data.layout)) return null
+  const layout = data.layout as LayoutBlob
+  for (const ws of layout.workspaces) if (!Array.isArray(ws.dashboards)) ws.dashboards = []
+  return { layout, rev: Number(data.rev) || 0 }
+}
+
+/**
+ * Read-modify-write the layout under compare-and-set. `mutate` edits the blob in place
+ * and may run more than once (a lost race re-runs it on the fresh blob), so it must
+ * derive everything from its argument. Returning false skips the write.
+ */
+export async function mutateLayout(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
+  for (let attempt = 0; attempt < LAYOUT_CAS_ATTEMPTS; attempt++) {
+    const row = await readLayout(db, userId)
+    if (!row) throw new Error('This account has no workspace yet — open the app once to create one.')
+    if (mutate(row.layout) === false) return row.layout
+    const { data, error } = await db
+      .from('workspace_layouts')
+      .update({
+        layout: row.layout as unknown as Json,
+        rev: row.rev + 1,
+        origin: COPILOT_RUN_ORIGIN,
+        updated_at: new Date().toISOString()
+      })
+      .eq('user_id', userId)
+      .eq('rev', row.rev)
+      .select('rev')
+    if (error) throw new Error(`layout write failed: ${error.message}`)
+    if (data?.length) return row.layout
+  }
+  throw new Error('The layout kept changing on another device — try again in a moment.')
+}
+
+function screenLocation(layout: LayoutBlob, screenId: string): { ws: LayoutWorkspace, index: number } | null {
+  for (const ws of layout.workspaces) {
+    const index = ws.dashboards.findIndex((d) => d.id === screenId)
+    if (index >= 0) return { ws, index }
+  }
+  return null
+}
+
+/** A live-collaboration screen keeps its geometry in screen_collab_layout; the blob
+ *  only holds an empty pointer to it, so editing it here would edit nothing real. */
+function assertEditable(screen: Dashboard): void {
+  if (screen.collabId) {
+    throw new Error(`Screen "${screen.name}" is a live shared session — edit it in the app, not from a background run.`)
+  }
+}
+
+function treeOf(layout: LayoutBlob): WorkspaceTreeDoc {
+  return {
+    schemaVersion: layout.schemaVersion,
+    workspaces: layout.workspaces.map((ws) => ({
+      id: ws.id,
+      name: ws.name,
+      ...(ws.icon !== undefined ? { icon: ws.icon } : {}),
+      dashboardIds: ws.dashboards.map((d) => d.id)
+    }))
+  }
+}
 
 export async function readWorkspaceTree(db: Db, userId: string): Promise<WorkspaceTreeDoc | null> {
-  return readUserDoc<WorkspaceTreeDoc>(db, userId, 'workspaces', TREE_DOC_ID)
+  const row = await readLayout(db, userId)
+  return row ? treeOf(row.layout) : null
 }
 
 export async function readScreen(db: Db, userId: string, screenId: string): Promise<Dashboard | null> {
-  return readUserDoc<Dashboard>(db, userId, 'screen', screenId)
+  const row = await readLayout(db, userId)
+  if (!row) return null
+  const at = screenLocation(row.layout, screenId)
+  return at ? at.ws.dashboards[at.index]! : null
 }
 
 export async function readScreens(db: Db, userId: string): Promise<Map<string, Dashboard>> {
-  const rows = await listUserDocs<Dashboard>(db, userId, 'screen')
   const out = new Map<string, Dashboard>()
-  for (const r of rows) if (r.data && typeof r.data === 'object') out.set(r.docId, r.data)
+  const row = await readLayout(db, userId)
+  for (const ws of row?.layout.workspaces ?? []) {
+    for (const d of ws.dashboards) if (d && typeof d === 'object' && Array.isArray(d.widgets)) out.set(d.id, d)
+  }
   return out
+}
+
+/**
+ * Edit ONE screen under compare-and-set: `edit` gets the freshest copy of the screen
+ * and may run again after a lost race, so it must derive its change from that copy.
+ * Every other screen and workspace in the blob is written back untouched.
+ */
+export async function updateScreen<T>(
+  db: Db,
+  userId: string,
+  screenId: string,
+  edit: (screen: Dashboard) => T
+): Promise<{ screen: Dashboard, result: T }> {
+  let out: { screen: Dashboard, result: T } | null = null
+  await mutateLayout(db, userId, (layout) => {
+    const at = screenLocation(layout, screenId)
+    if (!at) throw new Error('The active screen no longer exists — call list_screens and switch_screen first.')
+    const screen = at.ws.dashboards[at.index]!
+    assertEditable(screen)
+    if (!Array.isArray(screen.widgets)) screen.widgets = []
+    out = { screen, result: edit(screen) }
+  })
+  return out!
 }
 
 /** The settings doc for a durable localStorage key: `{ v: <raw string> }`. */
@@ -189,23 +321,15 @@ export async function resolveActiveScreen(
   return first ? { workspaceId: ws.id, screenId: first } : null
 }
 
-/** Rewrite one screen doc (read-modify-write by the caller). */
-export async function writeScreen(db: Db, userId: string, screen: Dashboard): Promise<void> {
-  await writeUserDocs(db, userId, [{ collection: 'screen', docId: screen.id, data: screen }])
-}
-
-/** Create a screen in `workspaceId` (tree + empty screen doc), return it. */
+/** Create an empty screen at the end of `workspaceId` (the first workspace if that one
+ *  is gone) — useDashboards.createDashboard's shape — and return it. */
 export async function createScreen(db: Db, userId: string, workspaceId: string, name: string): Promise<Dashboard> {
-  const tree = await readWorkspaceTree(db, userId)
-  if (!tree) throw new Error('This account has no workspace yet — open the app once to create one.')
-  const ws = tree.workspaces.find((w) => w.id === workspaceId) ?? tree.workspaces[0]
-  if (!ws) throw new Error('No workspace to add a screen to')
   const screen: Dashboard = { id: crypto.randomUUID(), name, widgets: [] }
-  ws.dashboardIds = [...ws.dashboardIds, screen.id]
-  await writeUserDocs(db, userId, [
-    { collection: 'screen', docId: screen.id, data: screen },
-    { collection: 'workspaces', docId: TREE_DOC_ID, data: tree }
-  ])
+  await mutateLayout(db, userId, (layout) => {
+    const ws = layout.workspaces.find((w) => w.id === workspaceId) ?? layout.workspaces[0]
+    if (!ws) throw new Error('No workspace to add a screen to')
+    ws.dashboards = [...ws.dashboards.filter((d) => d.id !== screen.id), screen]
+  })
   return screen
 }
 
