@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.35.0...v0.35.1-dev.1) (2026-10-06)
+
+
+### Bug Fixes
+
+* **copilot:** read and write the canvas from workspace_layouts in server runs ([6246ebc](https://github.com/nexow-ai/nexow/commit/6246ebcc1d7992dc2c0da76e678dc53dda6be012))
+
 # [0.35.0](https://github.com/nexow-ai/nexow/compare/v0.34.0...v0.35.0) (2026-10-05)
 
 ## [0.34.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.34.1-dev.3...v0.34.1-dev.4) (2026-10-05)
