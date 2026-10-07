@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.1...v0.35.1-dev.2) (2026-10-07)
+
+
+### Bug Fixes
+
+* **app:** ask for cookie consent without the boot splash ([079cfd5](https://github.com/nexow-ai/nexow/commit/079cfd50871bfea78727605e4c4a0c305d94f23d))
+
 ## [0.35.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.35.0...v0.35.1-dev.1) (2026-10-06)
 
 
