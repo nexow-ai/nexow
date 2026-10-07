@@ -59,5 +59,8 @@ const toaster = { position: 'bottom-left' as const }
     <TipsDeactivateModal />
     <AccountBadgeModal />
     <AccountAppLockOverlay />
+    <!-- First-run cookie consent. The auth wall waits on it before opening the
+         sign-in modal, so it must render wherever the wall can. -->
+    <UiCookieConsent />
   </UApp>
 </template>
