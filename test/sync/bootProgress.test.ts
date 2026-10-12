@@ -8,10 +8,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   bootStage,
+  bootActivityAt,
+  hangDelayMs,
   hydrateProgress,
   rememberHydrationSize,
   resetBootProgress,
   quietBootSplash,
+  touchBootActivity,
+  BOOT_HANG_MS,
   __resetBootProgress
 } from '~/sync/bootProgress'
 
@@ -34,6 +38,7 @@ beforeEach(() => {
 
 afterEach(() => {
   __resetBootProgress()
+  vi.useRealTimers()
   Object.assign(window, { nexowSplashProgress: undefined, nexowSplashQuiet: undefined })
 })
 
@@ -106,6 +111,44 @@ describe('boot progress', () => {
   it('asks the splash to stop animating when the widgets take the main thread', () => {
     quietBootSplash()
     expect(quiet).toHaveBeenCalled()
+  })
+
+  it('treats a hidden tab and the PIN glass as not-a-hang, and silence as one', () => {
+    const now = 1_000_000
+    const base = {
+      now,
+      since: now - 5_000,
+      hidden: false,
+      appLockHolding: false,
+      lockResumedAt: 0
+    }
+    // Still working: wait out the rest of the window.
+    expect(hangDelayMs(base)).toBe(BOOT_HANG_MS - 5_000)
+    // Nothing has happened for the whole window.
+    expect(hangDelayMs({ ...base, since: now - BOOT_HANG_MS })).toBe(0)
+    // Backgrounded phone: the OS froze the boot, it did not fail.
+    expect(hangDelayMs({ ...base, hidden: true, since: now - BOOT_HANG_MS - 1 })).toBe(BOOT_HANG_MS)
+    expect(hangDelayMs({ ...base, appLockHolding: true, since: now - BOOT_HANG_MS - 1 })).toBe(BOOT_HANG_MS)
+    // The glass just came down — hydration gets a fresh window even though the
+    // last progress report is older than that.
+    expect(hangDelayMs({ ...base, since: now - BOOT_HANG_MS, lockResumedAt: now - 4_000 })).toBe(BOOT_HANG_MS - 4_000)
+  })
+
+  it('a progress report is a sign of life', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-13T00:00:00Z'))
+    touchBootActivity()
+    const started = bootActivityAt()
+    vi.setSystemTime(new Date('2026-10-13T00:00:20Z'))
+    bootStage('hydrate', 0.2)
+    expect(bootActivityAt()).toBeGreaterThan(started)
+    expect(hangDelayMs({
+      now: Date.now(),
+      since: bootActivityAt(),
+      hidden: false,
+      appLockHolding: false,
+      lockResumedAt: 0
+    })).toBe(BOOT_HANG_MS)
   })
 
   it('is inert when no splash is listening', () => {
