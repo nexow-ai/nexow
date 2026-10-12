@@ -54,8 +54,8 @@ registers as it mounts (skipping the parked ones — off-screen screens are warm
 later and nobody is waiting on them) and reports when it hands over to the live
 widget, and the splash stays up until they all have. Every exit is bounded, because a
 splash that never leaves is worse than one that leaves early: `settled` (all in),
-`stalled` (3.5s with no further progress — one dead feed must not hold the app
-hostage), `timeout` (10s in total). The overlay also stops repainting its dot field
+`stalled` (2s with no further progress — one dead feed must not hold the app
+hostage), `timeout` (5s in total). The overlay also stops repainting its dot field
 for that phase (`nexowSplashQuiet`) — the main thread belongs to the sandboxes.
 
 **The progress bar is the boot, not a timer.** It used to ease to 88% in six seconds
