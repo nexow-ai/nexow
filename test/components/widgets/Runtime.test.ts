@@ -6,7 +6,7 @@ import { useWidgetStats } from '~/composables/widgets/useWidgetStats'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
 import { setPremiumTier } from '~/billing/entitlements'
-import { __resetWidgetMountQueue } from '~/widgets/mountQueue'
+import { __resetWidgetMountQueue, pendingWidgetMounts, settleWidgetMount } from '~/widgets/mountQueue'
 import { bootGateState, __resetBootGate } from '~/widgets/bootGate'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
@@ -613,6 +613,96 @@ describe('WidgetRuntime', () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+  })
+
+  // Reading order comes from the box's rect. The queue asks again on every later
+  // grant; a reading kept from the first ask sends a box that reflowed, scrolled
+  // into view, or was reused to the back of the line it has already left.
+  describe('mount order follows where the box is now', () => {
+    const live: { unmount: () => void }[] = []
+    const rects = new WeakMap<Element, DOMRect>()
+    let restoreRect: (() => void) | null = null
+
+    function isRuntimeRoot(el: Element): boolean {
+      const c = el.classList
+      return c.contains('h-full') && c.contains('w-full') && c.contains('overflow-hidden') && c.contains('bg-default')
+    }
+
+    function place(top: number): DOMRect {
+      const height = 180
+      const width = 320
+      return {
+        top, left: 0, bottom: top + height, right: width,
+        width, height, x: 0, y: top,
+        toJSON() { return { top: this.top, left: this.left } }
+      } as DOMRect
+    }
+
+    afterEach(() => {
+      restoreRect?.()
+      restoreRect = null
+      while (live.length) live.pop()!.unmount()
+      vi.useRealTimers()
+    })
+
+    async function mountAt(widgetId: string) {
+      const wrapper = await mountSuspended(WidgetRuntime, {
+        props: { code: 'export function render(){}', widgetId }
+      })
+      live.push(wrapper)
+      return wrapper
+    }
+
+    it('grants a widget that moves up ahead of one that is still below it', async () => {
+      __resetWidgetMountQueue(1)
+      const original = Element.prototype.getBoundingClientRect
+      const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (!isRuntimeRoot(this)) return original.call(this)
+        return rects.get(this) ?? place(0)
+      })
+      restoreRect = () => spy.mockRestore()
+
+      const slot = await mountAt('slot')
+      const high = await mountAt('high')
+      const mid = await mountAt('mid')
+      const low = await mountAt('low')
+
+      // One slot is already taken, so these three are waiting and have not been
+      // measured yet. High starts below the fold; mid is the top of the page.
+      const highRect = place(2400)
+      const midRect = place(80)
+      const lowRect = place(400)
+      rects.set(high.element, highRect)
+      rects.set(mid.element, midRect)
+      rects.set(low.element, lowRect)
+
+      const hasFrame = (w: typeof slot) => w.find('iframe').exists()
+      expect(hasFrame(slot)).toBe(true)
+      expect(hasFrame(high)).toBe(false)
+      expect(hasFrame(mid)).toBe(false)
+      expect(hasFrame(low)).toBe(false)
+      expect(pendingWidgetMounts()).toBe(3)
+
+      vi.useFakeTimers()
+      settleWidgetMount('slot')
+      await vi.advanceTimersByTimeAsync(200)
+      await nextTick()
+
+      expect(hasFrame(mid)).toBe(true)
+      expect(hasFrame(high)).toBe(false)
+      expect(hasFrame(low)).toBe(false)
+
+      // Still the same instance — a reflow, a scroll, or Nuxt reusing it — now at
+      // the top of the viewport, and still waiting on a slot.
+      highRect.top = 0
+      highRect.y = 0
+      highRect.bottom = highRect.height
+      settleWidgetMount('mid')
+      await vi.advanceTimersByTimeAsync(200)
+      await nextTick()
+
+      expect({ high: hasFrame(high), low: hasFrame(low) }).toEqual({ high: true, low: false })
     })
   })
 

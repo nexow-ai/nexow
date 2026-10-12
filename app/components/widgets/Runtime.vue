@@ -311,7 +311,36 @@ let cancelMountSlot: (() => void) | null = null
 
 // Paused (its screen is off-view) means nobody is looking at this one yet: it queues
 // behind the widgets on the screen that is actually up.
-const mountPriority = () => (props.paused ? 1 : 0)
+//
+// Among the widgets of the screen that IS up, the ones the user can actually see go first, in
+// reading order (top, then left), and anything scrolled or laid out beyond the viewport goes
+// after them — so the cascade fills in the way an eye reads the page instead of in
+// whatever order the store happened to list the widgets.
+//
+// The queue asks every waiter for its priority on every comparison of a grant. One layout
+// read per comparison would stall the boot this queue exists to spread out, so a reading
+// is reused until the current turn ends. The next grant measures again: this instance
+// stays mounted while its box reflows, the page scrolls, or Nuxt reuses it, and the
+// cascade has to follow the rect it has then.
+const rootEl = ref<HTMLElement | null>(null)
+let _geometryPriority: number | null = null
+let _geometryGen = 0
+function geometryPriority(): number {
+  if (_geometryPriority != null) return _geometryPriority
+  const el = rootEl.value
+  if (!el || typeof window === 'undefined') return 0
+  const r = el.getBoundingClientRect()
+  const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth
+  // Row-major reading order, with columns bucketed into 100px so a slightly ragged row
+  // still reads left to right; off-screen widgets sit behind every visible one.
+  const gen = ++_geometryGen
+  _geometryPriority = (inView ? 0 : 500) + Math.max(0, r.top) / 10 + Math.max(0, r.left) / 10000
+  queueMicrotask(() => {
+    if (_geometryGen === gen) _geometryPriority = null
+  })
+  return _geometryPriority
+}
+const mountPriority = () => (props.paused ? 1_000_000 : geometryPriority())
 
 /** While the boot splash is still up, this box is one of the things it is waiting for
  *  (see ~/widgets/bootGate). Null for a parked widget — its screen is off-view, so
@@ -417,6 +446,10 @@ watch(mounted, (on) => { if (on) capture.register(props.widgetId, captureEntry) 
 watch(
   () => props.widgetId,
   (id, old) => {
+    // A reused instance stays mounted under the new widget id. Drop the reading
+    // so the next ask measures the box it sits in now.
+    _geometryPriority = null
+    _geometryGen++
     capture.unregister(old, captureEntry)
     if (mounted.value) capture.register(id, captureEntry)
     // The embed belongs to the widget, not to this component instance.
@@ -535,7 +568,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative h-full w-full overflow-hidden bg-default">
+  <div ref="rootEl" class="relative h-full w-full overflow-hidden bg-default">
     <iframe
       v-if="mounted"
       :key="frameKey"
