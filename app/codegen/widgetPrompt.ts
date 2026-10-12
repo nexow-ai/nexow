@@ -18,6 +18,7 @@ import {
 } from '../connections/scanWidgetCode'
 import { ENTRY_PATH, scannableCode, type WidgetFile } from '~/widgets/files'
 import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
+import { PERFORMANCE_CONTRACT_PROMPT, lintWidgetPerformance } from '~/codegen/widgetPerf'
 import { repoMap } from '~/codegen/repoDraft'
 import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
 
@@ -162,6 +163,8 @@ DATA STATES (loading / empty / error — MANDATORY)
     * ERROR: catch EVERY ctx.data rejection (and branch on the returned \`status\` for ctx.data.http/customApi) and render the error's message text in ctx.mount. Never swallow an error into a blank screen or only console.log it.
 - This applies inside canvas/animation rendering too: while the data array is still empty, DRAW the loading/empty message on the canvas each frame instead of skipping the paint — a skipped paint is a blank widget (and see ANIMATION LOOPS above for why that branch must not touch requestAnimationFrame).
 - Whichever path resolves — data, empty, or error — the previous state's UI must be replaced, so the user always sees exactly one of: content, loading, empty/connect, or error.
+
+${PERFORMANCE_CONTRACT_PROMPT}
 
 MOBILE AND TOUCH LAYOUTS
 - Every widget must work at phone width as well as inside a desktop dashboard card. Treat \`ctx.mount\` as a responsive container, not a desktop canvas.
@@ -1264,11 +1267,18 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
  *   footing as a widget that renders nothing. Here, though, they buy exactly what they are
  *   worth — the one automatic in-turn repair round the verifier already spends, while the
  *   build's context is hot and the fix costs one edit_file.
+ * - `lintWidgetPerformance` findings are the PERFORMANCE CONTRACT (paint before awaiting, no
+ *   sub-250ms timers). Same footing as the docs lint: a slow widget still works, so it is
+ *   a repair-round finding, not a red build.
  */
 export function buildVerifierLint(
   providers?: GenProvider[]
 ): (code: string, files?: WidgetFile[]) => string[] {
-  return (code, files) => [...lintWidgetCode(code, providers, files), ...lintWidgetDocs(files)]
+  return (code, files) => [
+    ...lintWidgetCode(code, providers, files),
+    ...lintWidgetDocs(files),
+    ...lintWidgetPerformance(code, files)
+  ]
 }
 
 /**
