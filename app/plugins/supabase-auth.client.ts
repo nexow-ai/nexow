@@ -14,14 +14,15 @@
 
 import { notify } from '~/utils/notify'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
-import { bootState, setBootState, setBootRetry } from '~/composables/account/useAppBoot'
+import { bootState, setBootState, setBootRetry, useAppBoot } from '~/composables/account/useAppBoot'
 import { onSecondFactorCleared } from '~/composables/account/useMfa'
-import { setSyncSession } from '~/sync/session'
+import { liveUid, setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
 import {
   hydrateDeferredCollections,
   hydrateFromCloud,
+  HydrationSuperseded,
   startDocFeed,
   stopDocFeed,
   teardownCloudReplication,
@@ -29,7 +30,7 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { startBootTrace, type BootTrace } from '~/sync/bootTrace'
-import { bootStage } from '~/sync/bootProgress'
+import { bootStage, touchBootActivity, withDeadline } from '~/sync/bootProgress'
 import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 import { primePostersSoon } from '~/widgets/posters'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
@@ -355,6 +356,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   /** Account id of the in-flight or last-finished boot — coalesces claims refreshes. */
   let bootedUid: string | null = null
   let bootInFlight: Promise<void> | null = null
+  /** Bumped by every boot and by Try again, so a hung attempt cannot paint over
+   *  the one that replaced it. */
+  let bootToken = 0
+  /** One automatic retry per visit to the error screen (radio woke up, tab thawed). */
+  let autoRetried = false
 
   /**
    * Print the boot line once the first screen is genuinely up.
@@ -384,6 +390,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (bootedUid === uid && bootInFlight) return bootInFlight
     if (bootedUid === uid && ['ready', 'hydrating'].includes(bootState())) return
 
+    const token = ++bootToken
     const rebooting = bootedOnce
     bootedOnce = true
     bootedUid = uid
@@ -472,9 +479,14 @@ export default defineNuxtPlugin((nuxtApp) => {
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
-        const { rows } = await hydrateFromCloud()
+        const { rows, delta, offline } = await hydrateFromCloud({ stillCurrent: () => token === bootToken })
+        if (token !== bootToken) return
         trace.mark('hydrate')
-        trace.detail(`${rows} docs`)
+        trace.detail(
+          offline ? `${rows} docs, offline snapshot`
+            : delta === undefined ? `${rows} docs`
+              : `${rows} docs, snapshot + ${delta} changed`
+        )
         bootStage('layout')
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
@@ -504,6 +516,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         // until its widgets have painted (~/widgets/bootGate). The last quarter of the
         // bar is that: "3 of 12 widgets".
         bootStage('widgets', 0)
+        if (token !== bootToken) return
         setBootState('ready')
         reportTraceAfterWidgets(trace)
         // The rest of the account (previews, usage, notices, assistant transcripts)
@@ -511,6 +524,9 @@ export default defineNuxtPlugin((nuxtApp) => {
         // Never awaited: nothing on the first frame reads any of it.
         detached(() => hydrateDeferredCollections(), 'loading previews, usage and notices')
       } catch (err) {
+        // Try again (or a newer sign-in) already owns the boot. Painting this
+        // attempt's error — or its late success — would clobber that.
+        if (token !== bootToken || err instanceof HydrationSuperseded) return
         // An involuntary sign-out mid-hydration must land on the wall (a retry with
         // no user is inert); everything else surfaces the retryable error screen.
         if (!user.value && !session.value) setBootState('wall')
@@ -531,7 +547,37 @@ export default defineNuxtPlugin((nuxtApp) => {
   function bootWithContext(u: { sub?: string; id?: string }): Promise<void> {
     return nuxtApp.runWithContext(() => bootForUser(u))
   }
-  setBootRetry(() => {
+  /**
+   * Profile read for a boot. The first request of a cold mobile open often fails
+   * (radio still waking, access token still refreshing) and `loadProfile` swallows
+   * that into a null profile, which the boot then fail-closes into the error
+   * screen. A short retry, and a deadline so a request that never answers cannot
+   * hold the splash until the hang clock gives up.
+   */
+  async function loadProfileForBoot(): Promise<void> {
+    const pauses = [0, 800, 2_000]
+    for (let i = 0; i < pauses.length; i++) {
+      const pause = pauses[i] ?? 0
+      if (pause) await new Promise((r) => setTimeout(r, pause))
+      touchBootActivity()
+      try {
+        await withDeadline((async () => {
+          await liveUid()
+          await loadProfile()
+        })(), 12_000, 'profile timed out')
+      } catch {
+        /* next attempt, then the boot's own fail-closed profile check */
+      }
+      if (profile.value) return
+    }
+  }
+  function retryBoot(): void {
+    // Drop the in-flight attempt first. Otherwise Try again awaits the same hung
+    // pull that the splash just gave up on, and the button does nothing.
+    bootToken++
+    bootedUid = null
+    bootInFlight = null
+    const token = bootToken
     const u = user.value
     if (!u) {
       // A claims flicker isn't a sign-out: recover from the live session (which
@@ -543,7 +589,27 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Re-read the profile too: an unreadable profile row is itself a boot error
     // (see the fail-closed gate above), and retrying with the stale null would
     // error forever.
-    detached(() => loadProfile().then(() => bootWithContext(u)), 'retrying the boot')
+    detached(() => loadProfileForBoot().then(() => {
+      if (token !== bootToken) return
+      return bootWithContext(u)
+    }), 'retrying the boot')
+  }
+  setBootRetry(retryBoot)
+  // The error screen is what a cold mobile open used to die on. Coming back to
+  // the tab, or the radio finally reporting online, gets one quiet retry — the
+  // user already asked to open the app.
+  const bootRef = useAppBoot().bootState
+  watch(bootRef, (state) => {
+    if (state !== 'error') autoRetried = false
+  })
+  const autoRetryBoot = () => {
+    if (bootState() !== 'error' || autoRetried) return
+    autoRetried = true
+    retryBoot()
+  }
+  window.addEventListener('online', autoRetryBoot)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') autoRetryBoot()
   })
 
   // If the auth modal closes during an add-account flow without a new sign-in,
@@ -586,8 +652,13 @@ export default defineNuxtPlugin((nuxtApp) => {
         // fetch instead of after it (one fewer serial round-trip under the
         // splash). It never rejects (failures read as "no code owed").
         const owesCodePromise = owesSecondFactor()
-        detached(() => loadProfile().then(async () => {
-          const reloading = await accounts.onSignedIn(u, profile.value)
+        const signedInToken = bootToken
+        touchBootActivity()
+        detached(() => loadProfileForBoot().then(async () => {
+          if (signedInToken !== bootToken) return
+          // Bookkeeping. A wedged write here must not hold the workspace behind
+          // the splash — the boot is the thing the user is waiting on.
+          const reloading = await withDeadline(accounts.onSignedIn(u, profile.value), 8_000).catch(() => false)
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
 
@@ -595,7 +666,9 @@ export default defineNuxtPlugin((nuxtApp) => {
           // including OAuth, which returns through a redirect and never touches the
           // modal's own sign-in handler. A session that owes a code is not finished
           // signing in, so this gate outranks the pick-a-handle one.
-          const owesCode = await owesCodePromise
+          // A hung probe reads as "no code owed" — the same as a failed one. The
+          // server still refuses an aal1 session that actually owes a code.
+          const owesCode = await withDeadline(owesCodePromise, 12_000).catch(() => false)
           if (owesCode) {
             openAuth('mfa')
           } else if (!isReset && profile.value && !profile.value.username) {
@@ -603,6 +676,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           }
 
           const startBoot = async (): Promise<void> => {
+            if (signedInToken !== bootToken) return
             if (reloading || isAccountSwitchInProgress()) return
             // An in-progress account switch runs its own hydration as part of the
             // swap; double-hydrating here would race it. The RESET path boots too:
