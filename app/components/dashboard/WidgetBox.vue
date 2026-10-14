@@ -192,6 +192,59 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   onFocus: () => emit('focus')
 })
 
+// ---- the body holds still while the box glides ---------------------------------
+//
+// A box that is not under the pointer reaches its new rect through a 300ms transition
+// of left/top/width/height (the class on the root). Width and height are LAYOUT
+// properties: every frame of that glide used to resize the body, and with it the
+// widget's iframe — a document relayout and, for any chart with a ResizeObserver, a
+// full re-render, per frame, per widget. A panel sliding open in push mode does this
+// to every box on the screen at once, which is where its dropped frames came from.
+//
+// So for the length of the glide the body keeps the size it had: the frame moves and
+// resizes on the compositor-cheap side (one box, no children relayout), the content
+// is cropped or leaves a little room, and when the box settles the body snaps to the
+// final size in ONE resize. Position-only changes never freeze: moving a box does not
+// resize anything inside it. A live resize by the user (`interacting`) never freezes
+// either — that one tracks the pointer by design.
+const boxEl = ref<HTMLElement | null>(null)
+const frozenBody = ref<{ w: number; h: number } | null>(null)
+const frozenBodyStyle = computed(() =>
+  frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
+)
+/** The glide is 300ms; a settle that never fires (reduced motion, a box whose
+ *  transition was cut short) must still release the body. */
+const BODY_FREEZE_MS = 380
+let unfreezeTimer: ReturnType<typeof setTimeout> | null = null
+function unfreezeBody() {
+  if (unfreezeTimer) { clearTimeout(unfreezeTimer); unfreezeTimer = null }
+  frozenBody.value = null
+}
+watch(
+  () => [box.value.w, box.value.h] as const,
+  ([w, h], prev) => {
+    if (!prev || (w === prev[0] && h === prev[1])) return
+    if (interacting.value) { unfreezeBody(); return }
+    if (!frozenBody.value) {
+      // Measured, not derived: the body is the box minus the header and border, and the
+      // one read happens before the first glide frame has been laid out.
+      const body = boxEl.value?.querySelector<HTMLElement>('[data-widget-body]')
+      if (!body) return
+      const r = body.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      frozenBody.value = { w: r.width, h: r.height }
+    }
+    if (unfreezeTimer) clearTimeout(unfreezeTimer)
+    unfreezeTimer = setTimeout(unfreezeBody, BODY_FREEZE_MS)
+  }
+)
+watch(interacting, (on) => { if (on) unfreezeBody() })
+onBeforeUnmount(unfreezeBody)
+function onBoxSettled() {
+  onSettled()
+  unfreezeBody()
+}
+
 // Layout choreography: a box the Copilot just built MATERIALIZES onto the canvas,
 // and a box the composer is re-tiling GLIDES with a lit edge, so an AI-composed
 // dashboard is something you watch being arranged rather than a screen that
@@ -826,6 +879,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
 <template>
   <div
+    ref="boxEl"
     :data-widget-id="widget.id"
     class="group absolute"
     :class="[
@@ -859,7 +913,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"
-    @transitionend.self="onSettled"
+    @transitionend.self="onBoxSettled"
   >
     <!-- Clipping shell: rounded corners + border clip the header/body. The link
          port (below) lives OUTSIDE this so it can straddle the bottom edge. -->
@@ -960,6 +1014,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <WidgetsView
       v-if="!isTiled"
       :widget="widget"
+      :style="frozenBodyStyle"
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="expanded"
