@@ -105,6 +105,23 @@ function dormant(id: string, index: number): boolean {
   if (s && index >= s.from && index <= s.to) return false
   return true
 }
+
+// ---- which screens get a canvas at all ---------------------------------------
+//
+// A screen outside the live set does not render its boxes either. Every box is a
+// header, a menu, a body and a hundred-odd nodes of chrome, and building one for
+// every widget on every screen of every workspace was the "mount" phase of the boot
+// — four to six seconds and 70k DOM nodes for a workspace of a dozen screens, most of
+// it for canvases nobody had looked at. Those screens are an empty strip on the track
+// until they come into the live set (slid to, or next to the screen on display);
+// the canvas then mounts in a few milliseconds and its widgets boot behind their
+// posters, exactly as they do on a cold boot. A pane that is not the visible
+// workspace keeps only the screen it is on, so a workspace switch has something to
+// slide in while the rest of that pane catches up.
+function rendered(id: string): boolean {
+  if (id === activeScreenId.value) return true
+  return props.active && live.value.has(id)
+}
 </script>
 
 <template>
@@ -124,7 +141,8 @@ function dormant(id: string, index: number): boolean {
     >
       <!-- `active` marks the visible screen; the canvas ANDs it with the pane's
            provided workspace-active flag to gate its widgets' live runtimes. -->
-      <DashboardCanvas :dashboard="d" :active="d.id === activeScreenId" />
+      <DashboardCanvas v-if="rendered(d.id)" :dashboard="d" :active="d.id === activeScreenId" />
+      <div v-else class="h-full w-full" />
     </section>
   </div>
 </template>

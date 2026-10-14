@@ -118,13 +118,16 @@ export function __resetWidgetMountWarmup(): void {
 // that workspace is shown, which is why the wire picker labels that group.
 
 //  • LIVE SET (`useScreenLiveSet`) — which of the visible workspace's OFF-SCREEN
-//    screens may keep their runtimes. The pane keeps every screen mounted, but only
-//    the screens inside ~/widgets/screenBudget (recently shown, or next to the one on
-//    display) hold live iframes; the rest render placeholders until they are slid to,
-//    then boot through the mount queue behind their last still. This is the one
-//    deliberate hole in "freeze, don't tear down": a screen outside the budget is
-//    torn down, because on a production build a workspace of a dozen screens ran 70+
-//    sandboxes at idle and dropped frames doing nothing. The screen on display is
+//    screens may keep their runtimes. The pane keeps every screen's SLOT on the
+//    track, but only the screens inside ~/widgets/screenBudget (recently shown, or
+//    next to the one on display) hold live iframes — and only those render their
+//    boxes at all (WorkspacePane `rendered`); the rest are an empty strip until they
+//    are slid to, then mount their boxes and boot their widgets through the mount
+//    queue behind their last stills. This is the one deliberate hole in "freeze,
+//    don't tear down": a screen outside the budget is torn down, because on a
+//    production build a workspace of a dozen screens ran 70+ sandboxes at idle,
+//    dropped frames doing nothing, and spent four to six seconds of every boot
+//    building boxes for canvases nobody was looking at. The screen on display is
 //    always in the set.
 
 const ACTIVE_KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetsActive')

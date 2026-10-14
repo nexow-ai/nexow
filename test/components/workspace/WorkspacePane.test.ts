@@ -99,8 +99,10 @@ describe('WorkspacePane', () => {
 
     const background = await mount({ active: false })
     expect(background.props('active')).toBe(false)
-    // The screen flag is about position within the pane, not about running.
-    expect(canvases(background).map(c => c.props('active'))).toEqual([false, true, false])
+    // A backgrounded pane keeps only the screen it is on (the one a workspace switch
+    // slides in); the screen flag is about position within the pane, not about running.
+    expect(canvases(background).map(c => c.props('active'))).toEqual([true])
+    expect(background.findAll('section')).toHaveLength(3)
   })
 
   // A brand-new workspace has one screen; the track maths must not divide by zero.
@@ -139,14 +141,18 @@ describe('WorkspacePane live budget', () => {
   it('lifts dormancy from every screen a slide passes over, and brings the target live at once', async () => {
     state.activeScreenId = 'd1'
     const wrapper = await mount({ workspace: workspace(['d1', 'd2', 'd3', 'd4'], 8) })
-    // 8 widgets each with a budget of 6: nothing but the active screen is live.
+    // 8 widgets each with a budget of 6: nothing but the active screen is live — and
+    // only the live screens get a canvas at all.
     expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, true, true, true])
+    expect(canvases(wrapper)).toHaveLength(1)
 
     state.activeScreenId = 'd4'
     await wrapper.setProps({ workspace: workspace(['d1', 'd2', 'd3', 'd4'], 8) })
     await wrapper.vm.$nextTick()
-    // Mid-slide: d2 and d3 are on the way, d4 is the destination.
+    // Mid-slide: d2 and d3 are on the way, d4 is the destination and has its canvas now;
+    // d1 keeps its runtimes until the slide has ended and the browser is idle.
     expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, false, false, false])
+    expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd4'])
   })
 })
 
