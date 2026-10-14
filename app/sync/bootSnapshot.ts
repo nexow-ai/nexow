@@ -25,12 +25,24 @@
 //     cannot see, e.g. a local optimistic write the server later refused.
 //   * It is scoped by account, dropped on sign-out / device wipe, and never read for a
 //     different uid.
-import { openDB, type IDBPDatabase } from 'idb'
+//   * ONE TAB WRITES. Two tabs of one account share this database, and a snapshot is only
+//     meaningful as the image of a single cache: interleaved batches from two caches at
+//     different points in the feed can pair an older row with a newer watermark (the delta
+//     then never re-sends it), and one tab's rebuild can be marked `complete` by another
+//     tab's batch while it is half written — a closed tab would then leave a "complete"
+//     snapshot with documents missing. So the tab that wins an exclusive Web Lock for the
+//     account is the only writer; the others only read. Where Web Locks do not exist the
+//     tab writes, exactly as before.
+import { deleteDB, openDB, type IDBPDatabase } from 'idb'
 import { setCacheObserver, type CacheObserver } from '~/sync/cache'
 import type { DocCollection } from '~/sync/docTypes'
 
 export const SNAPSHOT_DB_NAME = 'nexow-docs-snapshot'
-const DB_VERSION = 1
+/** 2 because a v1 database with NO stores can exist (anything that opened the name without
+ *  an upgrade handler creates one, and a plain `openDB(name, 1)` then finds it "current" and
+ *  never builds the stores — the snapshot would silently never work on that device). The
+ *  upgrade is additive, so bumping the version makes every such database build its stores. */
+const DB_VERSION = 2
 const DOCS = 'docs'
 const META = 'meta'
 /** Bump when the stored shape changes: an older snapshot is then ignored, not migrated. */
@@ -64,18 +76,31 @@ export interface LoadedSnapshot {
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
+function openSnapshotDb(): Promise<IDBPDatabase> {
+  return openDB(SNAPSHOT_DB_NAME, DB_VERSION, {
+    upgrade(database) {
+      if (!database.objectStoreNames.contains(DOCS)) database.createObjectStore(DOCS, { keyPath: 'key' })
+      if (!database.objectStoreNames.contains(META)) database.createObjectStore(META, { keyPath: 'uid' })
+    },
+    blocking() {
+      void dbPromise?.then((d) => d.close()).catch(() => {})
+      dbPromise = null
+    }
+  })
+}
+
 function db(): Promise<IDBPDatabase> {
   if (!dbPromise) {
-    dbPromise = openDB(SNAPSHOT_DB_NAME, DB_VERSION, {
-      upgrade(database) {
-        if (!database.objectStoreNames.contains(DOCS)) database.createObjectStore(DOCS, { keyPath: 'key' })
-        if (!database.objectStoreNames.contains(META)) database.createObjectStore(META, { keyPath: 'uid' })
-      },
-      blocking() {
-        void dbPromise?.then((d) => d.close()).catch(() => {})
-        dbPromise = null
-      }
-    })
+    dbPromise = (async () => {
+      const d = await openSnapshotDb()
+      if (d.objectStoreNames.contains(DOCS) && d.objectStoreNames.contains(META)) return d
+      // A database at this version without its stores (an upgrade that never completed, or
+      // something else opened the name): it holds nothing of ours, so rebuild it from scratch
+      // rather than leave the snapshot silently dead for this device.
+      d.close()
+      await deleteDB(SNAPSHOT_DB_NAME)
+      return openSnapshotDb()
+    })()
     dbPromise.catch(() => {
       dbPromise = null
     })
@@ -147,6 +172,64 @@ let _generation = 0
  *  delta pull so a batch cannot land against the pre-seed cache. */
 let _held = false
 
+/** Whether THIS tab owns the snapshot: true = yes, false = another tab does, null = still
+ *  asking the lock manager (mutations queue meanwhile and are dropped if the answer is no). */
+let _writer: boolean | null = true
+let _writerSettled: Promise<boolean> = Promise.resolve(true)
+let _claimId = 0
+let _claimUid = ''
+let _lockHold: (() => void) | null = null
+const WRITER_LOCK_PREFIX = 'nexow-docs-snapshot:'
+
+function releaseWriterLock(): void {
+  const hold = _lockHold
+  _lockHold = null
+  hold?.()
+}
+
+/** Ask for the account's writer lock. Held for the life of the tab (the browser releases it
+ *  when the page goes away) or until the account is unbound. */
+function claimWriter(uid: string): void {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (!locks || typeof locks.request !== 'function') {
+    _writer = true
+    _writerSettled = Promise.resolve(true)
+    return
+  }
+  // The same account asked for again by this tab (a retried boot): keep the claim in hand —
+  // releasing it to re-ask races our own release and could lock this tab out.
+  if (_claimUid === uid && (_writer === null || _lockHold)) return
+  releaseWriterLock()
+  _claimUid = uid
+  _writer = null
+  const claim = ++_claimId
+  _writerSettled = new Promise<boolean>((settle) => {
+    locks
+      .request(`${WRITER_LOCK_PREFIX}${uid}`, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+        // Not available (another tab writes), or this claim was overtaken while it waited.
+        if (!lock || claim !== _claimId) {
+          settle(false)
+          return undefined
+        }
+        settle(true)
+        return new Promise<void>((release) => {
+          _lockHold = release
+        })
+      })
+      .catch(() => settle(false))
+  })
+  void _writerSettled.then((ok) => {
+    if (claim !== _claimId) return
+    _writer = ok
+    if (!ok) {
+      _queue = new Map()
+      _building = false
+    } else if (_queue.size || _building) {
+      schedule()
+    }
+  })
+}
+
 function schedule(): void {
   if (_timer || _broken || _held) return
   _timer = setTimeout(() => {
@@ -159,7 +242,7 @@ function schedule(): void {
  *  write it. Serialised on one chain: batches land in the order they were cut. */
 function flush(): Promise<void> {
   const uid = _uid
-  if (!uid || _broken || _held || (!_queue.size && !_building)) return _chain
+  if (!uid || _broken || _held || _writer !== true || (!_queue.size && !_building)) return _chain
   const gen = _generation
   const ops = [..._queue.values()]
   const keys = [..._queue.keys()]
@@ -212,19 +295,20 @@ function flush(): Promise<void> {
 
 const observer: CacheObserver = {
   set(c, id, data) {
-    if (!_uid || _excluded.has(c)) return
+    if (!_uid || _writer === false || _excluded.has(c)) return
     // Same key flush writes (`uid, collection, id`). An empty uid would coalesce two
     // accounts' docs onto one entry and would not match the range the snapshot is read by.
     _queue.set(docKey(_uid, c, id), { c, id, data })
     schedule()
   },
   remove(c, id) {
-    if (!_uid || _excluded.has(c)) return
+    if (!_uid || _writer === false || _excluded.has(c)) return
     _queue.set(docKey(_uid, c, id), { c, id, del: true })
     schedule()
   },
   reset() {
-    if (!_uid) return
+    // Another tab owns the snapshot: its rows are not ours to drop.
+    if (!_uid || _writer === false) return
     // A full pull is replacing the working set: the old snapshot is no longer a prefix of
     // anything, so drop it and rebuild from the rows about to be set.
     _generation++
@@ -236,6 +320,8 @@ const observer: CacheObserver = {
     const gen = _generation
     _chain = _chain
       .then(async () => {
+        // Still asking the lock manager: the rebuild only starts if the answer is yes.
+        if (!(await _writerSettled)) return
         const d = await db()
         const tx = d.transaction([DOCS, META], 'readwrite')
         void tx.objectStore(DOCS).delete(uidRange(uid))
@@ -271,6 +357,7 @@ export function bindBootSnapshot(
   _building = false
   _builtAt = opts.builtAt ?? 0
   _held = false
+  claimWriter(uid)
   setCacheObserver(observer)
   if (typeof document !== 'undefined' && !_exitBound) {
     _exitBound = true
@@ -285,6 +372,11 @@ let _exitBound = false
  *  snapshot of an account must never receive another account's mutations. */
 export function unbindBootSnapshot(): void {
   _generation++
+  _claimId++
+  releaseWriterLock()
+  _claimUid = ''
+  _writer = true
+  _writerSettled = Promise.resolve(true)
   _uid = ''
   _queue = new Map()
   _building = false
@@ -326,6 +418,8 @@ export async function flushBootSnapshot(): Promise<void> {
   if (_timer) clearTimeout(_timer)
   _timer = null
   if (_held) return
+  // A tab that does not own the snapshot has nothing to write.
+  if (!(await _writerSettled)) return
   for (let i = 0; i < 10_000; i++) {
     await flush()
     await _chain
