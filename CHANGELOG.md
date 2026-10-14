@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.5...v0.35.1-dev.6) (2026-10-14)
+
+
+### Bug Fixes
+
+* **ui:** keep a maximized panel out of the slide ([c4ac946](https://github.com/nexow-ai/nexow/commit/c4ac946b7662b1ae53f05b8da34cc74bb225fe99))
+
+
+### Performance Improvements
+
+* **dashboard:** reuse the canvas edge rect during a drag ([a9f7f99](https://github.com/nexow-ai/nexow/commit/a9f7f996029271b2088628f56b7985ff4052d380))
+* **library:** refresh the list after the panel has opened ([2bb4263](https://github.com/nexow-ai/nexow/commit/2bb426376558e22f9852c0e26e3d87cf8cedcd70))
+* **sync:** purge user_docs tombstones older than thirty days ([9cf26de](https://github.com/nexow-ai/nexow/commit/9cf26de53dbc9139146f39757cd037b4fc0da1c2))
+* **ui:** draw the chrome comet without a per-frame filter ([f39c628](https://github.com/nexow-ai/nexow/commit/f39c628176c45f6472480d2acc31d6bc1de6ecf2))
+* **ui:** slide a panel on the compositor ([3db6b7a](https://github.com/nexow-ai/nexow/commit/3db6b7a71fbfb155e2f90e4b73dcbd9244ba7569))
+* **widgets:** capture thumbnails after the chrome goes quiet ([02394f6](https://github.com/nexow-ai/nexow/commit/02394f63059f89b6c8134d5994280cc7bf9bf54e))
+* **widgets:** drag a free-canvas box on the compositor ([034ca8e](https://github.com/nexow-ai/nexow/commit/034ca8e48423000231c98e6c0b02888d2478809f))
+* **widgets:** keep a screen live for a while after leaving it ([3a6d142](https://github.com/nexow-ai/nexow/commit/3a6d142f1fab8961d84fb7d0402a6453ccca90f9))
+
 ## [0.35.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.4...v0.35.1-dev.5) (2026-10-14)
 
 
