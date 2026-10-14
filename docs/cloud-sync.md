@@ -58,6 +58,19 @@ splash that never leaves is worse than one that leaves early: `settled` (all in)
 hostage), `timeout` (5s in total). The overlay also stops repainting its dot field
 for that phase (`nexowSplashQuiet`) — the main thread belongs to the sandboxes.
 
+**Background services wait for `'ready'`.** Bot signals, the bot fleet, agent
+deployments, Copilot runs and widget build jobs each open a Realtime channel and fire a
+query for the signed-in account. They used to start the moment the session claims
+appeared — the start of the cloud pull — so their channels and requests shared
+connections and the main thread with the hydration the splash was waiting on, for
+results nothing on the first frame reads. `startWhenBooted` (`~/utils/bootDeferred`)
+starts each once the boot is `'ready'` and an idle slice arrives (capped at 1.5s).
+Sign-out stops them at once; a different account starts the new one; re-hydrating the
+*same* account (reload-free switching boots through `'hydrating'` again) never restarts
+a running service. A panel opened in that first moment simply shows the service's own
+not-ready state, and `start` is idempotent. Security alerts, collab and the device
+heartbeat are deliberately *not* deferred here.
+
 **The progress bar is the boot, not a timer.** It used to ease to 88% in six seconds
 and then crawl, so on a large account it sat at "95%" for ten or twenty seconds and
 snapped to 100% whenever the real work happened to finish. `~/sync/bootProgress.ts`
