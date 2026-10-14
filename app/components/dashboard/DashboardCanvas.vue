@@ -147,17 +147,30 @@ const topLevelItems = computed<Widget[]>(() => [
 ])
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
-// changes. Shared by membersOf (called per group, per render) and the link
-// anchors so neither re-scans the whole widgets array with .find.
+// changes. Shared by membersByGroup and the link anchors so neither re-scans the
+// whole widgets array with .find.
 const byId = computed(() => new Map(props.dashboard.widgets.map((w) => [w.id, w])))
 
-/** The actual member widget objects of a group, in tab order. */
-function membersOf(group: { memberIds: string[] }): Widget[] {
+// The actual member widget objects of each group, in tab order.
+//
+// A fresh array per group per render is never `===` the last one, and `members` is a
+// plain prop on GroupBox (no emit-listener exemption like the handlers get), so every
+// group re-rendered on every canvas render — which is every frame of a drag, because the
+// geometry a drag writes invalidates the canvas itself. The previous array is reused
+// while its elements are identical, so a group only re-renders when its members change.
+const NO_MEMBERS: Widget[] = []
+let prevMembers = new Map<string, Widget[]>()
+const membersByGroup = computed(() => {
   const idx = byId.value
-  return group.memberIds
-    .map((id) => idx.get(id))
-    .filter((w): w is Widget => !!w)
-}
+  const next = new Map<string, Widget[]>()
+  for (const g of groups.value) {
+    const list = g.memberIds.map((id) => idx.get(id)).filter((w): w is Widget => !!w)
+    const prev = prevMembers.get(g.id)
+    next.set(g.id, prev && prev.length === list.length && prev.every((w, i) => w === list[i]) ? prev : list)
+  }
+  prevMembers = next
+  return next
+})
 
 // Clicking empty canvas (or Escape) cancels an in-progress pick + clears the
 // multi-select.
@@ -1358,7 +1371,7 @@ async function confirmRemoveWidget() {
         v-for="g in groups"
         :key="g.id"
         :group="g"
-        :members="membersOf(g)"
+        :members="membersByGroup.get(g.id) ?? NO_MEMBERS"
         :active="focusedWidgetId === g.id"
         :locked="locked"
         :dashboard-id="props.dashboard.id"
