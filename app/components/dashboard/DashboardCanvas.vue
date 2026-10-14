@@ -697,6 +697,13 @@ watch(openPanelsWidth, (next, prev) => {
   const delta = next - prev
   if (!delta || overlayActive.value || panelResizing.value || !canvasEl.value) return
   if (measureHold) clearTimeout(measureHold)
+  // A screen that is not on display keeps the size it has: re-deriving its boxes and
+  // resizing its live iframes for a panel nobody can see it beside is pure cost (two
+  // thirds of the iframe resizes a panel open caused). It measures when it is shown.
+  if (!props.active) {
+    measureHold = setTimeout(() => { measureHold = null }, PANEL_SLIDE_MS + 80)
+    return
+  }
   const { w, h } = size.value
   if (w - delta > 0 && h > 0) {
     size.value = { w: w - delta, h }
@@ -704,6 +711,9 @@ watch(openPanelsWidth, (next, prev) => {
   }
   measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
 })
+// ...and takes a fresh reading the moment it is shown, which is also when a size it
+// skipped above (and the observer will not report again) is finally needed.
+watch(() => props.active, (on) => { if (on) remeasureSettled() })
 
 let observer: ResizeObserver | null = null
 
