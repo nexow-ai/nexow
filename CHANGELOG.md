@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.9...v0.35.1-dev.10) (2026-10-14)
+
+
+### Bug Fixes
+
+* **sync:** mirror plain docs so a proxy cannot drop the snapshot ([c0542de](https://github.com/nexow-ai/nexow/commit/c0542ded77ea1189a762a7c0c98422e4889fcd7e))
+
+
+### Performance Improvements
+
+* **marketplace:** reveal the catalogue one row at a time ([54cbe0b](https://github.com/nexow-ai/nexow/commit/54cbe0baaa4af09c07121326339ed55d73896a2e))
+* **ui:** park infinite decorations when nobody is at the keyboard ([69650ba](https://github.com/nexow-ai/nexow/commit/69650ba7e02b1b16a2aabd6837f3fd2bf0fda6ac))
+
 ## [0.35.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.8...v0.35.1-dev.9) (2026-10-14)
 
 
