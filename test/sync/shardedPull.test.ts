@@ -3,6 +3,7 @@ import { createLimiter, pullSharded, type ShardQuery, type ShardRow } from '~/sy
 
 interface Row extends ShardRow {
   n?: number
+  deleted?: boolean
 }
 
 /** A seeded PRNG so a failing shape is reproducible. */
@@ -40,6 +41,7 @@ function table(rows: Row[], hooks?: { onQuery?: (q: ShardQuery) => void; failAt?
     let out = sorted
     if (q.from) out = out.filter((r) => (q.fromInclusive ? r.updated_at >= q.from : r.updated_at > q.from))
     if (q.to) out = out.filter((r) => r.updated_at < q.to)
+    if (q.liveOnly) out = out.filter((r) => !r.deleted)
     if (q.descending) out = [...out].reverse()
     return out.slice(0, q.limit).map((r) => ({ ...r }))
   }
@@ -77,8 +79,8 @@ describe('the sharded parallel pull', () => {
           if (!got) return
         }
         expect(got).not.toBeNull()
-        expect(got!.size).toBe(rows.length)
-        for (const r of rows) expect(got!.get(`${r.collection}\0${r.doc_id}`)?.n).toBe(r.n)
+        expect(got!.rows.size).toBe(rows.length)
+        for (const r of rows) expect(got!.rows.get(`${r.collection}\0${r.doc_id}`)?.n).toBe(r.n)
       })
     }
   }
@@ -86,7 +88,7 @@ describe('the sharded parallel pull', () => {
   it('is complete when ties are narrower than a page', async () => {
     const rows = makeRows(300, 7, 'ties') // ~7-8 rows per minute bucket
     const got = await pullSharded(table(rows).fetchPage, { pageSize: 40, limiter: createLimiter(6) })
-    expect(got?.size).toBe(300)
+    expect(got?.rows.size).toBe(300)
   })
 
   it('actually fans out: more than one request in flight on a big account', async () => {
@@ -103,7 +105,7 @@ describe('the sharded parallel pull', () => {
       return out
     }
     const got = await pullSharded(fetchPage, { pageSize: 25, limiter: createLimiter(6) })
-    expect(got?.size).toBe(2000)
+    expect(got?.rows.size).toBe(2000)
     expect(peak).toBeGreaterThan(1)
     expect(peak).toBeLessThanOrEqual(6)
   })
@@ -127,14 +129,14 @@ describe('the sharded parallel pull', () => {
       pullSharded(mk(1), { pageSize: 20, limiter }),
       pullSharded(mk(2), { pageSize: 20, limiter })
     ])
-    expect(a?.size).toBe(600)
-    expect(b?.size).toBe(600)
+    expect(a?.rows.size).toBe(600)
+    expect(b?.rows.size).toBe(600)
     expect(peak).toBeLessThanOrEqual(3)
   })
 
   it('an empty table is an empty pull, not a failure', async () => {
     const got = await pullSharded(table([]).fetchPage, { pageSize: 10, limiter: createLimiter(4) })
-    expect(got?.size).toBe(0)
+    expect(got?.rows.size).toBe(0)
   })
 
   it('any failed page fails the whole pull', async () => {
@@ -152,7 +154,7 @@ describe('the sharded parallel pull', () => {
     // The fetcher serves both copies, as a row bumped between two requests would be.
     const t = table([...filler, old, fresh])
     const got = await pullSharded(t.fetchPage, { pageSize: 10, limiter: createLimiter(6) })
-    expect(got?.get('widget\0dup')?.n).toBe(2)
+    expect(got?.rows.get('widget\0dup')?.n).toBe(2)
   })
 
   it('slices partition the axis: no request overlaps another except a keyset re-read', async () => {
@@ -162,7 +164,7 @@ describe('the sharded parallel pull', () => {
       pageSize: 30,
       limiter: createLimiter(6)
     })
-    expect(got?.size).toBe(1200)
+    expect(got?.rows.size).toBe(1200)
     // Every bounded request carries an exclusive upper bound from a valid ISO stamp.
     for (const q of seen.filter((s) => s.to)) expect(Number.isFinite(Date.parse(q.to))).toBe(true)
   })
@@ -174,6 +176,58 @@ describe('the sharded parallel pull', () => {
       doc_id: `n${i}`
     }))
     const got = await pullSharded(table(rows).fetchPage, { pageSize: 10, limiter: createLimiter(6) })
-    expect(got?.size).toBe(80)
+    expect(got?.rows.size).toBe(80)
+  })
+
+  describe('live-only pages', () => {
+    /** An account that is mostly tombstones, as a long-lived one is. */
+    function mostlyTombstones(): Row[] {
+      const rows = makeRows(900, 21, 'uniform')
+      return rows.map((r, i) => (i % 6 === 0 ? r : { ...r, deleted: true }))
+    }
+
+    it('never asks a slice page for tombstones, and still returns every live row', async () => {
+      const rows = mostlyTombstones()
+      const live = rows.filter((r) => !r.deleted)
+      const seen: ShardQuery[] = []
+      const got = await pullSharded(table(rows, { onQuery: (q) => seen.push(q) }).fetchPage, {
+        pageSize: 20,
+        limiter: createLimiter(6),
+        liveOnlyPages: true
+      })
+      expect(got!.rows.size).toBe(live.length)
+      expect([...got!.rows.values()].every((r) => !r.deleted)).toBe(true)
+      // Slice pages are live-only; the one-row probes are not (see the header).
+      const probes = seen.filter((q) => q.limit === 1)
+      const pages = seen.filter((q) => q.limit !== 1)
+      expect(probes).toHaveLength(2)
+      expect(probes.every((q) => !q.liveOnly)).toBe(true)
+      expect(pages.length).toBeGreaterThan(0)
+      expect(pages.every((q) => q.liveOnly === true)).toBe(true)
+    })
+
+    it('reports the newest row of ANY kind as the high-water mark, tombstone or not', async () => {
+      const rows = makeRows(300, 5, 'uniform').map((r) => ({ ...r, deleted: false }))
+      // The newest row of all is a tombstone: a live-only scan cannot see it, the probe can.
+      const newest: Row = { updated_at: stamp(BASE + 60 * 86_400_000, 7), collection: 'widget', doc_id: 'zz-tomb', deleted: true }
+      const got = await pullSharded(table([...rows, newest]).fetchPage, {
+        pageSize: 25,
+        limiter: createLimiter(6),
+        liveOnlyPages: true
+      })
+      expect(got!.high).toBe(newest.updated_at)
+      expect(got!.rows.has('widget\0zz-tomb')).toBe(false)
+    })
+
+    it('without the option every page is unfiltered (the default is unchanged)', async () => {
+      const rows = mostlyTombstones()
+      const got = await pullSharded(table(rows).fetchPage, { pageSize: 20, limiter: createLimiter(6) })
+      expect(got!.rows.size).toBe(rows.length)
+    })
+
+    it('an empty table has an empty high-water mark', async () => {
+      const got = await pullSharded(table([]).fetchPage, { pageSize: 10, limiter: createLimiter(4), liveOnlyPages: true })
+      expect(got).toEqual({ rows: new Map(), high: '' })
+    })
   })
 })

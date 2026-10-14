@@ -31,6 +31,16 @@
 //   * A tie group of at least a full page cannot be advanced past by timestamp alone; like
 //     the serial scan, that is reported as a failure.
 //
+// LIVE-ONLY PAGES (`liveOnlyPages`). On a long-lived account most of user_docs is
+// TOMBSTONES (one per deleted doc, kept forever so offline devices learn of the delete) — on
+// the account that prompted this, 83% of 75k rows. A fresh cache throws every one of them
+// away, so the slice pages ask for live rows only. The probes do NOT: they are unfiltered,
+// so the newest one is the high-water mark of EVERYTHING — tombstones included — taken before
+// any page is read. That mark is returned as `high`, and it is what makes skipping the
+// tombstones safe: a doc deleted (or edited, or created) while the scan was running has an
+// updated_at at or above `high`, so one catch-up read WITH tombstones from `high` (minus the
+// usual commit-skew window) closes the gap the scan could not see. The caller owns that read.
+//
 // A pure module: the query is injected (`ShardFetcher`), so the algorithm is tested against
 // an in-memory table with no Supabase in sight.
 
@@ -50,6 +60,8 @@ export interface ShardQuery {
   limit: number
   /** Newest first (the max probe). Rows are otherwise (updated_at, collection, doc_id) ascending. */
   descending?: boolean
+  /** Skip tombstones. Set on slice pages when the pull asked for it; never on the probes. */
+  liveOnly?: boolean
 }
 
 export type ShardFetcher<T extends ShardRow> = (q: ShardQuery) => Promise<T[] | null>
@@ -100,6 +112,16 @@ export interface PullOptions {
   minSplitMs?: number
   /** Called with each page's row count as it lands (the boot's progress bar). */
   onPage?: (rows: number) => void
+  /** Ask the slice pages for live rows only — see the header for what the caller then owes. */
+  liveOnlyPages?: boolean
+}
+
+export interface ShardedPullResult<T extends ShardRow> {
+  /** The newest copy of every key the slices returned. */
+  rows: Map<string, T>
+  /** updated_at of the newest row of ANY kind (tombstones included) when the scan started;
+   *  '' for an empty table. The catch-up read starts here. */
+  high: string
 }
 
 const keyOf = (r: ShardRow) => `${r.collection}\0${r.doc_id}`
@@ -111,7 +133,7 @@ const keyOf = (r: ShardRow) => `${r.collection}\0${r.doc_id}`
 export async function pullSharded<T extends ShardRow>(
   fetchPage: ShardFetcher<T>,
   opts: PullOptions
-): Promise<Map<string, T> | null> {
+): Promise<ShardedPullResult<T> | null> {
   const { pageSize, limiter, onPage } = opts
   const minSplitMs = opts.minSplitMs ?? 1_000
   const wanted = Math.max(1, opts.initialShards ?? 6)
@@ -122,7 +144,8 @@ export async function pullSharded<T extends ShardRow>(
     limiter.run(() => fetchPage({ from: '', fromInclusive: false, to: '', limit: 1, descending }))
   const [oldest, newest] = await Promise.all([probe(false), probe(true)])
   if (!oldest || !newest) return null
-  if (!oldest.length || !newest.length) return byKey // nothing to pull
+  if (!oldest.length || !newest.length) return { rows: byKey, high: '' } // nothing to pull
+  const high = newest[0]!.updated_at
   const lowMs = Date.parse(oldest[0]!.updated_at)
   const highMs = Date.parse(newest[0]!.updated_at)
   // A timestamp we cannot read gives no axis to cut: one slice, which still adapts
@@ -151,7 +174,7 @@ export async function pullSharded<T extends ShardRow>(
     let { from, fromInclusive: inclusive, to } = s
     for (;;) {
       if (failed) return
-      const q: ShardQuery = { from, fromInclusive: inclusive, to, limit: pageSize }
+      const q: ShardQuery = { from, fromInclusive: inclusive, to, limit: pageSize, liveOnly: opts.liveOnlyPages === true }
       const page = await limiter.run(() => fetchPage(q))
       if (!page) {
         failed = true
@@ -193,5 +216,5 @@ export async function pullSharded<T extends ShardRow>(
     await Promise.all(running.slice(awaited, upto))
     awaited = upto
   }
-  return failed ? null : byKey
+  return failed ? null : { rows: byKey, high }
 }

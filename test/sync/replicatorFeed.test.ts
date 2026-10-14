@@ -61,6 +61,11 @@ let selectCount = 0
 let selectGate: Promise<void> | null = null
 /** Fail the next N selects (models a network drop mid-pull). */
 let failSelects = 0
+/** Tombstone rows the stub has SENT — what a live-only pull exists to keep small. */
+let tombstonesSent = 0
+/** Runs at the start of each select, before the table is read: lets a test change the
+ *  server between a scan's pages and its catch-up read (a doc deleted mid-boot). */
+let beforeSelect: ((info: { gt: string | null; live: boolean; limit: number | null }) => void) | null = null
 
 function makeQuery() {
   let gtVal: string | null = null
@@ -72,10 +77,12 @@ function makeQuery() {
   let exceptCollections: string[] | null = null
   let onlyDocIds: string[] | null = null
   let eqCollection: string | null = null
+  let eqDeleted: boolean | null = null
   const q = {
     select: () => q,
     eq: (col: string, v: unknown) => {
       if (col === 'collection') eqCollection = String(v)
+      if (col === 'deleted') eqDeleted = v === true
       return q
     },
     // Only updated_at's direction matters: the sharded boot scan's max probe reads newest-first.
@@ -99,6 +106,7 @@ function makeQuery() {
     limit: (n: number) => ((lim = n), q),
     then(resolve: (v: { data: Rec[] | null; error: { message: string } | null }) => void, reject: (e: unknown) => void) {
       selectCount++
+      beforeSelect?.({ gt: gtVal, live: eqDeleted === false, limit: lim })
       const snapshot = serverRows.map((r) => ({ ...r }))
       const gate = selectGate
       selectGate = null
@@ -112,6 +120,7 @@ function makeQuery() {
         if (gteVal != null) rows = rows.filter((r) => r.updated_at >= gteVal!)
         if (ltVal != null) rows = rows.filter((r) => r.updated_at < ltVal!)
         if (eqCollection != null) rows = rows.filter((r) => r.collection === eqCollection)
+        if (eqDeleted != null) rows = rows.filter((r) => r.deleted === eqDeleted)
         if (onlyDocIds) rows = rows.filter((r) => onlyDocIds!.includes(r.doc_id))
         if (onlyCollections) rows = rows.filter((r) => onlyCollections!.includes(r.collection))
         if (exceptCollections) rows = rows.filter((r) => !exceptCollections!.includes(r.collection))
@@ -122,6 +131,7 @@ function makeQuery() {
         )
         if (descending) rows.reverse()
         if (lim != null) rows = rows.slice(0, lim)
+        tombstonesSent += rows.filter((r) => r.deleted).length
         return { data: rows, error: null as null }
       })().then(resolve, reject)
     }
@@ -190,6 +200,8 @@ beforeEach(() => {
   selectCount = 0
   selectGate = null
   failSelects = 0
+  tombstonesSent = 0
+  beforeSelect = null
   __resetWake()
   __resetReplicator()
   __resetDocCache()
@@ -340,6 +352,78 @@ describe('split boot hydration', () => {
 
       expect(cacheHas('widget', 'w1')).toBe(false)
       expect(cacheHas('widget', 'w2')).toBe(true)
+    })
+
+    describe('live-only full pull', () => {
+      /** An account that is mostly tombstones — pruned samples, deleted widgets — as a long-lived one is. */
+      function seedMostlyTombstones(live: number, dead: number) {
+        for (let i = 0; i < live; i++) {
+          serverRows.push(rec('widget-data', `w1:live-${i}`, { widgetId: 'w1', key: `live-${i}`, i }, new Date(BASE - (400 - i) * 3_600_000).toISOString()))
+        }
+        for (let i = 0; i < dead; i++) {
+          const r = rec('widget-data', `w1:dead-${i}`, null, new Date(BASE - (900 - i) * 1_000_000).toISOString())
+          r.deleted = true
+          serverRows.push(r)
+        }
+      }
+
+      it('does not download the tombstones a fresh cache would throw away', async () => {
+        seedMostlyTombstones(300, 2400)
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(300)
+        expect(cacheHas('widget-data', 'w1:live-0')).toBe(true)
+        expect(cacheHas('widget-data', 'w1:dead-0')).toBe(false)
+        // Probes and the catch-up window may carry a handful; the 2,400 stay on the server.
+        expect(tombstonesSent).toBeLessThan(40)
+      })
+
+      it('a doc deleted WHILE the scan ran does not survive as the stale live copy it read', async () => {
+        seedMostlyTombstones(40, 10)
+        serverRows.push(rec('widget', 'w-victim', { widgetId: 'w-victim' }, new Date(BASE - 5_000_000).toISOString()))
+        let raced = false
+        // The catch-up read is the one unfiltered select with a lower bound: by then every
+        // scan page has already been answered, so the victim's live copy is in hand.
+        beforeSelect = (info) => {
+          if (raced || !info.gt || info.live) return
+          raced = true
+          const victim = serverRows.find((r) => r.doc_id === 'w-victim')!
+          victim.deleted = true
+          victim.data = null
+          victim.updated_at = new Date(BASE + 10_000).toISOString()
+          serverRows.push(rec('widget', 'w-born-late', { widgetId: 'w-born-late' }, new Date(BASE + 11_000).toISOString()))
+        }
+        await hydrateFromCloud()
+        expect(raced).toBe(true)
+        expect(cacheHas('widget', 'w-victim')).toBe(false)
+        expect(cacheHas('widget', 'w-born-late')).toBe(true)
+      })
+
+      it('leaves the watermark at the newest row of ANY kind, so the feed resumes from the right place', async () => {
+        seedMostlyTombstones(20, 5)
+        const newestTombstone = serverRows.find((r) => r.doc_id === 'w1:dead-4')!
+        newestTombstone.updated_at = new Date(BASE + 500_000).toISOString()
+        await hydrateFromCloud()
+        expect(watermark() >= newestTombstone.updated_at).toBe(true)
+      })
+
+      it('boots an empty account without a catch-up read', async () => {
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(0)
+        // Three streams, two one-row probes each — and nothing after them.
+        expect(selectCount).toBe(6)
+      })
+
+      it('a failed catch-up falls back to the unfiltered scan and still loses nothing', async () => {
+        seedMostlyTombstones(60, 30)
+        // Fail every catch-up attempt (unfiltered, lower-bounded): the boot retries once and
+        // then the stream must take the serial path rather than keep a half-known cache.
+        beforeSelect = (info) => {
+          if (info.gt && !info.live && failSelects === 0 && info.limit !== 1) failSelects = 2
+        }
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(60)
+        expect(cacheHas('widget-data', 'w1:live-59')).toBe(true)
+      })
     })
 
     it('cold-boots a large spread-out account through the sharded pull, losing nothing', async () => {

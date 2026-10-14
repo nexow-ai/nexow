@@ -311,8 +311,9 @@ async function fetchPage(
   scope: { only?: readonly DocCollection[]; except?: readonly DocCollection[] } | undefined,
   attempts: number,
   /** The sharded boot scan's slice: an EXCLUSIVE upper bound, newest-first order (the max
-   *  probe) and a row limit other than a full page (the one-row probes). */
-  slice?: { to?: string; descending?: boolean; limit?: number }
+   *  probe), a row limit other than a full page (the one-row probes), and live rows only
+   *  (the slice pages — see pullAllRows). */
+  slice?: { to?: string; descending?: boolean; limit?: number; liveOnly?: boolean }
 ): Promise<PageRecord[] | null> {
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt) {
@@ -332,6 +333,7 @@ async function fetchPage(
       if (scope?.except) query = query.not('collection', 'in', `(${scope.except.join(',')})`)
       if (cursor) query = inclusive ? query.gte('updated_at', cursor) : query.gt('updated_at', cursor)
       if (slice?.to) query = query.lt('updated_at', slice.to)
+      if (slice?.liveOnly) query = query.eq('deleted', false)
       const pending = query as unknown as Promise<{ data: PageRecord[] | null; error: { message: string } | null }>
       // Only the boot's retried pulls take a deadline. A delta pull's caller has
       // its own backoff, and a deadline there would race tests (and real gap
@@ -357,6 +359,18 @@ const BOOT_PULL_CONCURRENCY = 6
  * and the proven scan runs instead, so the fast path can cost time on a bad day but can
  * never cost a row. Every page — probes and slices alike — goes through fetchPage, so the
  * boot's per-page retry and deadline apply to all of them.
+ *
+ * LIVE ROWS ONLY. A long-lived account is mostly tombstones (one row per deleted doc, kept
+ * forever so an offline device learns of the delete): on the account that prompted this,
+ * 62,826 of 75,469 rows, nearly all of them pruned `ctx.store` samples — 150 serial requests
+ * to download rows a fresh cache throws away. The slice pages therefore ask for
+ * `deleted = false` only. What that skips is exactly the set a fresh cache does not need;
+ * what it could MISS is a change made while the scan was running (a doc deleted after its
+ * live copy was read keeps that stale copy, and its tombstone can sit below the watermark),
+ * so every stream ends with ONE catch-up read, tombstones included, from the high-water mark
+ * the unfiltered probe took before any page was read — and the newer copy of each key wins.
+ * That is the same delta the snapshot boot and the live feed already rely on, over a window
+ * of seconds. A failed catch-up discards the sharded result like a failed slice does.
  */
 async function pullAllRows(
   client: SupabaseClient,
@@ -370,11 +384,35 @@ async function pullAllRows(
       fetchPage(client, uid, q.from, q.fromInclusive, scope, opts.attempts, {
         to: q.to,
         descending: q.descending,
-        limit: q.limit
+        limit: q.limit,
+        liveOnly: q.liveOnly
       }),
-    { pageSize: PAGE_SIZE, limiter: opts.limiter, onPage: opts.onPage }
+    { pageSize: PAGE_SIZE, limiter: opts.limiter, onPage: opts.onPage, liveOnlyPages: true }
   )
-  if (sharded) return [...sharded.values()].map(rowFromRecord)
+  // `since` is '' for an unreadable timestamp, which must not read as "nothing to catch up
+  // on": only an EMPTY table (high === '') has nothing to catch up on.
+  const since = sharded?.high ? skewedSince(sharded.high) : ''
+  if (sharded && (!sharded.high || since)) {
+    const catchUp = since
+      ? await fetchRowsSince(client, uid, since, { only, attempts: opts.attempts })
+      : []
+    if (catchUp) {
+      const merged = new Map<string, DocRow>()
+      for (const rec of sharded.rows.values()) {
+        const row = rowFromRecord(rec)
+        merged.set(`${row.collection}\0${row.docId}`, row)
+      }
+      // Newest wins, whichever way round they arrived: a tombstone beats the stale live
+      // copy the scan read, and a live row the scan missed is added.
+      for (const row of catchUp) {
+        const key = `${row.collection}\0${row.docId}`
+        const have = merged.get(key)
+        if (!have || row.updatedAt >= have.updatedAt) merged.set(key, row)
+      }
+      return [...merged.values()]
+    }
+  }
+  // The sharded pull or its catch-up failed: the proven, unfiltered serial scan.
   return fetchRowsSince(client, uid, '', { only, attempts: opts.attempts })
 }
 
@@ -632,7 +670,10 @@ export async function hydrateFromCloud(opts?: {
       throw new Error('cloud hydration failed')
     }
     const rows = (streams as DocRow[][]).flat()
-    rememberHydrationSize(rows.length)
+    // "Docs" means LIVE docs: the pull skips the tombstones, and the progress bar's next
+    // boot reads this against the live rows its pages count.
+    const live = rows.reduce((n, r) => n + (r.deleted ? 0 : 1), 0)
+    rememberHydrationSize(live)
     // Tombstones matter for the watermark but not the working set — cacheApplyRow
     // handles both. reset() inside cacheReplaceAll drops the snapshot queue and
     // rebuilds it from the rows it applies, so detach first. Those ops are local
@@ -641,7 +682,7 @@ export async function hydrateFromCloud(opts?: {
     const pending = detachBootMutations()
     cacheReplaceAll(rows)
     replayPending(pending)
-    return finishHydration(uid, { rows: rows.length })
+    return finishHydration(uid, { rows: live })
   } finally {
     if (epoch === _hydrateEpoch) holdBootSnapshot(false)
   }
