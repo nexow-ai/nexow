@@ -201,17 +201,19 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
 // full re-render, per frame, per widget. A panel sliding open in push mode does this
 // to every box on the screen at once, which is where its dropped frames came from.
 //
-// So for the length of the glide the body keeps the size it had: the frame moves and
-// resizes on the compositor-cheap side (one box, no children relayout), the content
-// is cropped or leaves a little room, and when the box settles the body snaps to the
-// final size in ONE resize. Position-only changes never freeze: moving a box does not
-// resize anything inside it. A live resize by the user (`interacting`) never freezes
-// either — that one tracks the pointer by design.
+// So for the length of the glide the body is pinned to ONE size — per axis, the larger
+// of where it was and where it is going. A growing box reveals a body that already has
+// its final size; a shrinking one crops the body it had and snaps it when the box
+// settles. Either way the content is resized once, not once per frame. Position-only
+// changes never pin: moving a box resizes nothing inside it. A live resize by the user
+// (`interacting`) never pins either — that one tracks the pointer by design.
 const boxEl = ref<HTMLElement | null>(null)
 const frozenBody = ref<{ w: number; h: number } | null>(null)
 const frozenBodyStyle = computed(() =>
   frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
 )
+/** Body + box size at the moment the glide began; later retargets are measured from it. */
+let frozenBase: { bodyW: number; bodyH: number; boxW: number; boxH: number } | null = null
 /** The glide is 300ms; a settle that never fires (reduced motion, a box whose
  *  transition was cut short) must still release the body. */
 const BODY_FREEZE_MS = 380
@@ -219,20 +221,26 @@ let unfreezeTimer: ReturnType<typeof setTimeout> | null = null
 function unfreezeBody() {
   if (unfreezeTimer) { clearTimeout(unfreezeTimer); unfreezeTimer = null }
   frozenBody.value = null
+  frozenBase = null
 }
 watch(
   () => [box.value.w, box.value.h] as const,
   ([w, h], prev) => {
     if (!prev || (w === prev[0] && h === prev[1])) return
     if (interacting.value) { unfreezeBody(); return }
-    if (!frozenBody.value) {
+    if (!frozenBase) {
       // Measured, not derived: the body is the box minus the header and border, and the
       // one read happens before the first glide frame has been laid out.
       const body = boxEl.value?.querySelector<HTMLElement>('[data-widget-body]')
       if (!body) return
       const r = body.getBoundingClientRect()
       if (!r.width || !r.height) return
-      frozenBody.value = { w: r.width, h: r.height }
+      frozenBase = { bodyW: r.width, bodyH: r.height, boxW: prev[0], boxH: prev[1] }
+    }
+    const b = frozenBase
+    frozenBody.value = {
+      w: Math.max(b.bodyW, b.bodyW + (w - b.boxW)),
+      h: Math.max(b.bodyH, b.bodyH + (h - b.boxH))
     }
     if (unfreezeTimer) clearTimeout(unfreezeTimer)
     unfreezeTimer = setTimeout(unfreezeBody, BODY_FREEZE_MS)
