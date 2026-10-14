@@ -54,9 +54,15 @@ Three layers, cheapest first:
    turn. An **existing** stray stays editable: refusing to let the model touch a
    file it can see is the one outcome worse than the misplacement.
 3. **The verifier.** `buildVerifierLint()` = `lintWidgetCode` **+**
-   `lintWidgetDocs`. A missing README, a stub README (< 120 characters), or a
-   stray buys the one automatic in-turn repair round the verifier already spends
-   — while the build's context is hot and the fix costs one `edit_file`.
+   `lintWidgetDocs` **+** `lintWidgetPerformance` (`~/codegen/widgetPerf`). A
+   missing README, a stub README (< 120 characters), or a stray buys the one
+   automatic in-turn repair round the verifier already spends — while the build's
+   context is hot and the fix costs one `edit_file`. The performance lint is the
+   same kind of finding: it asks for a first paint before the first `await`, no
+   sub-250 ms timers, and no `ctx.store` used as a time series (a key per sample
+   plus a prune loop leaves a permanent tombstone per delete that every device
+   downloads at every cold start). The matching prompt section is the
+   PERFORMANCE CONTRACT in `WIDGET_CONTRACT_PROMPT`.
 
 `lintWidgetDocs` is deliberately **not** inside `lintWidgetCode`. Those findings
 also ride into the chat message as red "issues" chips, and an undocumented widget
