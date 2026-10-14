@@ -1372,6 +1372,7 @@ async function confirmRemoveWidget() {
     ref="canvasEl"
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
+    :data-active="screenVisible ? 'true' : undefined"
     tabindex="-1"
     class="canvas-grid relative h-full w-full outline-none"
     :class="canvasOverflowClass"
