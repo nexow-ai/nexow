@@ -23,6 +23,27 @@ export interface LoadResult {
  *  - `dev-bypass`: against `nuxt dev`, import useAppBoot and force 'ready' (local-first stack).
  *  - `wall`: neither — only the auth wall is measurable.
  */
+/** PERF_EMAIL / PERF_PASSWORD: sign in through the real wall in this browser (works against prod). */
+const CREDS = process.env.PERF_EMAIL && process.env.PERF_PASSWORD
+  ? { email: process.env.PERF_EMAIL, password: process.env.PERF_PASSWORD }
+  : null
+
+async function setInput(page: Page, selector: string, value: string): Promise<boolean> {
+  return page.eval<boolean>(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${JSON.stringify(value)});
+    e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+}
+
+/** The wall is email-first: address + Enter, THEN the password field exists. */
+async function signIn(page: Page, creds: { email: string, password: string }) {
+  await page.waitFor(`!!document.querySelector('input[type=email], input[name=email]')`, 30_000, 'email field')
+  await setInput(page, 'input[type=email], input[name=email]', creds.email)
+  await page.key('Enter')
+  await page.waitFor(`!!document.querySelector('input[type=password]')`, 20_000, 'password field')
+  await setInput(page, 'input[type=password]', creds.password)
+  await page.key('Enter')
+}
+
 export async function loadApp(page: Page, opts: { profile: boolean }): Promise<LoadResult> {
   await page.goto(BASE_URL + '/')
   await page.waitFor(`!!document.querySelector('#__nuxt')?.__vue_app__`, 240_000, 'Vue app mounted')
@@ -33,6 +54,25 @@ export async function loadApp(page: Page, opts: { profile: boolean }): Promise<L
       await page.waitFor(hasHeader, 90_000, 'signed-in workspace header')
       return await settled(page, 'profile')
     } catch { /* profile expired — fall through to the bypass */ }
+  }
+
+  if (CREDS) {
+    try {
+      await page.waitFor(`!!document.querySelector('input[type=email], input[name=email]') || ${hasHeader}`, 60_000, 'wall or workspace')
+      if (!(await page.eval<boolean>(hasHeader))) {
+        await signIn(page, CREDS)
+        await page.waitFor(hasHeader, 120_000, 'workspace header after sign-in')
+        await sleep(2000)
+        await clearOverlays(page)
+        await sleep(1500)
+      }
+      // Measure the RETURNING-user boot: a reload now has the account's device-local state.
+      await page.goto(BASE_URL + '/')
+      await page.waitFor(hasHeader, 120_000, 'workspace header on reload')
+      return await settled(page, 'profile')
+    } catch (e) {
+      console.warn(`[perf] sign-in with PERF_EMAIL failed: ${(e as Error).message}`)
+    }
   }
 
   // Dev only: the module is addressable at its source path. Production bundles it away.
@@ -56,20 +96,20 @@ export async function loadApp(page: Page, opts: { profile: boolean }): Promise<L
  * panels). Safe on a settled account: no dialog, no-op.
  */
 export async function clearOverlays(page: Page) {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     const did = await page.eval<string>(`(() => {
-      const dlg = [...document.querySelectorAll('[role=dialog]')].find(d => d.id !== 'nexow-cookie-consent' && d.offsetParent !== null);
-      if (!dlg) return '';
-      const name = dlg.querySelector('input[placeholder="yourhandle"]');
+      const dlg = [...document.querySelectorAll('[role=dialog]')].find(d => d.id !== 'nexow-cookie-consent' && d.getClientRects().length > 0);
+      if (!dlg) return 'none';
+      const name = dlg.querySelector('input[placeholder*="handle" i]');
       if (name) {
         if (!name.value) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(name, 'perf' + Math.random().toString(36).slice(2, 9)); name.dispatchEvent(new Event('input', { bubbles: true })); return 'typed username' }
       }
       const btns = [...dlg.querySelectorAll('button')].filter(b => !b.disabled);
       const pick = btns.find(b => /^(claim username|claim|got it|continue|skip|maybe later|dismiss|ok|done|start|close)\\b/i.test((b.textContent || '').trim().replace(/\\s+/g, ' ')));
-      if (!pick) return '';
+      if (!pick) return 'wait';
       pick.click(); return 'clicked ' + (pick.textContent || '').trim().slice(0, 20);
     })()`)
-    if (!did) { if (i > 1) return; await sleep(1500); continue }
+    if (did === 'none') { if (i > 1) return; await sleep(1500); continue }
     await sleep(1500)
   }
 }

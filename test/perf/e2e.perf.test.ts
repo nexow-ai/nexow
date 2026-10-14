@@ -10,6 +10,7 @@
 // Knobs (all env):
 //   PERF_E2E=1            required — the suite is skipped otherwise (it needs a server + Chrome)
 //   PERF_URL              app origin (default http://localhost:3000)
+//   PERF_EMAIL/PASSWORD   sign in through the wall (works against production builds)
 //   PERF_PROFILE          persistent signed-in Chrome profile dir (see scripts/perf-audit.mjs --login)
 //   PERF_CPU              CPU throttle factor, e.g. 4 for a mid phone (default 1)
 //   PERF_RUNS             cold-load repetitions (default 3)
@@ -201,7 +202,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
       add(finding(`workspace (${auth}, empty)`, 'workspaceReady', r.headerAt ?? 0, 'header only — no widgets on the starting screen'))
       return
     }
-    await page.waitFor(`(() => { const b = document.querySelectorAll('[data-widget-id]'); const f = document.querySelectorAll('[data-widget-id] iframe'); return b.length > 0 && f.length >= b.length })()`, 120_000, 'every widget box has a mounted frame').catch(() => {})
+    await page.waitFor(`(() => { const b = document.querySelectorAll('[data-widget-id]'); const f = document.querySelectorAll('[data-widget-id] iframe'); return b.length > 0 && f.length >= b.length })()`, 20_000, 'every widget box has a mounted frame').catch(() => {})
     const painted = Date.now() - t0
     const counts = await widgetCounts(page)
     raw.workspace = { counts0, counts, paintedAfterHeaderMs: painted, headerAt: r.headerAt }

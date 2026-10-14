@@ -49,6 +49,9 @@ Each gesture records frame deltas (rAF), long tasks, Event Timing (INP-style), a
 
 ## Getting past the auth wall
 
+0. **`PERF_EMAIL` / `PERF_PASSWORD`** — signs in through the real wall in each browser (works against a
+   production build), clears the claim-username / bonus modals, then measures the *reloaded*
+   (returning-user) boot. Use a throwaway account; a fresh one is seeded with the starter widgets.
 1. **Signed-in profile** — `node scripts/perf-audit.mjs --login --profile .perf/profile`, then
    `PERF_PROFILE=.perf/profile`. Works against production. Scaling is skipped on a real account
    unless `PERF_ALLOW_SEED=1` (it would write screens into it).
