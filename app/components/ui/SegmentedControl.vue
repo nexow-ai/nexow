@@ -184,7 +184,10 @@ function scheduleMeasure() {
 }
 
 onMounted(() => {
-  measureLabels()
+  // With an observer, the first measure rides its first notification (after the
+  // browser's own layout) instead of forcing one at mount — these controls mount by
+  // the dozen inside panels warming up behind the boot splash.
+  if (!(import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value)) measureLabels()
   if (import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value) {
     observer = new ResizeObserver(() => scheduleMeasure())
     observer.observe(rootEl.value)
