@@ -233,6 +233,8 @@ export class Page {
   async clearCache(disabled = true) {
     await this.send('Network.enable')
     await this.send('Network.setCacheDisabled', { cacheDisabled: disabled })
+    // A returning profile would otherwise serve an earlier build's chunks from the workbox precache.
+    await this.send('Network.setBypassServiceWorker', { bypass: disabled })
   }
 }
 
