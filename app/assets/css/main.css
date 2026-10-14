@@ -510,7 +510,10 @@ html.dark .shiki span,
 [data-nexow-idle] .release-banner *::after,
 [data-nexow-idle] .add-palette-cta__glow,
 [data-nexow-idle] .empty-hero-glow {
-  animation-play-state: paused;
+  /* !important: a component's scoped `animation:` shorthand has the same specificity and loads
+     later, so without it the shorthand resets the play state and the glow keeps running at rest
+     (test/perf census: 5 add-palette-glow animations still running after parking). */
+  animation-play-state: paused !important;
 }
 
 /* A panel OPENS by snapping to its width and sliding its content in on the compositor,
