@@ -255,3 +255,53 @@ export function startCollector(): Collector {
     stop: () => { for (const o of observers) o.disconnect(); observers.length = 0 }
   }
 }
+
+// ---- the session: when a sample is sent ---------------------------------------------
+
+/** If the tab is never hidden (a dashboard left open all day), send this long after the boot
+ *  instead: the boot and the vitals up to then are the sample; later INP is not chased. */
+export const SEND_AFTER_BOOT_MS = 120_000
+
+export interface RumSessionDeps {
+  /** `mayCollect` over the live consent / privacy mode / setting / DNT state, read at send time. */
+  allowed: () => boolean
+  collector: Pick<Collector, 'vitals' | 'longTasks' | 'stop'>
+  env: () => RumEnv
+  build: string
+  post: (payload: RumPayload) => void
+}
+
+export interface RumSession {
+  /** The boot finished and was reported. Starts the fallback timer; the sample waits for `flush`. */
+  onBoot: (boot: BootSummary) => void
+  /** The tab is going away (hidden / pagehide) or the fallback fired. Sends at most once. */
+  flush: () => void
+}
+
+export function createRumSession(deps: RumSessionDeps): RumSession {
+  let boot: BootSummary | null = null
+  let sent = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const flush = () => {
+    if (sent || !boot) return // nothing to say yet: public pages and the auth wall never boot
+    // Asked every time, not once: consent can be given, and the setting changed, mid-session. A
+    // refusal is not final — if the answer becomes yes before the tab closes, it is sent then.
+    if (!deps.allowed()) return
+    sent = true
+    if (timer) { clearTimeout(timer); timer = null }
+    deps.collector.stop()
+    try {
+      deps.post(buildSample({ boot, vitals: deps.collector.vitals(), longTasks: deps.collector.longTasks(), env: deps.env(), build: deps.build }))
+    } catch { /* telemetry never throws into the app */ }
+  }
+
+  return {
+    onBoot(summary) {
+      if (boot) return
+      boot = summary
+      timer = setTimeout(flush, SEND_AFTER_BOOT_MS)
+    },
+    flush
+  }
+}
