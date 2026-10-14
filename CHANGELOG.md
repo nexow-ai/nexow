@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.8...v0.35.1-dev.9) (2026-10-14)
+
+
+### Performance Improvements
+
+* **dashboard:** mark the canvas the user is looking at ([b2d873f](https://github.com/nexow-ai/nexow/commit/b2d873f1df62ff4929ba39551329e7f42a0a237f))
+
 ## [0.35.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.7...v0.35.1-dev.8) (2026-10-14)
 
 
