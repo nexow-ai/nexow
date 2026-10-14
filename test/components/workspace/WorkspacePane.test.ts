@@ -154,5 +154,39 @@ describe('WorkspacePane live budget', () => {
     expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, false, false, false])
     expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd4'])
   })
+
+  // The first screen waits out the grace period. Each one after it is the next idle
+  // slice — calling the scheduler again would add another 20s to every screen.
+  it('evicts the screens after the first on the next idle slice', async () => {
+    const requestIdle = window.requestIdleCallback
+    const cancelIdle = window.cancelIdleCallback
+    Reflect.deleteProperty(window, 'requestIdleCallback')
+    Reflect.deleteProperty(window, 'cancelIdleCallback')
+    vi.useFakeTimers()
+    try {
+      state.activeScreenId = 'd1'
+      const ids = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']
+      const wrapper = await mount({ workspace: workspace(ids, 3) })
+      expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd2', 'd3'])
+
+      state.activeScreenId = 'd6'
+      await wrapper.setProps({ workspace: workspace(ids, 3) })
+      await wrapper.vm.$nextTick()
+      // d1 stays (it was just shown), d5 fits beside d6, and d2 and d3 are the ones to let go.
+      expect(canvases(wrapper)).toHaveLength(5)
+
+      await vi.advanceTimersByTimeAsync(20_000 + 1_500)
+      await wrapper.vm.$nextTick()
+      expect(canvases(wrapper)).toHaveLength(4)
+
+      await vi.advanceTimersByTimeAsync(1_500)
+      await wrapper.vm.$nextTick()
+      expect(canvases(wrapper)).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+      window.requestIdleCallback = requestIdle
+      window.cancelIdleCallback = cancelIdle
+    }
+  })
 })
 
