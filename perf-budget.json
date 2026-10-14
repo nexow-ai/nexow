@@ -1,0 +1,6 @@
+{
+  "_note": "Ceilings for what a first visit must download before the app can start. Measured by scripts/bundle-budget.ts against the built shell (.output/public/index.html) and enforced by the Deploy workflow after the build. Gzip, because that is what crosses the wire. Set 2026-10-14 from a build at 1,018,088 / 1,019,180 / 63,216 bytes with ~5% headroom. When a change legitimately needs more, raise the number in the same commit and say why; when a change shrinks the bundle, lower it so the gain cannot be spent silently.",
+  "entryJsGzip": 1070000,
+  "initialJsGzip": 1075000,
+  "initialCssGzip": 67000
+}

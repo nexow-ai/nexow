@@ -168,8 +168,16 @@ describe.skipIf(!RUN)('e2e performance', () => {
         if (CPU > 1) await p.throttle(CPU)
         let trace: Awaited<ReturnType<typeof traced>> | undefined
         let prof: Awaited<ReturnType<typeof profiled>> | undefined
+        // Sign in (and clear first-run modals) OUTSIDE the traced window: otherwise the trace spans the
+        // auth wall + sign-in + reload and inflates style/layout time with work no returning user pays.
+        await loadApp(p, { profile: !!PROFILE })
+        await sleep(1500)
         trace = await traced(p, async () => {
-          prof = await profiled(p, async () => { await loadApp(p, { profile: !!PROFILE }); await sleep(2500) }, 8)
+          prof = await profiled(p, async () => {
+            await p.goto(BASE_URL + '/')
+            await p.waitFor(`!!document.querySelector('header.chrome-header')`, 120_000, 'header on traced reload').catch(() => {})
+            await sleep(2500)
+          }, 8)
         })
         const own = prof?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
         const files = prof?.byFile.filter(h => !h.where.includes('(native/idle)')).slice(0, 3)
@@ -375,7 +383,15 @@ describe.skipIf(!RUN)('e2e performance', () => {
   // ---------------------------------------------------------------------------------------
   it('idle: cost of a workspace that is doing nothing', async () => {
     if (auth === 'wall') return
+    // Two idle states. Right after input the app still runs its decorations (beam, glows); after
+    // ~8s without input it parks them (`data-nexow-idle` on <html>). Users sit in both, so report both.
     await sleep(1000)
+    const unparked = await measure(page, 'idle (decorations running)', () => sleep(2500), 0)
+    const unparkedBusy = (unparked.taskMs / unparked.wallMs) * 100
+    const parked = await page.waitFor(`document.documentElement.hasAttribute('data-nexow-idle')`, 15_000, 'idle parking').then(() => true, () => false)
+    await sleep(500)
+    add(finding('idle workspace, decorations running', 'idleCpuPct', unparkedBusy, 'right after input: beam/glows/ambient scenes still animating'))
+    raw.idleParked = parked
     const census = await animationCensus(page)
     let prof: Awaited<ReturnType<typeof profiled>> | null = null
     const g = await measure(page, 'idle 5s', async () => { prof = await profiled(page, () => sleep(5000)) }, 0)
@@ -386,7 +402,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const busy = (g.taskMs / g.wallMs) * 100
     const top = prof as Awaited<ReturnType<typeof profiled>> | null
     add(
-      finding('idle workspace (5s)', 'idleCpuPct', busy,
+      finding(parked ? 'idle workspace (5s, parked)' : 'idle workspace (5s, NOT parked)', 'idleCpuPct', busy,
         `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · ${census.running} animations running (${census.infinite} infinite: ${census.byName.slice(0, 3).map(a => `${a.name}×${a.count}`).join(', ')}) · MAIN-THREAD animations (non-compositor props): ${census.mainThread.map(a => `${a.name}×${a.count}[${a.props.join('/')}] on ${a.sample}`).join('; ') || 'none'}` +
         ` · main thread (3s trace, self time): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` + ((ablation.costs[0]?.savedPct ?? 0) > 3 ? ` · PAUSING ${ablation.costs.filter(c => c.savedPct > 3).map(c => `${c.name}×${c.count} saves ${c.savedPct}%`).join(', ')}` : '') +
         (top?.byOwner.find(h => h.where !== '(no app frame)') ? ` · hottest app code: ${top.byOwner.find(h => h.where !== '(no app frame)')!.where} ${top.byOwner.find(h => h.where !== '(no app frame)')!.pct}%` : '')),

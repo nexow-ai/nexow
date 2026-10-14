@@ -16,6 +16,7 @@ const { label: uiZoomLabel, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom } 
 const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { urlSync } = useUrlBehavior()
+const { sharePerformance } = useSharePerformance()
 const { themesOpen } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
@@ -373,6 +374,26 @@ async function test() {
           </p>
         </div>
         <USwitch v-model="urlSync" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+    </section>
+
+    <!-- Anonymous performance samples (boot timings, Web Vitals, device buckets). On by default
+         but gated on the cookie notice and off in privacy mode; see docs/performance-telemetry.md. -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.performance.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.performance.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ sharePerformance ? t('settings.general.performance.hint') : t('settings.general.performance.hintOff') }}
+          </p>
+        </div>
+        <USwitch
+          v-model="sharePerformance"
+          size="sm"
+          class="mt-0.5 shrink-0"
+          :aria-label="t('settings.general.performance.enabled')"
+        />
       </div>
     </section>
 

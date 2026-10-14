@@ -63,20 +63,33 @@ function limit(): number {
   return _limit
 }
 
-/** Grant as many slots as the budget allows, highest priority first. */
+/**
+ * Grant ONE slot now, highest priority first — and the next free slot on the next idle
+ * slice. Granting every free slot in the same call put four sandbox documents (each a
+ * parse of the runtime and the widget's imports) into the task that mounted the
+ * screen's boxes: measured, a cold screen switch was one ~1s task. One grant per task
+ * keeps the first widget as immediate as it always was and lets the browser paint
+ * between the others, within the same 50ms slices the queue already drains on.
+ */
+let _grantedThisTask = false
 function pump(): void {
-  while (_holding.size < limit() && _waiting.length) {
-    let bestAt = 0
-    for (let i = 1; i < _waiting.length; i++) {
-      if (_waiting[i]!.priority() < _waiting[bestAt]!.priority()) bestAt = i
-    }
-    const next = _waiting.splice(bestAt, 1)[0]!
-    _holding.set(next.token, {
-      widgetId: next.widgetId,
-      timer: setTimeout(() => release(next.token), BOOT_HOLD_MS)
-    })
-    next.grant()
+  if (_holding.size >= limit() || !_waiting.length) return
+  // Every request calls pump: a screen's boxes all ask inside one render flush. The
+  // first ask of a task is granted on the spot; the rest wait for the drain's slice.
+  if (_grantedThisTask) { scheduleDrain(); return }
+  _grantedThisTask = true
+  queueMicrotask(() => { _grantedThisTask = false })
+  let bestAt = 0
+  for (let i = 1; i < _waiting.length; i++) {
+    if (_waiting[i]!.priority() < _waiting[bestAt]!.priority()) bestAt = i
   }
+  const next = _waiting.splice(bestAt, 1)[0]!
+  _holding.set(next.token, {
+    widgetId: next.widgetId,
+    timer: setTimeout(() => release(next.token), BOOT_HOLD_MS)
+  })
+  next.grant()
+  scheduleDrain()
 }
 
 /** Schedule a pump on the next idle slice (capped), coalescing repeated calls. */

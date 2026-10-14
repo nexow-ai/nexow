@@ -16,6 +16,43 @@
 
 const REST_DOCS_PATH = '/rest/v1/user_docs'
 
+/** One finished boot, as numbers — what `report()` prints, for consumers that need more than a
+ *  console line (the anonymous performance sample, see app/perf/rum.ts). */
+export interface BootSummary {
+  /** First mark to report, in ms. */
+  totalMs: number
+  /** Each step in order: its label as passed to `mark`, how long it took, and its `detail`. */
+  steps: { label: string; ms: number; detail?: string }[]
+  /** Bytes the account's doc pulls cost, 0 when the browser withheld it. */
+  bytes: number
+}
+
+type BootListener = (summary: BootSummary) => void
+const bootListeners = new Set<BootListener>()
+let lastBootSummary: BootSummary | null = null
+
+/** Each listener gets its own copy, so one that edits what it was handed cannot change what the
+ *  next one sees (or what a later subscriber is replayed). */
+function copyOf(s: BootSummary): BootSummary {
+  return { ...s, steps: s.steps.map((x) => ({ ...x })) }
+}
+
+/** Be told when a boot has been reported — and straight away, if one already has. Returns the
+ *  unsubscribe function. Read-only: a listener cannot change what the trace does. */
+export function onBootReport(listener: BootListener): () => void {
+  bootListeners.add(listener)
+  if (lastBootSummary) {
+    try { listener(copyOf(lastBootSummary)) } catch { /* a consumer must never break the boot */ }
+  }
+  return () => { bootListeners.delete(listener) }
+}
+
+/** Test hook. */
+export function __resetBootReports(): void {
+  bootListeners.clear()
+  lastBootSummary = null
+}
+
 export interface BootTrace {
   /** Close the current step and label the time it took. */
   mark(label: string): void
@@ -80,16 +117,21 @@ export function startBootTrace(): BootTrace {
   let last = t0
   let reported = false
   const steps: string[] = []
+  const rows: BootSummary['steps'] = []
 
   const trace: BootTrace = {
     mark(label: string) {
       const at = now()
       steps.push(`${label} ${ms(at - last)}`)
+      rows.push({ label, ms: at - last })
       last = at
     },
     detail(text: string) {
       const i = steps.length - 1
-      if (i >= 0) steps[i] = `${steps[i]} (${text})`
+      if (i >= 0) {
+        steps[i] = `${steps[i]} (${text})`
+        rows[i]!.detail = text
+      }
     },
     afterPaint(label: string) {
       return new Promise<void>((resolve) => {
@@ -107,7 +149,12 @@ export function startBootTrace(): BootTrace {
       reported = true
       const bytes = docPayloadBytes()
       const payload = bytes ? ` (${human(bytes)} downloaded)` : ''
-      console.info(`[nexow] boot ${ms(now() - t0)}${payload} — ${steps.join(' · ')}`)
+      const totalMs = now() - t0
+      console.info(`[nexow] boot ${ms(totalMs)}${payload} — ${steps.join(' · ')}`)
+      lastBootSummary = { totalMs, steps: rows.map((r) => ({ ...r })), bytes }
+      for (const listener of bootListeners) {
+        try { listener(copyOf(lastBootSummary)) } catch { /* a consumer must never break the boot */ }
+      }
     }
   }
   return trace

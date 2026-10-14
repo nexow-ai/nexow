@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum'
 
 export interface RateRule {
   limit: number
@@ -76,7 +76,10 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // dashboard/IP depend on — a scrape spam bug shouldn't be able to 429 a
   // position close. Tight and separate; the system prompt also tells the
   // model not to poll scrape like a live feed.
-  scrape: { limit: 20, windowMs: 60_000 }
+  scrape: { limit: 20, windowMs: 60_000 },
+  // One anonymous sample per session, sent on tab-hide: a person with several tabs open
+  // (or a reload loop) still fits, a script hammering it does not.
+  rum: { limit: 20, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -117,7 +120,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A like body is just a few short ids — tiny like the auth scope.
   buildLike: 8 * 1024,
   // A scrape body is a key + a url + a couple of small options — tiny.
-  scrape: 8 * 1024
+  scrape: 8 * 1024,
+  // A sample is ~400 bytes of numbers and enums.
+  rum: 2 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -281,6 +286,8 @@ export function guardScope(path: string): GuardScope | null {
   if (p === '/api/newsletter') return 'community'
   if (p === '/api/contact') return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
+  // Anonymous performance samples (no account behind them, so no auth scope to share).
+  if (p === '/api/rum') return 'rum'
   return null
 }
 
