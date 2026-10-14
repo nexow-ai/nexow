@@ -74,7 +74,10 @@ export interface AnimationCensus {
 export function animationCensus(page: Page): Promise<AnimationCensus> {
   return page.eval<AnimationCensus>(`(() => {
     const SAFE = new Set(['transform', 'opacity', 'filter', 'backdropFilter', 'translate', 'rotate', 'scale', 'offset', 'composite', 'easing', 'offset', 'computedOffset']);
-    const all = document.getAnimations().filter(a => a.playState === 'running');
+    // An animation inside a dormant panel (content-visibility: hidden) still REPORTS 'running' —
+    // its style is not recomputed while skipped — but computed animation-play-state is paused and
+    // nothing renders. Counting it would blame closed panels for cost they do not have.
+    const all = document.getAnimations().filter(a => a.playState === 'running' && !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.chrome-panel-dormant')));
     const by = {}, main = {};
     let infinite = 0;
     for (const a of all) {
