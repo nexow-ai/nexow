@@ -772,3 +772,56 @@ describe('DashboardCanvas during a panel slide', () => {
   })
 })
 
+// Several canvases are mounted at once (live screens, every workspace's screen
+// on display). Each one has to measure itself: inheriting the shared size laid
+// the next canvas out in the previous canvas's box until ResizeObserver corrected it.
+describe('DashboardCanvas size is per canvas', () => {
+  function stubClientSize(w: number, h: number) {
+    const widthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    const heightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => w })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => h })
+    return () => {
+      if (widthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', widthDesc)
+      if (heightDesc) Object.defineProperty(HTMLElement.prototype, 'clientHeight', heightDesc)
+    }
+  }
+
+  it('does not lay out from another canvas before it has measured itself', async () => {
+    const shared = useState<{ w: number, h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+    shared.value = { w: 1440, h: 800 }
+    const restore = stubClientSize(0, 0)
+    try {
+      const wrapper = await mountSuspended(DashboardCanvas, {
+        props: { dashboard: makeDashboard() },
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+      expect((wrapper.vm as unknown as { size: { w: number, h: number } }).size).toEqual({ w: 0, h: 0 })
+      expect(wrapper.find('.no-callout').classes()).toContain('invisible')
+      expect(shared.value).toEqual({ w: 1440, h: 800 })
+      wrapper.unmount()
+    } finally {
+      restore()
+      shared.value = { w: 0, h: 0 }
+    }
+  })
+
+  it('does not let a background canvas replace the size widgets are placed against', async () => {
+    const shared = useState<{ w: number, h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+    shared.value = { w: 1440, h: 800 }
+    const restore = stubClientSize(640, 480)
+    try {
+      const wrapper = await mountSuspended(DashboardCanvas, {
+        props: { dashboard: makeDashboard({ id: 'other' }), active: false },
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+      expect((wrapper.vm as unknown as { size: { w: number, h: number } }).size).toEqual({ w: 640, h: 480 })
+      expect(shared.value).toEqual({ w: 1440, h: 800 })
+      wrapper.unmount()
+    } finally {
+      restore()
+      shared.value = { w: 0, h: 0 }
+    }
+  })
+})
+
