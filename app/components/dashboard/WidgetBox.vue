@@ -208,6 +208,7 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
 // changes never pin: moving a box resizes nothing inside it. A live resize by the user
 // (`interacting`) never pins either — that one tracks the pointer by design.
 const boxEl = ref<HTMLElement | null>(null)
+const viewEl = ref<{ $el?: HTMLElement } | null>(null)
 const frozenBody = ref<{ w: number; h: number } | null>(null)
 const frozenBodyStyle = computed(() =>
   frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
@@ -231,8 +232,8 @@ watch(
     if (!frozenBase) {
       // Measured, not derived: the body is the box minus the header and border, and the
       // one read happens before the first glide frame has been laid out.
-      const body = boxEl.value?.querySelector<HTMLElement>('[data-widget-body]')
-      if (!body) return
+      const body = viewEl.value?.$el
+      if (!(body instanceof HTMLElement)) return
       const r = body.getBoundingClientRect()
       if (!r.width || !r.height) return
       frozenBase = { bodyW: r.width, bodyH: r.height, boxW: prev[0], boxH: prev[1] }
@@ -1021,6 +1022,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
     <WidgetsView
       v-if="!isTiled"
+      ref="viewEl"
       :widget="widget"
       :style="frozenBodyStyle"
       :is-locked="isLocked"
