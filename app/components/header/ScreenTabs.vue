@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
+import { whenFontsReady } from '~/utils/fontsReady'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
@@ -464,7 +465,7 @@ onMounted(() => {
   const first = () => {
     tabsBootDone = true
     measureTabs()
-    if (import.meta.client && 'fonts' in document) document.fonts.ready.then(measureTabs).catch(() => {})
+    void whenFontsReady().then(measureTabs)
   }
   if (tabsBootDone) first()
   else void whenBootWidgetsSettled().then(first)

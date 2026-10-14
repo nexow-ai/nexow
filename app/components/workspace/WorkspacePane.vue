@@ -59,23 +59,25 @@ const EVICT_GRACE_MS = 20_000
 const live = ref<ReadonlySet<string>>(new Set())
 let cancelEvict: (() => void) | null = null
 let evictTimer: ReturnType<typeof setTimeout> | null = null
+/** Drop one screen that has fallen out of the budget, then the next on a later idle
+ *  slice. Tearing three down in one task was an 800ms freeze. The follow-up must not
+ *  call `scheduleEviction`: that would charge every later screen the grace period again. */
+function evictOne() {
+  const keep = wanted.value
+  const gone = [...live.value].find((id) => !keep.has(id))
+  if (gone === undefined) return
+  live.value = new Set([...live.value].filter((id) => id !== gone))
+  if ([...live.value].some((id) => !wanted.value.has(id))) {
+    cancelEvict = whenIdle(() => { cancelEvict = null; evictOne() }, 1500)
+  }
+}
 function scheduleEviction() {
   if (evictTimer || cancelEvict) return
   evictTimer = setTimeout(() => {
     evictTimer = null
     cancelEvict = whenIdle(() => {
       cancelEvict = null
-      // ONE screen per idle slice: tearing a screen down is a canvas, its boxes and
-      // every sandbox document going away in one task, and three at once was an
-      // 800ms freeze landing on whatever the user was doing by then.
-      const keep = wanted.value
-      const gone = [...live.value].find((id) => !keep.has(id))
-      if (gone === undefined) return
-      live.value = new Set([...live.value].filter((id) => id !== gone))
-      // Any more to let go (or the budget moved again while we waited): next slice.
-      if ([...live.value].some((id) => !wanted.value.has(id))) {
-        cancelEvict = whenIdle(() => { cancelEvict = null; scheduleEviction() }, 1500)
-      }
+      evictOne()
     }, 1500)
   }, EVICT_GRACE_MS)
 }

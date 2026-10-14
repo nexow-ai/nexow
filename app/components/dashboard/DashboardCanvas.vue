@@ -1,11 +1,5 @@
 <script setup lang="ts">
 import { whenIdle } from '~/utils/idle'
-
-/** The size of the canvas on display, as the store last learnt it (0×0 before any). */
-function sharedCanvasSize(): { w: number; h: number } {
-  const s = useState<{ w: number; h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
-  return { w: s.value.w, h: s.value.h }
-}
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -463,12 +457,13 @@ const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
 // so they scale proportionally whenever the screen resizes.
 //
-// Seeded from the canvas that is already on display: every screen of a workspace has
-// the same box, and a canvas that starts at 0×0 renders every widget as a 7×8px
-// speck at the origin for a frame before the first measurement moves it to its place
-// — measured on a cold boot as a layout shift of 0.58 (CLS), the whole viewport. The
-// very first canvas has nothing to inherit and keeps its boxes invisible until measured.
-const size = ref({ w: sharedCanvasSize().w, h: sharedCanvasSize().h })
+// Owned by THIS canvas. Several are mounted at once — the live screens of the
+// visible workspace, and every other workspace's screen on display — and they do
+// not share a box: a scrollbar, a dormant pane, or a canvas that has not laid
+// out yet is a different size. Copying the last one measured put the next
+// canvas's widgets in the wrong place until its own ResizeObserver caught up.
+// 0×0 stays invisible (`measured` below) instead of painting that wrong frame.
+const size = ref({ w: 0, h: 0 })
 const measured = computed(() => size.value.w > 0 && size.value.h > 0)
 
 // ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
@@ -694,6 +689,14 @@ provideCanvasContext({
   edgeAutoScroll
 })
 
+// Placement (useDashboards bounds) follows the screen the user is looking at.
+// Every mounted canvas used to write the same slot, so a background screen's
+// measurement replaced the one new widgets are laid out against.
+function publishSize(w: number, h: number) {
+  if (!workspaceActive.value || !props.active) return
+  setCanvasSize(w, h)
+}
+
 function measure() {
   const el = canvasEl.value
   if (!el) return
@@ -706,7 +709,7 @@ function measure() {
   // a full relayout of the screen, twice, for no change. Keep the last good size.
   if (!w || !h) return
   size.value = { w, h }
-  setCanvasSize(w, h)
+  publishSize(w, h)
 }
 
 // Mobile browsers report stale element sizes for a frame or two around a
@@ -776,13 +779,26 @@ watch(openPanelsWidth, (next, prev) => {
   const { w, h } = size.value
   if (w - delta > 0 && h > 0) {
     size.value = { w: w - delta, h }
-    setCanvasSize(w - delta, h)
+    publishSize(w - delta, h)
   }
   measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
 })
-// ...and takes a fresh reading the moment it is shown, which is also when a size it
-// skipped above (and the observer will not report again) is finally needed.
-watch(() => props.active, (on) => { if (on) remeasureSettled() })
+// A size measured while this canvas was off-screen stayed on its own boxes, but
+// publishSize withheld it from the shared placement slot. The moment this canvas
+// is the one on display, that box has to be published: ResizeObserver will not
+// report a size that did not change, and a widget placed before the settled
+// reading below would otherwise land against the previous screen's dimensions.
+watch([workspaceActive, () => props.active], ([ws, screen]) => {
+  if (!ws || !screen) return
+  // A panel slide this canvas skipped is still in flight, so its local size is the
+  // pre-slide box. Publishing that would replace the width the screen on display
+  // already adopted; the settled reading picks up the real one.
+  if (!measureHold) {
+    const { w, h } = size.value
+    if (w > 0 && h > 0) publishSize(w, h)
+  }
+  remeasureSettled()
+})
 
 let observer: ResizeObserver | null = null
 
