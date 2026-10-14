@@ -12,7 +12,7 @@
 
 import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 import { localFrame } from '~/utils/localRect'
-import { whenBootWidgetsSettled } from '~/widgets/bootGate'
+import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth, overlayActive } = usePanelBehavior()
@@ -164,8 +164,8 @@ function settle() {
 // document still being built — measured on a cold boot, the single largest script
 // cost of the whole start-up, for a line nobody could see under the splash. One
 // measurement follows the gate (bounded: it gives up on a stalled widget).
-let bootDone = false
-if (import.meta.client) {
+let bootDone = !import.meta.client || !bootSplashUp()
+if (!bootDone) {
   void whenBootWidgetsSettled().then(() => { bootDone = true; scheduleMeasure() })
 }
 function scheduleMeasure() {
