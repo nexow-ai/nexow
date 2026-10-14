@@ -66,6 +66,32 @@ export interface HeartbeatBlocked {
   rule: string
 }
 
+/**
+ * Did the APP refuse this heartbeat, and why? Null for anything else.
+ *
+ * Both connection guards (server/api/devices/heartbeat.post.ts and
+ * server/middleware/1.ipblock.ts) answer 403 with `data: { blocked: true, reason }`.
+ * A 403 WITHOUT that body did not come from them — it is a CDN / WAF rule, a bot
+ * challenge in front of the worker, or a proxy on someone's corporate or hotel
+ * network. Ending the session on one of those (sign out, wipe the device, reload into
+ * the auth wall) is the "it suddenly reloaded and logged me out" failure, so the
+ * caller only evicts on a non-null result.
+ *
+ * `error` is whatever `$fetch` threw: the app's JSON body arrives as `error.data`, and
+ * h3 nests the `data` it was given one level further in.
+ */
+export function readHeartbeatRefusal(error: unknown): HeartbeatBlocked | null {
+  const e = error as { statusCode?: unknown; status?: unknown; data?: { data?: Partial<HeartbeatBlocked> } } | null
+  if ((e?.statusCode ?? e?.status) !== 403) return null
+  const body = e?.data?.data
+  if (!body || body.blocked !== true) return null
+  return {
+    blocked: true,
+    reason: body.reason === 'country' ? 'country' : 'ip',
+    rule: typeof body.rule === 'string' ? body.rule : ''
+  }
+}
+
 /** A device as the Devices tab renders it. Mirrors the user_devices row. */
 export interface DeviceRecord {
   id: string
