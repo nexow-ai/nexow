@@ -14,6 +14,7 @@
 //   PERF_CPU              CPU throttle factor, e.g. 4 for a mid phone (default 1)
 //   PERF_RUNS             cold-load repetitions (default 3)
 //   PERF_WIDGETS          widget counts for the scaling curve (default 1,6,12,24)
+//   PERF_WIDGET_TICK=0    seed widgets with no timer (isolates the runtime's per-widget overhead)
 //   PERF_BUDGET_SCALE     multiply every budget — use 2-3 against `nuxt dev`
 //   PERF_STRICT=1         fail the run on any BAD finding (default: report only)
 //   PERF_ALLOW_SEED=1     allow seeding screens into a REAL signed-in account (off by default)
@@ -344,7 +345,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     add(
       finding('idle workspace (5s)', 'idleCpuPct', busy,
         `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · ${census.running} animations running (${census.infinite} infinite: ${census.byName.slice(0, 3).map(a => `${a.name}×${a.count}`).join(', ')}) · MAIN-THREAD animations (non-compositor props): ${census.mainThread.map(a => `${a.name}×${a.count}[${a.props.join('/')}] on ${a.sample}`).join('; ') || 'none'}` +
-        ` · main thread (3s trace, self time): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` + (ablation.costs[0]?.savedPct > 3 ? ` · PAUSING ${ablation.costs.filter(c => c.savedPct > 3).map(c => `${c.name}×${c.count} saves ${c.savedPct}%`).join(', ')}` : '') +
+        ` · main thread (3s trace, self time): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` + ((ablation.costs[0]?.savedPct ?? 0) > 3 ? ` · PAUSING ${ablation.costs.filter(c => c.savedPct > 3).map(c => `${c.name}×${c.count} saves ${c.savedPct}%`).join(', ')}` : '') +
         (top?.byOwner.find(h => h.where !== '(no app frame)') ? ` · hottest app code: ${top.byOwner.find(h => h.where !== '(no app frame)')!.where} ${top.byOwner.find(h => h.where !== '(no app frame)')!.pct}%` : '')),
       finding('idle workspace (5s)', 'droppedPct', g.droppedPct)
     )

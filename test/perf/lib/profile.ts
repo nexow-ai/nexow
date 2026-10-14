@@ -140,7 +140,7 @@ interface TraceEvent { ph: string, name: string, ts: number, dur?: number, pid: 
  * folded into SELF time per event name (UpdateLayoutTree, Paint, Layerize, Commit, GC, …).
  * `profiled` cannot see this — the sampling profiler only knows about script.
  */
-export async function traced(page: Page, fn: () => Promise<void>, top = 8): Promise<{ busyMs: number, slices: TraceSlice[] }> {
+export async function traced(page: Page, fn: () => Promise<void>, top = 8): Promise<{ busyMs: number, slices: TraceSlice[], calls: TraceSlice[] }> {
   const events: TraceEvent[] = []
   const onData = (p: { value: TraceEvent[] }) => { events.push(...p.value) }
   page.browser.cdp.on('Tracing.dataCollected', onData)
@@ -176,5 +176,19 @@ export async function traced(page: Page, fn: () => Promise<void>, top = 8): Prom
   const total = [...self.values()].reduce((a, b) => a + b, 0)
   const slices = [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, top)
     .map(([name, us]) => ({ name, ms: Math.round(us / 1000), pct: total ? Math.round((us / total) * 100) : 0 }))
-  return { busyMs: Math.round(total / 1000), slices }
+  // Script entry points: which functions the timers/handlers actually ran (inclusive time).
+  const calls = new Map<string, number>()
+  for (const e of mine) {
+    if (e.name !== 'FunctionCall' && e.name !== 'EvaluateScript') continue
+    const d = e.args?.data ?? {}
+    const where = `${d.functionName || '(anonymous)'} ${tidy(d.url || '')}${d.lineNumber ? ':' + d.lineNumber : ''}`.trim()
+    calls.set(where, (calls.get(where) ?? 0) + (e.dur ?? 0))
+  }
+  const callTotal = [...calls.values()].reduce((a, b) => a + b, 0)
+  return {
+    busyMs: Math.round(total / 1000),
+    slices,
+    calls: [...calls.entries()].sort((a, b) => b[1] - a[1]).slice(0, top)
+      .map(([name, us]) => ({ name, ms: Math.round(us / 1000), pct: callTotal ? Math.round((us / callTotal) * 100) : 0 }))
+  }
 }

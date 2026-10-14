@@ -62,16 +62,20 @@ async function settled(page: Page, auth: Auth): Promise<LoadResult> {
 
 export const initScript = INSTRUMENT
 
-/** A trivial but real widget module: static text + one timer, like a typical small widget. */
+/** PERF_WIDGET_TICK=0 seeds widgets with no timer, to separate the runtime's own per-widget cost
+ *  (iframe, bridge, layers) from the widget's work. Default: a 1Hz DOM update, a typical small widget. */
+const TICK = process.env.PERF_WIDGET_TICK !== '0'
+
+/** A trivial but real widget module: static text + (optionally) one timer. */
 export function widgetCode(i: number): string {
   return `export function render(ctx) {
   const el = document.createElement('div');
   el.style.cssText = 'padding:12px;font:13px sans-serif;height:100%;overflow:hidden';
   el.innerHTML = '<b>Perf widget ${i}</b><div id="v">0</div><div>' + 'lorem ipsum '.repeat(40) + '</div>';
   ctx.mount.appendChild(el);
-  let n = 0; const v = el.querySelector('#v');
+  ${TICK ? `let n = 0; const v = el.querySelector('#v');
   const t = setInterval(() => { v.textContent = String(++n) }, 1000);
-  return () => clearInterval(t);
+  return () => clearInterval(t);` : ''}
 }`
 }
 
