@@ -48,9 +48,14 @@ const wanted = computed(() =>
   )
 )
 
-// Additions apply at once: the screen being slid to has to mount NOW. Removals wait
-// for the slide to end and the browser to go idle, so tearing a screen's runtimes
-// down never lands on the frames of the transition the user is watching.
+// Additions apply at once: the screen being slid to has to mount NOW. Removals wait —
+// a grace period, then an idle slice. The budget's answer shifts with every switch
+// (the screen just left starts counting, the new screen's neighbours join), and acting
+// on each shift tore screens down and rebuilt them as the user flipped back and forth:
+// measured, a switch back re-mounted three screens and their widgets in one 580ms task.
+// A screen has to stay outside the budget for the whole grace period to be let go, so
+// flipping between screens costs nothing and a sustained move away still frees them.
+const EVICT_GRACE_MS = 20_000
 const live = ref<ReadonlySet<string>>(new Set())
 let cancelEvict: (() => void) | null = null
 let evictTimer: ReturnType<typeof setTimeout> | null = null
@@ -65,7 +70,7 @@ function scheduleEviction() {
       // The budget may have moved again while we waited.
       if ([...live.value].some((id) => !wanted.value.has(id))) scheduleEviction()
     }, 1500)
-  }, SLIDE_MS + 100)
+  }, EVICT_GRACE_MS)
 }
 watch(
   wanted,
