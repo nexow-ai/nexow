@@ -123,7 +123,32 @@ async function settled(page: Page, auth: Auth): Promise<LoadResult> {
     usableAt = await page.eval<number>('performance.now()')
   } catch { /* splash never left — itself a finding */ }
   await clearOverlays(page)
+  await detectScope(page)
   return { auth, headerAt, usableAt, navigatedAt: Date.now() }
+}
+
+/**
+ * The DOM holds EVERY workspace pane's canvases; only the one the user is looking at carries
+ * `data-active`. Boxes in other panes are placeholders, so counting/driving them measures nothing.
+ * Builds without the marker fall back to the whole document.
+ */
+let SCOPE = ''
+export const inScope = (selector: string) => `${SCOPE}${selector}`
+/**
+ * Find the canvas the user is looking at: the app's own `data-active` marker when the build has
+ * it, else the canvas whose box intersects the viewport (inactive panes are laid out far off
+ * screen). Tagged `data-perf-active` so every later selector can be scoped with plain CSS.
+ */
+export async function detectScope(page: Page) {
+  const tagged = await page.eval<boolean>(`(() => {
+    for (const c of document.querySelectorAll('[data-perf-active]')) c.removeAttribute('data-perf-active');
+    const all = [...document.querySelectorAll('[data-nexow-dashboard-canvas]')];
+    const pick = all.find(c => c.hasAttribute('data-active')) || all.find(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth });
+    if (!pick) return false;
+    pick.setAttribute('data-perf-active', '');
+    return true;
+  })()`).catch(() => false)
+  SCOPE = tagged ? '[data-perf-active] ' : ''
 }
 
 export const initScript = INSTRUMENT
@@ -173,8 +198,8 @@ export async function removeScreen(page: Page, id: string) {
 
 /** Widgets on the active canvas, and how many have a mounted sandbox iframe. */
 export const widgetCounts = (page: Page) => page.eval<{ boxes: number, frames: number }>(`({
-  boxes: document.querySelectorAll('[data-widget-id]').length,
-  frames: document.querySelectorAll('[data-widget-id] iframe').length
+  boxes: document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id]'))}).length,
+  frames: document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id] iframe'))}).length
 })`)
 
 /** One display refresh on this machine/browser, measured on a blank page (see `calibrate`). */

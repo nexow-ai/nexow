@@ -29,7 +29,7 @@ import { launchChrome, Page, sleep, type Browser } from './lib/cdp'
 import { animationCensus, animationCost, profiled, traced } from './lib/profile'
 import { formatFindings, writeReport } from './lib/report'
 import {
-  BASE_URL, calibrate, clearOverlays, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
+  BASE_URL, calibrate, clearOverlays, detectScope, drag, inScope, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
   type Auth, type Gesture
 } from './lib/session'
 import { BUDGETS, finding, median, round, type Finding } from './lib/stats'
@@ -211,7 +211,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     }
     // Only boxes actually in the viewport count: the app deliberately parks off-screen screens and
     // boxes (live budget), so waiting for EVERY frame measures a timeout, not a paint.
-    const VISIBLE = `[...document.querySelectorAll('[data-widget-id]')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth })`
+    const VISIBLE = `[...document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id]'))})].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth })`
     await page.waitFor(`(() => { const v = ${VISIBLE}; return v.length > 0 && v.every(b => b.querySelector('iframe')) })()`, 30_000, 'every visible widget box has a mounted frame').catch(() => {})
     const painted = Date.now() - t0
     const counts = await widgetCounts(page)
@@ -297,13 +297,13 @@ describe.skipIf(!RUN)('e2e performance', () => {
   // ---------------------------------------------------------------------------------------
   it('canvas: drag and resize a widget', async () => {
     if (auth === 'wall') return
-    const hdr = await rectOf(page, '[data-widget-id] .widget-hdr')
+    const hdr = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
     if (!hdr) { console.warn('[perf] no widget on the active screen — canvas gestures skipped'); return }
     const x = hdr.x + Math.min(60, hdr.w / 3), y = hdr.y + hdr.h / 2
     const drags: Gesture[] = []
     for (let i = 0; i < 3; i++) {
       drags.push(await measure(page, 'drag', () => drag(page, x, y, x + 260, y + 140), 600))
-      const back = await rectOf(page, '[data-widget-id] .widget-hdr')
+      const back = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
       if (back) drags.push(await measure(page, 'drag back', () => drag(page, back.x + Math.min(60, back.w / 3), back.y + back.h / 2, x, y), 600))
     }
     raw.drag = drags
@@ -314,7 +314,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     }))
 
     // Resize from the bottom-right corner grip.
-    const box = await rectOf(page, '[data-widget-id]')
+    const box = await rectOf(page, inScope('[data-widget-id]'))
     if (box) {
       const gx = box.x + box.w, gy = box.y + box.h
       const rs = await measure(page, 'resize', () => drag(page, gx, gy, gx + 140, gy + 90), 600)
@@ -325,7 +325,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
 
   it('canvas: zoom with the wheel', async () => {
     if (auth === 'wall') return
-    const cv = await rectOf(page, '[data-nexow-dashboard-canvas]')
+    const cv = await rectOf(page, inScope('').trim() ? '[data-perf-active]' : '[data-nexow-dashboard-canvas]')
     if (!cv) return
     const cx = cv.x + cv.w / 2, cy = cv.y + cv.h / 2
     let prof: Awaited<ReturnType<typeof profiled>> | null = null
@@ -355,6 +355,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
       const r = await rectOf(page, '.chrome-tab-screen', i % n)
       if (!r) continue
       gs.push(await measure(page, `switch ${i % n}`, () => page.click(r.x + r.w / 2, r.y + r.h / 2), 700))
+      await detectScope(page)
     }
     raw.screenSwitch = gs
     const w = gs.reduce((a, b) => (b.longTaskMs + b.worstEventMs > a.longTaskMs + a.worstEventMs ? b : a))
@@ -405,10 +406,12 @@ describe.skipIf(!RUN)('e2e performance', () => {
       const id = await seedScreen(page, `perf-${n}`, n)
       if (!id) { console.warn('[perf] seeding unavailable on this build (needs nuxt dev) — scaling skipped'); return }
       cleanup.push(id)
-      await page.waitFor(`document.querySelectorAll('[data-widget-id] iframe').length >= ${n}`, 120_000, `${n} widget frames`).catch(() => {})
+      await sleep(300)
+      await detectScope(page)
+      await page.waitFor(`document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id] iframe'))}).length >= ${n}`, 120_000, `${n} widget frames`).catch(() => {})
       const mountMs = Date.now() - t0
       await sleep(1500)
-      const hdr = await rectOf(page, '[data-widget-id] .widget-hdr')
+      const hdr = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
       let dragP95 = 0, dragDropped = 0
       if (hdr) {
         const x = hdr.x + Math.min(40, hdr.w / 3), y = hdr.y + hdr.h / 2
