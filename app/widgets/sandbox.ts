@@ -881,7 +881,7 @@ window.addEventListener('securitypolicyviolation', (e) => {
 // proven to have caused — the UI labels it that way.
 var loopLag = { total: 0, n: 0 };
 (function(){
-  var LAG_EVERY_MS = 500;
+  var LAG_EVERY_MS = 2000;
   var expected = performance.now() + LAG_EVERY_MS;
   setInterval(function(){
     var now = performance.now();
