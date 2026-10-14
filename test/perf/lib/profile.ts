@@ -150,6 +150,8 @@ export async function traced(page: Page, fn: () => Promise<void>, top = 8): Prom
   const events: TraceEvent[] = []
   const onData = (p: { value: TraceEvent[] }) => { events.push(...p.value) }
   page.browser.cdp.on('Tracing.dataCollected', onData)
+  // A window that died mid-trace leaves tracing on; end it first (ignore "not started").
+  await page.send('Tracing.end').catch(() => {})
   const done = new Promise<void>(res => page.browser.cdp.on('Tracing.tracingComplete', () => res()))
   await page.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline,disabled-by-default-devtools.timeline' })
   await fn()
