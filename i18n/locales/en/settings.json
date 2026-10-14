@@ -206,6 +206,12 @@
         "hint": "The address bar mirrors where you are (?x=…&y=…, open panels), so it is always ready to copy and share.",
         "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
+      "performance": {
+        "title": "Performance data",
+        "enabled": "Share anonymous performance data",
+        "hint": "How long the app took to load and how smooth it felt, plus coarse device facts (like “5–8 CPU cores”). No account, no address, no page content. Never sent in privacy mode.",
+        "hintOff": "Nothing about load times or smoothness leaves your browser."
+      },
       "ai": {
         "title": "AI provider",
         "modePrivate": "Private — your API key",

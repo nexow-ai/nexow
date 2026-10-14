@@ -255,6 +255,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // A per-account preference like the panel toggles above — someone who wants a
   // clean address bar wants it on every device they sign in to.
   'nexow-url-sync',
+  // Settings → General "Performance data": whether anonymous performance samples may be sent.
+  // Replicated so an opt-out follows the account to every device, not just the browser it was
+  // made in.
+  'nexow-share-performance',
   // Newest device sign-in this account has already been alerted about (Settings →
   // Devices). Replicated ON PURPOSE and not device-local: it is what stops every
   // device the account owns from independently announcing the same new phone.
