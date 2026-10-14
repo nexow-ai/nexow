@@ -25,6 +25,15 @@ const { t } = useI18n({ useScope: 'global' })
 // a blank screen feels like the start of a widget, not a toolbar. The pool is
 // the shared scene library's (one list for orbs, scenes and this gradient).
 const cta = { from: pickRandom(SCENE_COLORS), to: pickRandom(SCENE_COLORS) }
+
+// The CTA's glow breathes while it is new (an intro after the palette appears) and while
+// the pointer is on it; at rest it holds its pose. A blurred layer scaling forever behind
+// every empty screen's palette was measurable on the main thread at rest (~2%).
+const INTRO_MS = 12_000
+const intro = ref(true)
+let introTimer: ReturnType<typeof setTimeout> | null = null
+onMounted(() => { introTimer = setTimeout(() => { intro.value = false; introTimer = null }, INTRO_MS) })
+onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
 </script>
 
 <template>
@@ -35,6 +44,7 @@ const cta = { from: pickRandom(SCENE_COLORS), to: pickRandom(SCENE_COLORS) }
       <button
         type="button"
         class="add-palette-cta group"
+        :data-intro="intro ? '' : undefined"
         :style="{ '--add-palette-from': cta.from, '--add-palette-to': cta.to }"
         @click="$emit('addWidget')"
       >
@@ -125,6 +135,10 @@ const cta = { from: pickRandom(SCENE_COLORS), to: pickRandom(SCENE_COLORS) }
   opacity: 0.55;
   pointer-events: none;
   animation: add-palette-glow 5.5s ease-in-out infinite;
+}
+/* See `intro` in the script: breathing only while new or hovered. */
+.add-palette-cta:not(:hover):not(:focus-visible):not([data-intro]) .add-palette-cta__glow {
+  animation-play-state: paused;
 }
 
 .add-palette-cta__frame {

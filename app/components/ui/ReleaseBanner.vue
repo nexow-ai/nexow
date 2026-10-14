@@ -3,6 +3,21 @@
 // Highlights are parsed from CHANGELOG.md at build time; dismiss is per-version.
 const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
 
+// The banner's ambient loops — two drifting orbs under a 48px blur, the border orbit, the
+// sheen, the icon's pulse — run only while someone is looking at it: a short intro when
+// it appears, and whenever the pointer or focus is on it. Left running they were the
+// largest single cost of a workspace at rest (measured: ~8% of the main thread, eleven
+// animations repainting through the blur every frame) for a card in the corner.
+const INTRO_MS = 6000
+const intro = ref(false)
+let introTimer: ReturnType<typeof setTimeout> | null = null
+watch(visible, (on) => {
+  if (introTimer) { clearTimeout(introTimer); introTimer = null }
+  intro.value = !!on
+  if (on) introTimer = setTimeout(() => { intro.value = false; introTimer = null }, INTRO_MS)
+}, { immediate: true })
+onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
+
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 
@@ -54,6 +69,7 @@ const parsed = computed(() =>
         role="status"
         aria-live="polite"
         class="release-banner pointer-events-auto fixed bottom-5 left-5 sm:left-16 z-[60] w-[min(calc(100vw-2.5rem),26rem)] sm:w-[min(calc(100vw-3rem),26rem)]"
+        :data-intro="intro ? '' : undefined"
       >
         <div class="release-aurora" aria-hidden="true">
           <i class="orb orb-a" />
@@ -120,6 +136,15 @@ const parsed = computed(() =>
 </template>
 
 <style scoped>
+/* At rest the loops hold their pose (paused, never removed, so resuming is seamless);
+   see `intro` in the script. */
+.release-banner:not(:hover):not(:focus-within):not([data-intro]) .orb,
+.release-banner:not(:hover):not(:focus-within):not([data-intro]) .release-orbit-wrap::before,
+.release-banner:not(:hover):not(:focus-within):not([data-intro]) .release-shell::before,
+.release-banner:not(:hover):not(:focus-within):not([data-intro]) .release-icon::after {
+  animation-play-state: paused;
+}
+
 .release-banner {
   max-height: min(34rem, calc(100vh - 2rem - env(safe-area-inset-bottom)));
   max-height: min(34rem, calc(100dvh - 2rem - env(safe-area-inset-bottom)));

@@ -30,6 +30,22 @@ describe('ReleaseBanner', () => {
     expect(document.body.querySelector('a[href="/docs/changelog"]')).not.toBeNull()
   })
 
+  // The ambient loops run through a short intro after the banner appears, then hold
+  // (CSS pauses them unless hovered or focused) — the attribute is what the CSS keys on.
+  it('marks an intro when it appears and drops it after a few seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      banner.visible.value = true
+      await mountSuspended(ReleaseBanner)
+      const aside = () => document.body.querySelector('.release-banner')
+      expect(aside()?.hasAttribute('data-intro')).toBe(true)
+      await vi.advanceTimersByTimeAsync(6500)
+      expect(aside()?.hasAttribute('data-intro')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('calls dismiss when closed', async () => {
     banner.visible.value = true
     banner.dismiss.mockClear()
