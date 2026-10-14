@@ -31,12 +31,18 @@ type BootListener = (summary: BootSummary) => void
 const bootListeners = new Set<BootListener>()
 let lastBootSummary: BootSummary | null = null
 
+/** Each listener gets its own copy, so one that edits what it was handed cannot change what the
+ *  next one sees (or what a later subscriber is replayed). */
+function copyOf(s: BootSummary): BootSummary {
+  return { ...s, steps: s.steps.map((x) => ({ ...x })) }
+}
+
 /** Be told when a boot has been reported — and straight away, if one already has. Returns the
  *  unsubscribe function. Read-only: a listener cannot change what the trace does. */
 export function onBootReport(listener: BootListener): () => void {
   bootListeners.add(listener)
   if (lastBootSummary) {
-    try { listener(lastBootSummary) } catch { /* a consumer must never break the boot */ }
+    try { listener(copyOf(lastBootSummary)) } catch { /* a consumer must never break the boot */ }
   }
   return () => { bootListeners.delete(listener) }
 }
@@ -147,7 +153,7 @@ export function startBootTrace(): BootTrace {
       console.info(`[nexow] boot ${ms(totalMs)}${payload} — ${steps.join(' · ')}`)
       lastBootSummary = { totalMs, steps: rows.map((r) => ({ ...r })), bytes }
       for (const listener of bootListeners) {
-        try { listener(lastBootSummary) } catch { /* a consumer must never break the boot */ }
+        try { listener(copyOf(lastBootSummary)) } catch { /* a consumer must never break the boot */ }
       }
     }
   }
