@@ -392,6 +392,9 @@ describe.skipIf(!RUN)('e2e performance', () => {
     await sleep(500)
     add(finding('idle workspace, decorations running', 'idleCpuPct', unparkedBusy, 'right after input: beam/glows/ambient scenes still animating'))
     raw.idleParked = parked
+    // The headline idle number comes from a PLAIN window: the profiler/trace windows below perturb
+    // the CDP task counters (a negative busy % was observed when profiling ran inside the window).
+    const plain = await measure(page, 'idle parked (plain)', () => sleep(3000), 0)
     const census = await animationCensus(page)
     let prof: Awaited<ReturnType<typeof profiled>> | null = null
     const g = await measure(page, 'idle 5s', async () => { prof = await profiled(page, () => sleep(5000)) }, 0)
@@ -399,7 +402,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const ablation = await animationCost(page, census.byName.map(a => a.name))
     const trace = await traced(page, () => sleep(3000))
     raw.idle = { g, census, prof, ablation, trace }
-    const busy = (g.taskMs / g.wallMs) * 100
+    const busy = Math.max(0, (plain.taskMs / plain.wallMs) * 100)
     const top = prof as Awaited<ReturnType<typeof profiled>> | null
     add(
       finding(parked ? 'idle workspace (5s, parked)' : 'idle workspace (5s, NOT parked)', 'idleCpuPct', busy,
