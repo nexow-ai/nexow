@@ -49,6 +49,31 @@ export async function loadApp(page: Page, opts: { profile: boolean }): Promise<L
   }
 }
 
+/**
+ * A fresh cloud account is gated mid-session: claim-username, signup bonus, badge modals. They
+ * sit on top of the workspace and swallow every click, so panel/canvas gestures would time
+ * nothing. Dismiss them by button text (never a blind click on every close button — that opens
+ * panels). Safe on a settled account: no dialog, no-op.
+ */
+export async function clearOverlays(page: Page) {
+  for (let i = 0; i < 12; i++) {
+    const did = await page.eval<string>(`(() => {
+      const dlg = [...document.querySelectorAll('[role=dialog]')].find(d => d.id !== 'nexow-cookie-consent' && d.offsetParent !== null);
+      if (!dlg) return '';
+      const name = dlg.querySelector('input[placeholder="yourhandle"]');
+      if (name) {
+        if (!name.value) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(name, 'perf' + Math.random().toString(36).slice(2, 9)); name.dispatchEvent(new Event('input', { bubbles: true })); return 'typed username' }
+      }
+      const btns = [...dlg.querySelectorAll('button')].filter(b => !b.disabled);
+      const pick = btns.find(b => /^(claim username|claim|got it|continue|skip|maybe later|dismiss|ok|done|start|close)\\b/i.test((b.textContent || '').trim().replace(/\\s+/g, ' ')));
+      if (!pick) return '';
+      pick.click(); return 'clicked ' + (pick.textContent || '').trim().slice(0, 20);
+    })()`)
+    if (!did) { if (i > 1) return; await sleep(1500); continue }
+    await sleep(1500)
+  }
+}
+
 /** The header exists; now wait for the splash to leave and report both clocks. */
 async function settled(page: Page, auth: Auth): Promise<LoadResult> {
   const headerAt = await page.eval<number>('performance.now()')
@@ -57,6 +82,7 @@ async function settled(page: Page, auth: Auth): Promise<LoadResult> {
     await page.waitFor(`(() => { const s = document.getElementById('nexow-splash'); return !s || getComputedStyle(s).opacity === '0' || getComputedStyle(s).display === 'none' })()`, 120_000, 'boot splash gone')
     usableAt = await page.eval<number>('performance.now()')
   } catch { /* splash never left — itself a finding */ }
+  await clearOverlays(page)
   return { auth, headerAt, usableAt, navigatedAt: Date.now() }
 }
 
