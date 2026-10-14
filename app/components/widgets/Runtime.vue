@@ -343,10 +343,17 @@ function geometryPriority(): number {
   if (!el || typeof window === 'undefined') return 0
   const r = el.getBoundingClientRect()
   const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth
-  // Row-major reading order, with columns bucketed into 100px so a slightly ragged row
-  // still reads left to right; off-screen widgets sit behind every visible one.
+  // Row-major reading order. Tops within the same 100px band are one row, so a
+  // slightly ragged row still reads left to right; left is banded the same way.
+  // A row is 1000 column-slots wide (wider than any viewport), so the next row
+  // always sorts after this one. In-view scores stay under the off-screen base,
+  // and that base stays under the paused priority (1_000_000).
+  const BAND = 100
+  const row = Math.floor(Math.max(0, r.top) / BAND)
+  const col = Math.floor(Math.max(0, r.left) / BAND)
+  const reading = Math.min(row * 1_000 + col, 99_999)
   const gen = ++_geometryGen
-  _geometryPriority = (inView ? 0 : 500) + Math.max(0, r.top) / 10 + Math.max(0, r.left) / 10000
+  _geometryPriority = (inView ? 0 : 100_000) + reading
   queueMicrotask(() => {
     if (_geometryGen === gen) _geometryPriority = null
   })
