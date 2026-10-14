@@ -765,23 +765,26 @@ html.dark .shiki span,
   animation: chrome-beam var(--beam-cycle) linear infinite;
 }
 
-/* The bright head. */
+/* The bright head. NO FILTER: a drop-shadow or blur on an animated SVG stroke is
+   re-rasterized over the whole path's bounds — the full chrome — on every frame of the
+   comet's travel. Measured on a production build, that alone held the page at 20fps at
+   rest (p50 frame 50ms, 98% of frames late); the same comet without filters ran at 60fps.
+   The glow is faked instead: a wide, faint tail stroke under a thin, bright head. */
 .chrome-accent__beam--core {
   --beam-shift: 0px;
   stroke: color-mix(in oklch, var(--ui-primary) 30%, white);
   stroke-width: 1.5;
-  filter: drop-shadow(0 0 4px var(--ui-primary));
 }
 
 /* The glow trailing it — same dash, started a tail's length earlier, so it lags
-   behind the head instead of running ahead of it. */
+   behind the head instead of running ahead of it. Wider and fainter than it was,
+   standing in for the blur it no longer has. */
 .chrome-accent__beam--tail {
   --beam-shift: var(--beam-tail);
   stroke: var(--ui-primary);
-  stroke-width: 2.5;
+  stroke-width: 4;
   stroke-dasharray: calc(var(--beam-head) + var(--beam-tail)) var(--beam-gap);
-  opacity: 0.3;
-  filter: blur(2px);
+  opacity: 0.22;
 }
 
 @keyframes chrome-beam {
