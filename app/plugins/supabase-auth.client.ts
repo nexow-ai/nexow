@@ -581,11 +581,16 @@ export default defineNuxtPlugin((nuxtApp) => {
    * screen. A short retry, and a deadline so a request that never answers cannot
    * hold the splash until the hang clock gives up.
    */
-  async function loadProfileForBoot(): Promise<void> {
+  async function loadProfileForBoot(stillCurrent: () => boolean = () => true): Promise<void> {
     const pauses = [0, 800, 2_000]
     for (let i = 0; i < pauses.length; i++) {
+      // A newer boot (Try again, a sign-in that landed while this was waiting)
+      // owns the profile read. Stop before the next pause and the next request;
+      // an attempt already in flight still finishes, and its caller drops the result.
+      if (!stillCurrent()) return
       const pause = pauses[i] ?? 0
       if (pause) await new Promise((r) => setTimeout(r, pause))
+      if (!stillCurrent()) return
       touchBootActivity()
       try {
         await withDeadline((async () => {
@@ -595,6 +600,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       } catch {
         /* next attempt, then the boot's own fail-closed profile check */
       }
+      if (!stillCurrent()) return
       if (profile.value) return
     }
   }
@@ -620,7 +626,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Re-read the profile too: an unreadable profile row is itself a boot error
     // (see the fail-closed gate above), and retrying with the stale null would
     // error forever.
-    detached(() => loadProfileForBoot().then(() => {
+    detached(() => loadProfileForBoot(() => token === bootToken).then(() => {
       if (token !== bootToken) return
       return bootWithContext(u)
     }), 'retrying the boot')
@@ -685,7 +691,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         const owesCodePromise = owesSecondFactor()
         const signedInToken = bootToken
         touchBootActivity()
-        detached(() => loadProfileForBoot().then(async () => {
+        detached(() => loadProfileForBoot(() => signedInToken === bootToken).then(async () => {
           if (signedInToken !== bootToken) return
           // Bookkeeping. A wedged write here must not hold the workspace behind
           // the splash — the boot is the thing the user is waiting on.
