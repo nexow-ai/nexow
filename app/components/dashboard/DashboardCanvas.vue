@@ -53,6 +53,10 @@ provideWidgetVisible(screenVisible)
 // Off-workspace canvases skip the shared queue — they cannot mount anyway, and
 // taking a slice would delay the visible workspace's background screens.
 const warmedUp = useWidgetMountWarmup(workspaceActive.value)
+// A screen that has been on display is warm for good: its runtimes were mounted for
+// the user, and leaving it before its warm-up slice came round must not tear them
+// down — measured, switching back re-mounted twelve sandboxes in one 1s task.
+watch(() => props.active, (on) => { if (on) warmedUp.value = true }, { immediate: true })
 // ...and for good, by the live budget: an off-screen screen keeps its runtimes only
 // while the pane says it fits (~/widgets/screenBudget). The screen on display never
 // waits on either.
