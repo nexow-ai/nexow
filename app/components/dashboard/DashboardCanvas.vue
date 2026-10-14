@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { whenIdle } from '~/utils/idle'
+
+/** The size of the canvas on display, as the store last learnt it (0×0 before any). */
+function sharedCanvasSize(): { w: number; h: number } {
+  const s = useState<{ w: number; h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+  return { w: s.value.w, h: s.value.h }
+}
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -437,7 +443,14 @@ const dragLine = computed(() => {
 const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
 // so they scale proportionally whenever the screen resizes.
-const size = ref({ w: 0, h: 0 })
+//
+// Seeded from the canvas that is already on display: every screen of a workspace has
+// the same box, and a canvas that starts at 0×0 renders every widget as a 7×8px
+// speck at the origin for a frame before the first measurement moves it to its place
+// — measured on a cold boot as a layout shift of 0.58 (CLS), the whole viewport. The
+// very first canvas has nothing to inherit and keeps its boxes invisible until measured.
+const size = ref({ w: sharedCanvasSize().w, h: sharedCanvasSize().h })
+const measured = computed(() => size.value.w > 0 && size.value.h > 0)
 
 // ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
 // When the canvas is too narrow to keep every box above the configured minimum
@@ -1425,7 +1438,7 @@ async function confirmRemoveWidget() {
          would keep the same screen-pixel pitch at every magnification. -->
     <div
       class="no-callout relative"
-      :class="`canvas-pattern--${canvasPattern}`"
+      :class="[`canvas-pattern--${canvasPattern}`, measured ? '' : 'invisible']"
       :style="scrollContentStyle"
       @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"
