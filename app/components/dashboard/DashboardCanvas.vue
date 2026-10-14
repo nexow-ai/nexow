@@ -1318,7 +1318,12 @@ async function confirmRemoveWidget() {
       <!-- Decorative back layer (grain / aurora). First child so it paints under
            every widget, and inside this wrapper — which is sized to the scroll
            content — so it covers the whole canvas, not just the first screenful. -->
-      <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" :vignette="canvasVignette" />
+      <DashboardCanvasBackdrop
+        :pattern="canvasPattern"
+        :aurora="canvasAurora"
+        :vignette="canvasVignette"
+        :inactive="!screenVisible"
+      />
 
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.
