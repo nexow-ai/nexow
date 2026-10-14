@@ -72,6 +72,23 @@ function indexRemove(collection: DocCollection, docId: string): void {
   if (!ids.size) _childIndex.get(collection)?.delete(owner)
 }
 
+/**
+ * Mutation observer — the hook the device snapshot (~/sync/bootSnapshot) hangs off.
+ * A leaf-module seam rather than an import: the snapshot needs every cache change, and
+ * this file must stay free of I/O and of edges into the rest of ~/sync.
+ */
+export interface CacheObserver {
+  set(collection: DocCollection, docId: string, data: unknown): void
+  remove(collection: DocCollection, docId: string): void
+  /** The whole working set was replaced or dropped. */
+  reset(): void
+}
+let _observer: CacheObserver | null = null
+let _silenced = false
+export function setCacheObserver(o: CacheObserver | null): void {
+  _observer = o
+}
+
 function bucket(collection: DocCollection): Map<string, unknown> {
   let b = _docs.get(collection)
   if (!b) {
@@ -133,11 +150,13 @@ export function cacheHas(collection: DocCollection, docId: string): boolean {
 export function cacheSet(collection: DocCollection, docId: string, data: unknown): void {
   bucket(collection).set(docId, data)
   indexAdd(collection, docId)
+  if (!_silenced) _observer?.set(collection, docId, data)
 }
 
 export function cacheDelete(collection: DocCollection, docId: string): void {
   _docs.get(collection)?.delete(docId)
   indexRemove(collection, docId)
+  if (!_silenced) _observer?.remove(collection, docId)
 }
 
 /** Apply one replicated row (hydration or realtime): tombstones delete, live rows
@@ -153,7 +172,27 @@ export function cacheReplaceAll(rows: DocRow[]): void {
   _docs.clear()
   _childIndex.clear()
   _watermark = ''
+  _observer?.reset()
   for (const row of rows) cacheApplyRow(row)
+}
+
+/**
+ * Seed the working set from the device snapshot. Silent: these docs came FROM the
+ * snapshot, so echoing them back to the observer would rewrite the whole database to
+ * learn nothing. The watermark is the snapshot's, so the delta pull that follows asks
+ * only for what changed since it was cut.
+ */
+export function cacheLoadSnapshot(entries: [DocCollection, string, unknown][], mark: string): void {
+  _docs.clear()
+  _childIndex.clear()
+  _watermark = ''
+  _silenced = true
+  try {
+    for (const [collection, docId, data] of entries) cacheSet(collection, docId, data)
+  } finally {
+    _silenced = false
+  }
+  advanceWatermark(mark)
 }
 
 /** Drop everything (logout wipe / teardown). */

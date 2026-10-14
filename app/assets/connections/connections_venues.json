@@ -164,7 +164,7 @@
       "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment — charts, balances, positions and order routing.",
       "status": "available",
       "logo": "tradestation/tradestation-icon.png",
-      "bannerLogo": "tradestation/tradestation-banner.jpg",
+      "bannerLogo": "tradestation/tradestation-banner.webp",
       "logoFit": "cover",
       "docs": [
         "tradestation/TRADESTATION.md"
@@ -436,7 +436,7 @@
       "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser, across ~35 crypto instruments that quote 24/7 — unlike the sister LMAX Exchange venue, whose session-bound FX feed goes quiet at weekends. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
       "logo": "lmaxdigital/lmaxdigital-icon.jpg",
-      "bannerLogo": "lmaxdigital/lmaxdigital-banner.png",
+      "bannerLogo": "lmaxdigital/lmaxdigital-banner.webp",
       "logoFit": "cover",
       "docs": [
         "lmax-digital/LMAX_DIGITAL.md"
@@ -648,7 +648,7 @@
       "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
       "status": "available",
       "logo": "kraken/kraken-icon.webp",
-      "bannerLogo": "kraken/kraken-banner.png",
+      "bannerLogo": "kraken/kraken-banner.webp",
       "logoFit": "cover",
       "docs": [
         "kraken/KRAKEN.md",
@@ -1071,7 +1071,7 @@
       "news": true,
       "status": "available",
       "logo": "alphavantage/alphavantage-icon.jpg",
-      "bannerLogo": "alphavantage/alphavantage-banner.jpg",
+      "bannerLogo": "alphavantage/alphavantage-banner.webp",
       "logoFit": "cover",
       "docs": [
         "alpha-vantage/ALPHA_VANTAGE.md"
@@ -1227,7 +1227,7 @@
       "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
       "status": "available",
       "logo": "tradingeconomics/tradingeconomics-icon.png",
-      "bannerLogo": "tradingeconomics/tradingeconomics-banner.png",
+      "bannerLogo": "tradingeconomics/tradingeconomics-banner.webp",
       "logoFit": "cover",
       "docs": [
         "trading-economics/TRADING-ECONOMICS.md"
@@ -1365,7 +1365,7 @@
       "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
       "status": "available",
       "logo": "clickhouse/clickhouse-icon.jpeg",
-      "bannerLogo": "clickhouse/clickhouse-banner.png",
+      "bannerLogo": "clickhouse/clickhouse-banner.webp",
       "logoFit": "cover",
       "docs": [
         "clickhouse/CLICKHOUSE.md"
@@ -1429,7 +1429,7 @@
       "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
       "status": "available",
       "logo": "qdrant/qdrant-icon.png",
-      "bannerLogo": "qdrant/qdrant-banner.png",
+      "bannerLogo": "qdrant/qdrant-banner.webp",
       "logoFit": "cover",
       "docs": [
         "qdrant/QDRANT.md"
@@ -2367,7 +2367,7 @@
       "notes": "Vector database connector for semantic search over embeddings, metadata, and research documents stored in Weaviate collections.",
       "status": "available",
       "logo": "weaviate/weaviate-icon.jpeg",
-      "bannerLogo": "weaviate/weaviate-banner.jpg",
+      "bannerLogo": "weaviate/weaviate-banner.webp",
       "logoFit": "cover",
       "docs": [
         "weaviate/WEAVIATE.md"
@@ -2873,7 +2873,7 @@
       "notes": "Unified prediction-market API for cross-platform prices, candlesticks, wallet analytics, and order tracking across Polymarket and Kalshi.",
       "status": "available",
       "logo": "dome/dome-icon.svg",
-      "bannerLogo": "dome/dome-banner.jpeg",
+      "bannerLogo": "dome/dome-banner.webp",
       "logoFit": "cover",
       "docs": [
         "dome/DOME.md"
@@ -3029,7 +3029,7 @@
       "notes": "Solana liquidity aggregator and trading API for token swaps, routing, and on-chain execution workflows.",
       "status": "available",
       "logo": "jupiter/jupiter-icon.png",
-      "bannerLogo": "jupiter/jupiter-banner.jpg",
+      "bannerLogo": "jupiter/jupiter-banner.webp",
       "logoFit": "cover",
       "docs": [
         "jupiter/JUPITER.md"
@@ -3128,7 +3128,7 @@
       "notes": "Decentralized exchange and liquidity protocol for token swaps, pools, and derivatives across BNB Chain and supported EVM networks.",
       "status": "available",
       "logo": "pancakeswap/pancakeswap-icon.png",
-      "bannerLogo": "pancakeswap/pancakeswap-banner.jpg",
+      "bannerLogo": "pancakeswap/pancakeswap-banner.webp",
       "logoFit": "cover",
       "docs": [
         "pancakeswap/PANCAKESWAP.md"
@@ -3168,7 +3168,7 @@
       "notes": "Decentralized exchange protocol focused on stablecoin, pegged-asset, and concentrated liquidity pools across EVM networks.",
       "status": "available",
       "logo": "curve_finance/curve_finance-icon.png",
-      "bannerLogo": "curve_finance/curve_finance-banner.png",
+      "bannerLogo": "curve_finance/curve_finance-banner.webp",
       "logoFit": "cover",
       "docs": [
         "curve_finance/CURVE_FINANCE.md"
@@ -3264,7 +3264,7 @@
       "notes": "Read posts from a handle's timeline or search recent posts via the X API v2. Add an app Bearer token, then read from a widget with ctx.data.feed({ provider: 'twitter', query }) or ({ channel: 'handle' }).",
       "status": "available",
       "logo": "x/x-icon.svg",
-      "bannerLogo": "x/x-banner.png",
+      "bannerLogo": "x/x-banner.webp",
       "logoFit": "cover",
       "docs": [
         "twitter/TWITTER.md"
@@ -3413,7 +3413,7 @@
       "notes": "Remote browser sessions for sites that block normal embeds. Add your own Browserbase API key so Remote Browser embeds use your provider instead of a Nexow-managed key.",
       "status": "available",
       "logo": "browserbase/browserbase-icon.svg",
-      "bannerLogo": "browserbase/browserbase-banner.png",
+      "bannerLogo": "browserbase/browserbase-banner.webp",
       "logoFit": "cover",
       "docs": [
         "browserbase/BROWSERBASE.md"
@@ -3583,7 +3583,7 @@
       "notes": "Open-source browser API for hosting and controlling remote Chromium sessions. Coming soon as another remote-browser provider for embeds and agent automation.",
       "status": "available",
       "logo": "steel/steel-icon.png",
-      "bannerLogo": "steel/steel-banner.png",
+      "bannerLogo": "steel/steel-banner.webp",
       "logoFit": "cover",
       "docs": [
         "steel/STEEL.md"
@@ -3667,7 +3667,7 @@
       "notes": "Cloud browser infrastructure for AI agents — persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
       "status": "available",
       "logo": "anchor_browser/anchor_browser-icon.png",
-      "bannerLogo": "anchor_browser/anchor_browser-banner.png",
+      "bannerLogo": "anchor_browser/anchor_browser-banner.webp",
       "logoFit": "cover",
       "docs": [
         "anchor_browser/ANCHOR_BROWSER.md"
@@ -3843,7 +3843,7 @@
       "notes": "AI-native web search API built for agents — ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
       "status": "available",
       "logo": "tavily/tavily-icon.png",
-      "bannerLogo": "tavily/tavily-banner.png",
+      "bannerLogo": "tavily/tavily-banner.webp",
       "logoFit": "cover",
       "docs": [
         "tavily/TAVILY.md"
@@ -3890,7 +3890,7 @@
       "notes": "Music streaming catalog via the Spotify Web API. Search tracks or read new releases from a widget with ctx.data.feed({ provider: 'spotify', query }). Add a Client ID + Client Secret from the Spotify developer dashboard.",
       "status": "available",
       "logo": "spotify/spotify-icon.svg",
-      "bannerLogo": "spotify/spotify-banner.jpg",
+      "bannerLogo": "spotify/spotify-banner.webp",
       "logoFit": "cover",
       "docs": [
         "spotify/SPOTIFY.md"
@@ -4900,7 +4900,7 @@
       "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars — useful for market-hours and calendar widgets.",
       "status": "available",
       "logo": "nager_date/nager_date-icon.png",
-      "bannerLogo": "nager_date/nager_date-banner.png",
+      "bannerLogo": "nager_date/nager_date-banner.webp",
       "logoFit": "cover",
       "docs": [
         "nager_date/NAGER_DATE.md"

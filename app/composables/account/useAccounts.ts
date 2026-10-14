@@ -64,6 +64,7 @@ import {
 import { fetchAccountCardStats } from '~/accounts/cardStats'
 import { normalizePlanKey } from '~/billing/plans'
 import { clearPosterCacheFor } from '~/widgets/posterCache'
+import { clearBootSnapshotFor } from '~/sync/bootSnapshot'
 
 /**
  * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
@@ -791,6 +792,7 @@ async function removeAccount(userId: string): Promise<void> {
   // without this, "remove from this device" would leave rendered pictures of the
   // removed account's dashboards behind.
   await clearPosterCacheFor(userId)
+  await clearBootSnapshotFor(userId)
   await refresh()
 
   if (!isActive) return

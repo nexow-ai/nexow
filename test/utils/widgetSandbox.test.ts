@@ -128,6 +128,34 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('theme: currentTheme') // ctx.theme is the live object
   })
 
+  it('every inline script in the document parses (a syntax error here blanks EVERY widget)', () => {
+    // The sandbox script is one big template literal, so an edit that is fine as TypeScript can
+    // still emit JavaScript that does not parse — and nothing else in the suite would notice.
+    const scripts = [...SANDBOX_SRCDOC.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)]
+    expect(scripts.length).toBeGreaterThan(0)
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (body: string) => unknown
+    for (const [, attrs, body] of scripts) {
+      // Module scripts may await at the top level; a function body is the closest parse.
+      const parse = /type="module"/.test(attrs ?? '') ? () => new AsyncFunction(body!) : () => new Function(body!)
+      expect(parse).not.toThrow()
+    }
+  })
+
+  it('wires the off-screen channel: data:pause/data:resume drive ctx.paused and ctx.onPause/onResume', () => {
+    // The host already pauses an off-screen widget's data and animation frames; the widget's
+    // OWN timers are the widget's to stop, so it has to be told (and able to ask).
+    expect(SANDBOX_SRCDOC).toContain('onPause')
+    expect(SANDBOX_SRCDOC).toContain('get paused()')
+    expect(SANDBOX_SRCDOC).toMatch(/data:pause'\)\{[^}]*screenPaused = true/)
+    expect(SANDBOX_SRCDOC).toMatch(/data:resume'\)\{ screenPaused = false/)
+    // Registered callbacks reset with the module, like onResume's.
+    expect(SANDBOX_SRCDOC).toContain('pauseCbs = []')
+    // A re-boot keeps screenPaused (a pause may already have landed) and tells the
+    // fresh callbacks, so the flag and the widget agree after render.
+    expect(SANDBOX_SRCDOC).toContain('function replayPause()')
+    expect(SANDBOX_SRCDOC).toContain('finally { replayPause();')
+  })
+
   it('wires the capture channel for Download image (request in, result out)', () => {
     expect(SANDBOX_SRCDOC).toContain("m.type === 'capture:request'") // host asks for a PNG
     expect(SANDBOX_SRCDOC).toContain("type:'capture:result'") // pixels posted back
@@ -388,7 +416,7 @@ describe('sandbox document — Terminal (mode:"repl")', () => {
     expect(end).toBeGreaterThan(start)
     // Comments stripped: the prose above the import legitimately says "import()".
     const prologue = body.slice(start, end).replace(/^\s*\/\/.*$/gm, '')
-    expect(prologue).toContain("if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }")
+    expect(prologue).toContain("if (mode === 'repl') { armRepl(buildWidgetCtx(user)); replayPause(); return; }")
     expect(prologue).not.toContain('import(')
   })
 

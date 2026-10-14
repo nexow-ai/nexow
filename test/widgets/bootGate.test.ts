@@ -49,7 +49,7 @@ describe('the widget boot gate', () => {
     expect(bootGateState().phase).toBe('open')
 
     const w = trackBootWidget()
-    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(1_500)
     expect(bootGateState().phase).toBe('open')
 
     w()
@@ -69,7 +69,7 @@ describe('the widget boot gate', () => {
     const wait = whenBootWidgetsSettled()
 
     a()
-    await vi.advanceTimersByTimeAsync(3_400)
+    await vi.advanceTimersByTimeAsync(1_900)
     expect(bootGateState().phase).toBe('open') // the stall window is still open
 
     await vi.advanceTimersByTimeAsync(200)
@@ -80,9 +80,9 @@ describe('the widget boot gate', () => {
     const wait = whenBootWidgetsSettled()
     // A screen that keeps admitting widgets (the render queue drip-feeds them) pushes
     // the stall deadline forward forever — the cap is what bounds the whole wait.
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       trackBootWidget()
-      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.advanceTimersByTimeAsync(1_000)
     }
     await expect(wait).resolves.toMatchObject({ reason: 'timeout', done: 0 })
   })

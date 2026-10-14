@@ -7,6 +7,9 @@ import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
+import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
+import { nextTick } from 'vue'
+import { useState } from '#app'
 
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
@@ -701,3 +704,38 @@ describe('DashboardCanvas', () => {
     })
   })
 })
+
+// A side panel opening in push mode shrinks the canvas over a 200ms width transition. The
+// canvas adopts the final width the moment the panels' width changes and ignores the
+// in-between frames, so every box glides once instead of being retargeted per frame.
+describe('DashboardCanvas during a panel slide', () => {
+  it('adopts the pushed width at once', async () => {
+    const widthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    const heightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1200 })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 800 })
+    try {
+      const wrapper = await mountSuspended(DashboardCanvas, {
+        props: { dashboard: makeDashboard() },
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+      const canvasSize = useState<{ w: number, h: number }>('nexow-canvas-size')
+      expect(canvasSize.value).toEqual({ w: 1200, h: 800 })
+
+      const panels = usePanelBehavior()
+      expect(panels.overlayActive.value).toBe(false)
+      panels.setPanelOpen('library', true)
+      await nextTick()
+      expect(canvasSize.value.w).toBe(1200 - panels.widthFor('library'))
+
+      panels.setPanelOpen('library', false)
+      await nextTick()
+      expect(canvasSize.value.w).toBe(1200)
+      wrapper.unmount()
+    } finally {
+      if (widthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', widthDesc)
+      if (heightDesc) Object.defineProperty(HTMLElement.prototype, 'clientHeight', heightDesc)
+    }
+  })
+})
+

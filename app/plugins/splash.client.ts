@@ -15,11 +15,8 @@ import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 import { ACCOUNT_SWITCH_NOTICE_KEY } from '~/composables/account/useAccounts'
 import { isSettledBoot, useAppBoot } from '~/composables/account/useAppBoot'
 import { appLockBootResumedAt, isAppLockHoldingBoot } from '~/utils/security/appLockGate'
-import { onBootWidgetProgress, rearmBootGate, releaseBootGate, whenBootWidgetsSettled } from '~/widgets/bootGate'
-import { bootStage, quietBootSplash, resetBootProgress } from '~/sync/bootProgress'
-
-/** How long a boot may sit unsettled before the splash gives up on it. */
-const HANG_FALLBACK_MS = 30000
+import { rearmBootGate, releaseBootGate } from '~/widgets/bootGate'
+import { bootActivityAt, hangDelayMs, resetBootProgress, touchBootActivity, BOOT_HANG_MS } from '~/sync/bootProgress'
 
 export default defineNuxtPlugin((nuxtApp) => {
   // Account switch reload — no boot splash; workspace restores under a toast.
@@ -56,13 +53,6 @@ export default defineNuxtPlugin((nuxtApp) => {
   let done = false
   let wallDismissed = false
   let paintToken = 0
-  // The last gate before the hand-over: the workspace has painted under the overlay
-  // and its widgets are building their sandboxes. See `awaitWidgets` below.
-  let widgetsUp = false
-  let awaitingWidgets = false
-  /** Bumped when a new boot starts, so a wait left over from the previous one cannot
-   *  report its widgets as this boot's (same idea as `paintToken`). */
-  let widgetToken = 0
 
   // Cloud-default boot: the splash must also outlast auth resolution + cloud
   // hydration — Vue's suspense resolves long before the account's data is in
@@ -89,38 +79,12 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (state === 'hydrating' || state === 'pending') return
 
     if (!['ready', 'error'].includes(state) || done) return
-    // 'ready' means the DATA is in memory — not that the app is up. The workspace has
-    // just painted underneath this overlay and every widget on the visible screen is
-    // building its sandboxed iframe; fading now uncovers a stage of empty boxes and
-    // makes the user watch a second, undressed load. Stay up for it (bounded — see
-    // ~/widgets/bootGate) so 100% means the screen is actually there.
-    if (state === 'ready' && !widgetsUp) {
-      awaitWidgets()
-      return
-    }
-    if (state === 'error') releaseBootGate()
+    // 'ready' = the data is in memory and the workspace has painted. Widgets keep
+    // building their sandboxes AFTER the overlay leaves (boot posters cover the
+    // boxes meanwhile) — holding the splash for them made every boot feel as slow
+    // as the slowest widget.
     done = true
     win.nexowSplashFinish?.()
-  }
-
-  /** Hold the overlay while the first screen's widgets boot, reporting their count
-   *  into the progress bar. Runs at most once; every exit is bounded by the gate. */
-  const awaitWidgets = () => {
-    if (awaitingWidgets) return
-    awaitingWidgets = true
-    const token = widgetToken
-    // Everything left is main-thread work in other people's iframes — stop repainting
-    // the decorative dot field and give them the frames.
-    quietBootSplash()
-    const stop = onBootWidgetProgress((count, total) => {
-      bootStage('widgets', total ? count / total : 1, { key: 'widgets', done: count, total })
-    })
-    void whenBootWidgetsSettled().then(() => {
-      stop()
-      if (token !== widgetToken) return
-      widgetsUp = true
-      finish()
-    })
   }
 
   /** After a settled boot state, wait for that surface to mount + paint. */
@@ -158,11 +122,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     // one: re-arm the widget gate and the progress bar so a post-wall sign-in gets the
     // same held hand-over a signed-in reload gets.
     if (state === 'hydrating') {
-      widgetToken++
       rearmBootGate()
       resetBootProgress()
-      widgetsUp = false
-      awaitingWidgets = false
     }
     // Only restore when the splash was actually soft-dismissed for the wall.
     // A brief pending→wall→hydrating race (session present, claims lagging) used
@@ -216,29 +177,55 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Still blocked on first-run cookie consent.
   setTimeout(markShellReady, 10000)
 
-  // Hard fallback for a hung boot (hydration request that never settles): surface
-  // the error stage rather than an eternal splash. Normal errors settle to 'error'
-  // through the auth plugin long before this. 'wall' is a settled surface, not a
-  // hang — a signed-out user reading the sign-in form must not be flipped onto the
-  // offline-error screen just for taking longer than the timer.
+  // Hard fallback for a boot that has gone SILENT, not one that is merely slow.
   //
-  // A PIN-locked device is not a hang either: the boot is deliberately parked until
-  // the glass comes down (see utils/security/appLockGate), and someone taking their
-  // time at the keypad must not unlock into an offline-error screen. The clock
-  // therefore restarts from the moment the hold ended, so hydration always gets the
-  // full window.
-  const armHangFallback = (delay: number) => {
-    setTimeout(() => {
-      if (isAppLockHoldingBoot()) return armHangFallback(HANG_FALLBACK_MS)
-      const resumed = appLockBootResumedAt()
-      const sinceResume = resumed ? Date.now() - resumed : HANG_FALLBACK_MS
-      if (sinceResume < HANG_FALLBACK_MS) return armHangFallback(HANG_FALLBACK_MS - sinceResume)
-      const state = bootState.value
-      if (!done && !isSettledBoot(state)) {
-        bootState.value = 'error'
-        scheduleSurfacePaint()
+  // The old clock was a single 30s setTimeout from plugin start. On a phone that
+  // is the common case, not the failure: the radio takes a few seconds to wake,
+  // a page of widget source takes longer than on wifi, and iOS freezes the
+  // process the moment the user glances at another app — then, on thaw, the
+  // timer fires immediately because wall-clock time passed while the boot was
+  // suspended. The splash dropped into "Could not load your workspace" over a
+  // boot that was about to finish. Try again then joined that same in-flight
+  // attempt, so the button did nothing until the hung request finally died.
+  //
+  // The clock now measures visible silence since the last sign of life (a phase,
+  // a page, coming back to the tab, the PIN glass coming down). A hidden tab and
+  // a locked device never trip it. Normal errors still settle through the auth
+  // plugin long before this; 'wall' is a settled surface, not a hang.
+  const bootOpenedAt = Date.now()
+  touchBootActivity(bootOpenedAt)
+  let hangTimer: ReturnType<typeof setTimeout> | null = null
+  const scheduleHangCheck = (delay: number) => {
+    if (hangTimer) clearTimeout(hangTimer)
+    hangTimer = setTimeout(() => {
+      hangTimer = null
+      if (done || isSettledBoot(bootState.value)) return
+      const wait = hangDelayMs({
+        now: Date.now(),
+        // Activity stays 0 only if nothing has reported in since this plugin
+        // started — measure silence from the open, not from "right now", or a
+        // boot that never touches the clock would re-arm forever.
+        since: bootActivityAt() || bootOpenedAt,
+        hidden: document.visibilityState === 'hidden',
+        appLockHolding: isAppLockHoldingBoot(),
+        lockResumedAt: appLockBootResumedAt()
+      })
+      if (wait > 0) {
+        scheduleHangCheck(wait)
+        return
       }
+      bootState.value = 'error'
+      scheduleSurfacePaint()
     }, delay)
   }
-  armHangFallback(HANG_FALLBACK_MS)
+  scheduleHangCheck(BOOT_HANG_MS)
+
+  // Coming back to a frozen phone is a new start, not "the 30s already elapsed".
+  // Touching activity and re-arming here also cancels a timer that expired while
+  // the process was suspended and is queued to fire in this same turn.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    touchBootActivity()
+    if (!done && !isSettledBoot(bootState.value)) scheduleHangCheck(BOOT_HANG_MS)
+  })
 })

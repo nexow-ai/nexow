@@ -71,5 +71,10 @@ export function deviceConcurrency(): number {
     && typeof window.matchMedia === 'function'
     && window.matchMedia('(pointer: coarse)').matches
   if (coarse || cores <= 4) return 1
-  return cores >= 12 ? 3 : 2
+  // A widget boot is mostly work in ITS OWN sandbox (and, with the CDN, network wait), not
+  // main-thread script, so a wide machine can keep more of them in flight without the page
+  // stuttering — the cascade fills in noticeably faster, and the idle-slice handoff in the
+  // queue still leaves gaps for input.
+  if (cores >= 12) return 4
+  return cores >= 8 ? 3 : 2
 }

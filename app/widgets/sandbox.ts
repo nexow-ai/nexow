@@ -109,6 +109,16 @@ export interface RenderCtx {
    *  so the widget can refetch history to fill any gap that opened while paused.
    *  Returns an unsubscribe. Subscribe-only widgets usually don't need it. */
   onResume: (cb: () => void) => () => void
+  /** True while the widget's screen is off-view. The host has paused its live data and
+   *  parked its requestAnimationFrame loops; its OWN timers (setInterval/setTimeout) keep
+   *  running unless it stops them — check this before doing periodic work, and use onPause
+   *  / onResume to stop and restart a poll loop. Always false for a widget on the screen
+   *  that is up. */
+  readonly paused: boolean
+  /** Register a callback fired when the widget's screen goes off-view — the mirror of
+   *  onResume. Use it to clear polling timers and close sockets nobody is looking at;
+   *  restart them in onResume. Returns an unsubscribe. */
+  onPause: (cb: () => void) => () => void
   /** Persisted runtime state for this widget, restored across reloads. `{}` on
    *  first run. Read it to restore the last selection; write via setState. */
   state: Record<string, unknown>
@@ -534,7 +544,11 @@ export function hash(s: string): string {
 // for controls to stay visible and reachable. The full-height child rule only
 // targets a single wrapper child; direct-mount widgets often append header/body
 // siblings, and stretching the first child pushes the body below the phone viewport.
-export const SANDBOX_VERSION = 'sandbox-v35'
+// v36: ctx.paused / ctx.onPause — the mirror of ctx.onResume. The host already pauses an
+// off-screen widget's live data and parks its animation frames, but a widget's OWN timers
+// kept running with no way to know their screen was hidden, so a dashboard of six screens
+// polled on all six. Additive: nothing changes for a widget that never reads them.
+export const SANDBOX_VERSION = 'sandbox-v36'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -608,13 +622,17 @@ export function replFrameKey(widgetId: string, restart: number): string {
  * as the sanctioned way to reach an arbitrary endpoint: before, a widget with a legitimate need
  * had no alternative at all.
  */
-const ASSET_ORIGINS = [
+export const MODULE_CDN_ORIGINS = [
   'https://esm.sh',
   'https://cdn.jsdelivr.net',
   'https://unpkg.com',
   'https://cdn.skypack.dev',
   'https://ga.jspm.io',
-  'https://esm.run',
+  'https://esm.run'
+] as const
+
+const ASSET_ORIGINS = [
+  ...MODULE_CDN_ORIGINS,
   // esm.sh and jsdelivr redirect module sub-requests to these.
   'https://cdn.esm.sh',
   'https://fonts.gstatic.com'
@@ -863,7 +881,7 @@ window.addEventListener('securitypolicyviolation', (e) => {
 // proven to have caused — the UI labels it that way.
 var loopLag = { total: 0, n: 0 };
 (function(){
-  var LAG_EVERY_MS = 500;
+  var LAG_EVERY_MS = 2000;
   var expected = performance.now() + LAG_EVERY_MS;
   setInterval(function(){
     var now = performance.now();
@@ -1224,6 +1242,13 @@ let currentTheme = {}; let themeCbs = [];
 // Callbacks fired when the widget's screen is shown again after being paused
 // off-screen — see the host bridge's resumeData() and ctx.onResume.
 let resumeCbs = [];
+// The mirror: fired when the screen goes off-view, plus the flag ctx.paused reads.
+let pauseCbs = [];
+let screenPaused = false;
+// True once the current callback list has been told about screenPaused. boot()
+// clears the list, so the flag has to clear with it and be set again when the
+// fresh callbacks are actually invoked (replayPause, or a later data:pause).
+let pauseNotified = false;
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
 // The host's own origin, seeded from the init message. Static for the iframe's
 // whole lifetime (does not change on a code regeneration), so it lives outside
@@ -1349,7 +1374,8 @@ function buildWidgetCtx(user){
   const root = document.getElementById('root');
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet };
+  const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1366,6 +1392,17 @@ function installImportMap(imports){
   s.textContent = JSON.stringify({ imports: imports });
   document.head.appendChild(s);
 }
+// boot() drops the callback lists so the new module starts clean. A data:pause
+// that already landed (the host replays it on ready, before the deferred init)
+// leaves screenPaused set and rAF parked. The fresh onPause callbacks register
+// during render and would otherwise miss that transition: ctx.paused stays true
+// while the widget never hears it and keeps running.
+function replayPause(){
+  if (!screenPaused || pauseNotified) return;
+  pauseNotified = true;
+  setRafPaused(true);
+  pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } });
+}
 async function boot(m){
   const mode = m.mode, theme = m.theme, state = m.state, user = m.user;
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
@@ -1375,7 +1412,7 @@ async function boot(m){
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
   roomEventHandlers.clear(); roomChangeHandlers = []; roomMemberHandlers = []; roomSubscribed = false;
-  themeCbs = []; resumeCbs = []; setTheme(theme);
+  themeCbs = []; resumeCbs = []; pauseCbs = []; pauseNotified = false; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   // Terminal mode (the Logs tab). Build the SAME ctx a widget gets, publish it
@@ -1387,7 +1424,7 @@ async function boot(m){
   //
   // ctx.mount stays the real (empty) #root rather than null, so a pasted widget
   // snippet doing ctx.mount.appendChild / getBoundingClientRect() still works.
-  if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }
+  if (mode === 'repl') { armRepl(buildWidgetCtx(user)); replayPause(); return; }
   try {
     // Linking happened on the HOST (see ~/widgets/moduleGraph): this frame receives a
     // data: URL for the entry module and, for a multi-file widget, an import map keyed
@@ -1425,7 +1462,7 @@ async function boot(m){
   // A wire whose module threw never reached flushLinkQueue(), so release it here too:
   // the queue exists to bridge the import, not to hold events for a frame that is
   // never going to handle them.
-  finally { if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
+  finally { replayPause(); if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
@@ -1442,8 +1479,8 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'perf:request'){ perfReply(m.reqId); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:pause'){ setRafPaused(true); }
-  else if (m.type === 'data:resume'){ setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
+  else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
@@ -1602,8 +1639,14 @@ const MOBILE_EMBED_CSS = [
  *   module is also imported by unit tests with no DOM.
  * Falls back to the static SANDBOX_SRCDOC when neither is reachable.
  */
-export function sandboxSrcdoc(opts?: { fillRootChild?: boolean }): string {
-  if (_appSrcdoc) return opts?.fillRootChild ? withMobileFillRoot(_appSrcdoc) : _appSrcdoc
+export function sandboxSrcdoc(opts?: { fillRootChild?: boolean; preloads?: readonly string[] }): string {
+  const base = baseSandboxSrcdoc()
+  const doc = opts?.fillRootChild ? withMobileFillRoot(base) : base
+  return opts?.preloads?.length ? withModulePreloads(doc, opts.preloads) : doc
+}
+
+function baseSandboxSrcdoc(): string {
+  if (_appSrcdoc) return _appSrcdoc
   let assets = ''
   let connect = ''
   try {
@@ -1620,7 +1663,45 @@ export function sandboxSrcdoc(opts?: { fillRootChild?: boolean }): string {
   _appSrcdoc = assets || connect
     ? SANDBOX_SRCDOC.replace(SANDBOX_CSP, sandboxCsp(assets, connect))
     : SANDBOX_SRCDOC
-  return opts?.fillRootChild ? withMobileFillRoot(_appSrcdoc) : _appSrcdoc
+  return _appSrcdoc
+}
+
+const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/**
+ * Start the widget's CDN libraries loading at DOCUMENT PARSE rather than when its code first
+ * runs. A sandboxed (opaque-origin) frame never reads the HTTP cache — measured: a library
+ * served `immutable` came off the network again on every reload — so every widget boot
+ * downloads its libraries afresh, and it used to start only after the host handshake
+ * (`init`) had delivered the code and the code had executed. With a busy main thread (a screen
+ * of widgets booting) that gap is hundreds of milliseconds of idle network. The hints put the
+ * fetch (and the connection setup behind it) in that gap.
+ *
+ * Defence in depth: only https URLs on the module CDNs the CSP already allows are emitted,
+ * attribute-escaped — whatever the caller passes, this cannot inject markup or reach a new
+ * origin. At most a handful, in order of appearance.
+ */
+export function withModulePreloads(srcdoc: string, urls: readonly string[]): string {
+  const allowed = new Set<string>(MODULE_CDN_ORIGINS)
+  const clean: URL[] = []
+  for (const raw of urls) {
+    let u: URL
+    try {
+      u = new URL(raw)
+    } catch {
+      continue
+    }
+    if (u.protocol === 'https:' && allowed.has(u.origin) && !clean.some((c) => c.href === u.href)) clean.push(u)
+    if (clean.length >= 6) break
+  }
+  if (!clean.length) return srcdoc
+  const origins = [...new Set(clean.map((u) => u.origin))].slice(0, 3)
+  const hints =
+    origins.map((o) => `<link rel="preconnect" href="${attr(o)}" crossorigin>`).join('')
+    + clean.map((u) => `<link rel="modulepreload" href="${attr(u.href)}">`).join('')
+  // Straight after the CSP meta (the first thing in <head>), so the policy governs the hints.
+  // A replacer FUNCTION: a URL may legitimately contain `$`, which a replacement string would read as a pattern.
+  return srcdoc.replace('<style>', () => `${hints}<style>`)
 }
 
 function withMobileFillRoot(srcdoc: string): string {

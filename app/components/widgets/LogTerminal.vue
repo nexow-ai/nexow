@@ -136,7 +136,7 @@ function print(kind: TerminalKind, text: string, tone?: string): void {
  *  the sandbox win when present so help never advertises something that isn't
  *  actually in scope; the static list is the fallback before the frame answers. */
 const CTX_HELP_KEYS = [
-  'mount', 'data', 'embed', 'store', 'theme', 'onThemeChange', 'onResume',
+  'mount', 'data', 'embed', 'store', 'theme', 'onThemeChange', 'onResume', 'onPause', 'paused',
   'state', 'setState', 'map', 'user', 'usage', 'room', 'wallet',
   'image', 'video', 'emit', 'on', 'onCleanup'
 ] as const

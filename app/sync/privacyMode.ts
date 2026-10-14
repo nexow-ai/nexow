@@ -48,6 +48,7 @@ import { saveRecoverySnapshot } from '~/backup/recovery'
 import { exportWidgetDb } from '~/widgets/db'
 import { deleteAgent, listAgentMemories, listAgents, putAgent, putAgentMemory, type AgentMemoryRecord } from '~/agents/agentDb'
 import type { Agent } from '~/agents/contract'
+import { clearAllBootSnapshots } from '~/sync/bootSnapshot'
 import { deleteConversation, listConversations, saveConversation } from '~/copilot/copilotDb'
 import type { CopilotConversation } from '~/copilot/copilotTypes'
 
@@ -322,6 +323,7 @@ export function handleRemoteStorageMode(
   const doc = cacheGet<{ mode?: string }>('meta', META_STORAGE_MODE_DOC_ID)
   if (doc?.mode !== 'local' || !isCloudMode()) return false
   teardownCloudReplication()
+  void clearAllBootSnapshots()
   setStorageMode('local')
   reload()
   return true
@@ -478,6 +480,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    nothing re-applies half-deleted cloud state onto the fresh local mirrors.
   onProgress?.('wipe-cloud')
   teardownCloudReplication()
+  await clearAllBootSnapshots()
   const { error: wipeError } = await client.rpc('user_docs_wipe')
   // The mode sentinel — written AFTER the wipe so it survives it. The account's
   // OTHER live devices still run cloud replication and would silently re-upload
@@ -663,7 +666,9 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   installLocalMirrorReplication()
 
   onProgress?.('hydrate')
-  await hydrateFromCloud() // rewrites the localStorage mirrors from the cloud
+  // No offline snapshot: the copy on disk is the pre-privacy cloud, and opening
+  // it here would throw away the device-only workspace this move just uploaded.
+  await hydrateFromCloud({ offlineSnapshot: false })
   startDocFeed(userId)
   // The other half (previews, usage, notices, widget history). hydrateFromCloud closes
   // the hydration gate; only this reopens it, and every whole-record read waits on it —

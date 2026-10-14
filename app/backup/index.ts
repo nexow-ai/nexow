@@ -331,7 +331,7 @@ export async function wipeLocalData(): Promise<void> {
     // widgets. It lives outside the bundle by design (a cache, not content), so the
     // empty-bundle import above leaves it; on a shared computer that would be
     // pictures of the dashboards the user just asked to remove.
-    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters']) {
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot']) {
       try {
         indexedDB.deleteDatabase(db)
       } catch {

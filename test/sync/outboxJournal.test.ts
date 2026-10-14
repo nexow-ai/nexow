@@ -75,9 +75,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** The journal is rewritten in a microtask (one rewrite per burst of enqueues). */
+const journalSettled = (): Promise<void> => Promise.resolve()
+
 describe('the outbox journal', () => {
-  it('writes an authored write to disk synchronously, before any flush', () => {
+  it('writes an authored write to disk by the end of the turn, before any flush', async () => {
     enqueueDoc('widget', 'w1', { widgetId: 'w1', chat: [{ id: 'm1', role: 'user', content: 'hi' }] })
+    await journalSettled()
 
     // No timers advanced, no flush — and it is already durable.
     expect(upserted).toEqual([])
@@ -86,18 +90,20 @@ describe('the outbox journal', () => {
     expect(rows[0]).toMatchObject({ collection: 'widget', docId: 'w1', userId: USER })
   })
 
-  it('does NOT journal the telemetry tiers', () => {
+  it('does NOT journal the telemetry tiers', async () => {
     // Re-serializing base64 thumbnails and ctx.state blobs several times a second, for
     // data nobody misses, would cost far more than it protects.
     enqueueDoc('thumbnail', 'w1', { id: 'w1', dataUrl: 'data:image/jpeg;base64,AAA' })
     enqueueDoc('state', 'w1', { ticker: 'BTC' })
     enqueueDoc('usage', 'u1', { id: 'u1' })
+    await journalSettled()
     expect(journalledWrites()).toBe(0)
     expect(pendingWrites()).toBe(3)
   })
 
   it('clears journal entries once they are durable server-side', async () => {
     enqueueDoc('widget', 'w1', { widgetId: 'w1' })
+    await journalSettled()
     expect(journalledWrites()).toBe(1)
 
     await flushOutbox()
@@ -114,6 +120,25 @@ describe('the outbox journal', () => {
 
     expect(journalledWrites()).toBe(1)
     expect(hasPendingWrite('widget', 'w1')).toBe(true)
+  })
+
+  it('rewrites the journal once for a burst of writes, with every write in it', async () => {
+    const setItem = vi.spyOn(localStorage, 'setItem')
+    for (let i = 0; i < 25; i++) enqueueDoc('widget-data', `w1:k${i}`, { v: i })
+    expect(setItem.mock.calls.filter(([k]) => k === JOURNAL_KEY)).toHaveLength(0)
+
+    await journalSettled()
+
+    expect(setItem.mock.calls.filter(([k]) => k === JOURNAL_KEY)).toHaveLength(1)
+    expect(journalledWrites()).toBe(25)
+    setItem.mockRestore()
+  })
+
+  it('does not rewrite again after a flush already settled the journal', async () => {
+    enqueueDoc('widget', 'w1', { widgetId: 'w1' })
+    await flushOutbox() // empties the queue and the journal synchronously
+    await journalSettled()
+    expect(localStorage.getItem(JOURNAL_KEY)).toBeNull()
   })
 
   describe('replay', () => {

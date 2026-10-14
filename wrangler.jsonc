@@ -31,8 +31,9 @@
   // generated wrangler.json) — so every cron trigger must be declared here:
   //   * * * * *   → bots:tick, widgets:build, agents:tick, copilot:run
   //   */5 * * * * → billing:sweep (reconcile credit holds/lots)
+  //   17 3 * * *  → docs:purge (delete user_docs tombstones older than 30 days)
   "triggers": {
-    "crons": ["* * * * *", "*/5 * * * *"]
+    "crons": ["* * * * *", "*/5 * * * *", "17 3 * * *"]
   },
   // Custom domains (Workers Custom Domains):
   //   main → nexow      → x.nexow.ai

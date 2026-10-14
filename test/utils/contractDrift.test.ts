@@ -34,6 +34,7 @@ const REQUIRED_CTX_METHODS = [
   'setState',
   'onThemeChange',
   'onResume',
+  'onPause',
   'onCleanup',
   'image',
   'usage',

@@ -23,9 +23,9 @@
 // it imports only ~/sync/bootProgress (itself a leaf). No Vue, no store.
 
 /** Hard ceiling on the extra time the splash may spend waiting for widgets. */
-const CAP_MS = 10_000
+const CAP_MS = 5_000
 /** No widget has settled for this long — stop waiting for the stragglers. */
-const STALL_MS = 3_500
+const STALL_MS = 2_000
 /** Nothing pending: a beat for late registrations before calling it done. */
 const QUIET_MS = 300
 /** ...and longer when NOTHING has ever registered. The gate can be waited on the
@@ -198,3 +198,14 @@ export function __resetBootGate(): void {
 export function bootGateState(): { phase: Phase, total: number, done: number } {
   return { phase: _phase, total: _total, done: _done }
 }
+
+/**
+ * Is the boot splash still covering the app? Cheap (one id lookup, no layout) — for
+ * the chrome's measuring code to skip its reads while nothing it measures can be
+ * seen, and to measure at once in a boot that never had a splash (tests, NUXT_NO_SPLASH).
+ * The splash plugin removes the element when the gate settles.
+ */
+export function bootSplashUp(): boolean {
+  return typeof document !== 'undefined' && !!document.getElementById('nexow-splash')
+}
+

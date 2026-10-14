@@ -3,6 +3,8 @@
 // any screen. Tied to the auth lifecycle: subscribe while signed in, tear down on
 // sign-out. Client-only (Realtime + the bus are browser constructs).
 
+import { startWhenBooted } from '~/utils/bootDeferred'
+
 export default defineNuxtPlugin(() => {
   // useSupabaseUser() holds JWT claims (id under `sub`, not `id`) — go through the
   // canonical useAuth().userId so the channel is never filtered on
@@ -10,12 +12,7 @@ export default defineNuxtPlugin(() => {
   const { userId } = useAuth()
   const { start, stop } = useBotSignals()
 
-  watch(
-    userId,
-    (id) => {
-      if (id) start(id)
-      else stop()
-    },
-    { immediate: true }
-  )
+  // Not at login: the services start once the workspace is up (see startWhenBooted), so
+  // their channels and queries do not compete with the cloud pull the splash waits on.
+  startWhenBooted(userId, start, stop)
 })

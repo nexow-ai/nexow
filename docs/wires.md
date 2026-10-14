@@ -103,10 +103,13 @@ Two fallbacks cover what a tag can't reach:
 
 ## What a wire cannot do
 
-* **Reach a widget in another workspace.** Off-workspace widgets have no iframe at
-  all (`useWidgetsActive`'s mount gate), so nothing can be delivered to one until
-  you switch to it. The picker labels that group. Off-*screen* widgets of the
-  visible workspace stay mounted and do receive.
+* **Reach a widget that has no sandbox right now.** Off-workspace widgets have no
+  iframe at all (`useWidgetsActive`'s mount gate), so nothing can be delivered to one
+  until you switch to it. The picker labels that group. Off-*screen* widgets of the
+  visible workspace stay mounted and do receive only while their screen fits the live
+  budget (`app/widgets/screenBudget.ts`: the screens shown most recently, then the
+  neighbours of the one on display); a screen outside it is parked the same way an
+  off-workspace one is, and catches up when it is slid to.
 * **Work between widgets that don't speak the bus.** A wire between two widgets
   that never call `ctx.emit` / `ctx.on` generates fine and then does nothing, with
   no error anywhere. The wire editor checks both endpoints per direction and says

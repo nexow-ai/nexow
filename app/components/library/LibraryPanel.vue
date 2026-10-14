@@ -8,6 +8,7 @@
 // Link, detached from the widgets it wires. Links are per-widget data, so they are
 // managed where they act — the widget editor's own Links tab, LinksTab.vue.)
 import { notify } from '~/utils/notify'
+import { whenIdle } from '~/utils/idle'
 
 const { libraryOpen, loadLibrary, libraryTab, libraryTabRequest } = useWidgetLibrary()
 const { recoverOrphanWidgets } = useDashboards()
@@ -63,10 +64,15 @@ watch(libraryOpen, (v) => {
   }
   // When the guided tour opens this panel it's scenery behind the robot, and this
   // refresh storm landing on top of the typewriter + panel animation is what made
-  // that tour stop stutter on phones. Let the stop settle first; a user open
-  // still refreshes immediately.
+  // that tour stop stutter on phones. Let the stop settle first.
+  //
+  // A user open waits too, for the slide to finish and the browser to go idle: the
+  // stores are already current (they load at boot and follow every cross-tab change),
+  // so the refresh is a safety net, and landing it in the click's own task put
+  // 150-200ms of list re-rendering on the first frames of the panel opening — the
+  // single largest cost of the open on a production build.
   if (onboardingPhase.value === 'tour') setTimeout(refresh, 900)
-  else refresh()
+  else whenIdle(refresh, 400)
 })
 </script>
 

@@ -28,7 +28,7 @@ import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
 import { listServerDocs } from './connectionDocs'
 import { BUILD_LEASE_MS, executeBuildJob, readWidgetDoc, type WidgetBuildPayload } from './widgetBuildJobs'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
-import { createWidgetHead, listConnections, readScreen, writeScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
+import { createWidgetHead, listAllWidgets, listConnections, readScreen, updateScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
 
 type Db = SupabaseClient<Database>
 
@@ -178,34 +178,36 @@ export async function addWidgetToScreen(
   screenId: string,
   opts: { size?: SizePreset, title?: string }
 ): Promise<{ screen: Dashboard, widget: Widget }> {
-  const screen = await readScreen(db, userId, screenId)
-  if (!screen) throw new Error('The active screen no longer exists — call list_screens and switch_screen first.')
-  if (screen.locked) throw new Error(`Screen "${screen.name}" is locked — unlock it or switch to another screen.`)
-  const geom = opts.size
-    ? presetSlotGeometry(occupancy(screen), SERVER_BOUNDS, opts.size)
-    : nextSlotGeometry(occupancy(screen), SERVER_BOUNDS)
-  const widget: Widget = { id: crypto.randomUUID(), title: opts.title?.trim() || defaultWidgetTitle(screen), ...geom }
-  screen.widgets = [...screen.widgets, widget]
-  // Compose the screen around the new box now, so the widget is WRITTEN at the size it
-  // keeps — the same "boxes glide apart while the code streams in" the browser does.
-  tidyScreen(screen)
-  await Promise.all([createWidgetHead(db, userId, widget.id), writeScreen(db, userId, screen)])
+  const id = crypto.randomUUID()
+  const { screen, result: widget } = await updateScreen(db, userId, screenId, (screen) => {
+    if (screen.locked) throw new Error(`Screen "${screen.name}" is locked — unlock it or switch to another screen.`)
+    const geom = opts.size
+      ? presetSlotGeometry(occupancy(screen), SERVER_BOUNDS, opts.size)
+      : nextSlotGeometry(occupancy(screen), SERVER_BOUNDS)
+    const widget: Widget = { id, title: opts.title?.trim() || defaultWidgetTitle(screen), ...geom }
+    screen.widgets = [...screen.widgets.filter((w) => w.id !== id), widget]
+    // Compose the screen around the new box now, so the widget is WRITTEN at the size it
+    // keeps — the same "boxes glide apart while the code streams in" the browser does.
+    tidyScreen(screen)
+    return widget
+  })
+  await createWidgetHead(db, userId, widget.id)
   return { screen, widget }
 }
 
 export async function renameWidgetOnScreen(db: Db, userId: string, screenId: string, widgetId: string, title: string): Promise<void> {
-  const screen = await readScreen(db, userId, screenId)
-  const w = screen?.widgets.find((x) => x.id === widgetId)
-  if (!screen || !w) return
-  w.title = title
-  await writeScreen(db, userId, screen)
+  if (!(await readScreen(db, userId, screenId))?.widgets.some((x) => x.id === widgetId)) return
+  await updateScreen(db, userId, screenId, (screen) => {
+    const w = screen.widgets.find((x) => x.id === widgetId)
+    if (w) w.title = title
+  })
 }
 
 export async function removeWidgetFromScreen(db: Db, userId: string, screenId: string, widgetId: string): Promise<void> {
-  const screen = await readScreen(db, userId, screenId)
-  if (!screen) return
-  screen.widgets = screen.widgets.filter((w) => w.id !== widgetId)
-  await writeScreen(db, userId, screen)
+  if (!(await readScreen(db, userId, screenId))?.widgets.some((x) => x.id === widgetId)) return
+  await updateScreen(db, userId, screenId, (screen) => {
+    screen.widgets = screen.widgets.filter((w) => w.id !== widgetId)
+  })
 }
 
 function asPriorTurn(m: WidgetChatMessage): ChatTurn {
@@ -308,17 +310,8 @@ async function readBuildOutcome(db: Db, userId: string, widgetId: string, turnId
 }
 
 async function widgetTitle(db: Db, userId: string, widgetId: string): Promise<string> {
-  const { data } = await db
-    .from('user_docs')
-    .select('data')
-    .eq('user_id', userId)
-    .eq('collection', 'screen')
-    .eq('deleted', false)
-  for (const row of data ?? []) {
-    const w = (row.data as Dashboard | null)?.widgets?.find((x) => x.id === widgetId)
-    if (w) return w.title
-  }
-  return 'Widget'
+  const all = await listAllWidgets(db, userId).catch(() => [])
+  return all.find((x) => x.widget.id === widgetId)?.widget.title ?? 'Widget'
 }
 
 /**

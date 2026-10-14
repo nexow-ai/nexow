@@ -685,6 +685,26 @@ describe('cloud-default end to end', () => {
     expect(upsertCalls).toBe(upsertsBefore)
   })
 
+  it('a migrated account remembers it on the device, so later boots skip the probe round trip', async () => {
+    await migrateLegacyIfNeeded() // first boot: migrates (or marks) and writes the marker
+    expect(cloudDoc('meta', 'migrated')).toBeDefined()
+    expect(localStorage.getItem(`nexow-migrated:${USER}`)).toBe('1')
+
+    // With the hint set the cloud is not consulted at all: even a vanished marker
+    // row produces no migration and no write.
+    userDocs.clear()
+    const upsertsBefore = upsertCalls
+    expect(await migrateLegacyIfNeeded()).toBe(false)
+    expect(upsertCalls).toBe(upsertsBefore)
+
+    // A device without the hint (new device, cleared profile) probes as before and
+    // finds the marker missing, so it migrates again.
+    localStorage.removeItem(`nexow-migrated:${USER}`)
+    await migrateLegacyIfNeeded()
+    expect(upsertCalls).toBeGreaterThan(upsertsBefore)
+    expect(cloudDoc('meta', 'migrated')).toBeDefined()
+  })
+
   it('cloud-mode device wipe clears the local IndexedDB and never tombstones the cloud', async () => {
     // Regression pair: (1) in cloud mode the store seams dispatch to the cloud
     // driver, so wipeLocalData used to leave the device's IndexedDB — a migrated

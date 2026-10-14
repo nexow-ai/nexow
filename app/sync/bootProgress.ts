@@ -53,6 +53,64 @@ interface SplashWindow extends Window {
 
 /** Highest point reported so far — the bar never goes backwards. */
 let _reported = 0
+/** Last moment the boot showed it was alive (a phase, a page, a retry). */
+let _activityAt = 0
+
+/**
+ * How long a boot may sit with no sign of life before the splash gives up.
+ *
+ * This is silence, not elapsed time. A slow mobile pull that is still receiving
+ * pages, and a tab the OS froze while it was backgrounded, are not hangs — the
+ * splash asks `hangDelayMs` and only surfaces the error once this much VISIBLE
+ * time has passed with nothing to show for it.
+ */
+export const BOOT_HANG_MS = 30_000
+
+/** The boot did something. The hang clock measures silence from here. */
+export function touchBootActivity(now = Date.now()): void {
+  if (now >= _activityAt) _activityAt = now
+}
+
+/** Unix ms of the last `touchBootActivity`, or 0 before the boot has reported in. */
+export function bootActivityAt(): number {
+  return _activityAt
+}
+
+/**
+ * How long to wait before treating the boot as hung. 0 means give up now.
+ *
+ * A hidden tab and the PIN glass are never hangs — the clock restarts when the
+ * user can actually see the splash again. Progress and the unlock each keep
+ * their own full window: a boot that is still landing pages is not cut off
+ * because the glass came down earlier, and a glass that just came down is not
+ * cut off because the last page landed before the user typed the PIN.
+ */
+export function hangDelayMs(opts: {
+  now: number
+  since: number
+  hidden: boolean
+  appLockHolding: boolean
+  lockResumedAt: number
+}): number {
+  if (opts.hidden || opts.appLockHolding) return BOOT_HANG_MS
+  let wait = 0
+  if (opts.lockResumedAt > 0) {
+    const sinceLock = opts.now - opts.lockResumedAt
+    if (sinceLock < BOOT_HANG_MS) wait = BOOT_HANG_MS - sinceLock
+  }
+  const idle = opts.now - opts.since
+  if (idle < BOOT_HANG_MS) wait = Math.max(wait, BOOT_HANG_MS - idle)
+  return wait
+}
+
+/** Reject if `p` has not settled in `ms`. A late resolution of `p` is ignored. */
+export function withDeadline<T>(p: Promise<T>, ms: number, label = 'timed out'): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(label)), ms)
+  })
+  return Promise.race([p, deadline]).finally(() => clearTimeout(timer))
+}
 
 function splash(): SplashWindow | null {
   return typeof window === 'undefined' ? null : (window as SplashWindow)
@@ -66,6 +124,9 @@ function splash(): SplashWindow | null {
  * reports can approach the next phase but never enter it.
  */
 export function bootStage(stage: BootStage, fraction = 0, status?: BootStatus | null): void {
+  // A phase report is proof the boot is alive, even when the bar itself cannot
+  // move (a retry re-entering an earlier phase). The splash's hang clock reads it.
+  touchBootActivity()
   const span = STAGES[stage]
   if (!span) return
   const f = fraction > 1 ? 1 : fraction < 0 ? 0 : fraction
@@ -130,6 +191,7 @@ export function rememberHydrationSize(rows: number): void {
 /** Test hook. */
 export function __resetBootProgress(): void {
   _reported = 0
+  _activityAt = 0
   try {
     localStorage.removeItem(DOC_COUNT_KEY)
   } catch {
