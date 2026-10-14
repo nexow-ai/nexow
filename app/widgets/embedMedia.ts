@@ -62,7 +62,7 @@ const DIRECT_VIDEO_TYPES: Record<string, string> = {
 const YOUTUBE_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
 const EMBED_ALLOW = 'autoplay; encrypted-media; fullscreen; picture-in-picture'
 const WEB_ALLOW = 'fullscreen; picture-in-picture'
-const WEB_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups'
+const WEB_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox'
 const YOUTUBE_HOSTS = ['youtube.com', 'youtube-nocookie.com']
 const SRG_SSR_VENDOR_BY_DOMAIN = {
   'rts.ch': 'rts',

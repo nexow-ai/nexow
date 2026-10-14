@@ -56,3 +56,55 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.action.onClicked.addListener((tab) => {
   void openShare(tab?.url, tab?.title || '')
 })
+
+// ---------------------------------------------------------------------------
+// OAuth hand-off. A sign-in page inside a widget frame is the wrong place to
+// authenticate (providers refuse it, and the user can't see the address). A frame
+// navigating to one is opened in a real tab instead; the page reloads the frame
+// when that tab closes.
+// ---------------------------------------------------------------------------
+const OAUTH_PATH = /\/(oauth2?|authorize|openid)(\/|$)|\/o\/oauth2\/|\/login\/oauth|\/dialog\/oauth/i
+
+function looksLikeOAuth(raw) {
+  let url
+  try { url = new URL(raw) } catch { return false }
+  if (!/^https?:$/.test(url.protocol)) return false
+  const q = url.searchParams
+  if (q.has('client_id') && (q.has('response_type') || q.has('redirect_uri') || q.has('scope'))) return true
+  return OAUTH_PATH.test(url.pathname) && q.has('redirect_uri')
+}
+
+async function sessionMap(key) {
+  return (await chrome.storage.session.get(key))[key] || {}
+}
+
+chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
+  if (details.frameId === 0 || !looksLikeOAuth(details.url)) return
+  if (!(await sessionMap('embedTabs'))[details.tabId]) return
+  const tab = await chrome.tabs.create({ url: details.url, openerTabId: details.tabId, active: true })
+  const oauthTabs = await sessionMap('oauthTabs')
+  oauthTabs[tab.id] = details.tabId
+  await chrome.storage.session.set({ oauthTabs })
+  chrome.tabs.sendMessage(details.tabId, { to: 'page', payload: { type: 'oauth:opened', url: details.url } }).catch(() => {})
+})
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const oauthTabs = await sessionMap('oauthTabs')
+  const opener = oauthTabs[tabId]
+  if (opener === undefined) return
+  delete oauthTabs[tabId]
+  await chrome.storage.session.set({ oauthTabs })
+  chrome.tabs.sendMessage(opener, { to: 'page', payload: { type: 'oauth:done' } }).catch(() => {})
+})
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || sender.id !== chrome.runtime.id || sender.tab?.id === undefined) return
+  if (message.type === 'embed:allow') {
+    void (async () => {
+      const tabs = await sessionMap('embedTabs')
+      tabs[sender.tab.id] = true
+      await chrome.storage.session.set({ embedTabs: tabs })
+    })().then(() => sendResponse({ ok: true }))
+    return true
+  }
+})

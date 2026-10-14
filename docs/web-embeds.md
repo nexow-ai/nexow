@@ -166,3 +166,14 @@ next thing to add — the release path is already in place for it.
 
 Related: [`browser-direct-connectors.md`](./browser-direct-connectors.md) documents the
 same try-the-browser-first-then-fall-back-to-the-server shape for market data.
+
+## Browser extension (OAuth hand-off)
+
+`extension/` ships a bridge (`bridge.js`) that the app reaches through
+`useNexowExtension()`. When present, `MediaEmbed` registers each web embed's host; the
+service worker then watches that tab's sub-frames and, when one navigates to an OAuth
+authorize URL (`client_id` + `response_type`/`redirect_uri`/`scope`), opens it in a real
+browser tab instead. When that tab closes the embed's frame reloads, so the session the
+user just created in their own browser is used. Header stripping and cookie
+relaxation (showing frame-refusing sites without the server/remote rungs) are NOT
+implemented — see the open decision in the session notes.
