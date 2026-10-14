@@ -35,11 +35,27 @@ function applyUiZoom(zoom: number): void {
 
 let _applyBound = false
 let _lastWheelStepAt = 0
+/** Direction of the wheel events that arrived inside the current throttle window. */
+let _pendingWheel: 'in' | 'out' | null = null
+let _wheelTimer: ReturnType<typeof setTimeout> | null = null
+/**
+ * One zoom step is one full relayout of the document — CSS `zoom` on <html> re-lays
+ * out every panel, every screen and every widget iframe, which on a loaded workspace
+ * is 100-200ms of main thread. A wheel flick delivers a dozen events in half a second,
+ * and stepping on each of them queued a second or more of back-to-back relayouts
+ * (measured: twelve long tasks, a 300ms p95 frame). So the first event steps at once,
+ * and the rest of the burst collapses to at most one step per window, in the direction
+ * of the latest event. A held wheel still zooms steadily — four steps a second — and a
+ * flick lands two or three instead of twelve.
+ */
+const WHEEL_STEP_WINDOW_MS = 250
 
 /** Vitest-only: drop the apply/gesture guard so each case can re-bind cleanly. */
 export function __resetUiZoomForTests(): void {
   _applyBound = false
   _lastWheelStepAt = 0
+  _pendingWheel = null
+  if (_wheelTimer) { clearTimeout(_wheelTimer); _wheelTimer = null }
   if (typeof document !== 'undefined') document.documentElement.style.removeProperty('zoom')
 }
 
@@ -118,17 +134,33 @@ export function useUiZoom() {
         else resetZoom()
       }
 
+      const stepWheel = (dir: 'in' | 'out') => {
+        _lastWheelStepAt = Date.now()
+        if (dir === 'in') zoomIn()
+        else zoomOut()
+      }
+      const flushWheel = () => {
+        _wheelTimer = null
+        const dir = _pendingWheel
+        _pendingWheel = null
+        if (!dir) return
+        stepWheel(dir)
+        // Keep the cadence while events keep coming: the next burst waits a window too.
+        _wheelTimer = setTimeout(flushWheel, WHEEL_STEP_WINDOW_MS)
+      }
       const onWheel = (e: WheelEvent) => {
         if (!(e.ctrlKey || e.metaKey)) return
         // Required to stop the browser's own pinch/Ctrl-wheel page zoom.
         e.preventDefault()
         if (e.deltaY === 0) return
-        // Trackpads emit a stream of tiny deltas; throttle to one step.
-        const now = Date.now()
-        if (now - _lastWheelStepAt < 80) return
-        _lastWheelStepAt = now
-        if (e.deltaY < 0) zoomIn()
-        else zoomOut()
+        const dir: 'in' | 'out' = e.deltaY < 0 ? 'in' : 'out'
+        const since = Date.now() - _lastWheelStepAt
+        if (_wheelTimer || since < WHEEL_STEP_WINDOW_MS) {
+          _pendingWheel = dir
+          if (!_wheelTimer) _wheelTimer = setTimeout(flushWheel, Math.max(0, WHEEL_STEP_WINDOW_MS - since))
+          return
+        }
+        stepWheel(dir)
       }
 
       window.addEventListener('keydown', onKeyDown, true)
