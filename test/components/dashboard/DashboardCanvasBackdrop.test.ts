@@ -86,6 +86,27 @@ describe('DashboardCanvasBackdrop', () => {
     })
   })
 
+  // Every screen of every workspace stays mounted, so the canvases nobody is looking at
+  // would otherwise each keep drifting two full-size blurred blobs.
+  describe('while its canvas is not the one on screen', () => {
+    it('parks the drift', async () => {
+      const wrapper = await mount({ aurora: true, inactive: true })
+
+      expect(wrapper.find('.canvas-aurora--paused').exists()).toBe(true)
+    })
+
+    it('runs when the canvas is the visible one, and resumes after being parked', async () => {
+      const wrapper = await mount({ aurora: true, inactive: false })
+      expect(wrapper.find('.canvas-aurora--paused').exists()).toBe(false)
+
+      await wrapper.setProps({ inactive: true })
+      expect(wrapper.find('.canvas-aurora--paused').exists()).toBe(true)
+
+      await wrapper.setProps({ inactive: false })
+      expect(wrapper.find('.canvas-aurora--paused').exists()).toBe(false)
+    })
+  })
+
   describe('while the tab is hidden', () => {
     it('parks the drift', async () => {
       const wrapper = await mount({ aurora: true })
