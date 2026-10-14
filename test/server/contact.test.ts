@@ -6,14 +6,10 @@ import { validateContactBody, guardScope, FIELD_CAPS } from '~~/server/utils/req
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('inboxForContactType', () => {
-  it('routes sales and partnership to the partners inbox', () => {
-    expect(inboxForContactType('sales')).toBe('partners@nexow.ai')
-    expect(inboxForContactType('partnership')).toBe('partners@nexow.ai')
-  })
-
-  it('routes support to the support inbox and everything else to hello', () => {
-    expect(inboxForContactType('support')).toBe('support@nexow.ai')
-    expect(inboxForContactType('other')).toBe('admin@nexow.ai')
+  it('routes every inquiry type to the admin inbox, the only one that exists', () => {
+    for (const type of ['support', 'sales', 'partnership', 'other'] as const) {
+      expect(inboxForContactType(type)).toBe('admin@nexow.ai')
+    }
   })
 })
 
@@ -27,7 +23,7 @@ describe('recordContactMessage', () => {
     expect(record).toEqual({
       id: 'abc',
       receivedAt: 1000,
-      inbox: 'partners@nexow.ai',
+      inbox: 'admin@nexow.ai',
       userAgent: 'TestUA',
       origin: 'https://nexow.ai',
       name: 'Ada',

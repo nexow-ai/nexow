@@ -388,7 +388,7 @@ export default defineNuxtConfig({
       publicKey: '',
       privateKey: '',
       // RFC 8292 §2.1 contact for the push service operator.
-      subject: 'mailto:support@nexow.ai'
+      subject: 'mailto:admin@nexow.ai'
     },
     // Firebase Cloud Messaging, the transport for push to the NATIVE app (both
     // platforms: FCM delivers to iOS through APNs on our behalf, so one
