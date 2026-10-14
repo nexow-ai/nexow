@@ -42,6 +42,38 @@ All notable changes to this project are documented here. This file is generated 
 * **boot:** give each listener its own copy of the summary ([9097604](https://github.com/nexow-ai/nexow/commit/9097604ff6ffb85b6831f76addfa2174efd746b1))
 * **dashboard:** keep the opening box batch from taking the next widget ([59e7f07](https://github.com/nexow-ai/nexow/commit/59e7f076b47891e08f31c2a70ec654a58bf46155))
 * **sync:** store an undefined snapshot doc as null ([14415d9](https://github.com/nexow-ai/nexow/commit/14415d9c6e0045f0f6d8e66b9d35f6097bafee1e))
+* **ui:** keep idle decorations paused against a component animation ([82b70a2](https://github.com/nexow-ai/nexow/commit/82b70a2572a9a34ebe0d3634120290a4e328e6b3))
+
+
+### Features
+
+* **boot:** hand a finished boot's numbers to listeners ([224cf3c](https://github.com/nexow-ai/nexow/commit/224cf3c88734cb525d924668dcb4d612484364f3))
+* **db:** store anonymous performance samples ([f947cef](https://github.com/nexow-ai/nexow/commit/f947cefc67418e34f7043a40d0efda6b50b4d56a))
+* **perf:** budget the gzip size of the first-visit shell ([8e47fca](https://github.com/nexow-ai/nexow/commit/8e47fcad843160312b73c90c4c9488066e9ed7ad))
+* **perf:** send one anonymous sample when the tab is hidden ([fab4de1](https://github.com/nexow-ai/nexow/commit/fab4de1173b871ce0ba1873331d34feabd3a1b69))
+* **perf:** send the sample on hide, or two minutes after boot ([47dc9fa](https://github.com/nexow-ai/nexow/commit/47dc9fafa0b38a68a8f4264de45d07f33943f3fe))
+* **server:** accept an anonymous performance sample ([2eee716](https://github.com/nexow-ai/nexow/commit/2eee7161db413fe7cf3ab14aada177bba0c00d60))
+* **server:** purge performance samples older than ninety days ([b9a515e](https://github.com/nexow-ai/nexow/commit/b9a515e559c5c8651268dc4f85bbf8d86729aab0))
+* **settings:** let an account opt out of anonymous performance data ([a1b62ef](https://github.com/nexow-ai/nexow/commit/a1b62ef5222b22dd3cf28e19b64b4352e13c61a0))
+
+
+### Performance Improvements
+
+* **connections:** reuse the scan of an empty widget source ([e9c179e](https://github.com/nexow-ai/nexow/commit/e9c179eb6d501c36845a594e42bc853e21fa416a))
+* **dashboard:** mount header actions when the bar is first touched ([5a8fe28](https://github.com/nexow-ai/nexow/commit/5a8fe2872d3fc79ac7c339eb13bcf6c119266e0f))
+* **dashboard:** skip the glide until a box has a real rect ([c6031de](https://github.com/nexow-ai/nexow/commit/c6031de5b96f4591571aa0a4abbbbb0808297ba4))
+* **devices:** read a heartbeat's lookups together ([84f2c2f](https://github.com/nexow-ai/nexow/commit/84f2c2fc9f46808099f565bbe88016f49195a7c1))
+* **widgets:** grant one sandbox slot per task ([123adac](https://github.com/nexow-ai/nexow/commit/123adacb30abb2322e1ddcb8f8a66c7cef220ed2))
+* **widgets:** measure a store put with one stringify ([09b8479](https://github.com/nexow-ai/nexow/commit/09b8479f2d9b377e4d1a33693dface3f8575d872))
+
+## [0.35.1-dev.13](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.12...v0.35.1-dev.13) (2026-10-14)
+
+
+### Bug Fixes
+
+* **boot:** give each listener its own copy of the summary ([9097604](https://github.com/nexow-ai/nexow/commit/9097604ff6ffb85b6831f76addfa2174efd746b1))
+* **dashboard:** keep the opening box batch from taking the next widget ([59e7f07](https://github.com/nexow-ai/nexow/commit/59e7f076b47891e08f31c2a70ec654a58bf46155))
+* **sync:** store an undefined snapshot doc as null ([14415d9](https://github.com/nexow-ai/nexow/commit/14415d9c6e0045f0f6d8e66b9d35f6097bafee1e))
 
 
 ### Features
