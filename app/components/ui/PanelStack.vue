@@ -184,10 +184,11 @@ const PANEL_CLOSE_MS = 260
 const dormant = reactive<Record<string, boolean>>({})
 const dormantTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-function setDormant(id: string, closed: boolean) {
+function setDormant(id: string, closed: boolean, atOnce = false) {
   const pending = dormantTimers.get(id)
   if (pending) { clearTimeout(pending); dormantTimers.delete(id) }
   if (!closed) { dormant[id] = false; return }
+  if (atOnce) { dormant[id] = true; return }
   dormantTimers.set(id, setTimeout(() => {
     dormantTimers.delete(id)
     // Re-check: the user may have reopened it inside the window.
@@ -195,9 +196,13 @@ function setDormant(id: string, closed: boolean) {
   }, PANEL_CLOSE_MS))
 }
 
+// The delay is for a panel CLOSING — one that is closed when the stack first renders
+// has nothing to slide shut, and waiting 260ms to park it hands every warm-up panel a
+// full style and layout pass at the busiest moment of the boot, for a subtree nobody
+// can see. Those start dormant. A panel that is already open mounts live, as before.
 watch(
   () => allPanelIds.value.map(id => isPanelOpen(id)),
-  (states) => { allPanelIds.value.forEach((id, i) => setDormant(id, !states[i])) },
+  (states, prev) => { allPanelIds.value.forEach((id, i) => setDormant(id, !states[i], prev === undefined)) },
   { immediate: true }
 )
 onBeforeUnmount(() => {
