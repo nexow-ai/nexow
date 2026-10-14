@@ -472,6 +472,31 @@ describe.skipIf(!RUN)('e2e performance', () => {
     console.table(curve)
   }, 900_000)
 
+  // A cold WORKSPACE switch: the first visit to a pane whose screens were never mounted. On a fresh
+  // account that is the Examples workspace (a pack of starter widgets), so this is also the only
+  // scenario that mounts many real widget headers + sandboxes in production.
+  it('workspaces: cold switch to a populated workspace', async () => {
+    if (auth === 'wall') return
+    const n = await page.eval<number>(`document.querySelectorAll('.chrome-tab-rail').length`)
+    if (n < 2) { console.warn('[perf] fewer than 2 workspaces — cold workspace switch skipped'); return }
+    const idx = await page.eval<number>(`[...document.querySelectorAll('.chrome-tab-rail')].findIndex(e => !e.classList.contains('chrome-tab-rail--active'))`)
+    const r = await rectOf(page, '.chrome-tab-rail', idx)
+    if (!r) return
+    const t0 = Date.now()
+    const g = await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 2500)
+    await detectScope(page)
+    const sel = inScope('[data-widget-id]')
+    const shown = await page.waitFor(`document.querySelectorAll(${JSON.stringify(sel)}).length > 0 && [...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
+    const counts = await widgetCounts(page)
+    raw.workspaceSwitch = { g, shownMs: shown, counts }
+    const s = `cold workspace switch (${counts.boxes} boxes)`
+    add(
+      finding(s, 'screenSwitch', g.worstEventMs + g.longTaskMs, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · +${g.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the click; ${counts.frames}/${counts.boxes} frames`),
+      finding(s, 'droppedPct', g.droppedPct),
+      finding(s, 'longTaskMs', g.longTaskMs, g.longTasks ? `${g.longTasks} long task(s)` : undefined)
+    )
+  }, 120_000)
+
   it('sanity: budgets are sorted', () => {
     for (const b of Object.values(BUDGETS)) expect(b.good).toBeLessThanOrEqual(b.poor)
   })
