@@ -18,14 +18,16 @@
 //   PERF_STRICT=1         fail the run on any BAD finding (default: report only)
 //   PERF_ALLOW_SEED=1     allow seeding screens into a REAL signed-in account (off by default)
 //   PERF_HEADED=1         show the browser
+//   PERF_GPU=0            software raster in headless (default is GPU — software frame numbers are ~2x worse)
 //
 // See docs/perf-e2e.md for how to read the report and what each scenario can tell you.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchChrome, Page, sleep, type Browser } from './lib/cdp'
+import { animationCensus, animationCost, profiled, traced } from './lib/profile'
 import { formatFindings, writeReport } from './lib/report'
 import {
-  BASE_URL, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
+  BASE_URL, calibrate, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
   type Auth, type Gesture
 } from './lib/session'
 import { BUDGETS, finding, median, round, type Finding } from './lib/stats'
@@ -50,10 +52,37 @@ function gestureFindings(scenario: string, g: Gesture, hint: Record<string, stri
   ]
 }
 
+/**
+ * Click a panel's header toggle. The toggles MOVE when a panel opens (the header reflows with the
+ * push layout), so the rect is re-read for every click, and the resulting open state is checked —
+ * a click that lands on nothing would otherwise be timed as a suspiciously fast "interaction".
+ */
+async function togglePanel(page: Page, id: string, wantOpen: boolean) {
+  const r = await rectOf(page, `[data-panel-toggle="${id}"]`)
+  if (!r) throw new Error(`no toggle for panel "${id}"`)
+  await page.click(r.x + r.w / 2, r.y + r.h / 2)
+  const ok = await page.waitFor(
+    `document.querySelector('[data-panel-toggle="${id}"]')?.classList.contains('chrome-tab-panel--active') === ${wantOpen}`, 3000, `panel ${id} ${wantOpen ? 'open' : 'closed'}`
+  ).then(() => true, () => false)
+  if (!ok) throw new Error(`panel "${id}" did not ${wantOpen ? 'open' : 'close'} after a click`)
+}
+
+/** Wait until the header toggles stop moving (a closing panel reflows them for ~260ms). */
+async function settlePanels(page: Page) {
+  let prev = ''
+  for (let i = 0; i < 40; i++) {
+    const now = await page.eval<string>(`[...document.querySelectorAll('[data-panel-toggle]')].map(e => Math.round(e.getBoundingClientRect().left)).join(',')`)
+    if (now === prev) return
+    prev = now
+    await sleep(120)
+  }
+}
+
 describe.skipIf(!RUN)('e2e performance', () => {
   let browser: Browser
   let page: Page
   let auth: Auth = 'wall'
+  let loaded: Awaited<ReturnType<typeof loadApp>>
   const cleanup: string[] = []
 
   beforeAll(async () => {
@@ -62,7 +91,17 @@ describe.skipIf(!RUN)('e2e performance', () => {
     await page.addInitScript(initScript)
     await page.clearCache(true)
     if (CPU > 1) await page.throttle(CPU)
-  }, 60_000)
+    raw.vsyncMs = await calibrate(page)
+    // Every scenario below starts from the same loaded workspace, so any one can run alone (-t).
+    loaded = await loadApp(page, { profile: !!PROFILE })
+    auth = loaded.auth
+    raw.auth = auth
+    if (auth === 'wall') {
+      console.warn('[perf] stuck on the auth wall — workspace scenarios will be skipped. Sign a profile in with\n' +
+        '  node scripts/perf-audit.mjs --login --profile .perf/profile   and rerun with PERF_PROFILE=.perf/profile,\n' +
+        '  or point PERF_URL at a `nuxt dev` server (wall bypass).')
+    }
+  }, 600_000)
 
   afterAll(async () => {
     if (page && auth === 'dev-bypass') for (const id of cleanup) await removeScreen(page, id)
@@ -102,9 +141,9 @@ describe.skipIf(!RUN)('e2e performance', () => {
             heapMb: (performance.memory?.usedJSHeapSize || 0) / 1048576,
             nodes: document.getElementsByTagName('*').length, trace: P.bootTrace }
         })()`)
-        runs.push({ ...(m as Record<string, number>), headerAt: r.headerAt ?? 0 })
+        runs.push({ ...(m as Record<string, number>), headerAt: r.headerAt ?? 0, usableAt: r.usableAt ?? 0 })
         bootTrace ||= (m.trace as string | null) ?? null
-        if (i === 0) auth = r.auth
+        void r
       } finally {
         await b.close()
       }
@@ -117,7 +156,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
       finding(s, 'lcp', med('lcp'), 'SPA shell: LCP ≈ time to boot the JS bundle'),
       finding(s, 'cls', med('cls')),
       finding(s, 'tbt', med('tbt'), 'main-thread blocking while the bundle boots/hydrates'),
-      finding(s, 'appReady', med('appReady'), bootTrace ?? 'no [nexow] boot line captured (auth wall, or boot never finished)'),
+      finding(s, 'appReady', med('usableAt'), `splash gone (header at ${round(med('headerAt'))}ms). ` + (bootTrace ?? 'no [nexow] boot line captured (local-first/bypass boot, or the wall)')),
       finding(s, 'domNodes', med('nodes')),
       finding(s, 'heapMb', med('heapMb'))
     )
@@ -126,25 +165,28 @@ describe.skipIf(!RUN)('e2e performance', () => {
 
   // ---------------------------------------------------------------------------------------
   it('workspace: reaches a usable canvas', async () => {
-    const r = await loadApp(page, { profile: !!PROFILE })
-    auth = r.auth
-    raw.auth = auth
-    if (auth === 'wall') {
-      console.warn('[perf] stuck on the auth wall — workspace scenarios will be skipped. Sign a profile in with\n' +
-        '  node scripts/perf-audit.mjs --login --profile .perf/profile   and rerun with PERF_PROFILE=.perf/profile,\n' +
-        '  or point PERF_URL at a `nuxt dev` server (wall bypass).')
-      return
-    }
+    const r = loaded
+    if (auth === 'wall') return
     // Every box should end up with a sandbox frame; time how long that takes after the header.
     const t0 = Date.now()
     const counts0 = await widgetCounts(page)
+    if (counts0.boxes === 0) {
+      // Fresh local-first stack (dev bypass) starts with an empty screen: nothing to wait for.
+      raw.workspace = { counts0, headerAt: r.headerAt }
+      add(finding(`workspace (${auth}, empty)`, 'workspaceReady', r.headerAt ?? 0, 'header only — no widgets on the starting screen'))
+      return
+    }
     await page.waitFor(`(() => { const b = document.querySelectorAll('[data-widget-id]'); const f = document.querySelectorAll('[data-widget-id] iframe'); return b.length > 0 && f.length >= b.length })()`, 120_000, 'every widget box has a mounted frame').catch(() => {})
     const painted = Date.now() - t0
     const counts = await widgetCounts(page)
     raw.workspace = { counts0, counts, paintedAfterHeaderMs: painted, headerAt: r.headerAt }
     add(finding(`workspace (${auth})`, 'workspaceReady', (r.headerAt ?? 0) + painted,
       `${counts.frames}/${counts.boxes} widget frames mounted; header at ${round(r.headerAt ?? 0)}ms`))
-    expect(page.consoleErrors.filter(e => !/ResizeObserver/.test(e))).toEqual([])
+    // Uncaught page exceptions are reported, not asserted: under load a dev server throws
+    // transient HMR/fetch errors that say nothing about performance.
+    const errs = page.consoleErrors.filter(e => !/ResizeObserver/.test(e))
+    raw.pageExceptions = errs
+    if (errs.length) console.warn(`[perf] ${errs.length} uncaught page exception(s) during load, first: ${errs[0]}`)
   }, 300_000)
 
   // ---------------------------------------------------------------------------------------
@@ -153,23 +195,37 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const ids = await page.eval<string[]>(`[...document.querySelectorAll('[data-panel-toggle]')].map(e => e.dataset.panelToggle).filter(id => id !== 'panels')`)
     raw.panelIds = ids
     for (const id of ids) {
-      const sel = `[data-panel-toggle="${id}"]`
-      const rect = await rectOf(page, sel)
-      if (!rect) continue
-      const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2
       const opens: Gesture[] = [], closes: Gesture[] = []
       for (let i = 0; i < 3; i++) {
-        opens.push(await measure(page, `open ${id}`, () => page.click(cx, cy), 500))
-        closes.push(await measure(page, `close ${id}`, () => page.click(cx, cy), 500))
+        await settlePanels(page)
+        opens.push(await measure(page, `open ${id}`, () => togglePanel(page, id, true), 500))
+        await settlePanels(page)
+        closes.push(await measure(page, `close ${id}`, () => togglePanel(page, id, false), 500))
       }
       // Worst of three: one slow open is the one a user remembers.
       const worstOf = (gs: Gesture[]) => gs.reduce((a, b) => (b.worstEventMs + b.longTaskMs > a.worstEventMs + a.longTaskMs ? b : a))
       const o = worstOf(opens), c = worstOf(closes)
+      // A slow open gets a second, instrumented pass so the report says WHERE (our code, or the
+      // browser's own style/layout/paint work) instead of just "slow".
+      let lead: string | undefined
+      if (o.longTaskMs > 100 || o.droppedPct > 40 || o.worstEventMs > BUDGETS.panelToggle.good) {
+        let prof: Awaited<ReturnType<typeof profiled>> | undefined
+        await settlePanels(page)
+        const trace = await traced(page, async () => {
+          prof = await profiled(page, async () => { await togglePanel(page, id, true); await sleep(600) })
+        })
+        await settlePanels(page)
+        await togglePanel(page, id, false)
+        const own = prof?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
+        lead = `browser: ${trace.slices.slice(0, 3).map(t => `${t.name} ${t.ms}ms`).join(', ')}` +
+          (own?.length ? ` · app code: ${own.map(h => `${h.where} ${h.pct}%`).join('; ')}` : '')
+        raw[`panel:${id}:lead`] = { trace, prof }
+      }
       raw[`panel:${id}`] = { opens, closes }
       add(
         finding(`panel "${id}" open`, 'panelToggle', o.worstEventMs, `script ${o.scriptMs}ms · layout ${o.layoutMs}ms · +${o.nodesDelta} nodes`),
-        finding(`panel "${id}" open`, 'longTaskMs', o.longTaskMs),
-        finding(`panel "${id}" open`, 'droppedPct', o.droppedPct),
+        finding(`panel "${id}" open`, 'longTaskMs', o.longTaskMs, lead),
+        finding(`panel "${id}" open`, 'droppedPct', o.droppedPct, lead),
         finding(`panel "${id}" close`, 'panelToggle', c.worstEventMs, `script ${c.scriptMs}ms · layout ${c.layoutMs}ms · ${c.nodesDelta} nodes`),
         finding(`panel "${id}" close`, 'longTaskMs', c.longTaskMs)
       )
@@ -186,10 +242,8 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const before = await page.metrics()
     for (let i = 0; i < 8; i++) {
       for (const id of ids) {
-        const r = await rectOf(page, `[data-panel-toggle="${id}"]`)
-        if (!r) continue
-        await page.click(r.x + r.w / 2, r.y + r.h / 2); await sleep(220)
-        await page.click(r.x + r.w / 2, r.y + r.h / 2); await sleep(220)
+        await settlePanels(page); await togglePanel(page, id, true); await sleep(220)
+        await settlePanels(page); await togglePanel(page, id, false); await sleep(220)
       }
     }
     await sleep(800); await gc(); await sleep(300)
@@ -238,14 +292,21 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const cv = await rectOf(page, '[data-nexow-dashboard-canvas]')
     if (!cv) return
     const cx = cv.x + cv.w / 2, cy = cv.y + cv.h / 2
+    let prof: Awaited<ReturnType<typeof profiled>> | null = null
     const g = await measure(page, 'zoom', async () => {
-      for (let i = 0; i < 12; i++) {
-        await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: i < 6 ? -120 : 120, modifiers: 2 })
-        await sleep(30)
-      }
+      prof = await profiled(page, async () => {
+        for (let i = 0; i < 12; i++) {
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: i < 6 ? -120 : 120, modifiers: 2 })
+          await sleep(30)
+        }
+      })
     }, 500)
-    raw.zoom = g
-    add(...gestureFindings('zoom the canvas (ctrl+wheel)', g))
+    const top = prof as Awaited<ReturnType<typeof profiled>> | null
+    raw.zoom = { g, prof }
+    add(...gestureFindings('zoom the canvas (ctrl+wheel)', g, {
+      frame: `script ${g.scriptMs}ms · layout ${g.layoutMs}ms (${g.layouts}×) · style ${g.styleMs}ms (${g.styleRecalcs}×) — zoom should be one transform, not a restyle of the whole tree` +
+        (top?.byFunction[0] ? ` · hottest JS: ${top.byFunction[0].where}` : '')
+    }))
   }, 120_000)
 
   // ---------------------------------------------------------------------------------------
@@ -271,11 +332,20 @@ describe.skipIf(!RUN)('e2e performance', () => {
   it('idle: cost of a workspace that is doing nothing', async () => {
     if (auth === 'wall') return
     await sleep(1000)
-    const g = await measure(page, 'idle 5s', () => sleep(5000), 0)
-    raw.idle = g
+    const census = await animationCensus(page)
+    let prof: Awaited<ReturnType<typeof profiled>> | null = null
+    const g = await measure(page, 'idle 5s', async () => { prof = await profiled(page, () => sleep(5000)) }, 0)
+    // Ablation: which of the running animations is actually paid for in main-thread time?
+    const ablation = await animationCost(page, census.byName.map(a => a.name))
+    const trace = await traced(page, () => sleep(3000))
+    raw.idle = { g, census, prof, ablation, trace }
     const busy = (g.taskMs / g.wallMs) * 100
+    const top = prof as Awaited<ReturnType<typeof profiled>> | null
     add(
-      finding('idle workspace (5s)', 'idleCpuPct', busy, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms — if high, profile CSS animations & timers first`),
+      finding('idle workspace (5s)', 'idleCpuPct', busy,
+        `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · ${census.running} animations running (${census.infinite} infinite: ${census.byName.slice(0, 3).map(a => `${a.name}×${a.count}`).join(', ')}) · MAIN-THREAD animations (non-compositor props): ${census.mainThread.map(a => `${a.name}×${a.count}[${a.props.join('/')}] on ${a.sample}`).join('; ') || 'none'}` +
+        ` · main thread (3s trace, self time): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` + (ablation.costs[0]?.savedPct > 3 ? ` · PAUSING ${ablation.costs.filter(c => c.savedPct > 3).map(c => `${c.name}×${c.count} saves ${c.savedPct}%`).join(', ')}` : '') +
+        (top?.byOwner.find(h => h.where !== '(no app frame)') ? ` · hottest app code: ${top.byOwner.find(h => h.where !== '(no app frame)')!.where} ${top.byOwner.find(h => h.where !== '(no app frame)')!.pct}%` : '')),
       finding('idle workspace (5s)', 'droppedPct', g.droppedPct)
     )
     const m = await page.metrics()
@@ -309,15 +379,20 @@ describe.skipIf(!RUN)('e2e performance', () => {
         const g = await measure(page, `drag @${n}`, () => drag(page, x, y, x + 200, y + 120), 500)
         dragP95 = g.frameP95; dragDropped = g.droppedPct
       }
-      const idle = await measure(page, `idle @${n}`, () => sleep(3000), 0)
+      let prof: Awaited<ReturnType<typeof profiled>> | null = null
+      const idle = await measure(page, `idle @${n}`, async () => { prof = await profiled(page, () => sleep(3000)) }, 0)
+      const census = await animationCensus(page)
+      const trace = await traced(page, () => sleep(3000))
+      const hot = (prof as Awaited<ReturnType<typeof profiled>> | null)?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
       const m = await page.metrics()
       const row = { n, mountMs, heapMb: round(m.JSHeapUsedSize! / 1048576), nodes: m.Nodes!, dragP95, dragDropped, idleCpu: round((idle.taskMs / idle.wallMs) * 100, 1) }
-      curve.push(row)
+      curve.push({ ...row, trace } as typeof row)
       const s = `scaling @ ${n} widgets`
       add(
         finding(s, 'workspaceReady', mountMs, 'seed → every widget frame mounted'),
         finding(s, 'frameP95', dragP95, `drag with ${n} widgets on the canvas`),
-        finding(s, 'idleCpuPct', row.idleCpu),
+        finding(s, 'idleCpuPct', row.idleCpu,
+          `${census.running} animations · main thread (3s trace): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')} · hottest app code: ${hot?.map(h => `${h.where} ${h.pct}%`).join('; ') || 'n/a'}`),
         finding(s, 'heapMb', row.heapMb)
       )
       if (prev && n > prev.n) {

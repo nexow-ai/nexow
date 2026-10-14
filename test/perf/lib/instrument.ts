@@ -7,6 +7,9 @@
 export const INSTRUMENT = `
 (() => {
   if (window.__perf) return;
+  // Cookie consent gates the boot splash; without it every measurement is of a splash that never
+  // leaves. Consent is not what is being measured, so pre-grant it.
+  try { if (!localStorage.getItem('nexow-cookie-consent')) localStorage.setItem('nexow-cookie-consent', '1') } catch {}
   const P = window.__perf = {
     longTasks: [], cls: 0, lcp: 0, fcp: 0, events: [], bootTrace: null, bootAt: null,
     frames: null, errors: []

@@ -8,19 +8,12 @@ export const BASE_URL = (process.env.PERF_URL || 'http://localhost:3000').replac
 
 export type Auth = 'profile' | 'dev-bypass' | 'wall'
 
-/** Dismiss the cookie splash the way a user does — only once its inline script un-hides it. */
-export async function acceptCookies(page: Page) {
-  try {
-    await page.waitFor(`(() => { const d = document.getElementById('nexow-cookie-consent'); return !d || !d.hidden })()`, 15_000)
-    await page.eval(`(() => { const d = document.getElementById('nexow-cookie-consent'); if (d && !d.hidden) { const b = [...d.querySelectorAll('button')].find(b => /accept/i.test(b.textContent||'')); b && b.click() } })()`)
-    await sleep(300)
-  } catch { /* no consent splash on this build */ }
-}
-
 export interface LoadResult {
   auth: Auth
   /** ms from navigation start until `header.chrome-header` exists (null if it never did). */
   headerAt: number | null
+  /** ms from navigation start until the boot splash has left (the user can actually use the app). */
+  usableAt: number | null
   navigatedAt: number
 }
 
@@ -32,25 +25,39 @@ export interface LoadResult {
  */
 export async function loadApp(page: Page, opts: { profile: boolean }): Promise<LoadResult> {
   await page.goto(BASE_URL + '/')
-  await acceptCookies(page)
   await page.waitFor(`!!document.querySelector('#__nuxt')?.__vue_app__`, 240_000, 'Vue app mounted')
 
   const hasHeader = `!!document.querySelector('header.chrome-header')`
   if (opts.profile) {
     try {
       await page.waitFor(hasHeader, 90_000, 'signed-in workspace header')
-      return { auth: 'profile', headerAt: await page.eval('performance.now()'), navigatedAt: Date.now() }
+      return await settled(page, 'profile')
     } catch { /* profile expired — fall through to the bypass */ }
   }
 
   // Dev only: the module is addressable at its source path. Production bundles it away.
   await page.eval(`(async () => { try { const m = await import('/_nuxt/composables/account/useAppBoot.ts'); m.setBootState('ready') } catch (e) { window.__bypassError = String(e) } })()`).catch(() => {})
+  // A production bundle has no source-addressable module: fail fast instead of waiting it out.
+  if (await page.eval<boolean>('!!window.__bypassError').catch(() => false)) {
+    return { auth: 'wall', headerAt: null, usableAt: null, navigatedAt: Date.now() }
+  }
   try {
     await page.waitFor(hasHeader, 60_000, 'workspace header after bypass')
-    return { auth: 'dev-bypass', headerAt: await page.eval('performance.now()'), navigatedAt: Date.now() }
+    return await settled(page, 'dev-bypass')
   } catch {
-    return { auth: 'wall', headerAt: null, navigatedAt: Date.now() }
+    return { auth: 'wall', headerAt: null, usableAt: null, navigatedAt: Date.now() }
   }
+}
+
+/** The header exists; now wait for the splash to leave and report both clocks. */
+async function settled(page: Page, auth: Auth): Promise<LoadResult> {
+  const headerAt = await page.eval<number>('performance.now()')
+  let usableAt: number | null = null
+  try {
+    await page.waitFor(`(() => { const s = document.getElementById('nexow-splash'); return !s || getComputedStyle(s).opacity === '0' || getComputedStyle(s).display === 'none' })()`, 120_000, 'boot splash gone')
+    usableAt = await page.eval<number>('performance.now()')
+  } catch { /* splash never left — itself a finding */ }
+  return { auth, headerAt, usableAt, navigatedAt: Date.now() }
 }
 
 export const initScript = INSTRUMENT
@@ -100,12 +107,30 @@ export const widgetCounts = (page: Page) => page.eval<{ boxes: number, frames: n
   frames: document.querySelectorAll('[data-widget-id] iframe').length
 })`)
 
+/** One display refresh on this machine/browser, measured on a blank page (see `calibrate`). */
+let vsyncMs = 16.7
+
+/**
+ * Measure the frame cadence of an empty page so "dropped" means "missed a refresh" on whatever
+ * this runner is (headless = 60Hz, a headed 120Hz panel = 8.3ms) instead of a hard-coded 33ms.
+ */
+export async function calibrate(page: Page): Promise<number> {
+  await page.goto('data:text/html,<body>calibrate')
+  await sleep(600)
+  await page.eval('window.__perf.startFrames()')
+  await sleep(1500)
+  const d = await page.eval<number[]>('window.__perf.stopFrames()')
+  vsyncMs = Math.max(8, percentile(d, 50))
+  return vsyncMs
+}
+
 export interface Gesture {
   name: string
   wallMs: number
   frames: number
   frameP50: number
   frameP95: number
+  vsyncMs: number
   frameMax: number
   droppedPct: number
   longTaskMs: number
@@ -139,13 +164,14 @@ export async function measure(page: Page, name: string, fn: () => Promise<void>,
   const { tasks, events } = await page.eval<{ tasks: PerfLongTask[], events: PerfEvent[] }>(
     `({ tasks: window.__perf.longTasks.filter(t => t.start >= ${t0}), events: window.__perf.events.filter(e => e.start >= ${t0}) })`
   )
-  const dropped = deltas.filter(d => d > 33).length
+  const dropped = deltas.filter(d => d > vsyncMs * 1.5).length
   return {
     name,
     wallMs,
     frames: deltas.length,
     frameP50: round(percentile(deltas, 50), 1),
     frameP95: round(percentile(deltas, 95), 1),
+    vsyncMs: round(vsyncMs, 1),
     frameMax: round(Math.max(0, ...deltas), 1),
     droppedPct: deltas.length ? round((dropped / deltas.length) * 100, 1) : 0,
     longTaskMs: round(tasks.reduce((a, t) => a + Math.max(0, t.duration - 50), 0)),

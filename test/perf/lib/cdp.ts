@@ -89,6 +89,9 @@ export async function launchChrome(opts: { profile?: string, headless?: boolean,
     '--disable-backgrounding-occluded-windows',
     '--disable-background-timer-throttling',
     '--enable-precise-memory-info',
+    // GPU raster by default, like a real desktop; headless's software path makes every frame number
+    // 2x worse (idle 33ms vs 17ms measured). PERF_GPU=0 opts out.
+    ...(process.env.PERF_GPU !== '0' ? ['--use-gl=angle', '--use-angle=gl', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--enable-zero-copy'] : []),
     '--no-first-run',
     `--window-size=${width},${height}`
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
