@@ -40,8 +40,10 @@ const DEVICE_KEY = 'nexow-sync-device'
  * which browsers routinely drop. For the widget chat that meant the user's FIRST message
  * could vanish, which is the whole "I came back and the widget was gone" complaint.
  *
- * The journal makes the queue survive the tab. It is written synchronously on enqueue, so
- * even a hard kill leaves it behind, and the next boot replays it.
+ * The journal makes the queue survive the tab. It is on disk by the end of the JS turn that
+ * enqueued (a microtask, so a burst of writes costs ONE rewrite, not one per write), which a
+ * tab kill cannot interleave with, so even a hard kill leaves it behind, and the next boot
+ * replays it.
  */
 const JOURNAL_KEY = 'nexow-sync-outbox'
 /** Rows per upsert batch — well under PostgREST body limits even with ~1MB widget
@@ -97,9 +99,25 @@ function journalWorthy(w: QueuedWrite): boolean {
   return JOURNALLED_COLLECTIONS.has(w.collection)
 }
 
-/** Rewrite the journal from the live queue. Synchronous by design: the point is to be
- *  already on disk when the tab is killed, so deferring this would defeat it. */
+let _journalDirty = false
+
+/** Mark the journal stale and rewrite it ONCE at the end of this turn. The rewrite is
+ *  O(every journalled write queued), so doing it per enqueue made a burst of N writes
+ *  (a widget's ctx.store samples, a batched enqueueDocs) cost O(N^2) bytes of
+ *  JSON.stringify + localStorage. A microtask runs before the event loop yields, i.e.
+ *  before the browser can unload or kill the page, so the durability promise is intact. */
+function scheduleJournalWrite(): void {
+  if (_journalDirty) return
+  _journalDirty = true
+  queueMicrotask(() => {
+    if (_journalDirty) writeJournal()
+  })
+}
+
+/** Rewrite the journal from the live queue, now. Callers that must not wait for the
+ *  microtask (flush completion, clear, replay) use this directly. */
 function writeJournal(): void {
+  _journalDirty = false
   if (typeof localStorage === 'undefined') return
   try {
     const rows = [..._queue.values()].filter(journalWorthy)
@@ -241,9 +259,9 @@ export function enqueueDoc(collection: DocCollection, docId: string, data: unkno
   else cacheSet(collection, docId, data)
   _queue.set(queueKey(collection, docId), { collection, docId, data, userId })
   _status.value = 'pending'
-  // On disk BEFORE the debounce window opens, so the write survives the tab dying
-  // inside it (the window this write is about to spend waiting).
-  if (JOURNALLED_COLLECTIONS.has(collection)) writeJournal()
+  // On disk by the end of this turn, well before the debounce window closes, so the
+  // write survives the tab dying inside it (the window this write is about to spend waiting).
+  if (JOURNALLED_COLLECTIONS.has(collection)) scheduleJournalWrite()
   scheduleFlush(collection)
 }
 
