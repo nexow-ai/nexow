@@ -110,6 +110,22 @@ describe('POST /api/rum', () => {
     expect(db.rows).toHaveLength(0)
   })
 
+  it('accepts the same sample when it arrives as a string (a text/plain beacon body)', async () => {
+    bodyToReturn = JSON.stringify(sample)
+    const { status } = await call()
+    expect(status).toBe(204)
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0]).toMatchObject({ build: '0.35.1', boot_ms: 7000 })
+  })
+
+  it('still rejects a string that is not a JSON sample', async () => {
+    bodyToReturn = 'hello'
+    await expect(call()).rejects.toMatchObject({ statusCode: 400 })
+    bodyToReturn = JSON.stringify({ ...sample, device: 'smart-fridge' })
+    await expect(call()).rejects.toMatchObject({ statusCode: 400 })
+    expect(db.rows).toHaveLength(0)
+  })
+
   it('rejects a body that is not JSON', async () => {
     bodyToReturn = undefined
     await expect(call()).rejects.toMatchObject({ statusCode: 400 })
