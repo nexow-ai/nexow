@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import { sanitizeDocHtml } from '~/utils/security/sanitizeDocHtml'
 import { renderMarkdownHtml } from '~/components/code/renderMarkdown.client'
 import { guessCodeLanguage, isLikelyCode } from '~/components/code/codeLang'
+import { guardMarkdownLinks } from '~/utils/dashboard/markdownLinks'
+import type { DeepLinkQuery } from '~/deeplink/params'
 
 // Markdown (or raw code) with Shiki-highlighted fenced blocks. Falls back to
 // CodeBlock when the whole string looks like a code blob. Shared anywhere prose
@@ -12,6 +14,25 @@ const props = defineProps<{
   source: string
   active?: boolean
 }>()
+
+const nuxtApp = useNuxtApp()
+const route = useRoute()
+
+// A link in this markdown must not replace the dashboard (see ~/utils/dashboard/markdownLinks).
+// Bound once for the page on first mount; the deep-link engine is loaded only when a
+// dashboard link is actually clicked, so a server-rendered docs page never imports it.
+onMounted(() => {
+  guardMarkdownLinks({
+    origin: window.location.origin,
+    currentPath: () => route.path,
+    applyQuery: (query) => {
+      void import('~/composables/ui-chrome/useDeepLinks').then(({ useDeepLinks }) => {
+        nuxtApp.runWithContext(() => useDeepLinks().applyQuery(query as DeepLinkQuery))
+      })
+    },
+    openTab: (url) => { window.open(url, '_blank', 'noopener,noreferrer') }
+  })
+})
 
 const html = ref('')
 const likelyCode = computed(() => isLikelyCode(props.source))

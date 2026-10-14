@@ -23,6 +23,7 @@ import { META_MIGRATED_DOC_ID } from '~/sync/docTypes'
 import { bundleToDocs } from '~/sync/shred'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
+import { withDeadline } from '~/sync/bootProgress'
 import { pullMeta, fetchCloudBundle } from '~/sync/index'
 import { openFromCloud } from '~/sync/credentials'
 import { setVaultSecrets } from '~/sync/vault'
@@ -106,14 +107,29 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
   const uid = await liveUid()
   if (!uid) return false
 
-  const { count, error } = await client
-    .from('user_docs')
-    .select('doc_id', { count: 'exact', head: true })
-    .eq('user_id', uid)
-    .eq('collection', 'meta')
-    .eq('doc_id', META_MIGRATED_DOC_ID)
-  // On a failed probe do NOT migrate — seeding on top of unknown state is how data
-  // gets duplicated or clobbered. Hydration will surface the real error.
+  // A hung probe (mobile radio still waking) must not sit under the splash, and
+  // must not migrate either — seeding on top of unknown state is how data gets
+  // duplicated. The next boot probes again; this one goes on to hydration.
+  let count: number | null
+  let error: { message: string } | null
+  try {
+    const probed = await withDeadline(
+      Promise.resolve(
+        client
+          .from('user_docs')
+          .select('doc_id', { count: 'exact', head: true })
+          .eq('user_id', uid)
+          .eq('collection', 'meta')
+          .eq('doc_id', META_MIGRATED_DOC_ID)
+      ),
+      20_000,
+      'migration probe timed out'
+    )
+    count = probed.count
+    error = probed.error
+  } catch {
+    return false
+  }
   if (error || (count ?? 0) > 0) return false
 
   const [snapshot, local] = await Promise.all([

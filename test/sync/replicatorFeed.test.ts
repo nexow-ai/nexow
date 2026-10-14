@@ -16,6 +16,7 @@ import {
   applyRemoteRows,
   feedStatus,
   hydrateDeferredCollections,
+  BOOT_PAGE_ATTEMPTS,
   hydrateFromCloud,
   registerCollectionApplier,
   startDocFeed,
@@ -23,12 +24,13 @@ import {
   DEFERRED_HYDRATION_COLLECTIONS,
   __resetReplicator
 } from '~/sync/replicator'
-import { cacheGetAll, cacheHas, watermark, __resetDocCache } from '~/sync/cache'
+import { cacheDelete, cacheGet, cacheGetAll, cacheHas, cacheSet, watermark, __resetDocCache } from '~/sync/cache'
 import { __resetOutbox } from '~/sync/outbox'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode } from '~/sync/mode'
 import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
 import { triggerWake, __resetWake } from '~/sync/wake'
+import { flushBootSnapshot } from '~/sync/bootSnapshot'
 import type { DocRow } from '~/sync/docTypes'
 
 const USER = 'user-feed'
@@ -59,22 +61,36 @@ let selectCount = 0
 let selectGate: Promise<void> | null = null
 /** Fail the next N selects (models a network drop mid-pull). */
 let failSelects = 0
+/** Tombstone rows the stub has SENT — what a live-only pull exists to keep small. */
+let tombstonesSent = 0
+/** Runs at the start of each select, before the table is read: lets a test change the
+ *  server between a scan's pages and its catch-up read (a doc deleted mid-boot). */
+let beforeSelect: ((info: { gt: string | null; live: boolean; limit: number | null }) => void) | null = null
 
 function makeQuery() {
   let gtVal: string | null = null
   let gteVal: string | null = null
+  let ltVal: string | null = null
+  let descending = false
   let lim: number | null = null
   let onlyCollections: string[] | null = null
   let exceptCollections: string[] | null = null
   let onlyDocIds: string[] | null = null
   let eqCollection: string | null = null
+  let eqDeleted: boolean | null = null
   const q = {
     select: () => q,
     eq: (col: string, v: unknown) => {
       if (col === 'collection') eqCollection = String(v)
+      if (col === 'deleted') eqDeleted = v === true
       return q
     },
-    order: () => q,
+    // Only updated_at's direction matters: the sharded boot scan's max probe reads newest-first.
+    order: (col: string, opts?: { ascending?: boolean }) => {
+      if (col === 'updated_at' && opts?.ascending === false) descending = true
+      return q
+    },
+    lt: (_col: string, v: string) => ((ltVal = v), q),
     gt: (_col: string, v: string) => ((gtVal = v), q),
     gte: (_col: string, v: string) => ((gteVal = v), q),
     // The split boot hydration scopes its two halves by collection: the first pull
@@ -90,6 +106,7 @@ function makeQuery() {
     limit: (n: number) => ((lim = n), q),
     then(resolve: (v: { data: Rec[] | null; error: { message: string } | null }) => void, reject: (e: unknown) => void) {
       selectCount++
+      beforeSelect?.({ gt: gtVal, live: eqDeleted === false, limit: lim })
       const snapshot = serverRows.map((r) => ({ ...r }))
       const gate = selectGate
       selectGate = null
@@ -101,7 +118,9 @@ function makeQuery() {
         let rows = snapshot
         if (gtVal != null) rows = rows.filter((r) => r.updated_at > gtVal!)
         if (gteVal != null) rows = rows.filter((r) => r.updated_at >= gteVal!)
+        if (ltVal != null) rows = rows.filter((r) => r.updated_at < ltVal!)
         if (eqCollection != null) rows = rows.filter((r) => r.collection === eqCollection)
+        if (eqDeleted != null) rows = rows.filter((r) => r.deleted === eqDeleted)
         if (onlyDocIds) rows = rows.filter((r) => onlyDocIds!.includes(r.doc_id))
         if (onlyCollections) rows = rows.filter((r) => onlyCollections!.includes(r.collection))
         if (exceptCollections) rows = rows.filter((r) => !exceptCollections!.includes(r.collection))
@@ -110,7 +129,9 @@ function makeQuery() {
             : a.collection < b.collection ? -1 : a.collection > b.collection ? 1
               : a.doc_id < b.doc_id ? -1 : a.doc_id > b.doc_id ? 1 : 0
         )
+        if (descending) rows.reverse()
         if (lim != null) rows = rows.slice(0, lim)
+        tombstonesSent += rows.filter((r) => r.deleted).length
         return { data: rows, error: null as null }
       })().then(resolve, reject)
     }
@@ -179,6 +200,8 @@ beforeEach(() => {
   selectCount = 0
   selectGate = null
   failSelects = 0
+  tombstonesSent = 0
+  beforeSelect = null
   __resetWake()
   __resetReplicator()
   __resetDocCache()
@@ -260,6 +283,296 @@ describe('split boot hydration', () => {
   // Fetching active versions by id was tried and withdrawn: PostgREST `in.(…)` of
   // `<uuid>:<uuid>` ids is refused or truncated at the edge, and a miss is an empty
   // box. Versions and chats therefore come down with the boot pull again.
+  describe('device snapshot boot', () => {
+    /** A second "page load": same device (the fake IndexedDB persists), empty memory. */
+    async function reload() {
+      await flushBootSnapshot()
+      stopDocFeed()
+      __resetDocCache()
+      selectCount = 0
+    }
+
+    it('restores from the snapshot and pulls only what changed since', async () => {
+      // The delta re-reads a 30s window behind the watermark (the newest row, v1, is always
+      // in it); w1 is older than that window and must NOT come down again.
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(-200)))
+      serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(-90)))
+      const first = await hydrateFromCloud()
+      expect(first.delta).toBeUndefined()
+      await reload()
+
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(600)))
+      const second = await hydrateFromCloud()
+
+      expect(second.delta).toBe(2) // v1 (inside the skew window) + w2 (new)
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      expect(cacheHas('widget-version', 'w1:v1')).toBe(true)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+      // One delta query, not the three parallel full streams.
+      expect(selectCount).toBe(1)
+    })
+
+    it('keeps a local edit made while the snapshot delta is in flight', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      await hydrateFromCloud()
+      await reload()
+
+      let release!: () => void
+      selectGate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const hydrating = hydrateFromCloud()
+      await vi.waitUntil(() => selectCount > 0)
+      cacheSet('widget', 'w-local', { widgetId: 'w-local', v: 'local' })
+      release()
+      await hydrating
+
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      expect(cacheHas('widget', 'w-local')).toBe(true)
+
+      // The next boot reads the device snapshot. The edit is not on the server, so it
+      // survives only if the delta-window mutation was written into the snapshot.
+      await reload()
+      await hydrateFromCloud()
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      expect(cacheHas('widget', 'w-local')).toBe(true)
+    })
+
+    it('applies a deletion that happened while the app was closed', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(2)))
+      await hydrateFromCloud()
+      await reload()
+
+      const gone = serverRows.find((r) => r.doc_id === 'w1')!
+      gone.deleted = true
+      gone.data = null
+      gone.updated_at = t(700)
+      await hydrateFromCloud()
+
+      expect(cacheHas('widget', 'w1')).toBe(false)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+    })
+
+    describe('live-only full pull', () => {
+      /** An account that is mostly tombstones — pruned samples, deleted widgets — as a long-lived one is. */
+      function seedMostlyTombstones(live: number, dead: number) {
+        for (let i = 0; i < live; i++) {
+          serverRows.push(rec('widget-data', `w1:live-${i}`, { widgetId: 'w1', key: `live-${i}`, i }, new Date(BASE - (400 - i) * 3_600_000).toISOString()))
+        }
+        for (let i = 0; i < dead; i++) {
+          const r = rec('widget-data', `w1:dead-${i}`, null, new Date(BASE - (900 - i) * 1_000_000).toISOString())
+          r.deleted = true
+          serverRows.push(r)
+        }
+      }
+
+      it('does not download the tombstones a fresh cache would throw away', async () => {
+        seedMostlyTombstones(300, 2400)
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(300)
+        expect(cacheHas('widget-data', 'w1:live-0')).toBe(true)
+        expect(cacheHas('widget-data', 'w1:dead-0')).toBe(false)
+        // Probes and the catch-up window may carry a handful; the 2,400 stay on the server.
+        expect(tombstonesSent).toBeLessThan(40)
+      })
+
+      it('a doc deleted WHILE the scan ran does not survive as the stale live copy it read', async () => {
+        seedMostlyTombstones(40, 10)
+        serverRows.push(rec('widget', 'w-victim', { widgetId: 'w-victim' }, new Date(BASE - 5_000_000).toISOString()))
+        let raced = false
+        // The catch-up read is the one unfiltered select with a lower bound: by then every
+        // scan page has already been answered, so the victim's live copy is in hand.
+        beforeSelect = (info) => {
+          if (raced || !info.gt || info.live) return
+          raced = true
+          const victim = serverRows.find((r) => r.doc_id === 'w-victim')!
+          victim.deleted = true
+          victim.data = null
+          victim.updated_at = new Date(BASE + 10_000).toISOString()
+          serverRows.push(rec('widget', 'w-born-late', { widgetId: 'w-born-late' }, new Date(BASE + 11_000).toISOString()))
+        }
+        await hydrateFromCloud()
+        expect(raced).toBe(true)
+        expect(cacheHas('widget', 'w-victim')).toBe(false)
+        expect(cacheHas('widget', 'w-born-late')).toBe(true)
+      })
+
+      it('leaves the watermark at the newest row of ANY kind, so the feed resumes from the right place', async () => {
+        seedMostlyTombstones(20, 5)
+        const newestTombstone = serverRows.find((r) => r.doc_id === 'w1:dead-4')!
+        newestTombstone.updated_at = new Date(BASE + 500_000).toISOString()
+        await hydrateFromCloud()
+        expect(watermark() >= newestTombstone.updated_at).toBe(true)
+      })
+
+      it('boots an empty account without a catch-up read', async () => {
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(0)
+        // Three streams, two one-row probes each — and nothing after them.
+        expect(selectCount).toBe(6)
+      })
+
+      it('a failed catch-up falls back to the unfiltered scan and still loses nothing', async () => {
+        seedMostlyTombstones(60, 30)
+        // Fail every catch-up attempt (unfiltered, lower-bounded): the boot retries once and
+        // then the stream must take the serial path rather than keep a half-known cache.
+        beforeSelect = (info) => {
+          if (info.gt && !info.live && failSelects === 0 && info.limit !== 1) failSelects = 2
+        }
+        const stats = await hydrateFromCloud()
+        expect(stats.rows).toBe(60)
+        expect(cacheHas('widget-data', 'w1:live-59')).toBe(true)
+      })
+    })
+
+    it('cold-boots a large spread-out account through the sharded pull, losing nothing', async () => {
+      // Far more rows than one page (PAGE_SIZE 500) so the scan has to split, spread over
+      // weeks so there is a span to cut, with timestamp ties thrown in.
+      const N = 3200
+      const colOf = (i: number) => ['widget', 'widget-version', 'widget-chat', 'library'][i % 4]!
+      for (let i = 0; i < N; i++) {
+        const ts = new Date(BASE + ((i * 7) % 40) * 86_400_000 + (i % 13) * 1000).toISOString()
+        serverRows.push(rec(colOf(i), `big-${i}`, { widgetId: `big-${i}`, i }, ts))
+      }
+      const stats = await hydrateFromCloud()
+      expect(stats.rows).toBe(N)
+      // The serial scan would be about ten requests; probes + slices + splits is more, concurrently.
+      expect(selectCount).toBeGreaterThan(12)
+      for (const i of [0, 1, 2, 3, 1599, 3199]) {
+        expect(cacheHas(colOf(i) as DocRow['collection'], `big-${i}`)).toBe(true)
+      }
+    })
+
+    it('still loses nothing when dropped pages force the sharded scan to give up', async () => {
+      const N = 1500
+      for (let i = 0; i < N; i++) {
+        const ts = new Date(BASE + (i % 30) * 86_400_000 + i).toISOString()
+        serverRows.push(rec('widget-version', `fb-${i}`, { widgetId: `fb-${i}` }, ts))
+      }
+      // Enough consecutive failures that some stream's probes exhaust their retry and the
+      // serial scan has to take over.
+      failSelects = 4
+      const stats = await hydrateFromCloud()
+      expect(stats.rows).toBe(N)
+      expect(cacheHas('widget-version', 'fb-0')).toBe(true)
+      expect(cacheHas('widget-version', `fb-${N - 1}`)).toBe(true)
+    })
+
+    it('retries one dropped page and still boots from the snapshot', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      await hydrateFromCloud()
+      await reload()
+
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(600)))
+      failSelects = 1
+      vi.useFakeTimers()
+      const pending = hydrateFromCloud()
+      await vi.advanceTimersByTimeAsync(1_000)
+      const stats = await pending
+
+      expect(stats.offline).toBeUndefined()
+      expect(stats.delta).toBeGreaterThan(0)
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+    })
+
+    it('falls back to the full pull when the delta keeps failing', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      await hydrateFromCloud()
+      await reload()
+
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(600)))
+      // Every retry of the delta misses; the full pull then answers.
+      failSelects = BOOT_PAGE_ATTEMPTS
+      vi.useFakeTimers()
+      const pending = hydrateFromCloud()
+      await vi.advanceTimersByTimeAsync(1_000)
+      const stats = await pending
+
+      expect(stats.delta).toBeUndefined()
+      expect(stats.offline).toBeUndefined()
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+    })
+
+    it('keeps a local edit when the snapshot delta fails and the full pull takes over', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      await hydrateFromCloud()
+      await reload()
+
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(600)))
+      failSelects = BOOT_PAGE_ATTEMPTS
+      let release!: () => void
+      selectGate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const hydrating = hydrateFromCloud()
+      await vi.waitUntil(() => selectCount > 0)
+      // Landed while the delta was in flight: not on the server, and not in the snapshot yet.
+      cacheSet('widget', 'w-local', { widgetId: 'w-local', v: 'local' })
+      cacheDelete('widget', 'w1')
+      release()
+      const stats = await hydrating
+
+      expect(stats.delta).toBeUndefined()
+      expect(stats.offline).toBeUndefined()
+      expect(cacheHas('widget', 'w-local')).toBe(true)
+      expect(cacheGet('widget', 'w-local')).toEqual({ widgetId: 'w-local', v: 'local' })
+      // The full pull still has w1. The local delete must win over that row.
+      expect(cacheHas('widget', 'w1')).toBe(false)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+
+      await reload()
+      await hydrateFromCloud()
+      expect(cacheHas('widget', 'w-local')).toBe(true)
+      expect(cacheHas('widget', 'w1')).toBe(false)
+      expect(cacheHas('widget', 'w2')).toBe(true)
+    })
+
+    it('opens the device snapshot when the cloud never answers', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      await hydrateFromCloud()
+      await reload()
+
+      serverRows.push(rec('widget', 'w2', { widgetId: 'w2' }, t(600)))
+      failSelects = 50
+      vi.useFakeTimers()
+      const pending = hydrateFromCloud()
+      // Delta retry, then the three full-pull streams each retry once.
+      await vi.advanceTimersByTimeAsync(1_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+      const stats = await pending
+
+      expect(stats.offline).toBe(true)
+      expect(cacheHas('widget', 'w1')).toBe(true)
+      // w2 never arrived — the feed's own retry is what picks it up later.
+      expect(cacheHas('widget', 'w2')).toBe(false)
+    })
+
+    it('still fails the boot when there is no snapshot and the cloud is down', async () => {
+      failSelects = 50
+      vi.useFakeTimers()
+      const pending = hydrateFromCloud()
+      const failed = expect(pending).rejects.toThrow(/cloud hydration failed/)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await failed
+    })
+
+    it('does not seed the snapshot with the deferred collections', async () => {
+      serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(1)))
+      serverRows.push(rec('usage', 'u1', { id: 'u1' }, t(2)))
+      await hydrateFromCloud()
+      await hydrateDeferredCollections()
+      await reload()
+
+      await hydrateFromCloud()
+      // Back only via the deferred pull, never from the device.
+      expect(cacheHas('usage', 'u1')).toBe(false)
+    })
+  })
+
   it('boots with widget versions and chats, not only the active one', async () => {
     serverRows.push(rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v2' }, t(1)))
     serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(2)))

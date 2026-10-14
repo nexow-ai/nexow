@@ -33,7 +33,7 @@ import { whenIdle, deviceConcurrency } from '~/utils/idle'
 /** How long a widget may hold a slot without reporting that it painted. */
 const BOOT_HOLD_MS = 1_500
 /** Ceiling on the gap between one widget settling and the next being admitted. */
-const NEXT_SLICE_MS = 120
+const NEXT_SLICE_MS = 50
 
 interface Waiter {
   /** Unique per REQUEST, not per widget — see `_holding`. */

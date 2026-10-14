@@ -21,6 +21,15 @@ export interface SharePayload {
 
 const PENDING_KEY = 'nexow-share-pending'
 const LAST_BOARD_KEY = 'nexow-share-last-board'
+/**
+ * How long a stashed share waits for the sign-in round trip it was stashed for. Every
+ * share is stashed (share.vue), but only a successful save clears it — leave /share any
+ * other way (dismiss, Back, not signed in yet) and the payload sat in sessionStorage for
+ * the life of the tab, so each LATER ready boot on '/' (a reload, an account switch)
+ * bounced the freshly mounted dashboard back to /share. An OAuth or email-confirmation
+ * round trip takes minutes at most; anything older is a share nobody is coming back for.
+ */
+const PENDING_TTL_MS = 30 * 60 * 1000
 
 /** Build a payload from share-target query params. Android share sheets very
  *  often send the link inside `text` and leave `url` empty, so both are mined. */
@@ -48,7 +57,7 @@ export function useShareTarget() {
   function stashPending(payload: SharePayload): void {
     if (!import.meta.client) return
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify(payload))
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ ...payload, at: Date.now() }))
     } catch {
       // Private-browsing quota errors just mean no resume after sign-in.
     }
@@ -59,8 +68,17 @@ export function useShareTarget() {
     try {
       const raw = sessionStorage.getItem(PENDING_KEY)
       if (!raw) return null
-      const parsed = JSON.parse(raw) as Partial<SharePayload> | null
-      return parsed && typeof parsed.url === 'string' && parsed.url ? (parsed as SharePayload) : null
+      const parsed = JSON.parse(raw) as (Partial<SharePayload> & { at?: unknown }) | null
+      if (!parsed || typeof parsed.url !== 'string' || !parsed.url) return null
+      // Expired — or written by a build that did not timestamp it, which is by definition
+      // older than this change. Dropped for good so it cannot bounce a later boot either.
+      const age = typeof parsed.at === 'number' ? Date.now() - parsed.at : Infinity
+      if (age > PENDING_TTL_MS) {
+        sessionStorage.removeItem(PENDING_KEY)
+        return null
+      }
+      const { at: _at, ...payload } = parsed
+      return payload as SharePayload
     } catch {
       return null
     }

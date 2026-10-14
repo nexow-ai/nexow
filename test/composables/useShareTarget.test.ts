@@ -60,6 +60,36 @@ describe('useShareTarget', () => {
     expect(share.readPending()).toBeNull()
   })
 
+  // The stash used to live for the whole tab session, so a share abandoned on /share
+  // bounced EVERY later ready boot on '/' (reload, account switch) back to the Share page.
+  it('forgets a stash nobody came back for, instead of bouncing every later boot', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-10-13T10:00:00Z'))
+      const share = useShareTarget()
+      share.stashPending({ url: 'https://example.com/a', title: 'T' })
+
+      // Inside the window (a slow email confirmation) it survives, without the bookkeeping.
+      vi.setSystemTime(new Date('2026-10-13T10:20:00Z'))
+      expect(share.readPending()).toEqual({ url: 'https://example.com/a', title: 'T' })
+
+      // Past it: gone, and gone for good — no navigation, and the key is removed.
+      vi.setSystemTime(new Date('2026-10-13T10:31:00Z'))
+      expect(await share.resumePendingShare()).toBe(false)
+      expect(navigateToMock).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('nexow-share-pending')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('treats a stash from a build that did not timestamp it as expired', () => {
+    const share = useShareTarget()
+    sessionStorage.setItem('nexow-share-pending', JSON.stringify({ url: 'https://example.com/old' }))
+    expect(share.readPending()).toBeNull()
+    expect(sessionStorage.getItem('nexow-share-pending')).toBeNull()
+  })
+
   it('remembers the last board so the next share is one tap', () => {
     const share = useShareTarget()
     expect(share.lastBoardId()).toBeNull()
