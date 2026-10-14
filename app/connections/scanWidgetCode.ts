@@ -92,7 +92,33 @@ const MAX_OPEN_APIS = 12
  * containing a double-slash, which every https:// URL these detectors are
  * built to find does.
  */
-function stripComments(code: string): string {
+/**
+ * Every scan below is a pure function of the source string, and every one of them runs
+ * for every widget BOX on every mount — the header's connection icons, the usage and
+ * public badges — over the whole source each time. Measured on a cold screen switch, the
+ * scans and the comment stripper were among the hottest functions of the mount. A widget's
+ * code is immutable per version, so the answers are cached by the source itself: a bounded
+ * map (the last few dozen distinct sources), which re-mounts, screen switches and the
+ * boot's second screen hit every time.
+ */
+const MEMO_CAP = 96
+function memoByCode<T>(fn: (code: string) => T): (code: string | null | undefined) => T {
+  const cache = new Map<string, T>()
+  return (code: string | null | undefined): T => {
+    // A new box has no source yet. Empty, null, and undefined all scan to the
+    // same empty answer, and the header badges ask on every mount — skipping the
+    // cache for a falsy source recomputed that answer every time.
+    const key = code ?? ''
+    if (cache.has(key)) return cache.get(key) as T
+    const out = fn(key)
+    if (cache.size >= MEMO_CAP) cache.delete(cache.keys().next().value as string)
+    cache.set(key, out)
+    return out
+  }
+}
+
+const stripComments = memoByCode(stripCommentsUncached)
+function stripCommentsUncached(code: string): string {
   let out = ''
   let i = 0
   const n = code.length
@@ -390,7 +416,8 @@ export function detectLeafletWithoutStylesheet(code: string): boolean {
  *  app/widgets/sandbox.ts). Drives the header disclosure badge: shown only for a
  *  widget that actually uses this, not blanket on every public/installed widget,
  *  since most never touch it. */
-export function detectsUsageRecording(code: string): boolean {
+export const detectsUsageRecording = memoByCode(detectsUsageRecordingUncached)
+function detectsUsageRecordingUncached(code: string): boolean {
   if (!code) return false
   return /\bctx\s*\.\s*usage\s*\.\s*record\s*\(/.test(code)
 }
@@ -399,7 +426,8 @@ export function detectsUsageRecording(code: string): boolean {
  *  of a PUBLIC widget (shared writes, realtime events, presence). Drives the
  *  header "public widget" badge + risk popover (WidgetsPublicBadge), same
  *  only-when-actually-used stance as detectsUsageRecording above. */
-export function detectsRoomUsage(code: string): boolean {
+export const detectsRoomUsage = memoByCode(detectsRoomUsageUncached)
+function detectsRoomUsageUncached(code: string): boolean {
   if (!code) return false
   return /\bctx\s*\.\s*room\s*\.\s*\w/.test(code)
 }
@@ -407,12 +435,14 @@ export function detectsRoomUsage(code: string): boolean {
 /** True when the code touches ctx.wallet — address reads or transaction
  *  proposals. Every call is consent/approval-gated host-side; this detector
  *  only drives the disclosure badge so the risk is visible BEFORE first use. */
-export function detectsWalletUsage(code: string): boolean {
+export const detectsWalletUsage = memoByCode(detectsWalletUsageUncached)
+function detectsWalletUsageUncached(code: string): boolean {
   if (!code) return false
   return /\bctx\s*\.\s*wallet\s*\.\s*\w/.test(code)
 }
 
-export function scanWidgetCode(code: string): ScannedConnections {
+export const scanWidgetCode = memoByCode(scanWidgetCodeUncached)
+function scanWidgetCodeUncached(code: string): ScannedConnections {
   if (!code) return { venueIds: [], openApis: [], custom: null }
 
   // Explicit provider literals: ctx.data.history({ provider: 'oanda', … }).

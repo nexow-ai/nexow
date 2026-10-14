@@ -33,12 +33,15 @@ function ask(key: string, priority = 0) {
 }
 
 describe('widget mount queue', () => {
-  it('admits up to the budget immediately and holds the rest', () => {
+  it('admits the first immediately, the budget one slice at a time, and holds the rest', async () => {
     const a = ask('a')
     const b = ask('b')
     const c = ask('c')
 
     expect(a.state.granted).toBe(true)
+    // The second slot is free but lands on the next slice: one sandbox per task.
+    expect(b.state.granted).toBe(false)
+    await vi.advanceTimersByTimeAsync(100)
     expect(b.state.granted).toBe(true)
     expect(c.state.granted).toBe(false)
     expect(pendingWidgetMounts()).toBe(1)
@@ -110,6 +113,8 @@ describe('widget mount queue', () => {
     const other = ask('other')
 
     expect(canvas.state.granted).toBe(true)
+    // Asked in the same task: the second holder lands on the next slice.
+    await vi.advanceTimersByTimeAsync(100)
     expect(statsTab.state.granted).toBe(true)
     expect(other.state.granted).toBe(false)
 

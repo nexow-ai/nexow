@@ -25,7 +25,10 @@ import { whenIdle } from '~/utils/idle'
 // Each release has a hard deadline as well as an idle trigger: a hidden tab may
 // never go idle in the way requestIdleCallback wants, and a screen that never mounts
 // is worse than one that mounts during a busy frame.
-const WARMUP_DEADLINE_MS = 2_000
+// 600ms, not 2s: on a busy boot the deadline is what paces the queue, and at two
+// seconds a workspace of eight live screens took sixteen seconds to warm — long
+// enough for the user to reach a screen before its runtimes existed.
+const WARMUP_DEADLINE_MS = 600
 
 const _pending: (() => void)[] = []
 let _draining = false

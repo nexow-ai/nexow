@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.36.0",
+  "version": "0.35.1-dev.13",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -46,6 +46,7 @@
     "test:live": "NEXOW_LIVE=1 vitest run test/live",
     "test:perf": "PERF_UI=1 vitest run test/performance",
     "test:perf:e2e": "PERF_E2E=1 vitest run test/perf",
+    "perf:budget": "bun scripts/bundle-budget.ts",
     "test:coverage": "vitest run --coverage",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "list:secrets": "node scripts/list-deploy-secrets.mjs",

@@ -278,6 +278,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
       if (has('nexow-url-sync')) reloadPersistedBooleanState('nexow-url-sync', true)
+      if (has('nexow-share-performance')) reloadPersistedBooleanState('nexow-share-performance', true)
       if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
       if (has('nexow-ui-zoom')) reloadUiZoom()
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()

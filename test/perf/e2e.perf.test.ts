@@ -29,7 +29,7 @@ import { launchChrome, Page, sleep, type Browser } from './lib/cdp'
 import { animationCensus, animationCost, profiled, traced } from './lib/profile'
 import { formatFindings, writeReport } from './lib/report'
 import {
-  BASE_URL, calibrate, clearOverlays, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
+  BASE_URL, calibrate, clearOverlays, detectScope, drag, inScope, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
   type Auth, type Gesture
 } from './lib/session'
 import { BUDGETS, finding, median, round, type Finding } from './lib/stats'
@@ -148,7 +148,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
           return { fcp: P.fcp, lcp: P.lcp, cls: P.cls, tbt, appReady: P.bootAt, ttfb: nav.responseStart || 0,
             requests: res.length, kb: res.reduce((a, r) => a + (r.encodedBodySize || 0), 0) / 1024,
             heapMb: (performance.memory?.usedJSHeapSize || 0) / 1048576,
-            nodes: document.getElementsByTagName('*').length, trace: P.bootTrace }
+            nodes: document.getElementsByTagName('*').length, trace: P.bootTrace, shifts: JSON.stringify([...P.shifts].sort((a, b) => b.value - a.value).slice(0, 5)) }
         })()`)
         runs.push({ ...(m as Record<string, number>), headerAt: r.headerAt ?? 0, usableAt: r.usableAt ?? 0 })
         bootTrace ||= (m.trace as string | null) ?? null
@@ -168,8 +168,16 @@ describe.skipIf(!RUN)('e2e performance', () => {
         if (CPU > 1) await p.throttle(CPU)
         let trace: Awaited<ReturnType<typeof traced>> | undefined
         let prof: Awaited<ReturnType<typeof profiled>> | undefined
+        // Sign in (and clear first-run modals) OUTSIDE the traced window: otherwise the trace spans the
+        // auth wall + sign-in + reload and inflates style/layout time with work no returning user pays.
+        await loadApp(p, { profile: !!PROFILE })
+        await sleep(1500)
         trace = await traced(p, async () => {
-          prof = await profiled(p, async () => { await loadApp(p, { profile: !!PROFILE }); await sleep(2500) }, 8)
+          prof = await profiled(p, async () => {
+            await p.goto(BASE_URL + '/')
+            await p.waitFor(`!!document.querySelector('header.chrome-header')`, 120_000, 'header on traced reload').catch(() => {})
+            await sleep(2500)
+          }, 8)
         })
         const own = prof?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
         const files = prof?.byFile.filter(h => !h.where.includes('(native/idle)')).slice(0, 3)
@@ -181,13 +189,20 @@ describe.skipIf(!RUN)('e2e performance', () => {
         await b.close()
       }
     }
+    // The worst layout shifts of the last run, by node, so a bad CLS names what moved.
+    let shiftLead = ''
+    try {
+      const worst = JSON.parse(String((runs[runs.length - 1] as Record<string, unknown>).shifts ?? '[]')) as { at: number, value: number, sources: { node: string, from: number[] | null, to: number[] | null }[] }[]
+      shiftLead = worst.slice(0, 3).map(w => `${w.value} @${w.at}ms: ${w.sources.map(x => `${x.node} ${JSON.stringify(x.from)}→${JSON.stringify(x.to)}`).join(' | ')}`).join(' ‖ ')
+      raw.layoutShifts = worst
+    } catch { /* no shift data */ }
     const med = (k: string) => median(runs.map(r => r[k] ?? 0))
     raw.coldLoad = { runs, bootTrace }
     const s = `cold load (${auth}, median of ${RUNS})`
     add(
       finding(s, 'fcp', med('fcp')),
       finding(s, 'lcp', med('lcp'), 'SPA shell: LCP ≈ time to boot the JS bundle'),
-      finding(s, 'cls', med('cls')),
+      finding(s, 'cls', med('cls'), shiftLead || undefined),
       finding(s, 'tbt', med('tbt'), bootLead || 'main-thread blocking while the bundle boots/hydrates'),
       finding(s, 'appReady', med('usableAt'), `splash gone (header at ${round(med('headerAt'))}ms). ` + (bootTrace ?? 'no [nexow] boot line captured (local-first/bypass boot, or the wall)')),
       finding(s, 'domNodes', med('nodes')),
@@ -211,7 +226,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     }
     // Only boxes actually in the viewport count: the app deliberately parks off-screen screens and
     // boxes (live budget), so waiting for EVERY frame measures a timeout, not a paint.
-    const VISIBLE = `[...document.querySelectorAll('[data-widget-id]')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth })`
+    const VISIBLE = `[...document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id]'))})].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth })`
     await page.waitFor(`(() => { const v = ${VISIBLE}; return v.length > 0 && v.every(b => b.querySelector('iframe')) })()`, 30_000, 'every visible widget box has a mounted frame').catch(() => {})
     const painted = Date.now() - t0
     const counts = await widgetCounts(page)
@@ -266,7 +281,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
         finding(`panel "${id}" close`, 'longTaskMs', c.longTaskMs)
       )
     }
-  }, 300_000)
+  }, 900_000)
 
   it('panels: open/close churn does not leak', async () => {
     if (auth === 'wall') return
@@ -297,13 +312,13 @@ describe.skipIf(!RUN)('e2e performance', () => {
   // ---------------------------------------------------------------------------------------
   it('canvas: drag and resize a widget', async () => {
     if (auth === 'wall') return
-    const hdr = await rectOf(page, '[data-widget-id] .widget-hdr')
+    const hdr = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
     if (!hdr) { console.warn('[perf] no widget on the active screen — canvas gestures skipped'); return }
     const x = hdr.x + Math.min(60, hdr.w / 3), y = hdr.y + hdr.h / 2
     const drags: Gesture[] = []
     for (let i = 0; i < 3; i++) {
       drags.push(await measure(page, 'drag', () => drag(page, x, y, x + 260, y + 140), 600))
-      const back = await rectOf(page, '[data-widget-id] .widget-hdr')
+      const back = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
       if (back) drags.push(await measure(page, 'drag back', () => drag(page, back.x + Math.min(60, back.w / 3), back.y + back.h / 2, x, y), 600))
     }
     raw.drag = drags
@@ -314,7 +329,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
     }))
 
     // Resize from the bottom-right corner grip.
-    const box = await rectOf(page, '[data-widget-id]')
+    const box = await rectOf(page, inScope('[data-widget-id]'))
     if (box) {
       const gx = box.x + box.w, gy = box.y + box.h
       const rs = await measure(page, 'resize', () => drag(page, gx, gy, gx + 140, gy + 90), 600)
@@ -325,7 +340,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
 
   it('canvas: zoom with the wheel', async () => {
     if (auth === 'wall') return
-    const cv = await rectOf(page, '[data-nexow-dashboard-canvas]')
+    const cv = await rectOf(page, inScope('').trim() ? '[data-perf-active]' : '[data-nexow-dashboard-canvas]')
     if (!cv) return
     const cx = cv.x + cv.w / 2, cy = cv.y + cv.h / 2
     let prof: Awaited<ReturnType<typeof profiled>> | null = null
@@ -355,6 +370,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
       const r = await rectOf(page, '.chrome-tab-screen', i % n)
       if (!r) continue
       gs.push(await measure(page, `switch ${i % n}`, () => page.click(r.x + r.w / 2, r.y + r.h / 2), 700))
+      await detectScope(page)
     }
     raw.screenSwitch = gs
     const w = gs.reduce((a, b) => (b.longTaskMs + b.worstEventMs > a.longTaskMs + a.worstEventMs ? b : a))
@@ -367,7 +383,18 @@ describe.skipIf(!RUN)('e2e performance', () => {
   // ---------------------------------------------------------------------------------------
   it('idle: cost of a workspace that is doing nothing', async () => {
     if (auth === 'wall') return
+    // Two idle states. Right after input the app still runs its decorations (beam, glows); after
+    // ~8s without input it parks them (`data-nexow-idle` on <html>). Users sit in both, so report both.
     await sleep(1000)
+    const unparked = await measure(page, 'idle (decorations running)', () => sleep(2500), 0)
+    const unparkedBusy = (unparked.taskMs / unparked.wallMs) * 100
+    const parked = await page.waitFor(`document.documentElement.hasAttribute('data-nexow-idle')`, 15_000, 'idle parking').then(() => true, () => false)
+    await sleep(500)
+    add(finding('idle workspace, decorations running', 'idleCpuPct', unparkedBusy, 'right after input: beam/glows/ambient scenes still animating'))
+    raw.idleParked = parked
+    // The headline idle number comes from a PLAIN window: the profiler/trace windows below perturb
+    // the CDP task counters (a negative busy % was observed when profiling ran inside the window).
+    const plain = await measure(page, 'idle parked (plain)', () => sleep(3000), 0)
     const census = await animationCensus(page)
     let prof: Awaited<ReturnType<typeof profiled>> | null = null
     const g = await measure(page, 'idle 5s', async () => { prof = await profiled(page, () => sleep(5000)) }, 0)
@@ -375,18 +402,21 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const ablation = await animationCost(page, census.byName.map(a => a.name))
     const trace = await traced(page, () => sleep(3000))
     raw.idle = { g, census, prof, ablation, trace }
-    const busy = (g.taskMs / g.wallMs) * 100
+    const busy = Math.max(0, (plain.taskMs / plain.wallMs) * 100)
     const top = prof as Awaited<ReturnType<typeof profiled>> | null
     add(
-      finding('idle workspace (5s)', 'idleCpuPct', busy,
+      finding(parked ? 'idle workspace (5s, parked)' : 'idle workspace (5s, NOT parked)', 'idleCpuPct', busy,
         `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · ${census.running} animations running (${census.infinite} infinite: ${census.byName.slice(0, 3).map(a => `${a.name}×${a.count}`).join(', ')}) · MAIN-THREAD animations (non-compositor props): ${census.mainThread.map(a => `${a.name}×${a.count}[${a.props.join('/')}] on ${a.sample}`).join('; ') || 'none'}` +
         ` · main thread (3s trace, self time): ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` + ((ablation.costs[0]?.savedPct ?? 0) > 3 ? ` · PAUSING ${ablation.costs.filter(c => c.savedPct > 3).map(c => `${c.name}×${c.count} saves ${c.savedPct}%`).join(', ')}` : '') +
         (top?.byOwner.find(h => h.where !== '(no app frame)') ? ` · hottest app code: ${top.byOwner.find(h => h.where !== '(no app frame)')!.where} ${top.byOwner.find(h => h.where !== '(no app frame)')!.pct}%` : '')),
       finding('idle workspace (5s)', 'droppedPct', g.droppedPct)
     )
     const m = await page.metrics()
+    const hostNodes = await page.eval<number>(`document.getElementsByTagName('*').length`)
     add(
-      finding('idle workspace (5s)', 'domNodes', m.Nodes!),
+      // CDP `Nodes` is renderer-wide: it counts every sandbox document (one per widget frame). The
+      // app's own DOM is what the host can reduce, so grade that and report the total as context.
+      finding('idle workspace (5s)', 'domNodes', hostNodes, `host document ${hostNodes} nodes; renderer-wide ${m.Nodes} incl. ${(m.Documents ?? 0)} documents (widget sandboxes)`),
       finding('idle workspace (5s)', 'heapMb', m.JSHeapUsedSize! / 1048576)
     )
   }, 60_000)
@@ -405,10 +435,12 @@ describe.skipIf(!RUN)('e2e performance', () => {
       const id = await seedScreen(page, `perf-${n}`, n)
       if (!id) { console.warn('[perf] seeding unavailable on this build (needs nuxt dev) — scaling skipped'); return }
       cleanup.push(id)
-      await page.waitFor(`document.querySelectorAll('[data-widget-id] iframe').length >= ${n}`, 120_000, `${n} widget frames`).catch(() => {})
+      await sleep(300)
+      await detectScope(page)
+      await page.waitFor(`document.querySelectorAll(${JSON.stringify(inScope('[data-widget-id] iframe'))}).length >= ${n}`, 120_000, `${n} widget frames`).catch(() => {})
       const mountMs = Date.now() - t0
       await sleep(1500)
-      const hdr = await rectOf(page, '[data-widget-id] .widget-hdr')
+      const hdr = await rectOf(page, inScope('[data-widget-id] .widget-hdr'))
       let dragP95 = 0, dragDropped = 0
       if (hdr) {
         const x = hdr.x + Math.min(40, hdr.w / 3), y = hdr.y + hdr.h / 2
@@ -439,6 +471,31 @@ describe.skipIf(!RUN)('e2e performance', () => {
     raw.scaling = curve
     console.table(curve)
   }, 900_000)
+
+  // A cold WORKSPACE switch: the first visit to a pane whose screens were never mounted. On a fresh
+  // account that is the Examples workspace (a pack of starter widgets), so this is also the only
+  // scenario that mounts many real widget headers + sandboxes in production.
+  it('workspaces: cold switch to a populated workspace', async () => {
+    if (auth === 'wall') return
+    const n = await page.eval<number>(`document.querySelectorAll('.chrome-tab-rail').length`)
+    if (n < 2) { console.warn('[perf] fewer than 2 workspaces — cold workspace switch skipped'); return }
+    const idx = await page.eval<number>(`[...document.querySelectorAll('.chrome-tab-rail')].findIndex(e => !e.classList.contains('chrome-tab-rail--active'))`)
+    const r = await rectOf(page, '.chrome-tab-rail', idx)
+    if (!r) return
+    const t0 = Date.now()
+    const g = await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 2500)
+    await detectScope(page)
+    const sel = inScope('[data-widget-id]')
+    const shown = await page.waitFor(`document.querySelectorAll(${JSON.stringify(sel)}).length > 0 && [...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
+    const counts = await widgetCounts(page)
+    raw.workspaceSwitch = { g, shownMs: shown, counts }
+    const s = `cold workspace switch (${counts.boxes} boxes)`
+    add(
+      finding(s, 'screenSwitch', g.worstEventMs + g.longTaskMs, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · +${g.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the click; ${counts.frames}/${counts.boxes} frames`),
+      finding(s, 'droppedPct', g.droppedPct),
+      finding(s, 'longTaskMs', g.longTaskMs, g.longTasks ? `${g.longTasks} long task(s)` : undefined)
+    )
+  }, 120_000)
 
   it('sanity: budgets are sorted', () => {
     for (const b of Object.values(BUDGETS)) expect(b.good).toBeLessThanOrEqual(b.poor)

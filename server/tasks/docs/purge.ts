@@ -1,56 +1,76 @@
-// Daily purge of old user_docs tombstones (see 0162_purge_user_doc_tombstones.sql for what
-// they are, why they pile up, and why 30 days is safe). Fired by a Cloudflare Cron Trigger
-// declared in wrangler.jsonc; Nitro's scheduledTasks wires this task to the Worker's
-// scheduled() handler, keyed on the cron expression.
+// Daily housekeeping for tables that only ever grow, fired by a Cloudflare Cron Trigger
+// declared in wrangler.jsonc (Nitro's scheduledTasks wires this task to the Worker's
+// scheduled() handler, keyed on the cron expression). Two independent jobs:
 //
-// Batched: each RPC deletes at most BATCH rows so it never holds a long lock, and the task
-// loops until a call comes back short or MAX_BATCHES is reached. A backlog (the first run on
-// an account like the 62k-tombstone one) is therefore worked off over a few nights instead
-// of in one scheduled invocation that could run out of time. It never throws out of the
-// scheduled invocation — a failure is reported in the result and retried tomorrow.
+//   1. user_docs tombstones older than 30 days (migration 0162 explains what they are, why
+//      they pile up, and why 30 days is safe).
+//   2. anonymous performance samples older than 90 days (migration 0163).
+//
+// Each job is batched — an RPC deletes at most BATCH rows, so it never holds a long lock — and
+// loops until a call comes back short or MAX_BATCHES is reached. A backlog (the first run on an
+// account like the 62k-tombstone one) is therefore worked off over a few nights instead of in
+// one scheduled invocation that could run out of time. Jobs are isolated: one failing never
+// costs the other, and nothing throws out of the scheduled invocation — a failure is reported
+// in the result and retried tomorrow.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 
 /** Tombstones older than this are dead weight. The SQL function enforces a 7-day floor. */
 export const TOMBSTONE_RETENTION = '30 days'
+/** A performance sample is only useful while it can be compared with its neighbours. */
+export const PERF_SAMPLE_RETENTION = '90 days'
+
 const BATCH = 5_000
-/** Upper bound per invocation, so a huge backlog cannot run a scheduled invocation out of time. */
+const PERF_BATCH = 10_000
+/** Upper bound per job per invocation, so a huge backlog cannot run a scheduled invocation out of time. */
 const MAX_BATCHES = 20
+
+interface JobSummary { purged: number; batches?: number; more?: boolean; error?: string }
+
+type Db = ReturnType<typeof serviceRoleClient>
+
+async function drain(
+  db: Db,
+  fn: 'purge_user_doc_tombstones' | 'purge_old_perf_samples',
+  olderThan: string,
+  batch: number
+): Promise<JobSummary> {
+  const summary: JobSummary = { purged: 0 }
+  let batches = 0
+  try {
+    while (batches < MAX_BATCHES) {
+      const { data, error } = await db.rpc(fn, { p_older_than: olderThan, p_limit: batch })
+      if (error) throw new Error(error.message)
+      batches += 1
+      const n = data ?? 0
+      summary.purged += n
+      if (n < batch) break
+    }
+    summary.more = batches >= MAX_BATCHES
+  } catch (err) {
+    summary.error = (err as Error).message
+  }
+  summary.batches = batches
+  return summary
+}
 
 export default defineTask({
   meta: {
     name: 'docs:purge',
-    description: 'Delete user_docs tombstones older than the retention window'
+    description: 'Delete old user_docs tombstones and old anonymous performance samples'
   },
   async run() {
-    const summary: { purged: number; batches?: number; more?: boolean; error?: string } = { purged: 0 }
-
-    let db
+    let db: Db
     try {
       db = serviceRoleClient()
     } catch (err) {
-      summary.error = err instanceof Error ? err.message : String(err)
-      return { result: summary }
+      const error = err instanceof Error ? err.message : String(err)
+      return { result: { purged: 0, error, perfSamples: { purged: 0, error } } }
     }
 
-    let batches = 0
-    try {
-      while (batches < MAX_BATCHES) {
-        const { data, error } = await db.rpc('purge_user_doc_tombstones', {
-          p_older_than: TOMBSTONE_RETENTION,
-          p_limit: BATCH
-        })
-        if (error) throw new Error(error.message)
-        batches += 1
-        const n = data ?? 0
-        summary.purged += n
-        if (n < BATCH) break
-      }
-      summary.more = batches >= MAX_BATCHES
-    } catch (err) {
-      summary.error = (err as Error).message
-    }
-    summary.batches = batches
-    return { result: summary }
+    // Top-level fields keep the tombstone job's original shape (purged/batches/more/error).
+    const tombstones = await drain(db, 'purge_user_doc_tombstones', TOMBSTONE_RETENTION, BATCH)
+    const perfSamples = await drain(db, 'purge_old_perf_samples', PERF_SAMPLE_RETENTION, PERF_BATCH)
+    return { result: { ...tombstones, perfSamples } }
   }
 })

@@ -288,6 +288,20 @@ function onBoxSettled() {
   unfreezeBody()
 }
 
+// ---- the first rect is a placement, not a glide ------------------------------------
+//
+// A box's first render can land before its canvas has a size (every rect 0×0), and the
+// measured rect that follows a frame later was then reached through the 300ms glide:
+// every widget swelling from a speck at the origin to its place, which the browser
+// counts as a layout shift of the whole viewport (measured CLS 0.58 on a cold boot).
+// The glide only joins once the box has had a real rect for a frame.
+const placed = ref(false)
+watch(
+  () => box.value.w > 0 && box.value.h > 0,
+  (real) => { if (real && !placed.value) requestAnimationFrame(() => { placed.value = true }) },
+  { immediate: true }
+)
+
 // ---- a free-canvas drag travels on the compositor ----------------------------
 //
 // The drag engine writes the box's fractions every frame, and the box used to follow
@@ -948,7 +962,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :data-widget-id="widget.id"
     class="group absolute"
     :class="[
-      interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
+      interacting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',

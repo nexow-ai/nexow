@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import { whenIdle } from '~/utils/idle'
+
+/** The size of the canvas on display, as the store last learnt it (0×0 before any). */
+function sharedCanvasSize(): { w: number; h: number } {
+  const s = useState<{ w: number; h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+  return { w: s.value.w, h: s.value.h }
+}
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -52,6 +59,10 @@ provideWidgetVisible(screenVisible)
 // Off-workspace canvases skip the shared queue — they cannot mount anyway, and
 // taking a slice would delay the visible workspace's background screens.
 const warmedUp = useWidgetMountWarmup(workspaceActive.value)
+// A screen that has been on display is warm for good: its runtimes were mounted for
+// the user, and leaving it before its warm-up slice came round must not tear them
+// down — measured, switching back re-mounted twelve sandboxes in one 1s task.
+watch(() => props.active, (on) => { if (on) warmedUp.value = true }, { immediate: true })
 // ...and for good, by the live budget: an off-screen screen keeps its runtimes only
 // while the pane says it fits (~/widgets/screenBudget). The screen on display never
 // waits on either.
@@ -136,6 +147,57 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 // Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
 // and collision keep reserving their spot (unhiding never overlaps anything).
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
+
+// BOXES IN BATCHES. A box is a header, a menu, a body and a hundred-odd nodes of chrome,
+// and a screen that mounts for the first time (a cold screen switch, a boot) built every
+// one of them in the same task — measured, 24 boxes were one 800ms freeze landing on
+// the frame the slide started on. The first batch mounts at once; each idle slice adds
+// the next, so the whole screen is up within a few frames with the browser free in
+// between. Widgets added later never wait (the count only ever trails the list by a
+// first mount's worth), and the mount queue keeps ordering the runtimes themselves.
+const BOX_BATCH = 8
+// Only the screen on display opens with a batch in its first render. A live screen
+// that is NOT on display (a neighbour kept warm by the budget, the other workspace's
+// active screen) starts with no boxes and takes them one batch per idle slice —
+// measured, every live canvas opening with eight boxes put ~30 boxes into the boot's
+// first task (one 1.4s task, most of a cold boot's blocking time) for screens nobody
+// was looking at. Becoming active promotes the opening batch at once.
+const revealedBoxes = ref(!import.meta.client ? Number.POSITIVE_INFINITY : props.active ? BOX_BATCH : 0)
+watch(() => props.active, (on) => {
+  if (on && revealedBoxes.value < BOX_BATCH) {
+    revealedBoxes.value = BOX_BATCH
+    revealBoxes()
+  }
+})
+const renderedFreeWidgets = computed(() =>
+  revealedBoxes.value >= visibleFreeWidgets.value.length
+    ? visibleFreeWidgets.value
+    : visibleFreeWidgets.value.slice(0, revealedBoxes.value)
+)
+let stopReveal: (() => void) | null = null
+function revealBoxes() {
+  stopReveal?.()
+  stopReveal = null
+  if (revealedBoxes.value >= visibleFreeWidgets.value.length) return
+  stopReveal = whenIdle(() => {
+    stopReveal = null
+    revealedBoxes.value = Math.min(visibleFreeWidgets.value.length, revealedBoxes.value + BOX_BATCH)
+    revealBoxes()
+  }, 80)
+}
+watch(() => visibleFreeWidgets.value.length, (n, prev) => {
+  // Growth after the first mount is the user adding a widget: show it now.
+  // The immediate run has no previous length — that is the opening batch, which
+  // already starts at BOX_BATCH and must not grow until an idle slice. Checking
+  // `revealed >= n - 1` also matched any length that was only one past the
+  // revealed count (a 9-box screen is 8 >= 9 - 1), so the extra box mounted in
+  // the same task the batching exists to split up, before the first idle callback.
+  if (prev !== undefined && n === prev + 1 && revealedBoxes.value >= prev) {
+    revealedBoxes.value = Math.max(revealedBoxes.value, n)
+  }
+  revealBoxes()
+}, { immediate: true })
+onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
 const groups = computed(() => props.dashboard.groups ?? [])
 // Whiteboard annotation layer (see the insert handlers further down). Declared
 // up here with the other canvas-level collections because the reflow layout
@@ -400,7 +462,14 @@ const dragLine = computed(() => {
 const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
 // so they scale proportionally whenever the screen resizes.
-const size = ref({ w: 0, h: 0 })
+//
+// Seeded from the canvas that is already on display: every screen of a workspace has
+// the same box, and a canvas that starts at 0×0 renders every widget as a 7×8px
+// speck at the origin for a frame before the first measurement moves it to its place
+// — measured on a cold boot as a layout shift of 0.58 (CLS), the whole viewport. The
+// very first canvas has nothing to inherit and keeps its boxes invisible until measured.
+const size = ref({ w: sharedCanvasSize().w, h: sharedCanvasSize().h })
+const measured = computed(() => size.value.w > 0 && size.value.h > 0)
 
 // ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
 // When the canvas is too narrow to keep every box above the configured minimum
@@ -1372,6 +1441,7 @@ async function confirmRemoveWidget() {
     ref="canvasEl"
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
+    :data-active="screenVisible ? 'true' : undefined"
     tabindex="-1"
     class="canvas-grid relative h-full w-full outline-none"
     :class="canvasOverflowClass"
@@ -1387,7 +1457,7 @@ async function confirmRemoveWidget() {
          would keep the same screen-pixel pitch at every magnification. -->
     <div
       class="no-callout relative"
-      :class="`canvas-pattern--${canvasPattern}`"
+      :class="[`canvas-pattern--${canvasPattern}`, measured ? '' : 'invisible']"
       :style="scrollContentStyle"
       @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"
@@ -1443,7 +1513,7 @@ async function confirmRemoveWidget() {
       />
 
       <DashboardWidgetBox
-        v-for="w in visibleFreeWidgets"
+        v-for="w in renderedFreeWidgets"
         :key="w.id"
         :widget="w"
         :closing="widgetIsClosing(w.id)"

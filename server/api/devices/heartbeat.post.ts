@@ -59,6 +59,21 @@ export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
   const now = new Date()
   const nowIso = now.toISOString()
 
+  // The four reads below depend on nothing but the user and the device key, so they run
+  // together: this route used to take them one after another, four round trips to the
+  // database on every boot, wake and tick. Nothing is written until all of them are in.
+  //
+  // Both guards are read straight from the tables here, NOT from the caches the
+  // request middleware uses. This is the path that actually ends a session, so it
+  // fails closed on an unreadable list (readIpBlocks / readPolicyState throw, which
+  // rejects the whole Promise.all just as it aborted the sequence) and never serves a
+  // stale allow.
+  const [{ data: profileRow }, blocks, { tier, effective: policy }, { data: existing }] = await Promise.all([
+    supabase.from('profiles').select('storage_mode').eq('id', userId).maybeSingle(),
+    readIpBlocks(supabase, userId),
+    readPolicyState(supabase, userId),
+    supabase.from('user_devices').select('*').eq('user_id', userId).eq('device_key', deviceKey).maybeSingle()
+  ])
   // Privacy mode (profiles.storage_mode = 'local') keeps the account's data off our
   // servers. Session bookkeeping still runs — knowing which devices hold a session,
   // and being able to end one, is worth more to that user than to anyone — but the
@@ -66,31 +81,13 @@ export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
   // they opted out of. The deny list is still enforced below; matching an address
   // in memory does not require storing it. Read from the profile, not the request,
   // so the client cannot choose which side of this line it falls on.
-  const { data: profileRow } = await supabase
-    .from('profiles')
-    .select('storage_mode')
-    .eq('id', userId)
-    .maybeSingle()
   const privateMode = profileRow?.storage_mode === 'local'
   const storedIp = privateMode ? null : ip
 
   // ── 1. Deny list + location guard ──────────────────────────────────────────
-  // Read before anything is written: a refused connection must not get to refresh
+  // Decided before anything is written: a refused connection must not get to refresh
   // its own last_seen_at, and must not look "active" in the panel that refused it.
-  //
-  // Both guards are read straight from the tables here, NOT from the caches the
-  // request middleware uses. This is the path that actually ends a session, so it
-  // fails closed on an unreadable list and never serves a stale allow.
-  const blocks = await readIpBlocks(supabase, userId)
   const blocking = findBlockingRule(ip, blocks)
-  const { tier, effective: policy } = await readPolicyState(supabase, userId)
-
-  const { data: existing } = await supabase
-    .from('user_devices')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('device_key', deviceKey)
-    .maybeSingle()
 
   if (blocking) {
     // Revoke whatever row exists (the block is retroactive — that is the point) and

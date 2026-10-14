@@ -61,6 +61,39 @@ describe('DashboardCanvas', () => {
     expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
   })
 
+  it('mounts the first batch of boxes and leaves the rest for idle', async () => {
+    const widgets = Array.from({ length: 9 }, (_, i) => ({
+      id: `w${i}`, fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: `W${i}`
+    }))
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard({ widgets }) },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const boxes = () => wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length
+    // BOX_BATCH is 8. A 9th box on the opening list must not mount in that same task.
+    expect(boxes()).toBe(8)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    await nextTick()
+    expect(boxes()).toBe(9)
+  })
+
+  it('shows a widget added after the first batch without waiting for idle', async () => {
+    const widgets = Array.from({ length: 8 }, (_, i) => ({
+      id: `w${i}`, fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: `W${i}`
+    }))
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard({ widgets }) },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(8)
+    await wrapper.setProps({
+      dashboard: makeDashboard({
+        widgets: [...widgets, { id: 'w8', fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: 'W8' }]
+      })
+    })
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(9)
+  })
+
   it('renders one stubbed WidgetBox per widget and no empty state', async () => {
     const dashboard = makeDashboard({
       widgets: [
