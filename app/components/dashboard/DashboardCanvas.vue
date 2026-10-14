@@ -783,9 +783,22 @@ watch(openPanelsWidth, (next, prev) => {
   }
   measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
 })
-// ...and takes a fresh reading the moment it is shown, which is also when a size it
-// skipped above (and the observer will not report again) is finally needed.
-watch(() => props.active, (on) => { if (on) remeasureSettled() })
+// A size measured while this canvas was off-screen stayed on its own boxes, but
+// publishSize withheld it from the shared placement slot. The moment this canvas
+// is the one on display, that box has to be published: ResizeObserver will not
+// report a size that did not change, and a widget placed before the settled
+// reading below would otherwise land against the previous screen's dimensions.
+watch([workspaceActive, () => props.active], ([ws, screen]) => {
+  if (!ws || !screen) return
+  // A panel slide this canvas skipped is still in flight, so its local size is the
+  // pre-slide box. Publishing that would replace the width the screen on display
+  // already adopted; the settled reading picks up the real one.
+  if (!measureHold) {
+    const { w, h } = size.value
+    if (w > 0 && h > 0) publishSize(w, h)
+  }
+  remeasureSettled()
+})
 
 let observer: ResizeObserver | null = null
 

@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
+import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
-import { nextTick } from 'vue'
 import { useState } from '#app'
 
 const toastAdd = vi.fn()
@@ -817,6 +817,53 @@ describe('DashboardCanvas size is per canvas', () => {
       })
       expect((wrapper.vm as unknown as { size: { w: number, h: number } }).size).toEqual({ w: 640, h: 480 })
       expect(shared.value).toEqual({ w: 1440, h: 800 })
+      wrapper.unmount()
+    } finally {
+      restore()
+      shared.value = { w: 0, h: 0 }
+    }
+  })
+
+  it('publishes the size it already measured when that screen is shown', async () => {
+    const shared = useState<{ w: number, h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+    shared.value = { w: 1440, h: 800 }
+    const restore = stubClientSize(640, 480)
+    try {
+      const wrapper = await mountSuspended(DashboardCanvas, {
+        props: { dashboard: makeDashboard({ id: 'other' }), active: false },
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+      expect(shared.value).toEqual({ w: 1440, h: 800 })
+      await wrapper.setProps({ active: true })
+      // The stored box, not a later ResizeObserver pass — placement reads this
+      // slot the moment the screen is the one on display.
+      expect(shared.value).toEqual({ w: 640, h: 480 })
+      wrapper.unmount()
+    } finally {
+      restore()
+      shared.value = { w: 0, h: 0 }
+    }
+  })
+
+  it('publishes the size it already measured when its workspace returns', async () => {
+    const shared = useState<{ w: number, h: number }>('nexow-canvas-size', () => ({ w: 0, h: 0 }))
+    shared.value = { w: 1440, h: 800 }
+    const gate = ref(false)
+    const restore = stubClientSize(900, 700)
+    const Host = defineComponent({
+      setup() {
+        provideWidgetsActive(gate)
+        return () => h(DashboardCanvas, { dashboard: makeDashboard({ id: 'ws' }), active: true })
+      }
+    })
+    try {
+      const wrapper = await mountSuspended(Host, {
+        global: { stubs: { DashboardWidgetBox: true } }
+      })
+      expect(shared.value).toEqual({ w: 1440, h: 800 })
+      gate.value = true
+      await nextTick()
+      expect(shared.value).toEqual({ w: 900, h: 700 })
       wrapper.unmount()
     } finally {
       restore()
