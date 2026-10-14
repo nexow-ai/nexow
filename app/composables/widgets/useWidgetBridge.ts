@@ -35,6 +35,7 @@ import { mobileDiag } from '~/connections/mobileDiagnostics'
 import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/credentials'
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
+import { storeValueCopy } from '~/widgets/storeValue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
@@ -1330,15 +1331,7 @@ export function useWidgetBridge(opts: {
               return true
             }
             if (method === 'put') {
-              let value: unknown = null
-              try {
-                value = m.value === undefined ? null : JSON.parse(JSON.stringify(m.value))
-              } catch {
-                throw new Error('ctx.store.put: value must be JSON-serializable')
-              }
-              if ((JSON.stringify(value)?.length ?? 0) > 64_000) {
-                throw new Error('ctx.store.put: value too large (64 KB max per key)')
-              }
+              const value = storeValueCopy(m.value)
               await mobileStoreRequest('put', key, value)
               mobileStore.set(key, { widgetId, key, value, updatedAt: Date.now() })
               return true
@@ -1355,15 +1348,7 @@ export function useWidgetBridge(opts: {
             return true
           }
           if (method === 'put') {
-            let value: unknown = null
-            try {
-              value = m.value === undefined ? null : JSON.parse(JSON.stringify(m.value))
-            } catch {
-              throw new Error('ctx.store.put: value must be JSON-serializable')
-            }
-            if ((JSON.stringify(value)?.length ?? 0) > 64_000) {
-              throw new Error('ctx.store.put: value too large (64 KB max per key)')
-            }
+            const value = storeValueCopy(m.value)
             await putWidgetDataItem({ widgetId, key, value, updatedAt: Date.now() })
             return true
           }
