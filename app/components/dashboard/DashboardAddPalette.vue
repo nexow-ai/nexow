@@ -125,6 +125,8 @@ const cta = { from: pickRandom(SCENE_COLORS), to: pickRandom(SCENE_COLORS) }
   opacity: 0.55;
   pointer-events: none;
   animation: add-palette-glow 5.5s ease-in-out infinite;
+  /* Own layer: the 22px blur is rasterised once instead of on every frame of the pulse. */
+  will-change: transform, opacity;
 }
 
 .add-palette-cta__frame {
