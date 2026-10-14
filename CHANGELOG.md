@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.37.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.37.1-dev.3...v0.37.1-dev.4) (2026-10-14)
+
+
+### Performance Improvements
+
+* **ui:** read document.fonts.ready once per page ([baabd88](https://github.com/nexow-ai/nexow/commit/baabd8848d10e4807e82993edd478725dbc7e282))
+
 ## [0.37.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.37.1-dev.2...v0.37.1-dev.3) (2026-10-14)
 
 
