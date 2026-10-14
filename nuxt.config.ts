@@ -200,7 +200,14 @@ export default defineNuxtConfig({
         'referrer-policy': 'strict-origin-when-cross-origin'
       }
     },
-    '/': { ssr: false },
+    // The dashboard shell is prerendered to a static index.html at BUILD time. Left to the
+    // worker it was a full server-side Nuxt app creation (every non-client plugin, i18n,
+    // UI) on EVERY request just to emit an empty <div id=__nuxt> — measured on prod at
+    // 0.6-1.0 s TTFB against ~70 ms for any static asset. The shell is identical for every
+    // visitor (public runtime config is inlined at build anyway), so a static file serves
+    // it from the edge. Static assets bypass the worker, so the framing headers that
+    // '/**' sets above are repeated for '/' in public/_headers.
+    '/': { ssr: false, prerender: true },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
