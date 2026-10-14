@@ -234,9 +234,20 @@ const parsed = computed(() =>
   background:
     linear-gradient(145deg, color-mix(in oklch, var(--ui-primary) 24%, transparent), color-mix(in oklch, var(--ui-primary) 8%, transparent));
   border: 1px solid color-mix(in oklch, var(--ui-primary) 36%, transparent);
-  box-shadow:
-    0 0 24px -6px color-mix(in oklch, var(--ui-primary) 65%, transparent),
-    inset 0 1px 0 color-mix(in oklch, white 20%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, white 20%, transparent);
+  position: relative;
+}
+
+/* The glow pulses on a pseudo-element's opacity/transform (compositor-only). It used to animate
+   the icon's own box-shadow, which repaints on the main thread every frame (test/perf: pausing
+   it saved ~15% of an idle workspace's main-thread time). */
+.release-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 28px -4px color-mix(in oklch, var(--ui-primary) 70%, transparent);
   animation: release-pulse 3.2s ease-in-out infinite;
 }
 
@@ -477,8 +488,8 @@ const parsed = computed(() =>
   78%, 100% { transform: translateX(130%); }
 }
 @keyframes release-pulse {
-  0%, 100% { box-shadow: 0 0 24px -6px color-mix(in oklch, var(--ui-primary) 65%, transparent), inset 0 1px 0 color-mix(in oklch, white 20%, transparent); }
-  50% { box-shadow: 0 0 30px -2px color-mix(in oklch, var(--ui-primary) 75%, transparent), inset 0 1px 0 color-mix(in oklch, white 24%, transparent); }
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
 }
 @keyframes release-item-in {
   from { opacity: 0; transform: translateY(10px); }
@@ -492,7 +503,7 @@ const parsed = computed(() =>
     inset: 0;
     background: color-mix(in oklch, var(--ui-primary) 34%, var(--ui-border));
   }
-  .orb, .release-icon, .release-shell::before, .release-item {
+  .orb, .release-icon, .release-icon::after, .release-shell::before, .release-item {
     animation: none !important;
   }
   .release-item:hover, .release-cta:hover, .release-link:hover {
