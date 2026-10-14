@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.12](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.11...v0.35.1-dev.12) (2026-10-14)
+
+
+### Performance Improvements
+
+* **dashboard:** hide a new canvas until it has a real size ([541d2c3](https://github.com/nexow-ai/nexow/commit/541d2c398ea0221987e8cf006ff72267a7d7591d))
+* **widgets:** keep a visited screen mounted and warm the rest faster ([64e7d04](https://github.com/nexow-ai/nexow/commit/64e7d04791ea43bf4220cf564d2d9a0cb046e3c2))
+
 ## [0.35.1-dev.11](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.10...v0.35.1-dev.11) (2026-10-14)
 
 
