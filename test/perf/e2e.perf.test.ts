@@ -489,6 +489,12 @@ describe.skipIf(!RUN)('e2e performance', () => {
     const shown = await page.waitFor(`document.querySelectorAll(${JSON.stringify(sel)}).length > 0 && [...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
     const counts = await widgetCounts(page)
     raw.workspaceSwitch = { g, shownMs: shown, counts }
+    if (counts.boxes === 0) {
+      // Grading a switch into an EMPTY canvas as GOOD would be a false green: either the target
+      // workspace has no widgets or the visible-canvas detection picked the wrong pane.
+      console.warn('[perf] cold workspace switch landed on a canvas with 0 widget boxes — inconclusive, not graded')
+      return
+    }
     const s = `cold workspace switch (${counts.boxes} boxes)`
     add(
       finding(s, 'screenSwitch', g.worstEventMs + g.longTaskMs, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · +${g.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the click; ${counts.frames}/${counts.boxes} frames`),
