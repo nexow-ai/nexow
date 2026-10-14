@@ -59,11 +59,11 @@ const cover = computed(() => {
 let ro: ResizeObserver | null = null
 
 onMounted(() => {
-  // Observer first, and no synchronous read where there is one: an observer delivers
-  // the first size after the browser's own layout, whereas a rect read at mount forces
-  // a layout then and there — and these shells mount by the dozen inside panels that
-  // are warming up, so that was a forced layout of the whole document per tab.
-  if (!import.meta.client || typeof ResizeObserver === 'undefined') { measure(); return }
+  // No read at mount inside a dormant panel: these shells mount by the dozen while
+  // panels warm up, and each rect read there forced a layout of the whole document for
+  // a tab nobody could see. The observer delivers the real size when the panel opens.
+  if (!shellEl.value?.closest('.chrome-panel-dormant, .screen-dormant')) measure()
+  if (!import.meta.client || typeof ResizeObserver === 'undefined') return
   ro = new ResizeObserver(() => measure())
   if (shellEl.value) ro.observe(shellEl.value)
   // Theme radius changes the probe's used width without resizing the shell.

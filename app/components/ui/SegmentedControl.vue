@@ -120,6 +120,11 @@ function measureLabels() {
   const root = rootEl.value
   const mirror = mirrorEl.value
   if (!root || !mirror) return
+  // Inside a dormant panel (content-visibility: hidden) there is nothing to measure,
+  // and every read below would force a layout of the whole document — these controls
+  // sit by the dozen in panels that warm up behind the boot splash and re-measure on
+  // each parent render. The observer delivers the real size when the panel opens.
+  if (root.closest('.chrome-panel-dormant, .screen-dormant')) return
 
   const iconItems = props.items.filter(item => item.icon)
   const n = iconItems.length
@@ -184,10 +189,7 @@ function scheduleMeasure() {
 }
 
 onMounted(() => {
-  // With an observer, the first measure rides its first notification (after the
-  // browser's own layout) instead of forcing one at mount — these controls mount by
-  // the dozen inside panels warming up behind the boot splash.
-  if (!(import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value)) measureLabels()
+  measureLabels()
   if (import.meta.client && typeof ResizeObserver !== 'undefined' && rootEl.value) {
     observer = new ResizeObserver(() => scheduleMeasure())
     observer.observe(rootEl.value)
