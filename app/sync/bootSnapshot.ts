@@ -281,9 +281,11 @@ function flush(): Promise<void> {
       await tx.done
       if (finishing && gen === _generation) _building = false
     })
-    .catch(() => {
+    .catch((e) => {
       // Quota, a blocked upgrade, a torn-down database: stop trying this session. The
       // incomplete/absent meta means the next boot does the full pull it always did.
+      // Said out loud: a silent failure here cost every boot the full pull for weeks.
+      console.warn('[nexow] snapshot: write failed, next boot pulls everything', e)
       _broken = true
       void dropSnapshotFor(uid)
     })
@@ -293,12 +295,38 @@ function flush(): Promise<void> {
   return _chain
 }
 
+/**
+ * The row as IndexedDB will accept it. A doc written locally arrives as whatever the
+ * caller held — a Vue reactive proxy, as often as not — and `put` of a proxy throws
+ * DataCloneError. One such row used to break the writer, which then DROPPED the whole
+ * snapshot (measured: complete at +3s after boot, gone by +10s, every boot paying the
+ * full pull). Docs are JSON by contract (that is how they reach the cloud), so a JSON
+ * round-trip is both the cheapest and the exact plain copy. Rows that cannot be
+ * serialized are skipped, loudly, rather than taking the snapshot down.
+ */
+function plain(data: unknown): unknown {
+  if (data === null || typeof data !== 'object') return data
+  return JSON.parse(JSON.stringify(data))
+}
+
+let _warnedRow = false
+
 const observer: CacheObserver = {
   set(c, id, data) {
     if (!_uid || _writer === false || _excluded.has(c)) return
+    let copy: unknown
+    try {
+      copy = plain(data)
+    } catch (e) {
+      if (!_warnedRow) {
+        _warnedRow = true
+        console.warn(`[nexow] snapshot: ${c} ${id} is not serializable and was not mirrored`, e)
+      }
+      return
+    }
     // Same key flush writes (`uid, collection, id`). An empty uid would coalesce two
     // accounts' docs onto one entry and would not match the range the snapshot is read by.
-    _queue.set(docKey(_uid, c, id), { c, id, data })
+    _queue.set(docKey(_uid, c, id), { c, id, data: copy })
     schedule()
   },
   remove(c, id) {
