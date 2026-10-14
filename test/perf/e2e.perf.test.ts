@@ -29,7 +29,7 @@ import { launchChrome, Page, sleep, type Browser } from './lib/cdp'
 import { animationCensus, animationCost, profiled, traced } from './lib/profile'
 import { formatFindings, writeReport } from './lib/report'
 import {
-  BASE_URL, calibrate, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
+  BASE_URL, calibrate, clearOverlays, drag, initScript, loadApp, measure, rectOf, removeScreen, seedScreen, widgetCounts,
   type Auth, type Gesture
 } from './lib/session'
 import { BUDGETS, finding, median, round, type Finding } from './lib/stats'
@@ -60,6 +60,8 @@ function gestureFindings(scenario: string, g: Gesture, hint: Record<string, stri
  * a click that lands on nothing would otherwise be timed as a suspiciously fast "interaction".
  */
 async function togglePanel(page: Page, id: string, wantOpen: boolean) {
+  // A late modal (badge, bonus) can land on top of the header mid-run and swallow the click.
+  await clearOverlays(page)
   const r = await rectOf(page, `[data-panel-toggle="${id}"]`)
   if (!r) throw new Error(`no toggle for panel "${id}"`)
   await page.click(r.x + r.w / 2, r.y + r.h / 2)
