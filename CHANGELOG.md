@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.11](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.10...v0.35.1-dev.11) (2026-10-14)
+
+
+### Performance Improvements
+
+* **connections:** cache scans of a widget's source ([6a8ad52](https://github.com/nexow-ai/nexow/commit/6a8ad52f10acdd2f0e6eace518ed8e44a0d97b55))
+* **dashboard:** mount a screen's boxes a batch at a time ([034732e](https://github.com/nexow-ai/nexow/commit/034732e4a8ff1d6fea56c05030208bce9ff246d5))
+* **workspace:** tear down one hidden screen per idle slice ([edaf475](https://github.com/nexow-ai/nexow/commit/edaf47559b3b5d70715008cf6bd9fccce0f38344))
+
 ## [0.35.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.9...v0.35.1-dev.10) (2026-10-14)
 
 
