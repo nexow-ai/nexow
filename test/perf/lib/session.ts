@@ -1,0 +1,183 @@
+// Getting a measurable, signed-in-or-equivalent workspace on screen, and measuring gestures.
+
+import { Page, sleep, type CdpMetrics } from './cdp'
+import { INSTRUMENT, type PerfEvent, type PerfLongTask } from './instrument'
+import { percentile, round } from './stats'
+
+export const BASE_URL = (process.env.PERF_URL || 'http://localhost:3000').replace(/\/$/, '')
+
+export type Auth = 'profile' | 'dev-bypass' | 'wall'
+
+/** Dismiss the cookie splash the way a user does — only once its inline script un-hides it. */
+export async function acceptCookies(page: Page) {
+  try {
+    await page.waitFor(`(() => { const d = document.getElementById('nexow-cookie-consent'); return !d || !d.hidden })()`, 15_000)
+    await page.eval(`(() => { const d = document.getElementById('nexow-cookie-consent'); if (d && !d.hidden) { const b = [...d.querySelectorAll('button')].find(b => /accept/i.test(b.textContent||'')); b && b.click() } })()`)
+    await sleep(300)
+  } catch { /* no consent splash on this build */ }
+}
+
+export interface LoadResult {
+  auth: Auth
+  /** ms from navigation start until `header.chrome-header` exists (null if it never did). */
+  headerAt: number | null
+  navigatedAt: number
+}
+
+/**
+ * Navigate and reach the real workspace if at all possible.
+ *  - `profile`: a persistent signed-in Chrome profile (scripts/perf-audit.mjs --login).
+ *  - `dev-bypass`: against `nuxt dev`, import useAppBoot and force 'ready' (local-first stack).
+ *  - `wall`: neither — only the auth wall is measurable.
+ */
+export async function loadApp(page: Page, opts: { profile: boolean }): Promise<LoadResult> {
+  await page.goto(BASE_URL + '/')
+  await acceptCookies(page)
+  await page.waitFor(`!!document.querySelector('#__nuxt')?.__vue_app__`, 240_000, 'Vue app mounted')
+
+  const hasHeader = `!!document.querySelector('header.chrome-header')`
+  if (opts.profile) {
+    try {
+      await page.waitFor(hasHeader, 90_000, 'signed-in workspace header')
+      return { auth: 'profile', headerAt: await page.eval('performance.now()'), navigatedAt: Date.now() }
+    } catch { /* profile expired — fall through to the bypass */ }
+  }
+
+  // Dev only: the module is addressable at its source path. Production bundles it away.
+  await page.eval(`(async () => { try { const m = await import('/_nuxt/composables/account/useAppBoot.ts'); m.setBootState('ready') } catch (e) { window.__bypassError = String(e) } })()`).catch(() => {})
+  try {
+    await page.waitFor(hasHeader, 60_000, 'workspace header after bypass')
+    return { auth: 'dev-bypass', headerAt: await page.eval('performance.now()'), navigatedAt: Date.now() }
+  } catch {
+    return { auth: 'wall', headerAt: null, navigatedAt: Date.now() }
+  }
+}
+
+export const initScript = INSTRUMENT
+
+/** A trivial but real widget module: static text + one timer, like a typical small widget. */
+export function widgetCode(i: number): string {
+  return `export function render(ctx) {
+  const el = document.createElement('div');
+  el.style.cssText = 'padding:12px;font:13px sans-serif;height:100%;overflow:hidden';
+  el.innerHTML = '<b>Perf widget ${i}</b><div id="v">0</div><div>' + 'lorem ipsum '.repeat(40) + '</div>';
+  ctx.mount.appendChild(el);
+  let n = 0; const v = el.querySelector('#v');
+  const t = setInterval(() => { v.textContent = String(++n) }, 1000);
+  return () => clearInterval(t);
+}`
+}
+
+/**
+ * Create a fresh screen holding `count` widgets via the app's own no-AI builder. Needs the dev
+ * server's source-addressable modules; returns false against a production bundle.
+ */
+export async function seedScreen(page: Page, name: string, count: number): Promise<string | null> {
+  const specs = JSON.stringify(Array.from({ length: count }, (_, i) => ({ title: `Perf ${i + 1}`, code: widgetCode(i + 1) })))
+  try {
+    return await page.eval<string | null>(`(async () => {
+      const nuxt = document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt;
+      const m = await import('/_nuxt/composables/widgets/useDashboards.ts');
+      return await nuxt.runWithContext(async () => (await m.useDashboards().createScreenWithWidgets(${JSON.stringify(name)}, ${specs})) ?? null);
+    })()`)
+  } catch {
+    return null
+  }
+}
+
+/** Remove a screen seeded by `seedScreen` (best effort). */
+export async function removeScreen(page: Page, id: string) {
+  await page.eval(`(async () => {
+    const nuxt = document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt;
+    const m = await import('/_nuxt/composables/widgets/useDashboards.ts');
+    await nuxt.runWithContext(() => m.useDashboards().removeDashboard(${JSON.stringify(id)}));
+  })()`).catch(() => {})
+}
+
+/** Widgets on the active canvas, and how many have a mounted sandbox iframe. */
+export const widgetCounts = (page: Page) => page.eval<{ boxes: number, frames: number }>(`({
+  boxes: document.querySelectorAll('[data-widget-id]').length,
+  frames: document.querySelectorAll('[data-widget-id] iframe').length
+})`)
+
+export interface Gesture {
+  name: string
+  wallMs: number
+  frames: number
+  frameP50: number
+  frameP95: number
+  frameMax: number
+  droppedPct: number
+  longTaskMs: number
+  longTasks: number
+  worstEventMs: number
+  /** CDP deltas (seconds / counts) — where the main thread's time went. */
+  scriptMs: number
+  layoutMs: number
+  styleMs: number
+  taskMs: number
+  layouts: number
+  styleRecalcs: number
+  nodesDelta: number
+  listenersDelta: number
+}
+
+const delta = (a: CdpMetrics, b: CdpMetrics, k: string) => (b[k] ?? 0) - (a[k] ?? 0)
+
+/** Run `fn` inside a measurement window: frame sampler + long tasks + event timing + CDP deltas. */
+export async function measure(page: Page, name: string, fn: () => Promise<void>, settleMs = 250): Promise<Gesture> {
+  await sleep(150)
+  const m0 = await page.metrics()
+  const t0 = await page.eval<number>('performance.now()')
+  await page.eval('window.__perf.startFrames()')
+  const wall0 = Date.now()
+  await fn()
+  await sleep(settleMs)
+  const wallMs = Date.now() - wall0
+  const deltas = await page.eval<number[]>('window.__perf.stopFrames()')
+  const m1 = await page.metrics()
+  const { tasks, events } = await page.eval<{ tasks: PerfLongTask[], events: PerfEvent[] }>(
+    `({ tasks: window.__perf.longTasks.filter(t => t.start >= ${t0}), events: window.__perf.events.filter(e => e.start >= ${t0}) })`
+  )
+  const dropped = deltas.filter(d => d > 33).length
+  return {
+    name,
+    wallMs,
+    frames: deltas.length,
+    frameP50: round(percentile(deltas, 50), 1),
+    frameP95: round(percentile(deltas, 95), 1),
+    frameMax: round(Math.max(0, ...deltas), 1),
+    droppedPct: deltas.length ? round((dropped / deltas.length) * 100, 1) : 0,
+    longTaskMs: round(tasks.reduce((a, t) => a + Math.max(0, t.duration - 50), 0)),
+    longTasks: tasks.length,
+    worstEventMs: round(Math.max(0, ...events.map(e => e.duration))),
+    scriptMs: round(delta(m0, m1, 'ScriptDuration') * 1000),
+    layoutMs: round(delta(m0, m1, 'LayoutDuration') * 1000),
+    styleMs: round(delta(m0, m1, 'RecalcStyleDuration') * 1000),
+    taskMs: round(delta(m0, m1, 'TaskDuration') * 1000),
+    layouts: delta(m0, m1, 'LayoutCount'),
+    styleRecalcs: delta(m0, m1, 'RecalcStyleCount'),
+    nodesDelta: delta(m0, m1, 'Nodes'),
+    listenersDelta: delta(m0, m1, 'JSEventListeners')
+  }
+}
+
+/** A smooth pointer drag from (x0,y0) to (x1,y1) in `steps` moves, ~one per frame. */
+export async function drag(page: Page, x0: number, y0: number, x1: number, y1: number, steps = 40) {
+  await page.mouse('mouseMoved', x0, y0)
+  await page.mouse('mousePressed', x0, y0)
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse('mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps)
+    await sleep(16)
+  }
+  await page.mouse('mouseReleased', x1, y1)
+}
+
+export async function rectOf(page: Page, selector: string, index = 0) {
+  return page.eval<{ x: number, y: number, w: number, h: number } | null>(`(() => {
+    const el = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  })()`)
+}
