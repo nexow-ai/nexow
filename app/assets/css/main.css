@@ -522,6 +522,12 @@ html.dark .shiki span,
   from { transform: none; }
   to { transform: translateX(100%); }
 }
+/* A maximized panel's column is a fixed sheet: it must never ride the slide, or a
+   transformed ancestor would re-anchor it for the length of the animation. */
+.chrome-panel-sliding-in > .chrome-panel-expanded,
+.chrome-panel-sliding-out > .chrome-panel-expanded {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .chrome-panel-sliding-in > *,
   .chrome-panel-sliding-out > * {
