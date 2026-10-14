@@ -143,7 +143,7 @@ export async function detectScope(page: Page) {
   const tagged = await page.eval<boolean>(`(() => {
     for (const c of document.querySelectorAll('[data-perf-active]')) c.removeAttribute('data-perf-active');
     const all = [...document.querySelectorAll('[data-nexow-dashboard-canvas]')];
-    const pick = all.find(c => c.hasAttribute('data-active')) || all.find(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth });
+    const pick = all.find(c => c.getAttribute('data-active') === 'true') || all.find(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth });
     if (!pick) return false;
     pick.setAttribute('data-perf-active', '');
     return true;

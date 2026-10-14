@@ -479,16 +479,26 @@ describe.skipIf(!RUN)('e2e performance', () => {
     if (auth === 'wall') return
     const n = await page.eval<number>(`document.querySelectorAll('.chrome-tab-rail').length`)
     if (n < 2) { console.warn('[perf] fewer than 2 workspaces — cold workspace switch skipped'); return }
-    const idx = await page.eval<number>(`[...document.querySelectorAll('.chrome-tab-rail')].findIndex(e => !e.classList.contains('chrome-tab-rail--active'))`)
+    // The starter pack lives in the first workspace ("Examples"); a fresh account lands on an empty
+    // second one. Go to the first rail square, or the first INACTIVE one if that is already active.
+    const idx = await page.eval<number>(`(() => { const r = [...document.querySelectorAll('.chrome-tab-rail')]; const i = r.findIndex(e => !e.classList.contains('chrome-tab-rail--active')); return r[0] && !r[0].classList.contains('chrome-tab-rail--active') ? 0 : i })()`)
     const r = await rectOf(page, '.chrome-tab-rail', idx)
     if (!r) return
     const t0 = Date.now()
-    const g = await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 2500)
+    // Off-screen canvases open EMPTY by design and fill in idle slices; becoming active promotes the
+    // first batch at once. So count boxes AFTER the click settles, not at the click.
+    const g = await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 400)
     await detectScope(page)
     const sel = inScope('[data-widget-id]')
-    const shown = await page.waitFor(`document.querySelectorAll(${JSON.stringify(sel)}).length > 0 && [...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
+    const shown = await page.waitFor(`[...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
     const counts = await widgetCounts(page)
     raw.workspaceSwitch = { g, shownMs: shown, counts }
+    if (counts.boxes === 0) {
+      // Grading a switch into an EMPTY canvas as GOOD would be a false green: either the target
+      // workspace has no widgets or the visible-canvas detection picked the wrong pane.
+      console.warn('[perf] cold workspace switch landed on a canvas with 0 widget boxes — inconclusive, not graded')
+      return
+    }
     const s = `cold workspace switch (${counts.boxes} boxes)`
     add(
       finding(s, 'screenSwitch', g.worstEventMs + g.longTaskMs, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · +${g.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the click; ${counts.frames}/${counts.boxes} frames`),

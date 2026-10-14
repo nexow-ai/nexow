@@ -748,7 +748,9 @@ export function useDashboards() {
     }
   })
 
-  // Live pixel size of the visible canvas, reported by DashboardCanvas.
+  // Live pixel size of the canvas on display, reported by that DashboardCanvas
+  // only. Other mounted canvases keep a private size so they cannot seed or
+  // overwrite this one.
   const canvasSize = useState('nexow-canvas-size', () => ({ w: 0, h: 0 }))
 
   // ---- Removed-widget recovery + undo/redo history, both extracted to focused
