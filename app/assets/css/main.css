@@ -498,6 +498,37 @@ html.dark .shiki span,
   animation-play-state: paused;
 }
 
+/* A panel OPENS by snapping to its width and sliding its content in on the compositor,
+   and closes the other way round — see PanelStack. The width transition every panel
+   root declares is what this replaces: animating the column's width re-laid the header,
+   the canvas and the accent out on every frame of the slide. */
+.chrome-panel-stack > aside {
+  transition-property: background-color, backdrop-filter !important;
+}
+.chrome-panel-sliding-in > * {
+  animation: nexow-panel-slide-in 200ms ease-out both;
+}
+.chrome-panel-sliding-out {
+  width: var(--nexow-panel-w) !important;
+}
+.chrome-panel-sliding-out > * {
+  animation: nexow-panel-slide-out 200ms ease-in both;
+}
+@keyframes nexow-panel-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes nexow-panel-slide-out {
+  from { transform: none; }
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-panel-sliding-in > *,
+  .chrome-panel-sliding-out > * {
+    animation: none;
+  }
+}
+
 /* A closed side panel stays MOUNTED (that is the point of the stack) at width:0 —
    which means the browser still lays out, paints and animates its whole tree behind a
    zero-width clip box. Measured on an idle dashboard: 40 of 47 running animations were
