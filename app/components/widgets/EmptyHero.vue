@@ -28,6 +28,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+// The glow balls are blurred layers on an infinite animation. Every screen stays mounted,
+// so without a gate an empty widget on a screen nobody is looking at (or in a hidden tab)
+// kept animating them. Plain ref, not useTemplateRef — the latter breaks mountSuspended.
+const rootEl = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(rootEl)
 const { openMarketplace } = useMarketplacePanel()
 const { applyStarterCode } = useDashboards()
 const auth = useAuth()
@@ -278,8 +283,12 @@ const ctaGradient = {
 
 <template>
   <div
+    ref="rootEl"
     class="empty-hero relative flex h-full w-full flex-col items-center gap-3 overflow-x-hidden px-4 py-4 text-center"
-    :class="showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto'"
+    :class="[
+      showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto',
+      onScreen ? '' : 'empty-hero--idle'
+    ]"
   >
     <span
       v-for="(ball, index) in glowBalls"
@@ -578,6 +587,11 @@ const ctaGradient = {
   pointer-events: none;
   will-change: transform;
   animation: empty-hero-glow-drift ease-in-out infinite;
+}
+
+/* Off-screen / hidden tab: park the drift (kept mounted, so it resumes without a jump). */
+.empty-hero--idle .empty-hero-glow {
+  animation-play-state: paused;
 }
 
 @keyframes empty-hero-glow-drift {
