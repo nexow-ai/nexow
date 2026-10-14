@@ -50,33 +50,79 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(payload.title, options))
 })
 
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close()
+// Scoped in a function: importScripts shares ONE global lexical scope with the generated
+// sw.js, and a top-level name clash there is a SyntaxError that takes the whole worker down.
+;(() => {
+  // Ask an already-open window to open `url` ITSELF, in place. Resolves true once the page
+  // confirms on the reply port, false when it never does (an older page that predates this
+  // message — a tab left open across a deploy) or the message cannot be sent at all.
+  // Message type and reply shape mirror app/native/openRequest.ts; keep the two in step.
+  const OPEN_MESSAGE_TYPE = 'nexow:open'
+  // Generous: the page may have been frozen in the background a moment ago and only starts
+  // running again because it was just focused.
+  const OPEN_ACK_MS = 2500
 
-  const target = (event.notification.data && event.notification.data.url) || '/'
+  function openInPlace(client, url) {
+    return new Promise((resolve) => {
+      let channel
+      try {
+        channel = new MessageChannel()
+      } catch {
+        resolve(false)
+        return
+      }
+      const timer = setTimeout(() => resolve(false), OPEN_ACK_MS)
+      channel.port1.onmessage = (e) => {
+        clearTimeout(timer)
+        resolve(!!(e.data && e.data.handled))
+      }
+      try {
+        client.postMessage({ type: OPEN_MESSAGE_TYPE, url }, [channel.port2])
+      } catch {
+        clearTimeout(timer)
+        resolve(false)
+      }
+    })
+  }
 
-  // Focus an existing window rather than opening a second copy of the app —
-  // and navigate it, since the tab that was already open is rarely on the page
-  // the notification points at.
-  event.waitUntil((async () => {
-    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const scope = new URL(self.registration.scope)
-    const url = new URL(target, scope).href
+  self.addEventListener('notificationclick', (event) => {
+    event.notification.close()
 
-    for (const client of clientList) {
-      if (new URL(client.url).origin !== scope.origin) continue
-      if ('focus' in client) {
-        // navigate() can reject (cross-origin, or a client that's mid-unload);
-        // focusing without navigating still beats opening a duplicate window.
+    const target = (event.notification.data && event.notification.data.url) || '/'
+
+    // Focus an existing window rather than opening a second copy of the app.
+    event.waitUntil((async () => {
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const scope = new URL(self.registration.scope)
+      const url = new URL(target, scope).href
+
+      const ours = clientList.filter((c) => new URL(c.url).origin === scope.origin && 'focus' in c)
+      // The dashboard if one is open (matchAll lists the most recently focused first, so a
+      // public profile or docs tab that happened to be touched last must not win).
+      const client = ours.find((c) => new URL(c.url).pathname === '/') || ours[0]
+
+      if (client) {
+        // Focus FIRST: a backgrounded page only runs — and so only answers below — once it
+        // is brought forward.
+        try { await client.focus() } catch {}
+        // Do NOT navigate it. client.navigate() is a brand-new document load: the splash, a
+        // 25s+ cold boot, every widget sandbox rebuilt and all in-memory state lost, only to
+        // bring a window forward. It also fired on nearly every click, because a live
+        // dashboard's address bar carries `?x=..&y=..` and so is never byte-equal to the
+        // payload URL. The page opens the target in place instead.
+        if (await openInPlace(client, url)) return
+        // Nobody answered: an older build in a tab left open across a deploy. Only that one
+        // gets the legacy hard navigation. navigate() can reject (cross-origin, or a client
+        // that's mid-unload); focusing without navigating still beats a duplicate window.
         try {
           if ('navigate' in client && client.url !== url) await client.navigate(url)
         } catch {}
-        return client.focus()
+        return
       }
-    }
-    if (self.clients.openWindow) return self.clients.openWindow(url)
-  })())
-})
+      if (self.clients.openWindow) return self.clients.openWindow(url)
+    })())
+  })
+})()
 
 // The push service can rotate a subscription on its own (key rotation, quota
 // reset). The browser fires this instead of silently dropping delivery — an
