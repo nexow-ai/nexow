@@ -565,7 +565,7 @@ describe('WidgetBox body freeze', () => {
     } as DOMRect)
     try {
       const wrapper = await mount()
-      const view = () => wrapper.findComponent({ name: 'WidgetsView' })
+      const view = () => wrapper.find('[data-widget-body]')
       expect(view().attributes('style') ?? '').not.toContain('width')
 
       // Grow in width (300 → 500px), shrink in height (240 → 160px): the body takes the
@@ -575,7 +575,8 @@ describe('WidgetBox body freeze', () => {
       const pinned = view().attributes('style') ?? ''
       expect(pinned).toContain('width: 500px')
       expect(pinned).toContain('height: 210px')
-      expect(pinned).toContain('flex: none')
+      // `flex: none`, as the DOM reports it (longhands in happy-dom).
+      expect(pinned).toMatch(/flex: none|flex-grow: 0/)
 
       await wrapper.find('div.absolute').trigger('transitionend')
       await nextTick()
@@ -593,7 +594,7 @@ describe('WidgetBox body freeze', () => {
       const wrapper = await mount()
       await wrapper.setProps({ widget: { ...widget, fx: 0.4, fy: 0.3 } })
       await nextTick()
-      expect(wrapper.findComponent({ name: 'WidgetsView' }).attributes('style') ?? '').not.toContain('width')
+      expect(wrapper.find('[data-widget-body]').attributes('style') ?? '').not.toContain('width')
     } finally {
       rect.mockRestore()
     }

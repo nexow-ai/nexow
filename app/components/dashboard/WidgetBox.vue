@@ -208,13 +208,49 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
 // changes never pin: moving a box resizes nothing inside it. A live resize by the user
 // (`interacting`) never pins either — that one tracks the pointer by design.
 const boxEl = ref<HTMLElement | null>(null)
-const viewEl = ref<{ $el?: HTMLElement } | null>(null)
 const frozenBody = ref<{ w: number; h: number } | null>(null)
 const frozenBodyStyle = computed(() =>
   frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
 )
 /** Body + box size at the moment the glide began; later retargets are measured from it. */
 let frozenBase: { bodyW: number; bodyH: number; boxW: number; boxH: number } | null = null
+/** The body's laid-out size, kept current by a ResizeObserver so the freeze never has
+ *  to read a rect: a synchronous read here ran once per box inside one Vue flush,
+ *  interleaved with the other boxes' style writes — a forced layout per widget on
+ *  every panel slide (measured: the single hottest frame of a panel open). */
+let lastBody: { w: number; h: number } | null = null
+let bodyObserver: ResizeObserver | null = null
+/** The view's root (`[data-widget-body]`); it remounts when the box is tiled/untiled. */
+const bodyEl = () => boxEl.value?.querySelector<HTMLElement>('[data-widget-body]') ?? null
+function observeBody() {
+  bodyObserver?.disconnect()
+  bodyObserver = null
+  lastBody = null
+  const el = bodyEl()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  bodyObserver = new ResizeObserver((entries) => {
+    const e = entries[entries.length - 1]
+    if (!e) return
+    const box = e.borderBoxSize?.[0]
+    const w = box ? box.inlineSize : e.contentRect.width
+    const h = box ? box.blockSize : e.contentRect.height
+    // While pinned, the body's size is ours, not the layout's: keep the pre-glide reading.
+    if (w && h && !frozenBody.value) lastBody = { w, h }
+  })
+  bodyObserver.observe(el)
+}
+onMounted(observeBody)
+watch(isTiled, () => nextTick(observeBody))
+onBeforeUnmount(() => { bodyObserver?.disconnect(); bodyObserver = null })
+/** The body's size before this glide: the observer's reading, or — before it has
+ *  delivered one (no observer in this environment) — a single rect read. */
+function bodySizeNow(): { w: number; h: number } | null {
+  if (lastBody) return lastBody
+  const el = bodyEl()
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return r.width && r.height ? { w: r.width, h: r.height } : null
+}
 /** The glide is 300ms; a settle that never fires (reduced motion, a box whose
  *  transition was cut short) must still release the body. */
 const BODY_FREEZE_MS = 380
@@ -230,13 +266,11 @@ watch(
     if (!prev || (w === prev[0] && h === prev[1])) return
     if (interacting.value) { unfreezeBody(); return }
     if (!frozenBase) {
-      // Measured, not derived: the body is the box minus the header and border, and the
-      // one read happens before the first glide frame has been laid out.
-      const body = viewEl.value?.$el
-      if (!(body instanceof HTMLElement)) return
-      const r = body.getBoundingClientRect()
-      if (!r.width || !r.height) return
-      frozenBase = { bodyW: r.width, bodyH: r.height, boxW: prev[0], boxH: prev[1] }
+      // Observed, not derived: the body is the box minus the header and border, and
+      // the reading is the one the layout last produced — before this glide.
+      const body = bodySizeNow()
+      if (!body) return
+      frozenBase = { bodyW: body.w, bodyH: body.h, boxW: prev[0], boxH: prev[1] }
     }
     const b = frozenBase
     frozenBody.value = {
@@ -1022,9 +1056,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
     <WidgetsView
       v-if="!isTiled"
-      ref="viewEl"
       :widget="widget"
-      :style="frozenBodyStyle"
+      :body-style="frozenBodyStyle"
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="expanded"
