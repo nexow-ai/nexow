@@ -220,8 +220,10 @@ export class Page {
   }
 
   async key(key: string) {
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key })
+    // Enter needs its key code and text or pages that listen for `keydown`/`keypress` ignore it.
+    const extra = key === 'Enter' ? { code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 } : key === 'Escape' ? { code: 'Escape', windowsVirtualKeyCode: 27 } : {}
+    await this.send('Input.dispatchKeyEvent', { type: key === 'Enter' ? 'keyDown' : 'rawKeyDown', key, ...extra })
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...extra })
   }
 
   async throttle(cpu: number) {
