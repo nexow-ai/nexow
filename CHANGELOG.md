@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.38.0](https://github.com/nexow-ai/nexow/compare/v0.37.0...v0.38.0) (2026-10-14)
+
+
+### Bug Fixes
+
+* **pwa:** put a black wordmark on the installed icon ([f40a51b](https://github.com/nexow-ai/nexow/commit/f40a51b288ff663b0eb6c3577d564082a0944231))
+
+
+### Performance Improvements
+
+* **ui:** rest the palette glow and release banner after a short intro ([700b549](https://github.com/nexow-ai/nexow/commit/700b54966a35b021a5701592f3974b2f1de22b4e))
+
 # [0.37.0](https://github.com/nexow-ai/nexow/compare/v0.36.0...v0.37.0) (2026-10-14)
 
 
