@@ -303,8 +303,11 @@ function flush(): Promise<void> {
  * full pull). Docs are JSON by contract (that is how they reach the cloud), so a JSON
  * round-trip is both the cheapest and the exact plain copy. Rows that cannot be
  * serialized are skipped, loudly, rather than taking the snapshot down.
+ * A top-level `undefined` is not a JSON value. The primitive fast path used to
+ * hand it through; it is stored as null, the same way an undefined array hole is.
  */
 function plain(data: unknown): unknown {
+  if (data === undefined) return null
   if (data === null || typeof data !== 'object') return data
   return JSON.parse(JSON.stringify(data))
 }
