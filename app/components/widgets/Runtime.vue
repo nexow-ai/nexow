@@ -494,18 +494,28 @@ watch(() => theme.value.colors, () => {
 // with `dark`, so the colour watcher above pushes a theme:update (ctx.theme is updated
 // in place and ctx.onThemeChange fires) exactly as it does for a recolour.
 //
-// "Chosen" = the preference moved within CHOICE_WINDOW_MS of the mode (the colour-mode
-// module resolves the value in a later job than the preference write, in the same
-// flush), or the preference is a fixed light/dark, where the mode can only move because
-// someone moved it. The OS listener only ever fires under 'system'.
-const CHOICE_WINDOW_MS = 500
-let preferenceChangedAt = Number.NEGATIVE_INFINITY
-watch(() => colorMode.preference, () => { preferenceChangedAt = performance.now() }, { flush: 'sync' })
+// "Chosen" = the preference moved in the same turn as the mode, or the preference is a
+// fixed light/dark (the mode can only move because someone moved it). The OS listener
+// only ever fires under 'system', and it does not touch the preference.
+//
+// Colour-mode applies a preference write from its own pre-flush watcher, which sets
+// `value` in a later job than the write. A wall-clock window around a sync timestamp
+// misfires across that gap: the dark watcher used to run on the default (async) flush,
+// so an OS flip queued just before a preference write — or a preference write whose
+// resolved mode landed in a later flush — was classified as the other kind. The mark
+// is set synchronously with the preference and consumed by a sync dark watcher, which
+// runs inside that pre flush, before the post flush drops a mark the mode never followed
+// (system → light while the OS is already light). A leftover mark would bless the next
+// OS flip as a choice and rebuild every widget.
+let choicePending = false
+watch(() => colorMode.preference, () => { choicePending = true }, { flush: 'sync' })
 watch(dark, (now) => {
-  const chosen = colorMode.preference !== 'system' || performance.now() - preferenceChangedAt < CHOICE_WINDOW_MS
+  const chosen = colorMode.preference !== 'system' || choicePending
+  choicePending = false
   // Before the first grant there is no document to destroy, so just follow.
   if (chosen || !mounted.value) frameDark.value = now
-})
+}, { flush: 'sync' })
+watch(() => colorMode.preference, () => { choicePending = false }, { flush: 'post' })
 // Any OTHER rebuild (an edit, a rerender) boots the document in the CURRENT mode — its
 // init message carries the live theme — so the key's idea of the mode has to follow, or
 // a later choice could compute an unchanged key for a frame built in the other mode.
