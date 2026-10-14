@@ -336,11 +336,19 @@ let cancelMountSlot: (() => void) | null = null
 // cascade has to follow the rect it has then.
 const rootEl = ref<HTMLElement | null>(null)
 let _geometryPriority: number | null = null
+let _geometryEl: HTMLElement | null = null
 let _geometryGen = 0
+/** Behind every measured on-screen widget, ahead of a paused one. An element that
+ *  is not in the document yet must not sort as 0 — that is the front of the queue. */
+const GEOMETRY_UNMEASURED = 100_000
 function geometryPriority(): number {
-  if (_geometryPriority != null) return _geometryPriority
   const el = rootEl.value
-  if (!el || typeof window === 'undefined') return 0
+  // Same element as the reading cached for this turn. A different node (the box
+  // was recreated) or a cleared cache always measures again — a microtask from
+  // an earlier call only drops the reading it took, and only if nothing has
+  // measured since.
+  if (_geometryPriority != null && el && el === _geometryEl) return _geometryPriority
+  if (!el || typeof window === 'undefined') return GEOMETRY_UNMEASURED
   const r = el.getBoundingClientRect()
   const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth
   // Row-major reading order. Tops within the same 100px band are one row, so a
@@ -353,9 +361,13 @@ function geometryPriority(): number {
   const col = Math.floor(Math.max(0, r.left) / BAND)
   const reading = Math.min(row * 1_000 + col, 99_999)
   const gen = ++_geometryGen
-  _geometryPriority = (inView ? 0 : 100_000) + reading
+  _geometryEl = el
+  _geometryPriority = (inView ? 0 : GEOMETRY_UNMEASURED) + reading
   queueMicrotask(() => {
-    if (_geometryGen === gen) _geometryPriority = null
+    if (_geometryGen === gen) {
+      _geometryPriority = null
+      _geometryEl = null
+    }
   })
   return _geometryPriority
 }
@@ -466,8 +478,10 @@ watch(
   () => props.widgetId,
   (id, old) => {
     // A reused instance stays mounted under the new widget id. Drop the reading
-    // so the next ask measures the box it sits in now.
+    // before anything asks again, and bump the generation so the microtask from
+    // the previous measurement cannot clear the new one.
     _geometryPriority = null
+    _geometryEl = null
     _geometryGen++
     capture.unregister(old, captureEntry)
     if (mounted.value) capture.register(id, captureEntry)
