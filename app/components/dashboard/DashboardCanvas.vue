@@ -52,7 +52,12 @@ provideWidgetVisible(screenVisible)
 // Off-workspace canvases skip the shared queue — they cannot mount anyway, and
 // taking a slice would delay the visible workspace's background screens.
 const warmedUp = useWidgetMountWarmup(workspaceActive.value)
-provideWidgetsActive(computed(() => workspaceActive.value && (props.active || warmedUp.value)))
+// ...and for good, by the live budget: an off-screen screen keeps its runtimes only
+// while the pane says it fits (~/widgets/screenBudget). The screen on display never
+// waits on either.
+const liveScreens = useScreenLiveSet()
+const offScreenMayMount = computed(() => warmedUp.value && (liveScreens?.value.has(props.dashboard.id) ?? true))
+provideWidgetsActive(computed(() => workspaceActive.value && (props.active || offScreenMayMount.value)))
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -655,12 +660,47 @@ watch(viewportRevision, remeasureSettled)
 // contentExtents pass is against the real scrollport, not the pre-toggle one.
 watch([allowXScroll, allowYScroll], () => remeasureSettled())
 
+// ---- a panel sliding open: one relayout, not one per frame -------------------------
+//
+// In push mode a side panel takes its width from the app column over a 200ms width
+// transition, so the canvas shrinks a little every frame. Measuring each of those
+// frames re-derived every box's pixel rect a dozen times, retargeting each box's own
+// 300ms glide and resizing every widget iframe on every frame of the slide — on a
+// production build, 72 iframes resized about eight times each per panel open, and
+// three of every four frames dropped.
+//
+// The final width is known the moment the panels' width changes (push mode subtracts
+// exactly that from the column), so it is adopted at once: the boxes start their one
+// glide to where they will end up while the panel slides in beside them, and the
+// ResizeObserver readings of the frames in between are ignored. One true measurement
+// follows the slide, in case the prediction was off (a panel evicted by the overflow
+// rule, overlay forced on mid-slide). A panel-edge resize drag is not a slide and keeps
+// tracking the pointer live.
+const { openPanelsWidth, overlayActive, isResizing: panelResizing } = usePanelBehavior()
+const PANEL_SLIDE_MS = 200
+let measureHold: ReturnType<typeof setTimeout> | null = null
+function endMeasureHold() {
+  measureHold = null
+  measure()
+}
+watch(openPanelsWidth, (next, prev) => {
+  const delta = next - prev
+  if (!delta || overlayActive.value || panelResizing.value || !canvasEl.value) return
+  if (measureHold) clearTimeout(measureHold)
+  const { w, h } = size.value
+  if (w - delta > 0 && h > 0) {
+    size.value = { w: w - delta, h }
+    setCanvasSize(w - delta, h)
+  }
+  measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
+})
+
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
   if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => measure())
+    observer = new ResizeObserver(() => { if (!measureHold) measure() })
     observer.observe(canvasEl.value)
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -676,6 +716,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  if (measureHold) {
+    clearTimeout(measureHold)
+    measureHold = null
+  }
   if (settleRaf !== null) {
     cancelAnimationFrame(settleRaf)
     settleRaf = null
