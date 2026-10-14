@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.7...v0.35.1-dev.8) (2026-10-14)
+
+
+### Performance Improvements
+
+* **boot:** measure the workspace rail once the splash is gone ([80bda05](https://github.com/nexow-ai/nexow/commit/80bda053e6b343c5e5cda111db5874df58ca3fcb))
+* **marketplace:** learn the grid width from the resize observer ([35ad235](https://github.com/nexow-ai/nexow/commit/35ad23582c7faa52314d17ab69e47cee1e55ff4c))
+* **marketplace:** mount the first catalogue rows, then the rest at idle ([61f2fb1](https://github.com/nexow-ai/nexow/commit/61f2fb14e302e798e44b41726070a0546aff3b2f))
+* **ui:** let the tab shell take its first size from the observer ([dd55466](https://github.com/nexow-ai/nexow/commit/dd554662ebba646b6fd17569da54b201f0579f67))
+
 ## [0.35.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.6...v0.35.1-dev.7) (2026-10-14)
 
 
