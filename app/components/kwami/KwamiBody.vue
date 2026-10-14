@@ -25,6 +25,9 @@ import { applyBlobConfig, blobConfigFromPreset, sanitizeBlobConfig, BLOB_LIMITS,
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
 
+/** The panel's width transition (see PanelStack's PANEL_CLOSE_MS) plus a frame of slack. */
+const PANEL_OPEN_MS = 280
+
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 
@@ -58,6 +61,13 @@ onMounted(async () => {
       rotation: () => kwami.randomBlobRotation(false),
       surface: kwami.randomBlobSurface
     }
+
+    // Let the panel finish sliding open first. Building the blob is ONE ~300ms main-thread
+    // task (measured with test/perf: createBlobXyzGeometry 150ms + shader compile 80ms +
+    // context creation), and started here it lands inside the open animation — the slide
+    // freezes mid-way, which is what "the panel opens slowly" actually was. The controls
+    // and the loading state are already on screen; the blob arrives a beat later instead.
+    await new Promise<void>(resolve => setTimeout(resolve, PANEL_OPEN_MS))
 
     // The panel can be closed again while the chunk is in flight — the unmount hook
     // has already run by then, so creating a context here would leak one.
