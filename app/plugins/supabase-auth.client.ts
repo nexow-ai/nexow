@@ -394,6 +394,22 @@ export default defineNuxtPlugin((nuxtApp) => {
     const rebooting = bootedOnce
     bootedOnce = true
     bootedUid = uid
+    const current = () => token === bootToken
+
+    // Occupy the in-flight slot BEFORE the first await. The body yields at
+    // whenAppUnlocked (even when that promise is already resolved), and the error
+    // screen can already be up in that gap — the splash hang clock, or Try again
+    // on the previous attempt. Publishing the promise only after that await let a
+    // retry clear a still-null bootInFlight and start a second hydration beside
+    // this one. Coalesced callers wait on this same promise.
+    let settle!: () => void
+    const run = new Promise<void>((resolve) => { settle = resolve })
+    bootInFlight = run
+    if (!current()) {
+      settle()
+      return
+    }
+
     setBootState('hydrating')
 
     const trace = startBootTrace()
@@ -401,8 +417,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     // (see ~/sync/bootProgress). Reported at the START of each phase: the bar creeps
     // within a phase and steps between them, so the checkpoints mark entries.
     bootStage('auth', 0.4)
-    const run = (async () => {
+    const execute = (async () => {
       try {
+        if (!current()) return
         // App Lock first: hydrating the account and mounting the workspace behind
         // the PIN glass is a long stretch of main-thread work under a keypad the
         // user is typing into — it made the pad stutter and freeze — and none of
@@ -411,6 +428,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         // on the vault gate, so a locked boot could park here indefinitely.
         // Resolves synchronously on any device without App Lock.
         await whenAppUnlocked()
+        if (!current()) return
         bootStage('auth', 1)
         const prof = profile.value as { storage_mode?: string } | null
         if (!prof) {
@@ -426,6 +444,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           // one: late persist debounces, replication state (queued writes were flushed
           // by whoever tore the old session down), and the plaintext vault cache.
           const { cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
+          if (!current()) return
           cancelWorkspacesPersist()
           teardownCloudReplication()
           resetVaultSecretsCache()
@@ -442,11 +461,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           // local-first app. (The privacy flows manage banking/restores.)
           setStorageMode('local')
           if (rebooting) await rehydrate()
+          if (!current()) return
           // Same reason as the cloud path below: the canvas grants its first mount
           // slots synchronously, so the boot posters have to be in memory before it
           // mounts, not after. Here the previews are on the device anyway — this only
           // moves the read in front of the race.
           await primePostersSoon()
+          if (!current()) return
           bootStage('widgets', 0)
           setBootState('ready')
           reportTraceAfterWidgets(trace)
@@ -474,13 +495,14 @@ export default defineNuxtPlugin((nuxtApp) => {
         setStorageMode('local')
         bootStage('migrate')
         await migrateLegacyIfNeeded()
+        if (!current()) return
         trace.mark('migrate')
         bootStage('hydrate')
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
-        const { rows, delta, offline } = await hydrateFromCloud({ stillCurrent: () => token === bootToken })
-        if (token !== bootToken) return
+        const { rows, delta, offline } = await hydrateFromCloud({ stillCurrent: current })
+        if (!current()) return
         trace.mark('hydrate')
         trace.detail(
           offline ? `${rows} docs, offline snapshot`
@@ -489,7 +511,9 @@ export default defineNuxtPlugin((nuxtApp) => {
         )
         bootStage('layout')
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
+        if (!current()) return
         if (rebooting) await rehydrate()
+        if (!current()) return
         startDocFeed(uid)
         // Layout: the dedicated workspace_layouts row is the source of truth for
         // signed-in cloud users — reconcile (remote wins, absent row seeded from
@@ -500,6 +524,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           const { createDefaultState } = await dashboardsMod
           await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
+        if (!current()) return
         trace.mark('layout')
         bootStage('layout', 0.7)
         // The device's own copy of the widget previews, so every box on the canvas can
@@ -511,12 +536,13 @@ export default defineNuxtPlugin((nuxtApp) => {
         // inside primePostersSoon is the safety net for a blocked or absent
         // IndexedDB, not the plan.
         await primePostersSoon()
+        if (!current()) return
         trace.mark('posters')
         // The workspace is about to mount UNDER the splash, and the splash stays up
         // until its widgets have painted (~/widgets/bootGate). The last quarter of the
         // bar is that: "3 of 12 widgets".
         bootStage('widgets', 0)
-        if (token !== bootToken) return
+        if (!current()) return
         setBootState('ready')
         reportTraceAfterWidgets(trace)
         // The rest of the account (previews, usage, notices, assistant transcripts)
@@ -526,7 +552,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       } catch (err) {
         // Try again (or a newer sign-in) already owns the boot. Painting this
         // attempt's error — or its late success — would clobber that.
-        if (token !== bootToken || err instanceof HydrationSuperseded) return
+        if (!current() || err instanceof HydrationSuperseded) return
         // An involuntary sign-out mid-hydration must land on the wall (a retry with
         // no user is inert); everything else surfaces the retryable error screen.
         if (!user.value && !session.value) setBootState('wall')
@@ -534,11 +560,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
     })()
 
-    bootInFlight = run
     try {
-      await run
+      await execute
     } finally {
+      // A retry may already have published the replacement attempt into this slot.
       if (bootInFlight === run) bootInFlight = null
+      settle()
     }
   }
   /** bootForUser runs in promise continuations (loadProfile().then, retry) where
@@ -574,6 +601,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   function retryBoot(): void {
     // Drop the in-flight attempt first. Otherwise Try again awaits the same hung
     // pull that the splash just gave up on, and the button does nothing.
+    // The token bump is what stops that attempt: it may already be past the
+    // point where we hold its promise, and nulling bootInFlight alone would let
+    // it keep hydrating beside the retry. bootForUser publishes its promise
+    // before the first await, so this clear always refers to the running one.
     bootToken++
     bootedUid = null
     bootInFlight = null
