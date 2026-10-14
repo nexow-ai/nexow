@@ -58,6 +58,17 @@ splash that never leaves is worse than one that leaves early: `settled` (all in)
 hostage), `timeout` (5s in total). The overlay also stops repainting its dot field
 for that phase (`nexowSplashQuiet`) — the main thread belongs to the sandboxes.
 
+**Tombstones are purged after 30 days.** A delete is a tombstone row so an offline device
+learns of it on catch-up, and nothing used to remove them: one long-lived account was 83%
+tombstones (62,826 of 75,469 `user_docs` rows, almost all pruned `ctx.store` samples), and
+boot and every delta pull scaled with them. `docs:purge` (daily, 03:17 UTC, a third cron in
+`wrangler.jsonc`) calls `purge_user_doc_tombstones` (migration 0162), service-role only,
+bounded at 5,000 rows per call and 20 calls per run, so a large backlog is worked off over a
+few nights. The function refuses any retention under 7 days: the web app discards its device
+snapshot after 7 days and then does a live-only full pull, which never reads a tombstone. The
+trade is a device offline for *longer than the retention* that resumes from an old watermark:
+it could keep a doc that was deleted meanwhile.
+
 **Background services wait for `'ready'`.** Bot signals, the bot fleet, agent
 deployments, Copilot runs and widget build jobs each open a Realtime channel and fire a
 query for the signed-in account. They used to start the moment the session claims
