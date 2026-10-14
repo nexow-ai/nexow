@@ -63,6 +63,9 @@ const IDLE_ATTR = 'data-nexow-idle'
 const IDLE_AFTER_MS = 8_000
 const _idle = ref(false)
 let _idleTimer: ReturnType<typeof setTimeout> | null = null
+/** Last time the idle clock was restarted. Pointermoves are far more frequent than
+ *  the clock needs; the restart is throttled to the same cadence as the busy deadline. */
+let _lastIdleTouch = 0
 
 function applyIdle(idle: boolean): void {
   if (_idle.value === idle) return
@@ -77,6 +80,7 @@ function touchIdle(): void {
   applyIdle(false)
   if (_idleTimer) clearTimeout(_idleTimer)
   _idleTimer = setTimeout(() => { _idleTimer = null; applyIdle(true) }, IDLE_AFTER_MS)
+  _lastIdleTouch = Date.now()
 }
 
 function apply(busy: boolean): void {
@@ -126,7 +130,12 @@ export function markChromeBusy(pointerId?: number): void {
  */
 export function refreshChromeBusy(pointerId: number): void {
   // A bare hover is still a person at the screen: it keeps the decorations awake.
-  if (_idle.value) touchIdle()
+  // Parked decorations wake on the move itself. Already-running ones still need the
+  // clock restarted — a pointermove that only wakes once the timer has fired lets the
+  // decorations park in the middle of the gesture and blink back on the next move.
+  // The restart is throttled: a move can arrive every frame, and re-arming an 8s
+  // timer that often does nothing the user can see.
+  if (_idle.value || Date.now() - _lastIdleTouch >= REFRESH_THROTTLE_MS) touchIdle()
   if (!_pointers.has(pointerId)) return
   if (Date.now() - _lastRefresh < REFRESH_THROTTLE_MS) return
   refreshDeadline()
@@ -159,6 +168,7 @@ export function useChromeIdle() {
 export function __resetChromeBusy(): void {
   wake()
   if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null }
+  _lastIdleTouch = 0
   applyIdle(false)
 }
 
