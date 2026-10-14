@@ -15,9 +15,9 @@ const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 const isNuxtDev = process.argv.includes('dev')
 const enableScheduledTasks = !isNuxtDev || process.env.NUXT_DEV_TASKS === '1'
 
-// Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
-// The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
-// and we have to supply a version ourselves. It must change on every DEPLOY (the shell
+// Fallback precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
+// The shell is normally prerendered to index.html and hashed by workbox itself; this only
+// applies when it was not emitted as a file (it then can't be hashed, so we supply a version). It must change on every DEPLOY (the shell
 // carries the hashed <script> tags of the current bundle), but it must be STABLE for a
 // given source state: the previous `Date.now()` suffix made every build — even a no-op
 // rebuild — mint a byte-different sw.js, so every deploy forced an update cycle on
@@ -205,8 +205,8 @@ export default defineNuxtConfig({
     // UI) on EVERY request just to emit an empty <div id=__nuxt> — measured on prod at
     // 0.6-1.0 s TTFB against ~70 ms for any static asset. The shell is identical for every
     // visitor (public runtime config is inlined at build anyway), so a static file serves
-    // it from the edge. Static assets bypass the worker, so the framing headers that
-    // '/**' sets above are repeated for '/' in public/_headers.
+    // it from the edge. A static file never reaches the worker, but Nitro turns the '/**'
+    // headers above into the build's _headers file, so the framing headers still apply.
     '/': { ssr: false, prerender: true },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
@@ -623,7 +623,27 @@ export default defineNuxtConfig({
       // — the worker never installed, so push, offline and updates were all silently
       // dead. Adding the route explicitly is what puts the shell in the manifest;
       // workbox fetches it from the worker at install time.
+      //
+      // Now that '/' IS prerendered (routeRules) the build emits index.html, the glob picks
+      // it up, and the PWA module maps it onto '/' with a content hash — so the manifest
+      // would carry '/' TWICE with two different revisions, which workbox refuses at install
+      // (add-to-cache-list-conflicting-entries) and which kills the worker exactly as above.
+      // '/' therefore stays the ONE entry for the shell (additionalManifestEntries, which is
+      // also the safety net for a build where the shell was not emitted at all), and the
+      // transform drops the emitted copy so the same document is not stored twice. It also
+      // keeps only the first entry per URL, as a guard against any other collision.
       additionalManifestEntries: [{ url: '/', revision: shellRevision }],
+      manifestTransforms: [
+        (entries: { url: string, revision: string | null, size: number }[]) => {
+          const seen = new Set<string>()
+          const manifest = entries.filter((e) => {
+            if (e.url === 'index.html' || seen.has(e.url)) return false
+            seen.add(e.url)
+            return true
+          })
+          return { manifest, warnings: [] as string[] }
+        }
+      ],
       // Never hijack server-rendered public routes with the SPA shell: post
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —
