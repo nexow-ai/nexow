@@ -20,6 +20,9 @@ const tidy = (url: string) => {
 
 /** Run `fn` under the sampling profiler and fold the samples. Idle samples are dropped. */
 export async function profiled(page: Page, fn: () => Promise<void>, top = 6): Promise<Profiled> {
+  // A previous window that timed out can leave the profiler running; reset so this one starts clean.
+  await page.send('Profiler.stop').catch(() => {})
+  await page.send('Profiler.disable').catch(() => {})
   await page.send('Profiler.enable')
   await page.send('Profiler.setSamplingInterval', { interval: 500 })
   await page.send('Profiler.start')
