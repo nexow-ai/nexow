@@ -288,6 +288,28 @@ function onBoxSettled() {
   unfreezeBody()
 }
 
+// ---- a free-canvas drag travels on the compositor ----------------------------
+//
+// The drag engine writes the box's fractions every frame, and the box used to follow
+// through `left`/`top`: a layout, a paint of the box and its iframe, and a re-layerize
+// of the canvas on every frame of every drag. Now, for the length of the gesture, the
+// box keeps the layout position it had when the drag began and moves by a transform
+// (promoted to its own layer by `will-change`), which the compositor applies without
+// the main thread. The fractions are still written as before — wires, the swap target
+// and collaborators read them — only the painting changed.
+//
+// On release the box returns to `left`/`top` at the final rect, with the transform
+// going back to none in the same render. If a make-room arrange moved it, the glide
+// to the arranged spot is the sum of the two transitions (left/top: origin → final,
+// transform: travelled → none), which share a timing function and so cancel to a
+// straight run from where it was dropped to where it belongs.
+const dragOrigin = ref<{ x: number; y: number } | null>(null)
+watch(dragging, (on) => {
+  // `dragging` turns on at the first move, before that move's frame has been applied,
+  // so the box is still at its starting rect here.
+  dragOrigin.value = on && !dragOffset.value ? { x: box.value.x, y: box.value.y } : null
+})
+
 // Layout choreography: a box the Copilot just built MATERIALIZES onto the canvas,
 // and a box the composer is re-tiling GLIDES with a lit edge, so an AI-composed
 // dashboard is something you watch being arranged rather than a screen that
@@ -934,12 +956,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       closing ? 'widget-box--closing' : ''
     ]"
     :style="{
-      left: `${box.x}px`,
-      top: `${box.y}px`,
+      // While the box is being dragged on the free canvas it keeps the layout position
+      // it started from and travels on a transform instead — see `dragOrigin`.
+      left: `${dragOrigin ? dragOrigin.x : box.x}px`,
+      top: `${dragOrigin ? dragOrigin.y : box.y}px`,
       width: `${box.w}px`,
       height: `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
-      transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
+      transform: dragOffset
+        ? `translate(${dragOffset.x}px, ${dragOffset.y}px)`
+        : dragOrigin
+          ? `translate(${box.x - dragOrigin.x}px, ${box.y - dragOrigin.y}px)`
+          : undefined,
+      willChange: dragOrigin ? 'transform' : undefined,
       // A box in transit is slightly see-through — on the free canvas it travels
       // straight over its neighbours, and you have to be able to see what is
       // underneath to aim a swap.

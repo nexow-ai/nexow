@@ -585,10 +585,20 @@ const EDGE_SCROLL_STEP = 14
 /** Scroll one step toward whichever edge `client` is riding. Returns true when
  *  the canvas actually moved — the drag loop keeps panning on that answer, and
  *  a canvas already at its end reports false rather than spinning. */
+// The drag loop asks every frame, and the canvas does not move during a drag — but a
+// rect read on a frame whose layout the drag just dirtied is a forced layout, forty
+// times per drag (measured: a third of the drag's script time). One reading per 100ms.
+let edgeRect: DOMRect | null = null
+let edgeRectAt = 0
 function edgeAutoScroll(clientX: number, clientY: number): boolean {
   const el = canvasEl.value
   if (!el) return false
-  const rect = el.getBoundingClientRect()
+  const now = performance.now()
+  if (!edgeRect || now - edgeRectAt > 100) {
+    edgeRect = el.getBoundingClientRect()
+    edgeRectAt = now
+  }
+  const rect = edgeRect
   const step = (near: boolean, far: boolean) =>
     near ? -EDGE_SCROLL_STEP : far ? EDGE_SCROLL_STEP : 0
   const dx = step(clientX < rect.left + EDGE_SCROLL_ZONE, clientX > rect.right - EDGE_SCROLL_ZONE)

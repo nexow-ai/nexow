@@ -498,6 +498,43 @@ html.dark .shiki span,
   animation-play-state: paused;
 }
 
+/* A panel OPENS by snapping to its width and sliding its content in on the compositor,
+   and closes the other way round — see PanelStack. The width transition every panel
+   root declares is what this replaces: animating the column's width re-laid the header,
+   the canvas and the accent out on every frame of the slide. */
+.chrome-panel-stack > aside {
+  transition-property: background-color, backdrop-filter !important;
+}
+.chrome-panel-sliding-in > * {
+  animation: nexow-panel-slide-in 200ms ease-out both;
+}
+.chrome-panel-sliding-out {
+  width: var(--nexow-panel-w) !important;
+}
+.chrome-panel-sliding-out > * {
+  animation: nexow-panel-slide-out 200ms ease-in both;
+}
+@keyframes nexow-panel-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes nexow-panel-slide-out {
+  from { transform: none; }
+  to { transform: translateX(100%); }
+}
+/* A maximized panel's column is a fixed sheet: it must never ride the slide, or a
+   transformed ancestor would re-anchor it for the length of the animation. */
+.chrome-panel-sliding-in > .chrome-panel-expanded,
+.chrome-panel-sliding-out > .chrome-panel-expanded {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-panel-sliding-in > *,
+  .chrome-panel-sliding-out > * {
+    animation: none;
+  }
+}
+
 /* A closed side panel stays MOUNTED (that is the point of the stack) at width:0 —
    which means the browser still lays out, paints and animates its whole tree behind a
    zero-width clip box. Measured on an idle dashboard: 40 of 47 running animations were
@@ -728,23 +765,26 @@ html.dark .shiki span,
   animation: chrome-beam var(--beam-cycle) linear infinite;
 }
 
-/* The bright head. */
+/* The bright head. NO FILTER: a drop-shadow or blur on an animated SVG stroke is
+   re-rasterized over the whole path's bounds — the full chrome — on every frame of the
+   comet's travel. Measured on a production build, that alone held the page at 20fps at
+   rest (p50 frame 50ms, 98% of frames late); the same comet without filters ran at 60fps.
+   The glow is faked instead: a wide, faint tail stroke under a thin, bright head. */
 .chrome-accent__beam--core {
   --beam-shift: 0px;
   stroke: color-mix(in oklch, var(--ui-primary) 30%, white);
   stroke-width: 1.5;
-  filter: drop-shadow(0 0 4px var(--ui-primary));
 }
 
 /* The glow trailing it — same dash, started a tail's length earlier, so it lags
-   behind the head instead of running ahead of it. */
+   behind the head instead of running ahead of it. Wider and fainter than it was,
+   standing in for the blur it no longer has. */
 .chrome-accent__beam--tail {
   --beam-shift: var(--beam-tail);
   stroke: var(--ui-primary);
-  stroke-width: 2.5;
+  stroke-width: 4;
   stroke-dasharray: calc(var(--beam-head) + var(--beam-tail)) var(--beam-gap);
-  opacity: 0.3;
-  filter: blur(2px);
+  opacity: 0.22;
 }
 
 @keyframes chrome-beam {

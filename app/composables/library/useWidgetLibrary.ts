@@ -68,8 +68,17 @@ export function useWidgetLibrary() {
     libraryTabRequest.value = { tab, nonce: Date.now() }
   }
 
+  /** What the list renders from: a change in any of these is a change on screen. */
+  const signature = (entries: LibraryEntry[]) =>
+    entries.map((e) => `${e.id}\u0000${e.updatedAt}\u0000${e.activeVersionId ?? ''}\u0000${e.title}`).join('\u0001')
+
   async function loadLibrary() {
-    if (import.meta.client) library.value = await getLibrary()
+    if (!import.meta.client) return
+    const next = await getLibrary()
+    // Reloaded on every panel open and cross-tab change; most of those bring back the
+    // list that is already on screen, and a fresh array would re-render every row for it.
+    if (signature(next) === signature(library.value)) return
+    library.value = next
   }
 
   // Another tab mutated the library → reload ours from IndexedDB. Bound once; the
