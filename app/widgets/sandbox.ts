@@ -1245,6 +1245,10 @@ let resumeCbs = [];
 // The mirror: fired when the screen goes off-view, plus the flag ctx.paused reads.
 let pauseCbs = [];
 let screenPaused = false;
+// True once the current callback list has been told about screenPaused. boot()
+// clears the list, so the flag has to clear with it and be set again when the
+// fresh callbacks are actually invoked (replayPause, or a later data:pause).
+let pauseNotified = false;
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
 // The host's own origin, seeded from the init message. Static for the iframe's
 // whole lifetime (does not change on a code regeneration), so it lives outside
@@ -1388,6 +1392,17 @@ function installImportMap(imports){
   s.textContent = JSON.stringify({ imports: imports });
   document.head.appendChild(s);
 }
+// boot() drops the callback lists so the new module starts clean. A data:pause
+// that already landed (the host replays it on ready, before the deferred init)
+// leaves screenPaused set and rAF parked. The fresh onPause callbacks register
+// during render and would otherwise miss that transition: ctx.paused stays true
+// while the widget never hears it and keeps running.
+function replayPause(){
+  if (!screenPaused || pauseNotified) return;
+  pauseNotified = true;
+  setRafPaused(true);
+  pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } });
+}
 async function boot(m){
   const mode = m.mode, theme = m.theme, state = m.state, user = m.user;
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
@@ -1397,7 +1412,7 @@ async function boot(m){
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
   roomEventHandlers.clear(); roomChangeHandlers = []; roomMemberHandlers = []; roomSubscribed = false;
-  themeCbs = []; resumeCbs = []; pauseCbs = []; setTheme(theme);
+  themeCbs = []; resumeCbs = []; pauseCbs = []; pauseNotified = false; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
   // Terminal mode (the Logs tab). Build the SAME ctx a widget gets, publish it
@@ -1409,7 +1424,7 @@ async function boot(m){
   //
   // ctx.mount stays the real (empty) #root rather than null, so a pasted widget
   // snippet doing ctx.mount.appendChild / getBoundingClientRect() still works.
-  if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }
+  if (mode === 'repl') { armRepl(buildWidgetCtx(user)); replayPause(); return; }
   try {
     // Linking happened on the HOST (see ~/widgets/moduleGraph): this frame receives a
     // data: URL for the entry module and, for a multi-file widget, an import map keyed
@@ -1447,7 +1462,7 @@ async function boot(m){
   // A wire whose module threw never reached flushLinkQueue(), so release it here too:
   // the queue exists to bridge the import, not to hold events for a frame that is
   // never going to handle them.
-  finally { if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
+  finally { replayPause(); if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
@@ -1464,8 +1479,8 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'perf:request'){ perfReply(m.reqId); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:resume'){ screenPaused = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
+  else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
