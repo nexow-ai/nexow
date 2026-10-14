@@ -17,7 +17,13 @@ export default defineEventHandler(async (event) => {
   setResponseStatus(event, 204)
   if (!readBoolEnvDefault(event, 'NEXOW_RUM', true)) return null
 
-  const parsed = parseRumSample(await readBody(event).catch(() => null))
+  // `sendBeacon(url, string)` labels its body text/plain, which the body parser hands back as a
+  // string; the app sends a JSON blob, but a sample is JSON whatever it was labelled.
+  let body: unknown = await readBody(event).catch(() => null)
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body) } catch { body = null }
+  }
+  const parsed = parseRumSample(body)
   if (!parsed.ok) throw createError({ statusCode: 400, statusMessage: 'Invalid performance sample' })
 
   try {

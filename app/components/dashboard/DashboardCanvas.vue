@@ -156,7 +156,19 @@ const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hid
 // between. Widgets added later never wait (the count only ever trails the list by a
 // first mount's worth), and the mount queue keeps ordering the runtimes themselves.
 const BOX_BATCH = 8
-const revealedBoxes = ref(import.meta.client ? BOX_BATCH : Number.POSITIVE_INFINITY)
+// Only the screen on display opens with a batch in its first render. A live screen
+// that is NOT on display (a neighbour kept warm by the budget, the other workspace's
+// active screen) starts with no boxes and takes them one batch per idle slice —
+// measured, every live canvas opening with eight boxes put ~30 boxes into the boot's
+// first task (one 1.4s task, most of a cold boot's blocking time) for screens nobody
+// was looking at. Becoming active promotes the opening batch at once.
+const revealedBoxes = ref(!import.meta.client ? Number.POSITIVE_INFINITY : props.active ? BOX_BATCH : 0)
+watch(() => props.active, (on) => {
+  if (on && revealedBoxes.value < BOX_BATCH) {
+    revealedBoxes.value = BOX_BATCH
+    revealBoxes()
+  }
+})
 const renderedFreeWidgets = computed(() =>
   revealedBoxes.value >= visibleFreeWidgets.value.length
     ? visibleFreeWidgets.value

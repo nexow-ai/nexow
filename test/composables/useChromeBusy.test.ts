@@ -169,5 +169,21 @@ describe('chrome idle clock', () => {
     }
     expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(false)
   })
+
+  // A pointermove used to wake decorations only once they had already parked, so the
+  // idle clock started at load (or at the last click) could still expire while the
+  // pointer was moving. Hovering has to keep pushing that deadline out.
+  it('a hover keeps the decorations awake past the idle wait', async () => {
+    const stop = installChromeBusyListeners()
+    try {
+      for (let i = 0; i < 12; i++) {
+        await vi.advanceTimersByTimeAsync(1_000)
+        window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1 }))
+        expect(document.documentElement.hasAttribute('data-nexow-idle'), `move ${i}`).toBe(false)
+      }
+    } finally {
+      stop()
+    }
+  })
 })
 
