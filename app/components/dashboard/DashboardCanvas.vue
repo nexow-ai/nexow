@@ -173,9 +173,16 @@ function revealBoxes() {
     revealBoxes()
   }, 80)
 }
-watch(() => visibleFreeWidgets.value.length, (n) => {
+watch(() => visibleFreeWidgets.value.length, (n, prev) => {
   // Growth after the first mount is the user adding a widget: show it now.
-  if (revealedBoxes.value >= n - 1 && n > 0) revealedBoxes.value = Math.max(revealedBoxes.value, n)
+  // The immediate run has no previous length — that is the opening batch, which
+  // already starts at BOX_BATCH and must not grow until an idle slice. Checking
+  // `revealed >= n - 1` also matched any length that was only one past the
+  // revealed count (a 9-box screen is 8 >= 9 - 1), so the extra box mounted in
+  // the same task the batching exists to split up, before the first idle callback.
+  if (prev !== undefined && n === prev + 1 && revealedBoxes.value >= prev) {
+    revealedBoxes.value = Math.max(revealedBoxes.value, n)
+  }
   revealBoxes()
 }, { immediate: true })
 onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
