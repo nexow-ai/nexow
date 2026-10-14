@@ -148,7 +148,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
           return { fcp: P.fcp, lcp: P.lcp, cls: P.cls, tbt, appReady: P.bootAt, ttfb: nav.responseStart || 0,
             requests: res.length, kb: res.reduce((a, r) => a + (r.encodedBodySize || 0), 0) / 1024,
             heapMb: (performance.memory?.usedJSHeapSize || 0) / 1048576,
-            nodes: document.getElementsByTagName('*').length, trace: P.bootTrace }
+            nodes: document.getElementsByTagName('*').length, trace: P.bootTrace, shifts: JSON.stringify([...P.shifts].sort((a, b) => b.value - a.value).slice(0, 5)) }
         })()`)
         runs.push({ ...(m as Record<string, number>), headerAt: r.headerAt ?? 0, usableAt: r.usableAt ?? 0 })
         bootTrace ||= (m.trace as string | null) ?? null
@@ -181,13 +181,20 @@ describe.skipIf(!RUN)('e2e performance', () => {
         await b.close()
       }
     }
+    // The worst layout shifts of the last run, by node, so a bad CLS names what moved.
+    let shiftLead = ''
+    try {
+      const worst = JSON.parse(String((runs[runs.length - 1] as Record<string, unknown>).shifts ?? '[]')) as { at: number, value: number, sources: { node: string, from: number[] | null, to: number[] | null }[] }[]
+      shiftLead = worst.slice(0, 3).map(w => `${w.value} @${w.at}ms: ${w.sources.map(x => `${x.node} ${JSON.stringify(x.from)}→${JSON.stringify(x.to)}`).join(' | ')}`).join(' ‖ ')
+      raw.layoutShifts = worst
+    } catch { /* no shift data */ }
     const med = (k: string) => median(runs.map(r => r[k] ?? 0))
     raw.coldLoad = { runs, bootTrace }
     const s = `cold load (${auth}, median of ${RUNS})`
     add(
       finding(s, 'fcp', med('fcp')),
       finding(s, 'lcp', med('lcp'), 'SPA shell: LCP ≈ time to boot the JS bundle'),
-      finding(s, 'cls', med('cls')),
+      finding(s, 'cls', med('cls'), shiftLead || undefined),
       finding(s, 'tbt', med('tbt'), bootLead || 'main-thread blocking while the bundle boots/hydrates'),
       finding(s, 'appReady', med('usableAt'), `splash gone (header at ${round(med('headerAt'))}ms). ` + (bootTrace ?? 'no [nexow] boot line captured (local-first/bypass boot, or the wall)')),
       finding(s, 'domNodes', med('nodes')),
@@ -386,8 +393,11 @@ describe.skipIf(!RUN)('e2e performance', () => {
       finding('idle workspace (5s)', 'droppedPct', g.droppedPct)
     )
     const m = await page.metrics()
+    const hostNodes = await page.eval<number>(`document.getElementsByTagName('*').length`)
     add(
-      finding('idle workspace (5s)', 'domNodes', m.Nodes!),
+      // CDP `Nodes` is renderer-wide: it counts every sandbox document (one per widget frame). The
+      // app's own DOM is what the host can reduce, so grade that and report the total as context.
+      finding('idle workspace (5s)', 'domNodes', hostNodes, `host document ${hostNodes} nodes; renderer-wide ${m.Nodes} incl. ${(m.Documents ?? 0)} documents (widget sandboxes)`),
       finding('idle workspace (5s)', 'heapMb', m.JSHeapUsedSize! / 1048576)
     )
   }, 60_000)
