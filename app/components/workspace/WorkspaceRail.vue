@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import { COLLAB_WORKSPACE_ID, type Workspace } from '~/composables/widgets/useDashboards'
 import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
@@ -212,7 +213,13 @@ const railMetrics = reactive({ availableH: 0, itemH: 32, gapH: 6 })
 let ro: ResizeObserver | null = null
 let rafId: number | null = null
 
+// Not under the boot splash: the rail's reads (clientHeight, offsetWidth) force a
+// layout of the half-built document on every resize notification the boot causes, for
+// a list nobody can see yet. One measure follows the gate (bounded).
+let bootDone = !import.meta.client || !bootSplashUp()
+if (!bootDone) void whenBootWidgetsSettled().then(() => { bootDone = true; scheduleMeasure() })
 function scheduleMeasure() {
+  if (!bootDone) return
   if (typeof requestAnimationFrame === 'undefined') { measureRail(); return }
   if (rafId != null) return
   rafId = requestAnimationFrame(() => { rafId = null; measureRail() })
