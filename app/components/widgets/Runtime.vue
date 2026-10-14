@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'v
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { cdnPreloadUrls } from '~/widgets/preload'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
 import { trackBootWidget } from '~/widgets/bootGate'
@@ -134,7 +135,18 @@ const rerender = useWidgetRerender()
 const files = computed<WidgetFile[]>(() =>
   props.files?.length ? props.files : versionFiles({ code: props.code })
 )
-const frameKey = computed(() => `${buildFrameKey(files.value, dark.value)}:${rerender.rev(props.widgetId)}`)
+// The light/dark mode THIS document was built for — not the app's current one. They part
+// ways on purpose: when the OS flips a 'system' preference underneath a running app (sunset
+// auto-dark, twice a day for anyone who uses it) the frame is NOT rebuilt; the new palette
+// reaches it live like any recolour (see the watchers by `mounted`). Deriving the key from
+// `dark` itself destroyed and rebuilt every widget on the workspace in one tick, outside the
+// render queue, and read as the app reloading itself.
+const frameDark = ref(dark.value)
+const frameKey = computed(() => `${buildFrameKey(files.value, frameDark.value)}:${rerender.rev(props.widgetId)}`)
+// The document the iframe boots. Carries preload hints for the widget's CDN libraries so they
+// start downloading while the host handshake is still in flight (see withModulePreloads) — a
+// pure function of the code, so it changes exactly when frameKey does and never reloads a frame.
+const srcdoc = computed(() => sandboxSrcdoc({ fillRootChild: !!props.fillViewport, preloads: cdnPreloadUrls(files.value) }))
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the
@@ -466,9 +478,42 @@ watch(() => theme.value.colors, () => {
   if (themeTimer) clearTimeout(themeTimer)
   themeTimer = setTimeout(() => { themeTimer = null; bridge.postTheme() }, 150)
 })
-// A light/dark toggle rebuilds via frameKey — cancel any pending color push so we
-// don't also post a redundant theme:update to the freshly booted iframe.
-watch(dark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = null } })
+// Light/dark. A mode the USER CHOSE (Appearance, the shortcut, another device's setting)
+// still rebuilds the document, so even a widget that never subscribes to theme changes
+// is re-skinned and the result is unmistakable. What does NOT rebuild it is the OS
+// flipping a 'system' preference on its own: that is not an action, the app does not
+// know when it will happen, and answering it by tearing down every widget at once is
+// the "it just reloaded by itself" bug. The frame keeps running; `theme.colors` changes
+// with `dark`, so the colour watcher above pushes a theme:update (ctx.theme is updated
+// in place and ctx.onThemeChange fires) exactly as it does for a recolour.
+//
+// "Chosen" = the preference moved within CHOICE_WINDOW_MS of the mode (the colour-mode
+// module resolves the value in a later job than the preference write, in the same
+// flush), or the preference is a fixed light/dark, where the mode can only move because
+// someone moved it. The OS listener only ever fires under 'system'.
+const CHOICE_WINDOW_MS = 500
+let preferenceChangedAt = Number.NEGATIVE_INFINITY
+watch(() => colorMode.preference, () => { preferenceChangedAt = performance.now() }, { flush: 'sync' })
+watch(dark, (now) => {
+  const chosen = colorMode.preference !== 'system' || performance.now() - preferenceChangedAt < CHOICE_WINDOW_MS
+  // Before the first grant there is no document to destroy, so just follow.
+  if (chosen || !mounted.value) frameDark.value = now
+})
+// Any OTHER rebuild (an edit, a rerender) boots the document in the CURRENT mode — its
+// init message carries the live theme — so the key's idea of the mode has to follow, or
+// a later choice could compute an unchanged key for a frame built in the other mode.
+// Sync, so it lands before frameKey is read again. Keyed on the code's HASH, not on
+// `files` itself: that computed hands back a new array whenever a parent re-derives it, with
+// identical content and no rebuild coming, and following `dark` then would turn an OS flip
+// into the very rebuild this exists to avoid.
+watch(
+  [() => buildFrameKey(files.value, false), () => rerender.rev(props.widgetId)],
+  () => { frameDark.value = dark.value },
+  { flush: 'sync' }
+)
+// Only a real rebuild retires a pending colour push (the fresh document's init already
+// carries the current theme); an OS flip is exactly the case that needs it to go out.
+watch(frameDark, () => { if (themeTimer) { clearTimeout(themeTimer); themeTimer = null } })
 
 // When the iframe is recreated (key change), Vue swaps the element — clear the
 // old document's host subscriptions; the new document re-handshakes via 'ready'.
@@ -573,7 +618,7 @@ onBeforeUnmount(() => {
       v-if="mounted"
       :key="frameKey"
       ref="iframeEl"
-      :srcdoc="sandboxSrcdoc({ fillRootChild: !!fillViewport })"
+      :srcdoc="srcdoc"
       sandbox="allow-scripts"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"

@@ -621,7 +621,9 @@ describe('WidgetRuntime', () => {
   // into view, or was reused to the back of the line it has already left.
   describe('mount order follows where the box is now', () => {
     const live: { unmount: () => void }[] = []
-    const rects = new WeakMap<Element, DOMRect>()
+    // DOMRect's fields are readonly; the reflow case below moves a box by assigning to them.
+    type MutableRect = { -readonly [K in keyof DOMRect]: DOMRect[K] }
+    const rects = new WeakMap<Element, MutableRect>()
     let restoreRect: (() => void) | null = null
 
     function isRuntimeRoot(el: Element): boolean {
@@ -629,14 +631,14 @@ describe('WidgetRuntime', () => {
       return c.contains('h-full') && c.contains('w-full') && c.contains('overflow-hidden') && c.contains('bg-default')
     }
 
-    function place(top: number): DOMRect {
+    function place(top: number): MutableRect {
       const height = 180
       const width = 320
       return {
         top, left: 0, bottom: top + height, right: width,
         width, height, x: 0, y: top,
         toJSON() { return { top: this.top, left: this.left } }
-      } as DOMRect
+      } as MutableRect
     }
 
     afterEach(() => {
