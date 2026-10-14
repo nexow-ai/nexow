@@ -520,6 +520,20 @@ html.dark .shiki span,
 .chrome-panel-dormant *::after {
   animation-play-state: paused !important;
 }
+/* A screen (or a whole workspace pane) that is on the slide track but NOT on display and
+   NOT keeping live runtimes (see ~/widgets/screenBudget): placeholders only, so there is
+   nothing to lay out or paint until it is slid to. Set by WorkspacePane / AppWorkspace,
+   lifted before the slide that brings it into view and from every screen the slide
+   passes over, so the track never shows a blank strip mid-transition. Same two rules as
+   the dormant panels above, for the same reasons. */
+.screen-dormant {
+  content-visibility: hidden;
+}
+.screen-dormant *,
+.screen-dormant *::before,
+.screen-dormant *::after {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .canvas-aurora__blob {
     animation: none;

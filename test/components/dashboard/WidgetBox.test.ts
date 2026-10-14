@@ -555,3 +555,49 @@ describe('WidgetBox', () => {
     })
   })
 })
+
+// While a box glides to a new rect (any change not under the pointer), its body is pinned
+// to one size so the widget iframe is resized once, not once per frame of the transition.
+describe('WidgetBox body freeze', () => {
+  it('pins the body to the larger size per axis during a glide and releases it on settle', async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 210, width: 300, height: 210, toJSON: () => ({})
+    } as DOMRect)
+    try {
+      const wrapper = await mount()
+      const view = () => wrapper.find('[data-widget-body]')
+      expect(view().attributes('style') ?? '').not.toContain('width')
+
+      // Grow in width (300 → 500px), shrink in height (240 → 160px): the body takes the
+      // final width at once (a reveal) and keeps its current height (a crop).
+      await wrapper.setProps({ widget: { ...widget, fw: 0.5, fh: 0.2 } })
+      await nextTick()
+      const pinned = view().attributes('style') ?? ''
+      expect(pinned).toContain('width: 500px')
+      expect(pinned).toContain('height: 210px')
+      // `flex: none`, as the DOM reports it (longhands in happy-dom).
+      expect(pinned).toMatch(/flex: none|flex-grow: 0/)
+
+      await wrapper.find('div.absolute').trigger('transitionend')
+      await nextTick()
+      expect(view().attributes('style') ?? '').not.toContain('width: 500px')
+    } finally {
+      rect.mockRestore()
+    }
+  })
+
+  it('does not pin a box that only moved', async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 210, width: 300, height: 210, toJSON: () => ({})
+    } as DOMRect)
+    try {
+      const wrapper = await mount()
+      await wrapper.setProps({ widget: { ...widget, fx: 0.4, fy: 0.3 } })
+      await nextTick()
+      expect(wrapper.find('[data-widget-body]').attributes('style') ?? '').not.toContain('width')
+    } finally {
+      rect.mockRestore()
+    }
+  })
+})
+

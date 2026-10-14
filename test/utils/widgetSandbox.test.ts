@@ -150,6 +150,10 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toMatch(/data:resume'\)\{ screenPaused = false/)
     // Registered callbacks reset with the module, like onResume's.
     expect(SANDBOX_SRCDOC).toContain('pauseCbs = []')
+    // A re-boot keeps screenPaused (a pause may already have landed) and tells the
+    // fresh callbacks, so the flag and the widget agree after render.
+    expect(SANDBOX_SRCDOC).toContain('function replayPause()')
+    expect(SANDBOX_SRCDOC).toContain('finally { replayPause();')
   })
 
   it('wires the capture channel for Download image (request in, result out)', () => {
@@ -412,7 +416,7 @@ describe('sandbox document — Terminal (mode:"repl")', () => {
     expect(end).toBeGreaterThan(start)
     // Comments stripped: the prose above the import legitimately says "import()".
     const prologue = body.slice(start, end).replace(/^\s*\/\/.*$/gm, '')
-    expect(prologue).toContain("if (mode === 'repl') { armRepl(buildWidgetCtx(user)); return; }")
+    expect(prologue).toContain("if (mode === 'repl') { armRepl(buildWidgetCtx(user)); replayPause(); return; }")
     expect(prologue).not.toContain('import(')
   })
 

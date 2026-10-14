@@ -7,6 +7,8 @@
 // Subscribing app-wide costs one channel, not one query: the feed only re-reads the
 // fleet once something has actually loaded it (see scheduleReload).
 
+import { startWhenBooted } from '~/utils/bootDeferred'
+
 export default defineNuxtPlugin(() => {
   // useSupabaseUser() holds JWT claims (id under `sub`, not `id`) — go through the
   // canonical useAuth().userId so the channel is never filtered on
@@ -14,12 +16,7 @@ export default defineNuxtPlugin(() => {
   const { userId } = useAuth()
   const { start, stop } = useBots()
 
-  watch(
-    userId,
-    (id) => {
-      if (id) start(id)
-      else stop()
-    },
-    { immediate: true }
-  )
+  // Not at login: the services start once the workspace is up (see startWhenBooted), so
+  // their channels and queries do not compete with the cloud pull the splash waits on.
+  startWhenBooted(userId, start, stop)
 })

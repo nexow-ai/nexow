@@ -260,6 +260,9 @@ export function useAuth() {
         client.from('profiles').select(PROFILE_PUBLIC_COLUMNS).eq('id', id).maybeSingle(),
         client.rpc('my_marketplace_identity')
       ])
+      // A newer sign-in or retry may have started while this read was in flight.
+      // Writing now would put the previous account's profile on the current one.
+      if (userId.value !== id) return
       if (error) {
         console.warn('[nexow] could not load profile', error)
         return

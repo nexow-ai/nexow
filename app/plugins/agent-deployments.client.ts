@@ -3,6 +3,8 @@
 // happens). Tied to the auth lifecycle like bot-signals / widget-build-jobs:
 // subscribe while signed in, tear down on sign-out.
 
+import { startWhenBooted } from '~/utils/bootDeferred'
+
 export default defineNuxtPlugin(() => {
   // useSupabaseUser() holds JWT claims (id under `sub`, not `id`) — go through the
   // canonical useAuth().userId so a truthy-but-unhydrated user never queries with
@@ -10,12 +12,7 @@ export default defineNuxtPlugin(() => {
   const { userId } = useAuth()
   const { start, stop } = useAgentDeployments()
 
-  watch(
-    userId,
-    (id) => {
-      if (id) start(id)
-      else stop()
-    },
-    { immediate: true }
-  )
+  // Not at login: the services start once the workspace is up (see startWhenBooted), so
+  // their channels and queries do not compete with the cloud pull the splash waits on.
+  startWhenBooted(userId, start, stop)
 })

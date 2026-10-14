@@ -336,19 +336,38 @@ let cancelMountSlot: (() => void) | null = null
 // cascade has to follow the rect it has then.
 const rootEl = ref<HTMLElement | null>(null)
 let _geometryPriority: number | null = null
+let _geometryEl: HTMLElement | null = null
 let _geometryGen = 0
+/** Behind every measured on-screen widget, ahead of a paused one. An element that
+ *  is not in the document yet must not sort as 0 — that is the front of the queue. */
+const GEOMETRY_UNMEASURED = 100_000
 function geometryPriority(): number {
-  if (_geometryPriority != null) return _geometryPriority
   const el = rootEl.value
-  if (!el || typeof window === 'undefined') return 0
+  // Same element as the reading cached for this turn. A different node (the box
+  // was recreated) or a cleared cache always measures again — a microtask from
+  // an earlier call only drops the reading it took, and only if nothing has
+  // measured since.
+  if (_geometryPriority != null && el && el === _geometryEl) return _geometryPriority
+  if (!el || typeof window === 'undefined') return GEOMETRY_UNMEASURED
   const r = el.getBoundingClientRect()
   const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth
-  // Row-major reading order, with columns bucketed into 100px so a slightly ragged row
-  // still reads left to right; off-screen widgets sit behind every visible one.
+  // Row-major reading order. Tops within the same 100px band are one row, so a
+  // slightly ragged row still reads left to right; left is banded the same way.
+  // A row is 1000 column-slots wide (wider than any viewport), so the next row
+  // always sorts after this one. In-view scores stay under the off-screen base,
+  // and that base stays under the paused priority (1_000_000).
+  const BAND = 100
+  const row = Math.floor(Math.max(0, r.top) / BAND)
+  const col = Math.floor(Math.max(0, r.left) / BAND)
+  const reading = Math.min(row * 1_000 + col, 99_999)
   const gen = ++_geometryGen
-  _geometryPriority = (inView ? 0 : 500) + Math.max(0, r.top) / 10 + Math.max(0, r.left) / 10000
+  _geometryEl = el
+  _geometryPriority = (inView ? 0 : GEOMETRY_UNMEASURED) + reading
   queueMicrotask(() => {
-    if (_geometryGen === gen) _geometryPriority = null
+    if (_geometryGen === gen) {
+      _geometryPriority = null
+      _geometryEl = null
+    }
   })
   return _geometryPriority
 }
@@ -459,8 +478,10 @@ watch(
   () => props.widgetId,
   (id, old) => {
     // A reused instance stays mounted under the new widget id. Drop the reading
-    // so the next ask measures the box it sits in now.
+    // before anything asks again, and bump the generation so the microtask from
+    // the previous measurement cannot clear the new one.
     _geometryPriority = null
+    _geometryEl = null
     _geometryGen++
     capture.unregister(old, captureEntry)
     if (mounted.value) capture.register(id, captureEntry)
@@ -487,18 +508,28 @@ watch(() => theme.value.colors, () => {
 // with `dark`, so the colour watcher above pushes a theme:update (ctx.theme is updated
 // in place and ctx.onThemeChange fires) exactly as it does for a recolour.
 //
-// "Chosen" = the preference moved within CHOICE_WINDOW_MS of the mode (the colour-mode
-// module resolves the value in a later job than the preference write, in the same
-// flush), or the preference is a fixed light/dark, where the mode can only move because
-// someone moved it. The OS listener only ever fires under 'system'.
-const CHOICE_WINDOW_MS = 500
-let preferenceChangedAt = Number.NEGATIVE_INFINITY
-watch(() => colorMode.preference, () => { preferenceChangedAt = performance.now() }, { flush: 'sync' })
+// "Chosen" = the preference moved in the same turn as the mode, or the preference is a
+// fixed light/dark (the mode can only move because someone moved it). The OS listener
+// only ever fires under 'system', and it does not touch the preference.
+//
+// Colour-mode applies a preference write from its own pre-flush watcher, which sets
+// `value` in a later job than the write. A wall-clock window around a sync timestamp
+// misfires across that gap: the dark watcher used to run on the default (async) flush,
+// so an OS flip queued just before a preference write — or a preference write whose
+// resolved mode landed in a later flush — was classified as the other kind. The mark
+// is set synchronously with the preference and consumed by a sync dark watcher, which
+// runs inside that pre flush, before the post flush drops a mark the mode never followed
+// (system → light while the OS is already light). A leftover mark would bless the next
+// OS flip as a choice and rebuild every widget.
+let choicePending = false
+watch(() => colorMode.preference, () => { choicePending = true }, { flush: 'sync' })
 watch(dark, (now) => {
-  const chosen = colorMode.preference !== 'system' || performance.now() - preferenceChangedAt < CHOICE_WINDOW_MS
+  const chosen = colorMode.preference !== 'system' || choicePending
+  choicePending = false
   // Before the first grant there is no document to destroy, so just follow.
   if (chosen || !mounted.value) frameDark.value = now
-})
+}, { flush: 'sync' })
+watch(() => colorMode.preference, () => { choicePending = false }, { flush: 'post' })
 // Any OTHER rebuild (an edit, a rerender) boots the document in the CURRENT mode — its
 // init message carries the live theme — so the key's idea of the mode has to follow, or
 // a later choice could compute an unchanged key for a frame built in the other mode.

@@ -9,6 +9,25 @@ const wsCount = computed(() => workspaces.value.length)
 // render placeholders (see useWidgetsActive / SCALABILITY_FINDINGS #13).
 const activeWorkspaceId = computed(() => workspaces.value[activeWorkspaceIndex.value]?.id)
 
+// A workspace pane that is not on display renders placeholders only (its mount gate is
+// false), so it is also taken out of layout and paint — except while the vertical slide
+// is passing over it, or it would be a blank band mid-transition. Same rule as the
+// pane applies to its own screens; see ~/widgets/screenBudget and .screen-dormant.
+const WORKSPACE_SLIDE_MS = 500
+const wsSlide = ref<{ from: number; to: number } | null>(null)
+let wsSlideTimer: ReturnType<typeof setTimeout> | null = null
+watch(activeWorkspaceIndex, (to, from) => {
+  if (wsSlideTimer) clearTimeout(wsSlideTimer)
+  wsSlide.value = { from: Math.min(from, to), to: Math.max(from, to) }
+  wsSlideTimer = setTimeout(() => { wsSlideTimer = null; wsSlide.value = null }, WORKSPACE_SLIDE_MS + 60)
+})
+onBeforeUnmount(() => { if (wsSlideTimer) clearTimeout(wsSlideTimer) })
+function workspaceDormant(index: number): boolean {
+  if (index === activeWorkspaceIndex.value) return false
+  const s = wsSlide.value
+  return !(s && index >= s.from && index <= s.to)
+}
+
 useAppShortcuts()
 
 // "Send privately" (0156): one dialog for every widget box, mounted below.
@@ -85,9 +104,10 @@ watch(
             }"
           >
             <section
-              v-for="ws in workspaces"
+              v-for="(ws, i) in workspaces"
               :key="ws.id"
               class="w-full shrink-0"
+              :class="workspaceDormant(i) ? 'screen-dormant' : undefined"
               :style="{ height: `${100 / wsCount}%` }"
             >
               <WorkspacePane :workspace="ws" :active="ws.id === activeWorkspaceId" />

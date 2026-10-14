@@ -17,6 +17,10 @@ const props = defineProps<{
   pattern: CanvasPatternKey
   aurora: boolean
   vignette: CanvasVignetteKey
+  /** The canvas is not the screen being looked at (another screen or workspace is, or a
+   *  detail view covers it). Every screen of every workspace stays mounted, so without
+   *  this each one keeps drifting two full-size blurred blobs nobody can see. */
+  inactive?: boolean
 }>()
 
 const showNoise = computed(() => props.pattern === 'noise')
@@ -50,7 +54,7 @@ onBeforeUnmount(() => {
     <div
       v-if="aurora"
       class="absolute inset-0"
-      :class="hidden ? 'canvas-aurora--paused' : ''"
+      :class="hidden || inactive ? 'canvas-aurora--paused' : ''"
     >
       <div class="canvas-aurora__blob canvas-aurora__blob--a" />
       <div class="canvas-aurora__blob canvas-aurora__blob--b" />

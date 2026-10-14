@@ -89,6 +89,28 @@ function migratedMarker(): DocWrite {
   return { collection: 'meta', docId: META_MIGRATED_DOC_ID, data: { at: Date.now() } }
 }
 
+/** Per-account "the cloud already carries the completion marker" hint. The probe below is
+ *  a network round trip that sits under the splash on EVERY boot, and for a migrated
+ *  account it always answers "skip". Only a POSITIVE answer (or a flush that delivered
+ *  the marker) is remembered, so a cleared profile or a new device simply probes once. */
+const migratedHintKey = (uid: string): string => `nexow-migrated:${uid}`
+
+function migratedHint(uid: string): boolean {
+  try {
+    return localStorage.getItem(migratedHintKey(uid)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberMigrated(uid: string): void {
+  try {
+    localStorage.setItem(migratedHintKey(uid), '1')
+  } catch {
+    /* blocked storage — the next boot just probes again */
+  }
+}
+
 /**
  * Seed user_docs from the legacy copies if the account was never migrated.
  * Call while the storage mode is still 'local' (so exportBundle reads IndexedDB)
@@ -106,6 +128,7 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
   if (!client) return false
   const uid = await liveUid()
   if (!uid) return false
+  if (migratedHint(uid)) return false
 
   // A hung probe (mobile radio still waking) must not sit under the splash, and
   // must not migrate either — seeding on top of unknown state is how data gets
@@ -130,7 +153,11 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
   } catch {
     return false
   }
-  if (error || (count ?? 0) > 0) return false
+  if (error) return false
+  if ((count ?? 0) > 0) {
+    rememberMigrated(uid)
+    return false
+  }
 
   const [snapshot, local] = await Promise.all([
     legacySnapshotBundle(client, uid),
@@ -148,7 +175,7 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
     // (and a device that acquires stale IDB later can never re-union it over the
     // account). Best-effort: a failed flush just re-probes next boot.
     enqueueDocs([migratedMarker()])
-    await flushOutbox()
+    if (await flushOutbox()) rememberMigrated(uid)
     return false
   }
 
@@ -178,5 +205,6 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
   enqueueDocs([...writes, migratedMarker()])
   const flushed = await flushOutbox()
   if (!flushed) throw new Error('legacy migration could not reach the cloud')
+  rememberMigrated(uid)
   return true
 }
