@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { whenIdle } from '~/utils/idle'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -136,6 +137,38 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 // Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
 // and collision keep reserving their spot (unhiding never overlaps anything).
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
+
+// BOXES IN BATCHES. A box is a header, a menu, a body and a hundred-odd nodes of chrome,
+// and a screen that mounts for the first time (a cold screen switch, a boot) built every
+// one of them in the same task — measured, 24 boxes were one 800ms freeze landing on
+// the frame the slide started on. The first batch mounts at once; each idle slice adds
+// the next, so the whole screen is up within a few frames with the browser free in
+// between. Widgets added later never wait (the count only ever trails the list by a
+// first mount's worth), and the mount queue keeps ordering the runtimes themselves.
+const BOX_BATCH = 8
+const revealedBoxes = ref(import.meta.client ? BOX_BATCH : Number.POSITIVE_INFINITY)
+const renderedFreeWidgets = computed(() =>
+  revealedBoxes.value >= visibleFreeWidgets.value.length
+    ? visibleFreeWidgets.value
+    : visibleFreeWidgets.value.slice(0, revealedBoxes.value)
+)
+let stopReveal: (() => void) | null = null
+function revealBoxes() {
+  stopReveal?.()
+  stopReveal = null
+  if (revealedBoxes.value >= visibleFreeWidgets.value.length) return
+  stopReveal = whenIdle(() => {
+    stopReveal = null
+    revealedBoxes.value = Math.min(visibleFreeWidgets.value.length, revealedBoxes.value + BOX_BATCH)
+    revealBoxes()
+  }, 80)
+}
+watch(() => visibleFreeWidgets.value.length, (n) => {
+  // Growth after the first mount is the user adding a widget: show it now.
+  if (revealedBoxes.value >= n - 1 && n > 0) revealedBoxes.value = Math.max(revealedBoxes.value, n)
+  revealBoxes()
+}, { immediate: true })
+onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
 const groups = computed(() => props.dashboard.groups ?? [])
 // Whiteboard annotation layer (see the insert handlers further down). Declared
 // up here with the other canvas-level collections because the reflow layout
@@ -1444,7 +1477,7 @@ async function confirmRemoveWidget() {
       />
 
       <DashboardWidgetBox
-        v-for="w in visibleFreeWidgets"
+        v-for="w in renderedFreeWidgets"
         :key="w.id"
         :widget="w"
         :closing="widgetIsClosing(w.id)"
