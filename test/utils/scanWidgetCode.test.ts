@@ -55,6 +55,14 @@ describe('detectDirectNetworkCalls', () => {
 })
 
 describe('scanWidgetCode', () => {
+  it('caches an empty, null, or undefined source instead of scanning it again', () => {
+    const empty = scanWidgetCode('')
+    expect(empty).toEqual({ venueIds: [], openApis: [], custom: null })
+    expect(scanWidgetCode('')).toBe(empty)
+    expect(scanWidgetCode(null)).toBe(empty)
+    expect(scanWidgetCode(undefined)).toBe(empty)
+  })
+
   it('collects explicit provider literals', () => {
     const out = scanWidgetCode("ctx.data.history({ provider: 'binance' }); ctx.data.query({ provider: 'clickhouse' })")
     expect(out.venueIds).toEqual(['binance', 'clickhouse'])

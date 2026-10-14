@@ -102,15 +102,17 @@ const MAX_OPEN_APIS = 12
  * boot's second screen hit every time.
  */
 const MEMO_CAP = 96
-function memoByCode<T>(fn: (code: string) => T): (code: string) => T {
+function memoByCode<T>(fn: (code: string) => T): (code: string | null | undefined) => T {
   const cache = new Map<string, T>()
-  return (code: string): T => {
-    if (!code) return fn(code)
-    const hit = cache.get(code)
-    if (hit !== undefined) return hit
-    const out = fn(code)
-    if (cache.size >= MEMO_CAP) cache.delete(cache.keys().next().value!)
-    cache.set(code, out)
+  return (code: string | null | undefined): T => {
+    // A new box has no source yet. Empty, null, and undefined all scan to the
+    // same empty answer, and the header badges ask on every mount — skipping the
+    // cache for a falsy source recomputed that answer every time.
+    const key = code ?? ''
+    if (cache.has(key)) return cache.get(key) as T
+    const out = fn(key)
+    if (cache.size >= MEMO_CAP) cache.delete(cache.keys().next().value as string)
+    cache.set(key, out)
     return out
   }
 }
