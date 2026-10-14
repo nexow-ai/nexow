@@ -6,7 +6,9 @@
 // middleware's own rate limit and body cap.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { createError, defineEventHandler } from 'h3'
+import { createEvent, type H3Event } from 'h3'
+import { IncomingMessage, ServerResponse } from 'node:http'
+import { Socket } from 'node:net'
 import { guardScope, MAX_BODY_BYTES, RATE_RULES } from '~~/server/utils/requestGuards'
 
 const db = vi.hoisted(() => ({
@@ -34,19 +36,28 @@ vi.mock('~~/server/utils/supabaseService', () => ({
 }))
 
 let bodyToReturn: unknown
-const g = globalThis as Record<string, unknown>
 
-beforeAll(() => {
-  g.defineEventHandler = defineEventHandler
-  g.createError = createError
-  g.readBody = vi.fn(async () => bodyToReturn)
-  g.setResponseStatus = vi.fn((event: { status?: number }, code: number) => { event.status = code })
-})
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  readBody: vi.fn(async () => bodyToReturn)
+}))
 
-type Event = { status?: number; node: { req: { headers: Record<string, string>; socket: { remoteAddress: string } } } }
-let handler: (event: Event) => Promise<unknown>
+// `setResponseStatus` is also a Nuxt app composable; under Vitest the real one takes its
+// client branch and the 204 never lands on the response. Point that import back at h3 (the same
+// fix test/server/contactAndHealth.test.ts documents) so the status asserted is the real one.
+vi.mock('#app/composables/ssr', async () => ({
+  setResponseStatus: (await vi.importActual<typeof import('h3')>('h3')).setResponseStatus
+}))
+
+let lastRes: ServerResponse
+let handler: (event: H3Event) => Promise<unknown>
 
 beforeAll(async () => {
+  const h3 = await import('h3')
+  const g = globalThis as Record<string, unknown>
+  for (const name of ['defineEventHandler', 'createError', 'readBody', 'setResponseStatus']) {
+    g[name] = (h3 as unknown as Record<string, unknown>)[name]
+  }
   handler = (await import('~~/server/api/rum.post')).default as unknown as typeof handler
 })
 
@@ -55,9 +66,14 @@ const sample = {
   bootMs: 7000, steps: { hydrate: 3000, mount: 1500 }, lcp: 3200, cls: 0.02, inp: 220, longTasks: 12, longTaskMs: 900
 }
 
+/** A real event from a client at 203.0.113.9 — the route must neither read nor store that. */
 const call = () => {
-  const event: Event = { node: { req: { headers: { 'cf-connecting-ip': '203.0.113.9' }, socket: { remoteAddress: '203.0.113.9' } } } }
-  return handler(event).then((result) => ({ result, status: event.status }))
+  const req = new IncomingMessage(new Socket())
+  req.method = 'POST'
+  req.url = '/api/rum'
+  req.headers['cf-connecting-ip'] = '203.0.113.9'
+  lastRes = new ServerResponse(req)
+  return handler(createEvent(req, lastRes)).then((result) => ({ result, status: lastRes.statusCode }))
 }
 
 beforeEach(() => {
