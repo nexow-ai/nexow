@@ -149,6 +149,30 @@ describe.skipIf(!RUN)('e2e performance', () => {
         await b.close()
       }
     }
+    // One extra instrumented boot: where does the main-thread blocking (TBT) actually come from?
+    let bootLead = ''
+    {
+      const b = await launchChrome({ profile: PROFILE, headless: process.env.PERF_HEADED !== '1' })
+      try {
+        const p = await Page.open(b)
+        await p.addInitScript(initScript)
+        await p.clearCache(true)
+        if (CPU > 1) await p.throttle(CPU)
+        let trace: Awaited<ReturnType<typeof traced>> | undefined
+        let prof: Awaited<ReturnType<typeof profiled>> | undefined
+        trace = await traced(p, async () => {
+          prof = await profiled(p, async () => { await loadApp(p, { profile: !!PROFILE }); await sleep(2500) }, 8)
+        })
+        const own = prof?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
+        const files = prof?.byFile.filter(h => !h.where.includes('(native/idle)')).slice(0, 3)
+        bootLead = `boot trace: ${trace.slices.slice(0, 4).map(t => `${t.name} ${t.ms}ms`).join(', ')}` +
+          (files?.length ? ` · script by file: ${files.map(h => `${h.where} ${h.pct}%`).join('; ')}` : '') +
+          (own?.length ? ` · app code: ${own.map(h => `${h.where} ${h.pct}%`).join('; ')}` : '')
+        raw.bootProfile = { trace, prof }
+      } finally {
+        await b.close()
+      }
+    }
     const med = (k: string) => median(runs.map(r => r[k] ?? 0))
     raw.coldLoad = { runs, bootTrace }
     const s = `cold load (${auth}, median of ${RUNS})`
@@ -156,7 +180,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
       finding(s, 'fcp', med('fcp')),
       finding(s, 'lcp', med('lcp'), 'SPA shell: LCP ≈ time to boot the JS bundle'),
       finding(s, 'cls', med('cls')),
-      finding(s, 'tbt', med('tbt'), 'main-thread blocking while the bundle boots/hydrates'),
+      finding(s, 'tbt', med('tbt'), bootLead || 'main-thread blocking while the bundle boots/hydrates'),
       finding(s, 'appReady', med('usableAt'), `splash gone (header at ${round(med('headerAt'))}ms). ` + (bootTrace ?? 'no [nexow] boot line captured (local-first/bypass boot, or the wall)')),
       finding(s, 'domNodes', med('nodes')),
       finding(s, 'heapMb', med('heapMb'))

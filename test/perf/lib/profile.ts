@@ -34,8 +34,8 @@ export async function profiled(page: Page, fn: () => Promise<void>, top = 6): Pr
   const ownerOf = (id: number): string => {
     for (let cur: number | undefined = id; cur !== undefined; cur = parent.get(cur)) {
       const f = byId.get(cur)?.callFrame
-      if (f && f.url && !f.url.includes('node_modules') && /\/(app|server)\//.test(f.url)) {
-        return `${f.functionName || '(anonymous)'} ${tidy(f.url).replace(/^.*?(app\/)/, '$1')}:${f.lineNumber + 1}`
+      if (f && f.url && !f.url.includes('node_modules') && !f.url.includes('/.vite/') && /\/(_nuxt|app|server)\//.test(f.url)) {
+        return `${f.functionName || '(anonymous)'} ${tidy(f.url)}:${f.lineNumber + 1}`
       }
     }
     return '(no app frame)'
