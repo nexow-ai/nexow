@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.3...v0.35.1-dev.4) (2026-10-14)
+
+
+### Bug Fixes
+
+* **contact:** route every inquiry to admin@nexow.ai ([24f0a49](https://github.com/nexow-ai/nexow/commit/24f0a49dc8bce558169f0f395d5e2a677e3634c1))
+
 ## [0.35.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.2...v0.35.1-dev.3) (2026-10-14)
 
 
