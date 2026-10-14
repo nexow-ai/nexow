@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.6...v0.35.1-dev.7) (2026-10-14)
+
+
+### Performance Improvements
+
+* **boot:** measure chrome only after the splash leaves ([69343be](https://github.com/nexow-ai/nexow/commit/69343be431c0d08708523bdbabfe3b7aff7f563f))
+* **boot:** measure the header once the splash element is gone ([6a1a9d4](https://github.com/nexow-ai/nexow/commit/6a1a9d4f9e0ebb272ed9628c4bb7685f58195b70))
+* **connections:** serve venue banners as webp ([6c5ed30](https://github.com/nexow-ai/nexow/commit/6c5ed3097afb74271589cf650ec077ee81451527))
+* **dashboard:** leave a hidden screen's boxes alone when a panel opens ([b0497da](https://github.com/nexow-ai/nexow/commit/b0497daade289bdfb0ebcbb25f686a6a6b0dba09))
+* **splash:** draw the loading field without a layout each frame ([1e382cc](https://github.com/nexow-ai/nexow/commit/1e382cc486c9f2a491041323f50546a91170aca9))
+* **ui:** let a resize observer deliver the first shell size ([7b7b706](https://github.com/nexow-ai/nexow/commit/7b7b706b4e42995c62923f7f30c27757df543ede))
+* **ui:** skip a shell measurement inside a dormant panel ([bdf2698](https://github.com/nexow-ai/nexow/commit/bdf2698f49426c5782744dfd43e05592bcac485d))
+* **ui:** stop pausing every animation in a dormant panel ([d480d40](https://github.com/nexow-ai/nexow/commit/d480d40c8fe4ba68e773ec309bf3c69459aea102))
+
 ## [0.35.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.5...v0.35.1-dev.6) (2026-10-14)
 
 
