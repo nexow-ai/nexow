@@ -126,7 +126,7 @@ beforeEach(() => {
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
 async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: OffScreenLinkEntry[] } = {}) {
-  return mountSuspended(WidgetBox, {
+  const wrapper = await mountSuspended(WidgetBox, {
     props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
     global: {
       stubs,
@@ -145,6 +145,11 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
       }
     }
   })
+  // The header's hover actions mount on first pointer contact (lazy by design); a user reaches
+  // the buttons by hovering the bar, so the helper does the same.
+  const hdr = wrapper.find('.widget-hdr')
+  if (hdr.exists()) { await hdr.trigger('pointerenter'); await nextTick() }
+  return wrapper
 }
 
 // The menu is teleported to <body>, and a section row (View, Zoom, Share…)
