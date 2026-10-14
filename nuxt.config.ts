@@ -254,7 +254,11 @@ export default defineNuxtConfig({
         '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
-        '*/5 * * * *': ['billing:sweep']
+        '*/5 * * * *': ['billing:sweep'],
+        // Tombstone purge: user_docs keeps a dead row per deleted doc so offline devices learn
+        // of the delete; nothing else removes them, and boot cost grows with them. Once a
+        // day, off-peak (cron also declared in wrangler.jsonc).
+        '17 3 * * *': ['docs:purge']
       }
       : {},
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset

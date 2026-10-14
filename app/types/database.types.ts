@@ -3600,6 +3600,10 @@ export interface Database {
         Args: { p_now?: string }
         Returns: number
       }
+      purge_user_doc_tombstones: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
       can_dm: {
         Args: { p_sender: string; p_recipient: string }
         Returns: boolean
