@@ -27,6 +27,7 @@
 // parameters and a theme's look are the product, so the card shows the pitch and a
 // Buy button, and the code arrives only after a settled payment. `owned` is the
 // server's answer, so an author browsing their own listing sees Add, not Buy.
+import { whenIdle } from '~/utils/idle'
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { PROVIDERS } from '~/connections'
@@ -69,6 +70,7 @@ const connector = ref<string>('all')
 const priceFilter = ref<'all' | 'free' | 'paid'>('all')
 const sort = ref<'installs' | 'recent'>('installs')
 const rows = ref<CatalogueAsset[]>([])
+
 const loading = ref(false)
 const done = ref(false)
 const busy = ref<string | null>(null)
@@ -431,6 +433,35 @@ const grid = ref<HTMLElement | null>(null)
 // readable description and its two actions without crowding.
 const { columns } = useGridColumns(grid, { minCardPx: 240, gapPx: 6 })
 
+// FIRST ROWS NOW, THE REST AT IDLE. A page is 24 cards and every card is a Nuxt UI
+// composition (buttons, badges, a preview), so mounting a whole page in the click's own
+// task was a 400-500ms long task on a production build — the panel slid open onto a
+// frozen frame. The rows that fit above the fold mount with the panel; each idle slice
+// then reveals the next few, well before the user has scrolled to them.
+const shownCount = ref(0)
+const shownRows = computed(() => rows.value.slice(0, shownCount.value))
+let stopReveal: (() => void) | null = null
+/** Enough rows for two grid lines, and never fewer than a handful. */
+const firstBatch = () => Math.max(6, columns.value * 2)
+function revealMore() {
+  stopReveal?.()
+  stopReveal = null
+  if (shownCount.value >= rows.value.length) return
+  stopReveal = whenIdle(() => {
+    stopReveal = null
+    shownCount.value = Math.min(rows.value.length, shownCount.value + firstBatch())
+    revealMore()
+  }, 120)
+}
+watch(rows, (next, prev) => {
+  // A fresh list (filter, sort, kind) starts over from the first rows; more pages
+  // appended to the same list keep what is shown and reveal the rest.
+  const fresh = !prev || !next.length || !prev.length || next[0] !== prev[0]
+  shownCount.value = fresh ? Math.min(next.length, firstBatch()) : Math.min(shownCount.value, next.length)
+  revealMore()
+}, { immediate: true })
+onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
+
 // ---- Installing --------------------------------------------------------------
 
 async function install(row: CatalogueAsset, target: 'canvas' | 'library') {
@@ -699,7 +730,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
         >
           <div
-            v-for="row in rows"
+            v-for="row in shownRows"
             :key="row.assetId"
             class="min-w-0"
           >
