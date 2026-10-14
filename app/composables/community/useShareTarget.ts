@@ -71,9 +71,12 @@ export function useShareTarget() {
       const parsed = JSON.parse(raw) as (Partial<SharePayload> & { at?: unknown }) | null
       if (!parsed || typeof parsed.url !== 'string' || !parsed.url) return null
       // Expired — or written by a build that did not timestamp it, which is by definition
-      // older than this change. Dropped for good so it cannot bounce a later boot either.
-      const age = typeof parsed.at === 'number' ? Date.now() - parsed.at : Infinity
-      if (age > PENDING_TTL_MS) {
+      // older than this change. A timestamp in the future (clock skew, a corrupted
+      // stash) has a negative age, and `age > TTL` would keep it forever. Dropped for
+      // good so it cannot bounce a later boot either.
+      const stamped = typeof parsed.at === 'number' && Number.isFinite(parsed.at)
+      const age = stamped ? Date.now() - (parsed.at as number) : Infinity
+      if (!stamped || age < 0 || age > PENDING_TTL_MS) {
         sessionStorage.removeItem(PENDING_KEY)
         return null
       }

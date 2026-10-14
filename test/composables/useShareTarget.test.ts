@@ -83,6 +83,16 @@ describe('useShareTarget', () => {
     }
   })
 
+  it('drops a stash whose timestamp is in the future', () => {
+    const share = useShareTarget()
+    sessionStorage.setItem('nexow-share-pending', JSON.stringify({
+      url: 'https://example.com/skew',
+      at: Date.now() + 60_000
+    }))
+    expect(share.readPending()).toBeNull()
+    expect(sessionStorage.getItem('nexow-share-pending')).toBeNull()
+  })
+
   it('treats a stash from a build that did not timestamp it as expired', () => {
     const share = useShareTarget()
     sessionStorage.setItem('nexow-share-pending', JSON.stringify({ url: 'https://example.com/old' }))
