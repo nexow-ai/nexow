@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.35.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.2...v0.35.1-dev.3) (2026-10-14)
+
+
+### Bug Fixes
+
+* **boot:** give up only after the boot has gone silent ([fb39968](https://github.com/nexow-ai/nexow/commit/fb39968fc149eafb247cfdc8be64ad513bfd4be8))
+* **dashboard:** keep markdown links from leaving the workspace ([936c6b3](https://github.com/nexow-ai/nexow/commit/936c6b3b19c7f3353b58a5dec29b3af576532d3a))
+* **devices:** ignore a heartbeat 403 that is not ours ([b29c962](https://github.com/nexow-ai/nexow/commit/b29c9624463ad43d706a6545110ab94c8e6bcc21))
+* **share:** expire a stashed share after thirty minutes ([d147e7e](https://github.com/nexow-ai/nexow/commit/d147e7e69cbe9e95260fb66a85dd23dbe85c3f21))
+* **splash:** keep the boot splash on unless NUXT_NO_SPLASH is set ([6a5579b](https://github.com/nexow-ai/nexow/commit/6a5579baaf81745a22bc07dc605f7279876e3395))
+* **sync:** let one tab write the device snapshot ([f9151db](https://github.com/nexow-ai/nexow/commit/f9151dbbe4984d9ffde52d80e1f443f48ef7ddeb))
+
+
+### Features
+
+* **codegen:** lint widgets against a performance contract ([4a45b78](https://github.com/nexow-ai/nexow/commit/4a45b78cc72e9d59380129d38b0f4444037d545f))
+* **codegen:** reject ctx.store used as a time series ([ff47dea](https://github.com/nexow-ai/nexow/commit/ff47dea9312b20f12157f4b98ed98843b1f9127b))
+* **native:** open a notification without reloading the app ([e907dc4](https://github.com/nexow-ai/nexow/commit/e907dc46d45bbd1190d14d384ced2ed7df502040))
+* **sync:** boot from a device snapshot and shard the full pull ([ef99aad](https://github.com/nexow-ai/nexow/commit/ef99aad78885aeaf05496a2da09fe1586d1f842f))
+* **sync:** observe cache writes and load a silent snapshot ([73f2fdc](https://github.com/nexow-ai/nexow/commit/73f2fdc3ef896d327b23cad4fc9bb52f2feead01))
+
+
+### Performance Improvements
+
+* **app:** stop silent reloads after a deploy ([90832e7](https://github.com/nexow-ai/nexow/commit/90832e77d3b782923c971bb59a1ba4a842fa241a))
+* **splash:** dismiss the overlay once boot data is ready ([7ed6832](https://github.com/nexow-ai/nexow/commit/7ed6832a6b5e53ccd87dcd140a58135aa928053c))
+* **sync:** skip tombstones on the cold pull ([31d37ae](https://github.com/nexow-ai/nexow/commit/31d37aed285d434a2e45549a6228c95adbaece61))
+* **widgets:** mount visible boxes first and raise boot concurrency ([d9d3ee5](https://github.com/nexow-ai/nexow/commit/d9d3ee57635edecc4fa4d688fdf3bcea18d6d7ed))
+* **widgets:** shorten the boot-gate stall and timeout ([d961493](https://github.com/nexow-ai/nexow/commit/d9614937e6750ffb4579e22b284834a17cfaf0c7))
+* **widgets:** start CDN fetches at parse and keep theme flips live ([7d03cbd](https://github.com/nexow-ai/nexow/commit/7d03cbd9fb70b888dd973e72c468baa691198efa))
+
 ## [0.35.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.35.1-dev.1...v0.35.1-dev.2) (2026-10-07)
 
 
