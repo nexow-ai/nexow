@@ -168,8 +168,16 @@ describe.skipIf(!RUN)('e2e performance', () => {
         if (CPU > 1) await p.throttle(CPU)
         let trace: Awaited<ReturnType<typeof traced>> | undefined
         let prof: Awaited<ReturnType<typeof profiled>> | undefined
+        // Sign in (and clear first-run modals) OUTSIDE the traced window: otherwise the trace spans the
+        // auth wall + sign-in + reload and inflates style/layout time with work no returning user pays.
+        await loadApp(p, { profile: !!PROFILE })
+        await sleep(1500)
         trace = await traced(p, async () => {
-          prof = await profiled(p, async () => { await loadApp(p, { profile: !!PROFILE }); await sleep(2500) }, 8)
+          prof = await profiled(p, async () => {
+            await p.goto(BASE_URL + '/')
+            await p.waitFor(`!!document.querySelector('header.chrome-header')`, 120_000, 'header on traced reload').catch(() => {})
+            await sleep(2500)
+          }, 8)
         })
         const own = prof?.byOwner.filter(h => h.where !== '(no app frame)').slice(0, 3)
         const files = prof?.byFile.filter(h => !h.where.includes('(native/idle)')).slice(0, 3)
