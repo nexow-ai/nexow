@@ -20,6 +20,9 @@ const tidy = (url: string) => {
 
 /** Run `fn` under the sampling profiler and fold the samples. Idle samples are dropped. */
 export async function profiled(page: Page, fn: () => Promise<void>, top = 6): Promise<Profiled> {
+  // A previous window that timed out can leave the profiler running; reset so this one starts clean.
+  await page.send('Profiler.stop').catch(() => {})
+  await page.send('Profiler.disable').catch(() => {})
   await page.send('Profiler.enable')
   await page.send('Profiler.setSamplingInterval', { interval: 500 })
   await page.send('Profiler.start')
@@ -147,6 +150,8 @@ export async function traced(page: Page, fn: () => Promise<void>, top = 8): Prom
   const events: TraceEvent[] = []
   const onData = (p: { value: TraceEvent[] }) => { events.push(...p.value) }
   page.browser.cdp.on('Tracing.dataCollected', onData)
+  // A window that died mid-trace leaves tracing on; end it first (ignore "not started").
+  await page.send('Tracing.end').catch(() => {})
   const done = new Promise<void>(res => page.browser.cdp.on('Tracing.tracingComplete', () => res()))
   await page.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline,disabled-by-default-devtools.timeline' })
   await fn()

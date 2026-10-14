@@ -695,12 +695,25 @@
 
       let raf = 0
       let running = true
+      // The field is decoration over a boot that is already the busiest the main
+      // thread ever gets. Two things kept it from being free: a size re-check every
+      // frame (`clientWidth` is a layout read — on a document the boot is still
+      // building, that is a forced layout of the whole page sixty times a second) and
+      // a full repaint every frame. Thirty frames a second is indistinguishable for
+      // a drifting dot field, and the size is re-checked twice a second instead.
+      let lastDraw = 0
+      let lastSizeCheck = 0
       const draw = (now) => {
         if (!running) return
+        if (now - lastDraw < 30) { raf = requestAnimationFrame(draw); return }
+        lastDraw = now
         // A frame can land before the observer has caught a resize (first paint,
-        // the tick right after a rotation) — re-check cheaply rather than draw
-        // into a canvas whose backing store no longer matches its box.
-        if (field.clientWidth !== vw || field.clientHeight !== vh) resize()
+        // the tick right after a rotation) — re-check rather than draw into a
+        // canvas whose backing store no longer matches its box.
+        if (now - lastSizeCheck > 500) {
+          lastSizeCheck = now
+          if (field.clientWidth !== vw || field.clientHeight !== vh) resize()
+        }
         ctx.clearRect(0, 0, vw, vh)
 
         // Auto-drift target when the pointer hasn't moved recently, so the field

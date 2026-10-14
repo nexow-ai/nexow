@@ -61,14 +61,19 @@ function gestureFindings(scenario: string, g: Gesture, hint: Record<string, stri
  */
 async function togglePanel(page: Page, id: string, wantOpen: boolean) {
   // A late modal (badge, bonus) can land on top of the header mid-run and swallow the click.
-  await clearOverlays(page)
-  const r = await rectOf(page, `[data-panel-toggle="${id}"]`)
-  if (!r) throw new Error(`no toggle for panel "${id}"`)
-  await page.click(r.x + r.w / 2, r.y + r.h / 2)
-  const ok = await page.waitFor(
-    `document.querySelector('[data-panel-toggle="${id}"]')?.classList.contains('chrome-tab-panel--active') === ${wantOpen}`, 3000, `panel ${id} ${wantOpen ? 'open' : 'closed'}`
-  ).then(() => true, () => false)
-  if (!ok) throw new Error(`panel "${id}" did not ${wantOpen ? 'open' : 'close'} after a click`)
+  const isNow = `document.querySelector('[data-panel-toggle="${id}"]')?.classList.contains('chrome-tab-panel--active') === ${wantOpen}`
+  // The header toggles move while a panel slides, so a click can land on the old position. One
+  // retry after the row settles; a click that STILL does nothing is a real failure.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await clearOverlays(page)
+    if (attempt) await settlePanels(page)
+    if (await page.eval<boolean>(isNow)) return
+    const r = await rectOf(page, `[data-panel-toggle="${id}"]`)
+    if (!r) throw new Error(`no toggle for panel "${id}"`)
+    await page.click(r.x + r.w / 2, r.y + r.h / 2)
+    if (await page.waitFor(isNow, 3000, `panel ${id}`).then(() => true, () => false)) return
+  }
+  throw new Error(`panel "${id}" did not ${wantOpen ? 'open' : 'close'} after a click`)
 }
 
 /** Wait until the header toggles stop moving (a closing panel reflows them for ~260ms). */
@@ -204,7 +209,10 @@ describe.skipIf(!RUN)('e2e performance', () => {
       add(finding(`workspace (${auth}, empty)`, 'workspaceReady', r.headerAt ?? 0, 'header only — no widgets on the starting screen'))
       return
     }
-    await page.waitFor(`(() => { const b = document.querySelectorAll('[data-widget-id]'); const f = document.querySelectorAll('[data-widget-id] iframe'); return b.length > 0 && f.length >= b.length })()`, 20_000, 'every widget box has a mounted frame').catch(() => {})
+    // Only boxes actually in the viewport count: the app deliberately parks off-screen screens and
+    // boxes (live budget), so waiting for EVERY frame measures a timeout, not a paint.
+    const VISIBLE = `[...document.querySelectorAll('[data-widget-id]')].filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth })`
+    await page.waitFor(`(() => { const v = ${VISIBLE}; return v.length > 0 && v.every(b => b.querySelector('iframe')) })()`, 30_000, 'every visible widget box has a mounted frame').catch(() => {})
     const painted = Date.now() - t0
     const counts = await widgetCounts(page)
     raw.workspace = { counts0, counts, paintedAfterHeaderMs: painted, headerAt: r.headerAt }

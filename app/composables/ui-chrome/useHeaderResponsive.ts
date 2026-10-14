@@ -36,6 +36,7 @@
 // there is no hydration flash. Follows the module-singleton pattern of
 // useToolbar/usePersistedState and the ResizeObserver teardown of DashboardCanvas.
 
+import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 import type { LogoMode } from '~/composables/settings/useAppearance'
 import { useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
 
@@ -312,7 +313,20 @@ function build(): HeaderResponsiveApi {
     if (!Number.isNaN(gap)) metrics.tabGapW = gap
   }
 
+  // Nothing is measured until the boot splash has left: the header's ResizeObserver
+  // fires on every mount the boot makes beside it, and each measure here is a layout
+  // read that forces a layout of the half-built document. The first measure comes
+  // with the gate (bounded), and nothing in the header is visible before it anyway.
+  let bootDone = !import.meta.client || !bootSplashUp()
+  let bootWaited = false
   function measure() {
+    if (!bootDone) {
+      if (!bootWaited) {
+        bootWaited = true
+        void whenBootWidgetsSettled().then(() => { bootDone = true; measure() })
+      }
+      return
+    }
     if (!headerEl) return
     const clientW = Math.round(headerEl.clientWidth)
     if (clientW !== metrics.clientW) metrics.clientW = clientW

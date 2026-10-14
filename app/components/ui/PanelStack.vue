@@ -31,6 +31,7 @@
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { whenIdle } from '~/utils/idle'
+import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 defineProps<{
   overlay: boolean
@@ -116,8 +117,9 @@ const warmOrder = computed(() => {
 const warmed = computed(() => new Set(warmOrder.value.slice(0, warmCount.value)))
 
 let warmupStop: (() => void) | null = null
+let warmupGone = false
 function stepWarmup() {
-  if (warmCount.value >= warmOrder.value.length) return
+  if (warmupGone || warmCount.value >= warmOrder.value.length) return
   // The first step waits out the boot itself; the rest are one gap apart, so a
   // browser that is genuinely idle releases them a frame at a time and a busy one
   // still finishes in a couple of seconds.
@@ -127,8 +129,15 @@ function stepWarmup() {
     stepWarmup()
   }, gap)
 }
-onMounted(stepWarmup)
-onBeforeUnmount(() => { warmupStop?.(); warmupStop = null })
+// Not a single panel before the boot splash has left. The warm-up used to start 600ms
+// after the stack mounted — squarely inside the widget boot — and every panel tree
+// mounts things that measure themselves (sub-tab shells, segmented controls, Reka's
+// checkboxes reading a label's innerText): each read forces a layout of a document
+// that the boot is still building. A cold-boot profile charged over a second of the
+// main thread to those reads alone, under a splash that hides every panel anyway.
+// The gate is bounded (it gives up on a stalled widget), so the warm-up always starts.
+onMounted(() => { void whenBootWidgetsSettled().then(() => { if (!warmupGone) stepWarmup() }) })
+onBeforeUnmount(() => { warmupGone = true; warmupStop?.(); warmupStop = null })
 
 /** Panels that opened before the warm-up did. Sticky: a panel opened and closed
  *  again inside that window must not be torn down and rebuilt at idle. */

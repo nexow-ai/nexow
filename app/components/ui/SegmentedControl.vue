@@ -120,6 +120,11 @@ function measureLabels() {
   const root = rootEl.value
   const mirror = mirrorEl.value
   if (!root || !mirror) return
+  // Inside a dormant panel (content-visibility: hidden) there is nothing to measure,
+  // and every read below would force a layout of the whole document — these controls
+  // sit by the dozen in panels that warm up behind the boot splash and re-measure on
+  // each parent render. The observer delivers the real size when the panel opens.
+  if (root.closest('.chrome-panel-dormant, .screen-dormant')) return
 
   const iconItems = props.items.filter(item => item.icon)
   const n = iconItems.length

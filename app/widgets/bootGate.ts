@@ -198,3 +198,14 @@ export function __resetBootGate(): void {
 export function bootGateState(): { phase: Phase, total: number, done: number } {
   return { phase: _phase, total: _total, done: _done }
 }
+
+/**
+ * Is the boot splash still covering the app? Cheap (one id lookup, no layout) — for
+ * the chrome's measuring code to skip its reads while nothing it measures can be
+ * seen, and to measure at once in a boot that never had a splash (tests, NUXT_NO_SPLASH).
+ * The splash plugin removes the element when the gate settles.
+ */
+export function bootSplashUp(): boolean {
+  return typeof document !== 'undefined' && !!document.getElementById('nexow-splash')
+}
+

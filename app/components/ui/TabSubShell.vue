@@ -59,7 +59,10 @@ const cover = computed(() => {
 let ro: ResizeObserver | null = null
 
 onMounted(() => {
-  measure()
+  // No read at mount inside a dormant panel: these shells mount by the dozen while
+  // panels warm up, and each rect read there forced a layout of the whole document for
+  // a tab nobody could see. The observer delivers the real size when the panel opens.
+  if (!shellEl.value?.closest('.chrome-panel-dormant, .screen-dormant')) measure()
   if (!import.meta.client || typeof ResizeObserver === 'undefined') return
   ro = new ResizeObserver(() => measure())
   if (shellEl.value) ro.observe(shellEl.value)

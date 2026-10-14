@@ -12,6 +12,7 @@
 
 import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 import { localFrame } from '~/utils/localRect'
+import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth, overlayActive } = usePanelBehavior()
@@ -158,8 +159,18 @@ function settle() {
   rafId = requestAnimationFrame(settle)
 }
 
+// Nothing is measured while the boot splash is up. Every mutation the boot makes to
+// the bars restarted the settle loop, and each of its reads forced a layout of a
+// document still being built — measured on a cold boot, the single largest script
+// cost of the whole start-up, for a line nobody could see under the splash. One
+// measurement follows the gate (bounded: it gives up on a stalled widget).
+let bootDone = !import.meta.client || !bootSplashUp()
+if (!bootDone) {
+  void whenBootWidgetsSettled().then(() => { bootDone = true; scheduleMeasure() })
+}
 function scheduleMeasure() {
   still = 0
+  if (!bootDone && import.meta.client) return
   if (rafId != null) return
   if (typeof requestAnimationFrame === 'undefined') { read(); nextTick(measureLength); return }
   rafId = requestAnimationFrame(settle)
