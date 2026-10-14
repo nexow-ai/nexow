@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ButtonProps } from '@nuxt/ui'
+import { whenFontsReady } from '~/utils/fontsReady'
 // SegmentedControl: a generic single-select row of toggle buttons.
 //
 // Replaces the repeated "row of UButtons where the selected one gets a gray
@@ -194,9 +195,8 @@ onMounted(() => {
     observer = new ResizeObserver(() => scheduleMeasure())
     observer.observe(rootEl.value)
   }
-  if (import.meta.client && 'fonts' in document) {
-    document.fonts.ready.then(() => measureLabels()).catch(() => {})
-  }
+  // One shared promise — reading `document.fonts.ready` forces a style pass (see the util).
+  void whenFontsReady().then(() => measureLabels())
 })
 
 watch(() => props.items, () => nextTick(measureLabels), { deep: true })
