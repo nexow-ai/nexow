@@ -42,11 +42,11 @@ function accept() {
 <template>
   <div
     v-if="visible"
-    class="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center p-4"
+    class="pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center p-4"
   >
     <div
       role="dialog"
-      aria-modal="false"
+      aria-modal="true"
       aria-labelledby="cookie-consent-message"
       class="pointer-events-auto w-full max-w-sm rounded-xl border border-default bg-default/95 p-4 text-center shadow-xl backdrop-blur"
     >

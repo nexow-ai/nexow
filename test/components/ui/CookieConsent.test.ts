@@ -24,7 +24,9 @@ describe('CookieConsent', () => {
     window.addEventListener(COOKIE_CONSENT_EVENT, onConsent)
     try {
       const wrapper = await mountSuspended(CookieConsent)
-      expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+      const dialog = wrapper.find('[role="dialog"]')
+      expect(dialog.exists()).toBe(true)
+      expect(dialog.attributes('aria-modal')).toBe('true')
       expect(wrapper.find('a[href="/docs/privacy"]').exists()).toBe(true)
 
       await wrapper.find('button').trigger('click')
