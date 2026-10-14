@@ -51,6 +51,34 @@ let _tail: ReturnType<typeof setTimeout> | null = null
 let _ceiling: ReturnType<typeof setTimeout> | null = null
 let _lastRefresh = 0
 
+// AT REST, THE DECORATIONS REST TOO. The comet, the aurora, the release banner's orbit
+// and the empty-canvas glow loop forever; each is cheap, but together they kept the
+// renderer committing a frame sixty times a second with nobody at the keyboard —
+// measured on a production build, 15-20% of the main thread at idle, every minute the
+// tab was open. So after a few seconds without any input the chrome marks itself idle
+// (`data-nexow-idle` on <html>) and the pure-CSS consumers pause; the first pointer,
+// wheel or key wakes them, in the same frame. Longer than the busy tail so a pause in
+// typing never reads as the glow switching off.
+const IDLE_ATTR = 'data-nexow-idle'
+const IDLE_AFTER_MS = 8_000
+const _idle = ref(false)
+let _idleTimer: ReturnType<typeof setTimeout> | null = null
+
+function applyIdle(idle: boolean): void {
+  if (_idle.value === idle) return
+  _idle.value = idle
+  if (typeof document === 'undefined') return
+  if (idle) document.documentElement.setAttribute(IDLE_ATTR, '')
+  else document.documentElement.removeAttribute(IDLE_ATTR)
+}
+
+/** Any input: wake the decorations and restart the idle clock. */
+function touchIdle(): void {
+  applyIdle(false)
+  if (_idleTimer) clearTimeout(_idleTimer)
+  _idleTimer = setTimeout(() => { _idleTimer = null; applyIdle(true) }, IDLE_AFTER_MS)
+}
+
 function apply(busy: boolean): void {
   if (_busy.value === busy) return
   _busy.value = busy
@@ -83,6 +111,7 @@ function refreshDeadline(): void {
 
 /** Something is happening. `pointerId` holds the quiet open until its release. */
 export function markChromeBusy(pointerId?: number): void {
+  touchIdle()
   if (_tail) { clearTimeout(_tail); _tail = null }
   if (pointerId !== undefined) _pointers.add(pointerId)
   apply(true)
@@ -96,6 +125,8 @@ export function markChromeBusy(pointerId?: number): void {
  * a pointerup that is never coming.
  */
 export function refreshChromeBusy(pointerId: number): void {
+  // A bare hover is still a person at the screen: it keeps the decorations awake.
+  if (_idle.value) touchIdle()
   if (!_pointers.has(pointerId)) return
   if (Date.now() - _lastRefresh < REFRESH_THROTTLE_MS) return
   refreshDeadline()
@@ -119,9 +150,16 @@ export function useChromeBusy() {
   return readonly(_busy)
 }
 
+/** Read-only: true once nothing has happened for a while (decorations parked). */
+export function useChromeIdle() {
+  return readonly(_idle)
+}
+
 /** Test hook. */
 export function __resetChromeBusy(): void {
   wake()
+  if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null }
+  applyIdle(false)
 }
 
 /** Wire the window listeners. Called once from plugins/quiet-chrome.client.ts. */
@@ -136,6 +174,8 @@ export function installChromeBusyListeners(): () => void {
   const discrete = () => markChromeBusy()
   const onHidden = () => { if (document.hidden) wake() }
 
+  // The idle clock starts with the listeners: a tab nobody touches parks its decorations.
+  touchIdle()
   window.addEventListener('pointerdown', down, opts)
   window.addEventListener('pointermove', move, opts)
   window.addEventListener('pointerup', up, opts)
@@ -155,5 +195,7 @@ export function installChromeBusyListeners(): () => void {
     document.removeEventListener('visibilitychange', onHidden)
     window.removeEventListener('blur', wake)
     wake()
+    if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null }
+    applyIdle(false)
   }
 }

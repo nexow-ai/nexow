@@ -149,3 +149,25 @@ describe('chrome busy gate', () => {
     expect(busy()).toBe(false)
   })
 })
+
+// The idle clock: decorations park after a stretch without input and wake on the first.
+describe('chrome idle clock', () => {
+  it('marks the document idle after the wait and wakes on input', async () => {
+    const stop = installChromeBusyListeners()
+    try {
+      expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(false)
+      vi.advanceTimersByTime(8_000)
+      expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(true)
+      window.dispatchEvent(new Event('wheel'))
+      expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(false)
+      vi.advanceTimersByTime(7_000)
+      expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(false)
+      vi.advanceTimersByTime(1_100)
+      expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(true)
+    } finally {
+      stop()
+    }
+    expect(document.documentElement.hasAttribute('data-nexow-idle')).toBe(false)
+  })
+})
+
