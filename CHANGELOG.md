@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.37.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.37.1-dev.1...v0.37.1-dev.2) (2026-10-14)
+
+
+### Bug Fixes
+
+* **workspace:** evict later screens on the next idle slice ([aa46ea1](https://github.com/nexow-ai/nexow/commit/aa46ea11d7352e16ca3ebab1ddf6288f541f4c03))
+
 ## [0.37.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.37.0...v0.37.1-dev.1) (2026-10-14)
 
 
