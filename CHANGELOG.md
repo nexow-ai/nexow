@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.39.0](https://github.com/nexow-ai/nexow/compare/v0.38.0...v0.39.0) (2026-10-14)
+
+
+### Bug Fixes
+
+* **dashboard:** let each canvas keep its own size ([8a71dcf](https://github.com/nexow-ai/nexow/commit/8a71dcfe613bd77f802b03c9a53ff5d17040e351))
+* **dashboard:** publish a canvas size when its screen is shown ([1a04706](https://github.com/nexow-ai/nexow/commit/1a04706682ec85c0befbc07d23bcaf857e28e420))
+* **workspace:** evict later screens on the next idle slice ([aa46ea1](https://github.com/nexow-ai/nexow/commit/aa46ea11d7352e16ca3ebab1ddf6288f541f4c03))
+
+
+### Performance Improvements
+
+* **ui:** read document.fonts.ready once per page ([baabd88](https://github.com/nexow-ai/nexow/commit/baabd8848d10e4807e82993edd478725dbc7e282))
+
 ## [0.37.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.37.1-dev.3...v0.37.1-dev.4) (2026-10-14)
 
 
