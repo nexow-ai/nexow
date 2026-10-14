@@ -15,6 +15,9 @@ const webAccess = useWebEmbedAccess()
 // Pulled out because the two paid rungs are referenced in half a dozen places
 // between the blocked panel and the toolbar.
 const { canServerPreview, canRemoteBrowser } = webAccess
+// The Nexow browser extension: when present, OAuth sign-ins inside this frame hop
+// to a real browser tab, and the frame reloads once that tab closes.
+const nexowExt = useNexowExtension()
 
 type WebEmbedCheckResponse = {
   finalUrl?: string
@@ -737,6 +740,15 @@ watch(
   },
   { immediate: true }
 )
+
+watch([nexowExt.present, () => props.media.url], () => {
+  if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
+  try { nexowExt.registerEmbed(new URL(props.media.url).hostname) } catch { /* not a URL */ }
+}, { immediate: true })
+
+watch(nexowExt.oauthDoneTick, () => {
+  if (props.media.kind === 'iframe' && props.media.provider === 'web') youtubeAttempt.value++
+})
 
 onMounted(() => {
   void ensureLoaded()

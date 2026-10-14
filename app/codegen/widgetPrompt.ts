@@ -18,6 +18,7 @@ import {
 } from '../connections/scanWidgetCode'
 import { ENTRY_PATH, scannableCode, type WidgetFile } from '~/widgets/files'
 import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
+import { PERFORMANCE_CONTRACT_PROMPT, lintWidgetPerformance } from '~/codegen/widgetPerf'
 import { repoMap } from '~/codegen/repoDraft'
 import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
 
@@ -131,9 +132,10 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.onResume(cb) -> unsubscribe: while this widget's screen is off-screen the host PAUSES its live data to save load (subscriptions stop polling) but keeps the widget mounted with its DOM/state intact. cb() fires when the screen is shown again — refetch history here (e.g. re-run \`ctx.data.history(...)\` and redraw) to fill any gap that opened while paused. Live subscriptions resume automatically (the latest candle catches up on its own), so a subscribe-only widget that just updates the last bar usually doesn't need this. Register in render(), unsubscribe in ctx.onCleanup.
+- ctx.paused: boolean — true while this widget's screen is off-view (the host has paused its live data and parked its animation frames, but YOUR timers keep running unless you stop them). ctx.onPause(cb) -> unsubscribe: fires when the screen goes off-view — the mirror of ctx.onResume. Use the pair to stop and restart your own polling: clear setInterval/setTimeout loops and close sockets in onPause, restart them (and refetch any gap) in onResume, and skip periodic work while ctx.paused. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
 - ctx.setState(patch): shallow-merge \`patch\` into ctx.state and persist it (debounced). Call it whenever the user changes a runtime selection you want to survive a refresh — e.g. the chosen symbol, the active timeframe, a toggled view. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol || 'BTCUSDT'\`.
-- ctx.store: durable per-widget key/value storage for content the USER AUTHORS — todos, notes, journal entries, saved items. Unlike ctx.setState (ephemeral UI state, may drop the very last write), every ctx.store write is durably journalled and synced per key, so use it for anything whose loss the user would notice. API (all Promise-based): \`ctx.store.put(key, value)\`, \`ctx.store.get(key) -> value|null\`, \`ctx.store.list() -> [{ key, value, updatedAt }]\`, \`ctx.store.delete(key)\`. Values must be JSON-safe, ≤64 KB per key. Model each ITEM as its own key (e.g. \`todo:<id>\` -> { text, done }) rather than one big array under a single key — per-item keys merge cleanly across the user's devices. Example: \`await ctx.store.put('todo:' + crypto.randomUUID(), { text, done: false })\`, render from \`await ctx.store.list()\`, complete with \`ctx.store.put(key, { ...item, done: true })\`, remove with \`ctx.store.delete(key)\`.
+- ctx.store: durable per-widget key/value storage for content the USER AUTHORS — todos, notes, journal entries, saved items. Unlike ctx.setState (ephemeral UI state, may drop the very last write), every ctx.store write is durably journalled and synced per key, so use it for anything whose loss the user would notice. API (all Promise-based): \`ctx.store.put(key, value)\`, \`ctx.store.get(key) -> value|null\`, \`ctx.store.list() -> [{ key, value, updatedAt }]\`, \`ctx.store.delete(key)\`. Values must be JSON-safe, ≤64 KB per key. Model each ITEM as its own key (e.g. \`todo:<id>\` -> { text, done }) rather than one big array under a single key — per-item keys merge cleanly across the user's devices. That rule is for items the user authors one at a time: NEVER use ctx.store for a time series, price/PnL/performance samples, logs or a cache — one key per sample plus a prune loop leaves a permanent tombstone per delete that every one of the user's devices re-downloads at every cold start (see PERFORMANCE CONTRACT). Keep such a series in ONE bounded array under one key (a few writes a minute at most) or in ctx.setState. Example: \`await ctx.store.put('todo:' + crypto.randomUUID(), { text, done: false })\`, render from \`await ctx.store.list()\`, complete with \`ctx.store.put(key, { ...item, done: true })\`, remove with \`ctx.store.delete(key)\`.
 - ctx.emit(topic, payload): broadcast a semantic event so other widgets WIRED to this one can react. See INTER-WIDGET EVENTS below.
 - ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a wired widget. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
@@ -162,6 +164,8 @@ DATA STATES (loading / empty / error — MANDATORY)
     * ERROR: catch EVERY ctx.data rejection (and branch on the returned \`status\` for ctx.data.http/customApi) and render the error's message text in ctx.mount. Never swallow an error into a blank screen or only console.log it.
 - This applies inside canvas/animation rendering too: while the data array is still empty, DRAW the loading/empty message on the canvas each frame instead of skipping the paint — a skipped paint is a blank widget (and see ANIMATION LOOPS above for why that branch must not touch requestAnimationFrame).
 - Whichever path resolves — data, empty, or error — the previous state's UI must be replaced, so the user always sees exactly one of: content, loading, empty/connect, or error.
+
+${PERFORMANCE_CONTRACT_PROMPT}
 
 MOBILE AND TOUCH LAYOUTS
 - Every widget must work at phone width as well as inside a desktop dashboard card. Treat \`ctx.mount\` as a responsive container, not a desktop canvas.
@@ -1264,11 +1268,18 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
  *   footing as a widget that renders nothing. Here, though, they buy exactly what they are
  *   worth — the one automatic in-turn repair round the verifier already spends, while the
  *   build's context is hot and the fix costs one edit_file.
+ * - `lintWidgetPerformance` findings are the PERFORMANCE CONTRACT (paint before awaiting, no
+ *   sub-250ms timers). Same footing as the docs lint: a slow widget still works, so it is
+ *   a repair-round finding, not a red build.
  */
 export function buildVerifierLint(
   providers?: GenProvider[]
 ): (code: string, files?: WidgetFile[]) => string[] {
-  return (code, files) => [...lintWidgetCode(code, providers, files), ...lintWidgetDocs(files)]
+  return (code, files) => [
+    ...lintWidgetCode(code, providers, files),
+    ...lintWidgetDocs(files),
+    ...lintWidgetPerformance(code, files)
+  ]
 }
 
 /**

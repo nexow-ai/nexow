@@ -21,13 +21,17 @@ mockNuxtImport('useDashboards', () => () => ({
   activeScreenIdFor: () => state.activeScreenId
 }))
 
-const dash = (id: string) => ({ id, name: id, widgets: [] })
+const dash = (id: string, widgets = 0) => ({
+  id,
+  name: id,
+  widgets: Array.from({ length: widgets }, (_, i) => ({ id: `${id}-w${i}`, title: '', fx: 0, fy: 0, fw: 1, fh: 1 }))
+})
 
-function workspace(ids: string[]): Workspace {
+function workspace(ids: string[], widgets = 0): Workspace {
   return {
     id: 'ws1',
     name: 'Desk',
-    dashboards: ids.map(dash),
+    dashboards: ids.map((id) => dash(id, widgets)),
     activeDashboardId: ids[0] ?? ''
   } as Workspace
 }
@@ -95,8 +99,10 @@ describe('WorkspacePane', () => {
 
     const background = await mount({ active: false })
     expect(background.props('active')).toBe(false)
-    // The screen flag is about position within the pane, not about running.
-    expect(canvases(background).map(c => c.props('active'))).toEqual([false, true, false])
+    // A backgrounded pane keeps only the screen it is on (the one a workspace switch
+    // slides in); the screen flag is about position within the pane, not about running.
+    expect(canvases(background).map(c => c.props('active'))).toEqual([true])
+    expect(background.findAll('section')).toHaveLength(3)
   })
 
   // A brand-new workspace has one screen; the track maths must not divide by zero.
@@ -108,3 +114,45 @@ describe('WorkspacePane', () => {
     expect(track(wrapper).attributes('style')).toContain('translateX(-0%)')
   })
 })
+
+// Screens outside the live budget (~/widgets/screenBudget) keep their boxes but not
+// their runtimes, and leave layout entirely. The test environment reports a small
+// device (no hardwareConcurrency / deviceMemory), so the budget is 6 widgets.
+describe('WorkspacePane live budget', () => {
+  it('keeps small neighbours live and parks a screen that does not fit', async () => {
+    // 4 widgets each: the active screen is free, one neighbour fits in 6, the other does not.
+    state.activeScreenId = 'd2'
+    const wrapper = await mount({ workspace: workspace(['d1', 'd2', 'd3'], 4) })
+
+    const sections = wrapper.findAll('section')
+    expect(sections[1]!.classes()).not.toContain('screen-dormant')
+    // The nearer neighbour on the right is considered first (next, then prev).
+    expect(sections[2]!.classes()).not.toContain('screen-dormant')
+    expect(sections[0]!.classes()).toContain('screen-dormant')
+  })
+
+  it('never parks a screen that holds no widgets', async () => {
+    state.activeScreenId = 'd1'
+    const wrapper = await mount({ workspace: workspace(['d1', 'd2', 'd3', 'd4'], 0) })
+
+    for (const s of wrapper.findAll('section')) expect(s.classes()).not.toContain('screen-dormant')
+  })
+
+  it('lifts dormancy from every screen a slide passes over, and brings the target live at once', async () => {
+    state.activeScreenId = 'd1'
+    const wrapper = await mount({ workspace: workspace(['d1', 'd2', 'd3', 'd4'], 8) })
+    // 8 widgets each with a budget of 6: nothing but the active screen is live — and
+    // only the live screens get a canvas at all.
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, true, true, true])
+    expect(canvases(wrapper)).toHaveLength(1)
+
+    state.activeScreenId = 'd4'
+    await wrapper.setProps({ workspace: workspace(['d1', 'd2', 'd3', 'd4'], 8) })
+    await wrapper.vm.$nextTick()
+    // Mid-slide: d2 and d3 are on the way, d4 is the destination and has its canvas now;
+    // d1 keeps its runtimes until the slide has ended and the browser is idle.
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, false, false, false])
+    expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd4'])
+  })
+})
+

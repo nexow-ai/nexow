@@ -23,6 +23,7 @@ import { isCloudMode } from '~/sync/mode'
 import { syncClient, uid } from '~/sync/session'
 import { deleteAccount, deleteSealedSession, deleteSnapshot, getActiveUserId, setActiveUserId } from '~/accounts/db'
 import { clearPosterCacheFor } from '~/widgets/posterCache'
+import { clearBootSnapshotFor } from '~/sync/bootSnapshot'
 
 export async function signOutAndClean(opts?: {
   keepLocalData?: boolean
@@ -67,6 +68,8 @@ export async function signOutAndClean(opts?: {
     // listed (identity metadata only) so re-entry prefills, but asks for credentials.
     try {
       await deleteSealedSession(userId)
+      // The device's copy of the account's docs goes with its standing access.
+      await clearBootSnapshotFor(userId)
       if (!opts?.keepSnapshot) await deleteSnapshot(userId)
     } catch {
       /* best-effort */
@@ -113,6 +116,7 @@ export async function signOutAfterDeletion(userId: string | null): Promise<void>
     try {
       await deleteAccount(userId)
       await clearPosterCacheFor(userId)
+      await clearBootSnapshotFor(userId)
       if ((await getActiveUserId()) === userId) await setActiveUserId(null)
     } catch {
       /* best-effort: the wipe below still clears the workspace */

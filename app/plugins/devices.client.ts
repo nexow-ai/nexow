@@ -36,6 +36,7 @@ import {
 } from '~/devices/newDeviceAlert'
 import {
   HEARTBEAT_INTERVAL_MS,
+  readHeartbeatRefusal,
   type HeartbeatReason,
   type HeartbeatResponse
 } from '~/devices/deviceContract'
@@ -140,18 +141,18 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
       return true
     } catch (e) {
-      const status = (e as { statusCode?: number; status?: number })?.statusCode ?? (e as { status?: number })?.status
-      if (status === 403) {
-        // Which guard refused it rides on the error body (HeartbeatBlocked). An
-        // older server that doesn't send `reason` falls back to the deny list —
-        // the message it has always shown.
-        const reason = (e as { data?: { data?: { reason?: string } } })?.data?.data?.reason
-        await evict(reason === 'country' ? 'country_blocked' : 'ip_blocked')
+      // Which guard refused it rides on the error body (HeartbeatBlocked). Only the
+      // APP's own refusal evicts: a 403 from a CDN / WAF / proxy in front of the worker
+      // carries no such body, and ending the session for it is the "suddenly reloaded
+      // and logged me out" bug (see readHeartbeatRefusal).
+      const refusal = readHeartbeatRefusal(e)
+      if (refusal) {
+        await evict(refusal.reason === 'country' ? 'country_blocked' : 'ip_blocked')
         return false
       }
-      // 401 (session already gone), a network blip, or a 5xx: the auth layer and
-      // the next heartbeat own those. A device ledger that can't be reached must
-      // never take the app down with it.
+      // 401 (session already gone), a network blip, a 5xx, or a 403 that was not ours:
+      // the auth layer and the next heartbeat own those. A device ledger that can't be
+      // reached must never take the app down with it.
       return true
     }
   }

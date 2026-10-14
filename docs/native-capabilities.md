@@ -30,6 +30,8 @@ app/components/native/              VoiceButton, ScanModal, CapabilityList
 app/components/settings/SettingsDevice.vue   Settings → "This device"
 app/plugins/native.client.ts        the ambient managers (wake lock, badge, network, shake)
 app/plugins/native-launch.client.ts "Open with Nexow" file handling
+app/plugins/sw-open.client.ts       notification tap → open in place (no reload)
+app/native/openRequest.ts           the worker→page "open this URL" contract + planner
 
 server/utils/webPush.ts             VAPID signing + RFC 8291 payload encryption
 server/utils/pushSender.ts          fan-out, topic filtering, endpoint reaping
@@ -175,6 +177,22 @@ That file handles three events. The third one matters more than it looks:
 `pushsubscriptionchange` fires when the push service rotates a subscription on its
 own, and leaving it unhandled is the classic "push stopped working after a few
 weeks" bug.
+
+**Tapping a notification never reloads the app.** `notificationclick` used to call
+`client.navigate(url)` on the open window — a new document load: the splash, a 25 s+
+cold boot, every widget sandbox rebuilt — and it fired on nearly every click, because a
+live dashboard's address bar carries `?x=…&y=…` (useDeepLinks) and so is never equal to
+the payload URL. Now the worker focuses the dashboard window (preferring `/` over a
+public page that was touched last) and posts `{ type: 'nexow:open', url }` with a reply
+port. `app/plugins/sw-open.client.ts` answers on the port and opens the target **in
+place** — a query on the dashboard through the deep-link engine, another page by
+client-side navigation (`app/native/openRequest.ts` decides which, and refuses other
+origins). Only a page that never answers within 2.5 s — an older build in a tab left
+open across a deploy — gets the legacy `navigate()`. The message type and reply shape
+are re-stated in `sw-push.js` (it cannot import); `test/native/swPush.test.ts` executes
+the real file against a fake worker global, which also guards its load-time safety:
+the file is `importScripts`-ed into the generated worker, and a throw at load kills push,
+offline and updates with it.
 
 ---
 

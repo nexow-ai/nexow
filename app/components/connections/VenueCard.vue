@@ -235,12 +235,20 @@ const traitIcons = computed(() => {
   background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 50%, transparent);
 }
 
-@property --venue-connected-border-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
+/*
+ * Connected venues wear a light that circles the card's border.
+ *
+ * It used to animate a registered custom property (`@property --…-angle`, 0→360deg) that a
+ * conic-gradient read. That is a STYLE animation: the compositor cannot run it, so every
+ * frame re-resolved the gradient and repainted the card on the main thread — 17 connected
+ * cards were 54% of a pegged core with the Connections panel merely open and idle (measured
+ * with test/perf: 105% main-thread busy, 30fps, 2s of style recalc per 3s).
+ *
+ * Now the gradient is static and a pseudo-element ROTATES under a card-coloured plate:
+ * `rotate` is compositor-only, so the spin costs no main-thread time at all. The ring is the
+ * 1px of the card's own border showing the rotating layer through (`overflow: clip` with a
+ * border-box clip margin lets the pseudo paint into the border area, rounded by the card).
+ */
 .venue-card--connected {
   --venue-connected-card-bg: color-mix(in oklch, var(--ui-bg) 96%, var(--ui-primary));
   --venue-connected-card-bg-hover: color-mix(
@@ -248,8 +256,31 @@ const traitIcons = computed(() => {
     var(--ui-bg-elevated, var(--ui-bg)) 94%,
     var(--ui-primary)
   );
-  --venue-connected-border: conic-gradient(
-    from var(--venue-connected-border-angle),
+
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  overflow-clip-margin: border-box;
+  border-color: transparent;
+}
+
+.venue-card--connected::before,
+.venue-card--connected::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+/* The light: a square wider than the card's diagonal, centred, spinning on the compositor. */
+.venue-card--connected::before {
+  z-index: -2;
+  left: 50%;
+  top: 50%;
+  width: max(220%, 260px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(
+    from 0deg,
     transparent 0deg,
     transparent 215deg,
     color-mix(in oklch, var(--ui-primary) 12%, transparent) 250deg,
@@ -257,28 +288,29 @@ const traitIcons = computed(() => {
     color-mix(in oklch, var(--ui-primary) 12%, transparent) 335deg,
     transparent 360deg
   );
-
-  border-color: transparent;
-  background:
-    linear-gradient(var(--venue-connected-card-bg), var(--venue-connected-card-bg)) padding-box,
-    var(--venue-connected-border) border-box;
   animation: venue-connected-border-spin 2.8s linear infinite;
 }
 
-.venue-card--connected:hover {
-  background:
-    linear-gradient(var(--venue-connected-card-bg-hover), var(--venue-connected-card-bg-hover)) padding-box,
-    var(--venue-connected-border) border-box;
+/* The plate: the card's own fill over the padding box, so only the 1px border ring lets the light through. */
+.venue-card--connected::after {
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--venue-connected-card-bg);
+}
+
+.venue-card--connected:hover::after {
+  background: var(--venue-connected-card-bg-hover);
 }
 
 @keyframes venue-connected-border-spin {
   to {
-    --venue-connected-border-angle: 360deg;
+    rotate: 360deg;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .venue-card--connected {
+  .venue-card--connected::before {
     animation: none;
   }
 }

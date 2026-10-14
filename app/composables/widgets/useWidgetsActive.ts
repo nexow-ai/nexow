@@ -117,8 +117,22 @@ export function __resetWidgetMountWarmup(): void {
 // widget in another WORKSPACE has no iframe, so nothing can be delivered to it until
 // that workspace is shown, which is why the wire picker labels that group.
 
+//  • LIVE SET (`useScreenLiveSet`) — which of the visible workspace's OFF-SCREEN
+//    screens may keep their runtimes. The pane keeps every screen's SLOT on the
+//    track, but only the screens inside ~/widgets/screenBudget (recently shown, or
+//    next to the one on display) hold live iframes — and only those render their
+//    boxes at all (WorkspacePane `rendered`); the rest are an empty strip until they
+//    are slid to, then mount their boxes and boot their widgets through the mount
+//    queue behind their last stills. This is the one deliberate hole in "freeze,
+//    don't tear down": a screen outside the budget is torn down, because on a
+//    production build a workspace of a dozen screens ran 70+ sandboxes at idle,
+//    dropped frames doing nothing, and spent four to six seconds of every boot
+//    building boxes for canvases nobody was looking at. The screen on display is
+//    always in the set.
+
 const ACTIVE_KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetsActive')
 const VISIBLE_KEY: InjectionKey<Ref<boolean>> = Symbol('nexow:widgetVisible')
+const LIVE_SET_KEY: InjectionKey<Ref<ReadonlySet<string>>> = Symbol('nexow:screenLiveSet')
 
 /** Provide the MOUNT gate for a subtree (the workspace pane: is this the visible
  *  workspace). */
@@ -140,4 +154,16 @@ export function provideWidgetVisible(visible: Ref<boolean>): void {
 /** Read the DATA gate. `true` when unprovided. */
 export function useWidgetVisible(): Ref<boolean> {
   return inject(VISIBLE_KEY, ref(true))
+}
+
+/** Provide the set of screen ids (of one workspace pane) allowed to keep live runtimes
+ *  while off-screen. See ~/widgets/screenBudget. */
+export function provideScreenLiveSet(live: Ref<ReadonlySet<string>>): void {
+  provide(LIVE_SET_KEY, live)
+}
+
+/** Read the live set. `null` when unprovided (standalone canvases, unit tests): every
+ *  screen may stay live. */
+export function useScreenLiveSet(): Ref<ReadonlySet<string>> | null {
+  return inject(LIVE_SET_KEY, null)
 }

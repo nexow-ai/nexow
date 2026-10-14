@@ -19,6 +19,11 @@
       "titles": "Name only",
       "icons": "Icon only",
       "trim": "Trim to {count} letters"
+    },
+    "cookieConsent": {
+      "message": "We use cookies to save your preferences and keep Nexow working in your browser.",
+      "privacy": "Privacy policy",
+      "accept": "Accept"
     }
   }
 }

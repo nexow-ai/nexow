@@ -34,8 +34,13 @@ const props = withDefaults(
     isLocked?: boolean
     dashboardLocked?: boolean
     maximized?: boolean
+    /** An explicit size for the body while its box glides (WidgetBox pins it so the
+     *  iframe is resized once per glide, not once per frame). A prop, not attribute
+     *  fallthrough: the dev build keeps the template's comments, which makes this
+     *  component's root a fragment that fallthrough cannot reach. */
+    bodyStyle?: Record<string, string>
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false }
+  { isLocked: false, dashboardLocked: false, maximized: false, bodyStyle: undefined }
 )
 
 const emit = defineEmits<{
@@ -620,7 +625,7 @@ watch(
 
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
-  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id">
+  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id" :style="bodyStyle">
     <!-- Lazy, all four: these are the EDITOR surfaces, and this component is mounted
          once per widget on the canvas. Un-prefixed, Nuxt links the whole builder — the
          chat, the code editor, the version rail and the codegen client behind them —

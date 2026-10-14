@@ -263,7 +263,7 @@ describe('POST /api/contact — acceptance', () => {
     const res = await contactPost(event({ origin: 'https://nexow.ai' }))
     expect(Object.keys(res).sort()).toEqual(['id', 'ok'])
     expect(JSON.stringify(res)).not.toContain('ada@example.com')
-    expect(JSON.stringify(res)).not.toContain('partners@nexow.ai')
+    expect(JSON.stringify(res)).not.toContain('admin@nexow.ai')
   })
 
   it('gives every submission its own id', async () => {
@@ -292,15 +292,15 @@ describe('POST /api/contact — acceptance', () => {
     expect(record.type).toBe('sales')
   })
 
-  it('routes each known inquiry type to its inbox', async () => {
+  it('routes each known inquiry type to the admin inbox', async () => {
     const routes: Array<[string, string]> = [
-      ['support', 'support@nexow.ai'],
-      ['sales', 'partners@nexow.ai'],
-      ['partnership', 'partners@nexow.ai'],
+      ['support', 'admin@nexow.ai'],
+      ['sales', 'admin@nexow.ai'],
+      ['partnership', 'admin@nexow.ai'],
       ['other', 'admin@nexow.ai'],
       // The fold is case-insensitive, so the routing must survive it.
-      ['Support', 'support@nexow.ai'],
-      ['  PARTNERSHIP  ', 'partners@nexow.ai']
+      ['Support', 'admin@nexow.ai'],
+      ['  PARTNERSHIP  ', 'admin@nexow.ai']
     ]
     for (const [type, inbox] of routes) {
       bodyToReturn = { ...valid(), type }
@@ -370,7 +370,7 @@ describe('POST /api/contact — acceptance', () => {
     expect(res.ok).toBe(true)
     expect(record.id).toBe(res.id)
     expect(record.id).not.toBe('forged-id')
-    expect(record.inbox).toBe('partners@nexow.ai') // derived from type: 'sales'
+    expect(record.inbox).toBe('admin@nexow.ai') // derived from type: 'sales'
     expect(record.receivedAt).toBeGreaterThanOrEqual(before)
     expect(record.origin).toBe('https://nexow.ai') // the header, not the body
     expect(record.userAgent).toBe('real-agent')

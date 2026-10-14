@@ -4,7 +4,8 @@
 // The tool DEFINITIONS are the browser's (copilotClientTools — one canonical schema
 // per name), so the model sees the same surface either way; what differs is where
 // each call lands. Everything the account's replicated state can answer is answered
-// from user_docs (screens, widgets, wires, connection metadata); credentials come
+// from the cloud rows (screens and widget boxes from workspace_layouts; wires and
+// connection metadata from user_docs — see copilotUserData.ts); credentials come
 // from the vault for one call; widget builds go through the same durable
 // widget_build_jobs runner the widgets:build sweep uses; and a trade waits on a
 // human decision written to the run row by whichever device answers it.
@@ -35,7 +36,7 @@ import {
   readWidgetState,
   readWorkspaceTree,
   rememberActiveScreen,
-  writeScreen,
+  updateScreen,
   type ActiveScreenPick,
   type ConnectionMetaDoc
 } from './copilotUserData'
@@ -246,8 +247,13 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
             let tidy = { moved: 0, skipped: false }
             try {
               const screen = await activeScreen()
-              tidy = tidyScreen(screen)
-              if (tidy.moved) await writeScreen(db, userId, screen)
+              // Dry run on the copy just read; only a screen that would actually move
+              // is rewritten (under CAS, re-tidied from the fresh blob).
+              if (tidyScreen(structuredClone(screen)).moved) {
+                tidy = (await updateScreen(db, userId, screen.id, (s) => tidyScreen(s))).result
+              } else {
+                tidy = tidyScreen(screen)
+              }
             } catch {
               /* layout is a finish, not a precondition */
             }
@@ -277,24 +283,26 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
             })
             .filter((it) => it.id && [it.fx, it.fy, it.fw, it.fh].every(Number.isFinite))
           if (!items.length) throw new Error('arrange_widgets requires a layout array of { widgetId, x, y, w, h }')
-          const screen = await activeScreen()
-          if (screen.locked) throw new Error(`Screen "${screen.name}" is locked.`)
-          let moved = 0
+          const current = await activeScreen()
           const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
-          for (const it of items) {
-            const w = screen.widgets.find((x) => x.id === it.id && !x.groupId)
-            if (!w) continue
-            w.fw = clamp(it.fw, 0.05, 1)
-            w.fh = clamp(it.fh, 0.05, 1)
-            w.fx = clamp(it.fx, 0, 1 - w.fw)
-            w.fy = clamp(it.fy, 0, 1 - w.fh)
-            moved++
-          }
-          if (!moved) throw new Error('No widgets matched — check the ids with list_widgets (group members cannot be arranged).')
-          // Re-tile from the intent just written; an explicit arrange composes a
-          // hand-arranged screen too.
-          tidyScreen(screen, { force: true })
-          await writeScreen(db, userId, screen)
+          const { result: moved } = await updateScreen(db, userId, current.id, (screen) => {
+            if (screen.locked) throw new Error(`Screen "${screen.name}" is locked.`)
+            let moved = 0
+            for (const it of items) {
+              const w = screen.widgets.find((x) => x.id === it.id && !x.groupId)
+              if (!w) continue
+              w.fw = clamp(it.fw, 0.05, 1)
+              w.fh = clamp(it.fh, 0.05, 1)
+              w.fx = clamp(it.fx, 0, 1 - w.fw)
+              w.fy = clamp(it.fy, 0, 1 - w.fh)
+              moved++
+            }
+            if (!moved) throw new Error('No widgets matched — check the ids with list_widgets (group members cannot be arranged).')
+            // Re-tile from the intent just written; an explicit arrange composes a
+            // hand-arranged screen too.
+            tidyScreen(screen, { force: true })
+            return moved
+          })
           return { content: `Arranged ${moved} widget(s) — the screen was tiled edge to edge from that intent, so there are no gaps or overlaps.`, meta: { moved } }
         }
 

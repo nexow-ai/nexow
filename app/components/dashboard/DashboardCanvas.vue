@@ -52,7 +52,12 @@ provideWidgetVisible(screenVisible)
 // Off-workspace canvases skip the shared queue — they cannot mount anyway, and
 // taking a slice would delay the visible workspace's background screens.
 const warmedUp = useWidgetMountWarmup(workspaceActive.value)
-provideWidgetsActive(computed(() => workspaceActive.value && (props.active || warmedUp.value)))
+// ...and for good, by the live budget: an off-screen screen keeps its runtimes only
+// while the pane says it fits (~/widgets/screenBudget). The screen on display never
+// waits on either.
+const liveScreens = useScreenLiveSet()
+const offScreenMayMount = computed(() => warmedUp.value && (liveScreens?.value.has(props.dashboard.id) ?? true))
+provideWidgetsActive(computed(() => workspaceActive.value && (props.active || offScreenMayMount.value)))
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -147,17 +152,30 @@ const topLevelItems = computed<Widget[]>(() => [
 ])
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
-// changes. Shared by membersOf (called per group, per render) and the link
-// anchors so neither re-scans the whole widgets array with .find.
+// changes. Shared by membersByGroup and the link anchors so neither re-scans the
+// whole widgets array with .find.
 const byId = computed(() => new Map(props.dashboard.widgets.map((w) => [w.id, w])))
 
-/** The actual member widget objects of a group, in tab order. */
-function membersOf(group: { memberIds: string[] }): Widget[] {
+// The actual member widget objects of each group, in tab order.
+//
+// A fresh array per group per render is never `===` the last one, and `members` is a
+// plain prop on GroupBox (no emit-listener exemption like the handlers get), so every
+// group re-rendered on every canvas render — which is every frame of a drag, because the
+// geometry a drag writes invalidates the canvas itself. The previous array is reused
+// while its elements are identical, so a group only re-renders when its members change.
+const NO_MEMBERS: Widget[] = []
+let prevMembers = new Map<string, Widget[]>()
+const membersByGroup = computed(() => {
   const idx = byId.value
-  return group.memberIds
-    .map((id) => idx.get(id))
-    .filter((w): w is Widget => !!w)
-}
+  const next = new Map<string, Widget[]>()
+  for (const g of groups.value) {
+    const list = g.memberIds.map((id) => idx.get(id)).filter((w): w is Widget => !!w)
+    const prev = prevMembers.get(g.id)
+    next.set(g.id, prev && prev.length === list.length && prev.every((w, i) => w === list[i]) ? prev : list)
+  }
+  prevMembers = next
+  return next
+})
 
 // Clicking empty canvas (or Escape) cancels an in-progress pick + clears the
 // multi-select.
@@ -567,10 +585,20 @@ const EDGE_SCROLL_STEP = 14
 /** Scroll one step toward whichever edge `client` is riding. Returns true when
  *  the canvas actually moved — the drag loop keeps panning on that answer, and
  *  a canvas already at its end reports false rather than spinning. */
+// The drag loop asks every frame, and the canvas does not move during a drag — but a
+// rect read on a frame whose layout the drag just dirtied is a forced layout, forty
+// times per drag (measured: a third of the drag's script time). One reading per 100ms.
+let edgeRect: DOMRect | null = null
+let edgeRectAt = 0
 function edgeAutoScroll(clientX: number, clientY: number): boolean {
   const el = canvasEl.value
   if (!el) return false
-  const rect = el.getBoundingClientRect()
+  const now = performance.now()
+  if (!edgeRect || now - edgeRectAt > 100) {
+    edgeRect = el.getBoundingClientRect()
+    edgeRectAt = now
+  }
+  const rect = edgeRect
   const step = (near: boolean, far: boolean) =>
     near ? -EDGE_SCROLL_STEP : far ? EDGE_SCROLL_STEP : 0
   const dx = step(clientX < rect.left + EDGE_SCROLL_ZONE, clientX > rect.right - EDGE_SCROLL_ZONE)
@@ -642,12 +670,57 @@ watch(viewportRevision, remeasureSettled)
 // contentExtents pass is against the real scrollport, not the pre-toggle one.
 watch([allowXScroll, allowYScroll], () => remeasureSettled())
 
+// ---- a panel sliding open: one relayout, not one per frame -------------------------
+//
+// In push mode a side panel takes its width from the app column over a 200ms width
+// transition, so the canvas shrinks a little every frame. Measuring each of those
+// frames re-derived every box's pixel rect a dozen times, retargeting each box's own
+// 300ms glide and resizing every widget iframe on every frame of the slide — on a
+// production build, 72 iframes resized about eight times each per panel open, and
+// three of every four frames dropped.
+//
+// The final width is known the moment the panels' width changes (push mode subtracts
+// exactly that from the column), so it is adopted at once: the boxes start their one
+// glide to where they will end up while the panel slides in beside them, and the
+// ResizeObserver readings of the frames in between are ignored. One true measurement
+// follows the slide, in case the prediction was off (a panel evicted by the overflow
+// rule, overlay forced on mid-slide). A panel-edge resize drag is not a slide and keeps
+// tracking the pointer live.
+const { openPanelsWidth, overlayActive, isResizing: panelResizing } = usePanelBehavior()
+const PANEL_SLIDE_MS = 200
+let measureHold: ReturnType<typeof setTimeout> | null = null
+function endMeasureHold() {
+  measureHold = null
+  measure()
+}
+watch(openPanelsWidth, (next, prev) => {
+  const delta = next - prev
+  if (!delta || overlayActive.value || panelResizing.value || !canvasEl.value) return
+  if (measureHold) clearTimeout(measureHold)
+  // A screen that is not on display keeps the size it has: re-deriving its boxes and
+  // resizing its live iframes for a panel nobody can see it beside is pure cost (two
+  // thirds of the iframe resizes a panel open caused). It measures when it is shown.
+  if (!props.active) {
+    measureHold = setTimeout(() => { measureHold = null }, PANEL_SLIDE_MS + 80)
+    return
+  }
+  const { w, h } = size.value
+  if (w - delta > 0 && h > 0) {
+    size.value = { w: w - delta, h }
+    setCanvasSize(w - delta, h)
+  }
+  measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
+})
+// ...and takes a fresh reading the moment it is shown, which is also when a size it
+// skipped above (and the observer will not report again) is finally needed.
+watch(() => props.active, (on) => { if (on) remeasureSettled() })
+
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
   if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => measure())
+    observer = new ResizeObserver(() => { if (!measureHold) measure() })
     observer.observe(canvasEl.value)
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -663,6 +736,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  if (measureHold) {
+    clearTimeout(measureHold)
+    measureHold = null
+  }
   if (settleRaf !== null) {
     cancelAnimationFrame(settleRaf)
     settleRaf = null
@@ -1318,7 +1395,12 @@ async function confirmRemoveWidget() {
       <!-- Decorative back layer (grain / aurora). First child so it paints under
            every widget, and inside this wrapper — which is sized to the scroll
            content — so it covers the whole canvas, not just the first screenful. -->
-      <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" :vignette="canvasVignette" />
+      <DashboardCanvasBackdrop
+        :pattern="canvasPattern"
+        :aurora="canvasAurora"
+        :vignette="canvasVignette"
+        :inactive="!screenVisible"
+      />
 
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.
@@ -1353,7 +1435,7 @@ async function confirmRemoveWidget() {
         v-for="g in groups"
         :key="g.id"
         :group="g"
-        :members="membersOf(g)"
+        :members="membersByGroup.get(g.id) ?? NO_MEMBERS"
         :active="focusedWidgetId === g.id"
         :locked="locked"
         :dashboard-id="props.dashboard.id"

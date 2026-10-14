@@ -15,9 +15,9 @@ const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 const isNuxtDev = process.argv.includes('dev')
 const enableScheduledTasks = !isNuxtDev || process.env.NUXT_DEV_TASKS === '1'
 
-// Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
-// The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
-// and we have to supply a version ourselves. It must change on every DEPLOY (the shell
+// Fallback precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
+// The shell is normally prerendered to index.html and hashed by workbox itself; this only
+// applies when it was not emitted as a file (it then can't be hashed, so we supply a version). It must change on every DEPLOY (the shell
 // carries the hashed <script> tags of the current bundle), but it must be STABLE for a
 // given source state: the previous `Date.now()` suffix made every build — even a no-op
 // rebuild — mint a byte-different sw.js, so every deploy forced an update cycle on
@@ -151,11 +151,10 @@ export default defineNuxtConfig({
   // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
-  // The boot splash (app/spa-loading-template.html) holds the screen on a fake
-  // progress line ("Initializing widgets…") until widgets finish. Leave it out so
-  // the app renders straight into #__nuxt. splash.client.ts no-ops without
-  // #nexow-splash. NUXT_SPLASH=1 puts the overlay back for a comparison build.
-  ...(process.env.NUXT_SPLASH ? {} : { spaLoadingTemplate: false }),
+  // The boot splash (app/spa-loading-template.html) covers the cold boot.
+  // NUXT_NO_SPLASH=1 leaves it out so the app renders straight into #__nuxt
+  // (splash.client.ts no-ops without #nexow-splash) — for comparison builds only.
+  ...(process.env.NUXT_NO_SPLASH ? { spaLoadingTemplate: false } : {}),
   // Nuxt's generated tsconfig.app.json includes `test/nuxt/**` — a default that
   // matches nothing here, because this repo's suite lives in `test/**`. Without
   // this, `nuxt typecheck` skips every test file and mock shapes drift silently
@@ -201,7 +200,14 @@ export default defineNuxtConfig({
         'referrer-policy': 'strict-origin-when-cross-origin'
       }
     },
-    '/': { ssr: false },
+    // The dashboard shell is prerendered to a static index.html at BUILD time. Left to the
+    // worker it was a full server-side Nuxt app creation (every non-client plugin, i18n,
+    // UI) on EVERY request just to emit an empty <div id=__nuxt> — measured on prod at
+    // 0.6-1.0 s TTFB against ~70 ms for any static asset. The shell is identical for every
+    // visitor (public runtime config is inlined at build anyway), so a static file serves
+    // it from the edge. A static file never reaches the worker, but Nitro turns the '/**'
+    // headers above into the build's _headers file, so the framing headers still apply.
+    '/': { ssr: false, prerender: true },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
@@ -248,7 +254,11 @@ export default defineNuxtConfig({
         '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
-        '*/5 * * * *': ['billing:sweep']
+        '*/5 * * * *': ['billing:sweep'],
+        // Tombstone purge: user_docs keeps a dead row per deleted doc so offline devices learn
+        // of the delete; nothing else removes them, and boot cost grows with them. Once a
+        // day, off-peak (cron also declared in wrangler.jsonc).
+        '17 3 * * *': ['docs:purge']
       }
       : {},
     // On Cloudflare Workers Builds (WORKERS_CI set) the cloudflare_module preset
@@ -389,7 +399,7 @@ export default defineNuxtConfig({
       publicKey: '',
       privateKey: '',
       // RFC 8292 §2.1 contact for the push service operator.
-      subject: 'mailto:support@nexow.ai'
+      subject: 'mailto:admin@nexow.ai'
     },
     // Firebase Cloud Messaging, the transport for push to the NATIVE app (both
     // platforms: FCM delivers to iOS through APNs on our behalf, so one
@@ -446,6 +456,32 @@ export default defineNuxtConfig({
     }
   },
   compatibilityDate: '2025-07-15',
+  // Nuxt polls /_nuxt/builds/latest.json once an hour and, as soon as a newer deploy
+  // exists, turns the NEXT vue-router navigation of any kind into a full page reload
+  // (check-outdated-build.client + chunk-reload.client: router.beforeResolve(
+  // reloadAppAtPath)). This app navigates without the user asking: useDeepLinks mirrors
+  // every panel / screen / workspace change into the query with router.replace, so after
+  // each deploy the next panel open or screen switch silently reloaded the whole app
+  // (a 25s+ boot) — and with the service worker still serving the previous shell it
+  // could land on the OLD build anyway. Updates are offered on the user's terms instead:
+  // pwa.registerType 'prompt' + plugins/pwa-update.client.ts ("Restart now"). A route
+  // chunk that 404s during a real navigation still recovers through chunk-reload's
+  // router.onError path, which this leaves on.
+  experimental: {
+    checkOutdatedBuildInterval: false
+  },
+  hooks: {
+    // logoAssets.ts globs every connector logo eagerly (tab icons must resolve on the
+    // first frame), which lists ~200 artwork files as assets of the ENTRY chunk — and
+    // vue-bundle-renderer prefetches a chunk's assets, so every shell shipped 198
+    // <link rel="prefetch"> (13 MB of banners and icons) racing the boot on a first
+    // visit. The path -> URL map stays; only the hint goes.
+    'build:manifest': (manifest) => {
+      for (const item of Object.values(manifest)) {
+        if (item.resourceType === 'image') item.prefetch = false
+      }
+    }
+  },
   // Nuxt DevTools + the Vue inspector add a large Vite plugin graph on `nuxt dev`.
   // Opt in with NUXT_DEVTOOLS=1; leave off for the default local/perf footprint.
   devtools: { enabled: process.env.NUXT_DEVTOOLS === '1' },
@@ -591,7 +627,27 @@ export default defineNuxtConfig({
       // — the worker never installed, so push, offline and updates were all silently
       // dead. Adding the route explicitly is what puts the shell in the manifest;
       // workbox fetches it from the worker at install time.
+      //
+      // Now that '/' IS prerendered (routeRules) the build emits index.html, the glob picks
+      // it up, and the PWA module maps it onto '/' with a content hash — so the manifest
+      // would carry '/' TWICE with two different revisions, which workbox refuses at install
+      // (add-to-cache-list-conflicting-entries) and which kills the worker exactly as above.
+      // '/' therefore stays the ONE entry for the shell (additionalManifestEntries, which is
+      // also the safety net for a build where the shell was not emitted at all), and the
+      // transform drops the emitted copy so the same document is not stored twice. It also
+      // keeps only the first entry per URL, as a guard against any other collision.
       additionalManifestEntries: [{ url: '/', revision: shellRevision }],
+      manifestTransforms: [
+        (entries: { url: string, revision: string | null, size: number }[]) => {
+          const seen = new Set<string>()
+          const manifest = entries.filter((e) => {
+            if (e.url === 'index.html' || seen.has(e.url)) return false
+            seen.add(e.url)
+            return true
+          })
+          return { manifest, warnings: [] as string[] }
+        }
+      ],
       // Never hijack server-rendered public routes with the SPA shell: post
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —

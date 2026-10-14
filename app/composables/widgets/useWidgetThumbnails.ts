@@ -16,6 +16,7 @@ import { canonicalTree, versionFiles } from '~/widgets/files'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { adoptPosters, rememberPoster, forgetPoster } from '~/widgets/posters'
 import { whenIdleAsync } from '~/utils/idle'
+import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -100,6 +101,7 @@ function activeCodeOf(versions: WidgetVersion[], activeVersionId: string | null)
 }
 
 export function useWidgetThumbnails() {
+  const busy = useChromeBusy()
   // Reactive mirror of the persisted previews, keyed by id (widget or entry).
   const thumbnails = useState<Record<string, string>>('nexow-widget-thumbnails', () => ({}))
   // The icons owners CHOSE (see ~/widgets/widgetIcon), same id space. Kept apart from the
@@ -273,7 +275,13 @@ export function useWidgetThumbnails() {
     // the first capture can hit a not-yet-ready contentWindow.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        // Yield to the browser so the capture never runs during a busy frame.
+        // Yield to the browser so the capture never runs during a busy frame — and never
+        // mid-gesture: idle callbacks are starved under continuous input and fire at their
+        // deadline anyway, which is how a dozen post-boot captures (a DOM clone and a
+        // raster each, on the shared main thread) landed inside the user's first drag.
+        // Bounded, so a long edit still gets its preview afterwards.
+        const quietBy = Date.now() + 8000
+        while (busy.value && Date.now() < quietBy) await delay(250)
         await whenIdleAsync(1000)
         const shot = await serializeCapture(() =>
           capture.snapshotWidget({ id: widgetId }, { pixelRatio })

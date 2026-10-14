@@ -21,6 +21,7 @@ import { syncClient } from '~/sync/session'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { onWake } from '~/sync/wake'
+import { withDeadline } from '~/sync/bootProgress'
 import type { WorkspacesBlob } from '~/sync/shred'
 
 const PUSH_DEBOUNCE_MS = 500
@@ -356,7 +357,14 @@ export async function fetchLayoutRowOnce(
   const client = syncClient()
   if (!client) return { data: null, error: { message: 'sync client unavailable' } }
   try {
-    return await client.from(TABLE).select('layout, rev').eq('user_id', uid).maybeSingle()
+    // A hung read must not hold the splash. The failure path below is the same one
+    // a network error takes: the canvas paints from the warm-boot cache and a
+    // retry adopts the row when it finally arrives.
+    return await withDeadline(
+      Promise.resolve(client.from(TABLE).select('layout, rev').eq('user_id', uid).maybeSingle()),
+      20_000,
+      'layout read timed out'
+    )
   } catch (e) {
     return { data: null, error: { message: e instanceof Error ? e.message : String(e) } }
   }

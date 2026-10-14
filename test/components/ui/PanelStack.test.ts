@@ -245,3 +245,29 @@ describe('PanelStack', () => {
     })
   })
 })
+
+// Opening and closing are a width snap plus a compositor slide (see the source): the
+// stack marks the panel root for the slide's duration, and holds a closing panel's
+// column at its width while the content leaves.
+describe('PanelStack slide', () => {
+  it('marks a panel sliding in, then out with its width held, and clears both', async () => {
+    const wrapper = await warmed()
+    const { setPanelOpen, widthFor } = usePanelBehavior()
+    const pane = () => stack(wrapper).element.querySelector('library-panel-stub')!
+
+    setPanelOpen('library', true)
+    await wrapper.vm.$nextTick()
+    expect(pane().classList.contains('chrome-panel-sliding-in')).toBe(true)
+    await new Promise(r => setTimeout(r, 260))
+    expect(pane().classList.contains('chrome-panel-sliding-in')).toBe(false)
+
+    setPanelOpen('library', false)
+    await wrapper.vm.$nextTick()
+    expect(pane().classList.contains('chrome-panel-sliding-out')).toBe(true)
+    expect(pane().getAttribute('style')).toContain(`--nexow-panel-w: ${widthFor('library')}px`)
+    await new Promise(r => setTimeout(r, 260))
+    expect(pane().classList.contains('chrome-panel-sliding-out')).toBe(false)
+    expect(pane().getAttribute('style') ?? '').not.toContain('--nexow-panel-w')
+  })
+})
+

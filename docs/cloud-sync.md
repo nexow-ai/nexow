@@ -54,9 +54,33 @@ registers as it mounts (skipping the parked ones — off-screen screens are warm
 later and nobody is waiting on them) and reports when it hands over to the live
 widget, and the splash stays up until they all have. Every exit is bounded, because a
 splash that never leaves is worse than one that leaves early: `settled` (all in),
-`stalled` (3.5s with no further progress — one dead feed must not hold the app
-hostage), `timeout` (10s in total). The overlay also stops repainting its dot field
+`stalled` (2s with no further progress — one dead feed must not hold the app
+hostage), `timeout` (5s in total). The overlay also stops repainting its dot field
 for that phase (`nexowSplashQuiet`) — the main thread belongs to the sandboxes.
+
+**Tombstones are purged after 30 days.** A delete is a tombstone row so an offline device
+learns of it on catch-up, and nothing used to remove them: one long-lived account was 83%
+tombstones (62,826 of 75,469 `user_docs` rows, almost all pruned `ctx.store` samples), and
+boot and every delta pull scaled with them. `docs:purge` (daily, 03:17 UTC, a third cron in
+`wrangler.jsonc`) calls `purge_user_doc_tombstones` (migration 0162), service-role only,
+bounded at 5,000 rows per call and 20 calls per run, so a large backlog is worked off over a
+few nights. The function refuses any retention under 7 days: the web app discards its device
+snapshot after 7 days and then does a live-only full pull, which never reads a tombstone. The
+trade is a device offline for *longer than the retention* that resumes from an old watermark:
+it could keep a doc that was deleted meanwhile.
+
+**Background services wait for `'ready'`.** Bot signals, the bot fleet, agent
+deployments, Copilot runs and widget build jobs each open a Realtime channel and fire a
+query for the signed-in account. They used to start the moment the session claims
+appeared — the start of the cloud pull — so their channels and requests shared
+connections and the main thread with the hydration the splash was waiting on, for
+results nothing on the first frame reads. `startWhenBooted` (`~/utils/bootDeferred`)
+starts each once the boot is `'ready'` and an idle slice arrives (capped at 1.5s).
+Sign-out stops them at once; a different account starts the new one; re-hydrating the
+*same* account (reload-free switching boots through `'hydrating'` again) never restarts
+a running service. A panel opened in that first moment simply shows the service's own
+not-ready state, and `start` is idempotent. Security alerts, collab and the device
+heartbeat are deliberately *not* deferred here.
 
 **The progress bar is the boot, not a timer.** It used to ease to 88% in six seconds
 and then crawl, so on a large account it sat at "95%" for ten or twenty seconds and
@@ -117,6 +141,57 @@ Two things keep the chain short:
   into the replicator drags the whole client composable graph into every program that
   touches the store — Nitro's included — and a gate that only a second call can open
   is a deadlock waiting for one of the four boot paths to forget the pairing.
+
+* **A returning boot starts from the device, and a cold boot downloads only what it
+  keeps.** Three layers, each a different cost:
+
+  1. *The device snapshot* (`~/sync/bootSnapshot`). A database of its own
+     (`nexow-docs-snapshot`, per account) mirrors the doc cache through an observer hook
+     (`cache.ts → setCacheObserver`) and is only trusted once a rebuild has fully landed
+     (`complete`, written in the same transaction as the last batch). The next boot reads it
+     back (batched, yielding — a SYNTHETIC 74k-doc, 500 MB snapshot read in ~4 s in headless
+     Chrome with no main-thread task over 80 ms, and rebuilt in ~8 s in the background; a real
+     account's live set is far smaller) and pulls only the DELTA past the watermark it was cut at. Tombstones are never
+     purged server-side, which is what makes a delta correct; the snapshot expires after
+     seven days so a full pull is the periodic backstop. Deferred collections are not in it.
+     Sign-out, "remove from this device" and privacy mode drop it. **One tab writes**: the
+     tab that wins an exclusive Web Lock for the account (`nexow-docs-snapshot:<uid>`, held
+     until the tab goes away) is the only writer; other tabs read the snapshot but never write
+     or rebuild it. Two caches at different points in the feed cannot be merged into one
+     image — interleaved batches can pair an older row with a newer watermark (the delta
+     never re-sends it), and one tab's batch could mark another tab's half-written rebuild
+     `complete`. Without the Web Locks API a tab writes, as before.
+     The database is version 2 on purpose: a v1 database with no object stores can exist
+     (anything that opens the name without an upgrade handler creates one), and `openDB(name,
+     1)` would then treat it as current and never build the stores. `db()` also re-checks that
+     both stores exist and rebuilds the database if not.
+  2. *Parallel slices* (`~/sync/shardedPull`). A full pull is a keyset scan, which is serial
+     by construction — ~150 round trips for a 74k-row account. The scan now probes the oldest
+     and newest row, cuts that span into slices read concurrently, and any slice whose page
+     comes back full halves the rest of its range and hands the far half to the pool. The three
+     collection streams share one request budget (`BOOT_PULL_CONCURRENCY`). Slices partition
+     the time axis exactly (`[from, to)` against the same literal), the keyset cursor inside a
+     slice is inclusive so a tie group is re-read rather than skipped, and the newest copy of
+     a key wins. If any slice fails, the unfiltered serial scan runs instead — the fast path
+     can cost time on a bad day, never a row.
+  3. *Live rows only* (`pullAllRows`). On a long-lived account most of `user_docs` is
+     tombstones — 83% on the account that prompted this (62,826 of 75,469; nearly all pruned
+     `ctx.store` samples). A fresh cache throws every one away, so slice pages ask for
+     `deleted = false`. What that could miss is a change made while the scan ran (a doc deleted
+     after its live copy was read keeps that stale copy, and its tombstone can sit below the
+     watermark), so each stream ends with ONE catch-up read, tombstones included, from the
+     high-water mark the UNFILTERED probe took before any page was read; the newer copy of each
+     key wins. Migration `0161_user_docs_live_index.sql` adds a partial index for the scan
+     (optional — it is correct without it).
+
+  The delta pulls (snapshot boot, live feed, wake) always include tombstones.
+
+  **Why a widget must not use `ctx.store` as a time series.** The tombstones above are the
+  other half of the problem: a widget that writes `perf:<n>` per sample and prunes old keys
+  leaves one permanent tombstone per delete, which every device carries forever. The builder
+  prompt (PERFORMANCE CONTRACT → keep storage writes cold) and the verifier lint
+  (`~/codegen/widgetPerf`) now say so: a series belongs in ONE bounded key or in
+  `ctx.setState`.
 
 `app/sync/bootTrace.ts` prints the resulting split once per boot at info level
 (`[nexow] boot 3.9s (6.1 MB downloaded) — migrate … · hydrate … (N docs) · layout … ·

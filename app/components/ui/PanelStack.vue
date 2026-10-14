@@ -31,6 +31,7 @@
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { whenIdle } from '~/utils/idle'
+import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 defineProps<{
   overlay: boolean
@@ -116,8 +117,9 @@ const warmOrder = computed(() => {
 const warmed = computed(() => new Set(warmOrder.value.slice(0, warmCount.value)))
 
 let warmupStop: (() => void) | null = null
+let warmupGone = false
 function stepWarmup() {
-  if (warmCount.value >= warmOrder.value.length) return
+  if (warmupGone || warmCount.value >= warmOrder.value.length) return
   // The first step waits out the boot itself; the rest are one gap apart, so a
   // browser that is genuinely idle releases them a frame at a time and a busy one
   // still finishes in a couple of seconds.
@@ -127,8 +129,15 @@ function stepWarmup() {
     stepWarmup()
   }, gap)
 }
-onMounted(stepWarmup)
-onBeforeUnmount(() => { warmupStop?.(); warmupStop = null })
+// Not a single panel before the boot splash has left. The warm-up used to start 600ms
+// after the stack mounted — squarely inside the widget boot — and every panel tree
+// mounts things that measure themselves (sub-tab shells, segmented controls, Reka's
+// checkboxes reading a label's innerText): each read forces a layout of a document
+// that the boot is still building. A cold-boot profile charged over a second of the
+// main thread to those reads alone, under a splash that hides every panel anyway.
+// The gate is bounded (it gives up on a stalled widget), so the warm-up always starts.
+onMounted(() => { void whenBootWidgetsSettled().then(() => { if (!warmupGone) stepWarmup() }) })
+onBeforeUnmount(() => { warmupGone = true; warmupStop?.(); warmupStop = null })
 
 /** Panels that opened before the warm-up did. Sticky: a panel opened and closed
  *  again inside that window must not be torn down and rebuilt at idle. */
@@ -184,10 +193,11 @@ const PANEL_CLOSE_MS = 260
 const dormant = reactive<Record<string, boolean>>({})
 const dormantTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-function setDormant(id: string, closed: boolean) {
+function setDormant(id: string, closed: boolean, atOnce = false) {
   const pending = dormantTimers.get(id)
   if (pending) { clearTimeout(pending); dormantTimers.delete(id) }
   if (!closed) { dormant[id] = false; return }
+  if (atOnce) { dormant[id] = true; return }
   dormantTimers.set(id, setTimeout(() => {
     dormantTimers.delete(id)
     // Re-check: the user may have reopened it inside the window.
@@ -195,9 +205,13 @@ function setDormant(id: string, closed: boolean) {
   }, PANEL_CLOSE_MS))
 }
 
+// The delay is for a panel CLOSING — one that is closed when the stack first renders
+// has nothing to slide shut, and waiting 260ms to park it hands every warm-up panel a
+// full style and layout pass at the busiest moment of the boot, for a subtree nobody
+// can see. Those start dormant. A panel that is already open mounts live, as before.
 watch(
   () => allPanelIds.value.map(id => isPanelOpen(id)),
-  (states) => { allPanelIds.value.forEach((id, i) => setDormant(id, !states[i])) },
+  (states, prev) => { allPanelIds.value.forEach((id, i) => setDormant(id, !states[i], prev === undefined)) },
   { immediate: true }
 )
 onBeforeUnmount(() => {
@@ -205,8 +219,63 @@ onBeforeUnmount(() => {
   dormantTimers.clear()
 })
 
-/** Class handed to each panel root — see `dormant` above. */
-const paneClass = (id: string) => (dormant[id] ? 'chrome-panel-dormant' : undefined)
+/**
+ * OPENING AND CLOSING: a snap and a compositor slide, not a width transition.
+ *
+ * Every panel declares `transition-[width]` on its root. In push mode that animated the
+ * app column's width for 200ms: twelve frames of the header reflowing, the canvas
+ * re-measuring and the chrome accent re-reading the chrome — measured on a production
+ * build, three of every four frames of a panel open dropped, and switching those three
+ * off together was the only thing that made it smooth (test/perf ablation: 79% → 11%).
+ *
+ * So the width now SNAPS (main.css overrides the transition) — one relayout of the
+ * column, the canvas adopting its final width at once (DashboardCanvas) — and what the
+ * eye follows is the panel's own content sliding in over the strip the snap opened, as a
+ * transform animation the compositor runs alone. Closing is the mirror: the stack holds
+ * the column at the panel's width (`--nexow-panel-w`) for the length of the slide-out,
+ * then lets it go. Both are classes on the panel root, like `chrome-panel-dormant`.
+ */
+const PANEL_SLIDE_MS = 200
+const { widthFor } = usePanelBehavior()
+const sliding = reactive<Record<string, 'in' | 'out' | undefined>>({})
+const slideTimers = new Map<string, ReturnType<typeof setTimeout>>()
+function slide(id: string, dir: 'in' | 'out') {
+  const pending = slideTimers.get(id)
+  if (pending) clearTimeout(pending)
+  sliding[id] = dir
+  slideTimers.set(id, setTimeout(() => {
+    slideTimers.delete(id)
+    sliding[id] = undefined
+  }, PANEL_SLIDE_MS))
+}
+let openBefore = new Map<string, boolean>()
+watch(
+  () => allPanelIds.value.map(id => [id, isPanelOpen(id)] as const),
+  (states) => {
+    const next = new Map(states)
+    // The first reading is the stack's initial state: nothing is moving yet.
+    if (openBefore.size) {
+      for (const [id, open] of next) {
+        const was = openBefore.get(id)
+        if (was !== undefined && was !== open) slide(id, open ? 'in' : 'out')
+      }
+    }
+    openBefore = next
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => {
+  for (const t of slideTimers.values()) clearTimeout(t)
+  slideTimers.clear()
+})
+
+/** Class handed to each panel root — see `dormant` and `sliding` above. */
+const paneClass = (id: string) => [
+  dormant[id] ? 'chrome-panel-dormant' : '',
+  sliding[id] === 'in' ? 'chrome-panel-sliding-in' : sliding[id] === 'out' ? 'chrome-panel-sliding-out' : ''
+]
+/** While a panel slides shut its column keeps the width the content is leaving. */
+const paneStyle = (id: string) => (sliding[id] === 'out' ? { '--nexow-panel-w': `${widthFor(id)}px` } : undefined)
 
 /** Filename fragment each panel's async chunk URL contains. */
 const CHUNK_MARK: Record<string, string> = {
@@ -340,25 +409,25 @@ watch(
     <!-- Same order as PANEL_ACTIONS (the strip's default left → right). v-if gates the FIRST
          mount only (see the header) — Vue keeps the template's order as each
          one arrives, so a panel that mounts early can't jump the queue. -->
-    <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" />
-    <LazyBotsPanel v-if="mounts('bots')" :class="paneClass('bots')" />
-    <LazyAgentsPanel v-if="mounts('agents')" :class="paneClass('agents')" />
-    <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" />
-    <LazyKwamiPanel v-if="mounts('kwami')" :class="paneClass('kwami')" />
-    <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" />
-    <LazyAccountReputationPanel v-if="mounts('reputation')" :class="paneClass('reputation')" />
-    <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" />
-    <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" />
-    <LazyMarketplaceStorePanel v-if="mounts('store')" :class="paneClass('store')" />
-    <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" />
-    <LazyThemesPanel v-if="mounts('themes')" :class="paneClass('themes')" />
-    <LazyMonitorPanel v-if="mounts('monitor')" :class="paneClass('monitor')" />
-    <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" />
+    <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" :style="paneStyle('library')" />
+    <LazyBotsPanel v-if="mounts('bots')" :class="paneClass('bots')" :style="paneStyle('bots')" />
+    <LazyAgentsPanel v-if="mounts('agents')" :class="paneClass('agents')" :style="paneStyle('agents')" />
+    <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" :style="paneStyle('copilot')" />
+    <LazyKwamiPanel v-if="mounts('kwami')" :class="paneClass('kwami')" :style="paneStyle('kwami')" />
+    <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" :style="paneStyle('account')" />
+    <LazyAccountReputationPanel v-if="mounts('reputation')" :class="paneClass('reputation')" :style="paneStyle('reputation')" />
+    <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" :style="paneStyle('community')" />
+    <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" :style="paneStyle('marketplace')" />
+    <LazyMarketplaceStorePanel v-if="mounts('store')" :class="paneClass('store')" :style="paneStyle('store')" />
+    <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" :style="paneStyle('connectors')" />
+    <LazyThemesPanel v-if="mounts('themes')" :class="paneClass('themes')" :style="paneStyle('themes')" />
+    <LazyMonitorPanel v-if="mounts('monitor')" :class="paneClass('monitor')" :style="paneStyle('monitor')" />
+    <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" :style="paneStyle('settings')" />
     <!-- User-created custom panels, after the catalogue. One component for all of
          them; each panel's heavy part (the widget runtime) is v-if'd on its open
          flag inside, so the warm-up mounts only the cheap closed shells. -->
     <template v-for="p in customPanels" :key="p.id">
-      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" :class="paneClass(p.id)" />
+      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" :class="paneClass(p.id)" :style="paneStyle(p.id)" />
     </template>
   </div>
 </template>

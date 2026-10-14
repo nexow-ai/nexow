@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
@@ -447,18 +448,26 @@ function widthsFrom(el: HTMLElement | null): Map<string, number> {
 }
 
 function measureTabs() {
+  if (import.meta.client && !tabsBootDone) return
   const el = mirrorEl.value
   if (!el) return
   reportTabWidths(widthsFrom(el))
   reportTabCompactWidths(widthsFrom(mirrorCompactEl.value))
 }
 
+// The first measure waits for the boot splash to leave: a rect read per tab while the
+// workspace is still mounting forces a layout of the whole half-built document each
+// time, and the tab fit is not needed until the header can be seen.
+let tabsBootDone = !import.meta.client || !bootSplashUp()
 onMounted(() => {
   reportChromeEls({ tabsNav: navEl.value })
-  measureTabs()
-  if (import.meta.client && 'fonts' in document) {
-    document.fonts.ready.then(measureTabs).catch(() => {})
+  const first = () => {
+    tabsBootDone = true
+    measureTabs()
+    if (import.meta.client && 'fonts' in document) document.fonts.ready.then(measureTabs).catch(() => {})
   }
+  if (tabsBootDone) first()
+  else void whenBootWidgetsSettled().then(first)
 })
 
 // Re-measure when a screen is added/removed or renamed.

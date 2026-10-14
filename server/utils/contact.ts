@@ -11,13 +11,14 @@ export type ContactType = 'support' | 'sales' | 'partnership' | 'other'
 /** Inquiry types the form offers; anything else is normalised to 'other'. */
 export const CONTACT_TYPES = ['support', 'sales', 'partnership', 'other'] as const
 
-/** Inbox each inquiry type is destined for. The marketing page lists the same
- *  three addresses, but the routing decision lives here so it stays correct
- *  when a message arrives from anywhere else. */
+/** Inbox each inquiry type is destined for. admin@nexow.ai is the only inbox
+ *  today (support@ and partners@ do not exist); the type is still recorded, and
+ *  the routing decision lives here so a dedicated inbox can come back per type
+ *  without touching the callers. */
 const INBOXES: Record<ContactType, string> = {
-  support: 'support@nexow.ai',
-  sales: 'partners@nexow.ai',
-  partnership: 'partners@nexow.ai',
+  support: 'admin@nexow.ai',
+  sales: 'admin@nexow.ai',
+  partnership: 'admin@nexow.ai',
   other: 'admin@nexow.ai',
 }
 

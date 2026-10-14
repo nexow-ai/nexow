@@ -25,6 +25,12 @@ import { applyBlobConfig, blobConfigFromPreset, sanitizeBlobConfig, BLOB_LIMITS,
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
 
+/** The panel's width transition (see PanelStack's PANEL_CLOSE_MS) plus a frame of slack. */
+const PANEL_OPEN_MS = 280
+
+/** Mesh segments per axis (library range 120–220, default 180). */
+const BLOB_RESOLUTION = 120
+
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 
@@ -59,6 +65,13 @@ onMounted(async () => {
       surface: kwami.randomBlobSurface
     }
 
+    // Let the panel finish sliding open first. Building the blob is ONE ~300ms main-thread
+    // task (measured with test/perf: createBlobXyzGeometry 150ms + shader compile 80ms +
+    // context creation), and started here it lands inside the open animation — the slide
+    // freezes mid-way, which is what "the panel opens slowly" actually was. The controls
+    // and the loading state are already on screen; the blob arrives a beat later instead.
+    await new Promise<void>(resolve => setTimeout(resolve, PANEL_OPEN_MS))
+
     // The panel can be closed again while the chunk is in flight — the unmount hook
     // has already run by then, so creating a context here would leak one.
     if (!canvasEl.value) return
@@ -67,7 +80,11 @@ onMounted(async () => {
       renderer: 'blob-xyz',
       // Transparent by default (the scene's renderer is always alpha:true), so the
       // blob sits straight on the panel's own background in either color mode.
-      scene: { enableControls: true }
+      scene: { enableControls: true },
+      // The library's default mesh is 180×180 segments (~33k vertices) — built once on open
+      // AND re-displaced on the CPU every frame while the panel is up. The preview is ~300px
+      // wide; 120 is the library's own minimum, still smooth, and 2.25× fewer vertices.
+      blob: { resolution: BLOB_RESOLUTION }
     })
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice, and the watcher below does the rest.

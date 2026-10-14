@@ -29,13 +29,26 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
 import { FLUSH_TIER_MS, TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
-import { hydrateProgress, rememberHydrationSize } from '~/sync/bootProgress'
+import {
+  bindBootSnapshot,
+  detachBootMutations,
+  holdBootSnapshot,
+  readBootSnapshot,
+  stampBootSnapshot,
+  unbindBootSnapshot,
+  __resetBootSnapshot
+} from '~/sync/bootSnapshot'
+import { hydrateProgress, rememberHydrationSize, touchBootActivity, withDeadline } from '~/sync/bootProgress'
+import { createLimiter, pullSharded, type ShardQuery } from '~/sync/shardedPull'
 import {
   cacheApplyRow,
+  cacheDelete,
   cacheEntries,
   cacheGet,
   cacheHas,
   cacheReplaceAll,
+  cacheLoadSnapshot,
+  cacheSet,
   cacheClear,
   watermark,
   advanceWatermark
@@ -258,36 +271,149 @@ async function fetchRowsSince(
     except?: readonly DocCollection[]
     /** Called with each page's row count as it lands — the boot's progress bar. */
     onPage?: (rows: number) => void
+    /** Boot pulls — the full pull and the snapshot delta — retry a dropped page.
+     *  The live feed's delta leaves this unset (it has its own backoff), so one
+     *  failure there still means "not settled". */
+    attempts?: number
   }
 ): Promise<DocRow[] | null> {
   const byKey = new Map<string, DocRow>()
   let cursor = sinceExclusive
   let inclusive = false
+  const attempts = scope?.attempts ?? 1
   for (;;) {
-    let query = client
-      .from('user_docs')
-      .select('collection, doc_id, data, deleted, origin, updated_at')
-      .eq('user_id', uid)
-      .order('updated_at', { ascending: true })
-      .order('collection', { ascending: true })
-      .order('doc_id', { ascending: true })
-      .limit(PAGE_SIZE)
-    if (scope?.only) query = query.in('collection', scope.only as string[])
-    if (scope?.except) query = query.not('collection', 'in', `(${scope.except.join(',')})`)
-    if (cursor) query = inclusive ? query.gte('updated_at', cursor) : query.gt('updated_at', cursor)
-    const { data, error } = await query
-    if (error || !data) return null
-    for (const r of data) {
+    const page = await fetchPage(client, uid, cursor, inclusive, scope, attempts)
+    if (!page) return null
+    for (const r of page) {
       const row = rowFromRecord(r)
       byKey.set(`${row.collection}\0${row.docId}`, row)
     }
-    scope?.onPage?.(data.length)
-    if (data.length < PAGE_SIZE) return [...byKey.values()]
-    const last = (data[data.length - 1] as { updated_at: string }).updated_at
+    scope?.onPage?.(page.length)
+    if (page.length < PAGE_SIZE) return [...byKey.values()]
+    const last = (page[page.length - 1] as { updated_at: string }).updated_at
     if (inclusive && last === cursor) return null // a ≥PAGE_SIZE tie group — cannot advance
     cursor = last
     inclusive = true
   }
+}
+
+type PageRecord = Parameters<typeof rowFromRecord>[0]
+
+/** One keyset page, retried when the boot asked for it. A hung request (the mobile
+ *  failure where fetch never resolves) counts as a miss once the deadline passes,
+ *  so the boot can fall through to the device snapshot instead of sitting on the
+ *  splash until the OS finally kills the socket. */
+async function fetchPage(
+  client: SupabaseClient,
+  uid: string,
+  cursor: string,
+  inclusive: boolean,
+  scope: { only?: readonly DocCollection[]; except?: readonly DocCollection[] } | undefined,
+  attempts: number,
+  /** The sharded boot scan's slice: an EXCLUSIVE upper bound, newest-first order (the max
+   *  probe), a row limit other than a full page (the one-row probes), and live rows only
+   *  (the slice pages — see pullAllRows). */
+  slice?: { to?: string; descending?: boolean; limit?: number; liveOnly?: boolean }
+): Promise<PageRecord[] | null> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt) {
+      touchBootActivity()
+      await new Promise((r) => setTimeout(r, BOOT_PAGE_RETRY_MS))
+    }
+    try {
+      let query = client
+        .from('user_docs')
+        .select('collection, doc_id, data, deleted, origin, updated_at')
+        .eq('user_id', uid)
+        .order('updated_at', { ascending: !slice?.descending })
+        .order('collection', { ascending: !slice?.descending })
+        .order('doc_id', { ascending: !slice?.descending })
+        .limit(slice?.limit ?? PAGE_SIZE)
+      if (scope?.only) query = query.in('collection', scope.only as string[])
+      if (scope?.except) query = query.not('collection', 'in', `(${scope.except.join(',')})`)
+      if (cursor) query = inclusive ? query.gte('updated_at', cursor) : query.gt('updated_at', cursor)
+      if (slice?.to) query = query.lt('updated_at', slice.to)
+      if (slice?.liveOnly) query = query.eq('deleted', false)
+      const pending = query as unknown as Promise<{ data: PageRecord[] | null; error: { message: string } | null }>
+      // Only the boot's retried pulls take a deadline. A delta pull's caller has
+      // its own backoff, and a deadline there would race tests (and real gap
+      // recovery) that intentionally hold a select open.
+      const { data, error } = attempts > 1
+        ? await withDeadline(pending, BOOT_PAGE_TIMEOUT_MS, 'cloud page timed out')
+        : await pending
+      if (!error && data) return data
+    } catch {
+      /* timeout or a thrown network error — the next attempt, or give up */
+    }
+  }
+  return null
+}
+
+/** How many boot page requests may be in flight at once, across every stream. Wide enough
+ *  to hide the round trip, narrow enough not to queue behind the pooler. */
+const BOOT_PULL_CONCURRENCY = 6
+
+/**
+ * A full pull of `only`, scanned in parallel time slices (see ~/sync/shardedPull), with the
+ * serial keyset scan as the safety net: if ANY slice fails the sharded pull is discarded
+ * and the proven scan runs instead, so the fast path can cost time on a bad day but can
+ * never cost a row. Every page — probes and slices alike — goes through fetchPage, so the
+ * boot's per-page retry and deadline apply to all of them.
+ *
+ * LIVE ROWS ONLY. A long-lived account is mostly tombstones (one row per deleted doc, kept
+ * forever so an offline device learns of the delete): on the account that prompted this,
+ * 62,826 of 75,469 rows, nearly all of them pruned `ctx.store` samples — 150 serial requests
+ * to download rows a fresh cache throws away. The slice pages therefore ask for
+ * `deleted = false` only. What that skips is exactly the set a fresh cache does not need;
+ * what it could MISS is a change made while the scan was running (a doc deleted after its
+ * live copy was read keeps that stale copy, and its tombstone can sit below the watermark),
+ * so every stream ends with ONE catch-up read, tombstones included, from the high-water mark
+ * the unfiltered probe took before any page was read — and the newer copy of each key wins.
+ * That is the same delta the snapshot boot and the live feed already rely on, over a window
+ * of seconds. A failed catch-up discards the sharded result like a failed slice does.
+ */
+async function pullAllRows(
+  client: SupabaseClient,
+  uid: string,
+  only: readonly DocCollection[],
+  opts: { limiter: ReturnType<typeof createLimiter>; onPage: (n: number) => void; attempts: number }
+): Promise<DocRow[] | null> {
+  const scope = { only }
+  const sharded = await pullSharded<PageRecord>(
+    (q: ShardQuery) =>
+      fetchPage(client, uid, q.from, q.fromInclusive, scope, opts.attempts, {
+        to: q.to,
+        descending: q.descending,
+        limit: q.limit,
+        liveOnly: q.liveOnly
+      }),
+    { pageSize: PAGE_SIZE, limiter: opts.limiter, onPage: opts.onPage, liveOnlyPages: true }
+  )
+  // `since` is '' for an unreadable timestamp, which must not read as "nothing to catch up
+  // on": only an EMPTY table (high === '') has nothing to catch up on.
+  const since = sharded?.high ? skewedSince(sharded.high) : ''
+  if (sharded && (!sharded.high || since)) {
+    const catchUp = since
+      ? await fetchRowsSince(client, uid, since, { only, attempts: opts.attempts })
+      : []
+    if (catchUp) {
+      const merged = new Map<string, DocRow>()
+      for (const rec of sharded.rows.values()) {
+        const row = rowFromRecord(rec)
+        merged.set(`${row.collection}\0${row.docId}`, row)
+      }
+      // Newest wins, whichever way round they arrived: a tombstone beats the stale live
+      // copy the scan read, and a live row the scan missed is added.
+      for (const row of catchUp) {
+        const key = `${row.collection}\0${row.docId}`
+        const have = merged.get(key)
+        if (!have || row.updatedAt >= have.updatedAt) merged.set(key, row)
+      }
+      return [...merged.values()]
+    }
+  }
+  // The sharded pull or its catch-up failed: the proven, unfiltered serial scan.
+  return fetchRowsSince(client, uid, '', { only, attempts: opts.attempts })
 }
 
 /**
@@ -379,6 +505,30 @@ export const DEFERRED_HYDRATION_COLLECTIONS: readonly DocCollection[] = [
 /** How many docs a hydration pulled, for the boot trace. */
 export interface HydrationStats {
   rows: number
+  /** Set when the cache was seeded from the device snapshot: how many rows the server
+   *  had to send on top of it. Absent for a full pull. */
+  delta?: number
+  /** The cloud never answered and the workspace was opened from the device snapshot.
+   *  The doc feed's own retry pulls whatever was missed once the network is back. */
+  offline?: boolean
+}
+
+/**
+ * A boot page gets one retry. Mobile radios drop the first request of a cold open
+ * ("Load failed") and sometimes never answer it at all; the live feed already
+ * retries on its own backoff and must not pay this delay on every delta.
+ */
+export const BOOT_PAGE_ATTEMPTS = 2
+const BOOT_PAGE_TIMEOUT_MS = 20_000
+const BOOT_PAGE_RETRY_MS = 600
+
+/** The caller started a newer boot (Try again, a superseded hang). Mutations from
+ *  the attempt it replaced must not land on top of the new one. */
+export class HydrationSuperseded extends Error {
+  constructor() {
+    super('hydration superseded')
+    this.name = 'HydrationSuperseded'
+  }
 }
 
 /**
@@ -398,6 +548,11 @@ export interface HydrationStats {
  */
 const HEAVY_BOOT_COLLECTIONS: readonly DocCollection[] = ['widget-version', 'widget-chat']
 
+/** Every collection the boot pulls (and the snapshot holds), heavy or not. */
+function bootCollections(): DocCollection[] {
+  return (Object.keys(FLUSH_TIER_MS) as DocCollection[]).filter((c) => !DEFERRED_HYDRATION_COLLECTIONS.includes(c))
+}
+
 /** Everything the boot pulls that isn't one of the two heavy streams. FLUSH_TIER_MS
  *  is the registry of every collection, so a new one joins this stream by default —
  *  the conservative side: it is pulled, not silently skipped. */
@@ -416,11 +571,21 @@ function lightBootCollections(): DocCollection[] {
  * The DEFERRED_HYDRATION_COLLECTIONS are not in it; the caller kicks off
  * hydrateDeferredCollections() once the app is up.
  */
-export async function hydrateFromCloud(): Promise<HydrationStats> {
+/** So an older attempt's `finally` cannot release the hold a newer attempt just took. */
+let _hydrateEpoch = 0
+
+export async function hydrateFromCloud(opts?: {
+  stillCurrent?: () => boolean
+  offlineSnapshot?: boolean
+}): Promise<HydrationStats> {
   const client = syncClient()
   if (!client) throw new Error('supabase client unavailable')
   const uid = await liveUid()
   if (!uid) throw new Error('no live session')
+  const allowOffline = opts?.offlineSnapshot !== false
+  const ensureCurrent = () => {
+    if (opts?.stillCurrent && !opts.stillCurrent()) throw new HydrationSuperseded()
+  }
 
   _hydrated.value = false
   _deferredHydrated = false
@@ -431,18 +596,100 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
     pulled += n
     hydrateProgress(pulled)
   }
-  const streams = await Promise.all([
-    fetchRowsSince(client, uid, '', { only: lightBootCollections(), onPage }),
-    ...HEAVY_BOOT_COLLECTIONS.map((c) => fetchRowsSince(client, uid, '', { only: [c], onPage }))
-  ])
-  // One failed stream fails the hydration, exactly as one failed page always has: a
-  // half-hydrated cache is never left behind.
-  if (streams.some((part) => !part)) throw new Error('cloud hydration failed')
-  const rows = (streams as DocRow[][]).flat()
-  rememberHydrationSize(rows.length)
-  // Tombstones matter for the watermark but not the working set — cacheApplyRow
-  // handles both.
-  cacheReplaceAll(rows)
+  // The device snapshot first (see ~/sync/bootSnapshot): when one is on hand the boot is a
+  // local read plus a delta pull instead of the account's whole history. Bound BEFORE the
+  // cache is touched, so a snapshot-seeded boot keeps it current and a full pull below
+  // rebuilds it. A failed delta falls through to the full pull. If that fails too
+  // and a snapshot is on hand, the boot opens from it rather than the error screen.
+  bindBootSnapshot(uid, {
+    excluded: DEFERRED_HYDRATION_COLLECTIONS,
+    watermark
+  })
+  // Held until the seed is in the cache: a flush during the pull would write edits
+  // that cacheLoadSnapshot is about to discard, and a second bindBootSnapshot would
+  // drop the ones still queued. They are replayed on top of the seed instead.
+  // Released in finally so a failed pull cannot leave writes frozen.
+  const epoch = ++_hydrateEpoch
+  holdBootSnapshot(true)
+  try {
+    const snap = await readBootSnapshot(uid)
+    const bootPull = { attempts: BOOT_PAGE_ATTEMPTS }
+    // Edits that landed while the pull was in flight win over the seed and the
+    // delta, the same way a pending outbox write shadows a remote row. Replayed
+    // LAST so a page that arrived in the same window cannot clobber them.
+    const replayPending = (pending: ReturnType<typeof detachBootMutations>) => {
+      for (const op of pending) {
+        if ('del' in op) cacheDelete(op.c, op.id)
+        else cacheSet(op.c, op.id, op.data)
+      }
+    }
+    if (snap) {
+      const delta = await fetchRowsSince(client, uid, skewedSince(snap.watermark), {
+        only: bootCollections(),
+        onPage,
+        ...bootPull
+      })
+      if (delta) {
+        ensureCurrent()
+        const pending = detachBootMutations()
+        cacheLoadSnapshot(snap.entries, snap.watermark)
+        stampBootSnapshot(snap.builtAt)
+        for (const row of delta) cacheApplyRow(row)
+        replayPending(pending)
+        const total = snap.entries.length + delta.filter((r) => !r.deleted).length
+        rememberHydrationSize(total)
+        return finishHydration(uid, { rows: total, delta: delta.length })
+      }
+      // The delta failed: don't trust a half-known state, fall through to the full pull.
+      console.info('[nexow] snapshot delta failed — falling back to a full pull')
+    }
+    // The three collection streams share ONE request budget and each is itself scanned in
+    // parallel time slices, so the cold boot is no longer the length of the biggest
+    // collection's serial page chain (~150 round trips on a 74k-doc account).
+    const pull = { limiter: createLimiter(BOOT_PULL_CONCURRENCY), onPage, attempts: BOOT_PAGE_ATTEMPTS }
+    const streams = await Promise.all([
+      pullAllRows(client, uid, lightBootCollections(), pull),
+      ...HEAVY_BOOT_COLLECTIONS.map((c) => pullAllRows(client, uid, [c], pull))
+    ])
+    ensureCurrent()
+    // One failed stream fails the hydration, exactly as one failed page always has: a
+    // half-hydrated cache is never left behind — unless this device already has a
+    // complete snapshot. That copy is the workspace, and the doc feed catches up
+    // when the network does. A phone whose radio is still waking up used to land
+    // on the error screen here, on every cold open.
+    if (streams.some((part) => !part)) {
+      if (allowOffline && snap) {
+        console.info('[nexow] cloud hydration failed — opening from the device snapshot')
+        const pending = detachBootMutations()
+        cacheLoadSnapshot(snap.entries, snap.watermark)
+        stampBootSnapshot(snap.builtAt)
+        replayPending(pending)
+        rememberHydrationSize(snap.entries.length)
+        return finishHydration(uid, { rows: snap.entries.length, offline: true })
+      }
+      throw new Error('cloud hydration failed')
+    }
+    const rows = (streams as DocRow[][]).flat()
+    // "Docs" means LIVE docs: the pull skips the tombstones, and the progress bar's next
+    // boot reads this against the live rows its pages count.
+    const live = rows.reduce((n, r) => n + (r.deleted ? 0 : 1), 0)
+    rememberHydrationSize(live)
+    // Tombstones matter for the watermark but not the working set — cacheApplyRow
+    // handles both. reset() inside cacheReplaceAll drops the snapshot queue and
+    // rebuilds it from the rows it applies, so detach first. Those ops are local
+    // edits from the pull window (the delta that just failed, or this full pull),
+    // not server state — replaying after the replace is what keeps them.
+    const pending = detachBootMutations()
+    cacheReplaceAll(rows)
+    replayPending(pending)
+    return finishHydration(uid, { rows: live })
+  } finally {
+    if (epoch === _hydrateEpoch) holdBootSnapshot(false)
+  }
+}
+
+/** The steps both boot paths share once the cache is filled. */
+function finishHydration(uid: string, stats: HydrationStats): HydrationStats {
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
@@ -458,7 +705,7 @@ export async function hydrateFromCloud(): Promise<HydrationStats> {
   // a hydration that threw leaves the gate open, so a boot that failed can never leave
   // a caller waiting on a pull that is not going to be started.
   armDeferredHydration()
-  return { rows: rows.length }
+  return stats
 }
 
 /**
@@ -874,6 +1121,7 @@ export function teardownCloudReplication(): void {
   stopDocFeed()
   stopLayoutSync()
   clearOutbox()
+  unbindBootSnapshot()
   cacheClear()
   _hydrated.value = false
   // The next account hydrates its own deferred half (and an in-flight pull for the
@@ -896,6 +1144,7 @@ export function cloudSyncSummary(): 'live' | 'syncing' | 'offline' | 'off' {
 
 /** Test hook: reset module state between cases. */
 export function __resetReplicator(): void {
+  __resetBootSnapshot()
   stopDocFeed()
   _stopping = false
   _hydrated.value = false
