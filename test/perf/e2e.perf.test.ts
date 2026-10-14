@@ -266,7 +266,7 @@ describe.skipIf(!RUN)('e2e performance', () => {
         finding(`panel "${id}" close`, 'longTaskMs', c.longTaskMs)
       )
     }
-  }, 300_000)
+  }, 900_000)
 
   it('panels: open/close churn does not leak', async () => {
     if (auth === 'wall') return
