@@ -445,6 +445,32 @@ export default defineNuxtConfig({
     }
   },
   compatibilityDate: '2025-07-15',
+  // Nuxt polls /_nuxt/builds/latest.json once an hour and, as soon as a newer deploy
+  // exists, turns the NEXT vue-router navigation of any kind into a full page reload
+  // (check-outdated-build.client + chunk-reload.client: router.beforeResolve(
+  // reloadAppAtPath)). This app navigates without the user asking: useDeepLinks mirrors
+  // every panel / screen / workspace change into the query with router.replace, so after
+  // each deploy the next panel open or screen switch silently reloaded the whole app
+  // (a 25s+ boot) — and with the service worker still serving the previous shell it
+  // could land on the OLD build anyway. Updates are offered on the user's terms instead:
+  // pwa.registerType 'prompt' + plugins/pwa-update.client.ts ("Restart now"). A route
+  // chunk that 404s during a real navigation still recovers through chunk-reload's
+  // router.onError path, which this leaves on.
+  experimental: {
+    checkOutdatedBuildInterval: false
+  },
+  hooks: {
+    // logoAssets.ts globs every connector logo eagerly (tab icons must resolve on the
+    // first frame), which lists ~200 artwork files as assets of the ENTRY chunk — and
+    // vue-bundle-renderer prefetches a chunk's assets, so every shell shipped 198
+    // <link rel="prefetch"> (13 MB of banners and icons) racing the boot on a first
+    // visit. The path -> URL map stays; only the hint goes.
+    'build:manifest': (manifest) => {
+      for (const item of Object.values(manifest)) {
+        if (item.resourceType === 'image') item.prefetch = false
+      }
+    }
+  },
   // Nuxt DevTools + the Vue inspector add a large Vite plugin graph on `nuxt dev`.
   // Opt in with NUXT_DEVTOOLS=1; leave off for the default local/perf footprint.
   devtools: { enabled: process.env.NUXT_DEVTOOLS === '1' },
