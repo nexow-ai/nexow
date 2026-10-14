@@ -14,8 +14,12 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 const state = vi.hoisted(() => ({
   /** Tombstone count the "database" holds. */
   tombstones: 0,
+  /** Old performance samples the "database" holds. */
+  samples: 0,
   calls: [] as { p_older_than: string; p_limit: number }[],
+  sampleCalls: [] as { p_older_than: string; p_limit: number }[],
   rpcError: null as string | null,
+  sampleRpcError: null as string | null,
   clientError: null as string | null
 }))
 
@@ -24,6 +28,13 @@ vi.mock('~~/server/utils/supabaseService', () => ({
     if (state.clientError) throw new Error(state.clientError)
     return {
       rpc: async (fn: string, args: { p_older_than: string; p_limit: number }) => {
+        if (fn === 'purge_old_perf_samples') {
+          state.sampleCalls.push(args)
+          if (state.sampleRpcError) return { data: null, error: { message: state.sampleRpcError } }
+          const n = Math.min(state.samples, args.p_limit)
+          state.samples -= n
+          return { data: n, error: null }
+        }
         if (fn !== 'purge_user_doc_tombstones') return { data: null, error: { message: `unexpected rpc ${fn}` } }
         state.calls.push(args)
         if (state.rpcError) return { data: null, error: { message: state.rpcError } }
@@ -35,7 +46,8 @@ vi.mock('~~/server/utils/supabaseService', () => ({
   }
 }))
 
-interface PurgeResult { purged: number; batches?: number; more?: boolean; error?: string }
+interface JobResult { purged: number; batches?: number; more?: boolean; error?: string }
+interface PurgeResult extends JobResult { perfSamples: JobResult }
 let purge: { run: () => Promise<{ result: PurgeResult }> }
 let retention: string
 
@@ -48,8 +60,11 @@ beforeAll(async () => {
 
 beforeEach(() => {
   state.tombstones = 0
+  state.samples = 0
   state.calls = []
+  state.sampleCalls = []
   state.rpcError = null
+  state.sampleRpcError = null
   state.clientError = null
 })
 
@@ -63,7 +78,7 @@ describe('docs:purge', () => {
   it('stops after one call when there is nothing (or less than a batch) to delete', async () => {
     state.tombstones = 120
     const { result } = await purge.run()
-    expect(result).toEqual({ purged: 120, batches: 1, more: false })
+    expect(result).toMatchObject({ purged: 120, batches: 1, more: false })
     expect(state.calls).toHaveLength(1)
   })
 
@@ -96,7 +111,48 @@ describe('docs:purge', () => {
   it('reports a missing service-role client instead of throwing out of the scheduled invocation', async () => {
     state.clientError = 'NUXT_SUPABASE_SECRET_KEY is not set'
     const { result } = await purge.run()
-    expect(result).toEqual({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
+    expect(result).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
+    expect(result.perfSamples).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(state.calls).toHaveLength(0)
+    expect(state.sampleCalls).toHaveLength(0)
+  })
+})
+
+describe('docs:purge — performance samples', () => {
+  it('asks for the 90-day retention, in larger batches than the tombstone job', async () => {
+    await purge.run()
+    expect(state.sampleCalls[0]).toEqual({ p_older_than: '90 days', p_limit: 10_000 })
+  })
+
+  it('drains a backlog batch by batch and stops on the first short one', async () => {
+    state.samples = 25_000
+    const { result } = await purge.run()
+    expect(result.perfSamples).toEqual({ purged: 25_000, batches: 3, more: false }) // 10k + 10k + 5k
+    expect(state.samples).toBe(0)
+  })
+
+  it('caps one invocation and reports that more is left', async () => {
+    state.samples = 10_000 * 25
+    const { result } = await purge.run()
+    expect(result.perfSamples.batches).toBe(20)
+    expect(result.perfSamples.more).toBe(true)
+    expect(state.samples).toBe(50_000)
+  })
+
+  it('is isolated from the tombstone job: a failing one never costs the other', async () => {
+    state.tombstones = 300
+    state.samples = 200
+    state.rpcError = 'tombstone job down'
+    let { result } = await purge.run()
+    expect(result.error).toBe('tombstone job down')
+    expect(result.perfSamples).toEqual({ purged: 200, batches: 1, more: false })
+
+    state.rpcError = null
+    state.sampleRpcError = 'perf job down'
+    state.samples = 50
+    ;({ result } = await purge.run())
+    expect(result.purged).toBe(300)
+    expect(result.error).toBeUndefined()
+    expect(result.perfSamples.error).toBe('perf job down')
   })
 })

@@ -220,4 +220,45 @@ describe('server guard middleware', () => {
       )
     ).toBe(413)
   })
+
+  // POST /api/rum — anonymous performance samples. No account behind them, so the guard is the
+  // whole perimeter: a rate limit per address, a tiny body cap, and a declared length (which
+  // navigator.sendBeacon always supplies).
+  describe('the anonymous performance beacon (/api/rum)', () => {
+    beforeEach(() => { delete process.env.NEXOW_RUM_RPM })
+
+    it('lets an anonymous sample through: no secret, no session, a normal-sized body', () => {
+      process.env.NUXT_CODEGEN_SECRET = 'fence-everything-else'
+      expect(statusOf(() => guard(event('/api/rum', { ip: 'rum-ok', headers: { 'content-length': '420' } })))).toBeUndefined()
+      expect(responseHeaders['x-ratelimit-limit']).toBe('20')
+    })
+
+    it('refuses a body over 2 KB (413) and one with no declared length (411)', () => {
+      expect(MAX_BODY_BYTES.rum).toBe(2048)
+      expect(statusOf(() => guard(event('/api/rum', { ip: 'rum-big', headers: { 'content-length': '2049' } })))).toBe(413)
+      expect(statusOf(() => guard(event('/api/rum', { ip: 'rum-edge', headers: { 'content-length': '2048' } })))).toBeUndefined()
+      // no Content-Length at all (set the request state directly, as the 411 test above does)
+      reqIp = 'rum-nolen'
+      reqHeaders = { 'x-other': '1' }
+      expect(statusOf(() => guard({ path: '/api/rum', method: 'POST' }))).toBe(411)
+    })
+
+    it('429s after 20 samples a minute from one address, and not another address', () => {
+      const hit = (ip: string) => statusOf(() => guard(event('/api/rum', { ip })))
+      for (let i = 0; i < 20; i++) expect(hit('rum-flood')).toBeUndefined()
+      expect(hit('rum-flood')).toBe(429)
+      expect(hit('rum-other')).toBeUndefined()
+    })
+
+    it('does not share a budget with the codegen routes', () => {
+      for (let i = 0; i < 20; i++) guard(event('/api/rum', { ip: 'rum-shared' }))
+      expect(statusOf(() => guard(event('/api/widgets/generate', { ip: 'rum-shared' })))).toBeUndefined()
+    })
+
+    it('honours the operator override NEXOW_RUM_RPM', () => {
+      process.env.NEXOW_RUM_RPM = '2'
+      const hit = () => statusOf(() => guard(event('/api/rum', { ip: 'rum-rpm' })))
+      expect([hit(), hit(), hit()]).toEqual([undefined, undefined, 429])
+    })
+  })
 })

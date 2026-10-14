@@ -28,7 +28,7 @@ import {
 } from '~/utils/dashboard/chartScenes'
 
 import { useInViewport } from '~/composables/ui-chrome/useInViewport'
-import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
+import { useChromeBusy, useChromeIdle } from '~/composables/ui-chrome/useChromeBusy'
 
 const props = defineProps<{
   /** Force one chart kind (tests, curated hosts). Default: the whole library. */
@@ -48,7 +48,11 @@ const onScreen = useInViewport(root)
 // existing flag rather than added as a second global CSS rule, so there stays exactly
 // one thing that decides whether a scene animates.
 const busy = useChromeBusy()
-const animating = computed(() => onScreen.value && !busy.value)
+// ...and at rest: a scene nobody has touched the app around for a while parks too, like
+// every other infinite decoration (see useChromeBusy's idle clock). These are SVG
+// attribute animations, repainted on the main thread every frame.
+const idle = useChromeIdle()
+const animating = computed(() => onScreen.value && !busy.value && !idle.value)
 
 // ---- shared plot geometry (viewBox 200×120) --------------------------------
 const W = 200

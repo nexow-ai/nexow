@@ -58,6 +58,17 @@ describe('the device snapshot of the doc cache', () => {
     expect(await readBootSnapshot(A)).toBeNull()
   })
 
+  it('stores a top-level undefined doc as null so IndexedDB can keep the row', async () => {
+    bind()
+    cacheReplaceAll([row('w1', '2026-10-01T10:00:00.000Z')])
+    await flushBootSnapshot()
+    cacheSet('widget', 'w-undef', undefined)
+    await flushBootSnapshot()
+    const snap = await readBootSnapshot(A)
+    expect(snap?.entries.find(([, id]) => id === 'w-undef')?.[2]).toBeNull()
+    expect(snap?.entries.map(([, id]) => id).sort()).toEqual(['w-undef', 'w1'])
+  })
+
   it('follows local writes and deletes after the rebuild, and advances the watermark', async () => {
     bind()
     cacheReplaceAll([row('w1', '2026-10-01T10:00:00.000Z'), row('w2', '2026-10-01T11:00:00.000Z')])

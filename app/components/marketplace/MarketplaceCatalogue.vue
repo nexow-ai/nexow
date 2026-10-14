@@ -441,8 +441,8 @@ const { columns } = useGridColumns(grid, { minCardPx: 240, gapPx: 6 })
 const shownCount = ref(0)
 const shownRows = computed(() => rows.value.slice(0, shownCount.value))
 let stopReveal: (() => void) | null = null
-/** Enough rows for two grid lines, and never fewer than a handful. */
-const firstBatch = () => Math.max(6, columns.value * 2)
+/** One grid line at a time, and never fewer than three cards. */
+const firstBatch = () => Math.max(3, columns.value)
 function revealMore() {
   stopReveal?.()
   stopReveal = null

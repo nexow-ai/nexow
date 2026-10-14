@@ -12,13 +12,24 @@ export const INSTRUMENT = `
   try { if (!localStorage.getItem('nexow-cookie-consent')) localStorage.setItem('nexow-cookie-consent', '1') } catch {}
   const P = window.__perf = {
     longTasks: [], cls: 0, lcp: 0, fcp: 0, events: [], bootTrace: null, bootAt: null,
-    frames: null, errors: []
+    frames: null, errors: [], shifts: []
   };
   const obs = (type, fn, extra) => { try { new PerformanceObserver(fn).observe({ type, buffered: true, ...extra }) } catch {} };
   obs('longtask', l => { for (const e of l.getEntries()) P.longTasks.push({ start: e.startTime, duration: e.duration }) });
   obs('paint', l => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') P.fcp = e.startTime });
   obs('largest-contentful-paint', l => { const es = l.getEntries(); P.lcp = es[es.length - 1].startTime });
-  obs('layout-shift', l => { for (const e of l.getEntries()) if (!e.hadRecentInput) P.cls += e.value });
+  // Keep WHAT moved, not just how much: the biggest shifts with their source nodes and rects.
+  P.shifts = [];
+  const desc = (n) => { try { if (!n || !n.tagName) return '?'; const c = typeof n.className === 'string' ? n.className.trim().split(/\\s+/).slice(0, 3).join('.') : ''; return n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (c ? '.' + c : '') + (n.dataset && n.dataset.widgetId ? '[widget]' : '') } catch { return '?' } };
+  const rc = (r) => r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null;
+  obs('layout-shift', l => {
+    for (const e of l.getEntries()) {
+      if (e.hadRecentInput) continue;
+      P.cls += e.value;
+      P.shifts.push({ at: Math.round(e.startTime), value: +e.value.toFixed(4), sources: (e.sources || []).slice(0, 3).map(s => ({ node: desc(s.node), from: rc(s.previousRect), to: rc(s.currentRect) })) });
+      if (P.shifts.length > 60) { P.shifts.sort((a, b) => b.value - a.value); P.shifts.length = 30 }
+    }
+  });
   // Event Timing is what INP is built from: input → next paint. 16ms floor keeps the list short.
   obs('event', l => { for (const e of l.getEntries()) P.events.push({ name: e.name, start: e.startTime, duration: e.duration, delay: e.processingStart - e.startTime }) }, { durationThreshold: 16 });
   // The app prints one boot breakdown line (app/sync/bootTrace.ts) — the only thing that can say

@@ -2674,6 +2674,55 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Anonymous performance samples (0163, service role only). No identity columns by design.
+      perf_samples: {
+        Row: {
+          id: number
+          created_at: string
+          build: string
+          device: string
+          cores: string
+          mem: string
+          net: string
+          boot: string
+          boot_ms: number | null
+          migrate_ms: number | null
+          hydrate_ms: number | null
+          layout_ms: number | null
+          mount_ms: number | null
+          widgets_ms: number | null
+          posters_ms: number | null
+          lcp_ms: number | null
+          cls: number | null
+          inp_ms: number | null
+          long_tasks: number
+          long_task_ms: number
+        }
+        Insert: {
+          id?: number
+          created_at?: string
+          build: string
+          device: string
+          cores: string
+          mem: string
+          net: string
+          boot: string
+          boot_ms?: number | null
+          migrate_ms?: number | null
+          hydrate_ms?: number | null
+          layout_ms?: number | null
+          mount_ms?: number | null
+          widgets_ms?: number | null
+          posters_ms?: number | null
+          lcp_ms?: number | null
+          cls?: number | null
+          inp_ms?: number | null
+          long_tasks?: number
+          long_task_ms?: number
+        }
+        Update: never
+        Relationships: []
+      }
       // Confirmed PWA installs (0128). Append-only — the count is `count(*)`.
       user_pwa_installs: {
         Row: {
@@ -2839,6 +2888,12 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      /** Delete anonymous performance samples older than the retention (0163, service role
+       *  only; 7-day floor). Returns how many rows it removed. */
+      purge_old_perf_samples: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
       /** Account deletion (0157, service role only): drop the leaving account's
        *  unpaid orders and blank its handle on payout rows the FKs keep. */
       prepare_account_deletion: {

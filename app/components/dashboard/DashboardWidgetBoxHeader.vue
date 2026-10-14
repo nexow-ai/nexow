@@ -59,6 +59,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 // Per-piece show/hide, app-wide. `shows()` gates every optional bit of the bar.
 const { isVisible: shows } = useWidgetHeaderItems()
+
 const { headerItemGroups } = useWidgetHeaderMenuItems()
 
 // The chrome menu shares the app-wide overlay slot, so opening it closes the
@@ -137,6 +138,30 @@ function onRerender() {
 
 onBeforeUnmount(() => {
   if (spinTimer) clearTimeout(spinTimer)
+  if (armIdle != null) cancelArm()
+})
+
+// The hover-action cluster is `display: none` at rest (shown by hover, focus or a coarse
+// pointer), yet it is ~16 Nuxt UI components per widget — UButton + UTooltip for each action —
+// that every box mounts during boot and every screen switch (~70-150ms per widget header in the
+// test/perf boot trace; tailwind-variants and UButton setup lead the self-time). Mount it when it
+// can be seen instead: on the header's first pointer/focus contact, immediately for touch, and
+// otherwise in an idle slice AFTER the boot paint so keyboard/shortcut paths never wait on it.
+const actionsArmed = ref(false)
+let armIdle: number | ReturnType<typeof setTimeout> | null = null
+function arm() {
+  actionsArmed.value = true
+  if (armIdle != null) cancelArm()
+}
+function cancelArm() {
+  if (typeof cancelIdleCallback === 'function' && typeof armIdle === 'number') cancelIdleCallback(armIdle)
+  else if (armIdle != null) clearTimeout(armIdle as ReturnType<typeof setTimeout>)
+  armIdle = null
+}
+onMounted(() => {
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) { arm(); return }
+  if (typeof requestIdleCallback === 'function') armIdle = requestIdleCallback(arm, { timeout: 8000 })
+  else armIdle = setTimeout(arm, 2000)
 })
 
 const showOverflowCapture = computed(() => !recordingHere.value && shows('capture'))
@@ -299,6 +324,8 @@ function onDblClick(e: MouseEvent) {
       isLocked || maximized || fullscreen ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
+    @pointerenter="arm"
+    @focusin="arm"
     @dblclick="onDblClick"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
@@ -404,6 +431,7 @@ function onDblClick(e: MouseEvent) {
       <div
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
       >
+        <template v-if="actionsArmed">
         <!-- Editor tabs first (Chat / Wires / Code / Terminal), then capture →
              publish → re-boot → collapse / minimize / maximize / close.
 
@@ -546,6 +574,7 @@ function onDblClick(e: MouseEvent) {
             @unlock="emit('toggleLock')"
           />
         </UTooltip>
+        </template>
       </div>
 
       <!-- Nothing left in the cluster: a faint stub that opens the chrome menu on

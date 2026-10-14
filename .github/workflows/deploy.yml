@@ -49,6 +49,12 @@ jobs:
       - name: Build (Cloudflare Workers)
         run: bun run build
 
+      # The first-visit payload (the entry chunk + what the shell loads up front) must stay
+      # under perf-budget.json. Costs nothing extra: the build is already here. A change that
+      # legitimately needs more raises the number in the same commit.
+      - name: Check the first-visit payload budget
+        run: bun run perf:budget
+
       - name: Verify Cloudflare credentials
         run: |
           set -euo pipefail

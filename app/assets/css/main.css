@@ -498,6 +498,24 @@ html.dark .shiki span,
   animation-play-state: paused;
 }
 
+/* AT REST: after a few seconds without input (useChromeBusy sets `data-nexow-idle`) every
+   infinite decoration parks — the comet, the aurora, the release banner's orbit, drift,
+   sheen and pulse, the empty-canvas glows. Paused, never hidden, so waking is a resume,
+   not a jump. Together these kept the renderer committing a frame sixty times a second
+   with nobody at the keyboard (15-20% of the main thread at idle on a production build). */
+[data-nexow-idle] .canvas-aurora__blob,
+[data-nexow-idle] .chrome-accent__beam,
+[data-nexow-idle] .release-banner *,
+[data-nexow-idle] .release-banner *::before,
+[data-nexow-idle] .release-banner *::after,
+[data-nexow-idle] .add-palette-cta__glow,
+[data-nexow-idle] .empty-hero-glow {
+  /* !important: a component's scoped `animation:` shorthand has the same specificity and loads
+     later, so without it the shorthand resets the play state and the glow keeps running at rest
+     (test/perf census: 5 add-palette-glow animations still running after parking). */
+  animation-play-state: paused !important;
+}
+
 /* A panel OPENS by snapping to its width and sliding its content in on the compositor,
    and closes the other way round — see PanelStack. The width transition every panel
    root declares is what this replaces: animating the column's width re-laid the header,

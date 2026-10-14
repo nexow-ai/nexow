@@ -66,7 +66,8 @@ const RPM_ENV: Record<GuardScope, string> = {
   security: 'NEXOW_SECURITY_RPM',
   buildReport: 'NEXOW_BUILD_REPORT_RPM',
   buildLike: 'NEXOW_BUILD_LIKE_RPM',
-  scrape: 'NEXOW_SCRAPE_RPM'
+  scrape: 'NEXOW_SCRAPE_RPM',
+  rum: 'NEXOW_RUM_RPM'
 }
 
 function ruleFor(event: H3Event, scope: GuardScope) {

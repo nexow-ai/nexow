@@ -32,7 +32,9 @@ const db = vi.hoisted(() => ({
     user_device_logins: [] as Row[],
     user_ip_blocks: [] as Row[]
   },
-  seq: 0
+  seq: 0,
+  /** A table whose SELECTs answer `{ error }` — a database that cannot be read. */
+  failReads: null as string | null
 }))
 
 /** The tables, keyed by the dynamic name a query carries. */
@@ -111,6 +113,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
       const rows = this.rows()
       switch (this.op) {
         case 'select':
+          if (db.failReads === this.table) return { data: null, error: { message: 'relation unavailable' } }
           return this.shape(rows.filter((r) => this.matches(r)))
         case 'insert': {
           const incoming = Array.isArray(this.payload) ? this.payload : [this.payload as Row]
@@ -218,6 +221,7 @@ async function checkIn(ip: string, body: Record<string, unknown>, cf?: Record<st
 beforeEach(() => {
   for (const key of Object.keys(db.tables)) tablesByName()[key] = []
   db.seq = 0
+  db.failReads = null
   db.tables.profiles.push({ id: 'user-1', storage_mode: 'cloud' })
   authState.user = { sub: 'user-1', session_id: 'sess-a' }
   bodyToReturn = undefined
@@ -236,6 +240,20 @@ describe('guard scope', () => {
 })
 
 describe('POST /api/devices/heartbeat', () => {
+  // The heartbeat is the path that actually ends a session, so a deny list it cannot read must
+  // stop it, not wave the request through as if the list were empty. Its reads run together
+  // now, which is exactly why this is pinned: a failed read must still abort BEFORE any write.
+  it('fails closed when the deny list cannot be read, and writes nothing', async () => {
+    db.failReads = 'user_ip_blocks'
+
+    await expect(checkIn('203.0.113.9', { deviceKey: KEY_A, platform: 'macos' })).rejects.toMatchObject({
+      statusCode: 500
+    })
+
+    expect(db.tables.user_devices).toHaveLength(0)
+    expect(db.tables.user_device_logins).toHaveLength(0)
+  })
+
   it('registers a device with the server-derived address and location', async () => {
     const res = await checkIn(
       '203.0.113.9',

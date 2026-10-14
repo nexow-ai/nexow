@@ -31,7 +31,7 @@ let wrapper: VueWrapper | null = null
 /** Right-clicks that made it past the header — i.e. reached WidgetBox. */
 const hostContextMenu = vi.fn()
 
-async function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}, arm = true) {
   const resolved = {
     widgetId: 'w1',
     title: 'W',
@@ -45,6 +45,12 @@ async function mount(props: Record<string, unknown> = {}) {
   wrapper = await mountSuspended(defineComponent({
     setup: () => () => h('div', { onContextmenu: hostContextMenu }, [h(Header, resolved)])
   }))
+  // The hover-action cluster mounts on first pointer contact (see arm() in the component), the
+  // way a user reaches it. Tests that exercise those controls start from that state.
+  if (arm) {
+    await wrapper.find('.widget-hdr').trigger('pointerenter')
+    await nextTick()
+  }
   return wrapper
 }
 
@@ -69,6 +75,23 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
+})
+
+describe('DashboardWidgetBoxHeader lazy actions', () => {
+  it('does not mount the hover-action buttons until the header is touched', async () => {
+    await mount({}, false)
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(false)
+    await wrapper!.find('.widget-hdr').trigger('pointerenter')
+    await nextTick()
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
+  })
+
+  it('mounts them on keyboard focus too', async () => {
+    await mount({}, false)
+    await wrapper!.find('.widget-hdr').trigger('focusin')
+    await nextTick()
+    expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
+  })
 })
 
 describe('DashboardWidgetBoxHeader chrome menu', () => {
