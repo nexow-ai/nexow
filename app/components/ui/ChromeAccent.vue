@@ -235,18 +235,80 @@ onMounted(() => {
       })
     }
     if (stack) {
+      // Only LIVE panels are watched deeply. A dormant (closed, content-visibility:
+      // hidden) panel cannot move the rule, yet observing the whole stack's subtree
+      // delivered every node and every class/style write of every panel warming up
+      // behind the boot — hundreds of thousands of records, 750ms of this callback in
+      // one task on a production boot trace, and a restart of the settle loop (three
+      // forced layouts) per batch. The stack itself is watched shallowly. A panel
+      // mounting or leaving is observed on its own; flipping its dormant class
+      // replaces that one watch. Neither walks the panels already being watched —
+      // the warm-up mounts thirteen dormant panels, one per idle slice, and a full
+      // disconnect-and-rewire on each of them repeated work the settle-loop guard
+      // had already decided not to do.
       stackMo = new MutationObserver((records) => {
-        for (const r of records) if (movesTheRule(r.target, stack)) return scheduleMeasure()
+        const panelMo = stackMo
+        if (!panelMo) return
+        let measure = false
+        for (const r of records) {
+          if (r.target === stack) {
+            // A panel mounting or unmounting. A dormant one changes nothing on the rule —
+            // and the warm-up mounts thirteen of them, each of which used to restart
+            // the settle loop below (measured: ~180ms of rect reads per boot, plus the
+            // style pass each read forced on the half-built document).
+            if (r.type !== 'childList') { measure = true; continue }
+            const added = new Set<Node>(r.addedNodes)
+            for (const n of r.removedNodes) {
+              if (!(n instanceof Element) || added.has(n)) continue
+              panelMo.unobserve(n)
+              if (!n.classList.contains('chrome-panel-dormant')) measure = true
+            }
+            for (const n of r.addedNodes) {
+              if (!(n instanceof Element)) continue
+              panelMo.observe(n, panelObserveOptions(n))
+              if (!n.classList.contains('chrome-panel-dormant')) measure = true
+            }
+            continue
+          }
+          if (r.target.parentElement === stack && r.type === 'attributes') {
+            const el = r.target as Element
+            const dormantNow = el.classList.contains('chrome-panel-dormant')
+            const dormantBefore = r.attributeName === 'class'
+              ? (r.oldValue ?? '').split(/\s+/).includes('chrome-panel-dormant')
+              : dormantNow
+            // observe() replaces the options on a node already watched, so a
+            // dormancy flip swaps shallow for deep (or back) without disconnecting
+            // every other panel.
+            if (dormantBefore !== dormantNow) panelMo.observe(el, panelObserveOptions(el))
+            if (!dormantNow || dormantBefore !== dormantNow) measure = true
+            continue
+          }
+          if (movesTheRule(r.target, stack)) { measure = true; break }
+        }
+        if (measure) scheduleMeasure()
       })
-      stackMo.observe(stack, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['class', 'style']
-      })
+      watchLivePanels(stack)
     }
   }
 })
+
+/** Shallow while dormant (the class flip back to live is all that can move the rule),
+ *  deep once the panel is open. */
+function panelObserveOptions(panel: Element): MutationObserverInit {
+  return panel.classList.contains('chrome-panel-dormant')
+    ? { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] }
+    : { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] }
+}
+
+/** Watch the stack shallowly, plus the subtree of every panel that is not dormant.
+ *  Initial wiring only — later mounts observe the new node on their own. */
+function watchLivePanels(stack: Element) {
+  const mo = stackMo
+  if (!mo) return
+  mo.disconnect()
+  mo.observe(stack, { childList: true, attributes: true, attributeFilter: ['class', 'style'] })
+  for (const panel of stack.children) mo.observe(panel, panelObserveOptions(panel))
+}
 
 onBeforeUnmount(() => {
   ro?.disconnect()

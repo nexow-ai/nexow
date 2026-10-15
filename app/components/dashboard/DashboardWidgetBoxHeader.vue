@@ -158,9 +158,19 @@ function cancelArm() {
   else if (armIdle != null) clearTimeout(armIdle as ReturnType<typeof setTimeout>)
   armIdle = null
 }
+const headerEl = ref<HTMLElement | null>(null)
 onMounted(() => {
   if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) { arm(); return }
-  if (typeof requestIdleCallback === 'function') armIdle = requestIdleCallback(arm, { timeout: 8000 })
+  // A header on a canvas nobody is looking at (an inactive workspace/screen) skips the idle arm:
+  // ~38ms of component setup per header for buttons that cannot be seen. Hover and focus still arm.
+  // Only the VISIBLE canvas carries `data-active="true"` (the others have no attribute), and it is
+  // set after the boxes mount — so the check happens when the idle slice RUNS, not at mount.
+  const armIfVisible = () => {
+    const canvas = headerEl.value?.closest('[data-nexow-dashboard-canvas]')
+    if (canvas && canvas.getAttribute('data-active') !== 'true') { armIdle = null; return }
+    arm()
+  }
+  if (typeof requestIdleCallback === 'function') armIdle = requestIdleCallback(armIfVisible, { timeout: 8000 })
   else armIdle = setTimeout(arm, 2000)
 })
 
@@ -314,6 +324,7 @@ function onDblClick(e: MouseEvent) {
 
 <template>
   <div
+    ref="headerEl"
     class="widget-hdr no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',

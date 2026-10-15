@@ -60,7 +60,8 @@ let _lastRefresh = 0
 // wheel or key wakes them, in the same frame. Longer than the busy tail so a pause in
 // typing never reads as the glow switching off.
 const IDLE_ATTR = 'data-nexow-idle'
-const IDLE_AFTER_MS = 8_000
+/** Exported so deferred work can share the one definition of "the person has paused". */
+export const IDLE_AFTER_MS = 8_000
 const _idle = ref(false)
 let _idleTimer: ReturnType<typeof setTimeout> | null = null
 /** Last time the idle clock was restarted. Pointermoves are far more frequent than
@@ -81,6 +82,43 @@ function touchIdle(): void {
   if (_idleTimer) clearTimeout(_idleTimer)
   _idleTimer = setTimeout(() => { _idleTimer = null; applyIdle(true) }, IDLE_AFTER_MS)
   _lastIdleTouch = Date.now()
+  for (const w of _quietWaiters) w.restart()
+}
+
+/**
+ * Resolves once no input has arrived for `ms`. Every input restarts the wait, so a
+ * burst of clicks or keys holds it open. Deferred work that is NOT for the user's next
+ * action — warming up closed panels, say — waits on this rather than racing the first
+ * seconds of a session: a 100-400ms mount landing on the first click is the freeze
+ * that "the app feels laggy" names, and the same mount a few quiet seconds later is
+ * free. A hard deadline keeps the work from starving under constant input.
+ */
+const _quietWaiters = new Set<{ restart: () => void }>()
+export function whenChromeQuiet(ms: number, deadlineMs = ms * 10, opts: { sinceLastInput?: boolean } = {}): Promise<void> {
+  if (!import.meta.client) return Promise.resolve()
+  // `sinceLastInput`: credit the silence already elapsed — a follow-up wait in a run of
+  // deferred steps should not add a full period each; it only has to confirm that the
+  // last input is old enough. The default counts a full period from now.
+  const elapsed = opts.sinceLastInput ? (_lastIdleTouch ? Date.now() - _lastIdleTouch : ms) : 0
+  if (opts.sinceLastInput && elapsed >= ms) return Promise.resolve()
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const done = () => {
+      if (timer) clearTimeout(timer)
+      clearTimeout(ceiling)
+      _quietWaiters.delete(waiter)
+      resolve()
+    }
+    const ceiling = setTimeout(done, deadlineMs)
+    const waiter = {
+      restart: () => {
+        if (timer) clearTimeout(timer)
+        timer = setTimeout(done, ms)
+      }
+    }
+    _quietWaiters.add(waiter)
+    timer = setTimeout(done, ms - elapsed)
+  })
 }
 
 function apply(busy: boolean): void {
@@ -169,6 +207,7 @@ export function __resetChromeBusy(): void {
   wake()
   if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null }
   _lastIdleTouch = 0
+  _quietWaiters.clear()
   applyIdle(false)
 }
 

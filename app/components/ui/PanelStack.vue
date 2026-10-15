@@ -31,6 +31,7 @@
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { whenIdle } from '~/utils/idle'
+import { IDLE_AFTER_MS, whenChromeQuiet } from '~/composables/ui-chrome/useChromeBusy'
 import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 defineProps<{
@@ -118,16 +119,29 @@ const warmed = computed(() => new Set(warmOrder.value.slice(0, warmCount.value))
 
 let warmupStop: (() => void) | null = null
 let warmupGone = false
+/** No input for this long before a panel is warmed: the app's one definition of "the
+ *  person has paused" (the same clock parks the decorations), not merely a finger
+ *  lifted between two clicks. Bounded by WARMUP_QUIET_CEILING_MS under constant input,
+ *  so a busy session still gets its panels warm within a short while. */
+const WARMUP_QUIET_MS = IDLE_AFTER_MS
+const WARMUP_QUIET_CEILING_MS = 20_000
 function stepWarmup() {
   if (warmupGone || warmCount.value >= warmOrder.value.length) return
-  // The first step waits out the boot itself; the rest are one gap apart, so a
-  // browser that is genuinely idle releases them a frame at a time and a busy one
-  // still finishes in a couple of seconds.
+  // Each panel waits for the input to go quiet, then for an idle slice. A panel tree is
+  // a 100-400ms mount, and spending it under someone's first clicks was the largest
+  // single source of blocked input in the seconds after boot (prod trace: ~1s of long
+  // tasks, all warm-up). Between gestures the same mounts cost nothing anyone feels.
+  // Bounded: whenChromeQuiet gives up under constant input, whenIdle has its deadline.
   const gap = warmCount.value === 0 ? WARMUP_DEADLINE_MS : WARMUP_STEP_MS
-  warmupStop = whenIdle(() => {
-    warmCount.value++
-    stepWarmup()
-  }, gap)
+  // The first panel waits a full quiet period; the rest only confirm the last input is
+  // that old, so a quiet session warms its panels one slice apart, not one period apart.
+  void whenChromeQuiet(WARMUP_QUIET_MS, WARMUP_QUIET_CEILING_MS, { sinceLastInput: warmCount.value > 0 }).then(() => {
+    if (warmupGone) return
+    warmupStop = whenIdle(() => {
+      warmCount.value++
+      stepWarmup()
+    }, gap)
+  })
 }
 // Not a single panel before the boot splash has left. The warm-up used to start 600ms
 // after the stack mounted — squarely inside the widget boot — and every panel tree

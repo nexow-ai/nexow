@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { whenIdle } from '~/utils/idle'
 import {
   ASSET_CLASSES,
   ASSET_CLASS_ICONS,
@@ -54,6 +55,7 @@ import {
 import { PROVIDERS } from '~/connections'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
+import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 
 const props = defineProps<{
   tab: ConnectionsTab
@@ -64,6 +66,12 @@ const { selectedVenueId, connectionsSearch } = useConnectionsPanel()
 const { widthFor } = usePanelBehavior()
 
 onMounted(ensureLoaded)
+
+// The list's cards are display:none while the panel is closed (see the template); the
+// open flag flips synchronously with the open, so the first frame of the open has them.
+const { isPanelOpen } = usePanelBehavior()
+const panelOpen = computed(() => isPanelOpen('connectors'))
+
 
 // Multi-column card grid once the connectors panel is wide enough to breathe.
 // Thresholds leave ~240px per card after padding/filters chrome.
@@ -498,6 +506,38 @@ const hasFilters = computed(
 const venues = computed(() =>
   filterBySearch(filterCatalog(baseFilterOpts.value)).filter((v) => matchesQuickFilters(v))
 )
+
+// CARDS IN BATCHES. The catalog is hundreds of venue cards, each a Nuxt UI composition,
+// and mounting them all in one flush was the single longest task of a production boot
+// (725ms, the Connections panel warming up behind the splash). A batch mounts at once
+// and each idle slice adds the next: small batches while the panel is closed (nobody
+// is waiting), larger ones once it is open so the list fills within a few frames.
+// Sized so one batch stays under the 50ms long-task line on a mid-range machine: a card
+// is ~3ms to mount (measured: 24 per slice landed as 60-80ms idle callbacks at boot).
+const CARD_BATCH_CLOSED = 12
+const CARD_BATCH_OPEN = 24
+const cardBatch = () => (panelOpen.value ? CARD_BATCH_OPEN : CARD_BATCH_CLOSED)
+const shownCards = ref(import.meta.client ? cardBatch() : Number.POSITIVE_INFINITY)
+const renderedVenues = computed(() =>
+  shownCards.value >= venues.value.length ? venues.value : venues.value.slice(0, shownCards.value)
+)
+let stopReveal: (() => void) | null = null
+function revealCards() {
+  stopReveal?.()
+  stopReveal = null
+  if (shownCards.value >= venues.value.length) return
+  stopReveal = whenIdle(() => {
+    stopReveal = null
+    shownCards.value = Math.min(venues.value.length, shownCards.value + cardBatch())
+    revealCards()
+  }, 80)
+}
+// A new result set (search, facets, tab) starts over from one batch — the first cards
+// are on screen in the same frame and the rest follow a slice apart.
+watch(() => venues.value, () => { shownCards.value = Math.min(venues.value.length, cardBatch()); revealCards() })
+watch(panelOpen, (open) => { if (open) revealCards() })
+onMounted(revealCards)
+onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
 
 /** Search reaches across every tab: matches living on OTHER tabs, grouped by the
  *  tab that owns them. Facets are tab-specific so they don't apply here — only
@@ -995,8 +1035,14 @@ function filterChipClass(active: boolean) {
           ]
         : 'flex flex-col venue-list-stack'"
     >
+      <!-- v-show while the panel is CLOSED: TransitionGroup reads every child's rect on
+           each re-render to animate moves, except children hidden by v-show. With the
+           panel closed the list re-rendered behind the boot (catalog, connections and
+           facets arriving) and each render forced a layout of the whole document for
+           cards inside a content-visibility: hidden subtree — a 120ms task per boot. -->
       <ConnectionsVenueCard
-        v-for="v in venues"
+        v-for="v in renderedVenues"
+        v-show="panelOpen"
         :key="v.id"
         :venue="v"
         :layout="venueCardLayout"
