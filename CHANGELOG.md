@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.39.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.39.1-dev.1...v0.39.1-dev.2) (2026-10-15)
+
+
+### Bug Fixes
+
+* **workspace:** keep the screen beside a slide out of dormancy ([96448e2](https://github.com/nexow-ai/nexow/commit/96448e243fb687afdf736c0ed7381887bba97fff))
+
+
+### Performance Improvements
+
+* **chrome:** observe a new panel without rewiring the rest ([3fbf53d](https://github.com/nexow-ai/nexow/commit/3fbf53d1afa3066f9dd53e5ebe578406c6a0411e))
+
 ## [0.39.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.39.0...v0.39.1-dev.1) (2026-10-15)
 
 
