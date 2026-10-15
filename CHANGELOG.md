@@ -2,13 +2,26 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.39.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.39.1-dev.2...v0.39.1-dev.3) (2026-10-15)
+# [0.40.0](https://github.com/nexow-ai/nexow/compare/v0.39.0...v0.40.0) (2026-10-15)
 
 
 ### Bug Fixes
 
 * **dashboard:** hold the box past the batch edge for idle ([d36a128](https://github.com/nexow-ai/nexow/commit/d36a1283dab407eb6b3a4bbe151d0c8dbfa38942))
 * **dashboard:** start the box glide after the first painted frame ([641fd3f](https://github.com/nexow-ai/nexow/commit/641fd3ff81914507fac1b11c190cf97909d63108))
+* **workspace:** keep the screen beside a slide out of dormancy ([96448e2](https://github.com/nexow-ai/nexow/commit/96448e243fb687afdf736c0ed7381887bba97fff))
+
+
+### Performance Improvements
+
+* **chrome:** ignore dormant panels when tracking the accent rule ([defb913](https://github.com/nexow-ai/nexow/commit/defb9134452bc2c0f0267ba90f892377c74508ee))
+* **chrome:** observe a new panel without rewiring the rest ([3fbf53d](https://github.com/nexow-ai/nexow/commit/3fbf53d1afa3066f9dd53e5ebe578406c6a0411e))
+* **chrome:** skip forced layout reads while the boot splash is up ([6c451e2](https://github.com/nexow-ai/nexow/commit/6c451e2bd333d40887f74a0da026779dcc084698))
+* **chrome:** warm closed panels only after input goes quiet ([e65a901](https://github.com/nexow-ai/nexow/commit/e65a90110e781c282b573c8df403e0004f3c66d0))
+* **connections:** reveal catalog cards in idle batches ([29da04b](https://github.com/nexow-ai/nexow/commit/29da04bb9dd03c1811691016c73f0e707c05f3b6))
+* **dashboard:** leave hidden widget headers unarmed ([6c875ae](https://github.com/nexow-ai/nexow/commit/6c875ae4f18cdcd416e4f67a2046ef1ac2323637))
+* **dashboard:** step a live resize instead of reflowing every frame ([661691a](https://github.com/nexow-ai/nexow/commit/661691a7d9b64f79fed4e6d86c2f77c0d34aba29))
+* **workspace:** keep slides free of neighbour mounts and sandbox boots ([2077e35](https://github.com/nexow-ai/nexow/commit/2077e35d0827a5c48e716eb38f645575d3aadd64))
 
 ## [0.39.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.39.1-dev.1...v0.39.1-dev.2) (2026-10-15)
 
