@@ -2,6 +2,7 @@
 import type { Workspace } from '~/composables/widgets/useDashboards'
 import { defaultLiveBudget, pickLiveScreens } from '~/widgets/screenBudget'
 import { whenIdle } from '~/utils/idle'
+import { holdWidgetMounts } from '~/widgets/mountQueue'
 
 // One workspace pane = the horizontal track of that workspace's screens, sliding
 // like OS workspaces (unchanged from the previous single-track app.vue layout).
@@ -108,6 +109,8 @@ const slide = ref<{ from: number; to: number } | null>(null)
 let slideTimer: ReturnType<typeof setTimeout> | null = null
 watch(activeIndex, (to, from) => {
   if (slideTimer) clearTimeout(slideTimer)
+  // No sandbox boots under the slide (see mountQueue.holdWidgetMounts).
+  holdWidgetMounts(SLIDE_MS + 60)
   slide.value = { from: Math.min(from, to), to: Math.max(from, to) }
   slideTimer = setTimeout(() => { slideTimer = null; slide.value = null }, SLIDE_MS + 60)
 })
@@ -116,7 +119,12 @@ onBeforeUnmount(() => { if (slideTimer) clearTimeout(slideTimer) })
 function dormant(id: string, index: number): boolean {
   if (id === activeScreenId.value || live.value.has(id)) return false
   const s = slide.value
-  if (s && index >= s.from && index <= s.to) return false
+  // A slide lifts dormancy only next to its two ends. Lifting every screen it passes
+  // meant a full style and layout of each one's subtree inside the 500ms slide — a
+  // jump across the tab strip dropped 38% of its frames on a production build. The
+  // far ends read right; a screen in the middle of a long jump is a strip the track
+  // moves through in a few frames.
+  if (s && (Math.abs(index - s.from) <= 1 || Math.abs(index - s.to) <= 1) && index >= s.from && index <= s.to) return false
   return true
 }
 
@@ -132,9 +140,44 @@ function dormant(id: string, index: number): boolean {
 // posters, exactly as they do on a cold boot. A pane that is not the visible
 // workspace keeps only the screen it is on, so a workspace switch has something to
 // slide in while the rest of that pane catches up.
+// ADMITTED ONE PER IDLE SLICE. Being in the live set says a screen may hold its
+// runtimes; being admitted says its canvas is mounted. The screen on display is
+// admitted at once. Its neighbours used to mount in the same flush — and a pane
+// becoming the visible workspace mounted every live-set canvas it had at once: on a
+// production build, a cold switch into the Examples workspace was seven long tasks
+// (455ms, a 224ms worst event, 37% dropped frames) for screens nobody was looking at
+// yet. Now one canvas per idle slice, and only while this pane is on display.
+const admitted = ref<ReadonlySet<string>>(new Set())
+let stopAdmit: (() => void) | null = null
+function admitNext() {
+  stopAdmit?.()
+  stopAdmit = null
+  // Nothing mounts under a slide: the track is a compositor transform and stays
+  // smooth only if the main thread is free; neighbours join once it lands.
+  if (!props.active || slide.value) return
+  const pending = [...live.value].filter((id) => id !== activeScreenId.value && !admitted.value.has(id))
+  if (!pending.length) return
+  stopAdmit = whenIdle(() => {
+    stopAdmit = null
+    const next = new Set(admitted.value)
+    next.add(pending[0]!)
+    admitted.value = next
+    admitNext()
+  }, 150)
+}
+watch(slide, (s) => { if (!s) admitNext() })
+watch([live, () => props.active, activeScreenId], () => {
+  // Evicted screens leave the admitted set too, so a return mounts them afresh.
+  if ([...admitted.value].some((id) => !live.value.has(id))) {
+    admitted.value = new Set([...admitted.value].filter((id) => live.value.has(id)))
+  }
+  admitNext()
+}, { immediate: true })
+onBeforeUnmount(() => { stopAdmit?.(); stopAdmit = null })
+
 function rendered(id: string): boolean {
   if (id === activeScreenId.value) return true
-  return props.active && live.value.has(id)
+  return props.active && live.value.has(id) && admitted.value.has(id)
 }
 </script>
 
