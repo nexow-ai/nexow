@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.39.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.39.1-dev.2...v0.39.1-dev.3) (2026-10-15)
+
+
+### Bug Fixes
+
+* **dashboard:** hold the box past the batch edge for idle ([d36a128](https://github.com/nexow-ai/nexow/commit/d36a1283dab407eb6b3a4bbe151d0c8dbfa38942))
+* **dashboard:** start the box glide after the first painted frame ([641fd3f](https://github.com/nexow-ai/nexow/commit/641fd3ff81914507fac1b11c190cf97909d63108))
+
 ## [0.39.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.39.1-dev.1...v0.39.1-dev.2) (2026-10-15)
 
 
