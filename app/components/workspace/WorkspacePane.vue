@@ -120,12 +120,12 @@ onBeforeUnmount(() => { if (slideTimer) clearTimeout(slideTimer) })
 function dormant(id: string, index: number): boolean {
   if (id === activeScreenId.value || live.value.has(id)) return false
   const s = slide.value
-  // Proximity to either end is enough. ANDing it with `index` inside `[from, to]`
-  // dropped the neighbour just outside (`from - 1` is within 1 of `from` but fails
-  // `index >= from`; same for `to + 1`). The middle of a long jump stays dormant:
-  // lifting every screen the track passes meant a full style and layout of each
-  // subtree inside the 500ms slide — a jump across the tab strip dropped 38% of its
-  // frames. A middle screen is a strip the track crosses in a few frames.
+  // Within one screen of either end, including the neighbour just outside [from, to].
+  // `from - 1` is that neighbour on the low side (`to + 1` on the high side); the
+  // range bounds must not put it back to sleep. The middle of a long jump stays
+  // dormant: lifting every screen the track passes meant a full style and layout of
+  // each subtree inside the 500ms slide — a jump across the tab strip dropped 38% of
+  // its frames. A middle screen is a strip the track crosses in a few frames.
   if (s && (Math.abs(index - s.from) <= 1 || Math.abs(index - s.to) <= 1)) return false
   return true
 }
