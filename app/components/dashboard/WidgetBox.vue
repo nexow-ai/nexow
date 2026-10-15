@@ -323,13 +323,32 @@ function onBoxSettled() {
 // measured rect that follows a frame later was then reached through the 300ms glide:
 // every widget swelling from a speck at the origin to its place, which the browser
 // counts as a layout shift of the whole viewport (measured CLS 0.58 on a cold boot).
-// The glide only joins once the box has had a real rect for a frame.
+// The glide only joins once the box has had a real rect for a frame. One
+// requestAnimationFrame is not that frame: it runs before paint, and the reactive
+// class update flushes as a microtask before the browser paints, so the transition
+// and the first real rect land together and the box glides out of 0×0. The outer
+// callback is the frame that paints the rect; the inner one then allows the glide.
 const placed = ref(false)
+let placeFrame = 0
+function cancelPlaceFrame() {
+  if (!placeFrame) return
+  cancelAnimationFrame(placeFrame)
+  placeFrame = 0
+}
 watch(
   () => box.value.w > 0 && box.value.h > 0,
-  (real) => { if (real && !placed.value) requestAnimationFrame(() => { placed.value = true }) },
+  (real) => {
+    if (!real || placed.value || placeFrame) return
+    placeFrame = requestAnimationFrame(() => {
+      placeFrame = requestAnimationFrame(() => {
+        placeFrame = 0
+        if (box.value.w > 0 && box.value.h > 0) placed.value = true
+      })
+    })
+  },
   { immediate: true }
 )
+onBeforeUnmount(cancelPlaceFrame)
 
 // ---- a free-canvas drag travels on the compositor ----------------------------
 //
