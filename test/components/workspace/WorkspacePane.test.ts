@@ -177,6 +177,27 @@ describe('WorkspacePane live budget', () => {
     expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd4'])
   })
 
+  // The neighbour just outside each end is on the edge the track eases onto. Keeping
+  // it dormant (it is within 1 of an end, but outside [from, to]) paints a blank seam.
+  // A screen in the middle of the jump, and one two steps past an end, stay dormant.
+  it('lifts dormancy on the screens just outside a slide and keeps the middle parked', async () => {
+    state.activeScreenId = 'd3'
+    const ids = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']
+    const wrapper = await mount({ workspace: workspace(ids, 8) })
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual(
+      [true, true, false, true, true, true, true, true]
+    )
+
+    state.activeScreenId = 'd7'
+    await wrapper.setProps({ workspace: workspace(ids, 8) })
+    await wrapper.vm.$nextTick()
+    // Slide from index 2 to 6. d2 (from - 1) and d8 (to + 1) must come off dormant;
+    // d1 is two steps outside, d5 is the middle of the jump.
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual(
+      [true, false, false, false, true, false, false, false]
+    )
+  })
+
   // The first screen waits out the grace period. Each one after it is the next idle
   // slice — calling the scheduler again would add another 20s to every screen.
   it('evicts the screens after the first on the next idle slice', async () => {
