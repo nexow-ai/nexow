@@ -312,9 +312,12 @@ function activateOverflow(ws: Workspace) {
 }
 
 onMounted(() => {
-  measureRail()
-  if (typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(scheduleMeasure)
+  // Observer-first: a ResizeObserver delivers its first notification right after the
+  // next layout, where the reads below are free. Measuring here instead forced a style
+  // and layout pass over the half-built document (a boot trace charged 60ms to it).
+  if (typeof ResizeObserver === 'undefined') measureRail()
+  else {
+    ro = new ResizeObserver(() => { if (bootDone) measureRail() })
     if (listEl.value) ro.observe(listEl.value)
     if (addBtnEl.value) ro.observe(addBtnEl.value)
     if (asideEl.value) ro.observe(asideEl.value)

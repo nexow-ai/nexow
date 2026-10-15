@@ -1,3 +1,4 @@
+import { bootSplashUp } from '~/widgets/bootGate'
 // Position of the toolbar tray as it docks around the canvas perimeter. The tray
 // is no longer stuck under the header: it snaps to whichever of the four ring
 // edges is nearest the pointer and slides along it —
@@ -278,8 +279,13 @@ function build(): ToolbarPositionApi {
       observer?.disconnect()
       observer = null
       if (trayEl) {
+        // Observer-first: the first notification lands right after the next layout, where
+        // the rect read is free. Measuring here as well forced a style and layout pass of
+        // the half-built workspace during boot (76ms in a cold-boot trace), for a length
+        // the observer reports a frame later anyway.
         observer = new ResizeObserver(measure)
         observer.observe(trayEl)
+        if (bootSplashUp()) return
       }
     }
     measure()

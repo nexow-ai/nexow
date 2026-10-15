@@ -166,8 +166,12 @@ describe('CommunityWidgetPreview', () => {
     }
     FakeIntersectionObserver.instances.forEach((io) => io.fire(true))
     await nextTick()
-    const liveCount = wrappers.filter((w) => w.find('iframe').exists()).length
-    expect(liveCount).toBe(MAX_LIVE_PREVIEWS)
+    // The runtime's mount queue grants one sandbox per task and the rest a slice
+    // apart (see widgets/mountQueue), so the budget fills over a few slices.
+    const liveCount = () => wrappers.filter((w) => w.find('iframe').exists()).length
+    await vi.waitFor(() => { expect(liveCount()).toBe(MAX_LIVE_PREVIEWS) }, { timeout: 3000 })
+    await nextTick()
+    expect(liveCount()).toBe(MAX_LIVE_PREVIEWS)
     // The tile over budget still shows its named placeholder, not a blank.
     const overflow = wrappers.find((w) => !w.find('iframe').exists())!
     expect(overflow.text()).toContain('Price ticker')

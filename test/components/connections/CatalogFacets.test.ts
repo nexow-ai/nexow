@@ -18,6 +18,7 @@ async function mount(tab: ConnectionsTab): Promise<Wrapper> {
   const wrapper = await mountSuspended(ConnectionsCatalog, { props: { tab } })
   await flushPromises()
   await nextTick()
+  await settled(wrapper)
   return wrapper
 }
 
@@ -36,9 +37,21 @@ async function clickFacetChip(w: Wrapper, groupTitle: string, label: string) {
   expect(chip, `no ${label} chip in ${groupTitle}`).toBeTruthy()
   await chip!.trigger('click')
   await nextTick()
+  await settled(w)
 }
 
 const venueCount = (w: Wrapper) => w.findAll('.venue-card').length
+
+// The cards mount in idle batches (a slice apart, 80ms deadline each); a count means
+// the whole result set, so let the batches land first.
+async function settled(w: Wrapper) {
+  for (let i = 0; i < 40; i++) {
+    const n = venueCount(w)
+    await new Promise((r) => setTimeout(r, 100))
+    await nextTick()
+    if (venueCount(w) === n) return
+  }
+}
 
 describe('catalog secondary facets', () => {
   it('offers Connectivity and Region on the Markets tab', async () => {
@@ -153,6 +166,7 @@ describe('catalog secondary facets', () => {
     const clear = wrapper.findAll('button').find((b) => b.text().trim() === 'Clear')
     await clear!.trigger('click')
     await nextTick()
+    await settled(wrapper)
     expect(venueCount(wrapper)).toBe(all)
   })
 })

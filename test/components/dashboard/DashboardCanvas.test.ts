@@ -77,7 +77,7 @@ describe('DashboardCanvas', () => {
     expect(boxes()).toBe(9)
   })
 
-  it('shows a widget added after the first batch without waiting for idle', async () => {
+  it('leaves a widget added exactly at the batch edge for the idle slice', async () => {
     const widgets = Array.from({ length: 8 }, (_, i) => ({
       id: `w${i}`, fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: `W${i}`
     }))
@@ -85,13 +85,35 @@ describe('DashboardCanvas', () => {
       props: { dashboard: makeDashboard({ widgets }) },
       global: { stubs: { DashboardWidgetBox: true } }
     })
-    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(8)
+    const boxes = () => wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length
+    expect(boxes()).toBe(8)
     await wrapper.setProps({
       dashboard: makeDashboard({
         widgets: [...widgets, { id: 'w8', fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: 'W8' }]
       })
     })
-    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(9)
+    // revealed === prev === 8, so the 9th must not mount in this task.
+    expect(boxes()).toBe(8)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    await nextTick()
+    expect(boxes()).toBe(9)
+  })
+
+  it('shows a widget added inside the open batch without waiting for idle', async () => {
+    const widgets = Array.from({ length: 3 }, (_, i) => ({
+      id: `w${i}`, fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: `W${i}`
+    }))
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard({ widgets }) },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(3)
+    await wrapper.setProps({
+      dashboard: makeDashboard({
+        widgets: [...widgets, { id: 'w3', fx: 0, fy: 0, fw: 0.2, fh: 0.2, title: 'W3' }]
+      })
+    })
+    expect(wrapper.findAllComponents({ name: 'DashboardWidgetBox' }).length).toBe(4)
   })
 
   it('renders one stubbed WidgetBox per widget and no empty state', async () => {

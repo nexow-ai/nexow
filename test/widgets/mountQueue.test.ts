@@ -9,6 +9,7 @@
 // is waiting always gets one — a blank box is much worse than a slow one.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
+  holdWidgetMounts,
   requestWidgetMount,
   settleWidgetMount,
   pendingWidgetMounts,
@@ -134,5 +135,18 @@ describe('widget mount queue', () => {
     await vi.advanceTimersByTimeAsync(200)
 
     expect(c.state.granted).toBe(true)
+  })
+})
+
+describe('holdWidgetMounts', () => {
+  it('grants nothing while a slide holds the queue, then drains when the hold ends', async () => {
+    __resetWidgetMountQueue(2)
+    holdWidgetMounts(500)
+    const a = ask('a')
+    expect(a.state.granted).toBe(false)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(a.state.granted).toBe(false)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(a.state.granted).toBe(true)
   })
 })

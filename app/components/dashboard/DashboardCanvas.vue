@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { whenIdle } from '~/utils/idle'
+import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -147,8 +148,9 @@ const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hid
 // one of them in the same task — measured, 24 boxes were one 800ms freeze landing on
 // the frame the slide started on. The first batch mounts at once; each idle slice adds
 // the next, so the whole screen is up within a few frames with the browser free in
-// between. Widgets added later never wait (the count only ever trails the list by a
-// first mount's worth), and the mount queue keeps ordering the runtimes themselves.
+// between. A widget added into a slot the window already covers shows at once; the
+// one that would extend the window waits for the next idle slice, same as the tail
+// of a cold mount. The mount queue keeps ordering the runtimes themselves.
 const BOX_BATCH = 8
 // Only the screen on display opens with a batch in its first render. A live screen
 // that is NOT on display (a neighbour kept warm by the budget, the other workspace's
@@ -180,13 +182,14 @@ function revealBoxes() {
   }, 80)
 }
 watch(() => visibleFreeWidgets.value.length, (n, prev) => {
-  // Growth after the first mount is the user adding a widget: show it now.
-  // The immediate run has no previous length — that is the opening batch, which
-  // already starts at BOX_BATCH and must not grow until an idle slice. Checking
-  // `revealed >= n - 1` also matched any length that was only one past the
-  // revealed count (a 9-box screen is 8 >= 9 - 1), so the extra box mounted in
-  // the same task the batching exists to split up, before the first idle callback.
-  if (prev !== undefined && n === prev + 1 && revealedBoxes.value >= prev) {
+  // A single widget added inside the already-open window shows at once. The
+  // immediate run has no previous length — that is the opening batch, which
+  // starts at BOX_BATCH and must not grow until an idle slice.
+  // `revealed >= prev` is one past that window: with 8 shown, prev is 8 too, so
+  // the 9th box mounted in this same task, ahead of the idle callback the
+  // batching exists to wait for. Strictly greater means the new index is
+  // already inside the slice, so the bump does not extend the window.
+  if (prev !== undefined && n === prev + 1 && revealedBoxes.value > prev) {
     revealedBoxes.value = Math.max(revealedBoxes.value, n)
   }
   revealBoxes()
@@ -803,10 +806,22 @@ watch([workspaceActive, () => props.active], ([ws, screen]) => {
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
-  measure()
+  // Observer-first: the ResizeObserver's first notification arrives right after the
+  // next layout, where the clientWidth/clientHeight reads are free. Reading them here,
+  // in the mounted hook, forced a style and layout pass over the half-built workspace
+  // (a cold-boot trace charged 85ms of the first render's task to that one read). The
+  // size is seeded from the last known canvas meanwhile, and boxes stay invisible
+  // until a real measurement, so nothing is laid out twice or shifts.
   if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => { if (!measureHold) measure() })
     observer.observe(canvasEl.value)
+    // Under the splash the document is still being built and the read would force the
+    // pass; the observer's first notification follows the first layout instead. Once the
+    // boot is over (a screen added later, a canvas remounting) the tree is clean and the
+    // read is cheap — take it now so the first paint already has the right size.
+    if (!bootSplashUp()) measure()
+  } else {
+    measure()
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('pageshow', remeasureSettled)

@@ -40,11 +40,31 @@ beforeEach(() => {
   state.activeScreenId = 'd2'
 })
 
-const mount = (props: Record<string, unknown> = {}) =>
-  mountSuspended(WorkspacePane, {
+// Neighbour canvases are admitted one per idle slice (150ms deadline each, see the
+// pane); counting canvases means the whole live set, so let the slices land first.
+// Works under fake timers too: the slices are timers.
+async function settled(w: { vm: { $nextTick: () => Promise<unknown> }, findAllComponents: (s: { name: string }) => unknown[] }) {
+  // A slide (500ms + 60) holds admission; wait it out before judging stability.
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(600)
+  else await new Promise((r) => setTimeout(r, 600))
+  await w.vm.$nextTick()
+  for (let i = 0; i < 12; i++) {
+    const n = w.findAllComponents({ name: 'DashboardCanvas' }).length
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(200)
+    else await new Promise((r) => setTimeout(r, 200))
+    await w.vm.$nextTick()
+    if (w.findAllComponents({ name: 'DashboardCanvas' }).length === n) return
+  }
+}
+
+const mount = async (props: Record<string, unknown> = {}) => {
+  const w = await mountSuspended(WorkspacePane, {
     props: { workspace: workspace(['d1', 'd2', 'd3']), ...props },
     global: { stubs: { DashboardCanvas: true } }
   })
+  await settled(w)
+  return w
+}
 
 const track = (w: Awaited<ReturnType<typeof mount>>) => w.find('div')
 const canvases = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'DashboardCanvas' })
@@ -152,7 +172,30 @@ describe('WorkspacePane live budget', () => {
     // Mid-slide: d2 and d3 are on the way, d4 is the destination and has its canvas now;
     // d1 keeps its runtimes until the slide has ended and the browser is idle.
     expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual([false, false, false, false])
+    // The neighbour's canvas is admitted once the slide lands (nothing mounts under it).
+    await settled(wrapper)
     expect(canvases(wrapper).map(c => c.props('dashboard').id)).toEqual(['d1', 'd4'])
+  })
+
+  // The neighbour just outside each end is on the edge the track eases onto. Keeping
+  // it dormant (it is within 1 of an end, but outside [from, to]) paints a blank seam.
+  // A screen in the middle of the jump, and one two steps past an end, stay dormant.
+  it('lifts dormancy on the screens just outside a slide and keeps the middle parked', async () => {
+    state.activeScreenId = 'd3'
+    const ids = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']
+    const wrapper = await mount({ workspace: workspace(ids, 8) })
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual(
+      [true, true, false, true, true, true, true, true]
+    )
+
+    state.activeScreenId = 'd7'
+    await wrapper.setProps({ workspace: workspace(ids, 8) })
+    await wrapper.vm.$nextTick()
+    // Slide from index 2 to 6. d2 (from - 1) and d8 (to + 1) must come off dormant;
+    // d1 is two steps outside, d5 is the middle of the jump.
+    expect(wrapper.findAll('section').map(s => s.classes().includes('screen-dormant'))).toEqual(
+      [true, false, false, false, true, false, false, false]
+    )
   })
 
   // The first screen waits out the grace period. Each one after it is the next idle
@@ -172,6 +215,7 @@ describe('WorkspacePane live budget', () => {
       state.activeScreenId = 'd6'
       await wrapper.setProps({ workspace: workspace(ids, 3) })
       await wrapper.vm.$nextTick()
+      await settled(wrapper)
       // d1 stays (it was just shown), d5 fits beside d6, and d2 and d3 are the ones to let go.
       expect(canvases(wrapper)).toHaveLength(5)
 

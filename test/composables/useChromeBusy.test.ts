@@ -5,6 +5,7 @@
 // the session, silently, and the pointer bookkeeping is the part that can drift.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
+  whenChromeQuiet,
   markChromeBusy,
   releaseChromeBusy,
   refreshChromeBusy,
@@ -187,3 +188,22 @@ describe('chrome idle clock', () => {
   })
 })
 
+describe('whenChromeQuiet', () => {
+  it('resolves after the quiet period, restarted by every input', async () => {
+    const done = vi.fn()
+    void whenChromeQuiet(1000).then(done)
+    await vi.advanceTimersByTimeAsync(700)
+    markChromeBusy() // an input: the wait starts over
+    await vi.advanceTimersByTimeAsync(700)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up at the deadline under constant input', async () => {
+    const done = vi.fn()
+    void whenChromeQuiet(1000, 3000).then(done)
+    for (let i = 0; i < 10; i++) { markChromeBusy(); await vi.advanceTimersByTimeAsync(500) }
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+})

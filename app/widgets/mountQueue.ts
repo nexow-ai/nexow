@@ -71,9 +71,29 @@ function limit(): number {
  * keeps the first widget as immediate as it always was and lets the browser paint
  * between the others, within the same 50ms slices the queue already drains on.
  */
+/**
+ * HOLD during a screen slide. A sandbox booting is a parse of the runtime and the
+ * widget's imports on the host's main thread (srcdoc frames share it), and a cold
+ * screen's three or four boots used to land inside the 500ms slide to it — measured on
+ * a production build, 44% of the slide's frames dropped. The slide is a compositor
+ * transform and stays smooth if nothing boots under it; the widgets fill in behind
+ * their posters the moment it lands. Bounded: the hold is a timestamp, never a flag
+ * that could be forgotten.
+ */
+let _holdUntil = 0
+let _holdTimer: ReturnType<typeof setTimeout> | null = null
+export function holdWidgetMounts(ms: number): void {
+  const until = Date.now() + ms
+  if (until <= _holdUntil) return
+  _holdUntil = until
+  if (_holdTimer) clearTimeout(_holdTimer)
+  _holdTimer = setTimeout(() => { _holdTimer = null; pump() }, ms + 1)
+}
+
 let _grantedThisTask = false
 function pump(): void {
   if (_holding.size >= limit() || !_waiting.length) return
+  if (Date.now() < _holdUntil) return // the hold's own timer pumps when it ends
   // Every request calls pump: a screen's boxes all ask inside one render flush. The
   // first ask of a task is granted on the spot; the rest wait for the drain's slice.
   if (_grantedThisTask) { scheduleDrain(); return }
@@ -172,6 +192,8 @@ export function pendingWidgetMounts(): number {
 
 /** Test hook: empty the queue and forget the device budget between cases. */
 export function __resetWidgetMountQueue(overrideLimit?: number): void {
+  _holdUntil = 0
+  if (_holdTimer) { clearTimeout(_holdTimer); _holdTimer = null }
   for (const held of _holding.values()) clearTimeout(held.timer)
   _holding.clear()
   _waiting.length = 0
