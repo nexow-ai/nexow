@@ -84,7 +84,8 @@ async function warmed(overlay = false) {
   const wrapper = await mount(overlay)
   await vi.waitFor(
     () => expect(order(stack(wrapper).element)).toHaveLength(PANEL_ACTIONS.length),
-    { timeout: 4000 }
+    // The warm-up waits the idle period (8s of quiet input) before its first panel.
+    { timeout: 16_000 }
   )
   return wrapper
 }
