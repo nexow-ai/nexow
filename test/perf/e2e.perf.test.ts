@@ -479,20 +479,42 @@ describe.skipIf(!RUN)('e2e performance', () => {
     if (auth === 'wall') return
     const n = await page.eval<number>(`document.querySelectorAll('.chrome-tab-rail').length`)
     if (n < 2) { console.warn('[perf] fewer than 2 workspaces — cold workspace switch skipped'); return }
-    // The starter pack lives in the first workspace ("Examples"); a fresh account lands on an empty
-    // second one. Go to the first rail square, or the first INACTIVE one if that is already active.
-    const idx = await page.eval<number>(`(() => { const r = [...document.querySelectorAll('.chrome-tab-rail')]; const i = r.findIndex(e => !e.classList.contains('chrome-tab-rail--active')); return r[0] && !r[0].classList.contains('chrome-tab-rail--active') ? 0 : i })()`)
-    const r = await rectOf(page, '.chrome-tab-rail', idx)
-    if (!r) return
+    // The starter pack lives in the workspace named "Examples" (rail squares carry aria-label = the
+    // workspace name; the index varies by account). Fall back to the first INACTIVE square.
+    // `idx` -2 = Examples is already the ACTIVE workspace (e.g. a seeded account): nothing to switch,
+    // go straight to the cold screen mounts inside it.
+    const idx = await page.eval<number>(`(() => { const r = [...document.querySelectorAll('.chrome-tab-rail')]; const exAll = r.findIndex(e => /examples/i.test(e.getAttribute('aria-label') || '')); if (exAll >= 0 && r[exAll].classList.contains('chrome-tab-rail--active')) return -2; const ex = r.findIndex(e => /examples/i.test(e.getAttribute('aria-label') || '') && !e.classList.contains('chrome-tab-rail--active')); return ex >= 0 ? ex : r.findIndex(e => !e.classList.contains('chrome-tab-rail--active')) })()`)
+    const r = idx >= 0 ? await rectOf(page, '.chrome-tab-rail', idx) : null
+    if (idx >= 0 && !r) return
     const t0 = Date.now()
     // Off-screen canvases open EMPTY by design and fill in idle slices; becoming active promotes the
     // first batch at once. So count boxes AFTER the click settles, not at the click.
-    const g = await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 400)
+    const g = r
+      ? await measure(page, 'cold workspace switch', () => page.click(r.x + r.w / 2, r.y + r.h / 2), 400)
+      : await measure(page, 'no workspace switch (Examples already active)', async () => {}, 0)
     await detectScope(page)
-    const sel = inScope('[data-widget-id]')
+    let sel = inScope('[data-widget-id]')
+    // The workspace's ACTIVE screen can be an empty/welcome one (it is, for the starter pack on a
+    // fresh account). Walk its screen tabs until one holds widgets, and measure THAT cold screen
+    // switch too: it is the first mount of real widget headers + sandboxes in the session.
+    let screenSwitch: Gesture | null = null
+    {
+      // The first Examples screen ("Live world") is empty by design and the early tabs are LIVE at
+      // boot (inside the 24-widget budget), so a COLD mount needs a screen outside the budget: the
+      // LAST tab. Walk from the end until one holds widgets.
+      const tabs = await page.eval<number>(`document.querySelectorAll('.chrome-tab-screen').length`)
+      for (let i = tabs - 1; i >= 1; i--) {
+        const tr = await rectOf(page, '.chrome-tab-screen', i)
+        if (!tr) continue
+        const gs = await measure(page, `cold screen ${i}`, () => page.click(tr.x + tr.w / 2, tr.y + tr.h / 2), 400)
+        await detectScope(page)
+        sel = inScope('[data-widget-id]')
+        if ((await widgetCounts(page)).boxes > 0) { screenSwitch = gs; break }
+      }
+    }
     const shown = await page.waitFor(`[...document.querySelectorAll(${JSON.stringify(sel)})].some(b => b.querySelector('iframe'))`, 30_000, 'a widget frame in the new workspace').then(() => Date.now() - t0, () => null)
     const counts = await widgetCounts(page)
-    raw.workspaceSwitch = { g, shownMs: shown, counts }
+    raw.workspaceSwitch = { g, screenSwitch, shownMs: shown, counts }
     if (counts.boxes === 0) {
       // Grading a switch into an EMPTY canvas as GOOD would be a false green: either the target
       // workspace has no widgets or the visible-canvas detection picked the wrong pane.
@@ -500,6 +522,13 @@ describe.skipIf(!RUN)('e2e performance', () => {
       return
     }
     const s = `cold workspace switch (${counts.boxes} boxes)`
+    if (screenSwitch) {
+      add(
+        finding(`cold screen into ${counts.boxes} widgets`, 'screenSwitch', screenSwitch.worstEventMs + screenSwitch.longTaskMs, `script ${screenSwitch.scriptMs}ms · layout ${screenSwitch.layoutMs}ms · style ${screenSwitch.styleMs}ms · +${screenSwitch.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the workspace click; ${counts.frames}/${counts.boxes} frames`),
+        finding(`cold screen into ${counts.boxes} widgets`, 'droppedPct', screenSwitch.droppedPct),
+        finding(`cold screen into ${counts.boxes} widgets`, 'longTaskMs', screenSwitch.longTaskMs)
+      )
+    }
     add(
       finding(s, 'screenSwitch', g.worstEventMs + g.longTaskMs, `script ${g.scriptMs}ms · layout ${g.layoutMs}ms · style ${g.styleMs}ms · +${g.nodesDelta} nodes; first widget frame ${shown ?? 'never'}ms after the click; ${counts.frames}/${counts.boxes} frames`),
       finding(s, 'droppedPct', g.droppedPct),
