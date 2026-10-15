@@ -260,11 +260,34 @@ function unfreezeBody() {
   frozenBody.value = null
   frozenBase = null
 }
+/** A LIVE resize reflows the body on a clock, not on every frame. Tracking the pointer
+ *  with the real body size made the widget's document re-lay-out and redraw sixty times
+ *  a second (measured: half of all frames dropped while resizing a chart). The frame
+ *  still follows the pointer every frame; the body inside catches up this often, and
+ *  takes its exact size when the pointer lifts. */
+const RESIZE_STEP_MS = 150
+let resizeStep: ReturnType<typeof setTimeout> | null = null
+let resizeTarget: { w: number; h: number } | null = null
+function stepResizeBody() {
+  resizeStep = null
+  if (resizeTarget && interacting.value) frozenBody.value = resizeTarget
+}
 watch(
   () => [box.value.w, box.value.h] as const,
   ([w, h], prev) => {
     if (!prev || (w === prev[0] && h === prev[1])) return
-    if (interacting.value) { unfreezeBody(); return }
+    if (interacting.value) {
+      if (!frozenBase) {
+        const body = bodySizeNow()
+        if (!body) return
+        frozenBase = { bodyW: body.w, bodyH: body.h, boxW: prev[0], boxH: prev[1] }
+      }
+      const b = frozenBase
+      resizeTarget = { w: Math.max(1, b.bodyW + (w - b.boxW)), h: Math.max(1, b.bodyH + (h - b.boxH)) }
+      if (!frozenBody.value) frozenBody.value = { w: b.bodyW, h: b.bodyH }
+      if (!resizeStep) resizeStep = setTimeout(stepResizeBody, RESIZE_STEP_MS)
+      return
+    }
     if (!frozenBase) {
       // Observed, not derived: the body is the box minus the header and border, and
       // the reading is the one the layout last produced — before this glide.
@@ -281,7 +304,13 @@ watch(
     unfreezeTimer = setTimeout(unfreezeBody, BODY_FREEZE_MS)
   }
 )
-watch(interacting, (on) => { if (on) unfreezeBody() })
+watch(interacting, (on) => {
+  // A gesture starting drops any glide pin; one ending drops the resize clock and lets
+  // the body take its exact final size in the same flush.
+  if (resizeStep) { clearTimeout(resizeStep); resizeStep = null }
+  resizeTarget = null
+  unfreezeBody()
+})
 onBeforeUnmount(unfreezeBody)
 function onBoxSettled() {
   onSettled()

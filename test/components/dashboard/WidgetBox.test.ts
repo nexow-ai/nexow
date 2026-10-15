@@ -591,6 +591,37 @@ describe('WidgetBox body freeze', () => {
     }
   })
 
+  // A LIVE resize reflows the body on a 150ms clock, not every frame (see RESIZE_STEP_MS).
+  it('pins the body during a live resize and lets it catch up on a clock, then releases it', async () => {
+    vi.useFakeTimers()
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 210, width: 300, height: 210, toJSON: () => ({})
+    } as DOMRect)
+    try {
+      const wrapper = await mount()
+      const view = () => wrapper.find('[data-widget-body]')
+      const grip = wrapper.find('.grip-corner')
+      await grip.trigger('pointerdown', { clientX: 300, clientY: 240, button: 0, pointerId: 1 })
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 340, clientY: 260, pointerId: 1 }))
+      await nextTick()
+      // The parent applies the new fractions while the gesture is live.
+      await wrapper.setProps({ widget: { ...widget, fw: 0.5, fh: 0.3 } })
+      await nextTick()
+      const pinned = view().attributes('style') ?? ''
+      expect(pinned).toContain('width: 300px')
+      expect(pinned).toContain('height: 210px')
+      await vi.advanceTimersByTimeAsync(200)
+      await nextTick()
+      expect(view().attributes('style') ?? '').toContain('width: 500px')
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 340, clientY: 260, pointerId: 1 }))
+      await nextTick()
+      expect(view().attributes('style') ?? '').not.toContain('width: 500px')
+    } finally {
+      rect.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('does not pin a box that only moved', async () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 210, width: 300, height: 210, toJSON: () => ({})
