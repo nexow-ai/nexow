@@ -102,9 +102,10 @@ provideScreenLiveSet(live)
 // ---- dormant screens ------------------------------------------------------------
 //
 // A screen outside the live set holds placeholders only, so it is also taken out of
-// layout and paint (`content-visibility: hidden`, see .screen-dormant). Not while a
-// slide is passing over it: the track moves through every screen between the one
-// that was shown and the one being shown, and a skipped screen is a blank strip.
+// layout and paint (`content-visibility: hidden`, see .screen-dormant). A slide lifts
+// that for the screens next to each end, including the neighbour just outside the
+// travelled range: that neighbour sits against the edge the track eases onto, and
+// leaving it dormant paints a blank seam.
 const slide = ref<{ from: number; to: number } | null>(null)
 let slideTimer: ReturnType<typeof setTimeout> | null = null
 watch(activeIndex, (to, from) => {
@@ -119,12 +120,13 @@ onBeforeUnmount(() => { if (slideTimer) clearTimeout(slideTimer) })
 function dormant(id: string, index: number): boolean {
   if (id === activeScreenId.value || live.value.has(id)) return false
   const s = slide.value
-  // A slide lifts dormancy only next to its two ends. Lifting every screen it passes
-  // meant a full style and layout of each one's subtree inside the 500ms slide — a
-  // jump across the tab strip dropped 38% of its frames on a production build. The
-  // far ends read right; a screen in the middle of a long jump is a strip the track
-  // moves through in a few frames.
-  if (s && (Math.abs(index - s.from) <= 1 || Math.abs(index - s.to) <= 1) && index >= s.from && index <= s.to) return false
+  // Proximity to either end is enough. ANDing it with `index` inside `[from, to]`
+  // dropped the neighbour just outside (`from - 1` is within 1 of `from` but fails
+  // `index >= from`; same for `to + 1`). The middle of a long jump stays dormant:
+  // lifting every screen the track passes meant a full style and layout of each
+  // subtree inside the 500ms slide — a jump across the tab strip dropped 38% of its
+  // frames. A middle screen is a strip the track crosses in a few frames.
+  if (s && (Math.abs(index - s.from) <= 1 || Math.abs(index - s.to) <= 1)) return false
   return true
 }
 
