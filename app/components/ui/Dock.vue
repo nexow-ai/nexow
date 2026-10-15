@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
+import { bootSplashUp } from '~/widgets/bootGate'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { reportCanvasChromeBottom } from '~/composables/ui-chrome/useCanvasChromeInset'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
@@ -250,11 +251,16 @@ watch(rowEl, (el) => {
     rowHeight.value = el.offsetHeight
     measured.value = true
   }
-  measure()
   if (typeof ResizeObserver !== 'undefined') {
     widthObserver = new ResizeObserver(measure)
     widthObserver.observe(el)
+    // Under the boot splash the document is still being built and the offsetWidth read
+    // forces a style and layout pass over all of it (106ms in a cold-boot trace); the
+    // observer's first notification, right after the next layout, measures for free.
+    // After the boot the tree is clean and the read is cheap — take it at once.
+    if (bootSplashUp()) return
   }
+  measure()
 })
 onBeforeUnmount(() => widthObserver?.disconnect())
 

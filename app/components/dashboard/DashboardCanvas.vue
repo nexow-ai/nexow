@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { whenIdle } from '~/utils/idle'
+import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
@@ -803,10 +804,22 @@ watch([workspaceActive, () => props.active], ([ws, screen]) => {
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
-  measure()
+  // Observer-first: the ResizeObserver's first notification arrives right after the
+  // next layout, where the clientWidth/clientHeight reads are free. Reading them here,
+  // in the mounted hook, forced a style and layout pass over the half-built workspace
+  // (a cold-boot trace charged 85ms of the first render's task to that one read). The
+  // size is seeded from the last known canvas meanwhile, and boxes stay invisible
+  // until a real measurement, so nothing is laid out twice or shifts.
   if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => { if (!measureHold) measure() })
     observer.observe(canvasEl.value)
+    // Under the splash the document is still being built and the read would force the
+    // pass; the observer's first notification follows the first layout instead. Once the
+    // boot is over (a screen added later, a canvas remounting) the tree is clean and the
+    // read is cheap — take it now so the first paint already has the right size.
+    if (!bootSplashUp()) measure()
+  } else {
+    measure()
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('pageshow', remeasureSettled)

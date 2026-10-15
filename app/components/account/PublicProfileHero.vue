@@ -89,8 +89,10 @@ let widthObserver: ResizeObserver | null = null
 onMounted(() => {
   const el = heroEl.value
   if (!el) return
-  heroWidth.value = el.clientWidth
-  if (typeof ResizeObserver === 'undefined') return
+  // Observer-first: the observer's first notification (right after the next layout)
+  // carries the width for free; reading clientWidth here forced a style and layout
+  // pass of the whole document while the panel warmed up behind the boot.
+  if (typeof ResizeObserver === 'undefined') { heroWidth.value = el.clientWidth; return }
   widthObserver = new ResizeObserver((entries) => {
     const entry = entries[0]
     if (entry) heroWidth.value = entry.contentRect.width
