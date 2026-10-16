@@ -8,7 +8,8 @@
 // the limit of whichever mode it just praised. So every test below pins a
 // combination and checks the card describes that combination and no other.
 //
-// It changes nothing itself: the one button hands off to General.
+// It changes nothing itself: one button hands off to General (the AI), the other
+// scrolls to the privacy switch (storage).
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -164,11 +165,30 @@ describe('AccountSecurityAiKeyCard — the nudges and the hand-off', () => {
     expect(sealed.text()).not.toContain('turn on App Lock to seal it behind a PIN')
   })
 
-  it('changes nothing itself — it sends you to General', async () => {
+  it('changes nothing itself — the AI button sends you to General', async () => {
     const w = await mount()
-    const manage = w.findAll('button').find((b) => b.text().includes('Change these in General'))
+    const manage = w.findAll('button').find((b) => b.text().includes('Change the AI in General'))
     expect(manage).toBeTruthy()
     await manage!.trigger('click')
     expect(openSettingsMock).toHaveBeenCalledWith('general')
+  })
+
+  it('sends the storage question to the privacy switch, not to General', async () => {
+    // General has no storage control: pointing there left people hunting for it.
+    const section = document.createElement('section')
+    section.id = 'account-privacy-section'
+    const scrollIntoView = vi.fn()
+    section.scrollIntoView = scrollIntoView
+    document.body.appendChild(section)
+    try {
+      const w = await mount()
+      const storage = w.findAll('button').find((b) => b.text().includes('Change storage (Privacy mode)'))
+      expect(storage).toBeTruthy()
+      await storage!.trigger('click')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(openSettingsMock).not.toHaveBeenCalled()
+    } finally {
+      section.remove()
+    }
   })
 })

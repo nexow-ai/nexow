@@ -1435,7 +1435,8 @@
         "privateLimit": "El modo privado mantiene tus prompts lejos de nosotros; no los oculta a Anthropic, que sigue recibiendo y procesando cada petición.",
         "platformLimit": "En modo plataforma el texto de tus prompts pasa por nuestro servidor camino de Anthropic. Cambia al modo privado con tu propia clave si eso te importa.",
         "pinNudge": "Elijas lo que elijas, la clave está tan segura como el navegador que la guarda: activa el Bloqueo de app para sellarla tras un PIN.",
-        "manage": "Cámbialo en General"
+        "manage": "Cambiar la IA en General",
+        "manageStorage": "Cambiar el almacenamiento (Modo privado)"
       },
       "alerts": {
         "title": "Alertas de seguridad",

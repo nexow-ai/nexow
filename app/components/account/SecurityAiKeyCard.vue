@@ -32,6 +32,11 @@ const isLocalStorage = computed(() => storage.value === 'local')
 
 /** Where the BYOK key is sealed at rest — the honest answer depends on the storage
  *  mode, and people ask about exactly this. */
+/** The storage switch is PrivacySection, rendered just below this card. */
+function showStorageSwitch() {
+  document.getElementById('account-privacy-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 const keyHome = computed(() =>
   isLocalStorage.value
     ? t('account.security.ai.keyHomeDevice')
@@ -96,14 +101,26 @@ const keyHome = computed(() =>
       <span>{{ t('account.security.ai.pinNudge') }}</span>
     </p>
 
-    <UButton
-      :label="t('account.security.ai.manage')"
-      icon="i-lucide-settings-2"
-      color="neutral"
-      variant="subtle"
-      size="xs"
-      class="self-start"
-      @click="openSettings('general')"
-    />
+    <!-- One control per axis. The AI provider lives in Settings → General; the storage
+         switch is the privacy section right below this card — sending people to
+         General for it left them hunting for a setting General does not have. -->
+    <div class="flex flex-wrap gap-2">
+      <UButton
+        :label="t('account.security.ai.manage')"
+        icon="i-lucide-settings-2"
+        color="neutral"
+        variant="subtle"
+        size="xs"
+        @click="openSettings('general')"
+      />
+      <UButton
+        :label="t('account.security.ai.manageStorage')"
+        :icon="isLocalStorage ? 'i-lucide-hard-drive' : 'i-lucide-cloud'"
+        color="neutral"
+        variant="subtle"
+        size="xs"
+        @click="showStorageSwitch"
+      />
+    </div>
   </div>
 </template>

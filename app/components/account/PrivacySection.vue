@@ -141,7 +141,8 @@ async function retryWipe() {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3">
+  <!-- Anchored: the "Where your data goes" card (SecurityAiKeyCard) links here. -->
+  <section id="account-privacy-section" class="flex scroll-mt-2 flex-col gap-3">
     <div class="flex items-center gap-1.5">
       <UIcon name="i-lucide-shield" class="size-3.5 text-muted" />
       <span class="text-xs font-medium text-muted">{{ t('account.privacy.title') }}</span>
