@@ -46,7 +46,7 @@ import { assistantText, copilotUid, type CopilotConversation, type CopilotEvent,
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import { makeCopilotServerExecutor } from './copilotServerTools'
-import { listConnections, readScreen, readUserDoc, resolveActiveScreen, writeUserDocs, type ActiveScreenPick } from './copilotUserData'
+import { listConnections, readScreen, readUserDoc, resolveActiveScreen, withLayoutClient, writeUserDocs, type ActiveScreenPick } from './copilotUserData'
 import { aiErrorFrame } from './aiProviderError'
 import { estimateTokens, openCreditGateForUser, type CreditGate } from './billing/credits'
 import { pushToUser } from './pushSender'
@@ -89,6 +89,9 @@ export interface RunExecution {
   abortReason?: () => AbortReason
   /** Ledger route label. */
   route: string
+  /** The signed-in user's own client, when the route has their session. The canvas
+   *  (workspace_layouts) is read and written through it — see withLayoutClient. */
+  layoutDb?: Db
 }
 
 export type CopilotRunOutcome =
@@ -410,17 +413,29 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   }
 
   // ── Context the prompt needs ───────────────────────────────────────────
+  // The canvas through the user's own session when the route has one (see
+  // withLayoutClient); the service role otherwise.
+  const toolDb = exec.layoutDb ? withLayoutClient(db, exec.layoutDb) : db
   let screen: ActiveScreenPick | null = null
+  // Why the canvas could not be read, kept apart from "this account has no canvas":
+  // folding a failed read into `screen = null` made every widget tool tell the user
+  // their workspace did not exist (a 42501 on workspace_layouts did exactly that).
+  let screenError: string | null = null
   let connectionsSummary = ''
   let widgetsSummary = ''
   try {
-    screen = await resolveActiveScreen(db, userId, { activeScreenId: payload.activeScreenId, workspaceId: payload.workspaceId })
-    const conns = await listConnections(db, userId)
-    connectionsSummary = conns.map((c) => `- ${c.venueId} (${c.label})`).join('\n')
-    const d = screen ? await readScreen(db, userId, screen.screenId) : null
+    screen = await resolveActiveScreen(toolDb, userId, { activeScreenId: payload.activeScreenId, workspaceId: payload.workspaceId })
+    const d = screen ? await readScreen(toolDb, userId, screen.screenId) : null
     widgetsSummary = (d?.widgets ?? []).map((w) => `- ${w.id}: ${w.title}`).join('\n')
   } catch (err) {
-    console.warn('[copilot-run] could not read account context', run.id, err instanceof Error ? err.message : err)
+    screenError = err instanceof Error ? err.message : String(err)
+    console.warn('[copilot-run] could not read the canvas', run.id, screenError)
+  }
+  try {
+    const conns = await listConnections(db, userId)
+    connectionsSummary = conns.map((c) => `- ${c.venueId} (${c.label})`).join('\n')
+  } catch (err) {
+    console.warn('[copilot-run] could not read connections', run.id, err instanceof Error ? err.message : err)
   }
   const system = buildCopilotSystemPrompt({
     connectionsSummary,
@@ -497,10 +512,11 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   }
 
   const executeTool = makeCopilotServerExecutor({
-    db,
+    db: toolDb,
     userId,
     payload,
     screen,
+    screenError,
     inFlight,
     onProgress,
     waitForConfirm
