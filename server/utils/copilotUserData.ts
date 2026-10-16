@@ -162,6 +162,29 @@ export interface LayoutBlob {
 
 const LAYOUT_CAS_ATTEMPTS = 4
 
+/**
+ * Route the layout row through the signed-in user's own client, everything else
+ * through `db`.
+ *
+ * An ATTACHED run has the user's session (the route's cookie or bearer), and that is
+ * the right identity for their canvas: RLS scopes the row to its owner exactly as it
+ * does for the browser, and the table's `authenticated` grant (0053) already covers it.
+ * A detached run (the copilot:run sweep) has no session and falls back to the service
+ * role, which needs 0164's grant. Other tables keep the service role either way — their
+ * grants and the run's own bookkeeping (copilot_runs, build jobs) are written for it.
+ */
+export function withLayoutClient(db: Db, layoutDb: Db): Db {
+  return new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'from') {
+        return (table: string) => (table === 'workspace_layouts' ? layoutDb : target).from(table as never)
+      }
+      const value = Reflect.get(target, prop, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    }
+  })
+}
+
 function isLayoutBlob(v: unknown): v is LayoutBlob {
   return !!v && typeof v === 'object' && Array.isArray((v as LayoutBlob).workspaces)
 }
