@@ -21,6 +21,7 @@ import {
   readWorkspaceTree,
   resolveActiveScreen,
   updateScreen,
+  withLayoutClient,
   type LayoutBlob
 } from '~~/server/utils/copilotUserData'
 
@@ -167,6 +168,21 @@ describe('copilotUserData — layout source', () => {
     expect(ws.dashboards.map((d) => d.name)).toEqual(['Main', 'Macro', 'Shared', 'Crypto'])
     expect(ws.dashboards[3]).toEqual({ id: screen.id, name: 'Crypto', widgets: [] })
     expect(fake.state.row!.rev).toBe(8)
+  })
+
+  it('routes only the layout row through the user client (withLayoutClient)', async () => {
+    const service = fakeDb(null)
+    const user = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: 'tab:a' })
+    const db = withLayoutClient(service.db, user.db)
+    expect((await readWorkspaceTree(db, USER))?.workspaces[0]?.dashboardIds).toEqual(['s1', 's2', 's3'])
+    await updateScreen(db, USER, 's1', (s) => {
+      s.widgets[0]!.title = 'via user session'
+    })
+    expect(user.state.row!.layout.workspaces[0]!.dashboards[0]!.widgets[0]!.title).toBe('via user session')
+    // Everything else still goes to the service client.
+    await resolveActiveScreen(db, USER, {})
+    expect(service.state.userDocReads).toBeGreaterThan(0)
+    expect(user.state.userDocReads).toBe(0)
   })
 
   it('never reads the legacy user_docs layout collections', async () => {

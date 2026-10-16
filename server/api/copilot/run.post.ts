@@ -20,6 +20,7 @@
 import { serverSupabaseUser } from '#supabase/server'
 import { validateCopilotRunBody, type CopilotRunFrame } from '../../../app/copilot/copilotRun'
 import { authUserId } from '../../utils/authUserId'
+import { requestClient } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { COPILOT_RUN_LEASE_MS, createCopilotRun, executeCopilotRun, requeueCopilotRun, runWasCancelled, type AbortReason } from '../../utils/copilotRunner'
@@ -42,6 +43,11 @@ export default defineEventHandler(async (event) => {
   const parsed = validateCopilotRunBody(await readBody(event))
   if (!parsed.ok) throw createError({ statusCode: 400, statusMessage: parsed.message })
   const { payload, conversationId, turnId } = parsed
+
+  // The user's own client (cookie or bearer session, RLS-scoped): the run reads and
+  // edits their canvas through it while this request carries the session. Best effort —
+  // without it the run falls back to the service role (see withLayoutClient).
+  const layoutDb = await requestClient(event).catch(() => undefined)
 
   let db: ReturnType<typeof serviceRoleClient>
   try {
@@ -101,7 +107,8 @@ export default defineEventHandler(async (event) => {
         attached: send,
         signal: abort.signal,
         abortReason: () => abortReason,
-        route: '/api/copilot/run'
+        route: '/api/copilot/run',
+        layoutDb
       })
         .catch((err) => {
           // Infrastructure failure (a DB write) — the lease expires and the sweep
