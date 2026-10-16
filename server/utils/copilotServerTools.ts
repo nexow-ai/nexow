@@ -23,6 +23,8 @@ import type { CopilotToolProgress, CopilotEvent } from '~/copilot/copilotTypes'
 import { WIDGET_SIZE_PRESETS, type CopilotSizePreset, type OrderConfirmRequest } from '~/copilot/copilotTools'
 import type { CopilotRunPayload } from '~/copilot/copilotRun'
 import { KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
+import { formatWidgetReadout } from '~/copilot/widgetReadout'
+import { readWidgetDoc } from './widgetBuildJobs'
 import { serverAccountSnapshot, serverMarketHistory, serverQueryDatabase } from './agentData'
 import { closeCloudPosition, placeCloudOrder } from './venueAccount'
 import {
@@ -74,6 +76,8 @@ export interface CopilotServerExecutorContext {
   payload: CopilotRunPayload
   /** The screen widget tools act on; switch_screen/create_screen move it. */
   screen: ActiveScreenPick | null
+  /** Set when reading the canvas FAILED (as opposed to the account having none). */
+  screenError?: string | null
   /**
    * Steps that were still running when the previous attempt of this run died. A
    * resumed model call usually re-issues the same tool, and for create_widget the
@@ -102,7 +106,16 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
     return candidates.find((c) => c.hasCredentials) ?? candidates[0]!
   }
 
+  /** A failed canvas read must not be reported as an empty account. */
+  function assertCanvasReadable() {
+    if (ctx.screen || !ctx.screenError) return
+    throw new Error(
+      `The user's canvas could not be read (${ctx.screenError}). This is a Nexow server error, not an empty account: their screens and widgets still exist. Say so plainly, do not tell them to create a workspace or open the app, and suggest reporting it if it persists.`
+    )
+  }
+
   async function activeScreen() {
+    assertCanvasReadable()
     if (!ctx.screen) throw new Error('No active screen — this account has no workspace yet. Open the app once to create one.')
     const screen = await readScreen(db, userId, ctx.screen.screenId)
     if (!screen) throw new Error('The active screen no longer exists — call list_screens and switch_screen first.')
@@ -182,9 +195,21 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
         }
 
         case 'read_widget': {
-          const widgetId = String(input.widgetId ?? '')
-          const state = await readWidgetState(db, userId, widgetId)
-          return { content: `Widget state:\n${capJson(state)}`, meta: { widgetId, state } }
+          const widgetId = String(input.widgetId ?? '').trim()
+          if (!widgetId) throw new Error('read_widget requires a widgetId (from list_widgets)')
+          const [record, state, all] = await Promise.all([
+            readWidgetDoc(db, userId, widgetId),
+            readWidgetState(db, userId, widgetId),
+            listAllWidgets(db, userId).catch(() => [])
+          ])
+          const box = all.find((x) => x.widget.id === widgetId)
+          if (record === null) throw new Error(`Widget ${widgetId} was deleted.`)
+          if (!record && !box) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
+          const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? record?.versions.at(-1) ?? null
+          return {
+            content: formatWidgetReadout({ widgetId, title: box?.widget.title, version, versionCount: record?.versions.length, state, offset: Number(input.offset ?? 0) }),
+            meta: { widgetId, state, versionId: version?.id ?? null }
+          }
         }
 
         case 'create_widget': {
@@ -192,6 +217,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           if (!prompt) throw new Error('create_widget requires a prompt')
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
+          assertCanvasReadable()
           if (!ctx.screen) throw new Error('No active screen to add a widget to — call list_screens / create_screen first.')
 
           // RESUME: the dead attempt already put this box on the canvas and started its

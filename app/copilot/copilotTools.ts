@@ -24,6 +24,7 @@ import type {
 } from '~/connections/contract'
 import type { ToolDef, ToolExecutor, ToolResult, ServerToolSpec } from './copilotAgentLoop'
 import type { CopilotToolProgress } from './copilotTypes'
+import { formatWidgetReadout, type WidgetReadoutVersion } from './widgetReadout'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
@@ -111,6 +112,9 @@ export interface CopilotToolDeps {
   defaultProviderFor: (symbol: string) => string
   listWidgets: () => CopilotWidgetInfo[]
   getWidgetState: (id: string) => Promise<unknown>
+  /** The widget's stored record (its versions, the active one's code). Optional so a
+   *  caller without the widget store still gets the state-only readout. */
+  getWidgetRecord?: (id: string) => Promise<{ versions: WidgetReadoutVersion[], activeVersionId: string | null } | undefined>
   /** Generate a widget from a prompt and add it to the dashboard. `question` is set
    *  when the widget agent asked for clarification instead of building: the widget
    *  and its live conversation exist and must be kept — relay the question.
@@ -280,10 +284,13 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'read_widget',
-        description: "Read one widget's current runtime state (its saved selections/data). Use to answer questions about a specific widget.",
+        description: "Read one widget: its title, the prompt it was built from, its runtime state (ctx.setState — often empty, since most widgets derive everything from live data) and its source code, every file, in chunks. A result whose source continues ends with the `offset` to pass to read the next chunk; the last chunk says the source has ended — stop there. Read further only when the rest matters for the question. Use to explain, review or debug a specific widget.",
         input_schema: {
           type: 'object',
-          properties: { widgetId: { type: 'string', description: 'The widget id (from list_widgets).' } },
+          properties: {
+            widgetId: { type: 'string', description: 'The widget id (from list_widgets).' },
+            offset: { type: 'integer', minimum: 0, description: 'Where to resume reading the source: the offset a previous read_widget result gave. Omit for the first read.' }
+          },
           required: ['widgetId']
         }
       },
@@ -586,8 +593,18 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
         }
 
         case 'read_widget': {
-          const state = await deps.getWidgetState(String(input.widgetId ?? ''))
-          return { content: `Widget state:\n${capJson(state)}`, meta: { widgetId: input.widgetId, state } }
+          const widgetId = String(input.widgetId ?? '').trim()
+          if (!widgetId) throw new Error('read_widget requires a widgetId (from list_widgets)')
+          const [state, record] = await Promise.all([
+            deps.getWidgetState(widgetId),
+            deps.getWidgetRecord?.(widgetId).catch(() => undefined)
+          ])
+          const box = deps.listWidgets().find((w) => w.id === widgetId)
+          const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? record?.versions.at(-1) ?? null
+          return {
+            content: formatWidgetReadout({ widgetId, title: box?.title, version, versionCount: record?.versions.length, state, offset: Number(input.offset ?? 0) }),
+            meta: { widgetId, state, versionId: version?.id ?? null }
+          }
         }
 
         case 'create_widget': {

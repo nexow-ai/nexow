@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
+import { runCopilotAgentLoop, withRollingCacheBreakpoint, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { events: streamEvents, final: finalMessage }. The stream is
@@ -204,5 +204,30 @@ describe('runCopilotAgentLoop', () => {
     const { client, streamArgs } = fakeClient([toolTurn, toolTurn, toolTurn, toolTurn])
     await runCopilotAgentLoop({ ...base, client, maxRounds: 2, executeTool: async () => ({ content: 'r' }) })
     expect(streamArgs).toHaveLength(2)
+  })
+})
+
+describe('withRollingCacheBreakpoint', () => {
+  it('caches the conversation up to the newest block on every round, without touching the stored transcript', async () => {
+    const toolBlock = { type: 'tool_use', id: 'tu_1', name: 'list_connections', input: {} }
+    const { client, streamArgs } = fakeClient([
+      { final: { content: [toolBlock], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } }
+    ])
+    let stored: unknown[] = []
+    await runCopilotAgentLoop({ ...base, client, executeTool: async () => ({ content: 'BIG_CHUNK' }), onRound: (m) => { stored = m } })
+
+    // Round 1: the user's question (a string) becomes a cached text block.
+    expect(streamArgs[0]!.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: 'hello', cache_control: { type: 'ephemeral' } }] }])
+    // Round 2: the breakpoint moves to the newest tool_result; earlier turns are sent as-is.
+    const sent = streamArgs[1]!.messages as { content: unknown }[]
+    expect(sent[0]!.content).toBe('hello')
+    expect(sent.at(-1)!.content).toEqual([{ type: 'tool_result', tool_use_id: 'tu_1', content: 'BIG_CHUNK', cache_control: { type: 'ephemeral' } }])
+    // The transcript handed to onRound (checkpoints, history) carries no cache_control.
+    expect(JSON.stringify(stored)).not.toContain('cache_control')
+  })
+
+  it('leaves an empty conversation alone', () => {
+    expect(withRollingCacheBreakpoint([])).toEqual([])
   })
 })
