@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.40.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.40.1-dev.1...v0.40.1-dev.2) (2026-10-16)
+
+
+### Bug Fixes
+
+* **account:** point the storage question at the privacy switch ([52793a8](https://github.com/nexow-ai/nexow/commit/52793a809c716b496b32f8f09911f328fbc94b95))
+* **copilot:** report a failed canvas read as an error, not an empty account ([4e6579d](https://github.com/nexow-ai/nexow/commit/4e6579d472b1304f64b5b81d867b83cc87ee7619))
+
 ## [0.40.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.40.0...v0.40.1-dev.1) (2026-10-16)
 
 
