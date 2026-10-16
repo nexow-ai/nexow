@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.40.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.40.1-dev.2...v0.40.1-dev.3) (2026-10-16)
+
+
+### Features
+
+* **copilot:** read a widget's source in chunks until it ends ([2abdd78](https://github.com/nexow-ai/nexow/commit/2abdd78104e14a355cc316a70ae270406eed65c4))
+
+
+### Performance Improvements
+
+* **copilot:** cache the conversation prefix on every loop round ([43c6285](https://github.com/nexow-ai/nexow/commit/43c62852ca4da3ae68096bb41e9df5abff9fd262))
+
 ## [0.40.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.40.1-dev.1...v0.40.1-dev.2) (2026-10-16)
 
 
