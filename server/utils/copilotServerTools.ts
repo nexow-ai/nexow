@@ -207,7 +207,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           if (!record && !box) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
           const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? record?.versions.at(-1) ?? null
           return {
-            content: formatWidgetReadout({ widgetId, title: box?.widget.title, version, versionCount: record?.versions.length, state }),
+            content: formatWidgetReadout({ widgetId, title: box?.widget.title, version, versionCount: record?.versions.length, state, offset: Number(input.offset ?? 0) }),
             meta: { widgetId, state, versionId: version?.id ?? null }
           }
         }

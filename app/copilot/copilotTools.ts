@@ -284,10 +284,13 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'read_widget',
-        description: "Read one widget: its title, the active version's source code (every file, capped), the prompt it was built from, and its runtime state (ctx.setState — often empty, since most widgets derive everything from live data). Use to explain, review or debug a specific widget.",
+        description: "Read one widget: its title, the prompt it was built from, its runtime state (ctx.setState — often empty, since most widgets derive everything from live data) and its source code, every file, in chunks. A result whose source continues ends with the `offset` to pass to read the next chunk; the last chunk says the source has ended — stop there. Read further only when the rest matters for the question. Use to explain, review or debug a specific widget.",
         input_schema: {
           type: 'object',
-          properties: { widgetId: { type: 'string', description: 'The widget id (from list_widgets).' } },
+          properties: {
+            widgetId: { type: 'string', description: 'The widget id (from list_widgets).' },
+            offset: { type: 'integer', minimum: 0, description: 'Where to resume reading the source: the offset a previous read_widget result gave. Omit for the first read.' }
+          },
           required: ['widgetId']
         }
       },
@@ -599,7 +602,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           const box = deps.listWidgets().find((w) => w.id === widgetId)
           const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? record?.versions.at(-1) ?? null
           return {
-            content: formatWidgetReadout({ widgetId, title: box?.title, version, versionCount: record?.versions.length, state }),
+            content: formatWidgetReadout({ widgetId, title: box?.title, version, versionCount: record?.versions.length, state, offset: Number(input.offset ?? 0) }),
             meta: { widgetId, state, versionId: version?.id ?? null }
           }
         }
