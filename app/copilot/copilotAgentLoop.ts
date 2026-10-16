@@ -184,6 +184,30 @@ function parseSearchResults(block: ContentBlock): { results: SearchResult[], err
  *   - stop_reason 'refusal' → emit refusal, stop
  *   - otherwise (end_turn / max_tokens) → done
  */
+/**
+ * The request's copy of `messages`, with a cache breakpoint on the last content block.
+ *
+ * Every round re-sends the whole conversation, tool results included. Only the system
+ * prompt was cached, so a turn that read a large widget in chunks (read_widget, 60k
+ * chars per chunk) paid for every earlier chunk again, in full, on each later round —
+ * one five-chunk read of a 300k-char widget measured 380k input tokens. Marking the
+ * newest block caches the prefix up to it, so the next round reads it back at the
+ * cached rate. One breakpoint plus the system's stays well under the API's four.
+ *
+ * A copy: the stored transcript (checkpoints, history) never carries cache_control.
+ */
+export function withRollingCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
+  const last = messages.at(-1)
+  if (!last) return messages
+  const content = typeof last.content === 'string'
+    ? [{ type: 'text', text: last.content }]
+    : [...(last.content as Array<Record<string, unknown>>)]
+  const tail = content.at(-1)
+  if (!tail || (typeof tail.text === 'string' && !tail.text)) return messages
+  content[content.length - 1] = { ...tail, cache_control: { type: 'ephemeral' } }
+  return [...messages.slice(0, -1), { ...last, content } as MessageParam]
+}
+
 export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<void> {
   const messages: MessageParam[] = [...opts.messages]
   const maxRounds = opts.maxRounds ?? 12
@@ -199,7 +223,7 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
         ...(opts.thinking ? { thinking: opts.thinking } : {}),
         ...(opts.outputConfig ? { output_config: opts.outputConfig } : {}),
         system: opts.system,
-        messages,
+        messages: withRollingCacheBreakpoint(messages),
         ...(tools.length ? { tools } : {})
       },
       opts.signal ? { signal: opts.signal } : undefined
