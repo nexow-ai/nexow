@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.40.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.40.0...v0.40.1-dev.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* **copilot:** read the canvas with the user's session in attached runs ([f9fa5b3](https://github.com/nexow-ai/nexow/commit/f9fa5b3d831410a3af272d072a3e6ecbbfbc4b58))
+* **db:** grant workspace_layouts to service_role for copilot runs ([6b9dfe7](https://github.com/nexow-ai/nexow/commit/6b9dfe7fcc300156b1be8b7a9804f22dfd20fdf2))
+
+
+### Features
+
+* **copilot:** read a widget's code and prompt, not just its state ([55f078d](https://github.com/nexow-ai/nexow/commit/55f078dc56053c4d7f3fb4f1593679e03ac46ebf))
+
 # [0.40.0](https://github.com/nexow-ai/nexow/compare/v0.39.0...v0.40.0) (2026-10-15)
 
 
