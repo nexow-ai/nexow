@@ -260,7 +260,9 @@ onMounted(() => {
             const added = new Set<Node>(r.addedNodes)
             for (const n of r.removedNodes) {
               if (!(n instanceof Element) || added.has(n)) continue
-              panelMo.unobserve(n)
+              // MutationObserver has no per-node unobserve (only disconnect, which would
+              // drop every other panel). Nothing to undo: the registration lives on the
+              // removed node and goes with it, and an unmounted panel is not mutated again.
               if (!n.classList.contains('chrome-panel-dormant')) measure = true
             }
             for (const n of r.addedNodes) {
