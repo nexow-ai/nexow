@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.42.0](https://github.com/nexow-ai/nexow/compare/v0.41.0...v0.42.0) (2026-10-16)
+
+
+### Bug Fixes
+
+* **account:** point the storage question at the privacy switch ([52793a8](https://github.com/nexow-ai/nexow/commit/52793a809c716b496b32f8f09911f328fbc94b95))
+* **copilot:** read the canvas with the user's session in attached runs ([f9fa5b3](https://github.com/nexow-ai/nexow/commit/f9fa5b3d831410a3af272d072a3e6ecbbfbc4b58))
+* **copilot:** report a failed canvas read as an error, not an empty account ([4e6579d](https://github.com/nexow-ai/nexow/commit/4e6579d472b1304f64b5b81d867b83cc87ee7619))
+* **db:** grant workspace_layouts to service_role for copilot runs ([6b9dfe7](https://github.com/nexow-ai/nexow/commit/6b9dfe7fcc300156b1be8b7a9804f22dfd20fdf2))
+
+
+### Features
+
+* **copilot:** read a widget's code and prompt, not just its state ([55f078d](https://github.com/nexow-ai/nexow/commit/55f078dc56053c4d7f3fb4f1593679e03ac46ebf))
+* **copilot:** read a widget's source in chunks until it ends ([2abdd78](https://github.com/nexow-ai/nexow/commit/2abdd78104e14a355cc316a70ae270406eed65c4))
+
+
+### Performance Improvements
+
+* **copilot:** cache the conversation prefix on every loop round ([43c6285](https://github.com/nexow-ai/nexow/commit/43c62852ca4da3ae68096bb41e9df5abff9fd262))
+
 ## [0.40.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.40.1-dev.2...v0.40.1-dev.3) (2026-10-16)
 
 
