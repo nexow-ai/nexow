@@ -417,16 +417,25 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   // withLayoutClient); the service role otherwise.
   const toolDb = exec.layoutDb ? withLayoutClient(db, exec.layoutDb) : db
   let screen: ActiveScreenPick | null = null
+  // Why the canvas could not be read, kept apart from "this account has no canvas":
+  // folding a failed read into `screen = null` made every widget tool tell the user
+  // their workspace did not exist (a 42501 on workspace_layouts did exactly that).
+  let screenError: string | null = null
   let connectionsSummary = ''
   let widgetsSummary = ''
   try {
     screen = await resolveActiveScreen(toolDb, userId, { activeScreenId: payload.activeScreenId, workspaceId: payload.workspaceId })
-    const conns = await listConnections(db, userId)
-    connectionsSummary = conns.map((c) => `- ${c.venueId} (${c.label})`).join('\n')
     const d = screen ? await readScreen(toolDb, userId, screen.screenId) : null
     widgetsSummary = (d?.widgets ?? []).map((w) => `- ${w.id}: ${w.title}`).join('\n')
   } catch (err) {
-    console.warn('[copilot-run] could not read account context', run.id, err instanceof Error ? err.message : err)
+    screenError = err instanceof Error ? err.message : String(err)
+    console.warn('[copilot-run] could not read the canvas', run.id, screenError)
+  }
+  try {
+    const conns = await listConnections(db, userId)
+    connectionsSummary = conns.map((c) => `- ${c.venueId} (${c.label})`).join('\n')
+  } catch (err) {
+    console.warn('[copilot-run] could not read connections', run.id, err instanceof Error ? err.message : err)
   }
   const system = buildCopilotSystemPrompt({
     connectionsSummary,
@@ -507,6 +516,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     userId,
     payload,
     screen,
+    screenError,
     inFlight,
     onProgress,
     waitForConfirm

@@ -76,6 +76,8 @@ export interface CopilotServerExecutorContext {
   payload: CopilotRunPayload
   /** The screen widget tools act on; switch_screen/create_screen move it. */
   screen: ActiveScreenPick | null
+  /** Set when reading the canvas FAILED (as opposed to the account having none). */
+  screenError?: string | null
   /**
    * Steps that were still running when the previous attempt of this run died. A
    * resumed model call usually re-issues the same tool, and for create_widget the
@@ -104,7 +106,16 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
     return candidates.find((c) => c.hasCredentials) ?? candidates[0]!
   }
 
+  /** A failed canvas read must not be reported as an empty account. */
+  function assertCanvasReadable() {
+    if (ctx.screen || !ctx.screenError) return
+    throw new Error(
+      `The user's canvas could not be read (${ctx.screenError}). This is a Nexow server error, not an empty account: their screens and widgets still exist. Say so plainly, do not tell them to create a workspace or open the app, and suggest reporting it if it persists.`
+    )
+  }
+
   async function activeScreen() {
+    assertCanvasReadable()
     if (!ctx.screen) throw new Error('No active screen — this account has no workspace yet. Open the app once to create one.')
     const screen = await readScreen(db, userId, ctx.screen.screenId)
     if (!screen) throw new Error('The active screen no longer exists — call list_screens and switch_screen first.')
@@ -206,6 +217,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           if (!prompt) throw new Error('create_widget requires a prompt')
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
+          assertCanvasReadable()
           if (!ctx.screen) throw new Error('No active screen to add a widget to — call list_screens / create_screen first.')
 
           // RESUME: the dead attempt already put this box on the canvas and started its
