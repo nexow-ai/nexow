@@ -4,7 +4,7 @@
 // place tool deps are wired to composables; the bodies moved here mechanically
 // from useCopilot.buildDeps() and must stay behavior-identical for both callers.
 
-import { getWidgetState } from '~/widgets/db'
+import { getWidgetRecord, getWidgetState } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useDashboards } from '~/composables/widgets/useDashboards'
@@ -89,6 +89,7 @@ export function useCopilotToolDeps() {
         geom: w.groupId ? undefined : { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
       })),
       getWidgetState,
+      getWidgetRecord,
       // Gapless: a model's fractions are read as intent and the whole screen is
       // re-tiled from them, so an AI-composed dashboard never has holes between
       // cards or overlapping boxes (see useDashboards.arrangeWidgets). An explicit

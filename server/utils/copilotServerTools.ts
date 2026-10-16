@@ -23,6 +23,8 @@ import type { CopilotToolProgress, CopilotEvent } from '~/copilot/copilotTypes'
 import { WIDGET_SIZE_PRESETS, type CopilotSizePreset, type OrderConfirmRequest } from '~/copilot/copilotTools'
 import type { CopilotRunPayload } from '~/copilot/copilotRun'
 import { KEYLESS_PROVIDER_IDS } from '~/bots/keylessProviders'
+import { formatWidgetReadout } from '~/copilot/widgetReadout'
+import { readWidgetDoc } from './widgetBuildJobs'
 import { serverAccountSnapshot, serverMarketHistory, serverQueryDatabase } from './agentData'
 import { closeCloudPosition, placeCloudOrder } from './venueAccount'
 import {
@@ -182,9 +184,21 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
         }
 
         case 'read_widget': {
-          const widgetId = String(input.widgetId ?? '')
-          const state = await readWidgetState(db, userId, widgetId)
-          return { content: `Widget state:\n${capJson(state)}`, meta: { widgetId, state } }
+          const widgetId = String(input.widgetId ?? '').trim()
+          if (!widgetId) throw new Error('read_widget requires a widgetId (from list_widgets)')
+          const [record, state, all] = await Promise.all([
+            readWidgetDoc(db, userId, widgetId),
+            readWidgetState(db, userId, widgetId),
+            listAllWidgets(db, userId).catch(() => [])
+          ])
+          const box = all.find((x) => x.widget.id === widgetId)
+          if (record === null) throw new Error(`Widget ${widgetId} was deleted.`)
+          if (!record && !box) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
+          const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? record?.versions.at(-1) ?? null
+          return {
+            content: formatWidgetReadout({ widgetId, title: box?.widget.title, version, versionCount: record?.versions.length, state }),
+            meta: { widgetId, state, versionId: version?.id ?? null }
+          }
         }
 
         case 'create_widget': {
