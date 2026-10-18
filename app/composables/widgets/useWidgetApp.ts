@@ -90,8 +90,12 @@ export function useWidgetApp(
   /** Mirror what we know onto the widget head — best effort, skipped when unchanged. */
   async function snapshot(): Promise<void> {
     const r = resolved.value
-    const err = target.value === 'own' ? own.value?.status_error ?? undefined : undefined
-    const versionId = target.value === 'own' ? own.value?.version_id ?? undefined : undefined
+    // The copy resolves to the account's own deployment either by choice (target 'own')
+    // or because there is no canonical one to defer to — either way its version and
+    // error are the facts worth caching on the head.
+    const usesOwn = !!r.deploymentId && r.deploymentId === own.value?.id
+    const err = usesOwn ? own.value?.status_error ?? undefined : undefined
+    const versionId = usesOwn ? own.value?.version_id ?? undefined : undefined
     const key = `${target.value}|${r.deploymentId ?? ''}|${r.state}|${versionId ?? ''}|${err ?? ''}`
     if (key === lastSnapshotKey) return
     lastSnapshotKey = key

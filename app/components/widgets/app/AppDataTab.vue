@@ -67,12 +67,14 @@ watch(data.collections, (list) => {
   else if (selected.value && !list.some((c) => c.name === selected.value)) selected.value = list[0]?.name ?? null
 }, { immediate: true })
 
+// Immediate: the collections watcher above already picked the first collection
+// during setup, before this watcher existed to see it change.
 watch([selected, () => app.deploymentId.value], () => {
   page.value = 0
   filter.value = null
   void run()
   void data.loadCounts()
-})
+}, { immediate: true })
 
 watch([page, sort, filter], () => { void run() })
 

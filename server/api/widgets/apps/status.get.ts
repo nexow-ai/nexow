@@ -55,10 +55,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  type OwnView = DeploymentRow & { jobs: JobRow[]; runs: Array<RunInsert & { id?: string }>; secrets: Array<{ name: string; set: boolean }>; membersCount: number }
+  const ownView: OwnView | null = own && detail ? ({ ...own, ...detail } as OwnView) : null
   return {
-    own: own && own.status !== 'removed' ? { ...own, ...detail } : null,
+    own: ownView,
     canonical: canonical
       ? { id: canonical.id, deployerId: canonical.deployer_id, status: canonical.status, live: canonical.status === 'active' }
       : null
-  } satisfies { own: (DeploymentRow & NonNullable<typeof detail>) | null; canonical: unknown }
+  }
 })
