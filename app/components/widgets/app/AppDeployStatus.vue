@@ -165,7 +165,7 @@ function onUndeployConfirmed() {
         size="xs"
         class="w-48"
         :aria-label="t('widget.app.target.label')"
-        @update:model-value="(v: WidgetAppTarget) => emit('setTarget', v)"
+        @update:model-value="(v: string) => emit('setTarget', v as WidgetAppTarget)"
       />
       <span v-if="target === 'own'" class="basis-full text-[10px] text-dimmed">{{ t('widget.app.target.ownHint') }}</span>
     </div>
