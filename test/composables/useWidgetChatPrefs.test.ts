@@ -98,6 +98,13 @@ describe('toggleReasoning', () => {
 // Connections the user pinned to a widget's conversation, from the composer's
 // "+" → Connections picker. Order is pick order, so the chips don't reshuffle.
 describe('pinned connections', () => {
+  it('keeps Turbo off by default — it is premium-priced — and toggles it per widget', async () => {
+    const { prefs, toggle } = await freshPrefs('turbo')
+    expect(prefs.value.turbo).toBe(false)
+    toggle('turbo')
+    expect(prefs.value.turbo).toBe(true)
+  })
+
   it('pins nothing by default', async () => {
     const { prefs } = await freshPrefs()
     expect(prefs.value.venueIds).toEqual([])
@@ -161,7 +168,7 @@ describe('migration from the legacy fast/deep booleans', () => {
     await new Promise((r) => setTimeout(r))
 
     const written = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
-    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, venueIds: [] })
+    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] })
   })
 
   it('falls back to the default on a garbage level', async () => {

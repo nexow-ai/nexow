@@ -63,6 +63,9 @@ export interface StreamOptions {
   thinking?: boolean
   /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
   effort?: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
+  /** 'fast' runs the private tool loop at fast output speed (Turbo); platform mode
+   *  carries it in `body` for the route. */
+  speed?: 'fast'
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown
@@ -151,6 +154,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         maxTokens: opts.maxTokens,
         thinking: opts.thinking,
         effort: opts.effort,
+        speed: opts.speed,
         serverTools: opts.serverTools,
         system: opts.system,
         userContent: opts.userContent,

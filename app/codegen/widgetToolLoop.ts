@@ -8,7 +8,7 @@
 // two modes can never drift in which tools exist, how thinking blocks are carried
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
-import { cachedSystem, normalizeEffort, normalizeThinking } from './config'
+import { FAST_MODE_BETA, cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
 import { CodegenOutputTruncatedError } from './credits'
 import { usageFromMessage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
@@ -396,6 +396,12 @@ export interface AnthropicLike {
   messages: {
     stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }): MessageStreamLike
   }
+  /** The beta surface — fast mode (`speed`) is only accepted there. */
+  beta?: {
+    messages: {
+      stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }): MessageStreamLike
+    }
+  }
 }
 
 export interface WidgetToolLoopOptions {
@@ -406,6 +412,8 @@ export interface WidgetToolLoopOptions {
   /** Anthropic output effort (output_config.effort) — 'high' for the deep-think
    *  toggle; omit for the model default. */
   effort?: string
+  /** 'fast' runs the turn at fast output speed (Turbo — see FAST_CODEGEN_MODEL). */
+  speed?: 'fast'
   /** Anthropic server tools (web_search) merged into the request alongside the
    *  client tools. Executed by Anthropic; results ride back in the message content. */
   serverTools?: ServerToolSpec[]
@@ -684,6 +692,7 @@ export function widgetRequestBase(opts: {
   model: string
   thinking?: boolean
   effort?: string
+  speed?: 'fast'
   system: string
   tools: ToolDef[]
   serverTools?: ServerToolSpec[]
@@ -691,7 +700,9 @@ export function widgetRequestBase(opts: {
   apiSpec?: boolean
 }) {
   const thinking = normalizeThinking(opts.thinking, opts.model)
-  const effort = normalizeEffort(opts.effort, opts.model)
+  // Where thinking cannot be switched off, "reasoning off" means "think as little as
+  // possible": effort low, which is also what keeps its first token quick.
+  const effort = normalizeEffort(opts.effort ?? (!opts.thinking && isAlwaysThinkingModel(opts.model) ? 'low' : undefined), opts.model)
   const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
   const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
   return {
@@ -700,8 +711,22 @@ export function widgetRequestBase(opts: {
     ...(effort ? { output_config: { effort } } : {}),
     // Cache the static contract prefix so rounds 2..N of the loop reuse it.
     system: cachedSystem(opts.system),
-    ...(tools.length ? { tools } : {})
+    ...(tools.length ? { tools } : {}),
+    // Fast mode: the beta endpoint only (see widgetMessagesApi). Part of the cache key —
+    // a turn at one speed never reads an entry written at the other.
+    ...(opts.speed === 'fast' ? { speed: 'fast' as const, betas: [FAST_MODE_BETA] } : {})
   }
+}
+
+/** The messages API a request built by widgetRequestBase must go to: the beta one when it
+ *  carries `betas` (fast mode), which the plain endpoint would reject as a body field. */
+export function widgetMessagesApi<T extends { messages: unknown; beta?: { messages: unknown } }>(
+  client: T,
+  base: { betas?: string[] }
+): T['messages'] {
+  if (!base.betas) return client.messages
+  if (!client.beta) throw new Error('This client has no beta messages API, which fast mode requires.')
+  return client.beta.messages as T['messages']
 }
 
 /**
@@ -866,7 +891,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
    *  the previous prose when the model answers with tools alone, and replace it
    *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
   const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
-    const stream = opts.client.messages.stream(
+    const stream = widgetMessagesApi(opts.client, base).stream(
       {
         ...base,
         max_tokens: opts.maxTokens,

@@ -521,6 +521,8 @@
         "webHint": "Busca en la web detalles actuales de APIs",
         "reasoning": "Razonamiento",
         "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat",
+        "turbo": "Turbo",
+        "turboHint": "Construye con Claude Opus 5.5 en modo rápido: escribe varias veces más rápido y consume más créditos",
         "compact": "Compactar",
         "compactHint": "Resume los turnos antiguos para liberar contexto"
       },

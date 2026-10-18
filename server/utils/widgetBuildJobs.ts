@@ -40,7 +40,8 @@ import {
   CODEGEN_MAX_TOKENS,
   DEFAULT_CODEGEN_MODEL,
   codegenMinOutputTokens,
-  isCodegenModel
+  isCodegenModel,
+  turnModel
 } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
@@ -66,6 +67,8 @@ export interface WidgetBuildPayload {
   deep?: boolean
   webSearch?: boolean
   model?: string
+  /** 'fast' for a Turbo turn — re-run on the same fast model and billed the same way. */
+  speed?: 'fast'
   /** Ledger label (the raw user message, capped). */
   label?: string
   /** The raw user message of this turn, uncapped — becomes the version prompt and
@@ -643,7 +646,10 @@ async function runBuildJob(
   const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('Anthropic API key not configured')
 
-  const model = payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL
+  const { model, billingModel, speed } = turnModel(
+    payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL,
+    payload.speed
+  )
   const inputChars = chatInputChars(messages)
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
@@ -653,7 +659,7 @@ async function runBuildJob(
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`.
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
-    model,
+    model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
     // +1: the verifier may spend one automatic in-turn repair round (mirror of
@@ -757,6 +763,7 @@ async function runBuildJob(
     const text = await runWidgetToolLoop({
       client: new Anthropic({ apiKey }) as never,
       model,
+      speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
       effort: payload.deep ? 'high' : undefined,
@@ -803,7 +810,7 @@ async function runBuildJob(
     await finishGenerationResult(db, gate, job, {
       label,
       userText: (payload.userText ?? '').trim(),
-      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+      model: billingModel,
       turnId: payload.turnId,
       text,
       code: capturedCode,

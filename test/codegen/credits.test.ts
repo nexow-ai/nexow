@@ -204,3 +204,12 @@ describe('isProviderOutOfFunds', () => {
     expect(isProviderOutOfFunds(null)).toBe(false)
   })
 })
+
+// Turbo is billed under its own id at exactly 2× Opus 5.5 — the premium must reach the
+// ledger, or a fast build is sold at standard price.
+describe('Turbo pricing', () => {
+  it('charges a fast turn twice what the same tokens cost at standard speed', () => {
+    const usage = { inputTokens: 1000, outputTokens: 3500, cacheReadTokens: 80_000, cacheWriteTokens: 6000 }
+    expect(creditsFor(usage, 'claude-opus-5-5-fast')).toBe(creditsFor({ ...usage }, 'claude-opus-5-5') * 2)
+  })
+})

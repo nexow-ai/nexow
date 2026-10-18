@@ -15,7 +15,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { widgetGenerationTools, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { widgetGenerationTools, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -26,7 +26,7 @@ import {
   unprobedTreeWarning,
   writeWidgetToolResult
 } from '~/codegen/probe'
-import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { CODEGEN_MAX_TOKENS, turnModel } from '~/codegen/config'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
@@ -341,6 +341,8 @@ export function useWidgetAI(widgetId: string) {
     fast?: boolean
     deepThink?: boolean
     webSearch?: boolean
+    /** Turbo: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed. */
+    speed?: 'fast'
   }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
@@ -438,9 +440,12 @@ export function useWidgetAI(widgetId: string) {
       void announceByokBuild(widgetId, input.turnId)
     }
 
+    // Turbo swaps the model as well as the speed (fast mode runs on one model only).
+    const run = turnModel(model.value, input.speed)
     try {
       const text = await streamCompletion({
-        model: model.value,
+        model: run.model,
+        speed: run.speed,
         maxTokens: CODEGEN_MAX_TOKENS,
         // Fast toggle skips extended thinking; deep toggle raises output effort.
         thinking: !input.fast,
@@ -457,6 +462,7 @@ export function useWidgetAI(widgetId: string) {
           fast: input.fast,
           deep: input.deepThink,
           webSearch: input.webSearch,
+          speed: run.speed,
           // Durable-build job fields (platform mode): bind the turn to this widget so
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
@@ -621,12 +627,14 @@ export function useWidgetAI(widgetId: string) {
    * effort and the tool list are all part of the cached prefix. Returns the usage
    * spent (a cache write; no output), or null when nothing was sent.
    */
-  async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean }): Promise<TokenUsage | null> {
+  async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean; speed?: 'fast' }): Promise<TokenUsage | null> {
+    const run = turnModel(model.value, input.speed)
     if (mode.value === 'private') {
       if (!apiKey.value) return null
       const client = await createBrowserAnthropic(apiKey.value)
       const base = widgetRequestBase({
-        model: model.value,
+        model: run.model,
+        speed: run.speed,
         thinking: !input.fast,
         effort: input.deepThink ? 'high' : undefined,
         system: WIDGET_CHAT_SYSTEM,
@@ -635,11 +643,11 @@ export function useWidgetAI(widgetId: string) {
         // chat() arms write_api_spec in the browser loop (useWidgetChat passes onApiSpec).
         apiSpec: true
       })
-      return usageFromMessage(await client.messages.create(widgetPrewarmRequest(base, input.stable) as never))
+      return usageFromMessage(await widgetMessagesApi(client, base).create(widgetPrewarmRequest(base, input.stable) as never) as { usage?: unknown })
     }
     const res = await $fetch<{ usage?: TokenUsage }>('/api/widgets/prewarm', {
       method: 'POST',
-      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch }
+      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed }
     })
     return res.usage ?? null
   }

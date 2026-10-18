@@ -1118,3 +1118,49 @@ describe('widgetPrewarmRequest', () => {
     expect(warm.max_tokens).toBe(0)
   })
 })
+
+// Turbo: fast mode is accepted ONLY on the beta endpoint, with its flag — sent anywhere
+// else, `speed`/`betas` are a 400 or a silently slow turn. And Opus 5.5 cannot switch
+// thinking off, so "reasoning off" must become effort low rather than an invalid request.
+describe('fast mode (Turbo)', () => {
+  function betaClient() {
+    const plain: unknown[] = []
+    const beta: unknown[] = []
+    const stream = (sink: unknown[]) => (args: unknown) => {
+      sink.push(args)
+      return { on() { return this }, finalMessage: async () => ({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }) }
+    }
+    return { client: { messages: { stream: stream(plain) }, beta: { messages: { stream: stream(beta) } } } as unknown as AnthropicLike, plain, beta }
+  }
+  const run = (client: AnthropicLike, extra: Record<string, unknown>) =>
+    runWidgetToolLoop({ model: 'claude-opus-5-5', maxTokens: 1000, system: 'sys', userContent: 'hi', tools: [], client, executeTool: async () => '', onDelta: () => {}, ...extra })
+
+  it('sends a fast turn to the beta endpoint with speed and the fast-mode flag', async () => {
+    const { client, plain, beta } = betaClient()
+    await run(client, { speed: 'fast', thinking: true })
+    expect(plain).toHaveLength(0)
+    expect(beta[0]).toMatchObject({ model: 'claude-opus-5-5', speed: 'fast', betas: ['fast-mode-2026-02-01'] })
+  })
+
+  it('keeps a standard turn on the plain endpoint, with no fast-mode fields', async () => {
+    const { client, plain, beta } = betaClient()
+    await run(client, { thinking: true })
+    expect(beta).toHaveLength(0)
+    expect(plain[0]).not.toHaveProperty('speed')
+    expect(plain[0]).not.toHaveProperty('betas')
+  })
+
+  it('maps reasoning off to effort low where thinking cannot be disabled', () => {
+    const off = widgetRequestBase({ model: 'claude-opus-5-5', thinking: false, system: 's', tools: [] })
+    expect(off).not.toHaveProperty('thinking')
+    expect(off.output_config).toEqual({ effort: 'low' })
+    // Deep still wins, and other models keep their old meaning of "off".
+    expect(widgetRequestBase({ model: 'claude-opus-5-5', thinking: false, effort: 'high', system: 's', tools: [] }).output_config).toEqual({ effort: 'high' })
+    expect(widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: false, system: 's', tools: [] })).not.toHaveProperty('output_config')
+  })
+
+  it('pre-warms a fast turn at fast speed — speed is part of the cache key', () => {
+    const base = widgetRequestBase({ model: 'claude-opus-5-5', thinking: true, speed: 'fast', system: 's', tools: [] })
+    expect(widgetPrewarmRequest(base, 'ctx')).toMatchObject({ speed: 'fast', betas: ['fast-mode-2026-02-01'], max_tokens: 0 })
+  })
+})

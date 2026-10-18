@@ -43,7 +43,7 @@ import {
   estimateTokens,
   planCompaction
 } from '~/codegen/aiContext'
-import { widgetContextLimit } from '~/codegen/config'
+import { turnModel, widgetContextLimit } from '~/codegen/config'
 import { summarizeWidgetChat } from '~/composables/codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { recordUsage } from '~/composables/account/useUsage'
@@ -634,7 +634,7 @@ export function useWidgetChat(widgetId: () => string) {
       })
       const p = prefs.value
       // Everything the cached prefix depends on: transport, model, thinking/effort, tools.
-      const key = [aiMode.value, aiModel.value, p.reasoningLevel, p.webSearch, stable].join('\u0000')
+      const key = [aiMode.value, aiModel.value, p.reasoningLevel, p.webSearch, p.turbo, stable].join('\u0000')
       if (warmed?.key === key && Date.now() - warmed.at < PREWARM_TTL_MS) return
       // Claimed BEFORE the call and kept on failure: a 402 or an outage must not be
       // retried on every keystroke. The turn then simply starts cold, as it did before.
@@ -643,10 +643,12 @@ export function useWidgetChat(widgetId: () => string) {
         stable,
         fast: p.reasoningLevel === 'fast',
         deepThink: p.reasoningLevel === 'deep',
-        webSearch: p.webSearch
+        webSearch: p.webSearch,
+        speed: p.turbo ? 'fast' : undefined
       })
       if (usage && totalTokens(usage) > 0) {
-        void recordUsage({ kind: 'widget', mode: aiMode.value, model: aiModel.value, widgetId: widgetId(), label: 'warm build cache', usage })
+        const { billingModel } = turnModel(aiModel.value, p.turbo ? 'fast' : undefined)
+        void recordUsage({ kind: 'widget', mode: aiMode.value, model: billingModel, widgetId: widgetId(), label: 'warm build cache', usage })
       }
     } catch {
       /* best-effort: nothing breaks without a warm cache */
@@ -886,6 +888,9 @@ export function useWidgetChat(widgetId: () => string) {
       const promptTokens = estimateContextTokens(apiMessages)
 
       started = true
+      // Turbo is read once per turn: the request and the usage record must agree on it.
+      const turbo = prefs.value.turbo
+      const { billingModel } = turnModel(aiModel.value, turbo ? 'fast' : undefined)
       const { text: reply, code, files, usage, thinking, actions } = await ai.chat({
         apiMessages,
         previousFiles: currentFiles,
@@ -902,6 +907,7 @@ export function useWidgetChat(widgetId: () => string) {
         fast: prefs.value.reasoningLevel === 'fast',
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
+        speed: turbo ? 'fast' : undefined,
         onText: (full) => patch(asstId, { content: full }),
         // The model declared the widget's HTTP API. Saved as a DRAFT — declaring
         // an API never publishes it; the author does that from the API tab,
@@ -957,7 +963,7 @@ export function useWidgetChat(widgetId: () => string) {
         const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? [{ path: ENTRY_PATH, code: clean }])
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
-        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto })
+        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto, model: billingModel })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.
