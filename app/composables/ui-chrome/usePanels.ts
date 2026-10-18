@@ -1,10 +1,14 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Bots / Agents / Copilot / Account / Reputation / Community /
-// Marketplace / Store / Connectors / Themes / Settings). Each button can be
-// hidden/shown from the panel strip's right-click menu; open/close state lives in
-// the individual panel composables, while this owns only the button catalogue,
-// per-button visibility and the user's own left-to-right order (dragged in the
-// strip, reset from the same right-click menu).
+// (Widgets / Copilot / Account / Reputation / Community / Marketplace / Store /
+// Connectors / Themes / Settings). Each button can be hidden/shown from the panel
+// strip's right-click menu; open/close state lives in the individual panel
+// composables, while this owns only the button catalogue, per-button visibility
+// and the user's own left-to-right order (dragged in the strip, reset from the
+// same right-click menu).
+//
+// Bots and Agents stay in PANEL_ACTIONS — the stack, deep links, dock and
+// shortcuts still address them — but `headerButton: false` keeps them off this
+// strip and out of its show/hide menu.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
@@ -22,25 +26,30 @@ export interface PanelActionDef {
   /** Literal name overriding the i18n key — custom panels carry the user's own
    *  widget title, which no locale file can know. */
   label?: string
+  /** When false, the panel stays in the catalogue but has no header toggle. */
+  headerButton?: boolean
+  /** Pinned to the right END of the strip: it ignores the saved drag order and
+   *  cannot be dragged or dropped onto. Account lives there — it is the one
+   *  toggle that wears the signed-in avatar, and the corner is where every
+   *  app keeps "you". The side-panel STACK still follows PANEL_ACTIONS order. */
+  pinEnd?: boolean
 }
 
-// Order here is the order the buttons appear in the strip, the show/hide menu, and
-// the side-panel stack (left → right when several are open).
+// Order here is the side-panel stack (left → right when several are open) and,
+// for entries with a header toggle, the strip and the show/hide menu.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
-  // Bots sits right after Library. Signed-out users see the sign-in pitch inside
-  // the panel (same as Account → Profile).
-  { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot' },
-  // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
-  // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
-  { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
+  // Bots and Agents have no header toggle. Signed-out users still see the sign-in
+  // pitch inside Bots (same as Account → Profile); Agents is the harness radial.
+  { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot', headerButton: false },
+  { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON, headerButton: false },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   // Kwami: the 3D companion from the npm `kwami` library — a live blob you shape
   // from the panel. Sits with the other AI surfaces rather than with the system
   // ones; it is a presence, not a readout.
   { id: 'kwami', labelKey: 'kwami', icon: KWAMI_ICON },
-  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
+  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user', pinEnd: true },
   // Reputation: your points, level and badge wall. Sits next to Account — it is
   // still about you, it just outgrew being a tab of the account sheet.
   { id: 'reputation', labelKey: 'reputation', icon: 'i-lucide-award' },
@@ -72,7 +81,7 @@ export function usePanels() {
   // Map of hidden button ids → true. Default empty = every button visible.
   const hidden = useState<Record<string, boolean>>(STORAGE_KEY, () => ({}))
   // The user's own button order (ids, left → right), hidden buttons included so
-  // showing one again puts it back where it was left. Empty = PANEL_ACTIONS order.
+  // showing one again puts it back where it was left. Empty = header catalogue order.
   const order = useState<string[]>(ORDER_KEY, () => [])
 
   if (import.meta.client && !_initialized) {
@@ -106,6 +115,9 @@ export function usePanels() {
   // key set, shortcut defs and their coverage tests are pinned to it.
   const { panelDefs: customPanelDefs } = useCustomPanels()
   const allPanelDefs = computed<PanelActionDef[]>(() => [...PANEL_ACTIONS, ...customPanelDefs.value])
+  // The strip and its menu only. Panels with headerButton: false stay reachable
+  // everywhere else that reads PANEL_ACTIONS.
+  const headerPanelDefs = computed(() => allPanelDefs.value.filter(a => a.headerButton !== false))
 
   function isVisible(id: string): boolean {
     return !hidden.value[id]
@@ -119,11 +131,14 @@ export function usePanels() {
   }
 
   /** Every action def in strip order: the saved order first (ids that left the
-   *  catalogue are dropped), then any panel shipped since, in its built-in spot. */
+   *  catalogue are dropped), then any panel shipped since, in its built-in spot —
+   *  and the pinned-end panels after everything, whatever the saved order says. */
   const orderedPanels = computed<PanelActionDef[]>(() => {
-    const defs = allPanelDefs.value
-    if (!order.value.length) return defs
-    const byId = new Map(defs.map(a => [a.id, a]))
+    const defs = headerPanelDefs.value
+    const free = defs.filter(a => !a.pinEnd)
+    const pinned = defs.filter(a => a.pinEnd)
+    if (!order.value.length) return [...free, ...pinned]
+    const byId = new Map(free.map(a => [a.id, a]))
     const seen = new Set<string>()
     const out: PanelActionDef[] = []
     for (const id of order.value) {
@@ -133,8 +148,8 @@ export function usePanels() {
         out.push(def)
       }
     }
-    for (const a of defs) if (!seen.has(a.id)) out.push(a)
-    return out
+    for (const a of free) if (!seen.has(a.id)) out.push(a)
+    return [...out, ...pinned]
   })
 
   /** Action defs currently visible, in strip order. */
@@ -147,7 +162,9 @@ export function usePanels() {
    *  before it — the usual list-reorder move. */
   function movePanel(id: string, overId: string) {
     if (id === overId) return
-    const ids = orderedPanels.value.map(a => a.id)
+    // A pinned-end button neither moves nor takes a drop: it holds the corner.
+    if (isPinned(id) || isPinned(overId)) return
+    const ids = orderedPanels.value.filter(a => !a.pinEnd).map(a => a.id)
     const from = ids.indexOf(id)
     const to = ids.indexOf(overId)
     if (from < 0 || to < 0) return
@@ -156,10 +173,15 @@ export function usePanels() {
     order.value = ids
   }
 
+  /** True for a toggle that holds the right end of the strip (see pinEnd). */
+  function isPinned(id: string): boolean {
+    return headerPanelDefs.value.some(a => a.id === id && a.pinEnd === true)
+  }
+
   /** Back to the built-in order (and to following it as new panels ship). */
   function resetOrder() {
     order.value = []
   }
 
-  return { hidden, isVisible, toggle, allPanelDefs, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder }
+  return { hidden, isVisible, toggle, allPanelDefs, orderedPanels, visiblePanels, customOrder, movePanel, isPinned, resetOrder }
 }

@@ -126,6 +126,14 @@ describe('PanelInfoMenu', () => {
       expect(state.toggle).toHaveBeenCalledWith('library')
     })
 
+    it('omits hide for a panel that has no header button', async () => {
+      const wrapper = await mount('bots')
+
+      expect(flat(wrapper).some(i => i.label === 'Hide from panel bar')).toBe(false)
+      item(wrapper, 'Close panel').onSelect?.(new Event('select'))
+      expect(state.setPanelOpen).toHaveBeenCalledWith('bots', false)
+    })
+
     // The Appearance tab is gone; General is where the panel behaviour toggles
     // actually live, so this must not send anyone to a tab that no longer exists.
     it('jumps to the settings tab that owns panel behaviour', async () => {

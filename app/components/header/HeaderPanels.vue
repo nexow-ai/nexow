@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Widgets / Bots / Agents / Copilot / …),
+// The header's sidebar panel toggles (Widgets / Copilot / …),
 // moved out of HeaderBar. At the LAST collapse stage (sidebarCollapsed) the visible
 // buttons merge into a single trigger + popover; the trigger is an animated
 // hamburger that morphs to an X while the popover is open. That stage is deliberately
@@ -11,7 +11,6 @@
 // toggle resizes the app column, header included, unless overlay mode floats the
 // panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
@@ -21,9 +20,7 @@ const { libraryOpen } = useWidgetLibrary()
 // Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
 // re-generated preview while the panel is closed).
 const { landing: libraryLanding } = useWidgetFly()
-const { botsOpen } = useBotsPanel()
 const { themesOpen } = useThemesPanel()
-const { agentsOpen } = useAgentsPanel()
 const { copilotOpen } = useCopilotPanel()
 const { kwamiOpen } = useKwamiPanel()
 const { accountOpen } = useAccount()
@@ -36,7 +33,17 @@ const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
-const { isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, resetOrder } = usePanels()
+const { isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, isPinned, resetOrder } = usePanels()
+// The Account toggle wears the signed-in account's picture instead of its icon —
+// the avatar IS the "which account am I" readout, so it belongs on the button
+// that opens that account. Signed out, the generic icon stays.
+const auth = useAuth()
+const accountAvatar = computed(() => (auth.isAuthenticated.value ? (auth.profile.value?.avatar_url ?? '') : null))
+const accountAvatarAlt = computed(() =>
+  auth.profile.value?.display_name
+  || auth.profile.value?.username
+  || t('header.account')
+)
 const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = useCustomPanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
@@ -49,6 +56,10 @@ interface PanelDesc {
   kbds: string[]
   isOpen: () => boolean
   toggle: () => void
+  /** Drawn in place of `icon` when set: the signed-in account's picture ('' = no
+   *  picture yet → initials from `avatarAlt`). null/undefined = use the icon. */
+  avatar?: string | null
+  avatarAlt?: string
 }
 
 function panelButton(id: string): PanelDesc | null {
@@ -71,15 +82,6 @@ function panelButton(id: string): PanelDesc | null {
         isOpen: () => libraryOpen.value,
         toggle: () => { libraryOpen.value = !libraryOpen.value }
       }
-    case 'bots':
-      return {
-        id,
-        icon: 'i-lucide-bot',
-        label: t('header.bots'),
-        kbds: kbdsFor('toggle-bots'),
-        isOpen: () => botsOpen.value,
-        toggle: () => { botsOpen.value = !botsOpen.value }
-      }
     case 'themes':
       return {
         id,
@@ -88,15 +90,6 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-themes'),
         isOpen: () => themesOpen.value,
         toggle: () => { themesOpen.value = !themesOpen.value }
-      }
-    case 'agents':
-      return {
-        id,
-        icon: AGENTS_ICON,
-        label: t('header.agents'),
-        kbds: kbdsFor('toggle-agents'),
-        isOpen: () => agentsOpen.value,
-        toggle: () => { agentsOpen.value = !agentsOpen.value }
       }
     case 'copilot':
       return {
@@ -114,7 +107,9 @@ function panelButton(id: string): PanelDesc | null {
         label: t('header.account'),
         kbds: kbdsFor('toggle-account'),
         isOpen: () => accountOpen.value,
-        toggle: () => { accountOpen.value = !accountOpen.value }
+        toggle: () => { accountOpen.value = !accountOpen.value },
+        avatar: accountAvatar.value,
+        avatarAlt: accountAvatarAlt.value
       }
     case 'reputation':
       return {
@@ -290,6 +285,8 @@ let pressY = 0
 
 function onPanelPointerDown(e: PointerEvent, id: string) {
   if (e.button !== 0) return
+  // The pinned corner button holds its place: no drag, plain click only.
+  if (isPinned(id)) return
   pressId = id
   pressPointerId = e.pointerId
   pressX = e.clientX
@@ -414,7 +411,8 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
+            <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -442,14 +440,18 @@ onBeforeUnmount(() => {
           >
             <UButton
               v-if="!showPanelLabels"
-              :icon="p.icon"
+              :icon="p.avatar != null ? undefined : p.icon"
               color="neutral"
               variant="ghost"
               size="xs"
               square
               :aria-label="p.label"
               @click="onPanelClick(p)"
-            />
+            >
+              <template v-if="p.avatar != null" #leading>
+                <UAvatar :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="panel-avatar" />
+              </template>
+            </UButton>
             <button
               v-else
               type="button"
@@ -457,7 +459,8 @@ onBeforeUnmount(() => {
               :aria-label="p.label"
               @click="onPanelClick(p)"
             >
-              <UIcon :name="p.icon" class="size-3 shrink-0" />
+              <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="panel-avatar shrink-0" />
+              <UIcon v-else :name="p.icon" class="size-3 shrink-0" />
               <span class="panel-button-label">{{ p.label }}</span>
             </button>
           </div>
@@ -491,7 +494,8 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <UIcon :name="p.icon" class="size-4 shrink-0" />
+            <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
+            <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
