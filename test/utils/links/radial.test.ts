@@ -6,7 +6,7 @@
 // misalign the rings/lines from the nodes.
 
 import { describe, it, expect } from 'vitest'
-import { harnessPositions, RADIAL_CENTER, RADIAL_RADIUS } from '~/agents/radial'
+import { harnessPositions, RADIAL_CENTER, RADIAL_RADIUS } from '~/utils/links/radial'
 
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps
 

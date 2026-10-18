@@ -5,7 +5,7 @@
 // inside, sources outside) and draws EVERY declared edge, including chords
 // between neighbours, in the same 0–100 space the SVG viewBox and the HTML
 // overlay already share.
-import { harnessPositions, RADIAL_CENTER } from '~/agents/radial'
+import { harnessPositions, RADIAL_CENTER } from '~/utils/links/radial'
 import type { LinksRadialKind } from '~/components/links/radialTypes'
 
 export const WIRING_CENTER_ID = '__center'

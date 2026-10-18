@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RADIAL_CENTER } from '~/agents/radial'
+import { RADIAL_CENTER } from '~/utils/links/radial'
 import {
   WIRING_CENTER_ID,
   layoutWiringGraph,
