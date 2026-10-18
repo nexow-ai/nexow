@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.1...v0.42.1-dev.2) (2026-10-18)
+
+
+### Features
+
+* **widgets:** add a Turbo toggle that runs builds in fast mode ([ca82cef](https://github.com/nexow-ai/nexow/commit/ca82cef417f457c1aa77510d503fc054179efe61))
+
 ## [0.42.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.42.0...v0.42.1-dev.1) (2026-10-18)
 
 
