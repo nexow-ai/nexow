@@ -21,6 +21,7 @@
 // and ONE watcher pushes it at the renderer. The renderer is never read back.
 import type { Avatar, AvatarBlobPreset } from 'kwami'
 import { applyBlobConfig, blobConfigFromPreset, sanitizeBlobConfig, BLOB_LIMITS, type Limit } from '~/kwami/blobConfig'
+import { startSoftwareBlob } from '~/kwami/softwareBlob'
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
@@ -33,6 +34,24 @@ const BLOB_RESOLUTION = 120
 
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
+/** Set when WebGL cannot start and the CPU preview is drawing the canvas instead. */
+let stopSoftware: (() => void) | null = null
+
+/** Chrome with hardware acceleration off reports no WebGL2 at all (no software
+ *  fallback). Probe a throwaway canvas — never the panel's, or a failed probe
+ *  would pin a context to the element we still need for the 2D preview. */
+function webgl2Available(): boolean {
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2')
+    if (!gl) return false
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  }
+  catch {
+    return false
+  }
+}
 
 // shallowRef: these are library objects, and deep-reactive proxies over a three.js
 // scene graph are both pointless and expensive.
@@ -65,6 +84,14 @@ onMounted(async () => {
       surface: kwami.randomBlobSurface
     }
 
+    // No WebGL2: skip the library renderer entirely. Its constructor throws while
+    // creating the context, and the CPU preview below is cheap enough to start
+    // during the open animation.
+    if (!webgl2Available()) {
+      mountSoftwareBlob()
+      return
+    }
+
     // Let the panel finish sliding open first. Building the blob is ONE ~300ms main-thread
     // task (measured with test/perf: createBlobXyzGeometry 150ms + shader compile 80ms +
     // context creation), and started here it lands inside the open animation — the slide
@@ -92,17 +119,33 @@ onMounted(async () => {
     status.value = 'ready'
   }
   catch (error) {
-    // A 503 on the chunk (dev server restart, stale deploy hash) or a machine with
-    // no WebGL at all. The controls stay usable — the config is still persisted and
-    // still valid — so this degrades to "no preview" rather than to a dead panel.
+    // A 503 on the chunk (dev server restart, stale deploy hash) or a context that
+    // reported WebGL2 and then failed to build. The CPU preview still draws the
+    // saved blob; only if that cannot start either do we leave the empty message.
     console.error('[kwami] renderer unavailable', error)
-    status.value = 'failed'
+    mountSoftwareBlob()
   }
 })
+
+function mountSoftwareBlob() {
+  const canvas = canvasEl.value
+  if (!canvas) return
+  try {
+    stopSoftware?.()
+    stopSoftware = startSoftwareBlob(canvas, () => blobConfig.value)
+    status.value = 'ready'
+  }
+  catch (error) {
+    console.error('[kwami] software blob unavailable', error)
+    status.value = 'failed'
+  }
+}
 
 onBeforeUnmount(() => {
   // Drops the rAF loop, the GL context, the geometry, every skin material and the
   // ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
+  stopSoftware?.()
+  stopSoftware = null
   avatar.value?.dispose()
   avatar.value = null
 })
