@@ -57,6 +57,10 @@ const SAFE_SCRIPT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 const JSON_HEADERS = { 'content-type': 'application/json' }
 const ERROR_TEXT_CHARS = 2000
 
+/** The slice of `fetch` this engine uses (the server tsconfig has no DOM lib typing
+ *  for `globalThis.fetch`, so the global is read through this shape). */
+export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
 export interface WfpConfig {
   /** Cloudflare account id (NUXT_CF_ACCOUNT_ID). */
   accountId: string
@@ -67,7 +71,7 @@ export interface WfpConfig {
   /** This Worker's name — the target of each user Worker's `NEXOW` service binding. */
   serviceName: string
   /** Injectable for tests; defaults to the global fetch. */
-  fetch?: typeof globalThis.fetch
+  fetch?: FetchLike
   timeoutMs?: number
 }
 
@@ -198,7 +202,7 @@ export function validateDeployInput(i: DeployInput): string | null {
 }
 
 export function wfpEngine(env: WfpEnv | null | undefined, config: WfpConfig): WidgetAppEngine {
-  const doFetch = config.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
+  const doFetch: FetchLike = config.fetch ?? ((input, init) => (globalThis as unknown as { fetch: FetchLike }).fetch(input, init))
   const timeoutMs = config.timeoutMs ?? CF_API_TIMEOUT_MS
 
   const configured = (): string | null => {

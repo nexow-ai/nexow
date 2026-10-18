@@ -20,6 +20,7 @@ import {
   validateDeployInput,
   wfpEngine,
   type DispatchNamespaceBinding,
+  type FetchLike,
   type WfpConfig
 } from '~~/server/utils/widgetApps/wfpEngine'
 import { preludeDir } from '~~/server/utils/widgetApps/nodeEngine'
@@ -53,7 +54,7 @@ function fakeFetch(answers: Array<{ status: number; body: unknown }>) {
     const next = answers.length > 1 ? answers.shift()! : answers[0]!
     const body = typeof next.body === 'string' ? next.body : JSON.stringify(next.body)
     return new Response(body, { status: next.status, headers: { 'content-type': 'application/json' } })
-  }) as unknown as typeof globalThis.fetch
+  }) as FetchLike
   return { fetch, calls }
 }
 
@@ -139,7 +140,7 @@ describe('wfpEngine.deploy', () => {
     expect(r2.ok).toBe(false)
     if (!r2.ok) expect(r2.error).toMatch(/HTTP 502/)
 
-    const down = (async () => { throw new TypeError('fetch failed') }) as unknown as typeof globalThis.fetch
+    const down: FetchLike = async () => { throw new TypeError('fetch failed') }
     expect(await wfpEngine(null, { ...CONFIG, fetch: down }).deploy({ deployment, modules: MODULES, secrets: {}, tags: [] }))
       .toEqual({ ok: false, error: 'fetch failed' })
   })
@@ -147,7 +148,7 @@ describe('wfpEngine.deploy', () => {
   it('refuses locally what the contract forbids, before any round-trip', async () => {
     const { fetch, calls } = fakeFetch([{ status: 200, body: { success: true } }])
     const engine = wfpEngine(null, { ...CONFIG, fetch })
-    const bad = [
+    const bad: Array<{ modules: { path: string; code: string }[]; secrets: Record<string, string> }> = [
       { modules: [{ path: 'backend/../index.js', code: '' }], secrets: {} },
       { modules: [{ path: 'prelude.mjs', code: 'export default {}' }], secrets: {} },
       { modules: [{ path: 'backend/lib/x.js', code: '' }], secrets: {} },
