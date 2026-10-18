@@ -74,6 +74,13 @@ const { draft, set: setDraft, hydrate: hydrateDraft, clear: clearDraft } = useWi
 // The host (PromptPanel) watches the draft to drive search-before-create —
 // matching existing widgets while the user is still describing the new one.
 watch(draft, (v) => emit('update:draft', v))
+// Warm the prompt cache for the turn being typed, on a short pause, so it starts warm
+// when sent (see useWidgetChat's prewarm — throttled there to once per prefix).
+let warmTimer: ReturnType<typeof setTimeout> | null = null
+watch(draft, (v) => {
+  if (warmTimer) clearTimeout(warmTimer)
+  warmTimer = setTimeout(() => { void chat.prewarm(v) }, 600)
+})
 // Read back anything typed in a previous session / before the last unmount.
 onMounted(() => { void hydrateDraft() })
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
@@ -357,6 +364,8 @@ onBeforeUnmount(() => {
   unbindWidgetPing = null
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = null
+  if (warmTimer) clearTimeout(warmTimer)
+  warmTimer = null
 })
 
 async function onSend(text?: string) {

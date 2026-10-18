@@ -15,7 +15,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { widgetGenerationTools, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { widgetGenerationTools, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -28,14 +28,14 @@ import {
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
-import { addUsage, type TokenUsage } from '~/codegen/usage'
+import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { loadDoc } from '~/connections/connectionDocs'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
-import { useApiKey } from '~/composables/codegen/useApiKey'
+import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
 import {
   useWidgetGeneration,
   beginWidgetAbort,
@@ -148,7 +148,7 @@ async function settleByokBuild(turnId: string, cancelled: boolean): Promise<void
 }
 
 export function useWidgetAI(widgetId: string) {
-  const { model, mode } = useApiKey()
+  const { model, mode, apiKey } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
   const { generating, streamedCode, streamPath, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
@@ -613,5 +613,36 @@ export function useWidgetAI(widgetId: string) {
     abortWidgetGeneration(widgetId)
   }
 
-  return { generating, streamedCode, error, generate, chat, generateTitle, abort }
+  /**
+   * Write the prompt cache for the turn the user is still typing — the system, the tools
+   * and `stable` (the turn's leading context block, exactly as chat() will send it) —
+   * so the turn itself starts warm. Measured on a ~60k-token prefix: first token 7.1 s
+   * cold, ~1 s warm. The toggles must be the ones the turn will run with: thinking,
+   * effort and the tool list are all part of the cached prefix. Returns the usage
+   * spent (a cache write; no output), or null when nothing was sent.
+   */
+  async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean }): Promise<TokenUsage | null> {
+    if (mode.value === 'private') {
+      if (!apiKey.value) return null
+      const client = await createBrowserAnthropic(apiKey.value)
+      const base = widgetRequestBase({
+        model: model.value,
+        thinking: !input.fast,
+        effort: input.deepThink ? 'high' : undefined,
+        system: WIDGET_CHAT_SYSTEM,
+        tools: WIDGET_CHAT_TOOLS,
+        serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,
+        // chat() arms write_api_spec in the browser loop (useWidgetChat passes onApiSpec).
+        apiSpec: true
+      })
+      return usageFromMessage(await client.messages.create(widgetPrewarmRequest(base, input.stable) as never))
+    }
+    const res = await $fetch<{ usage?: TokenUsage }>('/api/widgets/prewarm', {
+      method: 'POST',
+      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch }
+    })
+    return res.usage ?? null
+  }
+
+  return { generating, streamedCode, error, generate, chat, generateTitle, abort, prewarm }
 }

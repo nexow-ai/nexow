@@ -674,6 +674,57 @@ function emitSearches(
 }
 
 /**
+ * The fields of a widget turn's request that make up its cache prefix — model,
+ * thinking, effort, system and tools — for the turn itself (runWidgetToolLoop) AND for
+ * its pre-warm, so the two cannot drift: a pre-warm that differs in one byte here
+ * writes a cache entry the turn never reads. Model-aware: Haiku 4.5 takes a fixed
+ * thinking budget and rejects `effort`.
+ */
+export function widgetRequestBase(opts: {
+  model: string
+  thinking?: boolean
+  effort?: string
+  system: string
+  tools: ToolDef[]
+  serverTools?: ServerToolSpec[]
+  /** Offer write_api_spec (the caller can persist a spec — see apiSpecTool). */
+  apiSpec?: boolean
+}) {
+  const thinking = normalizeThinking(opts.thinking, opts.model)
+  const effort = normalizeEffort(opts.effort, opts.model)
+  const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
+  const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  return {
+    model: opts.model,
+    ...(thinking ? { thinking } : {}),
+    ...(effort ? { output_config: { effort } } : {}),
+    // Cache the static contract prefix so rounds 2..N of the loop reuse it.
+    system: cachedSystem(opts.system),
+    ...(tools.length ? { tools } : {})
+  }
+}
+
+/**
+ * A pre-warm for a widget chat turn: the turn's own prefix (widgetRequestBase) plus its
+ * leading stable context block, with `max_tokens: 0` — the API runs only the prefill,
+ * writes the cache at the block's breakpoint and returns; no output is generated or
+ * billed. Measured on a ~60k-token prefix: first token 7.1 s cold, 0.9-1.3 s warm.
+ * Must be sent non-streaming (the API rejects `max_tokens: 0` with `stream: true`).
+ */
+export function widgetPrewarmRequest(base: ReturnType<typeof widgetRequestBase>, stable: string) {
+  return {
+    ...base,
+    max_tokens: 0,
+    messages: [
+      // Byte-identical to the leading block useWidgetChat sends — breakpoint included.
+      { role: 'user', content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
+      // A placeholder after the breakpoint: read during prefill, never answered.
+      { role: 'user', content: 'warmup' }
+    ]
+  }
+}
+
+/**
  * Drive a tool-using generation to completion and return the final turn's text
  * (the widget module source), streaming each turn live via onDelta.
  *
@@ -696,14 +747,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
-  // Server tools (web_search) merged in front of the client tools. Only allocate a
-  // new array when there ARE server tools, so the common (docs/chat) path keeps the
-  // caller's exact tools reference. `searchesEmitted` de-dups web_search results so a
-  // belt-and-suspenders end-of-turn scan can't double-report a mid-turn search.
-  // write_api_spec is offered ONLY when the caller passed onApiSpec, so an
-  // executor that cannot persist a spec never invites the model to write one.
-  const clientTools = opts.onApiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
-  const tools = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  // Model, thinking, effort, system and tools — the cache prefix, shared with the
+  // pre-warm (see widgetRequestBase). write_api_spec is offered ONLY when the caller
+  // passed onApiSpec, so an executor that cannot persist a spec never invites the model
+  // to write one. `searchesEmitted` de-dups web_search results so a belt-and-suspenders
+  // end-of-turn scan can't double-report a mid-turn search.
+  const base = widgetRequestBase({ ...opts, apiSpec: Boolean(opts.onApiSpec) })
+  const tools = base.tools ?? []
   const searchesEmitted = new Set<string>()
   // Whether an earlier round already streamed reasoning — each round's summary then
   // starts a new paragraph instead of running on from the last sentence.
@@ -816,20 +866,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
    *  the previous prose when the model answers with tools alone, and replace it
    *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
   const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
-    // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
-    const thinking = normalizeThinking(opts.thinking, opts.model)
-    const effort = normalizeEffort(opts.effort, opts.model)
     const stream = opts.client.messages.stream(
       {
-        model: opts.model,
+        ...base,
         max_tokens: opts.maxTokens,
-        ...(thinking ? { thinking } : {}),
-        ...(effort ? { output_config: { effort } } : {}),
-        // Cache the static contract prefix so rounds 2..N of the loop reuse it.
-        system: cachedSystem(opts.system),
         // Cache the growing conversation too — see withCacheBreakpoint.
-        messages: withCacheBreakpoint(messages),
-        ...(tools.length ? { tools } : {})
+        messages: withCacheBreakpoint(messages)
       },
       opts.signal ? { signal: opts.signal } : undefined
     )

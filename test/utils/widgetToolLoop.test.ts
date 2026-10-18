@@ -2,6 +2,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   runWidgetToolLoop,
+  widgetPrewarmRequest,
+  widgetRequestBase,
+  WEB_SEARCH_TOOL,
   widgetGenerationTools,
   WIDGET_DOC_TOOLS,
   WIDGET_CHAT_TOOLS,
@@ -1085,5 +1088,33 @@ describe('runWidgetToolLoop verifier — a finding survives a later edit', () =>
     // The dead URL is gone from the code, so no repair round is bought for it.
     expect(streamArgs).toHaveLength(3)
     expect(out).toBe('Done.')
+  })
+})
+
+// A pre-warm only helps if the turn READS what it wrote, and the cache is a byte-exact
+// prefix match: model, thinking, effort, system, tools, then the leading block with its
+// breakpoint. So the pre-warm is pinned against the request the loop actually sends.
+describe('widgetPrewarmRequest', () => {
+  it('caches exactly the prefix the chat turn sends', async () => {
+    const stable = 'capability cards…'
+    const turn = { model: 'claude-sonnet-4-6', thinking: true, effort: 'high', system: 'sys', tools: WIDGET_CHAT_TOOLS, serverTools: [WEB_SEARCH_TOOL] }
+    const { client, streamArgs } = fakeClient([{ text: ['ok'], content: [] }])
+    await runWidgetToolLoop({
+      ...turn,
+      client,
+      maxTokens: 1000,
+      userContent: '',
+      history: [
+        { role: 'user', content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
+        { role: 'user', content: 'build a clock' }
+      ],
+      executeTool: async () => '',
+      onDelta: () => {}
+    })
+    const sent = streamArgs[0]!
+    const warm = widgetPrewarmRequest(widgetRequestBase(turn), stable) as Record<string, unknown>
+    for (const field of ['model', 'thinking', 'output_config', 'system', 'tools']) expect(warm[field]).toEqual(sent[field])
+    expect((warm.messages as unknown[])[0]).toEqual((sent.messages as unknown[])[0])
+    expect(warm.max_tokens).toBe(0)
   })
 })
