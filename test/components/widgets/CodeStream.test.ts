@@ -9,6 +9,7 @@ import { useWidgetGeneration, clearWidgetGeneration } from '~/composables/codege
 // into lines, marking only the new ones, the follow/unfollow camera — rather than
 // re-testing the highlighter.
 vi.mock('~/components/code/highlight.client', () => ({
+  streamHighlighter: vi.fn(() => async (code: string) => code.split('\n').map((l) => `<span class="line">${l}</span>`)),
   highlightCode: vi.fn(async (code: string) =>
     code
       .split('\n')
