@@ -102,8 +102,9 @@ export interface StreamOptions {
   /** Incremental write_widget tool input as the model streams the module source
    *  (chat mode). Fires with the module SO FAR — both transports send patches on
    *  the wire (see WidgetCodePatch) and reassemble them here, so callers keep
-   *  binding a snapshot straight to the code stage. */
-  onWidgetCodeDelta?: (code: string) => void
+   *  binding a snapshot straight to the code stage. `path` is the file being written
+   *  (write_file), when known. */
+  onWidgetCodeDelta?: (code: string, path?: string) => void
   /** Token-usage deltas as they become known: per turn in the private tool loop,
    *  once per single-turn request, once (the run's total) per platform stream.
    *  Callers accumulate with addUsage(). */
@@ -143,6 +144,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       let turnBuf = ''
       // The loop emits code PATCHES (open / extend); callers want the module so far.
       let codeBuf = ''
+      let codePath: string | undefined
       return runWidgetToolLoop({
         client: client as never,
         model: opts.model,
@@ -174,8 +176,9 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,
         onWidgetCodeDelta: (patch) => {
-          codeBuf = 'replace' in patch ? patch.replace : codeBuf + patch.append
-          opts.onWidgetCodeDelta?.(codeBuf)
+          if ('replace' in patch) { codeBuf = patch.replace; codePath = patch.path }
+          else codeBuf += patch.append
+          opts.onWidgetCodeDelta?.(codeBuf, codePath)
         },
         onUsage: opts.onUsage
       })
@@ -267,6 +270,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // The module reassembled from the stream's code patches — 'widget-delta' opens it,
   // 'widget-append' extends it. Callers are handed the accumulated snapshot.
   let widgetCode = ''
+  let widgetPath: string | undefined
   const dispatch = (ev: ActivityEvent) => {
     if (ev.t === 'done') sawDone = true
     else if (ev.t === 'error') failure = ev
@@ -288,12 +292,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     else if (ev.t === 'widget-delta') {
       sawWidgetCode = true
       widgetCode = ev.code
-      opts.onWidgetCodeDelta?.(widgetCode)
+      widgetPath = ev.path
+      opts.onWidgetCodeDelta?.(widgetCode, widgetPath)
     }
     else if (ev.t === 'widget-append') {
       sawWidgetCode = true
       widgetCode += ev.d
-      opts.onWidgetCodeDelta?.(widgetCode)
+      opts.onWidgetCodeDelta?.(widgetCode, widgetPath)
     }
     else if (ev.t === 'widget') { sawWidgetCode = true; widgetCode = ev.code; opts.onWidgetCode?.(ev.code, ev.files) }
   }

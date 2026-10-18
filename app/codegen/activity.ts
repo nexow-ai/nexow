@@ -61,8 +61,8 @@ export type ActivityEvent =
   // inputJson event hands you — made the bytes on the wire grow as the square of the
   // module size, so a large widget's build drowned in its own progress reports (see
   // WidgetCodePatch in codegen/widgetToolLoop.ts). A round emits one 'widget-delta'
-  // followed by many 'widget-append'.
-  | { t: 'widget-delta'; code: string }
+  // followed by many 'widget-append'. `path` names the file being written (write_file).
+  | { t: 'widget-delta'; code: string; path?: string }
   | { t: 'widget-append'; d: string }
   // The chat's write_widget tool produced a complete module. The full source rides
   // in the record body; JSON.stringify escapes its newlines/braces so it can never

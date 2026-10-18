@@ -151,7 +151,7 @@ export function useWidgetAI(widgetId: string) {
   const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, streamPath, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
 
   /** Mark done the entry this onToolEnd matches. Tool calls run CONCURRENTLY inside
    *  a round (and the verifier probes alongside the model's own), so "the most
@@ -253,6 +253,7 @@ export function useWidgetAI(widgetId: string) {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
+    streamPath.value = ''
     error.value = null
     // Reset the activity feed for this run so stale thinking/doc chips don't linger.
     phase.value = 'thinking'
@@ -344,6 +345,7 @@ export function useWidgetAI(widgetId: string) {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
+    streamPath.value = ''
     error.value = null
     // Fresh activity feed for this turn (stale thinking/doc/search chips must not linger).
     phase.value = 'thinking'
@@ -386,6 +388,7 @@ export function useWidgetAI(widgetId: string) {
           capturedFiles = draft.snapshot()
           capturedCode = entryCode({ files: capturedFiles })
           streamedCode.value = capturedCode
+          streamPath.value = ''
           recordWrite()
           phase.value = 'writing'
         }
@@ -408,6 +411,7 @@ export function useWidgetAI(widgetId: string) {
           capturedFiles = draft.snapshot()
           capturedCode = entryCode({ files: capturedFiles })
           streamedCode.value = capturedCode
+          streamPath.value = ''
           recordWrite()
         }
         phase.value = 'writing'
@@ -549,13 +553,15 @@ export function useWidgetAI(widgetId: string) {
             // this null and commits exactly as it did before repos.
             capturedFiles = files?.length ? files : null
             streamedCode.value = code
+            streamPath.value = ''
             recordWrite()
             phase.value = 'writing'
           }
         },
-        onWidgetCodeDelta: (code) => {
+        onWidgetCodeDelta: (code, path) => {
           if (code) {
             streamedCode.value = code
+            streamPath.value = path ?? ''
             phase.value = 'writing'
           }
         },

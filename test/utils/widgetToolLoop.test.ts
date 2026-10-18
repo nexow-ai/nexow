@@ -296,6 +296,56 @@ describe('runWidgetToolLoop chat mode', () => {
     expect(patches).toEqual([{ replace: first }, { replace: second }])
     expect(reassemble(patches)).toBe(second)
   })
+
+  // write_file is the tool the contract steers to. Streaming only write_widget's `code`
+  // left every file-tool build showing nothing until the whole file had been written.
+  it('streams write_file content live and names the file; skips edit_file snippets', async () => {
+    const content = 'export const x = 1\n'
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: [
+          { partial: '…', snapshot: { path: 'lib/a.js' } },
+          { partial: '…', snapshot: { path: 'lib/a.js', content: 'export ' } },
+          { partial: '…', snapshot: { path: 'lib/a.js', content } },
+          { partial: '…', snapshot: { path: 'index.js', old_string: 'a', new_string: 'b' } }
+        ],
+        content: [
+          { type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'lib/a.js', content } },
+          { type: 'tool_use', id: 'f2', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' } }
+        ]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({ ...chatBase, client, executeTool: async () => 'ok', onDelta: () => {}, onWidgetCodeDelta: (p) => patches.push(p) })
+    expect(patches[0]).toEqual({ replace: 'export ', path: 'lib/a.js' })
+    expect(reassemble(patches)).toBe(content)
+  })
+
+  // 512 chars is ~10 lines: size-only coalescing made the stage lurch every 1-2 s.
+  it('flushes pending code on time, not only on size', async () => {
+    const chunks = ['a', 'ab', 'abc', 'abcd', 'abcde']
+    const { client } = fakeClient([
+      {
+        text: [''],
+        inputJson: chunks.map((c) => ({ partial: '…', snapshot: { code: c } })),
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'abcde' } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    let now = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 100))
+    const patches: WidgetCodePatch[] = []
+    try {
+      await runWidgetToolLoop({ ...chatBase, client, executeTool: async () => 'ok', onDelta: () => {}, onWidgetCodeDelta: (p) => patches.push(p) })
+    } finally {
+      clock.mockRestore()
+    }
+    // One record per delta once the flush window has passed — not one replace + one tail.
+    expect(patches).toHaveLength(chunks.length)
+    expect(reassemble(patches)).toBe('abcde')
+  })
 })
 
 // Anthropic allows 4 cache breakpoints per request and rejects the whole request past

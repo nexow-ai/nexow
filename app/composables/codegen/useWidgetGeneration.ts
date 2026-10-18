@@ -61,6 +61,8 @@ export interface WidgetGeneration {
   generating: Ref<boolean>
   /** The generated code as it streams in (for a live preview). */
   streamedCode: Ref<string>
+  /** The file `streamedCode` is a live write of (write_file), or '' for the entry module. */
+  streamPath: Ref<string>
   /** The last generation error message, or null. */
   error: Ref<string | null>
   /** Bumped once a new active version is persisted; a completion signal. */
@@ -124,6 +126,7 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
   return {
     generating: useState<boolean>(`nexow-widget-generating-${widgetId}`, () => false),
     streamedCode: useState<string>(`nexow-widget-streamed-${widgetId}`, () => ''),
+    streamPath: useState<string>(`nexow-widget-streampath-${widgetId}`, () => ''),
     error: useState<string | null>(`nexow-widget-generror-${widgetId}`, () => null),
     revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0),
     phase: useState<ActivityPhase>(`nexow-widget-phase-${widgetId}`, () => 'idle'),
@@ -151,6 +154,7 @@ export function clearWidgetGeneration(widgetId: string): void {
   const g = useWidgetGeneration(widgetId)
   g.generating.value = false
   g.streamedCode.value = ''
+  g.streamPath.value = ''
   g.error.value = null
   g.revision.value = 0
   g.phase.value = 'idle'

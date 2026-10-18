@@ -321,18 +321,23 @@ export interface WidgetSearchResult {
  * the curve, which is why this only ever bit an already-large widget.
  *
  * Patches make the stream linear: 45 KB of code costs 45 KB on the wire.
+ *
+ * `path` names the file a `replace` opens (write_file); absent for write_widget.
  */
-export type WidgetCodePatch = { replace: string } | { append: string }
+export type WidgetCodePatch = { replace: string; path?: string } | { append: string }
 
 /**
- * Coalesce appends until this many characters are pending.
+ * Coalesce appends until this many characters are pending — or WIDGET_CODE_FLUSH_MS
+ * has passed, whichever comes first.
  *
  * The deltas land far faster than a frame (the consumer re-renders on a 90 ms
  * throttle), so one record per SDK event is ~2500 records nobody can see the
- * difference between. A few hundred characters is under a line or two of source —
- * still continuous to the eye, at a twentieth of the record count.
+ * difference between. But 512 characters is ~10 lines, which at model speed is
+ * 1-2 s between updates: size alone made the stage lurch in lumps. The time bound
+ * keeps it moving line by line and still caps the record rate.
  */
 const WIDGET_CODE_CHUNK_CHARS = 512
+const WIDGET_CODE_FLUSH_MS = 60
 
 /**
  * One turn of a chat conversation on the wire. `content` is plain text for every
@@ -449,8 +454,8 @@ export interface WidgetToolLoopOptions {
   onSearchStart?: (info: { toolUseId: string; query?: string }) => void
   /** A web_search returned (or errored) — results for the recorded action list. */
   onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
-  /** Incremental write_widget tool input as the model streams the module source
-   *  (chat mode). See WidgetCodePatch: `replace` opens a module, `append` extends
+  /** Incremental write_file / write_widget tool input as the model streams the source
+   *  (chat mode). See WidgetCodePatch: `replace` opens a file, `append` extends
    *  it. NEVER the whole snapshot per event — that was quadratic (see below). */
   onWidgetCodeDelta?: (patch: WidgetCodePatch) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
@@ -774,17 +779,22 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // append to the previous round's source.
     let emittedCode = ''
     let pendingCode = ''
+    let lastFlush = 0
     const flushCode = () => {
       if (!pendingCode) return
       opts.onWidgetCodeDelta?.({ append: pendingCode })
       pendingCode = ''
+      lastFlush = Date.now()
     }
     stream.on('inputJson', (_partial, snapshot) => {
-      // Only write_widget's input has a `code` field — probe_url / get_venue_doc
-      // blocks stream their own input through here and are skipped.
-      const code = typeof (snapshot as { code?: unknown } | null)?.code === 'string'
-        ? (snapshot as { code: string }).code
-        : ''
+      // The source being written: write_file's `content`, or the deprecated
+      // write_widget's `code`. Reading only `code` left every write_file build — the
+      // tool the contract steers to — invisible until the whole file had been written.
+      // Other tools stream their own input through here and are skipped; so is
+      // edit_file, whose snippet would replace the stage's whole module with a fragment.
+      const input = snapshot as { code?: unknown; content?: unknown; path?: unknown } | null
+      const raw = input?.content ?? input?.code
+      const code = typeof raw === 'string' ? raw : ''
       if (!code || code === emittedCode) return
       if (!sawWidgetCode) {
         sawWidgetCode = true
@@ -797,12 +807,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       if (emittedCode && code.startsWith(emittedCode)) {
         pendingCode += code.slice(emittedCode.length)
         emittedCode = code
-        if (pendingCode.length >= WIDGET_CODE_CHUNK_CHARS) flushCode()
+        if (pendingCode.length >= WIDGET_CODE_CHUNK_CHARS || Date.now() - lastFlush >= WIDGET_CODE_FLUSH_MS) flushCode()
         return
       }
       pendingCode = ''
       emittedCode = code
-      opts.onWidgetCodeDelta?.({ replace: code })
+      lastFlush = Date.now()
+      opts.onWidgetCodeDelta?.(typeof input?.path === 'string' ? { replace: code, path: input.path } : { replace: code })
     })
     const msg = await stream.finalMessage()
     // The tail is below the coalescing threshold by definition — flush it before the

@@ -565,7 +565,7 @@ export default defineEventHandler(async (event) => {
           onWidgetCodeDelta: (patch) => {
             if (cancelled) return
             const record = 'replace' in patch
-              ? ({ t: 'widget-delta', code: patch.replace } as const)
+              ? ({ t: 'widget-delta', code: patch.replace, ...(patch.path ? { path: patch.path } : {}) } as const)
               : ({ t: 'widget-append', d: patch.append } as const)
             controller.enqueue(encoder.encode(encodeActivity(record)))
           },

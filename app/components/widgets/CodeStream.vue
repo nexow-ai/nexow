@@ -20,11 +20,14 @@ import { venueFromDocPath } from '~/codegen/activity'
 const props = defineProps<{ widgetId: string }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { streamedCode, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
+const { streamedCode, streamPath, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 
 const lineCount = ref(0)
 const hasCode = computed(() => lineCount.value > 0)
+// Highlight by the file being written (README.md is not JavaScript); the highlighter
+// takes an extension and falls back to JS for anything it does not know.
+const language = computed(() => streamPath.value.split('.').pop() || 'js')
 
 // ---- References being pulled + endpoint probes ------------------------------
 // Probes carry their `agent` tag: the verifier's run concurrently with the model's
@@ -108,7 +111,7 @@ const agentLanes = computed(() =>
       </span>
     </div>
 
-    <CodeStreamView :code="streamedCode" :busy="busy" @lines="lineCount = $event">
+    <CodeStreamView :code="streamedCode" :busy="busy" :language="language" @lines="lineCount = $event">
       <template #empty>
         <p class="code-stream-idle">
           <CodeStreamWaitingCube :size="14" />
