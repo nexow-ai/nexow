@@ -258,9 +258,11 @@ onMounted(() => {
             // style pass each read forced on the half-built document).
             if (r.type !== 'childList') { measure = true; continue }
             const added = new Set<Node>(r.addedNodes)
+            // A MutationObserver has no per-node unobserve: a detached panel simply
+            // stops producing records (calling the non-existent method threw inside
+            // this callback and skipped the measure for every unmount).
             for (const n of r.removedNodes) {
               if (!(n instanceof Element) || added.has(n)) continue
-              panelMo.unobserve(n)
               if (!n.classList.contains('chrome-panel-dormant')) measure = true
             }
             for (const n of r.addedNodes) {
