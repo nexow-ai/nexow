@@ -191,10 +191,14 @@ function rendered(id: string): boolean {
       transform: `translateX(-${activeIndex * (100 / count)}%)`
     }"
   >
+    <!-- `relative` is the canvas's containing block. The canvas is taken out of
+         flow (`absolute inset-0`) so turning scroll on — which swaps the canvas
+         to overflow:auto — cannot shrink it to the widgets. `min-h-0` keeps a
+         flex item's content minimum from stretching this screen past the pane. -->
     <section
       v-for="(d, i) in workspace.dashboards"
       :key="d.id"
-      class="h-full shrink-0"
+      class="relative h-full min-h-0 shrink-0"
       :class="dormant(d.id, i) ? 'screen-dormant' : undefined"
       :style="{ width: `${100 / count}%` }"
     >
