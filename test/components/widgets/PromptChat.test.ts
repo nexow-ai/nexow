@@ -44,7 +44,7 @@ const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
-const toggle = vi.fn((key: 'webSearch') => {
+const toggle = vi.fn((key: 'webSearch' | 'turbo') => {
   prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
 })
 const toggleReasoning = vi.fn(() => {
@@ -350,11 +350,25 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
   })
 
+  // Turbo runs builds on Opus 5.5 in fast mode — premium-priced, so it must read as
+  // off unless the widget opted in, and the button must actually flip it.
+  describe('the Turbo toggle', () => {
+    it('is off unless the widget opted in, and flips the preference', async () => {
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] }
+      const wrapper = await mount()
+      const button = wrapper.find('button[aria-label="Turbo"]')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      await button.trigger('click')
+      expect(toggle).toHaveBeenCalledWith('turbo')
+      expect(prefs.value.turbo).toBe(true)
+    })
+  })
+
   describe('the Reasoning toggle', () => {
-    it('sits after Web in the toolbar', async () => {
+    it('sits after Web in the toolbar, before Turbo', async () => {
       const wrapper = await mount()
       const labels = wrapper.findAll('.composer-toggle').map((b) => b.attributes('aria-label'))
-      expect(labels).toEqual(['Web', 'Reasoning'])
+      expect(labels).toEqual(['Web', 'Reasoning', 'Turbo'])
     })
 
     it('reflects off (Fast) and on (anything else) in its pressed state', async () => {

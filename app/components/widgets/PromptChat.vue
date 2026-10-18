@@ -189,6 +189,16 @@ const toggleButtons = computed(() => [
     label: t('widget.chat.toggles.reasoning'),
     hint: t('widget.chat.toggles.reasoningHint'),
     onClick: () => toggleReasoning()
+  },
+  // Turbo: builds run on Opus 5.5 at fast output speed (see FAST_CODEGEN_MODEL) —
+  // several times faster to write, at a premium price, hence opt-in per widget.
+  {
+    key: 'turbo' as const,
+    icon: 'i-lucide-zap',
+    on: prefs.value.turbo,
+    label: t('widget.chat.toggles.turbo'),
+    hint: t('widget.chat.toggles.turboHint'),
+    onClick: () => toggle('turbo')
   }
 ])
 

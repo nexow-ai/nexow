@@ -4,6 +4,8 @@
 //
 //   - reasoningLevel: fast / balanced / deep → thinking + output effort.
 //   - webSearch:      expose Anthropic's web_search server tool during a build.
+//   - turbo:          run builds on FAST_CODEGEN_MODEL at fast output speed — several
+//                     times faster to write, at a premium price. Off by default.
 //   - venueIds:       connections the user PINNED to this conversation, so their
 //                     briefs and reference-doc tree are injected whatever the turn
 //                     says (the automatic relevance match only covers venues the
@@ -45,6 +47,8 @@ export function isWidgetReasoningLevel(v: unknown): v is WidgetReasoningLevel {
 interface ChatPrefs {
   reasoningLevel: WidgetReasoningLevel
   webSearch: boolean
+  /** Turbo: fast-mode builds (see FAST_CODEGEN_MODEL). Premium-priced, so opt-in. */
+  turbo: boolean
   /** Venue ids pinned to this widget's conversation (order = pick order). */
   venueIds: string[]
 }
@@ -60,7 +64,7 @@ const STORAGE_KEY = 'nexow-widget-chat-prefs'
 // live camera URL, a current API shape, or "what's the endpoint for X" should not
 // require the user to discover and flip a toggle first. Reasoning defaults ON
 // (Balanced) — see the header; the Reasoning button turns it off.
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, venueIds: [] }
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, turbo: false, venueIds: [] }
 let _initialized = false
 
 /**
@@ -81,6 +85,7 @@ function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): 
   return {
     reasoningLevel: level,
     webSearch: raw.webSearch ?? DEFAULTS.webSearch,
+    turbo: raw.turbo === true,
     // Defensive: this blob also arrives from another device via the settings
     // applier, so a malformed/absent list must degrade to "nothing pinned".
     venueIds: Array.isArray(raw.venueIds) ? raw.venueIds.filter((v): v is string => typeof v === 'string') : []
@@ -164,7 +169,7 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     setReasoning(prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast')
   }
 
-  function toggle(key: 'webSearch'): void {
+  function toggle(key: 'webSearch' | 'turbo'): void {
     all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
   }
 

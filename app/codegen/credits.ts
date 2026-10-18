@@ -25,9 +25,14 @@ export interface ModelRate {
   cacheWrite: number
 }
 
-// $/MTok × 100. Cache-read ≈ 0.1× input, cache-write(5m) ≈ 1.25× input.
+// $/MTok × 100. Cache-read ≈ 0.1× input, cache-write(5m) ≈ 1.25× input — except Opus 5.5,
+// whose cache hits are 0.05× input.
 export const MODEL_RATES: Record<string, ModelRate> = {
   'claude-fable-5': { input: 1000, output: 5000, cacheRead: 100, cacheWrite: 1250 },
+  'claude-opus-5-5': { input: 400, output: 2000, cacheRead: 20, cacheWrite: 500 },
+  // Turbo: Opus 5.5 at fast speed — 2× the standard rate, cache multipliers on top. A
+  // billing id only (FAST_BILLING_MODEL); the API is sent claude-opus-5-5 + speed:"fast".
+  'claude-opus-5-5-fast': { input: 800, output: 4000, cacheRead: 40, cacheWrite: 1000 },
   'claude-opus-4-8': { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 },
   'claude-sonnet-5': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
   'claude-sonnet-4-6': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },

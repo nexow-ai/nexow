@@ -26,7 +26,7 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity, toolInputLabel, venueFromDocPath } from '../../../app/codegen/activity'
@@ -95,6 +95,9 @@ interface GenerateBody {
   deep?: boolean
   /** Web-search toggle: expose Anthropic's web_search server tool (chat mode). */
   webSearch?: boolean
+  /** Turbo toggle: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed,
+   *  whatever `model` says (see turnModel). */
+  speed?: string
   /** The widget this chat turn builds — enables the durable background-build job
    *  (a disconnect requeues the turn for the widgets:build sweep instead of losing
    *  it). Absent on one-shot generation and on older clients. */
@@ -167,7 +170,12 @@ export default defineEventHandler(async (event) => {
   // Honor the user's model choice (platform mode forwards it); fall back to the
   // default and reject anything not in our allow-list so the body can't pin an
   // arbitrary/expensive model.
-  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
+  //
+  // Turbo overrides the pick: fast mode runs on one model, and is billed under its own id.
+  const { model, billingModel, speed } = turnModel(
+    body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL,
+    body?.speed
+  )
 
   const client = new Anthropic({ apiKey })
   // One-shot mode builds a single user message; chat mode seeds the loop with the
@@ -254,7 +262,7 @@ export default defineEventHandler(async (event) => {
   async function settleGate(u: TokenUsage, chars: number): Promise<void> {
     if (!gate) return
     await gate.finish({ usage: u, outChars: chars, label })
-    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, model))
+    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, billingModel))
   }
 
   // The chat's write_widget tool streams its module source back to the browser as a
@@ -388,7 +396,7 @@ export default defineEventHandler(async (event) => {
 
   const encoder = new TextEncoder()
   const creditGateOpts = {
-    model,
+    model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + system.length),
     // +1: the verifier may spend one automatic in-turn repair round (chat mode).
@@ -445,6 +453,7 @@ export default defineEventHandler(async (event) => {
               deep: body.deep,
               webSearch: body.webSearch,
               model,
+              speed,
               label,
               turnId,
               userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined
@@ -483,6 +492,7 @@ export default defineEventHandler(async (event) => {
         loopPromise = runWidgetToolLoop({
           client: client as never,
           model,
+          speed,
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,
@@ -699,7 +709,8 @@ export default defineEventHandler(async (event) => {
             {
               label,
               userText: (body.userText ?? '').trim(),
-              model,
+              // The usage event prices by this id — a Turbo turn records its fast rate.
+              model: billingModel,
               turnId,
               text,
               code: capturedCode,

@@ -9,8 +9,8 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CHAT_SYSTEM } from '../../../app/codegen/widgetPrompt'
-import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetPrewarmBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -22,6 +22,8 @@ interface PrewarmBody {
   fast?: boolean
   deep?: boolean
   webSearch?: boolean
+  /** 'fast' for a Turbo turn — speed is part of the cached prefix. */
+  speed?: string
 }
 
 export default defineEventHandler(async (event) => {
@@ -37,7 +39,10 @@ export default defineEventHandler(async (event) => {
   const violation = validateWidgetPrewarmBody(body)
   if (violation) throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
 
-  const model = typeof body.model === 'string' && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
+  const { model, billingModel, speed } = turnModel(
+    typeof body.model === 'string' && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL,
+    body.speed
+  )
   // Exactly the prefix /api/widgets/generate sends for a chat turn with these toggles —
   // any difference and the turn misses the entry this writes.
   const base = widgetRequestBase({
@@ -46,11 +51,12 @@ export default defineEventHandler(async (event) => {
     effort: body.deep ? 'high' : undefined,
     system: WIDGET_CHAT_SYSTEM,
     tools: WIDGET_CHAT_TOOLS,
-    serverTools: body.webSearch ? [WEB_SEARCH_TOOL] : undefined
+    serverTools: body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
+    speed
   })
 
   const gate = await openCreditGate(event, {
-    model,
+    model: billingModel,
     maxTokens: 1,
     inputCap: estimateTokens(stable.length + WIDGET_CHAT_SYSTEM.length),
     rounds: 1,
@@ -61,7 +67,7 @@ export default defineEventHandler(async (event) => {
   const client = new Anthropic({ apiKey })
   let message: Anthropic.Message
   try {
-    message = await client.messages.create(widgetPrewarmRequest(base, stable) as never)
+    message = await widgetMessagesApi(client, base).create(widgetPrewarmRequest(base, stable) as never) as Anthropic.Message
   } catch (err) {
     await gate.finish({ usage: zeroUsage() }) // nothing spent → full refund
     throw err

@@ -106,9 +106,12 @@ const streamFn = vi.fn((args: unknown) => {
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
     messages: { stream: typeof streamFn }
+    beta: { messages: { stream: typeof streamFn } }
     constructor(args: unknown) {
       streamState.ctorArgs = args
       this.messages = { stream: streamFn }
+      // Same recorder: a test tells the endpoints apart by the fields fast mode adds.
+      this.beta = { messages: { stream: streamFn } }
     }
   }
   return { default: FakeAnthropic }
@@ -203,6 +206,17 @@ function records(raw: string) {
 const fakeEvent = () => ({}) as unknown
 
 describe('POST /api/widgets/generate', () => {
+  // Turbo: the browser asks for speed 'fast'; the route — not the body — decides the
+  // model, and holds credits at the fast rate under the fast billing id.
+  it('runs a Turbo turn on the fast model, at fast speed, billed at the fast rate', async () => {
+    bodyToReturn = { prompt: 'a clock', model: 'claude-sonnet-4-6', speed: 'fast' }
+    streamState.deltas = ['export async function render(){}']
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    expect(streamState.streamArgs).toMatchObject({ model: 'claude-opus-5-5', speed: 'fast', betas: ['fast-mode-2026-02-01'] })
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    expect(vi.mocked(openCreditGate).mock.calls.at(-1)![1]).toMatchObject({ model: 'claude-opus-5-5-fast' })
+  })
+
   it('rejects with 500 when no API key is configured', async () => {
     cfgState.runtimeConfig = {}
     delete process.env.ANTHROPIC_API_KEY

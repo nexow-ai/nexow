@@ -521,6 +521,8 @@
         "webHint": "Search the web for current API details",
         "reasoning": "Reasoning",
         "reasoningHint": "Show the model's thinking while it builds, and save it to the chat history",
+        "turbo": "Turbo",
+        "turboHint": "Build with Claude Opus 5.5 in fast mode — writes several times faster, costs more credits",
         "compact": "Compact",
         "compactHint": "Summarize older turns to free up context"
       },

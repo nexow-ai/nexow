@@ -110,10 +110,13 @@ describe('the tool is armed in ONE place, not four', () => {
     expect(dispatch).toBeLessThan(delegate)
   })
 
-  it('is only offered when the caller can persist the result', () => {
+  it('is only offered when the caller can persist the result', async () => {
     // A build that cannot save a spec must not invite the model to write one.
-    const loop = readFileSync('app/codegen/widgetToolLoop.ts', 'utf8')
-    expect(loop).toMatch(/opts\.onApiSpec\s*\?\s*\[\.\.\.opts\.tools, WRITE_API_SPEC_TOOL/)
+    const { widgetRequestBase } = await import('~/codegen/widgetToolLoop')
+    const names = (apiSpec: boolean) =>
+      (widgetRequestBase({ model: 'm', system: 's', tools: [], apiSpec }).tools ?? []).map((t) => (t as { name: string }).name)
+    expect(names(false)).not.toContain('write_api_spec')
+    expect(names(true)).toContain('write_api_spec')
   })
 
   it('has a schema the model can fill in', () => {

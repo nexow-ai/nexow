@@ -76,7 +76,7 @@ export interface UseWidgetVersions {
   /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
    *  version, then commit (bumps revision → the running widget reloads + snapshots).
    *  The AI turn already streamed/accounted itself; this only writes the result. */
-  commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean }): Promise<{ savedVersion: boolean } | null>
+  commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean; model?: string }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
@@ -186,9 +186,10 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     }
   }
 
-  /** The stamp for an AI-produced version: who, plus what actually ran. */
-  function aiStamp(): AddVersionProvenance {
-    return { origin: 'ai', model: model.value, mode: mode.value, ...authorStamp() }
+  /** The stamp for an AI-produced version: who, plus what actually ran. `ran` overrides
+   *  the picked model when the turn ran on another (Turbo's billing id). */
+  function aiStamp(ran?: string): AddVersionProvenance {
+    return { origin: 'ai', model: ran ?? model.value, mode: mode.value, ...authorStamp() }
   }
 
   // Newest first for display.
@@ -287,7 +288,15 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // commit, and record the spend against the version it created — the same tail as
   // generate(), minus the prompt→model round-trip which the chat turn owns.
   async function commitGeneratedCode(
-    args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean }
+    args: {
+      prompt: string
+      code: string
+      files?: WidgetFile[] | null
+      usage?: TokenUsage | null
+      auto?: boolean
+      /** What the turn ran on, when not the picked model — the usage record prices by it. */
+      model?: string
+    }
   ): Promise<{ savedVersion: boolean } | null> {
     const code = args.code.trim()
     if (!code) return null
@@ -303,7 +312,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       ...(args.files?.length ? { files: args.files } : {}),
       parentId: record.value?.activeVersionId ?? undefined,
       usage: args.usage ?? undefined,
-      provenance: aiStamp()
+      provenance: aiStamp(args.model)
     })
     await commit()
     // Arm runtime auto-repair. `auto` marks a version an auto-repair turn itself
@@ -313,7 +322,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       void recordUsage({
         kind: 'widget',
         mode: mode.value,
-        model: model.value,
+        model: args.model ?? model.value,
         label: prompt,
         widgetId: widgetId(),
         versionId: version.id,
