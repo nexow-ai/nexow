@@ -21,7 +21,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database } from '~/types/database.types'
 import type { ProviderConnection } from '~/connections/providers/lib/types'
-import type { EmittedSignal } from '~/widgets/apps/processors'
 import { isPublishableDataMethod } from '~/widgets/dataSignature'
 import { OwnerConnectionError, decryptOwnerConnection } from '../ownerConnection'
 import { VenueReadError, callVenueRead } from '../venueRead'
@@ -29,7 +28,10 @@ import { fetchOpenTrades } from '../venueAccount'
 import { fetchKeylessWallet } from '../botRuntime'
 import { withDeadline } from '../withDeadline'
 import { openCloudConnection, type OpenedConnection } from './ownerConnections'
-import { MAX_SINK_ROWS, toSinkRows, writeSinkRows } from './connectionSink'
+import { isKeylessProvider } from '~/connections/keylessProviders'
+import { isWalletBotProvider } from '~/widgets/apps/processors'
+import type { SinkRow } from '~/bots/contract'
+import { MAX_SINK_ROWS, writeSinkRows } from './connectionSink'
 
 /** Wall clock for one venue call. The widget-API step budget, so a stalled venue
  *  costs the backend one error rather than its whole invocation. */
@@ -43,8 +45,17 @@ export function isConnectionMethod(method: string): boolean {
 }
 
 export interface DeployerConnection extends OpenedConnection {
-  /** Where the credential came from; the vault kind needs `params.venue`. */
-  source: 'cloud' | 'vault'
+  /** Where the credential came from; the vault kind needs `params.venue`. `keyless`
+   *  is a public venue (or a watch-only wallet chain) addressed by its provider id —
+   *  no credential exists and none is looked up. */
+  source: 'cloud' | 'vault' | 'keyless'
+}
+
+/** A "connection id" that is really a public venue or wallet provider: the converted
+ *  bots declare `binance` / `metamask` in permissions.connections and call it like a
+ *  connection, exactly as the bot runner read keyless sources. */
+export function isKeylessConnectionId(id: string): boolean {
+  return isKeylessProvider(id) || isWalletBotProvider(id)
 }
 
 /**
@@ -58,6 +69,9 @@ export async function openDeployerConnection(
   connectionId: string,
   event: H3Event
 ): Promise<DeployerConnection> {
+  if (isKeylessConnectionId(connectionId)) {
+    return { source: 'keyless', providerId: connectionId, environment: null, accountId: null, credentials: {} }
+  }
   try {
     const cloud = await openCloudConnection(supabase, deployerId, connectionId)
     return { ...cloud, source: 'cloud' }
@@ -134,20 +148,26 @@ export async function callDeployerConnection(i: {
         if (!table) throw new Error('sinkInsert needs params.table')
         const rowsIn = Array.isArray(params.rows) ? params.rows : []
         if (rowsIn.length > MAX_SINK_ROWS) throw new Error(`sinkInsert writes at most ${MAX_SINK_ROWS} rows per call`)
-        const signals: EmittedSignal[] = rowsIn.map((r) => {
+        // Rows arrive either as emitted signals ({ topic, payload }) or as the fixed
+        // sink shape a converted bot already builds ({ bot_id, topic, fired_at,
+        // payload: JSON string }). Accept both: the external table has readers outside
+        // Nexow, so a converted bot must keep writing the SAME bot_id and the same
+        // payload text it always did, not the deployment id.
+        const firedAt = new Date(i.now ?? Date.now()).toISOString()
+        const rows: SinkRow[] = rowsIn.map((r) => {
           const row = r && typeof r === 'object' ? (r as Record<string, unknown>) : {}
+          const payload = typeof row.payload === 'string'
+            ? row.payload
+            : JSON.stringify(row.payload && typeof row.payload === 'object' ? row.payload : {})
           return {
-            topic: typeof row.topic === 'string' ? row.topic : 'row',
-            payload: row.payload && typeof row.payload === 'object' ? (row.payload as Record<string, unknown>) : {}
+            bot_id: typeof row.bot_id === 'string' && row.bot_id ? row.bot_id : i.deploymentId,
+            topic: typeof row.topic === 'string' && row.topic ? row.topic : 'row',
+            fired_at: typeof row.fired_at === 'string' && row.fired_at ? row.fired_at : firedAt,
+            payload
           }
         })
         const providerId = requireVenue(conn, params)
-        const inserted = await writeSinkRows({
-          providerId,
-          credentials: conn.credentials,
-          table,
-          rows: toSinkRows(i.deploymentId, signals, new Date(i.now ?? Date.now()).toISOString())
-        })
+        const inserted = await writeSinkRows({ providerId, credentials: conn.credentials, table, rows })
         return { inserted }
       }
       default: {
