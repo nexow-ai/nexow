@@ -25,6 +25,14 @@ export interface ToolDef {
     properties: Record<string, unknown>
     required?: string[]
   }
+  /**
+   * Stream this tool's input as it is generated instead of after the API has buffered
+   * and validated each whole parameter. Without it a write_file of a 30KB module was
+   * held back until the model had finished writing it — measured: 33 s of nothing,
+   * then the entire file in one event. The API no longer validates such an input, so
+   * the loop does (see invalidToolInput). Only on the tools that carry file bodies.
+   */
+  eager_input_streaming?: boolean
 }
 
 /** The single retrieval tool: pull one venue reference doc on demand. The paths it
@@ -159,7 +167,8 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
       code: { type: 'string', description: 'The full widget module source (the entire render() module).' }
     },
     required: ['code']
-  }
+  },
+  eager_input_streaming: true
 }
 
 // ───────────────────────────── file tools ─────────────────────────────
@@ -214,7 +223,8 @@ export const WRITE_FILE_TOOL: ToolDef = {
       content: { type: 'string', description: "The file's complete new contents." }
     },
     required: ['path', 'content']
-  }
+  },
+  eager_input_streaming: true
 }
 
 export const EDIT_FILE_TOOL: ToolDef = {
@@ -233,7 +243,8 @@ export const EDIT_FILE_TOOL: ToolDef = {
       replace_all: { type: 'boolean', description: 'Replace every occurrence instead of requiring uniqueness (e.g. renaming a symbol).' }
     },
     required: ['path', 'old_string', 'new_string']
-  }
+  },
+  eager_input_streaming: true
 }
 
 export const DELETE_FILE_TOOL: ToolDef = {
@@ -370,6 +381,8 @@ interface MessageStreamLike {
   on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
   /** Partial tool input JSON as it streams (write_widget's `code` field). */
   on(event: 'inputJson', cb: (partialJson: string, jsonSnapshot: unknown) => void): unknown
+  /** Raw SSE events — read for each block's raw input JSON (see invalidToolInput). */
+  on(event: 'streamEvent', cb: (event: { type: string; index?: number; delta?: { type: string; partial_json?: string } }) => void): unknown
   finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown; stop_reason?: string | null }>
 }
 interface MessageParam {
@@ -471,6 +484,32 @@ export interface WidgetToolLoopOptions {
    *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
    *  stalled run stops spending tokens. */
   signal?: AbortSignal
+}
+
+/**
+ * The error a tool_use input earns when the API did not validate it (an
+ * eager_input_streaming tool), or null when it is sound.
+ *
+ * The SDK accumulates tool input with a TOLERANT partial-JSON parser, so malformed
+ * input — an unescaped quote inside a module — comes back as a silently TRUNCATED
+ * string rather than an error, and running it commits half a file. So: strict-parse the
+ * raw JSON the stream carried, then check the schema's required and typed fields.
+ * The answer is the INVALID_JSON shape the API docs prescribe, so the model retries.
+ */
+export function invalidToolInput(def: ToolDef | undefined, input: unknown, raw: string | undefined): string | null {
+  if (!def?.eager_input_streaming) return null
+  const invalid = () => JSON.stringify({ INVALID_JSON: raw ?? JSON.stringify(input ?? null) })
+  let parsed = input
+  if (raw !== undefined) {
+    try { parsed = JSON.parse(raw) } catch { return invalid() }
+  }
+  if (!parsed || typeof parsed !== 'object') return invalid()
+  const fields = parsed as Record<string, unknown>
+  const props = def.input_schema.properties as Record<string, { type?: string }>
+  if ((def.input_schema.required ?? []).some((k) => !(k in fields))) return invalid()
+  // The schemas here only use string/boolean/number, which are typeof names as-is.
+  if (Object.entries(fields).some(([k, v]) => props[k]?.type && typeof v !== props[k]!.type)) return invalid()
+  return null
 }
 
 /** Parse a web_search_tool_result block's content into a flat result list (mirrors
@@ -760,6 +799,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     let sawText = false
     let sawThinking = false
     let sawWidgetCode = false
+    // Each content block's raw input JSON, by block index — for invalidToolInput.
+    const rawInput: string[] = []
+    stream.on('streamEvent', (ev) => {
+      if (ev.type !== 'content_block_delta' || ev.delta?.type !== 'input_json_delta' || typeof ev.index !== 'number') return
+      rawInput[ev.index] = (rawInput[ev.index] ?? '') + (ev.delta.partial_json ?? '')
+    })
     stream.on('thinking', (delta) => {
       if (!sawThinking) {
         sawThinking = true
@@ -853,6 +898,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     if (msg.stop_reason === 'max_tokens' && (toolUses.length > 0 || !isChat)) {
       throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
     }
+    // A refusal can cut a tool_use off mid-input (eager streaming hands it over
+    // unvalidated) — never run that turn's tools.
+    if (msg.stop_reason === 'refusal') return 'final'
 
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
@@ -871,7 +919,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // tool_use block order either way.
     opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
-    const results = await Promise.all(toolUses.map(executeOne))
+    const results = await Promise.all(toolUses.map((tu) => {
+      const bad = invalidToolInput(tools.find((t) => t.name === tu.name) as ToolDef | undefined, tu.input, rawInput[content.indexOf(tu)])
+      return bad
+        ? { type: 'tool_result' as const, tool_use_id: tu.id, is_error: true, content: bad }
+        : executeOne(tu)
+    }))
     messages.push({ role: 'user', content: results })
     // A changed tree arms (or re-arms) the verifier, which then runs concurrently
     // with the model's next round — usually its prose summary. The executor's
