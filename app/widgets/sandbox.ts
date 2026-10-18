@@ -397,7 +397,7 @@ export interface RenderCtx {
      *  sheet and, on approval, builds + signs + sends via the viewer's own
      *  wallet. Resolves 'unavailable' when no signing wallet exists in this
      *  browser (common on mobile). */
-    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string }) => Promise<WalletTransferResult>
+    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string; paymentId?: string }) => Promise<WalletTransferResult>
   }
   /** Call a PUBLISHED widget API — this widget's own or another author's —
    *  through the host, which makes the request with the viewer's real session

@@ -633,6 +633,14 @@ export function useWidgetBridge(opts: {
     if (!isSolanaAddress(to)) return { status: 'failed', error: 'Invalid recipient address' }
     const amountUsdc = Math.round(Number(params.amountUsdc) * 1e6) / 1e6
     if (!Number.isFinite(amountUsdc) || amountUsdc <= 0) return { status: 'failed', error: 'Invalid amount' }
+    // A backend-minted payment intent (ctx.wallet.createIntent on the server) rides along
+    // as the memo, so `ctx.wallet.verify` can match the transfer on chain: the verifier
+    // requires the memo to carry `nexow:<orderId>` and the intent id IS that order id.
+    // Anything that is not a uuid is ignored — the widget cannot aim the memo at a
+    // marketplace order, which is the one namespace collision that would matter.
+    const paymentId = typeof params.paymentId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.paymentId)
+      ? params.paymentId.toLowerCase()
+      : null
     const reason = typeof params.reason === 'string' && params.reason.trim()
       ? params.reason.trim().slice(0, 200)
       : undefined
@@ -665,11 +673,12 @@ export function useWidgetBridge(opts: {
       const chain = await solWallet.loadChain()
       // The memo stamps this transfer as widget-proposed ("nexow:widget:<id>")
       // — never the marketplace's order namespace, so it can't collide with a
-      // purchase settlement.
+      // purchase settlement — unless the widget passed a backend payment intent,
+      // whose uuid becomes the memo the server-side verifier matches.
       const signature = await solana.payWithPhantom({
         sellerWallet: to,
         amount: amountUsdc,
-        orderId: `widget:${opts.widgetId()}`,
+        orderId: paymentId ?? `widget:${opts.widgetId()}`,
         mint: chain.usdcMint
       })
       return { status: 'approved', signature }

@@ -18,7 +18,9 @@ import { USDC_BASE, type PaymentRow } from '../../../utils/widgetApps/payments'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
 
 const SIGNATURE_RE = /^[1-9A-HJ-NP-Za-km-z]{64,128}$/
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** The intent id is looked up scoped to the deployment, so its shape only needs
+ *  to be bounded, not uuid-shaped. */
+const PAYMENT_ID_MAX_CHARS = 64
 
 export type VerifyOutcome = { status: 'verified'; slot: number | null } | { status: 'rejected'; reason: string } | { status: 'pending'; reason: string }
 
@@ -26,7 +28,7 @@ export default defineEventHandler(defineWaRoute('wallet/verify', async ({ body, 
   const proof = body.proof && typeof body.proof === 'object' && !Array.isArray(body.proof) ? (body.proof as Record<string, unknown>) : {}
   const paymentId = typeof proof.paymentId === 'string' ? proof.paymentId : ''
   const signature = typeof proof.signature === 'string' ? proof.signature.trim() : ''
-  if (!UUID_RE.test(paymentId)) throw new WaRefusal(200, 'paymentId must be an intent id', 'badRequest')
+  if (!paymentId || paymentId.length > PAYMENT_ID_MAX_CHARS) throw new WaRefusal(200, 'paymentId must be an intent id', 'badRequest')
   if (!SIGNATURE_RE.test(signature)) throw new WaRefusal(200, 'signature must be a Solana transaction signature', 'badRequest')
 
   const payments = () => appTable<PaymentRow>(supabase, 'widget_app_payments')
