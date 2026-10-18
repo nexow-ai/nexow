@@ -71,7 +71,9 @@ const h = vi.hoisted(() => ({
   /** Make the summariser reject as an abort (the user pressed Stop mid-fold). */
   compactAborts: false,
   /** The request the last turn actually assembled. */
-  lastApiMessages: [] as unknown[]
+  lastApiMessages: [] as unknown[],
+  /** Every cache pre-warm the AI layer was asked for, in order. */
+  prewarms: [] as unknown[]
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -124,7 +126,11 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
           shared.generating.value = false
         }
       },
-      abort: vi.fn()
+      abort: vi.fn(),
+      prewarm: vi.fn(async (input: unknown) => {
+        h.prewarms.push(input)
+        return null
+      })
     })
   }
 })
@@ -293,6 +299,7 @@ beforeEach(() => {
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
   h.compactAborts = false
   h.lastApiMessages = []
+  h.prewarms = []
   syncMode.cloud = false
   authState.userId = ''
   useWidgetBuildState().value = {}
@@ -771,5 +778,44 @@ describe('useWidgetChat — what the context meter is measuring', () => {
     const after1 = c.contextTokens.value
     await c.send('two')
     expect(c.contextTokens.value).toBeGreaterThan(after1)
+  })
+})
+
+// The first turn of a session reprocesses its whole prefix before the first token — 7.1 s
+// cold against ~1 s warm, measured. The composer warms it while the user types; what
+// matters is that it warms the block the turn really sends, and does not spend a cache
+// write per keystroke.
+describe('useWidgetChat.prewarm — warming the cache for the turn being typed', () => {
+  it('warms the stable block the turn then sends, once per prefix', async () => {
+    const c = chat()
+    await c.prewarm('build a clock')
+    await c.prewarm('build a clock widget') // same venues → same prefix → no second write
+    expect(h.prewarms).toEqual([{ stable: 'STABLE CONTEXT', fast: false, deepThink: false, webSearch: false }])
+
+    await c.send('build a clock widget')
+    const lead = h.lastApiMessages[0] as { content: { text: string, cache_control?: unknown }[] }
+    expect(lead.content[0]).toEqual({ type: 'text', text: 'STABLE CONTEXT', cache_control: { type: 'ephemeral' } })
+  })
+
+  it('warms again once the cache it wrote would have expired', async () => {
+    const c = chat()
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      await c.prewarm('build a clock')
+      now += 5 * 60_000
+      await c.prewarm('build a clock')
+    } finally {
+      clock.mockRestore()
+    }
+    expect(h.prewarms).toHaveLength(2)
+  })
+
+  it('does not warm for a near-empty draft, or while a turn is running', async () => {
+    const c = chat()
+    await c.prewarm('hi')
+    shared.generating.value = true
+    await c.prewarm('build a clock')
+    expect(h.prewarms).toEqual([])
   })
 })

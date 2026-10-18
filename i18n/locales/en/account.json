@@ -1623,6 +1623,7 @@
       "subtitle": "Sign in to open your dashboards — your workspaces, widgets and bots follow your account to every device, live."
     },
     "boot": {
+      "errorEyebrow": "Signal lost",
       "errorTitle": "Could not load your workspace",
       "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
       "retry": "Try again",

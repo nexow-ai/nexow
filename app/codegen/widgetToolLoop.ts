@@ -25,6 +25,14 @@ export interface ToolDef {
     properties: Record<string, unknown>
     required?: string[]
   }
+  /**
+   * Stream this tool's input as it is generated instead of after the API has buffered
+   * and validated each whole parameter. Without it a write_file of a 30KB module was
+   * held back until the model had finished writing it — measured: 33 s of nothing,
+   * then the entire file in one event. The API no longer validates such an input, so
+   * the loop does (see invalidToolInput). Only on the tools that carry file bodies.
+   */
+  eager_input_streaming?: boolean
 }
 
 /** The single retrieval tool: pull one venue reference doc on demand. The paths it
@@ -159,7 +167,8 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
       code: { type: 'string', description: 'The full widget module source (the entire render() module).' }
     },
     required: ['code']
-  }
+  },
+  eager_input_streaming: true
 }
 
 // ───────────────────────────── file tools ─────────────────────────────
@@ -214,7 +223,8 @@ export const WRITE_FILE_TOOL: ToolDef = {
       content: { type: 'string', description: "The file's complete new contents." }
     },
     required: ['path', 'content']
-  }
+  },
+  eager_input_streaming: true
 }
 
 export const EDIT_FILE_TOOL: ToolDef = {
@@ -233,7 +243,8 @@ export const EDIT_FILE_TOOL: ToolDef = {
       replace_all: { type: 'boolean', description: 'Replace every occurrence instead of requiring uniqueness (e.g. renaming a symbol).' }
     },
     required: ['path', 'old_string', 'new_string']
-  }
+  },
+  eager_input_streaming: true
 }
 
 export const DELETE_FILE_TOOL: ToolDef = {
@@ -321,18 +332,23 @@ export interface WidgetSearchResult {
  * the curve, which is why this only ever bit an already-large widget.
  *
  * Patches make the stream linear: 45 KB of code costs 45 KB on the wire.
+ *
+ * `path` names the file a `replace` opens (write_file); absent for write_widget.
  */
-export type WidgetCodePatch = { replace: string } | { append: string }
+export type WidgetCodePatch = { replace: string; path?: string } | { append: string }
 
 /**
- * Coalesce appends until this many characters are pending.
+ * Coalesce appends until this many characters are pending — or WIDGET_CODE_FLUSH_MS
+ * has passed, whichever comes first.
  *
  * The deltas land far faster than a frame (the consumer re-renders on a 90 ms
  * throttle), so one record per SDK event is ~2500 records nobody can see the
- * difference between. A few hundred characters is under a line or two of source —
- * still continuous to the eye, at a twentieth of the record count.
+ * difference between. But 512 characters is ~10 lines, which at model speed is
+ * 1-2 s between updates: size alone made the stage lurch in lumps. The time bound
+ * keeps it moving line by line and still caps the record rate.
  */
 const WIDGET_CODE_CHUNK_CHARS = 512
+const WIDGET_CODE_FLUSH_MS = 60
 
 /**
  * One turn of a chat conversation on the wire. `content` is plain text for every
@@ -363,8 +379,13 @@ interface ContentBlock {
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
   on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
-  /** Partial tool input JSON as it streams (write_widget's `code` field). */
-  on(event: 'inputJson', cb: (partialJson: string, jsonSnapshot: unknown) => void): unknown
+  /** Raw SSE events — each tool block's input JSON as it streams. */
+  on(event: 'streamEvent', cb: (event: {
+    type: string
+    index?: number
+    content_block?: { type: string; name?: string }
+    delta?: { type: string; partial_json?: string }
+  }) => void): unknown
   finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown; stop_reason?: string | null }>
 }
 interface MessageParam {
@@ -449,8 +470,8 @@ export interface WidgetToolLoopOptions {
   onSearchStart?: (info: { toolUseId: string; query?: string }) => void
   /** A web_search returned (or errored) — results for the recorded action list. */
   onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
-  /** Incremental write_widget tool input as the model streams the module source
-   *  (chat mode). See WidgetCodePatch: `replace` opens a module, `append` extends
+  /** Incremental write_file / write_widget tool input as the model streams the source
+   *  (chat mode). See WidgetCodePatch: `replace` opens a file, `append` extends
    *  it. NEVER the whole snapshot per event — that was quadratic (see below). */
   onWidgetCodeDelta?: (patch: WidgetCodePatch) => void
   /** Fired when a new assistant turn begins (after the first), so the consumer can
@@ -466,6 +487,68 @@ export interface WidgetToolLoopOptions {
    *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
    *  stalled run stops spending tokens. */
   signal?: AbortSignal
+}
+
+/**
+ * Incrementally decode one top-level string field of a tool input from its raw,
+ * still-streaming JSON. Call with the block's whole raw JSON so far; returns the value
+ * decoded so far (null until the key appears). Each character is scanned once, so a
+ * 45KB module costs 45KB of work however many deltas carry it. An escape cut at a
+ * chunk boundary ("\" or a partial "\uXXXX") waits for the next delta.
+ */
+export function jsonStringReader(key: string): (raw: string) => string | null {
+  const field = new RegExp(`[{,]\\s*"${key}"\\s*:\\s*"`)
+  let pos = -1
+  let text = ''
+  let closed = false
+  return (raw) => {
+    if (pos < 0) {
+      const m = field.exec(raw)
+      if (!m) return null
+      pos = m.index + m[0].length
+    }
+    let end = pos
+    while (!closed && end < raw.length) {
+      const c = raw[end]
+      if (c === '"') { closed = true; break }
+      if (c !== '\\') { end++; continue }
+      const len = raw[end + 1] === 'u' ? 6 : 2
+      if (end + len > raw.length) break
+      end += len
+    }
+    if (end > pos) {
+      // Malformed (a raw control character): stop streaming; invalidToolInput refuses it.
+      try { text += JSON.parse(`"${raw.slice(pos, end)}"`) } catch { closed = true }
+      pos = end
+    }
+    return text
+  }
+}
+
+/**
+ * The error a tool_use input earns when the API did not validate it (an
+ * eager_input_streaming tool), or null when it is sound.
+ *
+ * The SDK accumulates tool input with a TOLERANT partial-JSON parser, so malformed
+ * input — an unescaped quote inside a module — comes back as a silently TRUNCATED
+ * string rather than an error, and running it commits half a file. So: strict-parse the
+ * raw JSON the stream carried, then check the schema's required and typed fields.
+ * The answer is the INVALID_JSON shape the API docs prescribe, so the model retries.
+ */
+export function invalidToolInput(def: ToolDef | undefined, input: unknown, raw: string | undefined): string | null {
+  if (!def?.eager_input_streaming) return null
+  const invalid = () => JSON.stringify({ INVALID_JSON: raw ?? JSON.stringify(input ?? null) })
+  let parsed = input
+  if (raw !== undefined) {
+    try { parsed = JSON.parse(raw) } catch { return invalid() }
+  }
+  if (!parsed || typeof parsed !== 'object') return invalid()
+  const fields = parsed as Record<string, unknown>
+  const props = def.input_schema.properties as Record<string, { type?: string }>
+  if ((def.input_schema.required ?? []).some((k) => !(k in fields))) return invalid()
+  // The schemas here only use string/boolean/number, which are typeof names as-is.
+  if (Object.entries(fields).some(([k, v]) => props[k]?.type && typeof v !== props[k]!.type)) return invalid()
+  return null
 }
 
 /** Parse a web_search_tool_result block's content into a flat result list (mirrors
@@ -591,6 +674,57 @@ function emitSearches(
 }
 
 /**
+ * The fields of a widget turn's request that make up its cache prefix — model,
+ * thinking, effort, system and tools — for the turn itself (runWidgetToolLoop) AND for
+ * its pre-warm, so the two cannot drift: a pre-warm that differs in one byte here
+ * writes a cache entry the turn never reads. Model-aware: Haiku 4.5 takes a fixed
+ * thinking budget and rejects `effort`.
+ */
+export function widgetRequestBase(opts: {
+  model: string
+  thinking?: boolean
+  effort?: string
+  system: string
+  tools: ToolDef[]
+  serverTools?: ServerToolSpec[]
+  /** Offer write_api_spec (the caller can persist a spec — see apiSpecTool). */
+  apiSpec?: boolean
+}) {
+  const thinking = normalizeThinking(opts.thinking, opts.model)
+  const effort = normalizeEffort(opts.effort, opts.model)
+  const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
+  const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  return {
+    model: opts.model,
+    ...(thinking ? { thinking } : {}),
+    ...(effort ? { output_config: { effort } } : {}),
+    // Cache the static contract prefix so rounds 2..N of the loop reuse it.
+    system: cachedSystem(opts.system),
+    ...(tools.length ? { tools } : {})
+  }
+}
+
+/**
+ * A pre-warm for a widget chat turn: the turn's own prefix (widgetRequestBase) plus its
+ * leading stable context block, with `max_tokens: 0` — the API runs only the prefill,
+ * writes the cache at the block's breakpoint and returns; no output is generated or
+ * billed. Measured on a ~60k-token prefix: first token 7.1 s cold, 0.9-1.3 s warm.
+ * Must be sent non-streaming (the API rejects `max_tokens: 0` with `stream: true`).
+ */
+export function widgetPrewarmRequest(base: ReturnType<typeof widgetRequestBase>, stable: string) {
+  return {
+    ...base,
+    max_tokens: 0,
+    messages: [
+      // Byte-identical to the leading block useWidgetChat sends — breakpoint included.
+      { role: 'user', content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
+      // A placeholder after the breakpoint: read during prefill, never answered.
+      { role: 'user', content: 'warmup' }
+    ]
+  }
+}
+
+/**
  * Drive a tool-using generation to completion and return the final turn's text
  * (the widget module source), streaming each turn live via onDelta.
  *
@@ -613,15 +747,17 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
-  // Server tools (web_search) merged in front of the client tools. Only allocate a
-  // new array when there ARE server tools, so the common (docs/chat) path keeps the
-  // caller's exact tools reference. `searchesEmitted` de-dups web_search results so a
-  // belt-and-suspenders end-of-turn scan can't double-report a mid-turn search.
-  // write_api_spec is offered ONLY when the caller passed onApiSpec, so an
-  // executor that cannot persist a spec never invites the model to write one.
-  const clientTools = opts.onApiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
-  const tools = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  // Model, thinking, effort, system and tools — the cache prefix, shared with the
+  // pre-warm (see widgetRequestBase). write_api_spec is offered ONLY when the caller
+  // passed onApiSpec, so an executor that cannot persist a spec never invites the model
+  // to write one. `searchesEmitted` de-dups web_search results so a belt-and-suspenders
+  // end-of-turn scan can't double-report a mid-turn search.
+  const base = widgetRequestBase({ ...opts, apiSpec: Boolean(opts.onApiSpec) })
+  const tools = base.tools ?? []
   const searchesEmitted = new Set<string>()
+  // Whether an earlier round already streamed reasoning — each round's summary then
+  // starts a new paragraph instead of running on from the last sentence.
+  let thoughtBefore = false
 
   // ── Verifier bookkeeping ──────────────────────────────────────────────────
   // Every probe_url URL dispatched this turn — the model's own probes AND the
@@ -730,20 +866,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
    *  the previous prose when the model answers with tools alone, and replace it
    *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
   const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
-    // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
-    const thinking = normalizeThinking(opts.thinking, opts.model)
-    const effort = normalizeEffort(opts.effort, opts.model)
     const stream = opts.client.messages.stream(
       {
-        model: opts.model,
+        ...base,
         max_tokens: opts.maxTokens,
-        ...(thinking ? { thinking } : {}),
-        ...(effort ? { output_config: { effort } } : {}),
-        // Cache the static contract prefix so rounds 2..N of the loop reuse it.
-        system: cachedSystem(opts.system),
         // Cache the growing conversation too — see withCacheBreakpoint.
-        messages: withCacheBreakpoint(messages),
-        ...(tools.length ? { tools } : {})
+        messages: withCacheBreakpoint(messages)
       },
       opts.signal ? { signal: opts.signal } : undefined
     )
@@ -753,7 +881,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     let sawThinking = false
     let sawWidgetCode = false
     stream.on('thinking', (delta) => {
-      if (!sawThinking) { sawThinking = true; opts.onPhase?.('thinking') }
+      if (!sawThinking) {
+        sawThinking = true
+        opts.onPhase?.('thinking')
+        if (thoughtBefore) opts.onThinking?.('\n\n')
+        thoughtBefore = true
+      }
       opts.onThinking?.(delta)
     })
     stream.on('text', (delta) => {
@@ -774,35 +907,57 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // append to the previous round's source.
     let emittedCode = ''
     let pendingCode = ''
+    let lastFlush = 0
     const flushCode = () => {
       if (!pendingCode) return
       opts.onWidgetCodeDelta?.({ append: pendingCode })
       pendingCode = ''
+      lastFlush = Date.now()
     }
-    stream.on('inputJson', (_partial, snapshot) => {
-      // Only write_widget's input has a `code` field — probe_url / get_venue_doc
-      // blocks stream their own input through here and are skipped.
-      const code = typeof (snapshot as { code?: unknown } | null)?.code === 'string'
-        ? (snapshot as { code: string }).code
-        : ''
-      if (!code || code === emittedCode) return
+    /** Put the file being written on the stage — a patch, never the whole snapshot. */
+    const showCode = (code: string, path: string | null) => {
+      if (code === emittedCode) return
       if (!sawWidgetCode) {
         sawWidgetCode = true
         opts.onPhase?.('writing')
       }
-      // The snapshot is re-parsed from the raw JSON buffer on every delta, so a
-      // half-arrived escape sequence can make it briefly disagree with what was
-      // already sent. An append is only safe when it genuinely extends what the
-      // consumer holds; anything else resynchronizes with the full module.
       if (emittedCode && code.startsWith(emittedCode)) {
         pendingCode += code.slice(emittedCode.length)
         emittedCode = code
-        if (pendingCode.length >= WIDGET_CODE_CHUNK_CHARS) flushCode()
+        if (pendingCode.length >= WIDGET_CODE_CHUNK_CHARS || Date.now() - lastFlush >= WIDGET_CODE_FLUSH_MS) flushCode()
         return
       }
       pendingCode = ''
       emittedCode = code
-      opts.onWidgetCodeDelta?.({ replace: code })
+      lastFlush = Date.now()
+      opts.onWidgetCodeDelta?.(path ? { replace: code, path } : { replace: code })
+    }
+    // Each content block's raw input JSON, by block index (also for invalidToolInput),
+    // and readers for the file the open block is writing.
+    //
+    // Decoded from the RAW deltas, not the SDK's `inputJson` snapshot: its partial-JSON
+    // parser drops an unterminated string entirely, so `snapshot.content` only appeared
+    // once the model had closed the string — the whole file at once, after every line of
+    // it had already been generated. Only write_file / write_widget stream to the stage;
+    // edit_file's snippet would replace the stage's whole module with a fragment.
+    const rawInput: string[] = []
+    let live: { index: number; source: (raw: string) => string | null; path: (raw: string) => string | null } | null = null
+    stream.on('streamEvent', (ev) => {
+      if (typeof ev.index !== 'number') return
+      if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
+        const key = ev.content_block.name === 'write_file' ? 'content' : ev.content_block.name === 'write_widget' ? 'code' : null
+        live = key ? { index: ev.index, source: jsonStringReader(key), path: jsonStringReader('path') } : null
+        // A new file opens with a replace, after the previous one's tail is out.
+        flushCode()
+        emittedCode = ''
+        return
+      }
+      if (ev.type !== 'content_block_delta' || ev.delta?.type !== 'input_json_delta') return
+      const raw = (rawInput[ev.index] ?? '') + (ev.delta.partial_json ?? '')
+      rawInput[ev.index] = raw
+      if (live?.index !== ev.index) return
+      const code = live.source(raw)
+      if (code) showCode(code, live.path(raw))
     })
     const msg = await stream.finalMessage()
     // The tail is below the coalescing threshold by definition — flush it before the
@@ -834,6 +989,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     if (msg.stop_reason === 'max_tokens' && (toolUses.length > 0 || !isChat)) {
       throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
     }
+    // A refusal can cut a tool_use off mid-input (eager streaming hands it over
+    // unvalidated) — never run that turn's tools.
+    if (msg.stop_reason === 'refusal') return 'final'
 
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
@@ -852,7 +1010,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // tool_use block order either way.
     opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
-    const results = await Promise.all(toolUses.map(executeOne))
+    const results = await Promise.all(toolUses.map((tu) => {
+      const bad = invalidToolInput(tools.find((t) => t.name === tu.name) as ToolDef | undefined, tu.input, rawInput[content.indexOf(tu)])
+      return bad
+        ? { type: 'tool_result' as const, tool_use_id: tu.id, is_error: true, content: bad }
+        : executeOne(tu)
+    }))
     messages.push({ role: 'user', content: results })
     // A changed tree arms (or re-arms) the verifier, which then runs concurrently
     // with the model's next round — usually its prose summary. The executor's

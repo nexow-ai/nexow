@@ -359,6 +359,7 @@
       "searching": "Searching the web…",
       "probing": "Testing a data source…",
       "writing": "Writing the widget…",
+      "writingFile": "Writing {file}…",
       "repairing": "Fixing up the code…",
       "reasoning": "Reasoning",
       "done": "Ready",

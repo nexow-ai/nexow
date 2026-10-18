@@ -572,28 +572,34 @@ const canvasOverflowClass = computed(() => {
 })
 
 const scrollContentStyle = computed(() => {
-  if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
+  if (reflow.value) return { width: '100%', minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
   const z = zoom.value
   const vw = size.value.w
   const vh = size.value.h
-  // Size overflow as a *fraction of the live scrollport*, not a pixel snapshot
-  // of the last measure. Pinning `height: ${viewport}px` the moment a screen
-  // enables scroll locks the paper to that reading: a later window resize,
-  // chrome hide, or panel close grows the scrollport, but the layer stays
-  // put and the pattern pulls away from the new edge. Percentages ride the
-  // scrollport the same way SharedScreenView does. Axes that still fit the
-  // viewport stay unpinned so `min-*` can keep covering as the screen moves.
-  const overflowSize = (enabled: boolean, content: number, viewport: number) => {
-    if (!enabled || !viewport || content <= viewport) return undefined
-    return `${(content / viewport) * 100}%`
+  // A percentage of this layer resolves against the shrink-wrapped boxes once
+  // the canvas is overflow:auto, so `100%` becomes "as far as the widgets
+  // reach" — the dots stop there and the empty screen is not the canvas (no
+  // pattern, and a right-click never hits this layer's menu). A length taken
+  // from the measured scrollport is definite: at least the screen, and further
+  // on a scroll axis when something sits past the fold. `min-*` stays a
+  // percentage so a scrollport that grows before the next measure still covers
+  // when that percentage does resolve. Divided by zoom so scale() still reaches
+  // every edge.
+  const axis = (enabled: boolean, content: number, viewport: number) => {
+    if (!viewport) return `${100 / z}%`
+    const cover = viewport / z
+    const need = enabled ? Math.max(content, cover) : cover
+    return `${Math.ceil(need)}px`
   }
   return {
-    width: overflowSize(allowXScroll.value, cs.w, vw),
-    height: overflowSize(allowYScroll.value, cs.h, vh),
-    // Divided by the zoom so the layer still COVERS the viewport once scaled —
-    // otherwise zooming out would shrink the backdrop away from the edges of
-    // the screen and leave the canvas floating in a corner.
+    // Out of flow, so the explicit length is the size — the boxes cannot
+    // shrink-wrap this layer back down to themselves.
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    width: axis(allowXScroll.value, cs.w, vw),
+    height: axis(allowYScroll.value, cs.h, vh),
     minWidth: `${100 / z}%`,
     minHeight: `${100 / z}%`,
     // Left off entirely at 100% rather than written as scale(1): a transform
@@ -1474,9 +1480,11 @@ async function confirmRemoveWidget() {
     :data-dashboard-id="dashboard.id"
     :data-active="screenVisible ? 'true' : undefined"
     tabindex="-1"
-    class="canvas-grid relative h-full w-full outline-none"
+    class="canvas-grid absolute inset-0 outline-none"
     :class="canvasOverflowClass"
     @pointermove="onCollabPointerMove"
+    @pointerdown.self="onCanvasPointerDownWithPress"
+    @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"

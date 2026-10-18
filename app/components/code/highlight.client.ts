@@ -10,7 +10,7 @@
 // grammars + 2 themes for every session regardless of whether anything is ever
 // highlighted.
 
-import type { HighlighterCore } from 'shiki/core'
+import type { GrammarState, HighlighterCore } from 'shiki/core'
 
 const THEMES = { light: 'material-theme-lighter', dark: 'material-theme-palenight' } as const
 
@@ -119,6 +119,57 @@ export async function highlightCode(code: string, lang = 'js'): Promise<string> 
     return inner?.[1] ?? escapeHtml(code ?? '')
   } catch {
     return escapeHtml(code ?? '')
+  }
+}
+
+/**
+ * Highlight a buffer that GROWS — the live build stream — re-tokenizing only what is
+ * new. Complete lines are tokenized once and kept, with the grammar state they end in;
+ * each call tokenizes from there to the end (the still-open last line included).
+ *
+ * Re-highlighting the whole module instead cost ~85 ms per pass at 15KB, ~220 ms at
+ * 30KB and ~430 ms at 45KB — on the main thread, every 90 ms throttle tick of a
+ * build — so the stage lagged and the page stuttered behind a stream that was on time.
+ * Measured identical output to a full pass, at ~7 ms a pass.
+ *
+ * A call that does not extend the previous one (a new file, a reset) starts over.
+ * Returns one HTML string per source line. Calls must not overlap.
+ */
+export function streamHighlighter(lang = 'js'): (code: string) => Promise<string[]> {
+  let doneText = ''
+  let doneLines: string[] = []
+  let state: GrammarState | undefined
+
+  async function lines(code: string, grammarState: GrammarState | undefined) {
+    const hl = await getHighlighter()
+    const { hastToHtml } = await import('shiki/core')
+    const root = hl.codeToHast(code, { ...shikiOptions(lang), grammarState })
+    const inner = hastToHtml(root).match(/<code[^>]*>([\s\S]*?)<\/code>/)?.[1] ?? escapeHtml(code)
+    return { html: inner.split('\n'), state: hl.getLastGrammarState(root) }
+  }
+
+  return async (code) => {
+    try {
+      if (!code.startsWith(doneText)) {
+        doneText = ''
+        doneLines = []
+        state = undefined
+      }
+      const rest = code.slice(doneText.length)
+      const cut = rest.lastIndexOf('\n')
+      if (cut >= 0) {
+        const settled = await lines(rest.slice(0, cut), state)
+        doneLines = doneLines.concat(settled.html)
+        state = settled.state
+        doneText += rest.slice(0, cut + 1)
+      }
+      return doneLines.concat((await lines(code.slice(doneText.length), state)).html)
+    } catch {
+      doneText = ''
+      doneLines = []
+      state = undefined
+      return escapeHtml(code).split('\n')
+    }
   }
 }
 

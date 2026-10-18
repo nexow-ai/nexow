@@ -561,10 +561,12 @@ describe('DashboardCanvas', () => {
     })
   })
   describe('scrollable canvas', () => {
-    // The paper (the patterned content layer) must keep covering the scrollport
-    // when a screen enables scroll. Pinning it to a pixel snapshot of the last
-    // measure is what left a blank band under the dots after a resize / chrome
-    // change — percentages of the live scrollport grow with it.
+    // The paper must cover the whole scrollport, not just the boxes. A percentage
+    // of this layer resolves against those boxes once the canvas scrolls, so the
+    // dots (and the right-click that opens the canvas menu) used to stop where
+    // the widgets stopped. The length is the live measure: the scrollport, or
+    // the content when that runs past the fold. min-height stays a percentage so
+    // a scrollport that grows before the next measure still covers.
     function stubCanvasSize(w: number, h: number) {
       for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
         Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
@@ -576,7 +578,7 @@ describe('DashboardCanvas', () => {
       }
     }
 
-    it('does not pin the paper to a pixel viewport when scroll is on and nothing is past the fold', async () => {
+    it('covers the whole scrollport when scroll is on and nothing is past the fold', async () => {
       const restore = stubCanvasSize(1440, 900)
       try {
         const wrapper = await mountSuspended(DashboardCanvas, {
@@ -589,9 +591,34 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).not.toMatch(/height:\s*900px/)
+        // The box only occupies the corner. Both axes still reach the scrollport,
+        // or the empty screen is not part of the canvas.
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
         expect(style).toMatch(/min-height:\s*100%/)
+        expect(style).toContain('position: absolute')
         expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-y-auto')
+      } finally {
+        restore()
+      }
+    })
+
+    it('covers both edges of the scrollport when both axes scroll and the boxes sit in the corner', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowXScroll: true,
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.35, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
       } finally {
         restore()
       }
@@ -610,9 +637,10 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        // 0.8 + 0.5 = 1.3 viewports. A percentage tracks a later screen-size
-        // change; 1170px would stay put and leave a blank band under the pattern.
-        expect(style).toMatch(/height:\s*130%/)
+        // 0.8 + 0.5 = 1.3 viewports: the paper runs past the fold, and the
+        // cross axis still covers the full scrollport.
+        expect(style).toMatch(/height:\s*1170px/)
+        expect(style).toMatch(/width:\s*1440px/)
       } finally {
         restore()
       }
@@ -634,7 +662,7 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).toMatch(/height:\s*150%/)
+        expect(style).toMatch(/height:\s*1350px/)
       } finally {
         restore()
       }
@@ -657,7 +685,8 @@ describe('DashboardCanvas', () => {
         const root = wrapper.find('.canvas-grid')
         expect(root.classes()).toContain('overflow-y-auto')
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).not.toMatch(/height:\s*\d+px/)
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
         expect(style).toMatch(/min-height:\s*100%/)
       } finally {
         restore()

@@ -95,6 +95,7 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
     messages,
     send,
+    prewarm: vi.fn(async () => {}),
     retry,
     editLastPrompt,
     hydrate,

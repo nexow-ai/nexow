@@ -487,6 +487,16 @@ export function validateWidgetSummarizeBody(body: unknown): Violation | null {
   )
 }
 
+/** /api/widgets/prewarm: the stable context block is one text content block, so it
+ *  takes the same cap as one in a chat turn — a block a turn may send can be warmed. */
+export function validateWidgetPrewarmBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  return (
+    capString('stable', b.stable, FIELD_CAPS.text)
+    ?? capString('model', b.model, 128)
+  )
+}
+
 /** Valid names for rows in the cloud-mode secrets vault (user_secrets):
  *  `connection:<connectionId>` for a connection's credentials, or `anthropic`
  *  for the BYOK key. Anything else is rejected so the vault can't be used as
