@@ -24,7 +24,7 @@ import {
   type WfpConfig
 } from '~~/server/utils/widgetApps/wfpEngine'
 import { preludeDir } from '~~/server/utils/widgetApps/nodeEngine'
-import type { EngineDeployment } from '~~/server/utils/widgetApps/engine'
+import type { DeployInput, EngineDeployment } from '~~/server/utils/widgetApps/engine'
 
 const MANIFEST = {
   version: 1,

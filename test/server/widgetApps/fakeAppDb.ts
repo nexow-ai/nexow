@@ -69,7 +69,7 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
   class Query {
     private filters: Filter[] = []
     private selected = false
-    private single: 'single' | 'maybe' | null = null
+    private mode: 'single' | 'maybe' | null = null
     private limitN: number | null = null
     private sortBy: { col: string; asc: boolean } | null = null
     private writeOrRejected = false
@@ -96,8 +96,8 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
     select(_cols?: string) { this.selected = true; return this }
     limit(n: number) { this.limitN = n; return this }
     order(col: string, opts?: { ascending?: boolean }) { this.sortBy = { col, asc: opts?.ascending !== false }; return this }
-    maybeSingle() { this.single = 'maybe'; return this }
-    single() { this.single = 'single'; return this }
+    maybeSingle() { this.mode = 'maybe'; return this }
+    single() { this.mode = 'single'; return this }
 
     private rows(): Row[] { return db.tables[this.table] ?? (db.tables[this.table] = []) }
 
@@ -176,8 +176,8 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
           break
         }
       }
-      if (this.single === 'maybe') return { data: out[0] ?? null, error: null }
-      if (this.single === 'single') return out[0] ? { data: out[0], error: null } : { data: null, error: { message: 'no rows returned' } }
+      if (this.mode === 'maybe') return { data: out[0] ?? null, error: null }
+      if (this.mode === 'single') return out[0] ? { data: out[0], error: null } : { data: null, error: { message: 'no rows returned' } }
       if (this.op !== 'select' && !this.selected) return { data: null, error: null }
       return { data: out.map((r) => ({ ...r })), error: null }
     }

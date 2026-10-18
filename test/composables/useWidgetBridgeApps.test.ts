@@ -162,8 +162,11 @@ function makeBridge(opts: { app?: boolean; lineageId?: string | null } = {}) {
 type FetchMock = ReturnType<typeof vi.fn>
 let fetchMock: FetchMock
 
+// Both readers: the bridge's shared postJson() (target resolution) reads
+// `.json()`, the app routes' appPost() reads `.text()` so it can keep an
+// `{ ok:false }` body that arrived with a 4xx.
 function jsonResponse(body: unknown, status = 200) {
-  return { ok: status < 400, status, text: async () => JSON.stringify(body) }
+  return { ok: status < 400, status, text: async () => JSON.stringify(body), json: async () => body }
 }
 
 beforeEach(() => {
