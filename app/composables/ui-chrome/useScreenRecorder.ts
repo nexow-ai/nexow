@@ -195,6 +195,18 @@ const cropped = ref(false)
 /** Set if the tab was ever hidden mid-recording, so the review can say so. */
 const wasHidden = ref(false)
 
+/** Phase of the singleton, readable without running the recorder's setup.
+ *  The camera widget watches it so a finished screen or window take can be
+ *  filed into the roll. */
+export function screenRecorderPhase() {
+  return state
+}
+
+/** The finished take, same reason as `screenRecorderPhase`. */
+export function screenRecorderResult() {
+  return result
+}
+
 // Live handles. Not reactive: these are devices, not view state.
 let displayStream: MediaStream | null = null
 let cameraStream: MediaStream | null = null
@@ -803,8 +815,14 @@ export function useScreenRecorder() {
    * Start recording. The finished file arrives on `result` when it stops.
    *
    * With no target this is the toolbar's dashboard take, exactly as before.
+   *
+   * `includeCamera: false` skips the bubble for this take only. The camera
+   * widget passes it because the camera is already on screen, and a second
+   * getUserMedia often fails while that device is busy. The persisted bubble
+   * preference is left alone.
    */
-  async function start(opts: { target?: RecordTarget } = {}): Promise<void> {
+  async function start(opts: { target?: RecordTarget; includeCamera?: boolean } = {}): Promise<void> {
+    const wantCamera = opts.includeCamera ?? cameraRequested.value
     // Guards a double-click on the toolbar button: a second concurrent
     // getDisplayMedia throws, but the first would already have opened devices.
     if (state.value !== 'idle') return
@@ -871,7 +889,7 @@ export function useScreenRecorder() {
 
       // 2. Then the microphone, 3. then the camera. Activation is already spent.
       micStream = micRequested.value ? await openMic() : null
-      cameraStream = cameraRequested.value ? await openCamera() : null
+      cameraStream = wantCamera ? await openCamera() : null
       cameraStreamRef.value = cameraStream
       cameraLive.value = !!cameraStream
       cameraAvailable.value = !!cameraStream

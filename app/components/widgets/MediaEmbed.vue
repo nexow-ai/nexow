@@ -52,11 +52,6 @@ const accessError = ref<string | null>(null)
  *  so the only way forward is the user's own Browserbase key. */
 const needsOwnKey = ref(false)
 const localBlock = ref<WebEmbedBlock | null>(null)
-const cameraVideoEl = ref<HTMLVideoElement | null>(null)
-const cameraStream = ref<MediaStream | null>(null)
-const cameraLoading = ref(false)
-const cameraError = ref('')
-const cameraFacingMode = ref<'user' | 'environment'>('user')
 const embedFrameEl = ref<HTMLIFrameElement | null>(null)
 const youtubeErrorCode = ref<number | null>(null)
 /** Bumped to force a fresh iframe when the viewer retries a refused video. */
@@ -103,11 +98,8 @@ const paidHint = computed(() =>
 const signInRequirement = computed(() => t('widget.web.signInRequired'))
 const upgradeRequirement = computed(() => t('widget.web.tierRequired', { tier: webAccess.planName('remoteBrowser') }))
 const browserbaseRequirement = computed(() => t('widget.web.needsBrowserbase'))
-const cameraRunning = computed(() => !!cameraStream.value)
-const cameraSupported = computed(() =>
-  typeof navigator !== 'undefined' &&
-  !!navigator.mediaDevices &&
-  typeof navigator.mediaDevices.getUserMedia === 'function'
+const cameraFacing = computed(() =>
+  props.media.kind === 'camera' ? props.media.facingMode : undefined
 )
 
 const blockedWeb = computed(() =>
@@ -209,47 +201,6 @@ async function checkWebBlock(): Promise<void> {
   } catch (err) {
     console.warn('[nexow] web embed component preflight failed', err)
   }
-}
-
-function stopCamera(): void {
-  const stream = cameraStream.value
-  if (stream) {
-    for (const track of stream.getTracks()) track.stop()
-  }
-  cameraStream.value = null
-  if (cameraVideoEl.value) cameraVideoEl.value.srcObject = null
-}
-
-async function startCamera(mode = cameraFacingMode.value): Promise<void> {
-  cameraError.value = ''
-  if (!cameraSupported.value) {
-    cameraError.value = 'Camera is not available in this browser.'
-    return
-  }
-  cameraLoading.value = true
-  try {
-    stopCamera()
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: mode } }
-    })
-    cameraFacingMode.value = mode
-    cameraStream.value = stream
-    await nextTick()
-    if (cameraVideoEl.value) {
-      cameraVideoEl.value.srcObject = stream
-      await cameraVideoEl.value.play().catch(() => {})
-    }
-  } catch (err) {
-    cameraError.value = err instanceof Error ? err.message : 'Camera permission was denied.'
-    stopCamera()
-  } finally {
-    cameraLoading.value = false
-  }
-}
-
-async function switchCamera(): Promise<void> {
-  await startCamera(cameraFacingMode.value === 'user' ? 'environment' : 'user')
 }
 
 const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
@@ -663,13 +614,6 @@ watch(
     webZoom.value = 1
     youtubeErrorCode.value = null
     stopYoutubeHandshake()
-    cameraError.value = ''
-    cameraLoading.value = false
-    if (props.media.kind === 'camera') {
-      cameraFacingMode.value = props.media.facingMode ?? 'user'
-    } else {
-      stopCamera()
-    }
     videoError.value = ''
     videoLoading.value = false
     if (props.media.kind === 'video') {
@@ -765,7 +709,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('message', onFrameMessage)
   stopYoutubeHandshake()
-  stopCamera()
   teardownDirectVideo()
   // The widget is going away; the metered browser behind it should too.
   void releaseRemote()
@@ -776,57 +719,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="rootEl" class="absolute inset-0 bg-black">
-    <div
+    <WidgetsCameraEmbed
       v-if="media.kind === 'camera'"
-      class="relative flex h-full w-full items-center justify-center overflow-hidden bg-black text-white"
-    >
-      <video
-        v-show="cameraRunning"
-        ref="cameraVideoEl"
-        class="h-full w-full object-cover"
-        autoplay
-        playsinline
-        muted
-      />
-      <div v-if="!cameraRunning" class="flex max-w-[20rem] flex-col items-center gap-3 px-5 text-center">
-        <span class="flex size-10 items-center justify-center rounded-lg border border-neutral-400/25 bg-neutral-400/10 text-white">
-          <UIcon name="i-lucide-camera" class="size-5" />
-        </span>
-        <div class="space-y-1">
-          <p class="text-sm font-semibold">{{ media.title }}</p>
-          <p class="text-xs leading-5 text-white/60">Camera stays local to this browser.</p>
-        </div>
-        <button
-          type="button"
-          class="web-embed-action-btn web-embed-toolbar-btn--server"
-          :disabled="cameraLoading"
-          @click="startCamera()"
-        >
-          <UIcon name="i-lucide-video" class="size-3.5 shrink-0" />
-          <span>{{ cameraLoading ? 'Starting...' : 'Start camera' }}</span>
-        </button>
-        <p v-if="cameraError" class="text-xs leading-5 text-red-400">{{ cameraError }}</p>
-      </div>
-      <div v-else class="absolute right-2 top-2 z-10 flex items-center gap-1">
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral"
-          :disabled="cameraLoading"
-          @click="switchCamera"
-        >
-          <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-          <span>Switch</span>
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral"
-          @click="stopCamera"
-        >
-          <UIcon name="i-lucide-video-off" class="size-3.5 shrink-0" />
-          <span>Stop</span>
-        </button>
-      </div>
-    </div>
+      :title="media.title"
+      :facing-mode="cameraFacing"
+    />
 
     <div
       v-else-if="remoteUrl"
