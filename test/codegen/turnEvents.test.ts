@@ -1,0 +1,241 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import {
+  TURN_EVENT_CAPS,
+  actionsFromEvents,
+  boundToolInput,
+  capTurnEvents,
+  createTurnRecorder,
+  sumTurnUsage,
+  toolMetaFromResult,
+  type WidgetTurnEvent
+} from '~/codegen/turnEvents'
+
+const usage = (outputTokens: number) => ({ inputTokens: 10, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 })
+
+describe('createTurnRecorder — block state machine', () => {
+  it('opens text lazily, closes it on the boundary, never opens an empty block on \\f', () => {
+    const r = createTurnRecorder()
+    r.textBoundary() // eager boundary before round 2 of a tools-only round
+    expect(r.events()).toEqual([])
+    r.text('I will ')
+    r.text('probe first.')
+    r.textBoundary()
+    r.textBoundary()
+    r.text('Done.')
+    const ev = r.events()
+    expect(ev.map((e) => e.type)).toEqual(['text', 'text'])
+    expect(ev[0]).toMatchObject({ text: 'I will probe first.', done: true })
+    expect(ev[1]).toMatchObject({ text: 'Done.', done: false })
+    expect(r.lastText()).toBe('Done.')
+  })
+
+  it('thinking → text → tool close each other in order; the round separator opens nothing', () => {
+    const r = createTurnRecorder()
+    r.thinking('Need the shape')
+    r.text('Checking the API.')
+    r.toolStart({ id: 'tu1', name: 'probe_url', input: { url: 'https://api.example.com/v1?x=1' } })
+    r.thinking('\n\n') // the loop's separator before round 2's reasoning
+    r.thinking('Looks fine')
+    r.text('Built it.')
+    const types = r.events().map((e) => e.type)
+    expect(types).toEqual(['thinking', 'text', 'tool', 'thinking', 'text'])
+    expect(r.events()[0]).toMatchObject({ type: 'thinking', done: true })
+    expect(r.events()[1]).toMatchObject({ type: 'text', done: true })
+    expect(r.events()[3]).toMatchObject({ type: 'thinking', text: 'Looks fine', done: true })
+  })
+
+  it('a lane tool (verifier) running beside the prose does not split the text block', () => {
+    const r = createTurnRecorder()
+    r.text('Here is ')
+    r.toolStart({ name: 'probe_url', input: { url: 'https://h.example/a' }, agent: 'verifier' })
+    r.text('the summary.')
+    r.toolEnd({ name: 'probe_url', input: { url: 'https://h.example/a' }, agent: 'verifier', result: 'HTTP 200 (JSON)\n{}' })
+    const texts = r.events().filter((e) => e.type === 'text')
+    expect(texts).toHaveLength(1)
+    expect(texts[0]).toMatchObject({ text: 'Here is the summary.' })
+    const tool = r.events().find((e) => e.type === 'tool')
+    expect(tool).toMatchObject({ status: 'done', agent: 'verifier', meta: { status: 200, json: true } })
+  })
+})
+
+describe('createTurnRecorder — tool rows', () => {
+  it('pairs end with start by tool_use id and records ok/result/meta/ms', () => {
+    let t = 1000
+    const r = createTurnRecorder({ now: () => t })
+    r.toolStart({ id: 'a', name: 'read_file', input: { path: 'index.js' } })
+    r.toolStart({ id: 'b', name: 'read_file', input: { path: 'lib/x.js' } })
+    t = 1250
+    r.toolEnd({ id: 'b', name: 'read_file', input: { path: 'lib/x.js' }, ok: true, result: 'lib/x.js (12 lines)\n1 | x' })
+    const [a, b] = r.events()
+    expect(a).toMatchObject({ status: 'running' })
+    expect(b).toMatchObject({ status: 'done', meta: { lines: 12 }, ms: 250 })
+    t = 1300
+    r.toolEnd({ id: 'a', name: 'read_file', input: { path: 'index.js' }, ok: false, result: 'No file at "index.js".' })
+    expect(a).toMatchObject({ status: 'error', ms: 300, result: 'No file at "index.js".' })
+  })
+
+  it('without ids, pairs the oldest running row of the same tool + label + lane (old servers)', () => {
+    const r = createTurnRecorder()
+    r.toolStart({ name: 'probe_url', input: { path: 'https://a.example/x' } })
+    r.toolStart({ name: 'probe_url', input: { path: 'https://a.example/x' } })
+    r.toolEnd({ name: 'probe_url', input: { path: 'https://a.example/x' } })
+    const rows = r.events()
+    expect(rows[0]).toMatchObject({ status: 'done' })
+    expect(rows[1]).toMatchObject({ status: 'running' })
+  })
+
+  it('an end without a start still makes a row', () => {
+    const r = createTurnRecorder()
+    r.toolEnd({ id: 'z', name: 'list_files', input: {}, ok: true, result: '3 files · 1.2 KB\n…' })
+    expect(r.events()).toHaveLength(1)
+    expect(r.events()[0]).toMatchObject({ type: 'tool', name: 'list_files', status: 'done', meta: { lines: 3 } })
+  })
+
+  it('web searches are tool rows keyed by id with their results in meta', () => {
+    const r = createTurnRecorder()
+    r.searchStart({ id: 's1', query: 'tide api' })
+    r.searchEnd({ id: 's1', results: [{ title: 'T', url: 'https://t' }] })
+    expect(r.events()[0]).toMatchObject({ type: 'tool', name: 'web_search', input: { query: 'tide api' }, status: 'done', meta: { results: [{ title: 'T', url: 'https://t' }] } })
+  })
+
+  it('bounds tool inputs: edit snippets are capped, write_file content is dropped', () => {
+    const big = 'x'.repeat(5000)
+    expect(boundToolInput('edit_file', { path: 'a.js', old_string: big, new_string: 'y', replace_all: true })).toEqual({
+      path: 'a.js',
+      old_string: `${'x'.repeat(TURN_EVENT_CAPS.toolInputString)}…`,
+      new_string: 'y',
+      replace_all: true
+    })
+    expect(boundToolInput('write_file', { path: 'a.js', content: big })).toEqual({ path: 'a.js' })
+    expect(boundToolInput('write_widget', { code: big })).toEqual({ path: 'index.js' })
+    expect(boundToolInput('run_agent', { role: 'research', task: big }).task).toHaveLength(501)
+  })
+})
+
+describe('createTurnRecorder — agents, todos, usage, settle', () => {
+  it('upserts an agent lane by id and nests nothing itself', () => {
+    let t = 0
+    const r = createTurnRecorder({ now: () => t })
+    r.agent({ id: 'verifier', state: 'working', count: 2 })
+    r.toolStart({ name: 'probe_url', input: { url: 'https://h/1' }, agent: 'verifier' })
+    t = 40
+    r.agent({ id: 'verifier', state: 'done', issues: 0 })
+    const [lane] = r.events()
+    expect(lane).toMatchObject({ type: 'agent', role: 'verifier', status: 'done', count: 2, issues: 0, ms: 40 })
+    expect(r.events()).toHaveLength(2)
+    r.agent({ id: 'tu9', role: 'research', title: 'find tides', state: 'working' })
+    r.agent({ id: 'tu9', state: 'done', summary: 'ENDPOINT: …', tokens: 900 })
+    expect(r.events()[2]).toMatchObject({ type: 'agent', role: 'research', title: 'find tides', status: 'done', tokens: 900, summary: 'ENDPOINT: …' })
+  })
+
+  it('keeps ONE todo row and replaces its items in place', () => {
+    const r = createTurnRecorder()
+    r.todo([{ text: 'a', status: 'pending' }, { text: 'b', status: 'pending' }])
+    r.text('hi')
+    r.todo([{ text: 'a', status: 'done' }, { text: 'b', status: 'in_progress' }, { text: '   ', status: 'pending' }])
+    const todos = r.events().filter((e) => e.type === 'todo')
+    expect(todos).toHaveLength(1)
+    expect(todos[0]).toMatchObject({ items: [{ text: 'a', status: 'done' }, { text: 'b', status: 'in_progress' }] })
+    expect(r.events()[0]!.type).toBe('todo')
+  })
+
+  it('sums usage rows and settles open blocks + running rows', () => {
+    const r = createTurnRecorder()
+    r.usage(usage(100), { round: 1 })
+    r.usage(usage(50), { round: 1, agent: 'tu9' })
+    r.thinking('…')
+    r.text('partial')
+    r.toolStart({ id: 'x', name: 'write_file', input: { path: 'a.js' } })
+    r.agent({ id: 'tu9', role: 'research', state: 'working' })
+    const settled = r.settle({ stopped: true })
+    expect(sumTurnUsage(settled).outputTokens).toBe(150)
+    expect(settled.find((e) => e.type === 'thinking')).toMatchObject({ done: true })
+    expect(settled.find((e) => e.type === 'text')).toMatchObject({ done: true })
+    expect(settled.find((e) => e.type === 'tool')).toMatchObject({ status: 'error' })
+    expect(settled.find((e) => e.type === 'agent')).toMatchObject({ status: 'failed' })
+    expect(settled[settled.length - 1]!.type).toBe('interrupted')
+    // A plain copy: mutating the live array does not touch the settled one.
+    r.text('more')
+    expect(settled.find((e) => e.type === 'text')).toMatchObject({ text: 'partial' })
+  })
+
+  it('mutates the array it is given (reactive painting)', () => {
+    const live: WidgetTurnEvent[] = []
+    const r = createTurnRecorder({ getEvents: () => live })
+    r.text('a')
+    r.text('b')
+    expect(live).toHaveLength(1)
+    expect(live[0]).toMatchObject({ text: 'ab' })
+  })
+})
+
+describe('actionsFromEvents — the legacy list', () => {
+  it('reproduces one chip per read/probe/search and ONE writing chip', () => {
+    const r = createTurnRecorder()
+    r.toolStart({ id: '1', name: 'get_venue_doc', input: { path: 'open_meteo/forecast.md' } })
+    r.toolEnd({ id: '1', name: 'get_venue_doc', input: { path: 'open_meteo/forecast.md' }, result: '# doc' })
+    r.toolStart({ id: '2', name: 'probe_url', input: { url: 'https://api.open-meteo.com/v1/forecast?x' } })
+    r.toolEnd({ id: '2', name: 'probe_url', input: { url: 'https://api.open-meteo.com/v1/forecast?x' }, result: 'HTTP 200 (JSON)\n{}' })
+    r.toolStart({ id: '3', name: 'search_public_apis', input: { query: 'tides' } })
+    r.searchStart({ id: 's', query: 'moon' })
+    r.searchEnd({ id: 's', results: [{ title: 'M', url: 'https://m' }] })
+    r.toolStart({ id: '4', name: 'write_file', input: { path: 'lib/a.js', content: '…' } })
+    r.toolEnd({ id: '4', name: 'write_file', input: { path: 'lib/a.js' }, ok: true, result: 'Created lib/a.js (3 lines, 20 B). ' })
+    r.toolStart({ id: '5', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' } })
+    r.toolEnd({ id: '5', name: 'edit_file', input: { path: 'index.js' }, ok: true, result: 'Edited index.js: 1 replacement at line 4. The file is now 9 lines.' })
+    expect(actionsFromEvents(r.events())).toEqual([
+      { kind: 'connector', detail: 'OPEN_METEO', done: true },
+      { kind: 'probe', detail: 'api.open-meteo.com', done: true },
+      { kind: 'api-search', detail: 'tides', done: false },
+      { kind: 'web-search', detail: 'moon', done: true, results: [{ title: 'M', url: 'https://m' }] },
+      { kind: 'writing', done: true }
+    ])
+    expect(r.events().find((e) => e.type === 'tool' && e.name === 'edit_file')).toMatchObject({ meta: { replacements: 1, line: 4, lines: 9 } })
+  })
+
+  it('a failed write earns no writing chip', () => {
+    const r = createTurnRecorder()
+    r.toolStart({ id: '5', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' } })
+    r.toolEnd({ id: '5', name: 'edit_file', input: { path: 'index.js' }, ok: false, result: 'No file at "index.js".' })
+    expect(actionsFromEvents(r.events())).toEqual([])
+  })
+})
+
+describe('toolMetaFromResult', () => {
+  it('reads probe status, JSON-ness and body size', () => {
+    expect(toolMetaFromResult('probe_url', 'HTTP 404 (non-JSON)\nnot found')).toEqual({ status: 404, json: false, bytes: 9 })
+    expect(toolMetaFromResult('probe_url', 'HTTP 204 — empty body. …')).toEqual({ status: 204 })
+    expect(toolMetaFromResult('probe_url', 'Probe failed before reaching the API: x')).toBeUndefined()
+  })
+  it('reads counts from the draft result strings', () => {
+    expect(toolMetaFromResult('write_file', 'Wrote a.js (84 lines, 2.1 KB). ')).toEqual({ lines: 84 })
+    expect(toolMetaFromResult('edit_file', 'Edited a.js: 3 replacements. The file is now 90 lines.')).toEqual({ replacements: 3, lines: 90 })
+    expect(toolMetaFromResult('search_public_apis', 'No keyless API in the directory matches "x".')).toEqual({ lines: 0 })
+    expect(toolMetaFromResult('search_public_apis', '4 keyless https APIs match "x":')).toEqual({ lines: 4 })
+  })
+})
+
+describe('capTurnEvents', () => {
+  it('applies per-event caps and keeps every row while shrinking an oversized message', () => {
+    const events: WidgetTurnEvent[] = []
+    for (let i = 0; i < 60; i++) {
+      events.push({ id: `t${i}`, type: 'tool', name: 'read_file', input: { path: `f${i}.js`, note: 'n'.repeat(1500) }, status: 'done', result: 'r'.repeat(600) })
+    }
+    events.push({ id: 'th', type: 'thinking', text: 'z'.repeat(30_000), done: true })
+    events.push({ id: 'ag', type: 'agent', role: 'review', status: 'done', summary: 's'.repeat(3000), title: 'T'.repeat(200) })
+    const capped = capTurnEvents(events)
+    expect(capped).toHaveLength(events.length)
+    expect(JSON.stringify(capped).length).toBeLessThanOrEqual(TURN_EVENT_CAPS.messageJson)
+    const agent = capped.find((e) => e.type === 'agent')
+    expect(agent && agent.type === 'agent' ? agent.summary!.length : 0).toBe(TURN_EVENT_CAPS.agentSummary + 1)
+    expect(agent && agent.type === 'agent' ? agent.title!.length : 0).toBe(TURN_EVENT_CAPS.agentTitle + 1)
+    // The source array is untouched.
+    expect(events[0]).toMatchObject({ result: 'r'.repeat(600) })
+  })
+
+  it('keeps only the last eventsPerMessage rows', () => {
+    const events: WidgetTurnEvent[] = Array.from({ length: 450 }, (_, i) => ({ id: `u${i}`, type: 'usage' as const, round: i, usage: usage(1) }))
+    expect(capTurnEvents(events)).toHaveLength(TURN_EVENT_CAPS.eventsPerMessage)
+  })
+})
