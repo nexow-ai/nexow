@@ -282,7 +282,7 @@ function onRetry() {
   position: fixed;
   inset: 0;
   z-index: 20;
-  overflow: auto;
+  overflow: hidden;
   background: var(--ui-bg);
   color: var(--ui-text);
 }
@@ -339,6 +339,23 @@ function onRetry() {
   animation: boot-drift-a 30s ease-in-out infinite alternate-reverse;
 }
 
+/* On a light surface the same mixes read as paint, not glow. Pull them back
+   so the aurora stays a wash and the type stays the loudest thing. */
+:global(html:not(.dark)) .boot-blob--a {
+  background: color-mix(in oklch, var(--ui-primary) 32%, transparent);
+}
+:global(html:not(.dark)) .boot-blob--b {
+  background: color-mix(in oklch, #7c3aed 20%, transparent);
+}
+:global(html:not(.dark)) .boot-blob--c {
+  background: color-mix(in oklch, #22d3ee 22%, transparent);
+}
+:global(html:not(.dark)) .boot-blob--d {
+  background: color-mix(in oklch, #818cf8 16%, transparent);
+}
+:global(html:not(.dark)) .boot-halo { opacity: 0.42; }
+:global(html:not(.dark)) .boot-grain { opacity: 0.07; }
+
 .boot-grid {
   background-image: radial-gradient(
     color-mix(in oklch, var(--ui-text) 22%, transparent) 1px,
@@ -366,19 +383,21 @@ function onRetry() {
   position: relative;
   z-index: 1;
   display: flex;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2.75rem 1.5rem 3.25rem;
+  padding: 1.5rem 1.5rem 2rem;
   text-align: center;
 }
 
 .boot-hero {
   position: relative;
-  width: min(22.5rem, 86vw);
+  width: min(22.5rem, 86vw, 48vh);
   aspect-ratio: 1;
   margin-bottom: 0.25rem;
+  flex: 0 1 auto;
 }
 
 .boot-halo {
@@ -641,10 +660,11 @@ function onRetry() {
   to { transform: translateX(130%); }
 }
 
-@media (max-height: 760px) {
-  .boot-hero { width: min(16.5rem, 70vw); }
-  .boot-content { padding-top: 1.5rem; padding-bottom: 2rem; }
+@media (max-height: 720px) {
+  .boot-content { padding-top: 1rem; padding-bottom: 1.25rem; }
   .boot-title { font-size: 1.7rem; }
+  .boot-subtitle { margin-top: 0.45rem; }
+  .boot-retry { margin-top: 1.15rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
