@@ -70,21 +70,23 @@ describe('WidgetsCodeStream', () => {
     expect(lines.filter((l) => l.classes('cs-line--new'))).toHaveLength(2)
   })
 
-  // The reasoning now shows live in the pending chat bubble (WidgetsGenerationActivity)
-  // instead — showing it here too, clipped and scrolling separately, read as two runs
-  // happening at once. See GenerationActivity.test.ts for the reasoning coverage.
-  it('does not render the reasoning — that now lives in the chat bubble', async () => {
+  // The full reasoning lives in the pending chat bubble (WidgetsGenerationActivity).
+  // The stage only borrows its NEWEST line for the empty slot — the wait is where the
+  // eye is — and drops it the moment code lands, so there is never a second readout
+  // competing with the code. See GenerationActivity.test.ts for the full feed.
+  it('shows the latest reasoning line while empty, and only until code lands', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
-    gen.thinking.value = 'Picking a chart library'
+    gen.thinking.value = 'Checking the endpoint\n\nPicking a chart library'
     const wrapper = await mountStage()
     await settle()
 
-    expect(wrapper.text()).not.toContain('Picking a chart library')
-    expect(wrapper.find('.cs-think').exists()).toBe(false)
+    expect(wrapper.find('.code-stream-thought').text()).toBe('Picking a chart library')
+    expect(wrapper.text()).not.toContain('Checking the endpoint')
 
     gen.streamedCode.value = 'const x = 1'
     await settle()
     expect(wrapper.findAll('.cs-line')).toHaveLength(1)
+    expect(wrapper.find('.code-stream-thought').exists()).toBe(false)
   })
 
   it('resets between runs so the next build materializes from scratch', async () => {

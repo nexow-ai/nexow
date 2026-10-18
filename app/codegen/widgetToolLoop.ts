@@ -627,6 +627,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   const clientTools = opts.onApiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
   const tools = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
   const searchesEmitted = new Set<string>()
+  // Whether an earlier round already streamed reasoning — each round's summary then
+  // starts a new paragraph instead of running on from the last sentence.
+  let thoughtBefore = false
 
   // ── Verifier bookkeeping ──────────────────────────────────────────────────
   // Every probe_url URL dispatched this turn — the model's own probes AND the
@@ -758,7 +761,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     let sawThinking = false
     let sawWidgetCode = false
     stream.on('thinking', (delta) => {
-      if (!sawThinking) { sawThinking = true; opts.onPhase?.('thinking') }
+      if (!sawThinking) {
+        sawThinking = true
+        opts.onPhase?.('thinking')
+        if (thoughtBefore) opts.onThinking?.('\n\n')
+        thoughtBefore = true
+      }
       opts.onThinking?.(delta)
     })
     stream.on('text', (delta) => {

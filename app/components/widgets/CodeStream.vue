@@ -12,15 +12,14 @@ import { venueFromDocPath } from '~/codegen/activity'
 // build the same way. This component is the STAGE around it: which widget's
 // stream to show, what the model is doing, and the references it pulled.
 //
-// The reasoning does NOT live here — it shows in the pending chat bubble instead
-// (WidgetsGenerationActivity's compact form), so it stays where the turn itself is,
-// rather than in a panel that only exists while the composer is grown open and
-// disappears the moment the reply settles. This stage renders only the code and the
-// references it pulled while writing it.
+// The reasoning lives in the pending chat bubble (WidgetsGenerationActivity's compact
+// form), so it stays where the turn itself is. The one exception is the empty slot:
+// until the first line lands, the stage shows the reasoning's latest line instead of
+// a quote — the wait is where the eye is, and a joke there hid the model's progress.
 const props = defineProps<{ widgetId: string }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { streamedCode, streamPath, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
+const { streamedCode, streamPath, thinking, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 
 const lineCount = ref(0)
@@ -28,6 +27,11 @@ const hasCode = computed(() => lineCount.value > 0)
 // Highlight by the file being written (README.md is not JavaScript); the highlighter
 // takes an extension and falls back to JS for anything it does not know.
 const language = computed(() => streamPath.value.split('.').pop() || 'js')
+// The reasoning's newest line, tail-clipped so the live end stays in view.
+const thought = computed(() => {
+  const line = thinking.value.trim().split('\n').at(-1)?.trim() ?? ''
+  return line.length > 160 ? `…${line.slice(-160).replace(/^\S*\s/, '')}` : line
+})
 
 // ---- References being pulled + endpoint probes ------------------------------
 // Probes carry their `agent` tag: the verifier's run concurrently with the model's
@@ -115,7 +119,8 @@ const agentLanes = computed(() =>
       <template #empty>
         <p class="code-stream-idle">
           <CodeStreamWaitingCube :size="14" />
-          <CodeStreamWaitingQuote />
+          <span v-if="thought" class="code-stream-thought">{{ thought }}</span>
+          <CodeStreamWaitingQuote v-else />
         </p>
       </template>
     </CodeStreamView>
@@ -242,6 +247,13 @@ const agentLanes = computed(() =>
   align-items: center;
   gap: 0.45rem;
   color: var(--ui-text-dimmed);
+}
+
+.code-stream-thought {
+  max-width: min(36rem, 80%);
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--ui-text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

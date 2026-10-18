@@ -14,7 +14,7 @@ import {
 // turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
 // emitted synchronously during on('text'), then finalMessage() resolves with the
 // turn's content (which may include a tool_use block to drive another round).
-function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown; stopReason?: string }[]) {
+function fakeClient(turns: { text: string[]; thinking?: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown; stopReason?: string }[]) {
   const streamArgs: unknown[] = []
   let i = 0
   const client = {
@@ -25,6 +25,7 @@ function fakeClient(turns: { text: string[]; inputJson?: { partial: string; snap
         return {
           on(event: string, cb: (...args: unknown[]) => void) {
             if (event === 'text') for (const d of turn.text) cb(d)
+            if (event === 'thinking') for (const d of turn.thinking ?? []) cb(d, '')
             if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
             return this
           },
@@ -345,6 +346,16 @@ describe('runWidgetToolLoop chat mode', () => {
     // One record per delta once the flush window has passed — not one replace + one tail.
     expect(patches).toHaveLength(chunks.length)
     expect(reassemble(patches)).toBe('abcde')
+  })
+
+  it('starts each round\'s reasoning on a new paragraph', async () => {
+    const { client } = fakeClient([
+      { text: [''], thinking: ['Checking the API.'], content: [{ type: 'tool_use', id: 'p1', name: 'probe_url', input: { url: 'https://x.test' } }] },
+      { text: ['Done.'], thinking: ['Writing it.'], content: [] }
+    ])
+    let thinking = ''
+    await runWidgetToolLoop({ ...chatBase, client, executeTool: async () => 'ok', onDelta: () => {}, onThinking: (d) => { thinking += d } })
+    expect(thinking).toBe('Checking the API.\n\nWriting it.')
   })
 })
 
