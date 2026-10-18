@@ -1623,6 +1623,7 @@
       "subtitle": "Inicia sesión para abrir tus paneles: tus espacios, widgets y bots siguen a tu cuenta en todos tus dispositivos, en vivo."
     },
     "boot": {
+      "errorEyebrow": "Señal perdida",
       "errorTitle": "No se pudo cargar tu espacio",
       "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
