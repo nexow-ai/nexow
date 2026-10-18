@@ -762,6 +762,24 @@ create policy "Widget app members send channel messages"
 -- RPCs — resolution and membership.
 -- ---------------------------------------------------------------------------
 
+-- 0127's file defines this helper, but that migration was already recorded on
+-- remote before the function was added, so those databases do not have it.
+-- SQL bodies are checked at CREATE time, and widget_app_canonical calls it.
+-- CREATE OR REPLACE keeps databases that did get it from 0127 on the same body.
+create or replace function private.widget_lineage_originator(p_lineage text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.author_id
+    from public.marketplace_assets a
+   where a.lineage_id = p_lineage and a.kind = 'widget'
+   order by a.published_at asc, a.id asc
+   limit 1;
+$$;
+
 /**
  * The CANONICAL deployment of a lineage: the marketplace originator's (0127's
  * private.widget_lineage_originator — the author of the earliest published
