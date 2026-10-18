@@ -1,11 +1,12 @@
-// Open a stored cloud connection (bot_connections) with its credentials decrypted
-// for this call only. Extracted from botRunner so the agents runtime can share it:
-// bots use it for the account fetcher + db sink, agents for query_database /
-// account_snapshot / unattended trading in deployed runs.
+// Open one of the OWNER's stored cloud connections (bot_connections) with its
+// credentials decrypted for this call only — the implementation behind
+// `ctx.connections.*` for a widget backend, shared with the bot runner (account
+// fetcher + db sink) and the agents runtime (query_database / account_snapshot /
+// unattended trading in deployed runs).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import { decryptSecret, keyFingerprint } from './secretBox'
+import { decryptSecret, keyFingerprint } from '../secretBox'
 
 /** A stored cloud connection with its credentials decrypted for this call only. */
 export interface OpenedConnection {

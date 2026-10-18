@@ -19,7 +19,7 @@ import {
   MAX_CONSECUTIVE_FAILURES,
   STALL_GRACE_MS,
   type HealthInput
-} from '~/bots/health'
+} from '~/widgets/apps/health'
 
 const MINUTE = 60_000
 const NOW = Date.parse('2026-08-02T12:00:00.000Z')

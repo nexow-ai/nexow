@@ -46,7 +46,7 @@ import { __resetAppLockGateForTests, setAppLockedForBoot } from '~/utils/securit
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
 import { hubLock, hubUnlock } from '~/connections/dataHub'
 import { abortAllRuns } from '~/copilot/copilotSessions'
-import { abortAllAgentRuns } from '~/agents/runControllers'
+import { abortAllAgentRuns } from '~/widgets/apps/runControllers'
 
 /**
  * Blank the places decrypted secrets outlive their cache, and stop everything still

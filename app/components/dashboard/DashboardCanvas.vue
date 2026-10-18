@@ -91,6 +91,8 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   toggleWidgetHidden,
+  toggleWidgetFloating,
+  raiseFloatingWidget,
   clearWidgets,
   addImageWidget,
   addBoardElement,
@@ -129,6 +131,12 @@ const { links } = useLinks()
 const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
+
+/** Focus a free widget, and if it is a window bring it to the front of that stack. */
+function focusWidgetBox(id: string) {
+  focusedWidgetId.value = id
+  raiseFloatingWidget(props.dashboard.id, id)
+}
 const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
@@ -204,9 +212,9 @@ const boardElements = computed(() => props.dashboard.boardElements ?? [])
 // Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
 // widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
 // magnet, plus `locked` so a box that would refuse to be rearranged is never
-// offered as a swap partner.
+// offered as a swap partner, and `floating` so a window is skipped the same way.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked })),
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
 
@@ -1559,7 +1567,7 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
-        @focus="focusedWidgetId = w.id"
+        @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
         @drag-end="endGesture()"
@@ -1573,6 +1581,7 @@ async function confirmRemoveWidget() {
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
         @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
+        @toggle-floating="toggleWidgetFloating(props.dashboard.id, w.id)"
       />
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap

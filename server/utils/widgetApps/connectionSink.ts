@@ -1,13 +1,14 @@
-// The bot DATABASE sink: append a bot's emitted signals as rows to a table in one
-// of the user's own connected databases ('db' delivery).
+// The connection DATABASE sink: append emitted signals as rows to a table in one
+// of the user's own connected databases (a bot's 'db' delivery; a widget
+// backend's `ctx.connections.sinkInsert`).
 //
 // WHY THIS IS NOT THE WIDGET QUERY PATH. /api/connections/{postgres,clickhouse}
 // are the authoritative READ-ONLY boundary: the SQL arriving there originates in
 // untrusted, AI-generated widget code, so those routes reject anything that isn't
 // a single read statement AND open the session read-only. That guard is not
 // relaxed here, and this module is not reachable from a widget or from any
-// client-callable route — it runs only inside the bot runner, on the server, with
-// credentials the runner just decrypted.
+// client-callable route — it runs only inside the bot runner / backend host, on
+// the server, with credentials the runner just decrypted.
 //
 // The carve-out is narrow by construction rather than by policy:
 //   * The SQL is built HERE, from a fixed column list. No caller supplies SQL.
@@ -27,9 +28,9 @@
 
 import { Client } from 'pg'
 import { parseSinkTable, SINK_COLUMNS, type SinkRow } from '~/bots/contract'
-import type { EmittedSignal } from '~/bots/contract'
-import { parsePgPort, pgError, pgSslConfig } from './postgres'
-import { clickhouseBaseUrl, clickhouseError } from './clickhouse'
+import type { EmittedSignal } from '~/widgets/apps/processors'
+import { parsePgPort, pgError, pgSslConfig } from '../postgres'
+import { clickhouseBaseUrl, clickhouseError } from '../clickhouse'
 
 /** Bound one run's write, so a pathological processor can't stream unbounded rows
  *  into the user's database (and blow the statement/body size along the way). */

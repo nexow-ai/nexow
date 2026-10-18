@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp'
 
 export interface RateRule {
   limit: number
@@ -79,7 +79,12 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   scrape: { limit: 20, windowMs: 60_000 },
   // One anonymous sample per session, sent on tab-hide: a person with several tabs open
   // (or a reload loop) still fits, a script hammering it does not.
-  rum: { limit: 20, windowMs: 60_000 }
+  rum: { limit: 20, windowMs: 60_000 },
+  // Widget app backends (`/api/widgets/apps/*`): deploy / call / status / members —
+  // auth-gated, and the `call` path is what a running canvas copy hits, so a
+  // connection-like budget rather than codegen's. Carved out of the generic
+  // widgets prefix so a platform-codegen kill-switch cannot block a deploy.
+  widgetApp: { limit: 60, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -122,7 +127,11 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A scrape body is a key + a url + a couple of small options — tiny.
   scrape: 8 * 1024,
   // A sample is ~400 bytes of numbers and enums.
-  rum: 2 * 1024
+  rum: 2 * 1024,
+  // `secrets` carries one secret value (the vault's 32KB per-field cap applies) and
+  // `call` carries a route input; neither is a code tree (the server reads the
+  // widget's files from user_docs itself, never from the body).
+  widgetApp: 64 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -211,7 +220,7 @@ export const FIELD_CAPS = {
   // Widget chat `previousFiles` — the file tree the route's file tools edit. Mirrors
   // MAX_FILES / MAX_FILE_CHARS / MAX_TREE_CHARS in app/widgets/files.ts (this module
   // stays import-free on purpose); a test pins the three pairs equal.
-  fileCount: 32,
+  fileCount: 48,
   file: 300_000,
   filesTotal: 300_000,
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
@@ -240,6 +249,10 @@ export function guardScope(path: string): GuardScope | null {
   // "Went well" build feedback also spends no AI tokens — same carve-out as report,
   // matched before the generic widgets prefix.
   if (p.startsWith('/api/widgets/like')) return 'buildLike'
+  // Widget app deployments spend no AI tokens; matched BEFORE the generic widgets
+  // prefix so the platform-codegen kill-switch (NEXOW_PLATFORM_CODEGEN=off) cannot
+  // take deploys and backend calls down with it.
+  if (p.startsWith('/api/widgets/apps/')) return 'widgetApp'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
   // platform-mode off-switch); the run path is its own lighter scope. Match the

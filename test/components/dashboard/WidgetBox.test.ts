@@ -213,6 +213,22 @@ describe('WidgetBox', () => {
     expect(updates!.some(([patch]) => patch?.title === 'Renamed')).toBe(true)
   })
 
+  it('a floating window paints above a resting tile', async () => {
+    const wrapper = await mount({ widget: { floating: true, floatZ: 1 } })
+    const style = wrapper.find('div.absolute').attributes('style') ?? ''
+    expect(style).toContain('z-index: 33')
+    expect(wrapper.find('.widget-box--window').exists()).toBe(true)
+  })
+
+  it('right-click offers a float-as-window toggle', async () => {
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    const row = menuRow('Float as window')
+    expect(row).toBeTruthy()
+    row!.click()
+    expect(wrapper.emitted('toggleFloating')).toBeTruthy()
+  })
+
   it('right-click opens the context menu (teleported) with action items', async () => {
     const wrapper = await mount()
     await wrapper.find('div.absolute').trigger('contextmenu')

@@ -120,7 +120,6 @@ const agentLanes = computed(() =>
         <p class="code-stream-idle">
           <CodeStreamWaitingCube :size="14" />
           <span v-if="thought" class="code-stream-thought">{{ thought }}</span>
-          <CodeStreamWaitingQuote v-else />
         </p>
       </template>
     </CodeStreamView>

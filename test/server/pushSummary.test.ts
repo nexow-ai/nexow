@@ -6,7 +6,7 @@
 // cases are all about what it REFUSES to put there.
 import { describe, it, expect, vi } from 'vitest'
 
-// botRunner pulls in botSink, which imports `pg` — its CJS/ESM interop blows up
+// botRunner pulls in connectionSink, which imports `pg` — its CJS/ESM interop blows up
 // under vitest and nothing here connects to a database.
 vi.mock('pg', () => ({ Client: class {}, default: { Client: class {} } }))
 

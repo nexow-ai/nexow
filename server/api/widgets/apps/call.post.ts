@@ -1,0 +1,82 @@
+// POST /api/widgets/apps/call { lineageId, target, name, input }
+//
+// `ctx.backend.call(name, input)` from a widget's frontend. The host made this
+// request with the viewer's session, so the caller is always a signed-in account;
+// the route's `auth` tier then decides whether THIS account may call it.
+//
+// The frontend contract resolves `null` for environmental states (nothing deployed,
+// tier not met): those are `{ ok:true, result:null, reason }`, so a widget on a
+// canvas whose backend is paused renders its empty state instead of an error
+// toast. A route that does not exist in the manifest is a PROGRAM error — the
+// author's frontend and backend disagree — and is a 404 the Logs tab shows.
+//
+// Only failed api runs are persisted (`recordRun` on error): a successful call is
+// the common case and a run row per click would drown the timeline.
+
+import { serverSupabaseServiceRole } from '#supabase/server'
+import type { Database } from '~/types/database.types'
+import {
+  appAuthSatisfied,
+  appCloudflareEnv,
+  appRoleOf,
+  appStringField,
+  appTargetField,
+  appUsernameOf,
+  readAppBody,
+  requireAppUser,
+  resolveAppDeployment
+} from '../../../utils/widgetApps/appRoutes'
+import { invokeDeployment, recordRun, runStatusOf } from '../../../utils/widgetApps/deployments'
+import { bumpAppUsage } from '../../../utils/widgetApps/usage'
+
+export default defineEventHandler(async (event) => {
+  const userId = await requireAppUser(event, 'call this app')
+  const body = await readAppBody(event)
+  const lineageId = appStringField(body, 'lineageId')
+  const target = appTargetField(body)
+  const name = appStringField(body, 'name', 64)
+  const input = body.input === undefined ? null : body.input
+
+  const supabase = serverSupabaseServiceRole<Database>(event)
+  const deployment = await resolveAppDeployment(supabase, lineageId, target, userId)
+  if (!deployment || deployment.status !== 'active') return { ok: true, result: null, reason: 'notDeployed' }
+
+  const route = deployment.manifest.api?.[name]
+  if (!route) throw createError({ statusCode: 404, statusMessage: 'unknown route' })
+
+  const role = await appRoleOf(supabase, deployment.id, userId)
+  if (!appAuthSatisfied(route.auth, role)) return { ok: true, result: null, reason: 'forbidden' }
+
+  const username = await appUsernameOf(supabase, userId)
+  const caller = { id: userId, username, role }
+  const startedAt = new Date().toISOString()
+  const { envelope, durationMs } = await invokeDeployment({
+    supabase,
+    env: appCloudflareEnv(event),
+    deployment,
+    kind: 'api',
+    name,
+    trigger: 'api',
+    caller,
+    call: { method: route.method, route: name, query: {}, body: input, caller },
+    input
+  })
+  void bumpAppUsage(supabase, deployment.id, 'api', envelope)
+  if (envelope.ok) return { ok: true, result: envelope.result ?? null }
+
+  await recordRun(supabase, {
+    deployment_id: deployment.id,
+    deployer_id: deployment.deployer_id,
+    trigger: 'api',
+    name,
+    status: runStatusOf(envelope),
+    started_at: startedAt,
+    finished_at: new Date().toISOString(),
+    duration_ms: durationMs,
+    wa_calls: envelope.usage.waCalls,
+    logs: envelope.logs,
+    error: envelope.error?.message ?? 'error',
+    caller_id: userId
+  })
+  return { ok: false, error: envelope.error?.message ?? 'error' }
+})

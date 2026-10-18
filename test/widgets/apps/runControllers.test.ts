@@ -9,7 +9,7 @@ import {
   abortAllAgentRuns,
   clearAgentRunController,
   setAgentRunController
-} from '~/agents/runControllers'
+} from '~/widgets/apps/runControllers'
 
 // Module scope survives between tests; a run left registered would be aborted by the
 // next test's abortAll and read as a false pass.

@@ -40,6 +40,13 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/like')).toBe('buildLike')
     expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
   })
+  it('carves widget app deployments out of the /api/widgets/ codegen catch-all', () => {
+    // A deploy spends no AI tokens; inheriting the codegen scope would let the
+    // platform-codegen kill-switch block deploys and every ctx.backend.call.
+    expect(guardScope('/api/widgets/apps/deploy')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/call?x=1')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/status')).toBe('widgetApp')
+  })
   it('maps Copilot report/like out of the /api/copilot/ codegen catch-all', () => {
     expect(guardScope('/api/copilot/report')).toBe('buildReport')
     expect(guardScope('/api/copilot/report?x=1')).toBe('buildReport')

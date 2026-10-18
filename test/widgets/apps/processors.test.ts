@@ -1,9 +1,11 @@
 // @vitest-environment node
 //
-// Pure-logic coverage for the bot contract: spec validation, each
-// processor's edge-triggered firing, the schedule parser, and a static guard that
-// the executor path contains no eval()/new Function() (the whole reason Tier 1 is
-// declarative rather than arbitrary code).
+// Pure-logic coverage for the processor library (`@nexow/processors`,
+// app/widgets/apps/processors.ts) and the bot config that still lives in
+// app/bots/contract.ts: spec validation, each processor's edge-triggered firing,
+// the delivery/sink/webhook normalizers, the schedule parser, and a static guard
+// that the executor path contains no eval()/new Function() (the whole reason the
+// processors are declarative rather than arbitrary code).
 
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
@@ -11,6 +13,11 @@ import {
   validateSpec,
   runProcessor,
   rsiValue,
+  PROCESSORS,
+  MAX_SOURCE_LIMIT,
+  type BotSpec
+} from '~/widgets/apps/processors'
+import {
   scheduleToMs,
   defaultDeliveryFor,
   normalizeDbSink,
@@ -20,10 +27,7 @@ import {
   parseWebhookUrl,
   sinkTableDdl,
   DELIVERIES,
-  PROCESSORS,
-  MAX_SOURCE_LIMIT,
-  SINK_COLUMNS,
-  type BotSpec
+  SINK_COLUMNS
 } from '~/bots/contract'
 import type { Candle } from '~/connections/contract'
 
@@ -363,10 +367,12 @@ describe('sinkTableDdl', () => {
 })
 
 describe('no dynamic code execution', () => {
-  it('the contract module contains no eval()/new Function()', () => {
-    const src = stripComments(readFileSync('app/bots/contract.ts', 'utf8'))
-    expect(src).not.toMatch(/\beval\s*\(/)
-    expect(src).not.toMatch(/new\s+Function/)
+  it('the processor library and the bot contract contain no eval()/new Function()', () => {
+    for (const file of ['app/widgets/apps/processors.ts', 'app/bots/contract.ts']) {
+      const src = stripComments(readFileSync(file, 'utf8'))
+      expect(src, file).not.toMatch(/\beval\s*\(/)
+      expect(src, file).not.toMatch(/new\s+Function/)
+    }
   })
 
   it('every processor kind has a def and validate/run', () => {

@@ -467,6 +467,53 @@ describe('useDashboards', () => {
     expect(a!.fx + a!.fw).toBeLessThanOrEqual(0.4 + 1e-6)
   })
 
+  it('a floating window is neither shoved nor a reason to shove', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, toggleWidgetFloating, raiseFloatingWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    toggleWidgetFloating(d.id, b!.id)
+    expect(b!.floating).toBe(true)
+    expect(b!.floatZ).toBe(0)
+
+    // Dropping the tile on top of the window leaves the window exactly where it is.
+    makeRoomFor(d.id, a!.id)
+    expect(a).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    expect(b).toMatchObject({ fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 })
+
+    // Dropping the window itself rearranges nothing.
+    b!.fx = 0.2
+    makeRoomFor(d.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.2, fy: 0 })
+    expect(b!.fx).toBe(0.2)
+
+    // A second window stacks above the first; focusing the first brings it back.
+    toggleWidgetFloating(d.id, a!.id)
+    expect(a!.floatZ).toBe(1)
+    raiseFloatingWidget(d.id, b!.id)
+    expect(b!.floatZ!).toBeGreaterThan(a!.floatZ!)
+
+    // Back to a tile first (the other box is still a window, so nothing is
+    // shoved). Then the window lands back into the tiling on top of that tile.
+    toggleWidgetFloating(d.id, a!.id)
+    expect(a!.floating).toBeUndefined()
+    expect(a!.fx).toBe(0.2)
+    toggleWidgetFloating(d.id, b!.id)
+    expect(b!.floating).toBeUndefined()
+    expect(b).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    // The tile that was underneath is the one that moves (shortest way out).
+    expect(a!.fy).not.toBe(0)
+  })
+
   it('makeRoomFor is a no-op on a locked screen and on a layout already clean', () => {
     const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

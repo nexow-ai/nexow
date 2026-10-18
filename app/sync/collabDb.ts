@@ -17,6 +17,7 @@
 // not making a read-only screen feel broken, not about security.
 
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import type {
   WidgetChatMessage,
   WidgetDataItem,
@@ -253,6 +254,12 @@ export async function setWidgetApiSpec(
 ): Promise<void> {
   if (refused(widgetId, 'setWidgetApiSpec')) return
   patchHead(sessionId, widgetId, { api: spec && spec.controllers?.length ? spec : undefined })
+}
+
+/** This copy's app state on a collaborative session's copy — see WidgetRecord.app. */
+export async function setWidgetApp(sessionId: string, widgetId: string, state: WidgetAppState | null): Promise<void> {
+  if (refused(widgetId, 'setWidgetApp')) return
+  patchHead(sessionId, widgetId, { app: normalizeWidgetAppState(state) ?? undefined })
 }
 
 export async function setWidgetDraft(sessionId: string, widgetId: string, draft: string): Promise<void> {

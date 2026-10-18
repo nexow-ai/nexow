@@ -29,4 +29,14 @@ describe('canvasBoxZIndex', () => {
     expect(canvasBoxZIndex({ dragging: true, raised: true })).toBe(CANVAS_BOX_Z.dragging)
     expect(canvasBoxZIndex({ dragging: true })).toBeGreaterThan(canvasBoxZIndex({ raised: true }))
   })
+
+  it('stacks a floating window above a focused tile and under a fullscreen box', () => {
+    expect(canvasBoxZIndex({ floating: true })).toBe(CANVAS_BOX_Z.floating)
+    expect(canvasBoxZIndex({ floating: true })).toBeGreaterThan(canvasBoxZIndex({ active: true }))
+    expect(canvasBoxZIndex({ floating: true, floatZ: 2 })).toBeGreaterThan(canvasBoxZIndex({ floating: true, floatZ: 1 }))
+    expect(canvasBoxZIndex({ floating: true, floatZ: 40 })).toBeLessThan(CANVAS_BOX_Z.raised)
+    expect(canvasBoxZIndex({ raised: true, floating: true })).toBe(CANVAS_BOX_Z.raised)
+    expect(canvasBoxZIndex({ othersRaised: true, floating: true })).toBe(CANVAS_BOX_Z.buried)
+    expect(canvasBoxZIndex({ dragging: true, floating: true })).toBe(CANVAS_BOX_Z.dragging)
+  })
 })

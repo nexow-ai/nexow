@@ -239,11 +239,25 @@ export default defineNuxtConfig({
     // Inline CHANGELOG.md for the public docs API on hosts without a repo
     // checkout (Cloudflare Workers). Local `nuxt dev` reads the file from disk
     // in server/utils/changelogSource.ts — skip the 480 KB virtual string there.
-    virtual: isNuxtDev
-      ? {}
-      : {
-        '#nexow-changelog': `export default ${JSON.stringify(changelog)}`
-      },
+    virtual: {
+      ...(isNuxtDev
+        ? {}
+        : { '#nexow-changelog': `export default ${JSON.stringify(changelog)}` }),
+      // The widget-app prelude (server/widgetApps/prelude/{index,ctx}.mjs), inlined
+      // for the Workers for Platforms engine (server/utils/widgetApps/wfpEngine.ts):
+      // every user Worker upload carries these two sources beside the author's
+      // backend, and a Worker has no filesystem to read them from. nodeHost.mjs is
+      // node-only and deliberately left out. A function (not a string) so a dev
+      // rebuild re-reads edited prelude files; ~30 KB, so dev keeps it too.
+      '#nexow-widget-apps-prelude': () => {
+        const read = (name: string) => readFileSync(new URL(`./server/widgetApps/prelude/${name}`, import.meta.url), 'utf8')
+        return [
+          `export const index = ${JSON.stringify(read('index.mjs'))}`,
+          `export const ctx = ${JSON.stringify(read('ctx.mjs'))}`,
+          'export default { index, ctx }'
+        ].join('\n')
+      }
+    },
     scheduledTasks: enableScheduledTasks
       ? {
         // widgets:build re-runs detached widget build jobs (browser closed mid-build)
@@ -251,7 +265,9 @@ export default defineNuxtConfig({
         // agents:tick runs due deployed agents (scheduled cadences + run-now).
         // copilot:run finishes detached Copilot turns (browser closed mid-answer),
         // resuming each from its checkpoint.
-        '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run'],
+        // widgets:apps runs due widget-app jobs, re-drives stuck deployments and
+        // prunes runs/signals (server/tasks/widgets/apps.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         '*/5 * * * *': ['billing:sweep'],
@@ -349,6 +365,18 @@ export default defineNuxtConfig({
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
     secretsKey: '',
+    // Widget apps on Workers for Platforms (server/utils/widgetApps/wfpEngine.ts).
+    // Server-only. NUXT_CF_ACCOUNT_ID + NUXT_CF_API_TOKEN (token scoped to the dispatch
+    // namespace) upload/delete the user Workers; NUXT_WIDGET_APPS_SIGNING_KEY signs the
+    // 60 s invocation tokens (as sensitive as NUXT_SECRETS_KEY — the `_wa/*` routes are
+    // public and it is their only guard). Namespace and service name resolve from each
+    // other (`nexow-widgets-stg` ↔ `nexow-stg`); both empty = production names. When
+    // the account/token are empty, deploys fail closed with a legible error.
+    cfAccountId: '',
+    cfApiToken: '',
+    widgetAppsSigningKey: '',
+    widgetAppsNamespace: '',
+    widgetAppsServiceName: '',
     // Optional remote browser provider for level-3 web embeds. The endpoint should
     // accept POST { url, mode, transport, viewport } with a bearer key and return an
     // embeddable viewerUrl/liveUrl. Server-only; never exposed to the browser.

@@ -40,7 +40,16 @@ const REQUIRED_CTX_METHODS = [
   'usage',
   // ctx.api: a widget calling a published widget API. Documented in the prompt
   // and built in the srcdoc — the pair this guard exists to keep in step.
-  'api'
+  'api',
+  // The APP surface (sandbox-v37). Pinned as dotted paths rather than bare
+  // names: 'app', 'db' and 'backend' are far too common as substrings to prove
+  // anything, while 'ctx.backend.call' can only be there on purpose — the
+  // srcdoc carries each one in the comment above its RPC and the prompt in its
+  // catalogue line.
+  'ctx.backend.call',
+  'ctx.app.me',
+  'ctx.realtime.subscribe',
+  'ctx.db.query'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {

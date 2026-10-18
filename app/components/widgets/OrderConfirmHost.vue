@@ -27,6 +27,7 @@ const title = computed(() => {
   switch (kind.value) {
     case 'closePosition': return 'Confirm close position'
     case 'roomJoin': return 'Join live session?'
+    case 'appJoin': return 'Join this app?'
     case 'walletAddress': return 'Share wallet address?'
     case 'walletTransfer': return 'Approve transaction'
     default: return 'Confirm order'
@@ -37,6 +38,7 @@ const confirmLabel = computed(() => {
   switch (kind.value) {
     case 'closePosition': return 'Close position'
     case 'roomJoin': return 'Join'
+    case 'appJoin': return 'Join app'
     case 'walletAddress': return 'Share address'
     case 'walletTransfer': return 'Approve transfer'
     default: return 'Place order'
@@ -69,6 +71,10 @@ const rows = computed(() => {
     out.push({ label: 'Widget', value: r.widgetTitle })
     out.push({ label: 'Shared with', value: audienceLabel(r.audience) })
     if (r.ownerName) out.push({ label: 'Host', value: r.ownerName })
+  } else if (r.kind === 'appJoin') {
+    out.push({ label: 'Widget', value: r.widgetTitle })
+    if (r.appName && r.appName !== r.widgetTitle) out.push({ label: 'App', value: r.appName })
+    if (r.ownerName) out.push({ label: 'Run by', value: r.ownerName })
   } else if (r.kind === 'walletAddress') {
     out.push({ label: 'Widget', value: r.widgetTitle })
   } else if (r.kind === 'walletTransfer') {
@@ -118,6 +124,12 @@ function onOpenChange(open: boolean) {
         board — and your <span class="font-medium text-highlighted">name and avatar</span> in the
         participant list — becomes visible to the audience below. You can leave at any time by
         closing the widget.
+      </p>
+      <p v-else-if="kind === 'appJoin'" class="mb-3 text-sm text-muted">
+        This widget runs a backend app and wants to register you as a
+        <span class="font-medium text-highlighted">member</span>. The app's operator can see your
+        name and avatar in its member list, and its backend may keep what you do in it under your
+        account. You can leave at any time from the widget's Backend tab.
       </p>
       <p v-else-if="kind === 'walletAddress'" class="mb-3 text-sm text-muted">
         This widget wants to read your connected wallet's

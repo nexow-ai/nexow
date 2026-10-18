@@ -45,8 +45,22 @@ import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useAuth } from '~/composables/account/useAuth'
 import { useWidgetRooms, type WidgetRoomConsumer, type WidgetRoomHandle } from '~/composables/widgets/useWidgetRooms'
 import { useWidgetRoomGrants } from '~/composables/widgets/useWidgetRoomGrants'
+import { useWidgetAppChannels, type WidgetAppChannelHandle } from '~/composables/widgets/useWidgetAppChannels'
 import { useSolanaWallet } from '~/composables/marketplace/useSolanaWallet'
-import type { WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult } from '~/widgets/sandbox'
+import type { WidgetAppTargetInfo, WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult } from '~/widgets/sandbox'
+import {
+  backendReply,
+  EMPTY_DB_PAGE,
+  isValidChannelName,
+  pageFromRows,
+  planDbQuery,
+  resolveAppTarget as resolveAppTargetFrom,
+  toAppMember,
+  UNREACHABLE_REPLY,
+  type AppTargetResolution,
+  type BridgeReply
+} from '~/widgets/apps/bridgeReplies'
+import { appManifestOf } from '~/widgets/apps/tree'
 import type { Json } from '~/types/database.types'
 import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
@@ -344,6 +358,150 @@ export function useWidgetBridge(opts: {
     } catch {
       return null
     }
+  }
+
+  // ── ctx.backend / ctx.app / ctx.db / ctx.realtime ─────────────────────────
+  // The APP side of a widget that ships app.json + backend/. Same ownership
+  // model as ctx.room: the registry and the consent gate are captured here in
+  // setup context; the handlers below run from postMessage events.
+  const appChannels = useWidgetAppChannels()
+
+  // Which deployment this copy talks to, resolved ONCE per document and cached
+  // as a promise so a burst of first calls shares one lookup. Dropped on
+  // 'ready' (a fresh document after a redeploy must see the new target) and
+  // when nothing is deployed yet — briefly, so a widget polling an app its
+  // author is deploying right now picks the deployment up without a reload,
+  // while one that will never be deployed is not asking the server per call.
+  let appTargetPromise: Promise<AppTargetResolution> | null = null
+  let appTargetMissAt = 0
+  const APP_TARGET_MISS_TTL_MS = 30_000
+  let appJoinConsentInflight: Promise<boolean> | null = null
+
+  function resolveAppTarget(): Promise<AppTargetResolution> {
+    if (appTargetPromise && (appTargetMissAt === 0 || Date.now() - appTargetMissAt < APP_TARGET_MISS_TTL_MS)) {
+      return appTargetPromise
+    }
+    appTargetMissAt = 0
+    const p = (async (): Promise<AppTargetResolution> => {
+      let record: Awaited<ReturnType<typeof getWidgetRecord>> | null = null
+      try {
+        record = await getWidgetRecord(opts.widgetId())
+      } catch {
+        record = null
+      }
+      const lineageId = opts.lineageId?.() ?? record?.lineage?.id ?? null
+      const resolved = await resolveAppTargetFrom(record?.app ?? null, lineageId, async (lid) => {
+        return await postJson<{ deploymentId: string | null; live: boolean }>('/api/widgets/apps/resolve', { lineageId: lid })
+      })
+      if (!resolved.deploymentId) appTargetMissAt = Date.now()
+      return resolved
+    })()
+    appTargetPromise = p
+    return p
+  }
+
+  /** POST one of the /api/widgets/apps/* routes with the viewer's session. A
+   *  body that carries the `{ ok, … }` contract is handed back whatever the
+   *  status (the route may say ok:false with a 4xx); anything else that is not
+   *  2xx throws, which the callers map to "backend unreachable". */
+  async function appPost(path: string, body: Record<string, unknown>): Promise<unknown> {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+    const text = await res.text()
+    let parsed: unknown = null
+    try {
+      parsed = text ? JSON.parse(text) : null
+    } catch {
+      parsed = null
+    }
+    if (parsed && typeof parsed === 'object' && 'ok' in (parsed as Record<string, unknown>)) return parsed
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return parsed
+  }
+
+  /** The manifest of the tree this document runs, when it is an app. Used only
+   *  to short-circuit a subscribe to an undeclared channel — RLS is the real
+   *  gate; this keeps a typo from opening a socket that will never deliver. */
+  function declaredChannels(): Set<string> | null {
+    try {
+      const parsed = appManifestOf(opts.files())
+      if (!parsed?.ok) return null
+      return new Set(Object.keys(parsed.manifest.channels ?? {}))
+    } catch {
+      return null
+    }
+  }
+
+  /** The "join this app" consent gating ctx.app.join(). Single-flight so a
+   *  burst of join() calls raises one modal. An existing member skips it: the
+   *  server already knows them, and re-asking would be the annoying kind of
+   *  safe. */
+  function ensureAppJoinConsent(t: AppTargetResolution): Promise<boolean> {
+    if (appJoinConsentInflight) return appJoinConsentInflight
+    appJoinConsentInflight = (async () => {
+      try {
+        const me = toAppMember(await appPost('/api/widgets/apps/me', { lineageId: t.lineageId, target: t.target }))
+        if (me && me.status === 'active') return true
+        if (roomDisposed) return false
+        let appName: string | null = null
+        try {
+          const parsed = appManifestOf(opts.files())
+          appName = parsed?.ok ? parsed.manifest.name : null
+        } catch {
+          appName = null
+        }
+        let ownerName: string | null = null
+        if (t.target === 'canonical') {
+          try {
+            const record = await getWidgetRecord(opts.widgetId())
+            ownerName = record?.lineage?.originAuthorUsername ?? null
+          } catch {
+            ownerName = null
+          }
+        }
+        return await orderConfirm.requestOrderConfirm({
+          kind: 'appJoin',
+          widgetTitle: widgetTitle(),
+          appName,
+          ownerName
+        })
+      } finally {
+        appJoinConsentInflight = null
+      }
+    })()
+    return appJoinConsentInflight
+  }
+
+  // Channels the CURRENT document asked for (by name) and the handles actually
+  // held. Mirrors roomWanted/roomHandle: pauseData releases every handle but
+  // keeps the wanted set, resumeData re-acquires it, dispose drops both. The
+  // roomPaused/roomDisposed latches are shared — they describe the bridge, not
+  // the room.
+  const appWanted = new Set<string>()
+  const appHandles = new Map<string, WidgetAppChannelHandle>()
+
+  function acquireAppChannel(channel: string): void {
+    if (roomDisposed || roomPaused || appHandles.has(channel) || !appWanted.has(channel)) return
+    void resolveAppTarget().then((t) => {
+      if (!t.deploymentId) return
+      if (roomDisposed || roomPaused || appHandles.has(channel) || !appWanted.has(channel)) return
+      appHandles.set(channel, appChannels.acquire(t.deploymentId, channel, {
+        onEvent: (event, payload, from, at) => post({ type: 'realtime:event', channel, event, payload, from, at })
+      }))
+    })
+  }
+
+  function releaseAppChannel(channel: string): void {
+    appHandles.get(channel)?.release()
+    appHandles.delete(channel)
+  }
+
+  function releaseAllAppChannels(): void {
+    for (const handle of appHandles.values()) handle.release()
+    appHandles.clear()
   }
 
   type RoomInfoFull = WidgetRoomInfo & { ownerName: string | null }
@@ -734,6 +892,8 @@ export function useWidgetBridge(opts: {
     // thread. 'data:resume' below un-parks it.
     post({ type: 'data:pause' })
     leaveRoomChannel()
+    // App channels leave too; appWanted remembers which to re-acquire.
+    releaseAllAppChannels()
     for (const entry of hostSubs.values()) {
       try {
         entry.unsub?.()
@@ -763,6 +923,9 @@ export function useWidgetBridge(opts: {
         joinRoomChannel(lineageId)
       })
     }
+    // Same for the app channels the document subscribed to before the pause.
+    // Nothing is replayed — the widget re-reads with ctx.db.query in onResume.
+    for (const channel of appWanted) acquireAppChannel(channel)
     for (const entry of hostSubs.values()) openSub(entry)
     post({ type: 'data:resume' })
   }
@@ -1222,6 +1385,12 @@ export function useWidgetBridge(opts: {
       // room handler will re-send room:subscribe — mirror that by leaving.
       roomWanted = false
       leaveRoomChannel()
+      // Likewise the app channels (the fresh document's handler map is empty),
+      // and the cached deployment target: a document rebuilt after a redeploy
+      // must not keep calling the previous one.
+      appWanted.clear()
+      releaseAllAppChannels()
+      appTargetPromise = null
       opts.onEmbed(null)
       // Both of the following are WIDGET-identity operations, so a Terminal frame
       // must sit them out: clearing would wipe the widget's connection chips just
@@ -1655,6 +1824,142 @@ export function useWidgetBridge(opts: {
     'room:unsubscribe'() {
       roomWanted = false
       leaveRoomChannel()
+    },
+    'backend:call'(m) {
+      // ctx.backend.call — one named route of the widget's OWN backend, called
+      // through /api/widgets/apps/call with the viewer's session (the sandbox
+      // has no cookies; same reason ctx.api lives here). The widget names the
+      // ROUTE only: which deployment answers is the host's decision.
+      //
+      // Reply envelope (plan C3): `{ ok:true, result }` resolves — including a
+      // null result for the environmental states (signed out, nothing deployed,
+      // the route refused this viewer); `{ ok:false, error }` rejects in the
+      // sandbox with the backend's own message, so an author bug reaches the
+      // Logs tab. A network/HTTP failure is a rejection too ('backend
+      // unreachable'): the widget asked and got no answer, which it must render.
+      const reqId = m.reqId
+      const name = typeof m.name === 'string' ? m.name.trim() : ''
+      Promise.resolve()
+        .then(async (): Promise<BridgeReply> => {
+          if (!name || name.length > 64) return { ok: false, error: 'ctx.backend.call: a route name is required' }
+          if (!auth.isAuthenticated.value) return { ok: true, result: null }
+          const t = await resolveAppTarget()
+          if (!t.deploymentId || !t.lineageId) return { ok: true, result: null }
+          let input: unknown = null
+          try {
+            input = m.input === undefined ? null : JSON.parse(JSON.stringify(m.input))
+          } catch {
+            return { ok: false, error: 'ctx.backend.call: input must be JSON-serializable' }
+          }
+          let raw: unknown
+          try {
+            raw = await appPost('/api/widgets/apps/call', { lineageId: t.lineageId, target: t.target, name, input })
+          } catch {
+            return UNREACHABLE_REPLY
+          }
+          return backendReply(raw)
+        })
+        .catch((): BridgeReply => UNREACHABLE_REPLY)
+        .then((reply) => post({ type: 'backend:response', reqId, ...reply }))
+    },
+    'app:request'(m) {
+      // ctx.app — membership. `target` never leaves the host; me/join/members go
+      // to /api/widgets/apps/* with the viewer's session. Environmental states
+      // resolve null/false/[]; a failed request rejects as unreachable.
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>
+      Promise.resolve()
+        .then(async (): Promise<BridgeReply> => {
+          if (method !== 'me' && method !== 'join' && method !== 'members' && method !== 'target') {
+            return { ok: false, error: `ctx.app: unknown method '${method}'` }
+          }
+          const t = await resolveAppTarget()
+          if (method === 'target') {
+            const info: WidgetAppTargetInfo = { target: t.target, deploymentId: t.deploymentId, live: t.live }
+            return { ok: true, result: info }
+          }
+          const empty: BridgeReply = { ok: true, result: method === 'members' ? [] : method === 'join' ? false : null }
+          if (!auth.isAuthenticated.value || !t.deploymentId || !t.lineageId) return empty
+          const base = { lineageId: t.lineageId, target: t.target }
+          if (method === 'me') {
+            return { ok: true, result: toAppMember(await appPost('/api/widgets/apps/me', base)) }
+          }
+          if (method === 'join') {
+            if (roomDisposed) return empty
+            if (!(await ensureAppJoinConsent(t))) return empty
+            if (roomDisposed) return empty
+            const raw = await appPost('/api/widgets/apps/join', base) as { ok?: unknown } | null
+            return { ok: true, result: raw?.ok === true }
+          }
+          // members
+          const limit = typeof params.limit === 'number' && Number.isFinite(params.limit)
+            ? Math.max(1, Math.min(200, Math.floor(params.limit)))
+            : undefined
+          const rows = await appPost('/api/widgets/apps/members', limit ? { ...base, limit } : base)
+          const members = Array.isArray(rows) ? rows.map(toAppMember).filter((x): x is NonNullable<typeof x> => !!x) : []
+          return { ok: true, result: members }
+        })
+        .catch((): BridgeReply => UNREACHABLE_REPLY)
+        .then((reply) => post({ type: 'app:response', reqId, ...reply }))
+    },
+    'db:query'(m) {
+      // ctx.db.query — a bounded read of one app collection, run as an RLS-gated
+      // select through the viewer's OWN Supabase client (no Nitro route, no
+      // token): the collection's `read` policy decides what comes back. The DSL
+      // is planned client-side first — a non-equality operator or a bad field is
+      // a PROGRAM error (reject with the fix), not an empty page.
+      const reqId = m.reqId
+      Promise.resolve()
+        .then(async (): Promise<BridgeReply> => {
+          const planned = planDbQuery(m.collection, m.q)
+          if (!planned.ok) return { ok: false, error: planned.error }
+          const { plan } = planned
+          if (!auth.isAuthenticated.value) return { ok: true, result: EMPTY_DB_PAGE }
+          const t = await resolveAppTarget()
+          if (!t.deploymentId) return { ok: true, result: EMPTY_DB_PAGE }
+          // widget_app_rows is not in the generated Database types yet (its
+          // migration lands with the server half); a minimal builder shape
+          // keeps this honest without `any`.
+          interface RowsQuery {
+            eq: (col: string, v: unknown) => RowsQuery
+            contains: (col: string, v: unknown) => RowsQuery
+            order: (col: string, o: { ascending: boolean }) => RowsQuery
+            range: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+          }
+          const table = (supabase as unknown as { from: (t: string) => { select: (cols: string) => RowsQuery } })
+            .from('widget_app_rows')
+          let q = table
+            .select('id, data, created_by, created_at, updated_at')
+            .eq('deployment_id', t.deploymentId)
+            .eq('collection', plan.collection)
+            .eq('deleted', false)
+          for (const [field, value] of plan.eq) q = q.contains('data', { [field]: value })
+          q = plan.sort ? q.order(plan.sort.column, { ascending: plan.sort.ascending }) : q.order('created_at', { ascending: false })
+          const { data, error } = await q.range(plan.offset, plan.offset + plan.limit - 1)
+          if (error) return { ok: false, error: error.message }
+          return { ok: true, result: pageFromRows(data, plan) }
+        })
+        .catch((err): BridgeReply => ({ ok: false, error: String((err as Error)?.message ?? err) }))
+        .then((reply) => post({ type: 'db:response', reqId, ...reply }))
+    },
+    'realtime:subscribe'(m) {
+      // The widget registered its FIRST handler for a channel — acquire the
+      // private per-(deployment, channel) topic. Passive: no consent to LISTEN,
+      // RLS on realtime.messages decides what the socket may receive. An
+      // undeclared channel is dropped here so a typo never opens a socket.
+      const channel = m.channel
+      if (!isValidChannelName(channel)) return
+      const declared = declaredChannels()
+      if (declared && !declared.has(channel)) return
+      appWanted.add(channel)
+      acquireAppChannel(channel)
+    },
+    'realtime:unsubscribe'(m) {
+      const channel = m.channel
+      if (!isValidChannelName(channel)) return
+      appWanted.delete(channel)
+      releaseAppChannel(channel)
     },
     'wallet:request'(m) {
       // ctx.wallet — every path is consent-gated in HOST chrome: a one-time
@@ -2097,6 +2402,8 @@ export function useWidgetBridge(opts: {
     // resumes after this must not acquire a channel nobody will release.
     roomDisposed = true
     leaveRoomChannel()
+    appWanted.clear()
+    releaseAllAppChannels()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
     flushPendingState()

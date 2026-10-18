@@ -38,6 +38,7 @@ import type {
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
@@ -230,6 +231,16 @@ export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | n
   enqueueDoc('widget', widgetId, {
     ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
     api: spec && spec.controllers?.length ? spec : undefined
+  } satisfies WidgetRecord)
+}
+
+/** Replace (or clear) this copy's app state — see WidgetRecord.app. Head-only. */
+export async function setWidgetApp(widgetId: string, state: WidgetAppState | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    app: normalizeWidgetAppState(state) ?? undefined
   } satisfies WidgetRecord)
 }
 

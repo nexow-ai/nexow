@@ -16,6 +16,36 @@ describe('isRepoTool', () => {
   })
 })
 
+describe('the app manifest and backend layout are enforced at the tool boundary', () => {
+  const entry = f(ENTRY_PATH, 'export function render(){}')
+  const manifest = JSON.stringify({ version: 1, slug: 'app', name: 'App' })
+
+  it('refuses an invalid app.json and names the fields; accepts a valid one', () => {
+    const d = createRepoDraft([entry])
+    const bad = d.apply('write_file', { path: 'app.json', content: JSON.stringify({ version: 2, slug: 'Bad Slug', name: 'x' }) })
+    expect(bad).toContain('app.json was not written')
+    expect(bad).toContain('version')
+    expect(bad).toContain('slug')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH])
+    expect(d.apply('write_file', { path: 'app.json', content: manifest })).toContain('Created app.json')
+  })
+
+  it('refuses an edit that would leave the manifest unparseable', () => {
+    const d = createRepoDraft([entry, f('app.json', manifest)])
+    const out = d.apply('edit_file', { path: 'app.json', old_string: '"version":1', new_string: '"version":1,' })
+    expect(out).toContain('not valid JSON')
+    expect(d.snapshot().find((x) => x.path === 'app.json')?.code).toBe(manifest)
+  })
+
+  it('refuses a NEW non-module under backend/ and still edits an existing one', () => {
+    const d = createRepoDraft([entry])
+    expect(d.apply('write_file', { path: 'backend/data.json', content: '{}' })).toContain('Only .js modules')
+    expect(d.apply('write_file', { path: 'backend/index.js', content: 'export default {}' })).toContain('Created backend/index.js')
+    const d2 = createRepoDraft([entry, f('backend/old.json', '{}')])
+    expect(d2.apply('write_file', { path: 'backend/old.json', content: '{"a":1}' })).toContain('Wrote backend/old.json')
+  })
+})
+
 describe('the documentation layout is enforced at the tool boundary', () => {
   it('refuses a NEW markdown file outside docs/, and names where it goes', () => {
     const d = createRepoDraft(legacy('export function render(){}'))

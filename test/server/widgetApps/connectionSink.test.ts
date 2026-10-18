@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Unit tests for the bot DATABASE sink (`server/utils/botSink.ts`) — the one place
+// Unit tests for the connection DATABASE sink (`server/utils/widgetApps/connectionSink.ts`) — the one place
 // a stored credential is used to WRITE rather than read. The interesting surface is
 // what reaches the database:
 //   * the table identifier is the only caller-influenced fragment of the SQL, so
@@ -33,11 +33,11 @@ beforeAll(() => {
   ;(globalThis as Record<string, unknown>).$fetch = fetchMock
 })
 
-type SinkModule = typeof import('~~/server/utils/botSink')
+type SinkModule = typeof import('~~/server/utils/widgetApps/connectionSink')
 let sink: SinkModule
 
 beforeAll(async () => {
-  sink = await import('~~/server/utils/botSink')
+  sink = await import('~~/server/utils/widgetApps/connectionSink')
 })
 
 beforeEach(() => {

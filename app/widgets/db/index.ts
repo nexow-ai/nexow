@@ -25,6 +25,7 @@ import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStora
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import * as collab from '~/sync/collabDb'
 import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
@@ -456,6 +457,12 @@ export interface WidgetRecord {
    * it survives them.
    */
   icon?: WidgetIconSpec
+  /**
+   * Which backend deployment THIS copy talks to and what it was last seen doing — see
+   * ~/widgets/apps/record. Head-only and per copy: not archived, not copied, because a
+   * deployment belongs to an account rather than to the code.
+   */
+  app?: WidgetAppState
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -1036,6 +1043,22 @@ export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | n
   const record: WidgetRecord = existing
     ? { ...existing, api: next }
     : { widgetId, versions: [], activeVersionId: null, ...(next ? { api: next } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace (or clear, with null) this copy's app state — see WidgetRecord.app. Same
+ *  three-backend dispatch as setWidgetApiSpec. */
+export async function setWidgetApp(widgetId: string, state: WidgetAppState | null): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetApp(_collab(widgetId)!, widgetId, state)
+  if (isCloudMode()) return cloud.setWidgetApp(widgetId, state)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const next = normalizeWidgetAppState(state) ?? undefined
+  const record: WidgetRecord = existing
+    ? { ...existing, app: next }
+    : { widgetId, versions: [], activeVersionId: null, ...(next ? { app: next } : {}) }
   await tx.store.put(record)
   await tx.done
 }

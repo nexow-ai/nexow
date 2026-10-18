@@ -34,6 +34,7 @@ interface OrderRequest {
   widgetTitle?: string
   audience?: string | null
   ownerName?: string | null
+  appName?: string | null
   to?: string
   amountUsdc?: number
   reason?: string
@@ -261,6 +262,39 @@ describe('OrderConfirmHost', () => {
       await wrapper.vm.$nextTick()
 
       clickButton('Join')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('joining an app widget (appJoin)', () => {
+    // Joining an app registers the viewer as a MEMBER of someone else's backend:
+    // the operator sees them and may store what they do. The copy must say that,
+    // and name who runs it.
+    it('frames membership and names who runs the backend', async () => {
+      const wrapper = await mount()
+      state.current.value = {
+        kind: 'appJoin', widgetTitle: 'Order Book', appName: 'orderbook', ownerName: 'alice'
+      }
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Join this app?')
+      expect(body().textContent).toContain('member')
+      expect(body().textContent).not.toContain('real funds')
+      expect(fields()).toEqual({
+        Widget: 'Order Book',
+        App: 'orderbook',
+        'Run by': 'alice'
+      })
+    })
+
+    it('confirms only through the Join app button', async () => {
+      const wrapper = await mount()
+      state.current.value = { kind: 'appJoin', widgetTitle: 'Order Book', appName: null, ownerName: null }
+      await wrapper.vm.$nextTick()
+
+      // Only the widget row when there is no distinct app name or operator.
+      expect(fields()).toEqual({ Widget: 'Order Book' })
+      clickButton('Join app')
       expect(state.resolveCurrent).toHaveBeenCalledWith(true)
     })
   })

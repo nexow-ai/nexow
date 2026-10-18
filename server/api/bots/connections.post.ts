@@ -8,7 +8,7 @@
 //     design — watching an account, never trading from the cloud.
 //   * a DATABASE, so a bot can append its signals to the user's own table
 //     ('db' delivery). This is the one place a stored credential is used to WRITE,
-//     and only ever through the fixed INSERT in server/utils/botSink.ts — the
+//     and only ever through the fixed INSERT in server/utils/widgetApps/connectionSink.ts — the
 //     widget-facing query proxies stay read-only.
 //
 // Fails closed: 503 when the vault key (NUXT_SECRETS_KEY) isn't configured, and

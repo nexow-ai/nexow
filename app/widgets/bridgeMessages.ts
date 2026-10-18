@@ -50,6 +50,26 @@ export type BridgeMessage =
   // ctx.wallet — viewer wallet address (one-time consent) and transaction
   // proposals (each one host-approved in a modal the widget cannot render).
   | { type: 'wallet:request'; reqId: unknown; method: unknown; params?: unknown }
+  // ctx.backend.call — invoke one named route of the widget's OWN deployed
+  // backend. The widget names the ROUTE, never a deployment id or a URL: the
+  // host decides which deployment this copy targets (the author's canonical one
+  // or the viewer's own) and calls /api/widgets/apps/call with the viewer's
+  // session, so this channel cannot be aimed at another app or another route.
+  | { type: 'backend:call'; reqId: unknown; name: unknown; input?: unknown }
+  // ctx.app — the app's membership surface (me/join/members/target). `join` is
+  // consent-gated in host chrome like a room join; `target` is answered locally.
+  | { type: 'app:request'; reqId: unknown; method: unknown; params?: unknown }
+  // ctx.db.query — a bounded READ of one app collection. The host runs it as an
+  // RLS-gated select through the viewer's own Supabase client (no Nitro route,
+  // no token): the collection's `read` policy decides what comes back, and the
+  // query DSL is validated here before any request leaves.
+  | { type: 'db:query'; reqId: unknown; collection: unknown; q?: unknown }
+  // ctx.realtime.subscribe — sent once when the widget registers its FIRST
+  // handler for a channel; the host acquires the private per-channel topic and
+  // starts pushing 'realtime:event' messages down. The mirror fires when the
+  // LAST handler of that channel is removed.
+  | { type: 'realtime:subscribe'; channel: unknown }
+  | { type: 'realtime:unsubscribe'; channel: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
   // Reply to a host 'capture:request': the widget rasterized its own #root to a PNG
@@ -90,6 +110,11 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'room:subscribe',
   'room:unsubscribe',
   'wallet:request',
+  'backend:call',
+  'app:request',
+  'db:query',
+  'realtime:subscribe',
+  'realtime:unsubscribe',
   'data:subscribe',
   'data:unsubscribe',
   'capture:result',

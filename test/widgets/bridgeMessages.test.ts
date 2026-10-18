@@ -23,6 +23,26 @@ describe('parseBridgeMessage', () => {
       .toMatchObject({ type: 'perf:result', reqId: 3 })
   })
 
+  // The APP surface (sandbox-v37): five iframe->host types the parser must admit…
+  it.each([
+    { __nexow: true, type: 'backend:call', reqId: 1, name: 'quote', input: { symbol: 'BTC' } },
+    { __nexow: true, type: 'app:request', reqId: 2, method: 'me', params: {} },
+    { __nexow: true, type: 'db:query', reqId: 3, collection: 'orders', q: { where: { status: 'open' } } },
+    { __nexow: true, type: 'realtime:subscribe', channel: 'ticks' },
+    { __nexow: true, type: 'realtime:unsubscribe', channel: 'ticks' }
+  ])('accepts the app message $type', (msg) => {
+    expect(parseBridgeMessage(msg)).toMatchObject({ type: msg.type })
+  })
+
+  // …and the replies, which only ever travel host->iframe. A widget forging one
+  // of these up the bridge must be refused at the seam, not dispatched.
+  it.each(['backend:response', 'app:response', 'db:response', 'realtime:event'])(
+    'rejects %s, which only ever travels host to iframe',
+    (type) => {
+      expect(parseBridgeMessage({ __nexow: true, type, reqId: 1, ok: true, result: null })).toBeNull()
+    }
+  )
+
   it('rejects eval:request, which only ever travels host to iframe', () => {
     expect(parseBridgeMessage({ __nexow: true, type: 'eval:request', reqId: 1, source: '1+1' })).toBeNull()
   })

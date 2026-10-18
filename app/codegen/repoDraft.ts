@@ -17,18 +17,10 @@
 // ACTED ON, not merely accurate: they end in the next move, they name the file and the
 // line, and a failure says what to do differently. Vagueness here costs a whole round.
 
-import {
-  ENTRY_PATH,
-  MAX_FILES,
-  MAX_FILE_CHARS,
-  MAX_TREE_CHARS,
-  isValidPath,
-  normalizeFiles,
-  treeSize,
-  type WidgetFile
-} from '~/widgets/files'
+import { BACKEND_DIR, ENTRY_PATH, isBackendPath, isManifestPath, isValidPath, MANIFEST_PATH, MAX_FILE_CHARS, MAX_FILES, MAX_TREE_CHARS, normalizeFiles, treeSize, type WidgetFile } from '~/widgets/files'
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
 import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
+import { formatManifestIssues, parseManifest } from '~/widgets/apps/manifest'
 
 /** Bytes of file content this turn may read back. Reading fills the context window just as
  *  surely as writing does; past this the model must work with what it has. */
@@ -155,6 +147,24 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (adding && isStrayDocPath(path)) {
       return `Documentation goes in one of two places: ${README_PATH} at the root, or ${DOCS_DIR}/ for `
         + `everything else. Write it to ${docHomeFor(path)} instead of "${path}".`
+    }
+    // The app manifest is validated where it is written, for the same reason the docs
+    // layout is: a bad `app.json` that lands costs a verifier round to notice and a deploy
+    // that fails later with the same message, while a refusal here costs one round and
+    // names the exact field. Edits go through this too (the caller passes the merged text),
+    // so a half-applied edit cannot leave an unparseable manifest in the tree.
+    if (isManifestPath(path)) {
+      const parsed = parseManifest(content)
+      if (!parsed.ok) {
+        return `${MANIFEST_PATH} was not written — it is invalid:\n${formatManifestIssues(parsed.issues)}\n`
+          + 'Fix these and write it again (version 1, a lowercase slug, a name, then only the api/jobs/events/tools/collections/membership/channels/permissions/secrets you use).'
+      }
+    }
+    // Only modules run on the server. A data file belongs in a collection (ctx.db) and a
+    // note under docs/; refusing on CREATE keeps the backend upload a pure module graph.
+    if (adding && isBackendPath(path) && !path.endsWith('.js')) {
+      return `Only .js modules may live under ${BACKEND_DIR}/ (the backend is uploaded as a Worker's module graph). `
+        + 'Put data in a collection declared in app.json and read it with ctx.db, and notes under docs/.'
     }
     if (content.length > MAX_FILE_CHARS) {
       return `${path} would be ${content.length} characters, over the ${MAX_FILE_CHARS} limit for one file. Split it into modules.`

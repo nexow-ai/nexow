@@ -135,7 +135,7 @@ export function pancakeswapChartUrl(symbol: string, interval?: string): string {
 // no page and no CORS — and, decisively, no origin for a RELATIVE proxy URL to
 // resolve against, so routing through the proxy there would throw
 // `Failed to parse URL from /api/connections/http` on every tick. That is the exact
-// hazard app/bots/keylessProviders.ts exists to keep out, and pancakeswap is on
+// hazard app/connections/keylessProviders.ts exists to keep out, and pancakeswap is on
 // that list (test/live/live-serverside.test.ts is what proves it still belongs).
 //
 // The seam is `document`, not import.meta.client: the build-time flag is `true`

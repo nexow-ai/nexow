@@ -41,6 +41,18 @@ export interface RoomJoinConfirmRequest {
   ownerName: string | null
 }
 
+/** One-time consent: an APP widget (one with a deployed backend) wants to
+ *  register the viewer as a member — ctx.app.join(). */
+export interface AppJoinConfirmRequest {
+  kind: 'appJoin'
+  widgetTitle: string
+  /** The app's own name from app.json, when it differs from the widget title. */
+  appName: string | null
+  /** Who runs the backend this copy targets (the author for a canonical
+   *  deployment; null when unknown or when it is the viewer's own). */
+  ownerName: string | null
+}
+
 /** One-time consent: a widget wants to read the viewer's wallet address. */
 export interface WalletAddressConfirmRequest {
   kind: 'walletAddress'
@@ -61,6 +73,7 @@ export interface WalletTransferConfirmRequest {
 export type OrderConfirmRequest =
   | BrokerConfirmRequest
   | RoomJoinConfirmRequest
+  | AppJoinConfirmRequest
   | WalletAddressConfirmRequest
   | WalletTransferConfirmRequest
 
