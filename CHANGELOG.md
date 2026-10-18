@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.42.0...v0.42.1-dev.1) (2026-10-18)
+
+
+### Bug Fixes
+
+* **account:** fit the boot failure on the screen in both themes ([d3e0f0d](https://github.com/nexow-ai/nexow/commit/d3e0f0dc609818c7907cb6417be59ed08a2aeaee))
+* **dashboard:** keep the canvas paper covering the whole scrollport ([dcec85c](https://github.com/nexow-ai/nexow/commit/dcec85cd6c4f2ea3e3538242bad1c34c1c702767))
+* **widgets:** show file content before the tool string closes ([8f5840c](https://github.com/nexow-ai/nexow/commit/8f5840c30e751912989ce13be66ef386160bd58a))
+* **widgets:** stream file-tool input as the model writes it ([e353e4b](https://github.com/nexow-ai/nexow/commit/e353e4b5793f7d27e43e43802a3b9dc8ecc5b50a))
+* **widgets:** stream write_file as it lands and name the file ([23a3ed7](https://github.com/nexow-ai/nexow/commit/23a3ed7717a8a0ff4b779947676ced99ea6ad843))
+
+
+### Features
+
+* **account:** redraw the cloud boot failure ([45c33c7](https://github.com/nexow-ai/nexow/commit/45c33c76e87917bdd3e6e4b97e973ad79a2574ec))
+* **widgets:** default new builds to reasoning on ([74f92d5](https://github.com/nexow-ai/nexow/commit/74f92d582a1962d510493f899364ef09b419331f))
+* **widgets:** show the latest reasoning line while the stage waits ([a04ab64](https://github.com/nexow-ai/nexow/commit/a04ab64916ccb89395aac3e73d74568979d94151))
+
+
+### Performance Improvements
+
+* **widgets:** highlight the build stream incrementally ([5d468f9](https://github.com/nexow-ai/nexow/commit/5d468f97cb46bfd73db1cc9e41dca3d175dae360))
+* **widgets:** pre-warm the prompt cache while the user types ([c3a8c5e](https://github.com/nexow-ai/nexow/commit/c3a8c5e53cef2e25ecd028238d1a43a6812ad4cd))
+
 # [0.42.0](https://github.com/nexow-ai/nexow/compare/v0.41.0...v0.42.0) (2026-10-16)
 
 
