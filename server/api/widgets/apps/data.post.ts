@@ -11,10 +11,9 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { NAME_RE, RESERVED_COLLECTION_PREFIX } from '~/widgets/apps/manifest'
 import { appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
-import { appRpc, deploymentLimits } from '../../../utils/widgetApps/deployments'
-
-const MAX_ROW_ID = 120
-const MAX_ROW_CHARS = 16 * 1024
+import { deploymentLimits } from '../../../utils/widgetApps/deployments'
+import { ROW_ID_MAX_CHARS, ROW_MAX_BYTES, deleteAppRow, putAppRow } from '../../../utils/widgetApps/rows'
+import { WaRefusal } from '../../../utils/widgetApps/waAuth'
 
 export default defineEventHandler(async (event) => {
   const userId = await requireAppUser(event, 'edit app data')
@@ -26,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!NAME_RE.test(collection) || collection.startsWith(RESERVED_COLLECTION_PREFIX)) {
     throw createError({ statusCode: 400, statusMessage: 'That collection cannot be edited here' })
   }
-  const id = appStringField(body, 'id', MAX_ROW_ID)
+  const id = appStringField(body, 'id', ROW_ID_MAX_CHARS)
 
   const supabase = serverSupabaseServiceRole<Database>(event)
   const deployment = await requireOwnDeployment(supabase, lineageId, userId)
@@ -34,32 +33,35 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `app.json declares no collection named ${collection}` })
   }
 
+  // The same helpers `ctx.db` goes through (server/utils/widgetApps/rows.ts), so
+  // a hand edit and a backend write obey one row cap and one tombstone rule.
   if (op === 'delete') {
-    const { data, error } = await appRpc(supabase, 'widget_app_rows_delete', {
-      p_deployment: deployment.id,
-      p_collection: collection,
-      p_id: id
-    })
-    if (error) throw createError({ statusCode: 500, statusMessage: 'Could not delete the row' })
-    return { ok: data !== false }
+    try {
+      return { ok: await deleteAppRow(supabase, deployment.id, collection, id) }
+    } catch (err) {
+      throw createError({ statusCode: 500, statusMessage: err instanceof Error ? err.message : 'Could not delete the row' })
+    }
   }
 
   const data = body.data
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw createError({ statusCode: 400, statusMessage: 'data must be a JSON object' })
   }
-  if (JSON.stringify(data).length > MAX_ROW_CHARS) {
-    throw createError({ statusCode: 413, statusMessage: 'That row is too large (16 KB limit)' })
+  if (JSON.stringify(data).length > ROW_MAX_BYTES) {
+    throw createError({ statusCode: 413, statusMessage: `That row is too large (${ROW_MAX_BYTES / 1024} KB limit)` })
   }
-  const { data: row, error } = await appRpc(supabase, 'widget_app_rows_put', {
-    p_deployment: deployment.id,
-    p_collection: collection,
-    p_id: id,
-    p_data: data,
-    p_created_by: userId,
-    p_row_cap: deploymentLimits(deployment).rows
-  })
-  if (error) throw createError({ statusCode: 500, statusMessage: 'Could not store the row' })
-  if (row === null || row === undefined) return { ok: false, error: 'rowCap' }
-  return { ok: true, row }
+  try {
+    const row = await putAppRow(supabase, {
+      deploymentId: deployment.id,
+      collection,
+      id,
+      data: data as Record<string, unknown>,
+      createdBy: userId,
+      rowCap: deploymentLimits(deployment).rows
+    })
+    return { ok: true, row }
+  } catch (err) {
+    if (err instanceof WaRefusal && err.code === 'rowCap') return { ok: false, error: 'rowCap' }
+    throw createError({ statusCode: 500, statusMessage: err instanceof Error ? err.message : 'Could not store the row' })
+  }
 })

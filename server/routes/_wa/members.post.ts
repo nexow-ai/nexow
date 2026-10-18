@@ -23,7 +23,7 @@ interface MemberRow {
   user_id: string
   role: 'owner' | 'admin' | 'member'
   status: 'active' | 'pending' | 'banned' | 'left'
-  created_at?: string
+  joined_at?: string
   updated_at?: string
 }
 
@@ -67,7 +67,7 @@ async function withProfiles(supabase: Parameters<typeof appTable>[0], rows: Memb
       avatarUrl: p?.avatar_url ?? null,
       role: r.role,
       status: r.status,
-      joinedAt: r.created_at ?? null
+      joinedAt: r.joined_at ?? null
     }
   })
 }
@@ -79,17 +79,17 @@ export default defineEventHandler(defineWaRoute('members', async ({ body, deploy
     case 'list': {
       const limitRaw = Number(body.limit ?? LIST_DEFAULT)
       const limit = Number.isFinite(limitRaw) ? Math.min(LIST_MAX, Math.max(1, Math.floor(limitRaw))) : LIST_DEFAULT
-      let q = members().select('deployment_id, user_id, role, status, created_at').eq('deployment_id', deployment.id)
+      let q = members().select('deployment_id, user_id, role, status, joined_at').eq('deployment_id', deployment.id)
       if (typeof body.status === 'string' && STATUSES.has(body.status)) q = q.eq('status', body.status)
       if (typeof body.role === 'string' && (ROLES.has(body.role) || body.role === 'owner')) q = q.eq('role', body.role)
-      const { data, error } = await q.order('created_at', { ascending: true }).limit(limit)
+      const { data, error } = await q.order('joined_at', { ascending: true }).limit(limit)
       if (error) throw new WaRefusal(200, `members.list failed: ${error.message}`, 'dbError')
       return withProfiles(supabase, (data ?? []) as MemberRow[])
     }
     case 'get': {
       const id = requireUserId(body.userId)
       const { data, error } = await members()
-        .select('deployment_id, user_id, role, status, created_at')
+        .select('deployment_id, user_id, role, status, joined_at')
         .eq('deployment_id', deployment.id)
         .eq('user_id', id)
         .maybeSingle()
@@ -114,7 +114,7 @@ export default defineEventHandler(defineWaRoute('members', async ({ body, deploy
         .eq('deployment_id', deployment.id)
         .eq('user_id', id)
         .neq('role', 'owner')
-        .select('deployment_id, user_id, role, status, created_at')
+        .select('deployment_id, user_id, role, status, joined_at')
         .maybeSingle()
       if (error) throw new WaRefusal(200, `members.${body.op} failed: ${error.message}`, 'dbError')
       if (!data) throw new WaRefusal(200, `user ${id} is not a member of this app`, 'notFound')

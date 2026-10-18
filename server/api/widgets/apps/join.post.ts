@@ -23,8 +23,10 @@ export default defineEventHandler(async (event) => {
 
   const asCaller = await requestClient(event)
   const { data, error } = await appRpc(asCaller, 'widget_app_join', { p_deployment: deployment.id })
+  // The RPC raises exact strings ('notDeployed', 'banned', 'joinClosed') the client
+  // maps to i18n; anything else is a database message and is reported as such.
   if (error) return { ok: false, reason: error.message }
-  const answer = (data ?? null) as { ok?: boolean; role?: string; status?: string; reason?: string } | null
-  if (!answer || answer.ok !== true) return { ok: false, reason: answer?.reason ?? 'refused' }
-  return { ok: true, role: answer.role ?? 'member', status: answer.status ?? 'active' }
+  const answer = (data ?? null) as { role?: string; status?: string } | null
+  if (!answer || typeof answer.role !== 'string') return { ok: false, reason: 'refused' }
+  return { ok: true, role: answer.role, status: answer.status ?? 'active' }
 })

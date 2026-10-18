@@ -17,9 +17,12 @@ import type { Database } from '~/types/database.types'
 import { appRpc, appTable } from './deployments'
 import { WaRefusal } from './waAuth'
 
-/** Largest document one row may hold (JSON bytes). Rows are records, not blobs. */
-export const ROW_MAX_BYTES = 64 * 1024
-export const ROW_ID_MAX_CHARS = 128
+/** Largest document one row may hold (JSON characters). Mirrors the 16 KB
+ *  pg_column_size check inside widget_app_rows_put — refused here first so the
+ *  backend reads a coded error instead of a SQL one. Rows are records, not blobs. */
+export const ROW_MAX_BYTES = 16 * 1024
+/** The SQL CHECK on widget_app_rows.id. */
+export const ROW_ID_MAX_CHARS = 120
 /** Most rows one find may return; the default when a query names no limit. */
 export const FIND_MAX_LIMIT = 200
 export const FIND_DEFAULT_LIMIT = 50
@@ -56,12 +59,14 @@ export function shapeAppRow(id: string, data: unknown): AppRowDoc {
   return { ...(isPlainObject(data) ? data : {}), id }
 }
 
-/** The RPCs return jsonb — either the bare document or `{ id, data }` records
- *  depending on how the function was written; accept both so the route does not
- *  depend on which. */
+const RECORD_KEYS = new Set(['id', 'data', 'createdBy', 'createdAt', 'updatedAt', 'created_by', 'created_at', 'updated_at', 'collection', 'deployment_id'])
+
+/** The RPCs return `{ id, data, createdBy, createdAt, updatedAt }` records
+ *  (0166); a bare document with an id is accepted too so the route does not
+ *  depend on which shape a future function version picks. */
 export function normalizeAppRow(item: unknown): AppRowDoc | null {
   if (!isPlainObject(item)) return null
-  if (typeof item.id === 'string' && isPlainObject(item.data) && Object.keys(item).every((k) => ['id', 'data', 'created_at', 'updated_at', 'created_by', 'collection', 'deployment_id'].includes(k))) {
+  if (typeof item.id === 'string' && isPlainObject(item.data) && Object.keys(item).every((k) => RECORD_KEYS.has(k))) {
     return shapeAppRow(item.id, item.data)
   }
   return typeof item.id === 'string' ? { ...item } : null
@@ -129,6 +134,8 @@ export async function getAppRow(supabase: Client, deploymentId: string, collecti
     .eq('deployment_id', deploymentId)
     .eq('collection', collection)
     .eq('id', id)
+    // Deletes are tombstones (the RPCs skip them); a point read must too.
+    .eq('deleted', false)
     .maybeSingle()
   if (error) throw rpcFailed('db.get', error)
   if (!data) return null

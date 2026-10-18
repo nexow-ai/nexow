@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { appRpc, type InvocationEnvelope } from './deployments'
 
-export type UsageKind = 'api' | 'job' | 'event' | 'tool' | 'ai'
+export type UsageKind = 'api' | 'job' | 'event' | 'tool' | 'test'
 
 export async function bumpAppUsage(
   supabase: SupabaseClient<Database>,
@@ -20,11 +20,12 @@ export async function bumpAppUsage(
   try {
     const { error } = await appRpc(supabase, 'widget_app_usage_bump', {
       p_deployment: deploymentId,
-      p_kind: kind,
-      p_runs: 1,
+      p_trigger: kind,
+      p_invocations: 1,
       p_errors: envelope.ok ? 0 : 1,
       p_wall_ms: Math.max(0, Math.round(envelope.usage.wallMs || 0)),
-      p_wa_calls: Math.max(0, Math.round(envelope.usage.waCalls || 0))
+      p_wa_calls: Math.max(0, Math.round(envelope.usage.waCalls || 0)),
+      p_ai_tokens: 0
     })
     if (error) console.warn('[widget-apps] usage bump failed', deploymentId, error.message)
   } catch (err) {

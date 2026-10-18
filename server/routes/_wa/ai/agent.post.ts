@@ -28,12 +28,13 @@ import { AGENT_MAX_ORDERS_PER_RUN, capMemoryText, clampMaxOrders, type AgentDepl
 import { AGENT_RUN_MAX_TOKENS } from '~/agents/runContract'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { NAME_RE, type FieldType, type ToolSpec } from '~/widgets/apps/manifest'
+import { NAME_RE } from '~/widgets/apps/manifest'
 import { estimateTokens, openCreditGateForUser } from '../../../utils/billing/credits'
 import { AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_UNAVAILABLE, upstreamAiError } from '../../../utils/aiProviderError'
 import { makeServerDataExecutor } from '../../../utils/agentData'
 import {
   WA_AGENT_TIMEOUT_MS,
+  backendToolDef,
   bumpWidgetAppAiUsage,
   pauseDeploymentForCredits,
   resolveWidgetAppModel,
@@ -57,20 +58,6 @@ function capJson(value: unknown): string {
     s = String(value)
   }
   return s.length > TOOL_RESULT_MAX_CHARS ? `${s.slice(0, TOOL_RESULT_MAX_CHARS)}… (truncated)` : s
-}
-
-const JSON_TYPE: Record<FieldType, Record<string, unknown>> = {
-  string: { type: 'string' },
-  number: { type: 'number' },
-  boolean: { type: 'boolean' },
-  json: { type: 'object' }
-}
-
-/** A backend tool's one-level manifest schema as the model-facing definition. */
-export function backendToolDef(name: string, spec: ToolSpec): ToolDef {
-  const properties: Record<string, unknown> = {}
-  for (const [field, type] of Object.entries(spec.input ?? {})) properties[field] = JSON_TYPE[type] ?? { type: 'string' }
-  return { name, description: spec.description, input_schema: { type: 'object', properties } }
 }
 
 interface AgentRequest {

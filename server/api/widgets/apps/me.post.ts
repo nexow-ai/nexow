@@ -20,12 +20,12 @@ export default defineEventHandler(async (event) => {
   if (!deployment || deployment.status === 'removed') return { member: null }
 
   const { data: member } = await appTable<MemberRow>(supabase, 'widget_app_members')
-    .select('role, status, created_at')
+    .select('role, status, joined_at')
     .eq('deployment_id', deployment.id)
     .eq('user_id', userId)
     .maybeSingle()
   if (!member) return { member: null }
-  const row = member as Pick<MemberRow, 'role' | 'status' | 'created_at'>
+  const row = member as Pick<MemberRow, 'role' | 'status' | 'joined_at'>
   const { data: profile } = await supabase.from('profiles').select('username, display_name, avatar_url').eq('id', userId).maybeSingle()
   return {
     member: {
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
       avatarUrl: profile?.avatar_url ?? null,
       role: row.role,
       status: row.status,
-      joinedAt: row.created_at ?? null
+      joinedAt: row.joined_at ?? null
     }
   }
 })

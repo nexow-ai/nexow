@@ -73,7 +73,7 @@ export interface MemberRow {
   user_id: string
   role: 'owner' | 'admin' | 'member'
   status: 'active' | 'pending' | 'banned'
-  created_at?: string
+  joined_at?: string
   updated_at?: string
 }
 
@@ -309,6 +309,8 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     }
   }
 
+  // The id is minted here so `script_name` (a generated column, `w-<id>`) is known
+  // before the upload without a round trip.
   const id = existing?.id ?? crypto.randomUUID()
   const patch: Partial<DeploymentRow> = {
     widget_id: i.widgetId,
@@ -341,7 +343,6 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
         id,
         lineage_id: lineageId,
         deployer_id: i.userId,
-        script_name: `w-${id}`,
         enabled: true,
         pause_reason: null,
         consecutive_failures: 0,

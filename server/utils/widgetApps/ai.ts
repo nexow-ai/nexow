@@ -13,8 +13,8 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/codegen/config'
-import { DEFAULT_AI_MAX_ROUNDS, MAX_AI_MAX_ROUNDS, type AppManifest } from '~/widgets/apps/manifest'
-import type { MessageParam } from '~/copilot/copilotAgentLoop'
+import { DEFAULT_AI_MAX_ROUNDS, MAX_AI_MAX_ROUNDS, type AppManifest, type FieldType, type ToolSpec } from '~/widgets/apps/manifest'
+import type { MessageParam, ToolDef } from '~/copilot/copilotAgentLoop'
 import { readEventEnv } from '../runtimeEnv'
 import { appRpc, appTable, forgetDeployment, type DeploymentRow } from './deployments'
 import { WaRefusal } from './waAuth'
@@ -148,4 +148,18 @@ export async function bumpWidgetAppAiUsage(
     p_ai_tokens: aiTokens
   })
   if (error) console.warn('[widget-apps] ai usage bump failed', deployment.id, error.message)
+}
+
+const JSON_TYPE: Record<FieldType, Record<string, unknown>> = {
+  string: { type: 'string' },
+  number: { type: 'number' },
+  boolean: { type: 'boolean' },
+  json: { type: 'object' }
+}
+
+/** A backend tool's one-level manifest schema as the model-facing definition. */
+export function backendToolDef(name: string, spec: ToolSpec): ToolDef {
+  const properties: Record<string, unknown> = {}
+  for (const [field, type] of Object.entries(spec.input ?? {})) properties[field] = JSON_TYPE[type] ?? { type: 'string' }
+  return { name, description: spec.description, input_schema: { type: 'object', properties } }
 }

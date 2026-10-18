@@ -39,10 +39,10 @@ export default defineEventHandler(async (event) => {
     const requested = typeof body.limit === 'number' && Number.isFinite(body.limit) ? Math.floor(body.limit) : DEFAULT_LIMIT
     const limit = Math.min(MAX_LIMIT, Math.max(1, requested))
     const { data, error } = await members
-      .select('user_id, role, status, created_at')
+      .select('user_id, role, status, joined_at')
       .eq('deployment_id', deployment.id)
       .eq('status', 'active')
-      .order('created_at', { ascending: true })
+      .order('joined_at', { ascending: true })
       .limit(limit)
     if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read members' })
     const rows = (data ?? []) as MemberRow[]
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
           name: p?.display_name ?? null,
           avatarUrl: p?.avatar_url ?? null,
           role: r.role,
-          joinedAt: r.created_at ?? null
+          joinedAt: r.joined_at ?? null
         }
       })
     }
