@@ -1,5 +1,5 @@
-// The widget creator's reasoning dial: fast / balanced / deep, Fast by DEFAULT
-// (reasoning off until the user opts in). The composable holds module-level
+// The widget creator's reasoning dial: fast / balanced / deep, Balanced by DEFAULT
+// (reasoning on and shown live until the user turns it off). The composable holds module-level
 // singleton state, so each test starts fresh via vi.resetModules().
 
 import { describe, it, expect, beforeEach } from 'vitest'
@@ -22,9 +22,9 @@ beforeEach(() => {
 })
 
 describe('useWidgetChatPrefs', () => {
-  it('builds in Fast mode on a fresh install — reasoning off by default, web search on', async () => {
+  it('builds with reasoning on (Balanced) on a fresh install, web search on', async () => {
     const { prefs } = await freshPrefs()
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
     expect(prefs.value.webSearch).toBe(true)
   })
 
@@ -49,7 +49,7 @@ describe('useWidgetChatPrefs', () => {
     setReasoning('deep')
     // Same module instance, different widget id → its own entry, still defaulted.
     const { useWidgetChatPrefs } = await import('~/composables/widgets/useWidgetChatPrefs')
-    expect(useWidgetChatPrefs('w2').prefs.value.reasoningLevel).toBe('fast')
+    expect(useWidgetChatPrefs('w2').prefs.value.reasoningLevel).toBe('balanced')
   })
 })
 
@@ -59,19 +59,19 @@ describe('useWidgetChatPrefs', () => {
 // `all.value` when there's a saved blob to read), so reusing 'w1' here would pick
 // up whatever an unrelated test left behind on it.
 describe('toggleReasoning', () => {
-  it('turns reasoning on from the Fast default, landing on Balanced', async () => {
-    const { prefs, toggleReasoning } = await freshPrefs('reason-on')
-    expect(prefs.value.reasoningLevel).toBe('fast')
-    toggleReasoning()
+  it('turns reasoning off from the Balanced default, landing on Fast', async () => {
+    const { prefs, toggleReasoning } = await freshPrefs('reason-off')
     expect(prefs.value.reasoningLevel).toBe('balanced')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('fast')
   })
 
-  it('turns reasoning back off from Balanced', async () => {
-    const { prefs, toggleReasoning } = await freshPrefs('reason-off')
-    toggleReasoning()
-    expect(prefs.value.reasoningLevel).toBe('balanced')
+  it('turns reasoning back on from Fast', async () => {
+    const { prefs, toggleReasoning } = await freshPrefs('reason-on')
     toggleReasoning()
     expect(prefs.value.reasoningLevel).toBe('fast')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('balanced')
   })
 
   // Deep only exists today via old data (no UI writes it) — the button normalizes
@@ -129,13 +129,13 @@ describe('pinned connections', () => {
 })
 
 describe('migration from the legacy fast/deep booleans', () => {
-  it('carries a widget saved under the OLD default onto the CURRENT default (Fast)', async () => {
-    // A bare fastResponse: false / deepThink: false is not a deliberate "turn
-    // reasoning on" — land on Fast with the product default.
+  it('carries a widget saved under the OLD default onto the CURRENT default (Balanced)', async () => {
+    // A bare fastResponse: false / deepThink: false is not a deliberate choice —
+    // land on the product default.
     saved({ w1: { fastResponse: false, deepThink: false, webSearch: true } })
 
     const { prefs } = await freshPrefs('w1')
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
     expect(prefs.value.webSearch).toBe(true) // unrelated toggles survive
   })
 
@@ -146,11 +146,11 @@ describe('migration from the legacy fast/deep booleans', () => {
     expect(prefs.value.reasoningLevel).toBe('deep')
   })
 
-  it('leaves an already-migrated Balanced entry alone — survives a reload', async () => {
-    saved({ w1: { reasoningLevel: 'balanced', webSearch: false } })
+  it('leaves a stored level alone — Fast included — across a reload', async () => {
+    saved({ w1: { reasoningLevel: 'fast', webSearch: false } })
 
     const { prefs } = await freshPrefs('w1')
-    expect(prefs.value.reasoningLevel).toBe('balanced')
+    expect(prefs.value.reasoningLevel).toBe('fast')
   })
 
   it('drops the legacy boolean keys once written back', async () => {
@@ -168,6 +168,6 @@ describe('migration from the legacy fast/deep booleans', () => {
     saved({ w1: { reasoningLevel: 'ludicrous', webSearch: false } })
 
     const { prefs } = await freshPrefs('w1')
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
   })
 })
