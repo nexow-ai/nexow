@@ -31,6 +31,8 @@ import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widge
 import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
+import { isAppVersion } from '~/widgets/apps/tree'
+import { markWidgetApp, useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -115,6 +117,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // which unmounts the prompt panel, so no panel instance has to reactively show
   // the post-generation history. Sharing it would only duplicate the code in memory.
   const record = ref<WidgetRecord | null>(null)
+  // Captured here (setup context) because refresh() runs from async continuations.
+  const appState = useWidgetAppState()
 
   const activeVersion = computed<WidgetVersion | null>(() => {
     const r = record.value
@@ -209,6 +213,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
+    // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
+    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value))
     return selectedVersion.value?.code ?? ''
   }
 

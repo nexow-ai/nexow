@@ -18,6 +18,7 @@ import {
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
@@ -74,11 +75,17 @@ const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
 const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
 
-const editorTabButtons = WIDGET_EDITOR_TABS.map((id) => ({
-  id,
-  icon: WIDGET_EDITOR_TAB_META[id].icon,
-  labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
-}))
+// App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
+// the shared map is written wherever the active version is read.
+const appState = useWidgetAppState()
+const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
+const editorTabButtons = computed(() => WIDGET_EDITOR_TABS
+  .filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
+  .map((id) => ({
+    id,
+    icon: WIDGET_EDITOR_TAB_META[id].icon,
+    labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
+  })))
 
 function openEditorTab(tab: WidgetEditorTab) {
   editorTabs.open(props.widgetId, tab)
@@ -191,7 +198,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
             onSelect: showWidget
           }]
         : []),
-      ...editorTabButtons.map(tab => ({
+      ...editorTabButtons.value.map(tab => ({
         id: tab.id,
         icon: tab.icon,
         label: t(tab.labelKey),
@@ -352,6 +359,7 @@ function onDblClick(e: MouseEvent) {
              for its account / status detail (standard connections + custom fetch). -->
         <WidgetsConnectionsIcons v-if="shows('connections')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsPublicBadge v-if="shows('publicBadge')" :widgets="[{ id: widgetId, title }]" />
+        <WidgetsAppBadge v-if="shows('publicBadge') && isApp" :widget-id="widgetId" />
         <WidgetsPublishLinks v-if="shows('publishLinks')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
       </div>

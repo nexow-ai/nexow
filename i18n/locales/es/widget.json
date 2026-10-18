@@ -624,7 +624,9 @@
       "api": "API",
       "links": "Cables",
       "logs": "Terminal",
-      "stats": "Estadísticas"
+      "stats": "Estadísticas",
+      "backend": "Backend",
+      "data": "Datos"
     },
     "stats": {
       "preview": "Vista en vivo",
@@ -905,6 +907,147 @@
         "public": "Cualquiera",
         "user": "Con cuenta",
         "owner": "Solo tú"
+      }
+    },
+    "app": {
+      "badge": "App",
+      "badgeHint": "Este widget ejecuta un backend en Nexow: tareas programadas, rutas y su propia base de datos.",
+      "statusLabel": "Estado",
+      "openBackend": "Abrir pestaña Backend",
+      "manifestInvalid": "app.json tiene problemas",
+      "status": {
+        "none": "Sin desplegar",
+        "deploying": "Desplegando…",
+        "live": "Activo",
+        "error": "Error",
+        "paused": "En pausa",
+        "removed": "Retirado",
+        "failed": "Fallido"
+      },
+      "deploy": "Desplegar",
+      "redeploy": "Redesplegar",
+      "undeploy": "Retirar",
+      "undeployConfirm": "¿Retirar este backend?",
+      "undeployDescription": "Sus tareas se detienen y sus rutas dejan de responder. Sus datos se conservan hasta que vuelvas a desplegar.",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "deployed": "v{n} desplegada",
+      "active": "v{n} activa",
+      "behind": "Redespliega para actualizar",
+      "deployedAt": "Desplegado {when}",
+      "notDeployedHint": "Despliega para iniciar sus tareas y abrir sus rutas bajo tu cuenta.",
+      "target": {
+        "label": "Backend",
+        "canonical": "Despliegue del autor",
+        "own": "Ejecutar mi propia copia",
+        "ownHint": "Tu propio despliegue corre bajo tu cuenta, con tus secretos y tus datos."
+      },
+      "jobs": {
+        "title": "Tareas",
+        "empty": "No hay tareas declaradas en app.json.",
+        "runNow": "Ejecutar ahora",
+        "nextRun": "Próxima ejecución",
+        "schedule": "cada {schedule}",
+        "ran": "{status} en {ms} ms",
+        "enabled": "Activada",
+        "perJobHint": "Las tareas se pausan y reanudan junto con el despliegue."
+      },
+      "health": {
+        "due": "ahora",
+        "nextRun": "Próxima ejecución en {next}",
+        "firstRun": "Primera ejecución en {next}",
+        "running": "Ejecutándose ahora…",
+        "retrying": "{n} ejecuciones fallidas — reintento en {next}",
+        "pausesIn": "Se pausa tras {n} más ({max} seguidas)",
+        "autoPaused": "En pausa automática tras {n} ejecuciones fallidas",
+        "stalled": "Retrasado — esperando al planificador",
+        "resume": "Reanudar"
+      },
+      "runs": {
+        "title": "Ejecuciones",
+        "empty": "Aún no hay ejecuciones.",
+        "logs": "Registros",
+        "duration": "{ms} ms",
+        "trigger": "Disparador",
+        "noLogs": "Sin líneas de registro.",
+        "calls": "{n} llamadas al backend"
+      },
+      "routes": {
+        "title": "Rutas",
+        "empty": "No hay rutas declaradas en app.json.",
+        "tryIt": "Probar",
+        "input": "Entrada (JSON)",
+        "result": "Resultado",
+        "invalidInput": "La entrada debe ser JSON válido.",
+        "deployToCall": "Despliega el backend para llamar a sus rutas.",
+        "auth": {
+          "public": "Cualquiera",
+          "user": "Con sesión",
+          "member": "Miembros",
+          "owner": "Solo tú"
+        }
+      },
+      "secrets": {
+        "title": "Secretos",
+        "empty": "No hay secretos declarados en app.json.",
+        "set": "Definido",
+        "unset": "Sin definir",
+        "save": "Guardar",
+        "clear": "Borrar",
+        "hint": "Los valores se escriben una vez y no se vuelven a mostrar. El backend los lee como ctx.secrets.",
+        "placeholder": "Pega un valor…",
+        "updated": "actualizado {when}"
+      },
+      "members": {
+        "title": "Miembros",
+        "empty": "Aún no hay miembros.",
+        "role": "Rol",
+        "status": "Estado",
+        "remove": "Expulsar",
+        "restore": "Restaurar",
+        "load": "Cargar miembros",
+        "count": "{n} miembros",
+        "roles": {
+          "owner": "Propietario",
+          "admin": "Admin",
+          "member": "Miembro"
+        },
+        "statuses": {
+          "active": "Activo",
+          "pending": "Pendiente",
+          "banned": "Expulsado"
+        }
+      },
+      "data": {
+        "title": "Datos",
+        "collections": "Colecciones",
+        "empty": "No hay filas en esta colección.",
+        "noCollections": "No hay colecciones declaradas en app.json.",
+        "notDeployed": "Despliega el backend para ver sus datos.",
+        "filter": "Filtrar",
+        "filterField": "Campo",
+        "filterValue": "Valor",
+        "apply": "Aplicar",
+        "clearFilter": "Quitar filtro",
+        "sort": "Ordenar",
+        "export": "Exportar CSV",
+        "rows": "{n} filas",
+        "edit": "Editar fila",
+        "delete": "Eliminar fila",
+        "deleteConfirm": "¿Eliminar esta fila?",
+        "deleteDescription": "El backend no la recuperará.",
+        "live": "En vivo",
+        "save": "Guardar",
+        "invalidJson": "JSON no válido.",
+        "reserved": "Reservado",
+        "page": "Página {page} de {pages}",
+        "prev": "Anterior",
+        "next": "Siguiente",
+        "readAccess": "{read} puede leer",
+        "id": "ID",
+        "createdAt": "Creada",
+        "updatedAt": "Actualizada",
+        "createdBy": "Creada por"
       }
     }
   }

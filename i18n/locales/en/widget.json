@@ -624,7 +624,9 @@
       "api": "API",
       "links": "Wires",
       "logs": "Terminal",
-      "stats": "Stats"
+      "stats": "Stats",
+      "backend": "Backend",
+      "data": "Data"
     },
     "stats": {
       "preview": "Live preview",
@@ -905,6 +907,147 @@
         "public": "Anyone",
         "user": "Signed in",
         "owner": "Only you"
+      }
+    },
+    "app": {
+      "badge": "App",
+      "badgeHint": "This widget runs a backend on Nexow: scheduled jobs, routes and its own database.",
+      "statusLabel": "Status",
+      "openBackend": "Open Backend tab",
+      "manifestInvalid": "app.json has problems",
+      "status": {
+        "none": "Not deployed",
+        "deploying": "Deploying…",
+        "live": "Live",
+        "error": "Error",
+        "paused": "Paused",
+        "removed": "Removed",
+        "failed": "Failed"
+      },
+      "deploy": "Deploy",
+      "redeploy": "Redeploy",
+      "undeploy": "Undeploy",
+      "undeployConfirm": "Undeploy this backend?",
+      "undeployDescription": "Its jobs stop and its routes go dark. Its data stays until you deploy again.",
+      "pause": "Pause",
+      "resume": "Resume",
+      "deployed": "v{n} deployed",
+      "active": "v{n} active",
+      "behind": "Redeploy to update",
+      "deployedAt": "Deployed {when}",
+      "notDeployedHint": "Deploy to start its jobs and open its routes under your account.",
+      "target": {
+        "label": "Backend",
+        "canonical": "Author's deployment",
+        "own": "Run my own copy",
+        "ownHint": "Your own deployment runs under your account, with your secrets and your data."
+      },
+      "jobs": {
+        "title": "Jobs",
+        "empty": "No jobs declared in app.json.",
+        "runNow": "Run now",
+        "nextRun": "Next run",
+        "schedule": "every {schedule}",
+        "ran": "{status} in {ms} ms",
+        "enabled": "Enabled",
+        "perJobHint": "Jobs pause and resume together with the deployment."
+      },
+      "health": {
+        "due": "due now",
+        "nextRun": "Next run in {next}",
+        "firstRun": "First run in {next}",
+        "running": "Running now…",
+        "retrying": "{n} failed runs — retrying in {next}",
+        "pausesIn": "Pauses itself after {n} more ({max} in a row)",
+        "autoPaused": "Paused automatically after {n} failed runs",
+        "stalled": "Overdue — waiting for the scheduler",
+        "resume": "Resume"
+      },
+      "runs": {
+        "title": "Runs",
+        "empty": "No runs yet.",
+        "logs": "Logs",
+        "duration": "{ms} ms",
+        "trigger": "Trigger",
+        "noLogs": "No log lines.",
+        "calls": "{n} backend calls"
+      },
+      "routes": {
+        "title": "Routes",
+        "empty": "No routes declared in app.json.",
+        "tryIt": "Try it",
+        "input": "Input (JSON)",
+        "result": "Result",
+        "invalidInput": "Input must be valid JSON.",
+        "deployToCall": "Deploy the backend to call its routes.",
+        "auth": {
+          "public": "Anyone",
+          "user": "Signed in",
+          "member": "Members",
+          "owner": "Only you"
+        }
+      },
+      "secrets": {
+        "title": "Secrets",
+        "empty": "No secrets declared in app.json.",
+        "set": "Set",
+        "unset": "Not set",
+        "save": "Save",
+        "clear": "Clear",
+        "hint": "Values are written once and never shown again. The backend reads them as ctx.secrets.",
+        "placeholder": "Paste a value…",
+        "updated": "updated {when}"
+      },
+      "members": {
+        "title": "Members",
+        "empty": "No members yet.",
+        "role": "Role",
+        "status": "Status",
+        "remove": "Ban",
+        "restore": "Restore",
+        "load": "Load members",
+        "count": "{n} members",
+        "roles": {
+          "owner": "Owner",
+          "admin": "Admin",
+          "member": "Member"
+        },
+        "statuses": {
+          "active": "Active",
+          "pending": "Pending",
+          "banned": "Banned"
+        }
+      },
+      "data": {
+        "title": "Data",
+        "collections": "Collections",
+        "empty": "No rows in this collection.",
+        "noCollections": "No collections declared in app.json.",
+        "notDeployed": "Deploy the backend to see its data.",
+        "filter": "Filter",
+        "filterField": "Field",
+        "filterValue": "Value",
+        "apply": "Apply",
+        "clearFilter": "Clear filter",
+        "sort": "Sort",
+        "export": "Export CSV",
+        "rows": "{n} rows",
+        "edit": "Edit row",
+        "delete": "Delete row",
+        "deleteConfirm": "Delete this row?",
+        "deleteDescription": "The backend will not get it back.",
+        "live": "Live",
+        "save": "Save",
+        "invalidJson": "Not valid JSON.",
+        "reserved": "Reserved",
+        "page": "Page {page} of {pages}",
+        "prev": "Previous",
+        "next": "Next",
+        "readAccess": "{read} can read",
+        "id": "ID",
+        "createdAt": "Created",
+        "updatedAt": "Updated",
+        "createdBy": "Created by"
       }
     }
   }
