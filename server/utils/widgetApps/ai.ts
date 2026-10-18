@@ -33,8 +33,13 @@ export const WA_AGENT_TIMEOUT_MS = 60_000
 
 /** The platform key, read the way every AI route reads it. */
 export function widgetAppAnthropicKey(event: H3Event): string {
-  const config = useRuntimeConfig(event) as { anthropicApiKey?: string }
-  return config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY || ''
+  let fromConfig = ''
+  try {
+    fromConfig = (useRuntimeConfig(event) as { anthropicApiKey?: string }).anthropicApiKey || ''
+  } catch {
+    // No Nuxt instance (node tests): env only.
+  }
+  return fromConfig || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY || ''
 }
 
 /**

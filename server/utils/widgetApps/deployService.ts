@@ -301,9 +301,9 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
   if (others.length >= DEPLOYMENT_QUOTAS[tier]) {
     return refuse('quota', 403, `Your plan allows ${DEPLOYMENT_QUOTAS[tier]} deployed apps — undeploy one or upgrade`)
   }
-  const wantsAi = !!manifest.permissions?.ai && manifest.permissions.ai !== false
+  const wantsAi = !!manifest.permissions?.ai
   if (wantsAi) {
-    const aiOthers = others.filter((r) => !!r.manifest?.permissions?.ai && r.manifest.permissions.ai !== false).length
+    const aiOthers = others.filter((r) => !!r.manifest?.permissions?.ai).length
     if (aiOthers >= AI_DEPLOYMENT_QUOTAS[tier]) {
       return refuse('aiQuota', 403, `Your plan allows ${AI_DEPLOYMENT_QUOTAS[tier]} apps with AI — remove permissions.ai or upgrade`)
     }

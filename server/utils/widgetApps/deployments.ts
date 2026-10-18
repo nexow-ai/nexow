@@ -93,7 +93,7 @@ type AnyClient = SupabaseClient<Database>
 /** A query builder for a table the generated types do not know yet. The cast is
  *  confined here so every caller's reads and writes stay type-checked against the
  *  row interfaces above. */
-export function appTable<Row extends Record<string, unknown>>(supabase: AnyClient, table: string) {
+export function appTable<Row extends object>(supabase: AnyClient, table: string) {
   return (supabase as unknown as { from: (t: string) => unknown }).from(table) as unknown as {
     select: (cols?: string) => any // eslint-disable-line @typescript-eslint/no-explicit-any
     insert: (row: Partial<Row> | Partial<Row>[]) => any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -177,7 +177,7 @@ export function engineDeployment(row: Pick<DeploymentRow, 'id' | 'script_name' |
 /** The internal host the prelude routes on. Never resolves anywhere. */
 export const INTERNAL_HOST = 'https://w.internal'
 /** api / event / tool invocations: the widget-API step budget, not raisable. */
-export const STEP_BUDGET_MS = 20_000
+export const WA_STEP_BUDGET_MS = 20_000
 
 export interface InvokeDeploymentInput {
   supabase: AnyClient
@@ -193,7 +193,7 @@ export interface InvokeDeploymentInput {
   call?: Record<string, unknown>
   input?: unknown
   budget?: Partial<InvocationBudget>
-  /** Override the wall clock (jobs read their manifest timeout; everything else STEP_BUDGET_MS). */
+  /** Override the wall clock (jobs read their manifest timeout; everything else WA_STEP_BUDGET_MS). */
   deadlineMs?: number
   keyMaterial?: string
   engine?: WidgetAppEngine
@@ -226,7 +226,8 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
   const engine = i.engine ?? widgetAppEngine(i.env ?? null)
   const limits = deploymentLimits(i.deployment)
   const manifest = i.deployment.manifest
-  const ai = manifest.permissions?.ai && manifest.permissions.ai !== false ? 1 : 0
+  // `false` is falsy, so a plain truthiness test is the whole check.
+  const ai = manifest.permissions?.ai ? 1 : 0
   const now = Date.now()
   const payload: InvocationPayload = {
     v: 1,
@@ -243,7 +244,7 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
   const deadlineMs = i.deadlineMs
     ?? (i.kind === 'job'
       ? Math.min(manifest.jobs?.[i.name]?.timeoutMs ?? 30_000, 60_000)
-      : STEP_BUDGET_MS)
+      : WA_STEP_BUDGET_MS)
   const deadlineAt = now + deadlineMs
   const request = new Request(`${INTERNAL_HOST}/${i.kind}/${encodeURIComponent(i.name)}`, {
     method: 'POST',

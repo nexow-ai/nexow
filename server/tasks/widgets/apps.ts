@@ -265,7 +265,7 @@ async function enforcePlanFloors(
     const suspicious = mine.length > DEPLOYMENT_QUOTAS.free || mine.some((r) => r.plan_key && r.plan_key !== 'free')
     if (!suspicious) continue
     const tier = await readAccountTier(supabase, deployerId)
-    const isAi = (r: DeploymentRow) => !!r.manifest?.permissions?.ai && r.manifest.permissions.ai !== false
+    const isAi = (r: DeploymentRow) => !!r.manifest?.permissions?.ai
     const live = mine.filter((r) => r.status === 'active').sort((a, b) => a.created_at.localeCompare(b.created_at))
     const toPause = new Set<string>()
     const over = mine.length - DEPLOYMENT_QUOTAS[tier]

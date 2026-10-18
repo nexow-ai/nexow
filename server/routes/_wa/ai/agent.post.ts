@@ -41,7 +41,7 @@ import {
   resolveWidgetAppRounds,
   widgetAppAnthropicKey
 } from '../../../utils/widgetApps/ai'
-import { STEP_BUDGET_MS, appTable, invokeDeployment } from '../../../utils/widgetApps/deployments'
+import { WA_STEP_BUDGET_MS, appTable, invokeDeployment } from '../../../utils/widgetApps/deployments'
 import { WaRefusal, defineWaRoute, type WaInvocation } from '../../../utils/widgetApps/waAuth'
 
 const INSTRUCTIONS_MAX_CHARS = 16_000
@@ -202,7 +202,7 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
       caller: { id: payload.c, role: payload.r },
       input,
       budget: { depth: payload.b.depth + 1 },
-      deadlineMs: STEP_BUDGET_MS
+      deadlineMs: WA_STEP_BUDGET_MS
     })
     if (!envelope.ok) return { content: `Error: ${envelope.error?.message ?? 'tool failed'}`, isError: true }
     return { content: capJson(envelope.result ?? null), meta: envelope.result }

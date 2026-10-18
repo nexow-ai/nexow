@@ -30,6 +30,19 @@ export function widgetAppRealtimeTopic(deploymentId: string, channel: string): s
   return `widget-app:${deploymentId}:${channel}`
 }
 
+/** What rides inside a broadcast on an app channel: the client's decodeAppEvent
+ *  reads this envelope. `from` is the publishing member's id, null when the
+ *  backend speaks. */
+export interface AppEventEnvelope {
+  payload: unknown
+  from: string | null
+  at: number
+}
+
+export function appEventEnvelope(payload: unknown, from: string | null = null, at = Date.now()): AppEventEnvelope {
+  return { payload, from, at }
+}
+
 export interface RealtimePublishInput {
   topic: string
   event: string
