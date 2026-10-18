@@ -379,10 +379,13 @@ interface ContentBlock {
 interface MessageStreamLike {
   on(event: 'text', cb: (delta: string) => void): unknown
   on(event: 'thinking', cb: (delta: string, snapshot: string) => void): unknown
-  /** Partial tool input JSON as it streams (write_widget's `code` field). */
-  on(event: 'inputJson', cb: (partialJson: string, jsonSnapshot: unknown) => void): unknown
-  /** Raw SSE events — read for each block's raw input JSON (see invalidToolInput). */
-  on(event: 'streamEvent', cb: (event: { type: string; index?: number; delta?: { type: string; partial_json?: string } }) => void): unknown
+  /** Raw SSE events — each tool block's input JSON as it streams. */
+  on(event: 'streamEvent', cb: (event: {
+    type: string
+    index?: number
+    content_block?: { type: string; name?: string }
+    delta?: { type: string; partial_json?: string }
+  }) => void): unknown
   finalMessage(): Promise<{ content?: ContentBlock[]; usage?: unknown; stop_reason?: string | null }>
 }
 interface MessageParam {
@@ -484,6 +487,42 @@ export interface WidgetToolLoopOptions {
    *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
    *  stalled run stops spending tokens. */
   signal?: AbortSignal
+}
+
+/**
+ * Incrementally decode one top-level string field of a tool input from its raw,
+ * still-streaming JSON. Call with the block's whole raw JSON so far; returns the value
+ * decoded so far (null until the key appears). Each character is scanned once, so a
+ * 45KB module costs 45KB of work however many deltas carry it. An escape cut at a
+ * chunk boundary ("\" or a partial "\uXXXX") waits for the next delta.
+ */
+export function jsonStringReader(key: string): (raw: string) => string | null {
+  const field = new RegExp(`[{,]\\s*"${key}"\\s*:\\s*"`)
+  let pos = -1
+  let text = ''
+  let closed = false
+  return (raw) => {
+    if (pos < 0) {
+      const m = field.exec(raw)
+      if (!m) return null
+      pos = m.index + m[0].length
+    }
+    let end = pos
+    while (!closed && end < raw.length) {
+      const c = raw[end]
+      if (c === '"') { closed = true; break }
+      if (c !== '\\') { end++; continue }
+      const len = raw[end + 1] === 'u' ? 6 : 2
+      if (end + len > raw.length) break
+      end += len
+    }
+    if (end > pos) {
+      // Malformed (a raw control character): stop streaming; invalidToolInput refuses it.
+      try { text += JSON.parse(`"${raw.slice(pos, end)}"`) } catch { closed = true }
+      pos = end
+    }
+    return text
+  }
 }
 
 /**
@@ -799,12 +838,6 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     let sawText = false
     let sawThinking = false
     let sawWidgetCode = false
-    // Each content block's raw input JSON, by block index — for invalidToolInput.
-    const rawInput: string[] = []
-    stream.on('streamEvent', (ev) => {
-      if (ev.type !== 'content_block_delta' || ev.delta?.type !== 'input_json_delta' || typeof ev.index !== 'number') return
-      rawInput[ev.index] = (rawInput[ev.index] ?? '') + (ev.delta.partial_json ?? '')
-    })
     stream.on('thinking', (delta) => {
       if (!sawThinking) {
         sawThinking = true
@@ -839,24 +872,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       pendingCode = ''
       lastFlush = Date.now()
     }
-    stream.on('inputJson', (_partial, snapshot) => {
-      // The source being written: write_file's `content`, or the deprecated
-      // write_widget's `code`. Reading only `code` left every write_file build — the
-      // tool the contract steers to — invisible until the whole file had been written.
-      // Other tools stream their own input through here and are skipped; so is
-      // edit_file, whose snippet would replace the stage's whole module with a fragment.
-      const input = snapshot as { code?: unknown; content?: unknown; path?: unknown } | null
-      const raw = input?.content ?? input?.code
-      const code = typeof raw === 'string' ? raw : ''
-      if (!code || code === emittedCode) return
+    /** Put the file being written on the stage — a patch, never the whole snapshot. */
+    const showCode = (code: string, path: string | null) => {
+      if (code === emittedCode) return
       if (!sawWidgetCode) {
         sawWidgetCode = true
         opts.onPhase?.('writing')
       }
-      // The snapshot is re-parsed from the raw JSON buffer on every delta, so a
-      // half-arrived escape sequence can make it briefly disagree with what was
-      // already sent. An append is only safe when it genuinely extends what the
-      // consumer holds; anything else resynchronizes with the full module.
       if (emittedCode && code.startsWith(emittedCode)) {
         pendingCode += code.slice(emittedCode.length)
         emittedCode = code
@@ -866,7 +888,34 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       pendingCode = ''
       emittedCode = code
       lastFlush = Date.now()
-      opts.onWidgetCodeDelta?.(typeof input?.path === 'string' ? { replace: code, path: input.path } : { replace: code })
+      opts.onWidgetCodeDelta?.(path ? { replace: code, path } : { replace: code })
+    }
+    // Each content block's raw input JSON, by block index (also for invalidToolInput),
+    // and readers for the file the open block is writing.
+    //
+    // Decoded from the RAW deltas, not the SDK's `inputJson` snapshot: its partial-JSON
+    // parser drops an unterminated string entirely, so `snapshot.content` only appeared
+    // once the model had closed the string — the whole file at once, after every line of
+    // it had already been generated. Only write_file / write_widget stream to the stage;
+    // edit_file's snippet would replace the stage's whole module with a fragment.
+    const rawInput: string[] = []
+    let live: { index: number; source: (raw: string) => string | null; path: (raw: string) => string | null } | null = null
+    stream.on('streamEvent', (ev) => {
+      if (typeof ev.index !== 'number') return
+      if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
+        const key = ev.content_block.name === 'write_file' ? 'content' : ev.content_block.name === 'write_widget' ? 'code' : null
+        live = key ? { index: ev.index, source: jsonStringReader(key), path: jsonStringReader('path') } : null
+        // A new file opens with a replace, after the previous one's tail is out.
+        flushCode()
+        emittedCode = ''
+        return
+      }
+      if (ev.type !== 'content_block_delta' || ev.delta?.type !== 'input_json_delta') return
+      const raw = (rawInput[ev.index] ?? '') + (ev.delta.partial_json ?? '')
+      rawInput[ev.index] = raw
+      if (live?.index !== ev.index) return
+      const code = live.source(raw)
+      if (code) showCode(code, live.path(raw))
     })
     const msg = await stream.finalMessage()
     // The tail is below the coalescing threshold by definition — flush it before the

@@ -11,10 +11,10 @@ import {
 } from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
-// turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
+// turns. Each turn = { text: string[], events?: raw SSE events, content: ContentBlock[] }; text deltas are
 // emitted synchronously during on('text'), then finalMessage() resolves with the
 // turn's content (which may include a tool_use block to drive another round).
-function fakeClient(turns: { text: string[]; thinking?: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[]; usage?: unknown; stopReason?: string }[]) {
+function fakeClient(turns: { text: string[]; thinking?: string[]; events?: unknown[]; content?: unknown[]; usage?: unknown; stopReason?: string }[]) {
   const streamArgs: unknown[] = []
   let i = 0
   const client = {
@@ -26,7 +26,7 @@ function fakeClient(turns: { text: string[]; thinking?: string[]; inputJson?: { 
           on(event: string, cb: (...args: unknown[]) => void) {
             if (event === 'text') for (const d of turn.text) cb(d)
             if (event === 'thinking') for (const d of turn.thinking ?? []) cb(d, '')
-            if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
+            if (event === 'streamEvent') for (const e of turn.events ?? []) cb(e)
             return this
           },
           finalMessage: async () => ({ content: turn.content ?? [], usage: turn.usage, stop_reason: turn.stopReason ?? 'end_turn' })
@@ -36,6 +36,17 @@ function fakeClient(turns: { text: string[]; thinking?: string[]; inputJson?: { 
   } as unknown as AnthropicLike
   return { client, streamArgs: streamArgs as Record<string, unknown>[] }
 }
+
+/** The raw SSE events of one tool_use block whose input JSON arrives in `chunks`. */
+function toolEvents(index: number, name: string, chunks: string[]): unknown[] {
+  return [
+    { type: 'content_block_start', index, content_block: { type: 'tool_use', name } },
+    ...chunks.map((partial_json) => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json } }))
+  ]
+}
+
+/** `value` as JSON string BODY chunks (escaped, no quotes), one per element of `parts`. */
+const jsonBody = (v: string) => JSON.stringify(v).slice(1, -1)
 
 describe('runWidgetToolLoop', () => {
   const base = {
@@ -208,15 +219,12 @@ describe('runWidgetToolLoop chat mode', () => {
     expect(out).toBe('Built a live price widget.')
   })
 
-  it('streams write_widget code incrementally via inputJson', async () => {
+  it('streams write_widget code incrementally from the raw deltas', async () => {
     const code = 'export async function render(ctx){}\n'
     const { client } = fakeClient([
       {
         text: [''],
-        inputJson: [
-          { partial: '{"code":"export ', snapshot: { code: 'export ' } },
-          { partial: '{"code":"export async function render(ctx){}\\n"}', snapshot: { code } }
-        ],
+        events: toolEvents(0, 'write_widget', ['{"code":"export ', 'async function render(ctx){}\\n"}']),
         content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }]
       },
       { text: ['Done.'], content: [] }
@@ -247,7 +255,7 @@ describe('runWidgetToolLoop chat mode', () => {
     const { client } = fakeClient([
       {
         text: [''],
-        inputJson: chunks.map((c) => ({ partial: '…', snapshot: { code: c } })),
+        events: toolEvents(0, 'write_widget', ['{"code":"', ...chunks.map(() => jsonBody(line)), '"}']),
         content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }]
       },
       { text: ['Done.'], content: [] }
@@ -276,12 +284,12 @@ describe('runWidgetToolLoop chat mode', () => {
     const { client } = fakeClient([
       {
         text: [''],
-        inputJson: [{ partial: '…', snapshot: { code: first } }],
+        events: toolEvents(0, 'write_widget', [`{"code":"${jsonBody(first)}"}`]),
         content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: first } }]
       },
       {
         text: [''],
-        inputJson: [{ partial: '…', snapshot: { code: second } }],
+        events: toolEvents(0, 'write_widget', [`{"code":"${jsonBody(second)}"}`]),
         content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: second } }]
       },
       { text: ['Done.'], content: [] }
@@ -305,11 +313,10 @@ describe('runWidgetToolLoop chat mode', () => {
     const { client } = fakeClient([
       {
         text: [''],
-        inputJson: [
-          { partial: '…', snapshot: { path: 'lib/a.js' } },
-          { partial: '…', snapshot: { path: 'lib/a.js', content: 'export ' } },
-          { partial: '…', snapshot: { path: 'lib/a.js', content } },
-          { partial: '…', snapshot: { path: 'index.js', old_string: 'a', new_string: 'b' } }
+        // The key itself split across deltas, as the API is free to do.
+        events: [
+          ...toolEvents(0, 'write_file', ['{"path": "lib/a.js", "con', 'tent": "export ', 'const x = 1\\n"}']),
+          ...toolEvents(1, 'edit_file', ['{"path": "index.js", "old_string": "a", "new_string": "b"}'])
         ],
         content: [
           { type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'lib/a.js', content } },
@@ -326,11 +333,11 @@ describe('runWidgetToolLoop chat mode', () => {
 
   // 512 chars is ~10 lines: size-only coalescing made the stage lurch every 1-2 s.
   it('flushes pending code on time, not only on size', async () => {
-    const chunks = ['a', 'ab', 'abc', 'abcd', 'abcde']
+    const chunks = ['{"code":"a', 'b', 'c', 'd', 'e"}']
     const { client } = fakeClient([
       {
         text: [''],
-        inputJson: chunks.map((c) => ({ partial: '…', snapshot: { code: c } })),
+        events: toolEvents(0, 'write_widget', chunks),
         content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'abcde' } }]
       },
       { text: ['Done.'], content: [] }
@@ -356,6 +363,58 @@ describe('runWidgetToolLoop chat mode', () => {
     let thinking = ''
     await runWidgetToolLoop({ ...chatBase, client, executeTool: async () => 'ok', onDelta: () => {}, onThinking: (d) => { thinking += d } })
     expect(thinking).toBe('Checking the API.\n\nWriting it.')
+  })
+
+  // THE regression behind "the first line takes forever": the SDK's partial-JSON parser
+  // DROPS an unterminated string, so its snapshot never held a file until it was finished.
+  it('shows code before the string closes, across escapes split at chunk boundaries', async () => {
+    const { client } = fakeClient([
+      {
+        text: [''],
+        events: toolEvents(0, 'write_widget', ['{"code":"a\\', 'nb \\u00', 'e9 \\\\', '"}']),
+        content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'a\nb é \\' } }]
+      },
+      { text: ['Done.'], content: [] }
+    ])
+    const seen: string[] = []
+    const patches: WidgetCodePatch[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      executeTool: async () => 'ok',
+      onDelta: () => {},
+      onWidgetCodeDelta: (p) => { patches.push(p); seen.push(reassemble(patches)) }
+    })
+    // Line one is on the stage from the very first delta, before the string ever closes.
+    expect(seen[0]).toBe('a')
+    expect(reassemble(patches)).toBe('a\nb é \\')
+  })
+
+  // Eager streaming hands tool input over unvalidated, and the SDK's tolerant parser
+  // turns malformed JSON into a silently TRUNCATED file. It must be answered, not run.
+  it('answers an eager tool input that is not valid JSON with INVALID_JSON instead of running it', async () => {
+    const raw = '{"path": "a.js", "content": "x"y"}'
+    const { client, streamArgs } = fakeClient([
+      {
+        text: [''],
+        events: toolEvents(0, 'write_file', [raw]),
+        content: [{ type: 'tool_use', id: 'f1', name: 'write_file', input: { path: 'a.js', content: 'x' } }]
+      },
+      { text: ['Retrying.'], content: [] }
+    ])
+    const executeTool = vi.fn(async () => 'ok')
+    await runWidgetToolLoop({ ...chatBase, client, executeTool, onDelta: () => {} })
+    expect(executeTool).not.toHaveBeenCalled()
+    const sent = streamArgs[1]!.messages as { content: unknown }[]
+    // (toMatchObject: the loop also stamps its cache breakpoint on the last block.)
+    expect(sent.at(-1)!.content).toMatchObject([
+      { type: 'tool_result', tool_use_id: 'f1', is_error: true, content: JSON.stringify({ INVALID_JSON: raw }) }
+    ])
+  })
+
+  it('marks only the file-body tools for eager input streaming', () => {
+    const eager = WIDGET_CHAT_TOOLS.filter((t) => t.eager_input_streaming).map((t) => t.name).sort()
+    expect(eager).toEqual(['edit_file', 'write_file', 'write_widget'])
   })
 })
 
@@ -505,7 +564,7 @@ function reassemble(patches: WidgetCodePatch[]): string {
 
 // A fake client that also records the second (options) argument, so we can assert
 // the AbortSignal the server route threads in reaches messages.stream().
-function fakeClientWithOpts(turns: { text: string[]; inputJson?: { partial: string; snapshot: unknown }[]; content?: unknown[] }[]) {
+function fakeClientWithOpts(turns: { text: string[]; content?: unknown[] }[]) {
   const optsSeen: ({ signal?: AbortSignal } | undefined)[] = []
   let i = 0
   const client = {
@@ -516,7 +575,6 @@ function fakeClientWithOpts(turns: { text: string[]; inputJson?: { partial: stri
         return {
           on(event: string, cb: (...args: unknown[]) => void) {
             if (event === 'text') for (const d of turn.text) cb(d)
-            if (event === 'inputJson') for (const j of turn.inputJson ?? []) cb(j.partial, j.snapshot)
             return this
           },
           finalMessage: async () => ({ content: turn.content ?? [] })
