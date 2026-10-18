@@ -2,12 +2,22 @@
 // credits a generation costs. DOM-free and SDK-free so the client composables, the
 // server proxy routes and the reconcile task all agree (mirrors config.ts / usage.ts).
 //
-// A "credit" is COST-NORMALISED: 1 credit ≡ the operator's Anthropic cost of one
-// Sonnet-4.6 output token ($15 / 1M tokens). Every model×bucket therefore debits credits
-// in exact proportion to what it costs Nexow, so the dollar cost of burning N credits is
-// constant regardless of which model the user picks — margin is locked by construction
-// (Opus just burns credits faster because it costs more). Update MODEL_RATES whenever
-// Anthropic's price list changes; that is the single source of truth for cost.
+// A "credit" is COST-NORMALISED: 1 credit ≡ the operator's Anthropic cost of FIFTY
+// Sonnet-4.6 output tokens ($15 / 1M tokens → $0.00075 per credit). Every model×bucket
+// therefore debits credits in exact proportion to what it costs Nexow, so the dollar cost
+// of burning N credits is constant regardless of which model the user picks — margin is
+// locked by construction (Opus just burns credits faster because it costs more). Update
+// MODEL_RATES whenever Anthropic's price list changes; that is the single source of truth
+// for cost.
+//
+// WHY 50 TOKENS AND NOT 1: a credit is a product unit, not a token. A widget turn re-sends
+// ~100k prompt tokens (contract, capability cards, the current module) and writes several
+// thousand, so at one token per credit a single build cost 40–60k credits and the 100k
+// welcome grant was gone after two conversations. At fifty tokens per credit a build lands
+// around 600–1,200 credits — "1k credits ≈ one build, 100k ≈ a hundred" — which is the
+// scale the grant, the plans and the balance chip are all written against. Changing
+// TOKENS_PER_CREDIT re-denominates EVERY stored amount; see 0165_credit_repeg_50x.sql for
+// the one-off rescale that went with the 1 → 50 move.
 //
 // Rates are held as INTEGER cents per million tokens and the credit cost is
 // `ceil(Σ(tokens × cents) / PEG_CENTS)` — pure integer arithmetic in the numerator, so a
@@ -43,11 +53,15 @@ export const MODEL_RATES: Record<string, ModelRate> = {
 // can never under-charge (fail-safe).
 const FALLBACK_RATE = MODEL_RATES['claude-opus-4-8']!
 
-// The peg: 1 credit == one Sonnet-4.6 output token (cents per MTok). The 1e6 in "per MTok"
-// cancels between numerator and peg, so credits = Σ(tokens × cents) / PEG_CENTS.
-// Exported as the single anchor for the USD value of a credit (see app/billing/pricing.ts,
-// which turns this at-cost peg into the sale price via the operator's profit margin).
-export const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output // 1500
+/** How many Sonnet-4.6 output tokens one credit buys — the coarseness of the unit. */
+export const TOKENS_PER_CREDIT = 50
+
+// The peg: 1 credit == TOKENS_PER_CREDIT Sonnet-4.6 output tokens, expressed in cents per
+// MTok so the 1e6 in "per MTok" cancels between numerator and peg:
+// credits = Σ(tokens × cents) / PEG_CENTS. Exported as the single anchor for the USD value
+// of a credit (see app/billing/pricing.ts, which turns this at-cost peg into the sale
+// price via the operator's profit margin).
+export const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output * TOKENS_PER_CREDIT // 75_000
 
 // Optional COST cushion over raw at-cost — NOT the profit margin. 1.0 keeps a burned
 // credit denominated in exactly one Sonnet-output-token of Anthropic cost (so the ledger
@@ -56,6 +70,11 @@ export const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output // 1500
 // cost, so the ledger can never overspend a user's paid budget. Bump this only to pad the
 // recorded cost for thinking-token drift / provider price moves.
 export const CREDIT_MARGIN = 1.0
+
+/** Rough credit cost of one widget build turn (first prompt on a fresh widget, Opus-class
+ *  model, ~100k prompt tokens cached + a few thousand written). A display heuristic for
+ *  "how many builds is this balance" copy — never used to charge anything. */
+export const CREDITS_PER_WIDGET_BUILD = 1_000
 
 /** Resolve the rate for a model id, tolerating dated suffixes (e.g. the title model
  *  `claude-haiku-4-5-20251001` maps to the `claude-haiku-4-5` rate). */

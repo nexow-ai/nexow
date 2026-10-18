@@ -722,7 +722,7 @@
           "tagline": "For makers who want more room.",
           "cta": "Get Lite",
           "features": {
-            "credits": "50,000 credits every month",
+            "credits": "{n} credits every month",
             "limits": "Up to 30 bots & 10 agents",
             "panels": "4 custom widget panels",
             "copilot": "A Copilot per workspace",
@@ -735,7 +735,7 @@
           "tagline": "For power users going pro.",
           "cta": "Get Elite",
           "features": {
-            "credits": "800,000 credits every month",
+            "credits": "{n} credits every month",
             "limits": "Up to 300 bots & 100 agents",
             "panels": "12 custom widget panels",
             "builder": "Custom connections (Connector Builder)",

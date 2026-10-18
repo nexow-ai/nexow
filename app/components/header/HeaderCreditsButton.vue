@@ -43,7 +43,7 @@ function openUpgrade(): void {
   upgradeOpen.value = true
 }
 
-/** Balance colour on the toolbar chip: critical <1k, low <5k, high >50k. */
+/** Balance colour on the toolbar chip: critical <1k (under a widget build), low <5k, high >50k. */
 const LOW_CREDITS = 5_000
 const CRITICAL_CREDITS = 1_000
 const HIGH_CREDITS = 50_000

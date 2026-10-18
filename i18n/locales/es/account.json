@@ -722,7 +722,7 @@
           "tagline": "Para creadores que quieren más margen.",
           "cta": "Pasar a Lite",
           "features": {
-            "credits": "50.000 créditos cada mes",
+            "credits": "{n} créditos cada mes",
             "limits": "Hasta 30 bots y 10 agentes",
             "panels": "4 paneles personalizados de widgets",
             "copilot": "Un Copilot por espacio",
@@ -735,7 +735,7 @@
           "tagline": "Para usuarios avanzados que van en serio.",
           "cta": "Pasar a Elite",
           "features": {
-            "credits": "800.000 créditos cada mes",
+            "credits": "{n} créditos cada mes",
             "limits": "Hasta 300 bots y 100 agentes",
             "panels": "12 paneles personalizados de widgets",
             "builder": "Conexiones a medida (Connector Builder)",

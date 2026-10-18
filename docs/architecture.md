@@ -715,6 +715,18 @@ flowchart TB
 
 Platform codegen, copilot, and agents consume credits via `openCreditGate`.
 
+**The credit unit.** A credit is cost-normalised: burning one always costs Nexow the
+same provider money, whatever model produced it. The peg is **1 credit = 50 Sonnet-4.6
+output tokens ≈ $0.00075** (`TOKENS_PER_CREDIT` / `PEG_CENTS` in `app/codegen/credits.ts`;
+`creditsFor(usage, model) = ceil(Σ tokens × cents-per-MTok / PEG_CENTS)`). A widget
+build turn re-sends ~100k prompt tokens (cached) and writes a few thousand, so it lands
+around **600–1,200 credits**: 1k ≈ one build, the 100,000 welcome grant ≈ a hundred.
+Plan and pack grants are derived from their USD price ÷ (credit cost × margin) in
+`app/billing/pricing.ts`, so they re-price themselves when `MODEL_RATES` or
+`NUXT_PUBLIC_CREDIT_MARGIN_PCT` change. The peg was 1 token per credit until migration
+`0165_credit_repeg_50x.sql`, which divided every stored amount by 50 — changing
+`TOKENS_PER_CREDIT` again needs the same kind of one-off data migration.
+
 ---
 
 ## 16. Public profile workflow
