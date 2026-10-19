@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.5...v0.42.1-dev.6) (2026-10-19)
+
+
+### Bug Fixes
+
+* **scripts:** print the review credentials before checking the profile ([1043f78](https://github.com/nexow-ai/nexow/commit/1043f784cfff19d196598217eba69f3ff79beea3))
+
+
+### Features
+
+* **scripts:** put the store review account on Elite ([ba6b45b](https://github.com/nexow-ai/nexow/commit/ba6b45b888859ecc4c3b3d14aacaad8c0647fa35))
+
 ## [0.42.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.4...v0.42.1-dev.5) (2026-10-19)
 
 
