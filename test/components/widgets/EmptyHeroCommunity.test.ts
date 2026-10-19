@@ -10,6 +10,7 @@ import EmptyHero from '~/components/widgets/EmptyHero.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { getWidgetRecord, type LibraryEntry } from '~/widgets/db'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
+import type { DOMWrapper } from '@vue/test-utils'
 
 const store = vi.hoisted(() => ({
   library: [] as LibraryEntry[],
@@ -155,8 +156,8 @@ describe('EmptyHero — Browse community', () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId }, attachTo: document.body })
 
-    const library = wrapper.findAll('button').find((b) => b.text().includes('Load my Library'))
-    const community = wrapper.findAll('button').find((b) => b.text().includes('Browse community'))
+    const library = wrapper.findAll('button').find((b: DOMWrapper<Element>) => b.text().includes('Load my Library'))
+    const community = wrapper.findAll('button').find((b: DOMWrapper<Element>) => b.text().includes('Browse community'))
     expect(library).toBeTruthy()
     expect(community).toBeTruthy()
     expect(library!.element.parentElement).toBe(community!.element.parentElement)
@@ -168,7 +169,7 @@ describe('EmptyHero — Browse community', () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId }, attachTo: document.body })
 
-    await wrapper.findAll('button').find((b) => b.text().includes('Browse community'))!.trigger('click')
+    await wrapper.findAll('button').find((b: DOMWrapper<Element>) => b.text().includes('Browse community'))!.trigger('click')
 
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain('Order book')
@@ -225,7 +226,7 @@ describe('EmptyHero — Browse community', () => {
       }
     })
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId }, attachTo: document.body })
-    await wrapper.findAll('button').find((b) => b.text().includes('Browse community'))!.trigger('click')
+    await wrapper.findAll('button').find((b: DOMWrapper<Element>) => b.text().includes('Browse community'))!.trigger('click')
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain('Order book')
     })
