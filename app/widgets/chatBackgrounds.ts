@@ -7,12 +7,14 @@ export interface BackgroundCategory {
   id: string
   /** i18n key under widget.chat.cli.backgrounds.categories */
   key: string
-  /** Commons search terms (filetype:bitmap is appended). */
+  /** Commons search terms (filetype:bitmap is appended). Keep them broad: each must
+   *  return a dozen+ landscape images ≥1200px, or the picker opens on "No pictures"
+   *  ("video game arcade neon" matched ONE file). */
   query: string
 }
 
 export const BACKGROUND_CATEGORIES: readonly BackgroundCategory[] = [
-  { id: 'gaming', key: 'gaming', query: 'video game arcade neon' },
+  { id: 'gaming', key: 'gaming', query: 'arcade machines' },
   { id: 'coding', key: 'coding', query: 'programming source code screen' },
   { id: 'cities', key: 'cities', query: 'city skyline night' },
   { id: 'mountains', key: 'mountains', query: 'mountains landscape panorama' },
@@ -20,13 +22,15 @@ export const BACKGROUND_CATEGORIES: readonly BackgroundCategory[] = [
   { id: 'space', key: 'space', query: 'nebula galaxy hubble' },
   { id: 'ocean', key: 'ocean', query: 'ocean waves aerial' },
   { id: 'nature', key: 'nature', query: 'forest sunrise landscape' },
-  { id: 'abstract', key: 'abstract', query: 'abstract art texture' },
+  { id: 'abstract', key: 'abstract', query: 'fractal art' },
   { id: 'retro', key: 'retro', query: 'retro computer terminal' }
 ]
 
 export const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 export const BACKGROUND_IMAGE_WIDTH = 1920
 export const BACKGROUND_RESULTS = 24
+/** The picker grid's thumbnail width — one of Commons' standard steps. */
+export const PICKER_THUMB_WIDTH = 330
 
 /** The Commons search request for a category id or a free-text query. */
 export function commonsSearchUrl(categoryOrQuery: string, opts: { limit?: number; width?: number; offset?: number } = {}): string {
@@ -83,7 +87,9 @@ export function parseCommonsImages(json: unknown, opts: { minWidth?: number } = 
     const url = typeof info.thumburl === 'string' ? info.thumburl : ''
     if (!url || width < minWidth || height > width * 1.2) continue
     const meta = (info.extmetadata ?? {}) as Record<string, { value?: string }>
-    const thumb = url.replace(/\/(\d+)px-/, '/480px-')
+    // Commons only renders its standard thumbnail widths (… 330, 500, 960, 1920); any
+    // other width (480 was tried) answers HTTP 400 and the picker shows broken images.
+    const thumb = url.replace(/\/(\d+)px-/, `/${PICKER_THUMB_WIDTH}px-`)
     out.push({
       id: String(page.pageid ?? url),
       url,
