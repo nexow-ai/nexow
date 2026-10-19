@@ -58,7 +58,7 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // auto-hide mode it slides out of view and peeks back over the canvas (no reflow)
 // when the cursor reaches the top edge. An in-flow spacer reserves its height, so
 // toggling the mode grows/shrinks the dashboard smoothly.
-const { autoHide, toggleAutoHide } = useHeaderChrome()
+const { autoHide, toggleAutoHide, reportShown } = useHeaderChrome()
 const { railOpen, railAutoHide, toggleAutoHide: toggleRailAutoHide, railWidth } = useWorkspaceRail()
 // The brand column is as wide as the rail below it (see the template). That width
 // is the rail's own measurement now — its squares grow to fit a workspace name —
@@ -159,6 +159,9 @@ const { dragging: teleportDragging } = useWidgetTeleport()
 const headerVisible = computed(
   () => !autoHide.value || revealed.value || headerMenuOpen.value || !!teleportDragging.value
 )
+// The accent rule is not part of this bar — it is an overlay that measures the
+// chrome. Tell it when the bar has actually left so the stroke does not stay.
+watch(headerVisible, (v) => reportShown(v), { immediate: true })
 
 onMounted(() => {
   reportChromeEls({ brand: brandEl.value })

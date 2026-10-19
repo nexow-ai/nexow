@@ -16,6 +16,10 @@ let _initialized = false
 export function useHeaderChrome() {
   // false = header always visible (default); true = auto-hide mode.
   const autoHide = useState<boolean>(STORAGE_KEY, () => false)
+  // Whether the bar is actually on screen right now. Auto-hide keeps the element
+  // mounted and slides it off; the accent rule is a separate overlay, so it has to
+  // be told the bar has left or the stroke stays behind on the edge.
+  const shown = useState<boolean>('nexow-header-shown', () => true)
 
   if (import.meta.client && !_initialized) {
     _initialized = true
@@ -51,5 +55,10 @@ export function useHeaderChrome() {
     autoHide.value = value
   }
 
-  return { autoHide, toggleAutoHide, setAutoHide }
+  /** HeaderBar reports this as the bar slides in and out (hover reveal included). */
+  function reportShown(value: boolean) {
+    shown.value = value
+  }
+
+  return { autoHide, toggleAutoHide, setAutoHide, shown, reportShown }
 }

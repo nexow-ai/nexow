@@ -27,7 +27,9 @@
 // left the path, rather than being handed between two animations kept in step.
 //
 // The overlay reads live rects, so a bar sliding away under auto-hide takes its part
-// of the line with it for free (getBoundingClientRect sees the transform).
+// of the line with it (getBoundingClientRect sees the transform). Once the bar has
+// left, that edge is not a rule: auto-hide parks it on the overlay boundary, where
+// a stroke would stay visible. ChromeAccent drops a hidden bar rather than stroking it.
 
 export interface Pt { x: number, y: number }
 

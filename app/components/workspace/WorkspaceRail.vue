@@ -37,7 +37,7 @@ const {
   endGesture
 } = useDashboards()
 
-const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth } = useWorkspaceRail()
+const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth, reportShown } = useWorkspaceRail()
 
 // Letter + name / name alone / letter alone / whichever fits — set from a square's
 // own right-click menu, the same flyout the screen tabs carry, over the rail's own
@@ -515,6 +515,9 @@ const railVisible = computed(
   () => railOpen.value
     && (!railAutoHide.value || revealed.value || railMenuOpen.value || teleportArmed.value)
 )
+// The accent rule is an overlay, not a border of this aside. It needs the live
+// visibility or the stroke stays on the edge after the rail slides away.
+watch(railVisible, (v) => reportShown(v), { immediate: true })
 </script>
 
 <template>
