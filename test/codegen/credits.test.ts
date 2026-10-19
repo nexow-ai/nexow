@@ -14,6 +14,7 @@ import {
   affordableMaxTokens,
   minReserve,
   aiTransportError,
+  aiFailureDetail,
   isProviderOutOfFunds,
   AiUnavailableError,
   MIN_OUTPUT_TOKENS,
@@ -225,6 +226,38 @@ describe('isProviderOutOfFunds', () => {
     expect(isProviderOutOfFunds(apiError(429, 'rate_limit_error'))).toBe(false)
     expect(isProviderOutOfFunds(new Error('fetch failed'))).toBe(false)
     expect(isProviderOutOfFunds(null)).toBe(false)
+  })
+})
+
+// The widget chat used to word EVERY untyped failure as "check your connection", so a
+// server message that named the real problem never reached the user.
+describe('aiFailureDetail', () => {
+  it('stays silent for a request that never got an answer', () => {
+    expect(aiFailureDetail(new TypeError('Failed to fetch'))).toBe('')
+    expect(aiFailureDetail(new TypeError('NetworkError when attempting to fetch resource.'))).toBe('')
+    expect(aiFailureDetail(new TypeError('Load failed'))).toBe('')
+    expect(aiFailureDetail(new Error('fetch failed'))).toBe('')
+    expect(aiFailureDetail(new Error('Connection error.'))).toBe('')
+    expect(aiFailureDetail(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))).toBe('')
+    expect(aiFailureDetail(new Error('  '))).toBe('')
+    expect(aiFailureDetail(null)).toBe('')
+  })
+
+  it('relays what a server-side failure said', () => {
+    expect(aiFailureDetail(new Error('Request body too large'))).toBe('Request body too large')
+    expect(aiFailureDetail(new Error('Generation failed (500)'))).toBe('Generation failed (500)')
+  })
+
+  it('prefers the provider sentence nested in an SDK error over its JSON blob', () => {
+    const body = { type: 'error', error: { type: 'invalid_request_error', message: 'prompt is too long' } }
+    const err = Object.assign(new Error(`400 ${JSON.stringify(body)}`), { status: 400, error: body })
+    expect(aiFailureDetail(err)).toBe('prompt is too long')
+  })
+
+  it('caps a long message', () => {
+    const detail = aiFailureDetail(new Error('x'.repeat(1000)))
+    expect(detail.length).toBe(280)
+    expect(detail.endsWith('…')).toBe(true)
   })
 })
 

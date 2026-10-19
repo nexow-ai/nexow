@@ -590,6 +590,7 @@
       "jumpToLatest": "Latest",
       "errorTitle": "Couldn't reach the AI",
       "errorBody": "Check your connection and try again.",
+      "failedTitle": "The request failed",
       "aiUnavailableTitle": "AI service unavailable",
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
       "needCreditsTitle": "Out of credits",

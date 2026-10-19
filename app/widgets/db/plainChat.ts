@@ -313,6 +313,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // Durable for the same reason as `retryable`: it is what makes the blank-turn card
   // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
   if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply
+  // Durable for the same reason as `needCredits`: a reload must not turn the server's
+  // actual reason back into "check your connection". Capped: it is relayed error text.
+  if (typeof raw.errorDetail === 'string' && raw.errorDetail.trim()) message.errorDetail = raw.errorDetail.slice(0, 500)
   // Durable too: a reply the user stopped is KEPT, and after a reload the transcript
   // still has to say why it ends mid-sentence — otherwise a half-written answer reads
   // as the model's finished thought.

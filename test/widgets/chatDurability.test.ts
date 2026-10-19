@@ -101,6 +101,15 @@ describe('plainWidgetChat — what a stored turn is allowed to keep', () => {
     expect(typed!.auto).toBeUndefined()
   })
 
+  it('keeps a failure\'s detail, so a reload does not turn it back into "check your connection"', () => {
+    const [failed, blank] = plainWidgetChat([
+      msg('m1', { error: true, retryable: true, errorDetail: 'Request body too large' }),
+      msg('m2', { error: true, retryable: true, errorDetail: '   ' })
+    ])
+    expect(failed!.errorDetail).toBe('Request body too large')
+    expect(blank!.errorDetail).toBeUndefined()
+  })
+
   it('still drops in-flight transients and unknown fields', () => {
     const [stored] = plainWidgetChat([
       { ...msg('m1'), pending: true, pendingSince: 5, hacked: 'nope' } as WidgetChatMessage

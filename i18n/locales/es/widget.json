@@ -590,6 +590,7 @@
       "jumpToLatest": "Recientes",
       "errorTitle": "No se pudo contactar con la IA",
       "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
+      "failedTitle": "La solicitud falló",
       "aiUnavailableTitle": "Servicio de IA no disponible",
       "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
       "needCreditsTitle": "Sin créditos",

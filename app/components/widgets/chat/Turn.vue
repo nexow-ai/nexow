@@ -113,6 +113,7 @@ const errorCard = computed(() => {
   else if (msg.emptyReply) { icon = 'i-lucide-message-square-off'; title = t('widget.chat.emptyReplyTitle'); body = t('widget.chat.emptyReplyBody') }
   else if (msg.needCredits) { icon = 'i-lucide-coins'; title = t('widget.chat.needCreditsTitle'); body = t('widget.chat.needCreditsBody') }
   else if (msg.aiUnavailable) { icon = 'i-lucide-server-off'; title = t('widget.chat.aiUnavailableTitle'); body = t('widget.chat.aiUnavailableBody') }
+  else if (msg.errorDetail) { icon = 'i-lucide-circle-alert'; title = t('widget.chat.failedTitle'); body = msg.errorDetail }
   if (msg.reason) body = msg.reason
   return { icon, title, body, retryable: !!msg.retryable }
 })

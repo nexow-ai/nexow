@@ -293,6 +293,11 @@ export interface WidgetChatMessage {
    *  closed page, which for any other terminal outcome is a guess and sends the user
    *  looking in the wrong place; this replaces it with what actually happened. */
   reason?: string
+  /** What an otherwise unclassified failure said: the server's message or the exception
+   *  text (see aiFailureDetail). Shown under a "build failed" title instead of the
+   *  "check your connection" copy, which is reserved for a request that reached nothing
+   *  and is what every server-side failure used to read as. Absent for a network drop. */
+  errorDetail?: string
   /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
   authRequired?: boolean
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing

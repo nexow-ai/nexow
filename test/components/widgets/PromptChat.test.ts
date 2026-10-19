@@ -10,6 +10,11 @@ import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
 const messages = ref<any[]>([])
 const sending = ref(false)
+// This tab's live build. useWidgetGeneration is per-widget shared state, so the mock
+// hands these to every caller asking for 'w1' (PromptChat, the transcript, the status
+// line) and an idle store to any other key.
+const generating = ref(false)
+const liveEvents = ref<any[]>([])
 const backgroundBuilding = ref(false)
 const error = ref<string | null>(null)
 const history = ref<any[]>([])
@@ -143,8 +148,8 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
 
 // The live generation store the transcript paints the pending turn from.
 vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
-  useWidgetGeneration: vi.fn(() => ({
-    generating: ref(false),
+  useWidgetGeneration: vi.fn((id: string) => ({
+    generating: id === 'w1' ? generating : ref(false),
     streamedCode: ref(''),
     streamPath: ref(''),
     error: ref(null),
@@ -156,7 +161,7 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
     probes: ref([]),
     agents: ref([]),
     startedAt: ref(null),
-    events: ref([]),
+    events: id === 'w1' ? liveEvents : ref([]),
     outputChars: ref(0),
     chatMessages: messages,
     activeTurnId: ref(null)
@@ -212,6 +217,8 @@ beforeEach(() => {
   clearNuxtState('nexow-widget-liked-w1')
   messages.value = []
   sending.value = false
+  generating.value = false
+  liveEvents.value = []
   backgroundBuilding.value = false
   error.value = null
   history.value = []
@@ -378,6 +385,18 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
+  it('says what a server-side failure said, not "check your connection"', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, errorDetail: 'Request body too large' }
+    ]
+    const wrapper = await mount()
+    const errorCard = wrapper.find('.border-error\\/40')
+    expect(errorCard.text()).toContain('The request failed')
+    expect(errorCard.text()).toContain('Request body too large')
+    expect(errorCard.text()).not.toContain("Couldn't reach the AI")
+  })
+
   it('never prices a failed turn — no duration/token line under an error card', async () => {
     // turnMetaById skips errored turns; the blank bubble's "671ms" was the tell that
     // the empty turn had been settled as a SUCCESS.
@@ -478,6 +497,27 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.wc-status').exists()).toBe(true)
     // The textarea stays usable: Enter queues the next prompt.
     expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+  })
+
+  // While the model reasons, the open thinking row hosts the status line — and the
+  // pinned one under the thread steps aside, so the turn shows ONE status, not two.
+  it('moves the status line into the open thinking row of a build running in this tab', async () => {
+    sending.value = true
+    generating.value = true
+    liveEvents.value = [{ id: 'th1', type: 'thinking', text: 'Weighing the sources', done: false }]
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'a BTC chart' },
+      { id: 'a1', role: 'assistant', content: '', pending: true }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.findAll('.wc-status')).toHaveLength(1)
+    expect(wrapper.find('.wc-think-status .wc-status').exists()).toBe(true)
+
+    // Reasoning done: the status line returns under the thread.
+    liveEvents.value = [{ id: 'th1', type: 'thinking', text: 'Weighing the sources', done: true }]
+    await nextTick()
+    expect(wrapper.findAll('.wc-status')).toHaveLength(1)
+    expect(wrapper.find('.wc-think-status').exists()).toBe(false)
   })
 
   it('queues a prompt typed while a turn runs instead of sending it', async () => {

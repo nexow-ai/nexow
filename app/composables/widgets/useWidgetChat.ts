@@ -27,6 +27,7 @@ import { messageUsage } from '~/widgets/chatTranscript'
 import type { ChatMode } from '~/widgets/chatCommands'
 import { addUsage, zeroUsage } from '~/codegen/usage'
 import {
+  aiFailureDetail,
   AiStreamInterruptedError,
   AiUnavailableError,
   AuthRequiredError,
@@ -1201,11 +1202,14 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
-      // A transport/network failure with nothing running server-side is transient —
-      // flag it retryable so the UI can offer a Retry button instead of a dead end.
-      // Content stays empty (never the raw exception text, e.g. "Failed to fetch") —
-      // the UI supplies friendly generic copy for an error card with no other flag set.
-      patch(asstId, { content: '', pending: false, error: true, retryable: true })
+      // Anything else is flagged retryable so the UI offers Retry instead of a dead end.
+      // Content stays empty (never the raw exception text, e.g. "Failed to fetch"). A
+      // network drop gets the card's generic "check your connection" copy; any other
+      // failure carries what it said (a server 400/413/500 message, the SDK's own
+      // sentence) — relaying none of it is what made every server-side failure read as
+      // the user's connection.
+      const errorDetail = aiFailureDetail(e) || undefined
+      patch(asstId, { content: '', pending: false, error: true, retryable: true, errorDetail })
       persist()
       return null
     } finally {

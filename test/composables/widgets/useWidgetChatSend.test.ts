@@ -489,6 +489,15 @@ describe('useWidgetChat.send — an unclassified transport failure', () => {
     h.throws = new TypeError('Failed to fetch')
     await chat().send('Build it')
     expect(assistant()).toMatchObject({ content: '', error: true, retryable: true })
+    expect(assistant()!.errorDetail).toBeUndefined()
+  })
+
+  it('keeps what a server-side failure said instead of blaming the connection', async () => {
+    // The route keeps the message of a failure it could not classify (aiErrorFrame's last
+    // branch); dropping it here made a server 400/500 read as "check your connection".
+    h.throws = new Error('Request body too large')
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ content: '', error: true, retryable: true, errorDetail: 'Request body too large' })
   })
 })
 

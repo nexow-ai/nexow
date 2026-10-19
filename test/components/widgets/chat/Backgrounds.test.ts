@@ -11,8 +11,8 @@ vi.stubGlobal('$fetch', fetchMock)
 const commonsPage = {
   query: {
     pages: {
-      1: { pageid: 1, title: 'File:Sky.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/sky.jpg', thumburl: 'https://upload.wikimedia.org/sky-t.jpg', width: 3000, height: 2000, extmetadata: { Artist: { value: 'Ann' }, LicenseShortName: { value: 'CC BY-SA 4.0' } } }] },
-      2: { pageid: 2, title: 'File:Sea.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/sea.jpg', thumburl: 'https://upload.wikimedia.org/sea-t.jpg', width: 3000, height: 2000 }] }
+      1: { pageid: 1, title: 'File:Sky.jpg', imageinfo: [{ mime: 'image/jpeg', url: 'https://upload.wikimedia.org/sky.jpg', thumburl: 'https://upload.wikimedia.org/sky-t.jpg', width: 3000, height: 2000, extmetadata: { Artist: { value: 'Ann' }, LicenseShortName: { value: 'CC BY-SA 4.0' } } }] },
+      2: { pageid: 2, title: 'File:Sea.jpg', imageinfo: [{ mime: 'image/jpeg', url: 'https://upload.wikimedia.org/sea.jpg', thumburl: 'https://upload.wikimedia.org/sea-t.jpg', width: 3000, height: 2000 }] }
     }
   }
 }

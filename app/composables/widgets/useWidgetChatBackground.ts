@@ -2,7 +2,7 @@
 // wallpaper is never replicated and never leaves the browser that chose it. One choice
 // for every widget's chat: it is the room's decor, not the conversation's.
 
-import { ref, watch } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import {
   CHAT_BACKGROUND_KEY,
   DEFAULT_BACKGROUND_DIM,
@@ -11,7 +11,7 @@ import {
   type ChatBackgroundChoice
 } from '~/widgets/chatBackgrounds'
 
-let _choice: ReturnType<typeof ref<ChatBackgroundChoice>> | null = null
+let _choice: Ref<ChatBackgroundChoice> | null = null
 
 function read(): ChatBackgroundChoice {
   try {
@@ -37,7 +37,7 @@ export function useWidgetChatBackground() {
     _choice = ref<ChatBackgroundChoice>(read())
     watch(_choice, (c) => write(c), { deep: true })
   }
-  const choice = _choice as ReturnType<typeof ref<ChatBackgroundChoice>> & { value: ChatBackgroundChoice }
+  const choice = _choice
 
   function set(next: ChatBackgroundChoice): void {
     choice.value = parseBackgroundChoice(next)

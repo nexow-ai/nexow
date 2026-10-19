@@ -334,3 +334,32 @@ export async function aiTransportError(res: Response, fallback: string): Promise
   // which is what makes it diagnosable, but not the surrounding Nitro envelope.
   return new Error(detail || `${fallback} (${res.status})`)
 }
+
+// What a request that never got an answer looks like, per runtime: Chrome's "Failed to
+// fetch", Firefox's "NetworkError when attempting to fetch resource.", Safari's "Load
+// failed" / "The network connection was lost.", Node's "fetch failed", and the
+// Anthropic SDK's "Connection error." / "Request timed out.".
+const NETWORK_FAILURE = /failed to fetch|networkerror|load failed|network connection was lost|fetch failed|^connection error\.?$|^request timed out\.?$/i
+const FAILURE_DETAIL_MAX = 280
+
+/**
+ * What a failed AI turn should SAY once every typed error above has had its chance —
+ * or '' when the honest answer is "the request never got through", which the UI words
+ * itself ("Couldn't reach the AI — check your connection").
+ *
+ * The widget builder used to show that connection copy for EVERY untyped failure, so a
+ * server 400/413/500 whose message named the actual problem (aiErrorFrame keeps it on
+ * purpose) read as the user's Wi-Fi. Only a request that reached nothing earns the
+ * connection wording now; anything else says what it was.
+ */
+export function aiFailureDetail(err: unknown): string {
+  const e = (err ?? {}) as { name?: unknown, message?: unknown, error?: { error?: { message?: unknown } } }
+  if (e.name === 'AbortError') return ''
+  const message = typeof e.message === 'string' ? e.message : typeof err === 'string' ? err : ''
+  if (!message.trim() || NETWORK_FAILURE.test(message.trim())) return ''
+  // The Anthropic SDK (private mode) prefixes the status and JSON-stringifies the whole
+  // response body into `message`; the provider's own sentence is nested inside it.
+  const nested = e.error?.error?.message
+  const text = (typeof nested === 'string' && nested.trim() ? nested : message).replace(/\s+/g, ' ').trim()
+  return text.length > FAILURE_DETAIL_MAX ? `${text.slice(0, FAILURE_DETAIL_MAX - 1)}…` : text
+}

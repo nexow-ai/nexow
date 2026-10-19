@@ -102,7 +102,7 @@ const naming = ref(false)
 // A background (detached, server-side) build and a fold both count as busy: one turn
 // at a time. `naming` deliberately does not (auto-titling is cosmetic).
 const busy = computed(() => sending.value || backgroundBuilding.value || compacting.value)
-const generation = useWidgetGeneration(() => props.widgetId)
+const generation = useWidgetGeneration(props.widgetId)
 /** An open reasoning row hosts the status line, so it is not also pinned under the thread. */
 const statusInThinking = computed(() => {
   if (!busy.value || compacting.value) return false
