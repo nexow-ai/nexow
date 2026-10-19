@@ -349,6 +349,19 @@
     "emptyHeroSubtitle": "Pick how you'd like to start this widget.",
     "emptyHeroCreate": "Create my own widget",
     "emptyHeroPhoto": "Add a photo",
+    "emptyHeroMedia": "Add media",
+    "emptyHeroMediaUnsupported": "Use an image, video, PDF, Word, Excel, or MP3 file.",
+    "emptyHeroMediaOpen": "Open",
+    "emptyHeroMediaKind": {
+      "video": "Video",
+      "audio": "MP3",
+      "pdf": "PDF",
+      "word": "Word",
+      "excel": "Excel"
+    },
+    "emptyHeroPhone": "Insert Phone",
+    "emptyHeroPc": "Insert PC",
+    "emptyHeroComingSoon": "Coming soon",
     "emptyHeroCamera": "Share my camera",
     "emptyHeroEmbed": "Insert website",
     "emptyHeroExisting": "Use an existing widget",
@@ -1290,3 +1303,4 @@
     }
   }
 }
+

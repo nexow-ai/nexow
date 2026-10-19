@@ -8,9 +8,10 @@
 // widget is created, the one already on the canvas gets its first version.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { mediaWidgetCode } from '~/utils/dashboard/mediaWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
-import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
+import { DASHBOARD_MEDIA_ACCEPT, dashboardMediaKind } from '~/utils/dashboard/mediaInput'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
@@ -33,7 +34,6 @@ const { t } = useI18n({ useScope: 'global' })
 // kept animating them. Plain ref, not useTemplateRef — the latter breaks mountSuspended.
 const rootEl = ref<HTMLElement | null>(null)
 const onScreen = useInViewport(rootEl)
-const { openMarketplace } = useMarketplacePanel()
 const { applyStarterCode } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -64,20 +64,21 @@ function onCreate() {
   emit('create-prompt')
 }
 
-// App and spreadsheet match the empty-screen chips: this widget's chat opens
-// with a one-line draft, instead of applying code or an embed form.
-function onStarter(kind: 'app' | 'spreadsheet') {
+// Spreadsheet matches the empty-screen chip: this widget's chat opens with a
+// one-line draft, instead of applying code or an embed form.
+function onSpreadsheet() {
   if (interactionsDisabled.value) return
-  useWidgetDraft(() => props.widgetId).set(t(`widget.paletteStarter.prompt.${kind}`))
+  useWidgetDraft(() => props.widgetId).set(t('widget.paletteStarter.prompt.spreadsheet'))
   emit('create-prompt')
 }
 
-// ---- Photo tile: hidden file input + the shared dashboard-image upload path
+// ---- Media tile: hidden file input + the shared dashboard upload path
 // (same Supabase bucket / auth gate as the canvas drag&drop, see
-// useDashboardImageUpload). ----
+// useDashboardImageUpload). Images keep the photo starter; video and MP3 play
+// in place; PDF, Word, and Excel become a card that opens the file. ----
 const fileInputEl = ref<HTMLInputElement | null>(null)
 
-function onPhotoClick() {
+function onMediaClick() {
   if (interactionsDisabled.value) return
   fileInputEl.value?.click()
 }
@@ -87,8 +88,9 @@ async function onFileSelected(e: Event) {
   const file = input.files?.[0] ?? null
   input.value = ''
   if (!file) return
-  if (!isDashboardImageFile(file)) {
-    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
+  const kind = dashboardMediaKind(file)
+  if (!kind) {
+    notify({ level: 'warn', title: t('widget.emptyHeroMediaUnsupported'), force: true })
     return
   }
   const userId = auth.userId.value
@@ -105,9 +107,18 @@ async function onFileSelected(e: Event) {
   try {
     const url = await uploadDashboardImage(file, userId, 0)
     const title = imageWidgetTitle(file.name)
+    const code = kind === 'image'
+      ? imageWidgetCode({ url, title })
+      : mediaWidgetCode({
+          url,
+          title,
+          kind,
+          kindLabel: t(`widget.emptyHeroMediaKind.${kind}`),
+          openLabel: t('widget.emptyHeroMediaOpen')
+        })
     const ok = await applyStarterCode(props.widgetId, {
-      code: imageWidgetCode({ url, title }),
-      prompt: `Photo: ${title}`,
+      code,
+      prompt: kind === 'image' ? `Photo: ${title}` : `Media: ${title}`,
       title
     })
     if (ok) emit('applied')
@@ -348,7 +359,7 @@ const ctaGradient = {
     <input
       ref="fileInputEl"
       type="file"
-      accept="image/*"
+      :accept="DASHBOARD_MEDIA_ACCEPT"
       class="hidden"
       :disabled="interactionsDisabled"
       @change="onFileSelected"
@@ -532,10 +543,10 @@ const ctaGradient = {
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
-          @click="onPhotoClick"
+          @click="onMediaClick"
         >
-          <UIcon name="i-lucide-image" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPhoto') }}</span>
+          <UIcon name="i-lucide-files" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroMedia') }}</span>
         </button>
 
         <button
@@ -561,31 +572,31 @@ const ctaGradient = {
         <button
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-          :disabled="disabled"
-          @click="openMarketplace()"
-        >
-          <UIcon name="i-lucide-store" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
-          @click="onStarter('app')"
-        >
-          <UIcon name="i-lucide-app-window" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.app') }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-          :disabled="interactionsDisabled"
-          @click="onStarter('spreadsheet')"
+          @click="onSpreadsheet"
         >
           <UIcon name="i-lucide-table" class="size-4" />
           <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.spreadsheet') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex cursor-default flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          aria-disabled="true"
+        >
+          <UIcon name="i-lucide-smartphone" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPhone') }}</span>
+          <span class="text-[9px] font-medium leading-none text-dimmed">{{ $t('widget.emptyHeroComingSoon') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex cursor-default flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          aria-disabled="true"
+        >
+          <UIcon name="i-lucide-monitor" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPc') }}</span>
+          <span class="text-[9px] font-medium leading-none text-dimmed">{{ $t('widget.emptyHeroComingSoon') }}</span>
         </button>
       </div>
     </div>

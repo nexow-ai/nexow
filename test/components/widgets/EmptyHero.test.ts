@@ -66,17 +66,27 @@ describe('EmptyHero — Insert website', () => {
     wrapper = null
   })
 
-  it('opens this widget’s chat from App and Insert Spreadsheet', async () => {
+  it('opens this widget’s chat from Insert Spreadsheet, and keeps Phone and PC as coming soon', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
 
-    await clickButton(wrapper, 'App')
-    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
-    expect(useWidgetDraft(() => widgetId).draft.value).toBe('Build an app')
+    expect(wrapper.text()).toContain('Add media')
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Use an existing widget')).toBe(false)
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'App')).toBe(false)
+    expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('application/pdf')
+    expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('.mp3')
 
     await clickButton(wrapper, 'Insert Spreadsheet')
-    expect(wrapper.emitted('create-prompt')).toHaveLength(2)
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
     expect(useWidgetDraft(() => widgetId).draft.value).toBe('Insert a spreadsheet')
+
+    const phone = wrapper.findAll('button').find((b) => b.text().includes('Insert Phone'))
+    const pc = wrapper.findAll('button').find((b) => b.text().includes('Insert PC'))
+    expect(phone?.attributes('aria-disabled')).toBe('true')
+    expect(pc?.attributes('aria-disabled')).toBe('true')
+    await phone?.trigger('click')
+    await pc?.trigger('click')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
   })
 
   it('keeps the blank widget quiet — no rolled ambient chart behind the tiles', async () => {
