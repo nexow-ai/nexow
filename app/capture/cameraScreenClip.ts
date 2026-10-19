@@ -42,6 +42,10 @@ export function rememberScreenClip(clip: PendingScreenClip): void {
   })
 }
 
+export function hasPendingScreenClip(): boolean {
+  return pending !== null
+}
+
 /** A start() that bailed never leaves `idle`. Don't file the next recording. */
 export function cancelScreenClipIfStillIdle(source: PendingScreenClip['source'], phase: string): void {
   if (pending?.source === source && phase === 'idle') pending = null

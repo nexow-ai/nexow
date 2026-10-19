@@ -49,6 +49,8 @@ afterEach(() => {
     const entry = added.pop()!
     delete (entry.target as Record<string, unknown>)[entry.key]
   }
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 async function start(wrapper: Awaited<ReturnType<typeof mountSuspended>>) {
@@ -183,9 +185,10 @@ describe('CameraEmbed', () => {
       }
     }
     vi.stubGlobal('MediaRecorder', Object.assign(FakeRecorder, { isTypeSupported: () => true }))
-    const realCreate = document.createElement.bind(document)
-    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
-      if (tag !== 'canvas') return realCreate(tag)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    const realCreate = Document.prototype.createElement
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string, options?: ElementCreationOptions) => {
+      if (tag !== 'canvas') return realCreate.call(document, tag, options)
       return {
         width: 0,
         height: 0,
@@ -208,7 +211,5 @@ describe('CameraEmbed', () => {
       expect(await listCameraRoll()).toHaveLength(1)
     })
     expect((await listCameraRoll())[0]?.kind).toBe('video')
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 })

@@ -25,6 +25,7 @@ import {
 import {
   bindScreenClipFiler,
   cancelScreenClipIfStillIdle,
+  hasPendingScreenClip,
   rememberScreenClip
 } from '~/capture/cameraScreenClip'
 import { extensionForMime, pickRecorderMime } from '~/capture/recorderCodecs'
@@ -558,6 +559,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   if (flashTimer) clearTimeout(flashTimer)
   if (recordingCamera.value) stopCameraRecording()
+  // This screen is going away. A screen take started here would otherwise
+  // keep the record button stuck on "recording" when the widget comes back,
+  // and the clip would never be filed.
+  if (hasPendingScreenClip()) requestScreenRecordingStop()
   stopCamera()
 })
 </script>
