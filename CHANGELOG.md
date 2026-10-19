@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.4...v0.42.1-dev.5) (2026-10-19)
+
+
+### Bug Fixes
+
+* **deeplink:** name the Android app ai.nexow.app in assetlinks.json ([c884cec](https://github.com/nexow-ai/nexow/commit/c884cec11451f49342d35eb1ddff0f424a192f98))
+
 ## [0.42.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.3...v0.42.1-dev.4) (2026-10-19)
 
 
