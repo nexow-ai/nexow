@@ -93,7 +93,8 @@ async function onRebuild() {
 const KIND_ICON: Record<AttachmentKind, string> = {
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  backend: 'i-lucide-server'
 }
 </script>
 

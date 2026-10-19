@@ -81,7 +81,7 @@ export function botAssetPayload(row: {
   }
 }
 
-/** What an installed bot is created from (the input useBots().create takes). */
+/** What an installed bot listing is converted from (fed to the fromBot converter). */
 export interface BotInstallPlan {
   title: string
   spec: BotSpec

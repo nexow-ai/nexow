@@ -147,16 +147,6 @@ function clearPerWidgetState(): void {
   }
 }
 
-/** Reset the legacy bot/agent cloud lists (still read by the marketplace install path
- *  and the Wires inventory this release) so the next open re-fetches for the new user. */
-function resetCloudPanels() {
-  useState('bots', () => []).value = []
-  useState('bots-loaded', () => false).value = false
-  useState('bots-loading', () => false).value = false
-  useState('agents', () => []).value = []
-  useState('agents-loaded', () => false).value = false
-}
-
 /** Adopt the active account's on-disk workspace into every live singleton. */
 export async function rehydrateWorkspace(): Promise<void> {
   if (!import.meta.client) return
@@ -252,7 +242,6 @@ export async function rehydrateWorkspace(): Promise<void> {
   ])
 
   await clearTransientUiState()
-  resetCloudPanels()
 
   useCredits().reset()
   void useCredits().load()

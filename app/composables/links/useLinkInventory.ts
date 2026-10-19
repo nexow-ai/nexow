@@ -1,8 +1,10 @@
 // Everything this widget could be wired to, in one place: the other widgets
-// (via useLinkableWidgets), the user's data Connections, their deployed Backends
-// (widgets whose tree carries app.json — a converted bot or agent is one of
-// these) and, for one release, the legacy Bots and Agents rows that have not been
-// converted yet. Until this, the Links tab computed the source cards inline in
+// (via useLinkableWidgets), the user's data Connections and their Backends
+// (widgets whose tree carries app.json — a converted bot or agent is one of these,
+// under the SAME id, so it replaces its old card rather than sitting beside it).
+// The `bot` / `agent` attachment kinds survive only for attachments made before the
+// conversion: they keep their label snapshot and their topic, but no new card of
+// either kind is offered. Until this, the Links tab computed the source cards inline in
 // LinksSourcePicker, so nothing else could see them — and the natural-language
 // composer needs exactly that list to resolve "the price bot" to an id.
 //
@@ -14,8 +16,6 @@ import { computed, ref } from 'vue'
 import { PROVIDERS } from '~/connections'
 import { getCatalog } from '~/connections/connectionCatalog'
 import { useConnections } from '~/composables/connections/useConnections'
-import { useBots } from '~/composables/bots/useBots'
-import { useAgents } from '~/composables/agents/useAgents'
 import { useLinkableWidgets, type LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { getWidgetRecord } from '~/widgets/db'
@@ -23,7 +23,7 @@ import type { AttachmentKind } from '~/widgets/db/attachmentDb'
 import { BACKEND_ICON } from '~/widgets/apps/icons'
 
 /** Whether a source is usable right now. Connections are the only kind that can
- *  be listed but not yet reachable; backends, bots and agents you own are always 'ready'. */
+ *  be listed but not yet reachable; backends you own are always 'ready'. */
 export type LinkSourceStatus = 'connected' | 'keyless' | 'needsKey' | 'ready'
 
 export interface LinkSourceCard {
@@ -86,36 +86,30 @@ function summarize(rec: Awaited<ReturnType<typeof getWidgetRecord>>): string | u
 export function useLinkInventory(widgetId: () => string) {
   const { entries: widgets, titleFor } = useLinkableWidgets(widgetId)
   const { connectionsForVenue, ensureLoaded: ensureConnections } = useConnections()
-  const botsStore = useBots()
-  const agentsStore = useAgents()
-  // Which widgets are apps is known wherever a tree is read (useWidgetAppState); the
-  // legacy kind rides the record's origin and is read once per app widget below.
+  // Which widgets are apps is known wherever a tree is read (useWidgetAppState); a
+  // widget whose tree nobody opened this session is recognised from its record (a
+  // deployment state on the head, or a legacy origin), read once per widget by load().
   const appState = useWidgetAppState()
-  const legacyKinds = ref<Record<string, 'bot' | 'agent' | undefined>>({})
+  const recordFacts = ref<Record<string, { app: boolean, legacyKind?: 'bot' | 'agent' }>>({})
 
-  /** Populate the three stores this reads. Safe to call from every consumer — the
-   *  Links tab opens this composable more than once (hub + composer) and neither
-   *  should cost a second Supabase listing. Connections are single-flight already;
-   *  bots and agents keep their own `loaded` flag and refresh themselves after that
-   *  (realtime channel / replicator applier), so a first-load check is enough. */
+  /** Populate what this reads. Safe to call from every consumer — the Links tab opens
+   *  this composable more than once (hub + composer): connections are single-flight
+   *  already, and record facts are read only for widgets not seen yet. */
   async function load(): Promise<void> {
-    await Promise.all([
-      ensureConnections(),
-      botsStore.loaded.value ? Promise.resolve() : botsStore.load(),
-      agentsStore.loaded.value ? Promise.resolve() : agentsStore.load(),
-      loadLegacyKinds()
-    ])
+    await Promise.all([ensureConnections(), loadRecordFacts()])
   }
 
-  /** A converted automation's topic is its LEGACY kind + id; that fact lives on the
-   *  record's origin, read once per app widget (the inventory is otherwise sync). */
-  async function loadLegacyKinds(): Promise<void> {
-    const ids = widgets.value.filter((w) => appState.value[w.id]?.isApp && !(w.id in legacyKinds.value)).map((w) => w.id)
+  async function loadRecordFacts(): Promise<void> {
+    const ids = widgets.value.map((w) => w.id).filter((id) => !(id in recordFacts.value))
     if (!ids.length) return
     const records = await Promise.all(ids.map((id) => getWidgetRecord(id).catch(() => undefined)))
-    const next = { ...legacyKinds.value }
-    ids.forEach((id, i) => { next[id] = records[i]?.origin?.legacyKind })
-    legacyKinds.value = next
+    const next = { ...recordFacts.value }
+    ids.forEach((id, i) => {
+      const r = records[i]
+      const legacyKind = r?.origin?.legacyKind
+      next[id] = { app: !!r?.app || !!legacyKind, ...(legacyKind ? { legacyKind } : {}) }
+    })
+    recordFacts.value = next
   }
 
   const connections = computed<LinkSourceCard[]>(() =>
@@ -142,39 +136,18 @@ export function useLinkInventory(widgetId: () => string) {
    *  live is the Backend tab's business, and a signal from a paused one is just quiet. */
   const backends = computed<LinkSourceCard[]>(() =>
     widgets.value
-      .filter((w) => appState.value[w.id]?.isApp)
+      .filter((w) => appState.value[w.id]?.isApp ?? recordFacts.value[w.id]?.app)
       .map((w) => ({
         kind: 'backend' as const,
         id: w.id,
         label: w.title,
         status: 'ready' as const,
         icon: KIND_ICON.backend,
-        topic: backendTopic(w.id, legacyKinds.value[w.id])
+        topic: backendTopic(w.id, recordFacts.value[w.id]?.legacyKind)
       }))
   )
 
-  const bots = computed<LinkSourceCard[]>(() =>
-    botsStore.bots.value.map((b) => ({
-      kind: 'bot' as const,
-      id: b.id,
-      label: b.title,
-      status: 'ready' as const,
-      icon: KIND_ICON.bot
-    }))
-  )
-
-  const agents = computed<LinkSourceCard[]>(() =>
-    agentsStore.agents.value.map((a) => ({
-      kind: 'agent' as const,
-      id: a.id,
-      label: a.name,
-      status: 'ready' as const,
-      icon: a.icon || KIND_ICON.agent,
-      accent: a.accent
-    }))
-  )
-
-  const sources = computed<LinkSourceCard[]>(() => [...connections.value, ...backends.value, ...bots.value, ...agents.value])
+  const sources = computed<LinkSourceCard[]>(() => [...connections.value, ...backends.value])
 
   function sourceFor(kind: AttachmentKind, id: string): LinkSourceCard | undefined {
     return sources.value.find((s) => s.kind === kind && s.id === id)
@@ -211,8 +184,6 @@ export function useLinkInventory(widgetId: () => string) {
     titleFor,
     connections,
     backends,
-    bots,
-    agents,
     sources,
     sourceFor,
     describeWidgets,

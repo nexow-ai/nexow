@@ -3,7 +3,7 @@
 // A platform-mode chat build whose browser disconnected keeps running server-side
 // (see server/utils/widgetBuildJobs.ts). This composable is how ANY signed-in device
 // knows that: it mirrors the user's ACTIVE (queued/running) jobs into shared state,
-// keyed by widget id, over one realtime channel per tab (the useBotSignals pattern,
+// keyed by widget id, over one realtime channel per tab (the useAppSignals pattern,
 // started/stopped from plugins/widget-build-jobs.client.ts).
 //
 // Events are treated as ADVISORY, notify-then-fetch style (the user_docs precedent):
@@ -65,7 +65,7 @@ const FAILURE_WINDOW_MS = 60 * 60_000
 
 let channel: RealtimeChannel | null = null
 // Which user the live channel is FILTERED on (account switches go A→B without
-// passing through null — the useBotSignals rebind pattern).
+// passing through null — the useAppSignals rebind pattern).
 let channelUserId: string | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let channelSeq = 0

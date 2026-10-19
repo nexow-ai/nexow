@@ -39,7 +39,7 @@ describe('buildBotMonitor', () => {
     for (const kind of KINDS) {
       const widgets = buildBotMonitor(inputFor(kind))
       for (const w of widgets) {
-        // The runtime topic is `bot:<id>` (see useBotSignals.ts); the id rides in CFG.
+        // The runtime topic is `bot:<id>` (see useAppSignals.ts); the id rides in CFG.
         expect(w.code).toContain("ctx.on('bot:' + CFG.botId")
         expect(w.code).toContain('"botId":"bot-123"')
         // Persist + cleanup so the widget survives reloads and unmounts cleanly.

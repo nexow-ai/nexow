@@ -2,7 +2,7 @@
 // Square-card picker for data Connections, Bots and Agents. Until this existed
 // nothing in the widget editor could discover a bot or an agent at all, even though
 // any widget's generated code can already listen with ctx.on('bot:<id>') /
-// ctx.on('agent:<id>') (see useBotSignals.ts).
+// ctx.on('agent:<id>') (see useAppSignals.ts).
 //
 // Cards arrive already filtered and ordered (useLinkInventory: your connected venues
 // first, then keyless ones, then the rest, followed by bots and agents); this
