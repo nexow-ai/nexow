@@ -24,16 +24,16 @@ const working = computed(() => props.agent.status === 'working')
 const summary = computed(() => {
   const a = props.agent
   if (a.status === 'working') {
-    if (a.role === 'verifier' && typeof a.count === 'number' && a.count > 0) return t('widget.chat.cli.task.probing', { count: a.count })
+    if (a.role === 'verifier' && typeof a.count === 'number' && a.count > 0) return t('widget.chat.cli.task.probing', { count: a.count }, a.count)
     return t('widget.chat.cli.task.working')
   }
   const parts: string[] = []
   if (a.status === 'failed') parts.push(t('widget.chat.cli.task.failed'))
   if (a.role === 'verifier') {
-    parts.push(typeof a.issues === 'number' && a.issues > 0 ? t('widget.chat.cli.task.issues', { count: a.issues }) : t('widget.chat.cli.task.clean'))
-    if (props.tools.length) parts.push(t('widget.chat.cli.task.endpoints', { count: props.tools.length }))
+    parts.push(typeof a.issues === 'number' && a.issues > 0 ? t('widget.chat.cli.task.issues', { count: a.issues }, a.issues) : t('widget.chat.cli.task.clean'))
+    if (props.tools.length) parts.push(t('widget.chat.cli.task.endpoints', { count: props.tools.length }, props.tools.length))
   } else {
-    parts.push(t('widget.chat.cli.toolUses', { count: props.tools.length }))
+    parts.push(t('widget.chat.cli.toolUses', { count: props.tools.length }, props.tools.length))
     if (a.tokens) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(a.tokens) }))
   }
   if (a.ms) parts.push(formatDuration(a.ms))

@@ -93,6 +93,8 @@ describe('toolTitle / resultSummary', () => {
     expect(resultSummary(tool({ name: 'edit_file', meta: { added: 4, removed: 1 } }))).toEqual({ text: '+4 −1', tone: 'muted' })
     expect(resultSummary(tool({ name: 'write_file', meta: { lines: 84 } }))).toEqual({ text: '84 lines', tone: 'muted' })
     expect(resultSummary(tool({ name: 'web_search', meta: { results: [] } }))).toEqual({ text: '0 results', tone: 'muted' })
+    expect(resultSummary(tool({ name: 'write_file', meta: { lines: 1 } }))).toEqual({ text: '1 line', tone: 'muted' })
+    expect(resultSummary(tool({ name: 'list_files', meta: { lines: 1 } }))).toEqual({ text: '1 file', tone: 'muted' })
     expect(resultSummary(tool({ name: 'delete_file', result: 'Deleted a.js. 3 files left.' }))).toEqual({ text: 'Deleted a.js. 3 files left.', tone: 'muted' })
     expect(resultSummary(tool({ status: 'error' }))).toEqual({ text: 'error', tone: 'error' })
   })

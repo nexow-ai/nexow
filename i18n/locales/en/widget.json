@@ -703,17 +703,17 @@
         "diffStat": "+{added} −{removed}",
         "expand": "Show details",
         "collapse": "Hide details",
-        "toolUses": "{count} tool uses",
+        "toolUses": "{count} tool use | {count} tool uses",
         "task": {
           "research": "Research",
           "review": "Review",
           "verifier": "Verifier",
           "working": "working…",
           "failed": "failed",
-          "probing": "probing {count} endpoints",
-          "issues": "{count} issues found",
+          "probing": "probing {count} endpoint | probing {count} endpoints",
+          "issues": "{count} issue found | {count} issues found",
           "clean": "checks passed",
-          "endpoints": "{count} endpoints"
+          "endpoints": "{count} endpoint | {count} endpoints"
         },
         "todo": "Tasks",
         "queued": "queued",

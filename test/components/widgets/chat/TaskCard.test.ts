@@ -34,9 +34,11 @@ describe('WidgetsChatTaskCard', () => {
   it('the verifier reads as checks passed / issues found with its endpoint count', async () => {
     const clean = await mount({ agent: agent({ id: 'agent:verifier', role: 'verifier', issues: 0 }), tools: [tools[0]!] })
     expect(clean.find('.wc-tool-name').text()).toBe('Verifier')
-    expect(clean.find('.wc-result').text()).toBe('checks passed · 1 endpoints')
+    expect(clean.find('.wc-result').text()).toBe('checks passed · 1 endpoint')
     const dirty = await mount({ agent: agent({ id: 'agent:verifier', role: 'verifier', issues: 2 }), tools: [] })
     expect(dirty.find('.wc-result').text()).toBe('2 issues found')
+    const one = await mount({ agent: agent({ id: 'agent:verifier', role: 'verifier', issues: 1 }), tools: [] })
+    expect(one.find('.wc-result').text()).toBe('1 issue found')
     expect(dirty.find('.wc-bullet').classes()).toContain('wc-bullet--err')
   })
 

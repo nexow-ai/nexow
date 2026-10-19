@@ -147,6 +147,9 @@ function fmtBytes(n: number): string {
 }
 
 /** The `⎿` line of a tool row. */
+/** "1 line", "2 lines": the result labels are terminal English, like the tool names. */
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 export function resultSummary(ev: Extract<WidgetTurnEvent, { type: 'tool' }>): ResultSummary | null {
   if (ev.status === 'running') return null
   const meta = ev.meta ?? {}
@@ -172,18 +175,18 @@ export function resultSummary(ev: Extract<WidgetTurnEvent, { type: 'tool' }>): R
     return { text: `+${meta.added ?? 0} −${meta.removed ?? 0}`, tone }
   }
   if (ev.name === 'edit_file' && typeof meta.replacements === 'number') {
-    return { text: meta.line ? `line ${meta.line}` : `${meta.replacements} replacements`, tone }
+    return { text: meta.line ? `line ${meta.line}` : counted(meta.replacements, 'replacement'), tone }
   }
   if (ev.name === 'web_search' && Array.isArray(meta.results)) {
-    return { text: `${meta.results.length} results`, tone }
+    return { text: counted(meta.results.length, 'result'), tone }
   }
   if (ev.name === 'search_public_apis' && typeof meta.lines === 'number') {
-    return { text: `${meta.lines} results`, tone }
+    return { text: counted(meta.lines, 'result'), tone }
   }
   if (ev.name === 'list_files' && typeof meta.lines === 'number') {
-    return { text: `${meta.lines} files`, tone }
+    return { text: counted(meta.lines, 'file'), tone }
   }
-  if (typeof meta.lines === 'number') return { text: `${meta.lines} lines`, tone }
+  if (typeof meta.lines === 'number') return { text: counted(meta.lines, 'line'), tone }
   const first = (ev.result ?? '').split('\n').find((l) => l.trim())
   if (first) return { text: clip(first.trim(), 120), tone }
   return ev.status === 'error' ? { text: 'error', tone: 'error' } : null
