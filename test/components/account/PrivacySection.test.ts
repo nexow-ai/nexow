@@ -309,8 +309,6 @@ describe('PrivacySection', () => {
 
       await vi.waitFor(() => expect(wrapper.text()).toContain('Cloud storage is on'))
     })
-
-  })
   })
 
   describe('the local copy survived but the cloud wipe did not', () => {

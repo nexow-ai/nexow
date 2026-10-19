@@ -12,6 +12,13 @@ import { MANIFEST_PATH, validateFiles } from '~/widgets/files'
 import { parseManifest } from '~/widgets/apps/manifest'
 import { emptyAgentSpec, type Agent } from '~/agents/contract'
 
+/** The validated manifest a tree's app.json holds (throws on an invalid one). */
+function manifestFrom(text: string) {
+  const parsed = parseManifest(text)
+  if (!parsed.ok) throw new Error(`invalid app.json: ${JSON.stringify(parsed.issues)}`)
+  return parsed.manifest
+}
+
 function agent(over: Partial<Agent> = {}): Agent {
   const spec = emptyAgentSpec()
   spec.instructions = 'Watch BTC funding and tell me when it flips negative.'
@@ -153,7 +160,7 @@ describe('install yields a converted widget', () => {
     expect(validateFiles(out.files)).toBeNull()
     expect(out.title).toBe('Funding watcher')
     expect(out.legacyTopic).toBe(`agent:${NEW_ID}`)
-    const m = parseManifest(fileOf(out.files, MANIFEST_PATH))!
+    const m = manifestFrom(fileOf(out.files, MANIFEST_PATH))
     expect(m.legacy).toMatchObject({ kind: 'agent', id: NEW_ID, cadence: '1h' })
     expect(m.jobs).toEqual({ run: { schedule: '1h' } })
     expect(m.permissions?.ai).toMatchObject({ models: ['claude-sonnet-5'], webSearch: true })

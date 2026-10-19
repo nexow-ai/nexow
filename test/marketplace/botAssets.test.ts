@@ -7,6 +7,13 @@ import { parseManifest } from '~/widgets/apps/manifest'
 import { validateSpec } from '~/bots/contract'
 import type { BotAssetArtifact } from '~/marketplace/assetTypes'
 
+/** The validated manifest a tree's app.json holds (throws on an invalid one). */
+function manifestFrom(text: string) {
+  const parsed = parseManifest(text)
+  if (!parsed.ok) throw new Error(`invalid app.json: ${JSON.stringify(parsed.issues)}`)
+  return parsed.manifest
+}
+
 // The privacy boundary for shared bots: what identifies the AUTHOR's
 // infrastructure (connection ids, wallet addresses, webhook/db sinks) must never
 // enter a payload, and an installed copy must come out runnable — or honestly
@@ -157,7 +164,7 @@ describe('install yields a converted widget', () => {
     const out = fromBot({ botId: '6f1d2c3b-4a5e-4f60-9b71-82c93d4e5f60', doc, enabled: false })
     expect(validateFiles(out.files)).toBeNull()
     expect(out.title).toBe('BTC breakout')
-    const m = parseManifest(fileOf(out.files, MANIFEST_PATH))!
+    const m = manifestFrom(fileOf(out.files, MANIFEST_PATH))
     expect(m.jobs).toEqual({ tick: { schedule: '15m' } })
     expect(m.permissions?.connections).toEqual(['binance'])
     expect(m.legacy).toMatchObject({ kind: 'bot', processor: 'threshold', enabled: false })
@@ -178,7 +185,7 @@ describe('install yields a converted widget', () => {
     const plan = botInstallPlan(artifact)!
     const out = fromBot({ botId: '7a2e3d4c-5b6f-4071-8c82-93da4e5f6071', doc: botPlanToDoc(plan), enabled: false })
     expect(validateFiles(out.files)).toBeNull()
-    const m = parseManifest(fileOf(out.files, MANIFEST_PATH))!
+    const m = manifestFrom(fileOf(out.files, MANIFEST_PATH))
     // The author's connection never travelled, so there is nothing to grant …
     expect(m.permissions?.connections ?? []).toEqual([])
     expect(fileOf(out.files, MANIFEST_PATH)).not.toContain('conn-private')

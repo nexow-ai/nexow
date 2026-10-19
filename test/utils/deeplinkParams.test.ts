@@ -61,8 +61,42 @@ describe('reading a link', () => {
   // A key present with no value is the whole point of the bare form, and is
   // different from a key that isn't there at all.
   it('distinguishes an absent key from an empty one', () => {
-    expect(readDeepLink({ bots: '' }).surfaces.bots).toBe('')
-    expect(readDeepLink({}).surfaces.bots).toBeUndefined()
+    expect(readDeepLink({ library: '' }).surfaces.library).toBe('')
+    expect(readDeepLink({}).surfaces.library).toBeUndefined()
+  })
+
+  // Bots and Agents became widgets (a converted one keeps its id), so their old
+  // keys are read as the places those things live now — and never written back.
+  describe('the retired automation panels', () => {
+    it('reads ?bots=<id> / ?agents=<id> as the widget intent', () => {
+      expect(readDeepLink({ bots: 'bot-7' }).intents.widget).toBe('bot-7')
+      expect(readDeepLink({ agents: 'agent-3' }).intents.widget).toBe('agent-3')
+      expect(readDeepLink({ bots: 'bot-7' }).surfaces).toEqual({})
+    })
+
+    it('honours the legacy ?panel=bots&tab=<id> form the same way', () => {
+      expect(readDeepLink({ panel: 'bots', tab: 'bot-7' }).intents.widget).toBe('bot-7')
+      expect(readDeepLink({ panel: 'agents' }).surfaces.account).toBe('notices')
+    })
+
+    it('reads ?bots=mission as the Monitor panel', () => {
+      expect(readDeepLink({ bots: 'mission' }).surfaces).toEqual({ monitor: '' })
+    })
+
+    it('reads a bare ?bots / ?agents as Account → Notices', () => {
+      expect(readDeepLink({ bots: '' }).surfaces.account).toBe('notices')
+      expect(readDeepLink({ agents: '' }).surfaces.account).toBe('notices')
+    })
+
+    it('lets an explicit key win over the redirect', () => {
+      expect(readDeepLink({ bots: 'bot-7', widget: 'Chart' }).intents.widget).toBe('Chart')
+      expect(readDeepLink({ bots: '', account: 'plans' }).surfaces.account).toBe('plans')
+    })
+
+    it('drops the legacy keys on every write', () => {
+      const next = writeDeepLink({ bots: 'mission', agents: 'a-1', utm_source: 'x' }, { surfaces: {} })
+      expect(next).toEqual({ utm_source: 'x' })
+    })
   })
 
   it('ignores keys this build does not know', () => {
@@ -105,7 +139,7 @@ describe('writing a link', () => {
   })
 
   it('writes a bare key for a surface with no sub-state', () => {
-    expect(writeDeepLink({}, { surfaces: { bots: '' } }).bots).toBe('')
+    expect(writeDeepLink({}, { surfaces: { library: '' } }).library).toBe('')
   })
 
   // The single most important property: the writer runs on every state change, and
@@ -123,8 +157,8 @@ describe('writing a link', () => {
   })
 
   it('says nothing about surfaces the caller did not mention', () => {
-    const next = writeDeepLink({ agents: '' }, { surfaces: { marketplace: '' } })
-    expect(next.agents).toBe('')
+    const next = writeDeepLink({ themes: '' }, { surfaces: { marketplace: '' } })
+    expect(next.themes).toBe('')
   })
 
   it('rewrites the legacy pair into the bare key', () => {

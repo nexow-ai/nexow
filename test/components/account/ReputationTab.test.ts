@@ -32,6 +32,7 @@ function chain(table: string) {
   })
   const links: Record<string, unknown> = {
     eq: () => links,
+    neq: () => links,
     or: () => links,
     limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)
@@ -73,7 +74,7 @@ describe('AccountReputationTab', () => {
     state.countByTable.profile_friends = 4
     state.countByTable.profile_post_comments = 15
     state.countByTable.profile_boards = 2
-    state.countByTable.bots = 0
+    state.countByTable.widget_app_deployments = 0
 
     const wrapper = await mountSuspended(ReputationTab)
     // Stats load spans supabase mocks + an IndexedDB library read — poll.
@@ -81,7 +82,7 @@ describe('AccountReputationTab', () => {
     await nextTick()
 
     const text = wrapper.text()
-    // A locked badge advertises what its next tier pays (Automator: 0 bots → bronze).
+    // A locked badge advertises what its next tier pays (Automator: 0 backends → bronze).
     expect(text).toContain('+2,500 credits')
     // Weighted activity + tier bonuses land as a concrete score.
     expect(text).toContain('Reputation')

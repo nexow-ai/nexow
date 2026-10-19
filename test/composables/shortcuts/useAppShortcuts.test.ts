@@ -786,6 +786,4 @@ describe('handleWidgetShortcutKey', () => {
     expect(handleWidgetShortcutKey(key({ key: '3', code: 'Digit3', keyCode: 51 }), 'w9')).toBe(true)
     expect(dash.goTo).toHaveBeenCalledWith(2)
   })
-
-})
 })
