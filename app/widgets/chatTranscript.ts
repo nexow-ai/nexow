@@ -7,13 +7,30 @@ import type { WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { sumTurnUsage, type WidgetTurnEvent } from '~/codegen/turnEvents'
 import { toolInputLabel } from '~/codegen/activity'
+import { parseAssistantOptions } from '~/codegen/widgetPrompt'
 
 /** The timeline to render for a message: live events for the streaming turn, stored
  *  events for a settled one, or a synthesis from the legacy fields. */
 export function timelineFor(m: WidgetChatMessage, live?: readonly WidgetTurnEvent[] | null): WidgetTurnEvent[] {
   if (m.pending && live) return live as WidgetTurnEvent[]
-  if (m.events?.length) return m.events
+  if (m.events?.length) return m.options?.length ? withoutOptionsLine(m.events) : m.events
   return legacyEvents(m)
+}
+
+/** The reply's closing "Options: A · B" line renders as the quick-reply buttons, so the
+ *  prose row drops it, as `content` already does. */
+function withoutOptionsLine(events: WidgetTurnEvent[]): WidgetTurnEvent[] {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i]!
+    if (ev.type !== 'text') continue
+    const { content, options } = parseAssistantOptions(ev.text)
+    if (!options.length) return events
+    const out = events.slice()
+    if (content.trim()) out[i] = { ...ev, text: content }
+    else out.splice(i, 1)
+    return out
+  }
+  return events
 }
 
 /** A timeline for a message recorded before events existed, from `actions`,

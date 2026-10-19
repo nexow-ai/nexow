@@ -43,6 +43,21 @@ describe('legacyEvents / timelineFor', () => {
     expect(timelineFor({ id: 'a', role: 'assistant', content: 'x' })[0]).toMatchObject({ type: 'text', text: 'x' })
     expect(timelineFor({ id: 'a', role: 'assistant', content: '' })).toEqual([])
   })
+
+  it('drops the closing Options line from the prose once it renders as quick replies', () => {
+    const stored: WidgetTurnEvent[] = [
+      { id: 't1', type: 'text', text: 'Checking CoinGecko.', done: true },
+      { id: 'p', type: 'tool', name: 'probe_url', status: 'done' },
+      { id: 't2', type: 'text', text: 'Plan: poll every 30 s.\n\nOptions: Build it · Adjust', done: true }
+    ]
+    const settled = timelineFor({ id: 'a', role: 'assistant', content: 'Plan: poll every 30 s.', options: ['Build it', 'Adjust'], events: stored })
+    expect(settled.map((e) => (e.type === 'text' ? e.text : e.type))).toEqual(['Checking CoinGecko.', 'tool', 'Plan: poll every 30 s.'])
+    // The stored timeline is left as it was.
+    expect((stored[2] as { text: string }).text).toContain('Options:')
+    // A reply that was nothing but the options line leaves no empty prose row.
+    const bare = timelineFor({ id: 'b', role: 'assistant', content: '', options: ['BTC', 'ETH'], events: [{ id: 'x', type: 'text', text: 'Options: BTC · ETH', done: true }] })
+    expect(bare).toEqual([])
+  })
 })
 
 describe('groupEvents', () => {
