@@ -194,4 +194,18 @@ describe('widgetAppEngine selection', () => {
     const res = await forced.invoke({ deployment, request: invocation('/describe', {}), limits: { cpuMs: 50, subRequests: 20 }, egressHosts: [] })
     expect(await res.json()).toMatchObject({ ok: false, error: { code: 'notConfigured' } })
   })
+
+  it('on Cloudflare without a DISPATCHER it is off, never the node engine', () => {
+    delete process.env.NEXOW_WIDGET_APPS_ENGINE
+    const ua = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Cloudflare-Workers' }, configurable: true })
+    try {
+      expect(chooseEngine(undefined)).toBe('off')
+      expect(chooseEngine({ DISPATCHER: {} })).toBe('wfp')
+      expect(() => widgetAppEngine(undefined)).toThrow(/not configured on this deployment/)
+    } finally {
+      if (ua) Object.defineProperty(globalThis, 'navigator', ua)
+      else delete (globalThis as { navigator?: unknown }).navigator
+    }
+  })
 })

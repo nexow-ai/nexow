@@ -74,7 +74,19 @@ export type EngineChoice = 'node' | 'wfp' | 'off'
 export function chooseEngine(env?: Record<string, unknown> | null): EngineChoice {
   const override = (process.env.NEXOW_WIDGET_APPS_ENGINE || '').trim().toLowerCase()
   if (override === 'off' || override === 'node' || override === 'wfp') return override
-  return env && env.DISPATCHER ? 'wfp' : 'node'
+  if (env && env.DISPATCHER) return 'wfp'
+  // On Cloudflare without a DISPATCHER binding (Workers for Platforms not set up yet)
+  // the node engine is NOT a fallback: it needs worker_threads and a filesystem, and
+  // would fail every deploy with a misleading module error. Report the engine as off
+  // instead, so callers say "not configured" and the legacy bot/agent sweeps keep
+  // running the automations that could not be moved yet.
+  return onCloudflareWorkers() ? 'off' : 'node'
+}
+
+/** The documented Workers runtime marker. Node (dev, vitest, the Bun image) has a
+ *  different user agent or none. */
+export function onCloudflareWorkers(): boolean {
+  return typeof navigator !== 'undefined' && (navigator as { userAgent?: string }).userAgent === 'Cloudflare-Workers'
 }
 
 /**
@@ -84,7 +96,11 @@ export function chooseEngine(env?: Record<string, unknown> | null): EngineChoice
  */
 export function widgetAppEngine(env?: Record<string, unknown> | null): WidgetAppEngine {
   const choice = chooseEngine(env)
-  if (choice === 'off') throw new Error('widget apps engine is off')
+  if (choice === 'off') {
+    throw new Error(onCloudflareWorkers() && !(env && env.DISPATCHER)
+      ? 'widget apps are not configured on this deployment (no DISPATCHER binding — create the dispatch namespace)'
+      : 'widget apps engine is off')
+  }
   if (choice === 'wfp') return wfpEngine(env as WfpEnv | null | undefined, readWfpConfig(env))
   return nodeEngine()
 }

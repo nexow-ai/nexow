@@ -362,7 +362,16 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
   forgetDeployment(row.id)
 
   // ---- 3. Upload. -------------------------------------------------------------
-  const engine = i.engine ?? widgetAppEngine(i.env ?? null)
+  // Acquired inside a guard: an engine that is off or not configured on this
+  // deployment throws, and the claimed row must say why instead of sitting in
+  // `deploying` until its lease runs out.
+  let engine: WidgetAppEngine
+  try {
+    engine = i.engine ?? widgetAppEngine(i.env ?? null)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return refuse('deployFailed', 503, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+  }
   let secrets: Record<string, string>
   try {
     secrets = await loadDeploymentSecrets(i.supabase, row.id, manifest, i.event)
