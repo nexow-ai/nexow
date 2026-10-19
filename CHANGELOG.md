@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.6...v0.42.1-dev.7) (2026-10-19)
+
+
+### Bug Fixes
+
+* **phones:** let account deletion run before migration 0170 ([440fc7b](https://github.com/nexow-ai/nexow/commit/440fc7b69d67c241a35917e8f45c5ff15f595c09))
+
 ## [0.42.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.5...v0.42.1-dev.6) (2026-10-19)
 
 
