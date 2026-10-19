@@ -99,6 +99,10 @@ watch(
     pos.value = { x: menuX.value / next.z, y: menuY.value / next.z }
     await nextTick()
     place()
+    // Labels and the coarse min-width settle a frame after the first clamp.
+    // Measuring once leaves the box a few pixels past the edge on a phone.
+    await nextTick()
+    place()
   }
 )
 
