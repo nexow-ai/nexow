@@ -357,7 +357,11 @@ onBeforeUnmount(() => {
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
-        <div data-menu-scroller class="relative flex min-h-0 flex-1 touch-pan-y flex-col divide-y divide-default overflow-y-auto overscroll-contain">
+        <div
+          data-menu-scroller
+          class="relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto overscroll-contain"
+          :class="subMode === 'sheet' && openSubGroups.length ? '' : 'divide-y divide-default'"
+        >
           <!-- Phone / narrow: the submenu replaces this list so it can't sit
                past the edge of the screen. Back returns to the parent rows. -->
           <template v-if="subMode === 'sheet' && openSubGroups.length">
@@ -492,35 +496,20 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Submenu for the row in openSubKey. A flyout sits beside the row; a
-           sheet covers the parent (phones, and any anchor with no free column).
-           Sibling of the panel so the panel's overflow clip can't cut it off. -->
+      <!-- Side flyout. Only when a full column fits; a phone drills into the
+           panel instead (see the sheet branch above). Sibling of the panel so
+           the panel's overflow clip can't cut it off. -->
       <div
         v-if="subMode === 'flyout' && openSubGroups.length"
         ref="subPanel"
         data-testid="context-menu-submenu"
-        :data-mode="subMode"
+        data-mode="flyout"
         class="absolute z-10 min-w-44 max-w-[calc(100dvw-16px)] touch-pan-y overflow-y-auto overscroll-contain rounded-md bg-default shadow-lg ring ring-default"
         :style="subStyle"
         @pointerenter="cancelSubClose"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
-        <div
-          v-if="subMode === 'sheet'"
-          class="sticky top-0 z-10 border-b border-default bg-default p-1"
-        >
-          <button
-            type="button"
-            data-testid="context-menu-back"
-            class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:before:bg-elevated/50 pointer-coarse:py-2.5"
-            :aria-label="t('common.back')"
-            @click="closeSub"
-          >
-            <UIcon name="i-lucide-chevron-left" class="size-4 shrink-0 text-dimmed" />
-            <span class="min-w-0 flex-1 truncate">{{ openSubLabel }}</span>
-          </button>
-        </div>
         <div class="p-1">
         <template v-for="(subGroup, sgIndex) in openSubGroups" :key="sgIndex">
           <div v-if="sgIndex > 0" class="-mx-1 my-1 h-px bg-border" />
