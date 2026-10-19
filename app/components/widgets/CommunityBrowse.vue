@@ -1,0 +1,595 @@
+<script setup lang="ts">
+// Community gallery for an empty widget. Search, category and price filters, and a
+// card grid of the latest marketplace widgets — free and paid. Picking one fills
+// THIS widget (the box the hero is sitting in) rather than opening the side panel
+// or dropping a second box. A priced listing the viewer hasn't bought goes through
+// the same purchase gate as the marketplace, then lands here once it settles.
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
+import { formatUsdc } from '~/marketplace/usdc'
+import { compactCount } from '~/marketplace/cardStats'
+import {
+  originFromInstall,
+  parseAssetPreview,
+  type AssetInstallResult
+} from '~/marketplace/assetTypes'
+import type { WidgetArtifact } from '~/types/profileFeed'
+import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
+import { libraryInputFromArtifact, resolveActiveWidgetVersion } from '~/utils/community/widgetArtifact'
+import { copiedLineage, type LineageInstall } from '~/widgets/lineage'
+import { notify } from '~/utils/notify'
+
+const props = defineProps<{ widgetId: string }>()
+
+const emit = defineEmits<{
+  close: []
+  applied: []
+}>()
+
+const { t } = useI18n({ useScope: 'global' })
+const { browse, fetchForInstallOrPrice } = useMarketplaceAssets()
+const { applyInstalledWidget } = useDashboards()
+const { notifyMissingConnectors } = useMissingConnectorNotice()
+const { userId } = useAuth()
+const { openAuth } = useAuthModal()
+
+const PAGE = 24
+
+const query = ref('')
+const category = ref<string | null>(null)
+const priceFilter = ref<'all' | 'free' | 'paid'>('all')
+const sort = ref<'recent' | 'installs'>('recent')
+const rows = ref<CatalogueAsset[]>([])
+const loading = ref(false)
+const done = ref(false)
+const busyId = ref<string | null>(null)
+
+const checkoutRow = ref<CatalogueAsset | null>(null)
+const gateOpen = ref(false)
+const checkoutOpen = ref(false)
+
+let seq = 0
+let timer: ReturnType<typeof setTimeout> | null = null
+
+const CATEGORY_ICONS: Record<string, string> = {
+  trading: 'i-lucide-candlestick-chart',
+  markets: 'i-lucide-chart-line',
+  news: 'i-lucide-newspaper',
+  analytics: 'i-lucide-chart-column',
+  monitoring: 'i-lucide-activity',
+  productivity: 'i-lucide-list-todo',
+  data: 'i-lucide-database',
+  social: 'i-lucide-users',
+  utilities: 'i-lucide-wrench',
+  fun: 'i-lucide-sparkles',
+  other: 'i-lucide-circle-ellipsis'
+}
+
+const hasFilters = computed(
+  () => !!query.value.trim() || category.value !== null || priceFilter.value !== 'all'
+)
+
+const dismissible = computed(() => !busyId.value && !gateOpen.value && !checkoutOpen.value)
+
+function categoryLabel(slug: string) {
+  return t(`widget.categories.${slug}`, slug)
+}
+
+function categoryIcon(slug: string) {
+  return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
+}
+
+function authorName(row: CatalogueAsset) {
+  return row.authorDisplayName || row.authorUsername || t('community.post.unnamed')
+}
+
+function authorInitial(row: CatalogueAsset) {
+  const name = authorName(row).trim()
+  return (name.charAt(0) || '?').toUpperCase()
+}
+
+function locked(row: CatalogueAsset) {
+  return row.priceUsdc > 0 && !row.owned
+}
+
+function coverUrl(row: CatalogueAsset): string | null {
+  if (row.cover?.type === 'image' && row.cover.url) return row.cover.url
+  const preview = parseAssetPreview('widget', row.preview)
+  if (preview?.kind === 'widget' && preview.thumbnail) return preview.thumbnail
+  return null
+}
+
+function chipClass(active: boolean) {
+  return active
+    ? 'bg-primary/15 text-highlighted ring-1 ring-inset ring-primary/40'
+    : 'bg-elevated/60 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'
+}
+
+async function fetchPage(reset: boolean) {
+  const ticket = ++seq
+  loading.value = true
+  try {
+    const page = await browse({
+      kind: 'widget',
+      query: query.value,
+      category: category.value,
+      price: priceFilter.value === 'all' ? null : priceFilter.value,
+      sort: sort.value,
+      limit: PAGE,
+      offset: reset ? 0 : rows.value.length
+    })
+    if (ticket !== seq) return
+    rows.value = reset ? page : [...rows.value, ...page]
+    done.value = page.length < PAGE
+  } catch {
+    if (ticket !== seq) return
+    if (reset) rows.value = []
+    done.value = true
+  } finally {
+    if (ticket === seq) loading.value = false
+  }
+}
+
+function clearFilters() {
+  query.value = ''
+  category.value = null
+  priceFilter.value = 'all'
+}
+
+watch(query, () => {
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => { void fetchPage(true) }, 280)
+})
+watch([category, priceFilter, sort], () => { void fetchPage(true) }, { immediate: true })
+
+onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
+
+async function installResult(result: AssetInstallResult, row: CatalogueAsset) {
+  if (result.kind !== 'widget') {
+    notify({ level: 'error', title: t('widget.emptyHeroCommunityApplyFailed'), force: true })
+    return
+  }
+  const artifact = result.payload as WidgetArtifact
+  if (!resolveActiveWidgetVersion(artifact)) {
+    notify({ level: 'error', title: t('widget.emptyHeroCommunityApplyFailed'), force: true })
+    return
+  }
+  const input = libraryInputFromArtifact(artifact)
+  const at = Date.now()
+  const install: LineageInstall = {
+    source: 'marketplace',
+    at,
+    assetId: result.assetId,
+    assetVersion: result.version,
+    rootAssetId: result.rootId,
+    ...(result.authorId ? { authorId: result.authorId } : {}),
+    ...(result.authorUsername ? { authorUsername: result.authorUsername } : {})
+  }
+  const ok = await applyInstalledWidget(props.widgetId, {
+    title: input.title || row.title,
+    versions: input.versions,
+    activeVersionId: input.activeVersionId,
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.lineage ? { lineage: copiedLineage(input.lineage, install) } : {}),
+    ...(input.ancestry ? { ancestry: input.ancestry } : {}),
+    origin: originFromInstall(result, at),
+    ...(input.api ? { api: input.api } : {}),
+    ...(input.chat?.length ? { chat: input.chat } : {})
+  })
+  if (!ok) {
+    notify({ level: 'error', title: t('widget.emptyHeroCommunityApplyFailed'), force: true })
+    return
+  }
+  void notifyMissingConnectors(artifact.connectors)
+  emit('applied')
+}
+
+async function installRow(row: CatalogueAsset) {
+  if (busyId.value) return
+  busyId.value = row.assetId
+  try {
+    const { result, payment } = await fetchForInstallOrPrice(row.assetId)
+    if (payment) {
+      checkoutRow.value = row
+      gateOpen.value = true
+      return
+    }
+    if (!result) {
+      notify({ level: 'error', title: t('widget.emptyHeroCommunityApplyFailed'), force: true })
+      return
+    }
+    await installResult(result, row)
+  } catch {
+    notify({ level: 'error', title: t('widget.emptyHeroCommunityApplyFailed'), force: true })
+  } finally {
+    busyId.value = null
+  }
+}
+
+function onPick(row: CatalogueAsset) {
+  if (busyId.value) return
+  if (locked(row)) {
+    if (!userId.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn'), force: true })
+      return
+    }
+    checkoutRow.value = row
+    gateOpen.value = true
+    return
+  }
+  void installRow(row)
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
+  checkoutOpen.value = true
+}
+
+async function onPurchased(assetId: string) {
+  checkoutOpen.value = false
+  const row = rows.value.find((r) => r.assetId === assetId) ?? checkoutRow.value
+  if (!row) return
+  row.owned = true
+  await installRow(row)
+}
+
+function onOpenChange(open: boolean) {
+  if (!open) emit('close')
+}
+</script>
+
+<template>
+  <UiModal
+    :open="true"
+    :title="t('widget.emptyHeroCommunityTitle')"
+    :dismissible="dismissible"
+    :ui="{
+      content: 'ring-0 shadow-none bg-transparent divide-y-0 overflow-visible w-[min(76rem,calc(100vw-1.5rem))] max-w-none sm:max-w-none'
+    }"
+    @update:open="onOpenChange"
+  >
+    <template #content>
+      <section class="community-browse modal-glass relative flex h-[min(44rem,calc(100dvh-2rem))] flex-col overflow-hidden bg-transparent">
+        <span class="community-glow" aria-hidden="true" />
+        <span class="community-glow community-glow--end" aria-hidden="true" />
+
+        <button
+          type="button"
+          class="absolute end-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated/80 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :aria-label="t('common.close')"
+          :disabled="!dismissible"
+          @click="emit('close')"
+        >
+          <UIcon name="i-lucide-x" class="size-4" />
+        </button>
+
+        <header class="relative shrink-0 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
+          <div class="flex items-center gap-2.5 pe-10">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-inset ring-primary/25">
+              <UIcon name="i-lucide-users" class="size-4" />
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-base font-semibold tracking-tight text-highlighted sm:text-lg">
+                {{ t('widget.emptyHeroCommunityTitle') }}
+              </h2>
+              <p class="text-[12px] leading-relaxed text-muted">
+                {{ t('widget.emptyHeroCommunitySubtitle') }}
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <UInput
+              v-model="query"
+              icon="i-lucide-search"
+              size="md"
+              class="min-w-0 flex-1"
+              :placeholder="t('marketplace.searchPlaceholder')"
+              :aria-label="t('marketplace.searchPlaceholder')"
+            />
+            <div class="flex shrink-0 gap-1" role="group" :aria-label="t('marketplace.sortLabel')">
+              <button
+                type="button"
+                class="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors"
+                :class="chipClass(sort === 'recent')"
+                :aria-pressed="sort === 'recent'"
+                @click="sort = 'recent'"
+              >
+                <UIcon name="i-lucide-clock" class="size-3.5" />
+                {{ t('marketplace.sortRecent') }}
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors"
+                :class="chipClass(sort === 'installs')"
+                :aria-pressed="sort === 'installs'"
+                @click="sort = 'installs'"
+              >
+                <UIcon name="i-lucide-flame" class="size-3.5" />
+                {{ t('marketplace.sortInstalls') }}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="relative shrink-0 space-y-2 border-b border-default px-4 pb-3 sm:px-6">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+              :class="chipClass(priceFilter === 'all')"
+              :aria-pressed="priceFilter === 'all'"
+              @click="priceFilter = 'all'"
+            >
+              <UIcon name="i-lucide-circle-dollar-sign" class="size-3" />
+              {{ t('marketplace.priceAll') }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+              :class="chipClass(priceFilter === 'free')"
+              :aria-pressed="priceFilter === 'free'"
+              @click="priceFilter = 'free'"
+            >
+              <UIcon name="i-lucide-gift" class="size-3" />
+              {{ t('marketplace.free') }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+              :class="chipClass(priceFilter === 'paid')"
+              :aria-pressed="priceFilter === 'paid'"
+              @click="priceFilter = 'paid'"
+            >
+              <UIcon name="i-lucide-coins" class="size-3" />
+              {{ t('marketplace.priceOnlyPaid') }}
+            </button>
+          </div>
+
+          <div class="community-chips -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+            <button
+              type="button"
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+              :class="chipClass(category === null)"
+              :aria-pressed="category === null"
+              @click="category = null"
+            >
+              <UIcon name="i-lucide-layout-grid" class="size-3" />
+              {{ t('marketplace.allCategories') }}
+            </button>
+            <button
+              v-for="slug in WIDGET_CATEGORIES"
+              :key="slug"
+              type="button"
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+              :class="chipClass(category === slug)"
+              :aria-pressed="category === slug"
+              @click="category = category === slug ? null : slug"
+            >
+              <UIcon :name="categoryIcon(slug)" class="size-3" />
+              {{ categoryLabel(slug) }}
+            </button>
+          </div>
+        </div>
+
+        <div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+          <div
+            v-if="loading && !rows.length"
+            class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            role="status"
+          >
+            <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
+            <div
+              v-for="n in 8"
+              :key="n"
+              class="overflow-hidden rounded-2xl border border-default bg-default/40"
+              aria-hidden="true"
+            >
+              <USkeleton class="aspect-[5/4] w-full rounded-none" />
+              <div class="space-y-2 p-3">
+                <USkeleton class="h-3.5 w-2/3" />
+                <USkeleton class="h-3 w-full" />
+                <USkeleton class="h-7 w-full rounded-full" />
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-else-if="!rows.length"
+            class="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-6 text-center"
+          >
+            <span class="flex size-12 items-center justify-center rounded-2xl bg-elevated text-muted ring-1 ring-inset ring-default">
+              <UIcon name="i-lucide-store" class="size-5" />
+            </span>
+            <p class="max-w-xs text-sm text-muted">
+              {{ hasFilters ? t('widget.emptyHeroCommunityEmpty') : t('widget.emptyHeroCommunityShelfEmpty') }}
+            </p>
+            <button
+              v-if="hasFilters"
+              type="button"
+              class="rounded-full bg-elevated px-3 py-1.5 text-[12px] font-medium text-highlighted ring-1 ring-inset ring-default transition-colors hover:bg-elevated/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              @click="clearFilters"
+            >
+              {{ t('widget.emptyHeroCommunityClear') }}
+            </button>
+          </div>
+
+          <template v-else>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <button
+                v-for="(row, index) in rows"
+                :key="row.assetId"
+                type="button"
+                class="community-card group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-default/70 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-60"
+                :class="locked(row) ? 'border-primary/30 hover:border-primary/55' : 'border-default hover:border-primary/40'"
+                :style="{ animationDelay: `${Math.min(index, 11) * 40}ms` }"
+                :disabled="!!busyId"
+                :aria-label="row.title"
+                @click="onPick(row)"
+              >
+                <span class="relative block aspect-[5/4] overflow-hidden bg-elevated">
+                  <img
+                    v-if="coverUrl(row)"
+                    :src="coverUrl(row) || undefined"
+                    alt=""
+                    class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                    loading="lazy"
+                  >
+                  <span v-else class="community-card-art flex h-full w-full items-center justify-center">
+                    <UIcon :name="categoryIcon(row.category)" class="size-8 text-primary/70" />
+                  </span>
+
+                  <span
+                    class="absolute start-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm backdrop-blur"
+                    :class="row.priceUsdc > 0 ? 'bg-default/85 text-primary ring-1 ring-primary/30' : 'bg-default/85 text-highlighted ring-1 ring-default'"
+                  >
+                    <UIcon :name="row.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift'" class="size-3" />
+                    {{ row.priceUsdc > 0 ? (row.owned ? t('marketplace.owned') : formatUsdc(row.priceUsdc)) : t('marketplace.free') }}
+                  </span>
+
+                  <span class="absolute end-2 top-2 inline-flex items-center gap-1 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted ring-1 ring-default backdrop-blur">
+                    <UIcon :name="categoryIcon(row.category)" class="size-3" />
+                    {{ categoryLabel(row.category) }}
+                  </span>
+
+                  <span
+                    v-if="busyId === row.assetId"
+                    class="absolute inset-0 flex items-center justify-center bg-default/55 backdrop-blur-[1px]"
+                  >
+                    <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+                  </span>
+                </span>
+
+                <span class="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
+                  <span class="truncate text-[13px] font-semibold text-highlighted">{{ row.title }}</span>
+                  <span v-if="row.description" class="line-clamp-2 text-[11px] leading-4 text-muted">
+                    {{ row.description }}
+                  </span>
+
+                  <span class="mt-auto flex min-w-0 items-center gap-1.5 pt-1">
+                    <img
+                      v-if="row.authorAvatarUrl"
+                      :src="row.authorAvatarUrl"
+                      alt=""
+                      class="size-5 shrink-0 rounded-full object-cover"
+                    >
+                    <span
+                      v-else
+                      class="flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-[10px] font-semibold text-muted"
+                    >{{ authorInitial(row) }}</span>
+                    <span class="min-w-0 flex-1 truncate text-[11px] text-dimmed">{{ authorName(row) }}</span>
+                    <span
+                      v-if="row.installCount > 0"
+                      class="inline-flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-dimmed"
+                    >
+                      <UIcon name="i-lucide-download" class="size-3" />
+                      {{ compactCount(row.installCount) }}
+                    </span>
+                  </span>
+
+                  <span
+                    class="mt-1 inline-flex h-7 items-center justify-center gap-1 rounded-full text-[11px] font-semibold"
+                    :class="locked(row) ? 'bg-primary/15 text-primary' : 'bg-elevated text-highlighted ring-1 ring-inset ring-default'"
+                  >
+                    <UIcon :name="locked(row) ? 'i-lucide-lock' : 'i-lucide-plus'" class="size-3" />
+                    {{ locked(row) ? formatUsdc(row.priceUsdc) : t('widget.emptyHeroCommunityUse') }}
+                  </span>
+                </span>
+              </button>
+            </div>
+
+            <div v-if="!done" class="flex justify-center py-4">
+              <UButton
+                :label="t('marketplace.loadMore')"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                :loading="loading"
+                @click="fetchPage(false)"
+              />
+            </div>
+          </template>
+        </div>
+      </section>
+    </template>
+  </UiModal>
+
+  <MarketplacePurchaseGateModal
+    v-model:open="gateOpen"
+    :kind="checkoutRow?.kind ?? 'widget'"
+    :title="checkoutRow?.title ?? ''"
+    :seller="checkoutRow ? authorName(checkoutRow) : ''"
+    :price-usdc="checkoutRow?.priceUsdc ?? 0"
+    intent="canvas"
+    @continue="continueToCheckout"
+  />
+
+  <MarketplaceCheckoutModal
+    v-model:open="checkoutOpen"
+    :asset-id="checkoutRow?.assetId ?? null"
+    :kind="checkoutRow?.kind ?? 'widget'"
+    :title="checkoutRow?.title ?? ''"
+    :seller="checkoutRow ? authorName(checkoutRow) : ''"
+    :price-usdc="checkoutRow?.priceUsdc ?? 0"
+    @purchased="onPurchased"
+  />
+</template>
+
+<style scoped>
+.community-glow {
+  position: absolute;
+  top: -7rem;
+  left: -4rem;
+  width: 18rem;
+  height: 18rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--ui-primary) 32%, transparent);
+  filter: blur(48px);
+  pointer-events: none;
+}
+
+.community-glow--end {
+  top: auto;
+  bottom: -8rem;
+  left: auto;
+  right: -5rem;
+  background: color-mix(in oklch, var(--ui-primary) 18%, transparent);
+}
+
+.community-chips {
+  scrollbar-width: none;
+}
+
+.community-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.community-card {
+  animation: community-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.community-card-art {
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ui-primary) 28%, transparent), transparent 58%),
+    radial-gradient(90% 80% at 100% 100%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 55%),
+    var(--ui-bg-elevated);
+}
+
+@keyframes community-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-card {
+    animation: none;
+  }
+}
+</style>

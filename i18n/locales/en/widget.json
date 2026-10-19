@@ -157,10 +157,12 @@
       "camera": "Camera",
       "website": "Website",
       "app": "App",
+      "spreadsheet": "Insert Spreadsheet",
       "prompt": {
         "camera": "Share my camera",
         "website": "Insert a website",
-        "app": "Build an app"
+        "app": "Build an app",
+        "spreadsheet": "Insert a spreadsheet"
       }
     },
     "board": {
@@ -353,6 +355,14 @@
     "emptyHeroLibrary": "Load my Library",
     "emptyHeroLibraryBack": "Back",
     "emptyHeroLibraryEmpty": "No saved widgets yet — build one to fill your library.",
+    "emptyHeroCommunity": "Browse community",
+    "emptyHeroCommunityTitle": "Community",
+    "emptyHeroCommunitySubtitle": "The latest free and paid widgets from the marketplace.",
+    "emptyHeroCommunityEmpty": "No widgets match that.",
+    "emptyHeroCommunityShelfEmpty": "No community widgets yet.",
+    "emptyHeroCommunityClear": "Clear filters",
+    "emptyHeroCommunityUse": "Use this widget",
+    "emptyHeroCommunityApplyFailed": "Couldn't add that widget.",
     "emptyHeroEmbedPlaceholder": "example.com",
     "emptyHeroEmbedConfirm": "Add website",
     "emptyHeroEmbedCancel": "Cancel",

@@ -122,7 +122,10 @@ function onCamera() {
 // way) so picking one writes its code straight onto THIS widget, same as the
 // other starter tiles. The tile itself only appears once the library has at
 // least one applyable widget — so we hydrate on mount (same shared store as
-// LibraryPanel) instead of waiting for a click. Never opens the side panel. ----
+// LibraryPanel) instead of waiting for a click. Never opens the side panel.
+//
+// Browse community sits beside it and opens a gallery of marketplace widgets.
+// Picking one fills THIS widget the same way; it does not open the side panel. ----
 const showLibraryGrid = ref(false)
 const libraryLoading = ref(false)
 
@@ -165,6 +168,18 @@ async function openLibraryGrid() {
 
 function closeLibraryGrid() {
   showLibraryGrid.value = false
+}
+
+const showCommunity = ref(false)
+
+function openCommunity() {
+  if (interactionsDisabled.value) return
+  showCommunity.value = true
+}
+
+function onCommunityApplied() {
+  showCommunity.value = false
+  emit('applied')
 }
 
 async function onPickLibraryWidget(entry: LibraryEntry) {
@@ -478,16 +493,31 @@ const ctaGradient = {
         <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCreate') }}</span>
       </button>
 
-      <button
-        v-if="hasLibraryWidgets"
-        type="button"
-        class="empty-hero-tile empty-hero-tile--secondary flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-        :disabled="interactionsDisabled"
-        @click="openLibraryGrid"
+      <div
+        class="grid gap-1.5"
+        :class="hasLibraryWidgets ? 'grid-cols-2' : 'grid-cols-1'"
       >
-        <UIcon name="i-lucide-library" class="size-4" />
-        <span>{{ $t('widget.emptyHeroLibrary') }}</span>
-      </button>
+        <button
+          v-if="hasLibraryWidgets"
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openLibraryGrid"
+        >
+          <UIcon name="i-lucide-library" class="size-4 shrink-0" />
+          <span class="truncate">{{ $t('widget.emptyHeroLibrary') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openCommunity"
+        >
+          <UIcon name="i-lucide-users" class="size-4 shrink-0 text-primary" />
+          <span class="truncate">{{ $t('widget.emptyHeroCommunity') }}</span>
+        </button>
+      </div>
 
       <div class="grid grid-cols-2 gap-1.5">
         <button
@@ -531,6 +561,13 @@ const ctaGradient = {
         </button>
       </div>
     </div>
+
+    <WidgetsCommunityBrowse
+      v-if="showCommunity"
+      :widget-id="widgetId"
+      @close="showCommunity = false"
+      @applied="onCommunityApplied"
+    />
   </div>
 </template>
 

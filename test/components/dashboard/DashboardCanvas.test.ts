@@ -57,7 +57,7 @@ describe('DashboardCanvas', () => {
     expect(addBtn).toBeTruthy()
     // Same insert-element set as the canvas context menu, plus the three
     // starters that open a chat instead of dropping a shape.
-    for (const label of ['Camera', 'Website', 'App', 'Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
+    for (const label of ['Camera', 'Website', 'App', 'Insert Spreadsheet', 'Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
     // Empty screens stay quiet — no rolled ambient chart behind the palette.

@@ -157,10 +157,12 @@
       "camera": "Cámara",
       "website": "Sitio web",
       "app": "App",
+      "spreadsheet": "Insertar hoja de cálculo",
       "prompt": {
         "camera": "Compartir mi cámara",
         "website": "Insertar un sitio web",
-        "app": "Crear una app"
+        "app": "Crear una app",
+        "spreadsheet": "Insertar una hoja de cálculo"
       }
     },
     "board": {
@@ -353,6 +355,14 @@
     "emptyHeroLibrary": "Cargar mi biblioteca",
     "emptyHeroLibraryBack": "Atrás",
     "emptyHeroLibraryEmpty": "Aún no hay widgets guardados: crea uno para llenar tu biblioteca.",
+    "emptyHeroCommunity": "Explorar la comunidad",
+    "emptyHeroCommunityTitle": "Comunidad",
+    "emptyHeroCommunitySubtitle": "Los widgets más recientes del marketplace, gratis y de pago.",
+    "emptyHeroCommunityEmpty": "Ningún widget coincide.",
+    "emptyHeroCommunityShelfEmpty": "Aún no hay widgets de la comunidad.",
+    "emptyHeroCommunityClear": "Quitar filtros",
+    "emptyHeroCommunityUse": "Usar este widget",
+    "emptyHeroCommunityApplyFailed": "No se pudo añadir ese widget.",
     "emptyHeroEmbedPlaceholder": "ejemplo.com",
     "emptyHeroEmbedConfirm": "Añadir sitio web",
     "emptyHeroEmbedCancel": "Cancelar",

@@ -1741,6 +1741,51 @@ export function useDashboards() {
   }
 
   /**
+   * Give an EMPTY widget already on the canvas a published install — the community
+   * gallery uses this so "browse, then use" fills the box the hero is sitting in
+   * instead of dropping a second widget beside it. Same guards as applyStarterCode.
+   * The versions, lineage and origin are the install's own (already stamped by the
+   * caller); this only places them.
+   */
+  async function applyInstalledWidget(
+    widgetId: string,
+    input: {
+      title: string
+      versions: WidgetVersion[]
+      activeVersionId: string | null
+      meta?: WidgetMeta
+      lineage?: WidgetLineage
+      ancestry?: PublicCommit[]
+      origin?: AssetOrigin
+      api?: WidgetApiSpec
+      chat?: WidgetChatMessage[]
+    },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    const w = d.widgets.find((widget) => widget.id === widgetId)
+    if (!w) return false
+    if (!input.versions.length) return false
+    const existing = await getWidgetRecord(widgetId)
+    if (existing?.versions.length) return false
+    snapshot()
+    await createWidgetRecord(
+      widgetId,
+      input.versions,
+      input.activeVersionId,
+      input.meta,
+      input.lineage,
+      input.ancestry,
+      input.origin,
+      input.api
+    )
+    if (input.chat?.length) await setWidgetChat(widgetId, input.chat)
+    if (input.title) w.title = input.title
+    return true
+  }
+
+  /**
    * Drop a whiteboard board element (text, sticky note, shape, line…) on the
    * screen. NOT a widget: it joins the screen's annotation layer, overlaps
    * freely (no collision) and paints under or above the widget boxes. Centred
@@ -2794,6 +2839,7 @@ export function useDashboards() {
     addImageWidget,
     addSiteWidget,
     applyStarterCode,
+    applyInstalledWidget,
     addBoardElement,
     updateBoardElement,
     removeBoardElement,

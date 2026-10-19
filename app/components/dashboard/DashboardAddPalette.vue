@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The "what do you want to add" composition: the branded widget CTA, three
+// The "what do you want to add" composition: the branded widget CTA, the
 // starters that open the chat, and one chip per board element. Two surfaces
 // show it — the empty screen, and the toolbar's quick-insert flash over a live
 // screen (DashboardQuickInsert) — so it lives in one component rather than
@@ -13,12 +13,13 @@ import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 
 /** A blank widget whose chat opens immediately — the shape chips insert a board
  *  element instead, and "Add a widget" lands on the welcome hero. */
-export type PaletteStarter = 'camera' | 'website' | 'app'
+export type PaletteStarter = 'camera' | 'website' | 'app' | 'spreadsheet'
 
 const STARTERS: { kind: PaletteStarter; icon: string }[] = [
   { kind: 'camera', icon: 'i-lucide-camera' },
   { kind: 'website', icon: 'i-lucide-globe' },
-  { kind: 'app', icon: 'i-lucide-app-window' }
+  { kind: 'app', icon: 'i-lucide-app-window' },
+  { kind: 'spreadsheet', icon: 'i-lucide-table' }
 ]
 
 withDefaults(defineProps<{
