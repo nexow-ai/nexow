@@ -79,8 +79,13 @@ describe('reading a link', () => {
       expect(readDeepLink({ panel: 'agents' }).surfaces.account).toBe('notices')
     })
 
-    it('reads ?bots=mission as the Monitor panel', () => {
-      expect(readDeepLink({ bots: 'mission' }).surfaces).toEqual({ monitor: '' })
+    // Mission Control's fleet view lives on as the Monitor panel's Backends tab.
+    it('reads ?bots=mission as the Monitor panel on its Backends tab', () => {
+      expect(readDeepLink({ bots: 'mission' }).surfaces).toEqual({ monitor: 'backends' })
+    })
+
+    it('lets an explicit ?monitor win over the ?bots=mission redirect', () => {
+      expect(readDeepLink({ bots: 'mission', monitor: '' }).surfaces.monitor).toBe('')
     })
 
     it('reads a bare ?bots / ?agents as Account → Notices', () => {

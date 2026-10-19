@@ -278,10 +278,12 @@ describe('URL → state: the automation panels that became widgets', () => {
     expect(readDeepLink({ bots: 'bot-7', widget: 'Chart' }).intents.widget).toBe('Chart')
   })
 
-  it('?bots=mission opens the Monitor panel — Mission Control folded into it', () => {
-    expect(readDeepLink({ bots: 'mission' }).surfaces.monitor).toBe('')
+  it('?bots=mission opens the Monitor panel on Backends — Mission Control folded into it', () => {
+    expect(readDeepLink({ bots: 'mission' }).surfaces.monitor).toBe('backends')
+    useMonitorPanel().monitorTab.value = 'overview'
     links.applyQuery({ bots: 'mission' })
     expect(useMonitorPanel().monitorOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorTab.value).toBe('backends')
   })
 
   it('a bare ?bots / ?agents lands on Account → Notices, where their alerts live', () => {
@@ -294,6 +296,39 @@ describe('URL → state: the automation panels that became widgets', () => {
     const next = links.nextQuery({ bots: 'mission', agents: 'agent-3' })
     expect(next).not.toHaveProperty('bots')
     expect(next).not.toHaveProperty('agents')
+  })
+})
+
+describe('URL ↔ state: the Monitor panel', () => {
+  it('?monitor=backends opens the fleet tab and, signed in, writes it back', () => {
+    auth.user.value = { sub: 'me' }
+    links.applyQuery({ monitor: 'backends' })
+    expect(useMonitorPanel().monitorOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorTab.value).toBe('backends')
+    expect(links.nextQuery({}).monitor).toBe('backends')
+  })
+
+  it('a bare ?monitor is the Overview, and an unknown tab keeps the one showing', () => {
+    useMonitorPanel().monitorTab.value = 'backends'
+    links.applyQuery({ monitor: '' })
+    expect(useMonitorPanel().monitorTab.value).toBe('overview')
+
+    closeAll()
+    useMonitorPanel().monitorTab.value = 'backends'
+    links.applyQuery({ monitor: 'not-a-tab' })
+    expect(useMonitorPanel().monitorOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorTab.value).toBe('backends')
+  })
+
+  // Backends is signed-in only: a signed-out viewer SEES the Overview, so the address
+  // bar says so too — while the choice survives for the session landing a beat later.
+  it('writes a signed-out Backends choice as the bare key, and keeps the choice', () => {
+    links.applyQuery({ monitor: 'backends' })
+    expect(links.nextQuery({}).monitor).toBe('')
+    expect(useMonitorPanel().monitorTab.value).toBe('backends')
+
+    auth.session.value = { access_token: 't' }
+    expect(links.nextQuery({}).monitor).toBe('backends')
   })
 })
 
