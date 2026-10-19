@@ -3,7 +3,8 @@
    calm terminal, not a CRT. Imported by components/widgets/PromptChat.vue. */
 
 .wc,
-.wc-composer-wrap {
+.wc-composer-wrap,
+.wc-status {
   --wc-font: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   --wc-fs: 12px;
   --wc-lh: 1.55;
@@ -533,6 +534,8 @@
 }
 @container widget-chat (min-width: 46rem) {
   .wc-inner > *, .wc-composer-wrap > * { max-width: 52rem; width: 100%; margin-inline: auto; }
+  /* The pinned status line sits between the two: the same centred column. */
+  .chat-col > .wc-status { width: min(52rem, 100% - 2 * var(--wc-pad)); margin-inline: auto; }
   .wc, .wc-composer-wrap { --wc-fs: 12.5px; }
 }
 
