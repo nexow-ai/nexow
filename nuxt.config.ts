@@ -468,7 +468,7 @@ export default defineNuxtConfig({
     // Read it with: keytool -list -v -keystore <upload.jks> -alias <alias>
     mobileApp: {
       appleAppId: 'H2JT653RZB.ai.nexow.nexowMobile',
-      androidPackage: 'ai.nexow.nexow_mobile',
+      androidPackage: 'ai.nexow.app',
       // Comma-separated, so a key rotation can publish both at once. Override
       // with NUXT_MOBILE_APP_ANDROID_CERT_SHA256.
       androidCertSha256: ''
