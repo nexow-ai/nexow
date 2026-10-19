@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.8...v0.42.1-dev.9) (2026-10-19)
+
+
+### Performance Improvements
+
+* **budget:** raise the first-visit ceiling for the widget shell ([45cec59](https://github.com/nexow-ai/nexow/commit/45cec592eec709fe2e78e43019560e3d55b9fd18))
+
 ## [0.42.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.7...v0.42.1-dev.8) (2026-10-19)
 
 
