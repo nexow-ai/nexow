@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Act 2 — one stop of the guided tour. Darkens the app, cuts a hole over the real
 // element being discussed, and parks the robot beside it with a speech bubble.
+// The tip toast's "Try" walk-throughs (TipDemo.vue) reuse it with their own copy.
 //
 // The hole is the ring element's own 9999px box-shadow (that shadow IS the
 // darkness), so the cutout follows the anchor with a plain CSS transition on
@@ -33,6 +34,12 @@ const props = defineProps<{
   /** What the robot calls the user (from the interview). */
   name: string
   accent: string | null
+  /** Copy overrides for walk-throughs that aren't the tour (the tip demos). By
+   *  default both come from `account.onboarding.tour.<stop id>`. */
+  title?: string
+  body?: string
+  /** The last stop's button. Defaults to the tour's send-off. */
+  finishLabel?: string
 }>()
 
 const emit = defineEmits<{ next: [], back: [], skip: [], pick: [choice: string] }>()
@@ -48,21 +55,33 @@ interface Box { top: number, left: number, width: number, height: number, radius
 const box = ref<Box | null>(null)
 let timers: ReturnType<typeof setTimeout>[] = []
 
+/** The first anchor match that is laid out AND inside the viewport. Plain
+ *  querySelector isn't enough: screens and workspaces off to the side keep their
+ *  DOM, so "the first widget header" is often one that's translated off-screen. */
+function findAnchor(): { el: Element, rect: DOMRect } | null {
+  const selectors = typeof props.stop.anchor === 'string' ? [props.stop.anchor] : props.stop.anchor
+  for (const selector of selectors) {
+    for (const el of document.querySelectorAll(selector)) {
+      const rect = el.getBoundingClientRect()
+      if (!rect.width || !rect.height) continue
+      if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) continue
+      return { el, rect }
+    }
+  }
+  return null
+}
+
 function measure() {
   // The settle-window timers below can outlive the component (a stop that advances
   // within ~640ms, or a teardown that beats clearTimers to an already-dispatched
   // callback), so every entry point re-checks before touching anything.
   if (disposed) return
-  const el = document.querySelector(props.stop.anchor)
-  if (!el) {
+  const found = findAnchor()
+  if (!found) {
     box.value = null
     return
   }
-  const r = el.getBoundingClientRect()
-  if (!r.width || !r.height) {
-    box.value = null
-    return
-  }
+  const { el, rect: r } = found
   const radius = Number.parseFloat(getComputedStyle(el).borderRadius) || 8
   box.value = { top: r.top, left: r.left, width: r.width, height: r.height, radius }
 }
@@ -134,10 +153,12 @@ async function speak(line: string) {
   typing.value = false
 }
 
+const stopTitle = computed(() => props.title ?? t(`account.onboarding.tour.${props.stop.id}.title`))
+
 async function narrate() {
   body.value = ''
   picked.value = null
-  await speak(t(`account.onboarding.tour.${props.stop.id}.body`, { name: props.name }))
+  await speak(props.body ?? t(`account.onboarding.tour.${props.stop.id}.body`, { name: props.name }))
 }
 
 /** The robot reacts to what the user picked, then Next unlocks. */
@@ -171,6 +192,17 @@ function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v))
 }
 
+/** The side of `b` with the most free viewport, for `side: 'auto'` stops. */
+function roomiestSide(b: Box): 'top' | 'bottom' | 'left' | 'right' {
+  const room = {
+    left: b.left,
+    right: viewport.w - (b.left + b.width),
+    top: b.top,
+    bottom: viewport.h - (b.top + b.height)
+  }
+  return (Object.keys(room) as (keyof typeof room)[]).reduce((best, s) => (room[s] > room[best] ? s : best))
+}
+
 /** Fixed left/top for the bubble, preferring the stop's side and falling back to
  *  a viewport-clamped position when that side has no room. */
 const place = computed<{ left: number, top: number }>(() => {
@@ -186,7 +218,8 @@ const place = computed<{ left: number, top: number }>(() => {
   let left: number
   let top: number
 
-  switch (props.stop.side) {
+  const side = props.stop.side === 'auto' ? roomiestSide(b) : props.stop.side
+  switch (side) {
     case 'left':
       left = b.left - GAP - bw
       top = cy - bh / 2
@@ -206,10 +239,10 @@ const place = computed<{ left: number, top: number }>(() => {
 
   // If the preferred side overflows, flip to the opposite one before clamping —
   // a clamped bubble that covers its own spotlight helps nobody.
-  if (left < EDGE && props.stop.side === 'left') left = b.left + b.width + GAP
-  if (left + bw > viewport.w - EDGE && props.stop.side === 'right') left = b.left - GAP - bw
-  if (top < EDGE && props.stop.side === 'top') top = b.top + b.height + GAP
-  if (top + bh > viewport.h - EDGE && props.stop.side === 'bottom') top = b.top - GAP - bh
+  if (left < EDGE && side === 'left') left = b.left + b.width + GAP
+  if (left + bw > viewport.w - EDGE && side === 'right') left = b.left - GAP - bw
+  if (top < EDGE && side === 'top') top = b.top + b.height + GAP
+  if (top + bh > viewport.h - EDGE && side === 'bottom') top = b.top - GAP - bh
 
   return {
     left: clamp(left, EDGE, Math.max(EDGE, viewport.w - bw - EDGE)),
@@ -266,10 +299,14 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
 
   if (bubbleEl.value && typeof ResizeObserver !== 'undefined') {
+    // The BORDER box: contentRect leaves out the bubble's padding and border,
+    // which made the edge clamp ~34px short — enough to push a bubble beside a
+    // right-edge anchor (a toolbar docked there) partly off-screen.
     ro = new ResizeObserver(([entry]) => {
       if (!entry) return
-      bubbleSize.width = entry.contentRect.width
-      bubbleSize.height = entry.contentRect.height
+      const el = entry.target as HTMLElement
+      bubbleSize.width = el.offsetWidth
+      bubbleSize.height = el.offsetHeight
     })
     ro.observe(bubbleEl.value)
   }
@@ -321,7 +358,7 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
         role="dialog"
         aria-modal="true"
         tabindex="-1"
-        :aria-label="t(`account.onboarding.tour.${stop.id}.title`)"
+        :aria-label="stopTitle"
         @click="rush"
       >
         <div class="tour-robot">
@@ -330,7 +367,7 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
 
         <header class="tour-head">
           <span class="tour-icon" aria-hidden="true"><UIcon :name="stop.icon" class="size-4" /></span>
-          <h3 class="tour-title">{{ t(`account.onboarding.tour.${stop.id}.title`) }}</h3>
+          <h3 class="tour-title">{{ stopTitle }}</h3>
         </header>
 
         <!-- The animated copy is decoration; assistive tech reads the full line from
@@ -356,7 +393,9 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
         </div>
 
         <footer class="tour-foot">
-          <div class="tour-dots" :aria-label="t('account.onboarding.stepLabel', { n: index + 1, total })">
+          <!-- A one-stop walk-through (most tip demos) has no progress to show and
+               nothing to skip past — its only button already closes it, as does Esc. -->
+          <div v-if="total > 1" class="tour-dots" :aria-label="t('account.onboarding.stepLabel', { n: index + 1, total })">
             <span
               v-for="i in total"
               :key="i"
@@ -364,9 +403,10 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
               :class="{ 'tour-dot--on': i - 1 === index }"
             />
           </div>
+          <span v-else />
 
           <div class="tour-actions">
-            <button type="button" class="tour-text-btn" @click.stop="emit('skip')">
+            <button v-if="total > 1" type="button" class="tour-text-btn" @click.stop="emit('skip')">
               {{ t('account.onboarding.skip') }}
             </button>
             <UButton
@@ -383,11 +423,11 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
               color="primary"
               size="xs"
               class="rounded-lg font-medium"
-              :trailing-icon="isLast ? 'i-lucide-sparkles' : 'i-lucide-arrow-right'"
+              :trailing-icon="isLast ? (finishLabel ? 'i-lucide-check' : 'i-lucide-sparkles') : 'i-lucide-arrow-right'"
               :disabled="awaitingAnswer"
               @click.stop="emit('next')"
             >
-              {{ isLast ? t('account.onboarding.tour.finish') : t('account.onboarding.next') }}
+              {{ isLast ? (finishLabel ?? t('account.onboarding.tour.finish')) : t('account.onboarding.next') }}
             </UButton>
           </div>
         </footer>

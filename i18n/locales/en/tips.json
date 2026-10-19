@@ -2,6 +2,10 @@
   "tips": {
     "badge": "TIP",
     "understood": "Understood",
+    "try": "Try",
+    "demo": {
+      "done": "Got it"
+    },
     "deactivate": {
       "action": "Turn off tips",
       "title": "Turn off tips?",
@@ -190,7 +194,7 @@
       },
       "privacyMode": {
         "title": "Privacy mode (device-only)",
-        "description": "Account → Privacy keeps workspaces and keys in this browser only — cloud sync off, cloud bots paused."
+        "description": "Settings → Security → Privacy mode keeps workspaces and keys in this browser only — cloud sync off, cloud bots paused."
       },
       "backupRestore": {
         "title": "Backup this browser",
@@ -399,6 +403,223 @@
       "widgetVersionHistory": {
         "title": "Restore prior codegen versions",
         "description": "Each successful generation adds a version. Switch the active one from the widget editor without losing history."
+      }
+    },
+    "demos": {
+      "rightClick": {
+        "widget": "Right-click a widget's title for its menu — maximize, zoom, hide, wire it to another widget, send it to Copilot.",
+        "header": "The header has a menu of its own: autohide, toolbar, dock, button labels, full screen.",
+        "dock": "Even the dock answers a right-click. When something seems to be missing, try the right button first."
+      },
+      "shortcuts": {
+        "list": "Settings → Shortcuts lists every key binding, grouped by area — and you can change any of them to keys you like."
+      },
+      "groupWidgets": {
+        "select": "Hold Shift and click two or more widgets — or right-click one → Group with… and click the others.",
+        "group": "A toast in the corner counts your picks. Press Create Group and they move and resize as one."
+      },
+      "linkWidgets": {
+        "port": "Hover a widget and a port shows on its bottom edge. Drag it onto another widget to wire the two.",
+        "menu": "Or right-click the title → Wire to… and pick the widget that should listen."
+      },
+      "lockDashboard": {
+        "lock": "This is the lock. Click it and the screen freezes — nothing drags or resizes until you click it again."
+      },
+      "undoRedo": {
+        "undo": "Undo steps back through your recent layout edits, one at a time…",
+        "redo": "…and Redo walks forward again. Both have keyboard shortcuts too."
+      },
+      "library": {
+        "library": "Every widget you close lands here in Library. Drag one back onto any screen when you need it."
+      },
+      "marketplace": {
+        "browse": "Listings here preview live. Filter by category or connection, then add one straight to your canvas."
+      },
+      "copilot": {
+        "ask": "Ask in plain words. Copilot can search the web, look at your connections and build widgets for you."
+      },
+      "connectors": {
+        "connect": "Connect an exchange or broker once, here — widgets, bots and Copilot all reuse that account."
+      },
+      "themes": {
+        "pick": "Pick a theme or make your own — colors, fonts, radius, density — and share it when it's good."
+      },
+      "autohide": {
+        "header": "Right-click the header → Autohide the header. It slides back whenever your cursor touches the top edge.",
+        "rail": "The same menu can autohide this workspace sidebar too."
+      },
+      "fullscreen": {
+        "header": "Right-click the header → Full screen, or press F11, for a clean edge-to-edge view."
+      },
+      "panelButtons": {
+        "strip": "Right-click these panel buttons to choose which ones stay in the bar."
+      },
+      "screenshot": {
+        "camera": "Click the camera → Screenshot. The capture comes back in a toast, ready to save or publish."
+      },
+      "screenRecording": {
+        "camera": "Same camera → Record video. Switch on Camera bubble first and you can narrate on screen."
+      },
+      "community": {
+        "browse": "Dashboards and widgets other traders share show up here. Follow the people whose ideas you like."
+      },
+      "multiSelect": {
+        "select": "Hold Shift and click widgets to select several, then move them or act on them together."
+      },
+      "saveScreen": {
+        "save": "Here in Screens, Save screen to library keeps this exact layout so you can reopen it any day."
+      },
+      "joinWidgets": {
+        "join": "Right-click a widget's title → Join with…, click the ones to stack, then Create Join in the corner toast."
+      },
+      "mosaicTabs": {
+        "toggle": "A joined set's header menu flips between tabs and Mosaic — mosaic shows every widget at once."
+      },
+      "autoLayoutPresets": {
+        "arrange": "Click Arrange layout and pick Auto, Grid, Focus, Columns or Rows. One Undo puts it all back."
+      },
+      "hideWidgetOnCanvas": {
+        "hide": "Right-click a widget's title → Hide from canvas. It's tucked away, not deleted.",
+        "find": "Hidden widgets wait here in On canvas. Bring any of them back from this list."
+      },
+      "locateWidget": {
+        "locate": "Every widget you have is listed in On canvas. The crosshair on a row jumps to its workspace and screen."
+      },
+      "lockSingleWidget": {
+        "lock": "Right-click a widget's title → Lock widget. It stays put while you rearrange everything else."
+      },
+      "hideWidgetHeader": {
+        "hide": "Right-click the title → Hide header for a cleaner box. The same menu brings it back."
+      },
+      "canvasPanScroll": {
+        "canvas": "Right-click an empty spot on the canvas → allow horizontal or vertical scroll when widgets run past the edge."
+      },
+      "resizeNeighbors": {
+        "setting": "In Settings → General, turn on Resize widget neighbors — dragging an edge then nudges the widgets beside it."
+      },
+      "widgetContentZoom": {
+        "zoom": "Right-click a widget's title → Zoom in or Zoom out. It scales what's inside, not the box."
+      },
+      "dropImagesOnCanvas": {
+        "drop": "Drag image files from your computer straight onto this canvas — each one lands as its own widget."
+      },
+      "saveWorkspace": {
+        "save": "Here in Workspaces you can save every screen under one name and reopen the whole setup later."
+      },
+      "archiveGroupOnClose": {
+        "groups": "Close a group and it lands here in Groups. Drag the whole bundle back onto any screen."
+      },
+      "resumeDraft": {
+        "drafts": "Unfinished builds wait here in Library as drafts. Resume one and its chat picks up where it stopped."
+      },
+      "jumpToScreenNumber": {
+        "tabs": "These are your screens. Press 1 to 9 on the keyboard to jump straight to that tab."
+      },
+      "screenTabMenu": {
+        "tab": "Right-click a screen tab to rename it, lock it, copy its link, publish it or remove it."
+      },
+      "panelOverlayMode": {
+        "panel": "Right-click inside an open panel → Panel settings… to float panels over the dashboard instead of squeezing it."
+      },
+      "moveToolbarEdge": {
+        "grips": "Grab the toolbar by a grip and drag it to any edge — or right-click it and pin it top, bottom, left or right."
+      },
+      "dockCustomize": {
+        "dock": "Right-click the dock to choose its panels, change its size, or make it shrink when idle."
+      },
+      "sendWidgetToCopilot": {
+        "send": "Right-click a widget's title → Send image to Copilot or Send data to Copilot, then ask about what you see."
+      },
+      "privacyMode": {
+        "privacy": "Privacy mode lives here in Settings → Security. It keeps workspaces and keys in this browser only — no cloud sync."
+      },
+      "backupRestore": {
+        "backup": "Scroll Settings → General down to Backup & restore — export a file to move or recover this browser's data."
+      },
+      "libraryBulkSelect": {
+        "select": "Turn on Select widgets here to delete or manage many saved widgets at once."
+      },
+      "reuseMatchingWidgets": {
+        "add": "Add a widget and start describing it. When a library or marketplace match pops up, pick it instead of generating."
+      },
+      "editWidgetCode": {
+        "code": "Hover a widget's title and its editor tabs appear. Code opens the module — update this version or save a new one."
+      },
+      "widgetLogsTab": {
+        "logs": "Hover a widget's title and open Terminal to filter its runtime errors and warnings, right on the canvas."
+      },
+      "publishSavedLayout": {
+        "publish": "Anything saved in the library — widgets, screens, workspaces — can be published to the Marketplace."
+      },
+      "panelRightClickInfo": {
+        "panel": "Right-click inside a panel for a short note on what it does, a hide button and layout toggles."
+      },
+      "panelButtonLabels": {
+        "header": "Right-click the header → Show button labels when the icon-only panel buttons are hard to tell apart."
+      },
+      "copilotQuickToggles": {
+        "shortcuts": "Copilot's switches — web search, connections, widgets, reasoning — have key bindings here in Shortcuts."
+      },
+      "installApp": {
+        "install": "Settings → This device → Install puts Nexow on your home screen or taskbar, where your browser allows it."
+      },
+      "screenshotCropPublish": {
+        "camera": "Take a screenshot from the camera, drag to crop the part you want, then Save or Publish from the toast."
+      },
+      "manualCloudSync": {
+        "sync": "The cloud chip at the end of the toolbar can switch from Realtime sync to Review & confirm."
+      },
+      "ungroupWidgets": {
+        "ungroup": "Right-click a group's header → Ungroup to spread its widgets back out as separate boxes."
+      },
+      "rightClickMaximize": {
+        "maximize": "Right-click a widget's title → Maximize to fill the canvas. The same menu restores it."
+      },
+      "rightClickDownloadImage": {
+        "download": "Right-click a widget's title → Download image to save just this widget, not the whole dashboard."
+      },
+      "rightClickShareToPost": {
+        "share": "Right-click a widget's title and send its image or data to a new post — that starts a Community draft."
+      },
+      "rightClickReportBug": {
+        "widget": "Right-click almost anything — this widget, the header, the dock — and the menu ends with Report a bug."
+      },
+      "rightClickToolbarActions": {
+        "toolbar": "Right-click the toolbar to show or hide each action — keep only the ones you actually use."
+      },
+      "ctxMenuHeaderShowDock": {
+        "header": "Hid the dock? Right-click the header → Show dock and it's back."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "header": "Lost the toolbar? Right-click the header → Show toolbar to bring the floating tray back."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "square": "Right-click a workspace square to rename it, copy its link, publish it or close it."
+      },
+      "ctxMenuWorkspaceRail": {
+        "rail": "Right-click empty space on this sidebar to autohide it or jump into full screen."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "panel": "Right-click inside an open panel → Hide from panel bar to drop its button from the header."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "strip": "Right-click the panel buttons → One panel at a time, and opening a panel closes the others."
+      },
+      "ctxMenuPanelResizable": {
+        "panel": "Right-click a panel → Resizable panels, then drag the panel's edge to the width you want."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "panel": "Right-click any panel → Panel settings… jumps straight to where panels are configured."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "dock": "Right-click the dock → Minimize dock to collapse it, or Reset position if it wandered off somewhere odd."
+      },
+      "ctxMenuEmptyChrome": {
+        "strip": "An empty panel strip still has a menu — right-click the spot to bring buttons back.",
+        "toolbar": "Same for the toolbar: right-click it to restore any action you hid."
+      },
+      "codegenPrivateKey": {
+        "setting": "In Settings → General, pick Private — your API key. Builds then run in this browser and the key never leaves it."
       }
     }
   }

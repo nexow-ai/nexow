@@ -459,6 +459,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     v-if="visible"
     ref="dockEl"
     data-testid="dock"
+    data-tour="dock"
     :data-collapsed="collapsed ? '' : undefined"
     class="dock-glass fixed z-[35] flex touch-none select-none items-center justify-end overflow-hidden p-1.5"
     :class="dock.dragging.value ? 'cursor-grabbing' : morph"

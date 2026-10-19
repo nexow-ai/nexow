@@ -113,15 +113,19 @@ export function parseColorInput(input: string, aliases: Record<string, string>):
 /** One stop on the guided tour. */
 export interface TourStop {
   id: string
-  /** CSS selector for the element to spotlight. First match wins; a stop whose
-   *  anchor is missing (panel button hidden, rail undocked) is skipped. */
-  anchor: string
+  /** CSS selector for the element to spotlight, or fallbacks tried in order. The
+   *  first match that is actually on screen wins (a widget on a dormant screen
+   *  doesn't count); a stop whose anchor is missing (panel button hidden, rail
+   *  undocked) still narrates, with the bubble centred and no hole. */
+  anchor: string | readonly string[]
   /** Panel to open on arrival and close on departure. Omitted for chrome that is
    *  always on screen (canvas, workspace rail). */
   panel?: PanelKey
   icon: string
-  /** Preferred side for the robot's speech bubble relative to the spotlight. */
-  side: 'top' | 'bottom' | 'left' | 'right'
+  /** Preferred side for the robot's speech bubble relative to the spotlight.
+   *  'auto' takes whichever side has the most room — for chrome the user can
+   *  move (the toolbar docks to any edge), where no fixed side is right. */
+  side: 'top' | 'bottom' | 'left' | 'right' | 'auto'
   /** Stops that hand the mic back: the robot asks a question and reacts to the
    *  pick. Choice ids resolve to i18n under `tour.<id>.ask.*`. No shipped stop
    *  asks anymore — the questions cut into the walkthrough itself — but the

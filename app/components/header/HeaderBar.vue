@@ -190,8 +190,10 @@ function confirmClear() {
     :class="autoHide ? 'h-0' : 'h-(--nexow-chrome-bar-size)'"
   />
 
+  <!-- data-tour: the tip demos point here (app/tips/demos.ts). -->
   <header
     ref="headerEl"
+    data-tour="header"
     class="chrome-header absolute inset-x-0 top-0 z-50 h-(--nexow-chrome-bar-size) shrink-0 transition-[translate,transform,padding] duration-200 ease-out"
     :class="headerVisible ? 'translate-y-0' : '-translate-y-full'"
     @contextmenu.prevent.stop="onHeaderContextMenu"
@@ -319,13 +321,13 @@ function confirmClear() {
       <!-- 2. Screen tabs — `self-stretch` runs the tab row the full height of the
            bar, so the active tab's foot lands on the accent rule and the rule can
            break around it rather than box it. -->
-      <div class="flex min-w-0 flex-1 items-stretch self-stretch">
+      <div data-tour="screen-tabs" class="flex min-w-0 flex-1 items-stretch self-stretch">
         <HeaderScreenTabs />
       </div>
 
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->
-      <HeaderPanels :class="compact ? 'ml-1.5' : 'ml-3'" />
+      <HeaderPanels data-tour="panel-strip" :class="compact ? 'ml-1.5' : 'ml-3'" />
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->

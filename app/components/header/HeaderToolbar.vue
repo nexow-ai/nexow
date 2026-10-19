@@ -403,6 +403,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
+              :data-tour="`toolbar-${btn.id}`"
               :class="['!p-0.5', layoutOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
@@ -447,6 +448,7 @@ onBeforeUnmount(() => {
               square
               :disabled="btn.disabled"
               :aria-label="btn.tooltip"
+              :data-tour="`toolbar-${btn.id}`"
               :class="['!p-0.5', captureOpen ? 'bg-elevated' : '']"
             />
           </UTooltip>
@@ -552,6 +554,7 @@ onBeforeUnmount(() => {
             square
             :disabled="btn.disabled"
             :aria-label="btn.tooltip"
+            :data-tour="`toolbar-${btn.id}`"
             :class="['!p-0.5', btn.active ? 'bg-elevated' : '', btn.spinning ? 'toolbar-refresh-spin' : '']"
             @click="runAction(btn)"
           />

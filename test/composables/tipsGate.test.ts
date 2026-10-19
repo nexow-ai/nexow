@@ -9,7 +9,7 @@ import {
   tipIntervalMs
 } from '~/tips/catalog'
 
-const OK = { tipsEnabled: true, bootReady: true, visible: true, onboardingActive: false }
+const OK = { tipsEnabled: true, bootReady: true, visible: true, onboardingActive: false, demoActive: false }
 
 describe('canShowTip', () => {
   it('shows a tip when the workspace is ready and nothing else owns the screen', () => {
@@ -34,6 +34,12 @@ describe('canShowTip', () => {
     // clicking — so without this, effectively every new user gets tips landing on
     // NEXO mid-sentence.
     expect(canShowTip({ ...OK, onboardingActive: true })).toBe(false)
+  })
+
+  it('never lands on a tip the user is trying out', () => {
+    // Try plays a robot walk-through under a full-screen blocker; a fresh tip
+    // toast arriving mid-demo would be unclickable and would talk over it.
+    expect(canShowTip({ ...OK, demoActive: true })).toBe(false)
   })
 
   it('is blocked by ANY single failing condition', () => {

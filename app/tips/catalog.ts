@@ -145,6 +145,8 @@ export interface TipGateInput {
   visible: boolean
   /** The onboarding robot is mid-interview or mid-tour and owns the screen. */
   onboardingActive: boolean
+  /** A tip's Try walk-through is playing — the next tip must not land on it. */
+  demoActive: boolean
 }
 
 /**
@@ -158,5 +160,5 @@ export interface TipGateInput {
  * A blocked tip is re-armed by the caller, so this defers rather than discards.
  */
 export function canShowTip(s: TipGateInput): boolean {
-  return s.tipsEnabled && s.bootReady && s.visible && !s.onboardingActive
+  return s.tipsEnabled && s.bootReady && s.visible && !s.onboardingActive && !s.demoActive
 }
