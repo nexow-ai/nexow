@@ -1260,7 +1260,7 @@
       },
       "migration": {
         "screenName": "Automations",
-        "noticeTitle": "Your bots and agents are now widgets ({bots} bots, {agents} agents)",
+        "noticeTitle": "Your bots and agents are now widgets (bots: {bots}, agents: {agents})",
         "noticeBody": "Each one was converted into an app widget with its history and chat, placed on the \"Automations\" screen and deployed as a backend.",
         "noticeBodyPending": "{failed} could not be deployed yet — they will be retried on the next start.",
         "noticeBodyLocal": "Each one was converted into an app widget on the \"Automations\" screen. Deploying a backend needs cloud mode.",

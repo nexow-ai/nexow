@@ -1260,7 +1260,7 @@
       },
       "migration": {
         "screenName": "Automatizaciones",
-        "noticeTitle": "Tus bots y agentes ahora son widgets ({bots} bots, {agents} agentes)",
+        "noticeTitle": "Tus bots y agentes ahora son widgets (bots: {bots}, agentes: {agents})",
         "noticeBody": "Cada uno se convirtió en un widget con backend, con su historial y su chat, colocado en la pantalla \"Automatizaciones\" y desplegado.",
         "noticeBodyPending": "{failed} no se pudieron desplegar todavía — se reintentará en el próximo inicio.",
         "noticeBodyLocal": "Cada uno se convirtió en un widget con backend en la pantalla \"Automatizaciones\". Desplegar un backend requiere el modo nube.",
