@@ -24,7 +24,12 @@ import { fleetNeedsAttention, utcDay } from '~/widgets/apps/fleet'
 
 type Tables = Database['public']['Tables']
 
-export type FleetDeployment = Tables['widget_app_deployments']['Row']
+/** A deployment row with its recursive `Json` columns as `unknown`: held in a Vue ref,
+ *  `Json` makes UnwrapRef instantiation explode (TS2589 — see database.types.ts). */
+export type FleetDeployment = Omit<Tables['widget_app_deployments']['Row'], 'manifest' | 'limits'> & {
+  manifest: unknown
+  limits: unknown
+}
 export type FleetJob = Tables['widget_app_jobs']['Row']
 export type FleetUsage = Tables['widget_app_usage']['Row']
 /** A run as AppRunsList renders it, plus the deployment it belongs to. */
@@ -37,10 +42,6 @@ export const FLEET_RUNS_LIMIT = 50
 
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 const COALESCE_MS = 200
-
-// Typed as a plain string on purpose: Nitro's typed-route inference over the literal
-// trips TS2589 ("excessively deep") in this module.
-const PAUSE_ROUTE: string = '/api/widgets/apps/pause'
 
 const RUN_COLUMNS = 'id, deployment_id, trigger, name, status, started_at, finished_at, duration_ms, wa_calls, logs, error, caller_id'
 
@@ -190,7 +191,7 @@ export function useWidgetAppFleet(options: UseWidgetAppFleetOptions = {}) {
     if (!d || busy.value) return false
     busy.value = deploymentId
     try {
-      const out = await $fetch<{ ok?: boolean; error?: string }>(PAUSE_ROUTE, {
+      const out = await $fetch<{ ok?: boolean; error?: string }>('/api/widgets/apps/pause', {
         method: 'POST',
         body: { lineageId: d.lineage_id, paused: false }
       })
