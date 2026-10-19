@@ -90,4 +90,33 @@ describe('migration hygiene: row level security', () => {
     expect(m!.text).toMatch(/on\s+public\.shared_themes\s+for\s+select/i)
     expect(m!.text).not.toMatch(/on\s+public\.shared_themes\s+for\s+(insert|update|delete|all)\b/i)
   })
+
+  it('keeps phones owner-read-only, settleable, and un-wipeable while provisioned (0170)', () => {
+    const m = sql.find((s) => s.file.startsWith('0170_'))
+    expect(m, '0170_phones.sql is missing').toBeDefined()
+    for (const table of ['phones', 'phone_messages']) {
+      expect(m!.text).toMatch(new RegExp(`alter\\s+table\\s+public\\.${table}\\s+enable\\s+row\\s+level\\s+security`, 'i'))
+      expect(m!.text).toMatch(new RegExp(`on\\s+public\\.${table}\\s+for\\s+select`, 'i'))
+      expect(m!.text).not.toMatch(new RegExp(`on\\s+public\\.${table}\\s+for\\s+(insert|update|delete|all)\\b`, 'i'))
+      expect(m!.text).toMatch(new RegExp(`tablename\\s*=\\s*'${table}'`, 'i'))
+    }
+    // settle_credits writes the hold's kind: without this every phone settle fails
+    // and the hold sweep breaks for everyone (the 0036 incident).
+    expect(m!.text).toMatch(/ai_usage_events_kind_check[\s\S]*'phone'/)
+    // The constraint is REPLACED, so it must keep every other kind — including
+    // 'widget-app' from 0166_widget_apps, which merges from another branch.
+    const kinds = m!.text.match(/ai_usage_events_kind_check\s+check\s*\(kind in \(([^)]*)\)/i)?.[1] ?? ''
+    for (const kind of ['widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone']) {
+      expect(kinds).toContain(`'${kind}'`)
+    }
+    // The wipe refuses rather than orphaning paid provider resources.
+    const wipe = m!.text.slice(m!.text.indexOf('function public.user_docs_wipe'))
+    expect(wipe).toMatch(/raise\s+exception\s+'phones_provisioned'/)
+    expect(wipe).toMatch(/delete\s+from\s+public\.phone_messages/)
+    expect(wipe).toMatch(/delete\s+from\s+public\.phones\b/)
+    // And it still carries everything the previous wipe (0150) deleted.
+    for (const table of ['user_docs', 'user_secrets', 'widget_build_jobs', 'copilot_runs', 'agent_deployments', 'agent_runs', 'agent_signals', 'sync_credentials', 'user_sync']) {
+      expect(wipe).toMatch(new RegExp(`delete\\s+from\\s+public\\.${table}\\b`))
+    }
+  })
 })

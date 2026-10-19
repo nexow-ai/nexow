@@ -20,24 +20,29 @@ const buyOpen = ref(false)
 
 /** Credits a recorded generation cost (same peg the server charged with). */
 function eventCredits(e: UsageEvent): number {
+  // A flat (non-token) charge — phone minutes, number rent — carries its credit
+  // amount on the event; token spend is derived from the usage object.
+  if (typeof e.credits === 'number' && Number.isFinite(e.credits)) return e.credits
   return creditsFor(e.usage, e.model)
 }
 
 // Feature areas. Each rolls up one or more accounting `kind`s.
-type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot'
+type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot' | 'phones'
 
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
   bots: ['bot'],
   agents: ['agent'],
-  copilot: ['copilot']
+  copilot: ['copilot'],
+  phones: ['phone']
 }
 
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
   bots: 'account.usage.emptyBots',
   agents: 'account.usage.emptyAgents',
-  copilot: 'account.usage.emptyCopilot'
+  copilot: 'account.usage.emptyCopilot',
+  phones: 'account.usage.emptyPhones'
 }
 
 const area = ref<UsageArea>('widgets')
@@ -46,7 +51,8 @@ const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
   { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
   { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
-  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON }
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
+  { value: 'phones', label: t('account.usage.areaPhones'), icon: 'i-lucide-smartphone' }
 ])
 
 // The events + lifetime totals for the active area only.
@@ -60,7 +66,8 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   title: 'i-lucide-type',
   bot: 'i-lucide-bot',
   agent: AGENTS_ICON,
-  copilot: COPILOT_ICON
+  copilot: COPILOT_ICON,
+  phone: 'i-lucide-smartphone'
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
@@ -69,7 +76,8 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   title: 'account.usage.kindTitle',
   bot: 'account.usage.kindBot',
   agent: 'account.usage.kindAgent',
-  copilot: 'account.usage.areaCopilot'
+  copilot: 'account.usage.areaCopilot',
+  phone: 'account.usage.kindPhone'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {

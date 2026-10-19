@@ -153,6 +153,24 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_SCRAPE_RPM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_SCRAPE_RPM --env stg`  (stg — `nexow-stg`)
 
+### `NEXOW_RUM_RPM` (optional)
+
+- `wrangler secret put NEXOW_RUM_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_RUM_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_RUM_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_PHONE_RPM` (optional)
+
+- `wrangler secret put NEXOW_PHONE_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_PHONE_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_PHONE_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_RUM` (optional)
+
+- `wrangler secret put NEXOW_RUM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_RUM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_RUM --env stg`  (stg — `nexow-stg`)
+
 ## Devices: session ledger + IP geolocation (server-only)
 
 ### `NEXOW_GEOIP_URL` (optional)
@@ -314,6 +332,104 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_CREDIT_GATE`  (production (top-level) — `nexow`)
 - `wrangler secret put NEXOW_CREDIT_GATE --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_CREDIT_GATE --env stg`  (stg — `nexow-stg`)
+
+## Phones: Twilio + Genymotion (optional)
+
+### `NUXT_TWILIO_ACCOUNT_SID` (optional)
+
+- `wrangler secret put NUXT_TWILIO_ACCOUNT_SID`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_TWILIO_ACCOUNT_SID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_TWILIO_ACCOUNT_SID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_TWILIO_API_KEY_SID` (optional)
+
+- `wrangler secret put NUXT_TWILIO_API_KEY_SID`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_TWILIO_API_KEY_SID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_TWILIO_API_KEY_SID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_TWILIO_API_KEY_SECRET` (optional)
+
+- `wrangler secret put NUXT_TWILIO_API_KEY_SECRET`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_TWILIO_API_KEY_SECRET --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_TWILIO_API_KEY_SECRET --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_TWILIO_AUTH_TOKEN` (optional)
+
+- `wrangler secret put NUXT_TWILIO_AUTH_TOKEN`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_TWILIO_AUTH_TOKEN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_TWILIO_AUTH_TOKEN --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_TWILIO_WEBHOOK_BASE_URL` (optional)
+
+- `wrangler secret put NUXT_TWILIO_WEBHOOK_BASE_URL`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_TWILIO_WEBHOOK_BASE_URL --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_TWILIO_WEBHOOK_BASE_URL --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_API_TOKEN` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_API_TOKEN`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_API_TOKEN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_API_TOKEN --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_GOLDEN_IMAGE_UUID` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_GOLDEN_IMAGE_UUID`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_GOLDEN_IMAGE_UUID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_GOLDEN_IMAGE_UUID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_HARDWARE_PROFILE_UUID` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_HARDWARE_PROFILE_UUID`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_HARDWARE_PROFILE_UUID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_HARDWARE_PROFILE_UUID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_TIMEOUT_GLOBAL` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_GLOBAL`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_GLOBAL --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_GLOBAL --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_TIMEOUT_INACTIVITY` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_MAX_ONLINE` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_MAX_ONLINE`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_MAX_ONLINE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_MAX_ONLINE --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_MINUTE_CENTS` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_MINUTE_CENTS`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_MINUTE_CENTS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_MINUTE_CENTS --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_PHONES_COUNTRIES` (optional)
+
+- `wrangler secret put NUXT_PHONES_COUNTRIES`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_PHONES_COUNTRIES --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_PHONES_COUNTRIES --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_PHONES_IDLE_MINUTES` (optional)
+
+- `wrangler secret put NUXT_PHONES_IDLE_MINUTES`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_PHONES_IDLE_MINUTES --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_PHONES_IDLE_MINUTES --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_PHONES_MAX_SESSION_MINUTES` (optional)
+
+- `wrangler secret put NUXT_PHONES_MAX_SESSION_MINUTES`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_PHONES_MAX_SESSION_MINUTES --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_PHONES_MAX_SESSION_MINUTES --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_PHONES_RENT_GRACE_DAYS` (optional)
+
+- `wrangler secret put NUXT_PHONES_RENT_GRACE_DAYS`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_PHONES_RENT_GRACE_DAYS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_PHONES_RENT_GRACE_DAYS --env stg`  (stg — `nexow-stg`)
 
 ---
 

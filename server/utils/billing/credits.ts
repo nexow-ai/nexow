@@ -234,6 +234,109 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   return { userId, holdId, granted, cappedMaxTokens, finish }
 }
 
+// ---- flat (non-token) charges ---------------------------------------------------------
+//
+// Phones spend money that is not Anthropic tokens: device minutes and number rent.
+// They ride the same ledger so the balance means one thing, but the shape is a
+// flat charge — reserve N, record N, settle — with an idempotency key the CALLER
+// derives from its own state (the metering cursor, the rent period) so a crash
+// between the charge and the caller's row write charges once, not twice.
+
+export interface FlatChargeInput {
+  /** What the charge is worth. */
+  credits: number
+  /** Least acceptable grant; equal to `credits` makes the charge all-or-nothing. */
+  min: number
+  /** ai_usage_events.kind — must be in the DB check (0170 added 'phone'). */
+  kind: string
+  model: string
+  label: string
+  route: string
+  /** Replay-safe: the same key reserves the same hold. */
+  idempotencyKey: string
+  /** Stored verbatim as the usage record (token fields zero, provider detail nested). */
+  usage: Json
+}
+
+export interface FlatChargeResult {
+  /** Credits actually taken (≤ `credits`). */
+  charged: number
+  granted: number
+  /** The account could not pay the full amount. `charged` is what it could. */
+  insufficient: boolean
+}
+
+/**
+ * Charge a flat amount of credits NOW. Throws only when the ledger is unreachable
+ * (fail closed, like openCreditGate); an account that cannot pay gets
+ * `insufficient: true` and whatever it could pay is taken (nothing, when
+ * `min === credits`). Honours NEXOW_CREDIT_GATE=0 like the token gate.
+ */
+export async function chargeFlatCredits(
+  db: SupabaseClient<Database>,
+  userId: string,
+  input: FlatChargeInput
+): Promise<FlatChargeResult> {
+  if (input.credits <= 0) return { charged: 0, granted: 0, insufficient: false }
+  if (['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())) {
+    return { charged: 0, granted: input.credits, insufficient: false }
+  }
+  const { data, error } = await db.rpc('reserve_credits', {
+    p_user_id: userId,
+    p_estimate: input.credits,
+    p_min: Math.max(1, Math.min(input.min, input.credits)),
+    p_idempotency_key: input.idempotencyKey,
+    p_route: input.route,
+    p_ttl_seconds: HOLD_TTL_SECONDS
+  })
+  if (error) {
+    console.error('[credits] flat reserve failed', error)
+    throw new Error('Billing temporarily unavailable')
+  }
+  const row = Array.isArray(data) ? data[0] : undefined
+  const granted = Number(row?.granted ?? 0)
+  const holdId = row?.hold_id ?? null
+  if (!holdId || granted <= 0) return { charged: 0, granted: 0, insufficient: true }
+  try {
+    await db.rpc('record_pending', {
+      p_hold_id: holdId as string,
+      p_actual: granted,
+      p_usage: input.usage,
+      p_model: input.model,
+      p_kind: input.kind,
+      p_label: input.label.slice(0, 200)
+    })
+    await db.rpc('settle_credits', { p_hold_id: holdId as string })
+  } catch (err) {
+    // A replayed key lands on an already-settled hold; a genuine failure leaves
+    // pending_* for the sweep. Neither should fail the caller's step.
+    console.error('[credits] flat settle failed; sweep will reconcile hold', holdId, err)
+  }
+  return { charged: granted, granted, insufficient: granted < input.credits }
+}
+
+/** Give credits back (a purchase that failed after its rent was taken). Idempotent
+ *  on `idempotencyKey`. A ledger failure is logged, never thrown: a refund that is
+ *  late is better than a step that cannot finish. */
+export async function refundFlatCredits(
+  db: SupabaseClient<Database>,
+  userId: string,
+  input: { credits: number; idempotencyKey: string; label: string }
+): Promise<void> {
+  if (input.credits <= 0) return
+  if (['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())) return
+  const { error } = await db.rpc('grant_credits', {
+    p_user_id: userId,
+    p_amount: input.credits,
+    p_source: 'refund',
+    p_priority: 100,
+    p_expires_at: null,
+    p_idempotency_key: input.idempotencyKey,
+    p_meta: { label: input.label.slice(0, 200) }
+  })
+  if (error) console.error('[credits] refund failed', input.idempotencyKey, error)
+}
+
 async function currentBalance(db: SupabaseClient<Database>, userId: string): Promise<number> {
   const { data } = await db.from('credit_accounts').select('balance').eq('user_id', userId).maybeSingle()
   return Number(data?.balance ?? 0)

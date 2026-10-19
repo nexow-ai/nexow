@@ -100,8 +100,20 @@ const {
   deployFromWidget,
   beginGesture,
   endGesture,
-  undo
+  undo,
+  reshapeWidgetToPreset
 } = useDashboards()
+
+// A phone box snaps back to the handset shape when a resize ends: the snap runs
+// inside the gesture's own snapshot, so the cascade base is the layout the drag
+// started from and the whole thing stays one undo step.
+const phoneWidgets = usePhoneWidgets()
+function onResizeEnd(widgetId: string) {
+  if (phoneWidgets.isPhoneWidget(widgetId)) {
+    reshapeWidgetToPreset(props.dashboard.id, widgetId, 'phone', { withinGesture: true, fit: 'box' })
+  }
+  endResize()
+}
 
 /**
  * A screen recording is running and THIS is the screen it is aimed at.
@@ -1565,7 +1577,7 @@ async function confirmRemoveWidget() {
         @drag-end="endGesture()"
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
-        @resize-end="endResize()"
+        @resize-end="onResizeEnd(w.id)"
         @swap="onSwapBoxes(w.id, $event)"
         @arrange="makeRoomFor(props.dashboard.id, w.id, $event)"
         @reset-mobile-height="setMobileHeight(props.dashboard.id, w.id, null)"

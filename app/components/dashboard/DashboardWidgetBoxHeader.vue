@@ -17,6 +17,7 @@ import {
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
+import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
@@ -74,11 +75,18 @@ const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
 const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
 
-const editorTabButtons = WIDGET_EDITOR_TABS.map((id) => ({
-  id,
-  icon: WIDGET_EDITOR_TAB_META[id].icon,
-  labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
-}))
+// A phone widget has no chat, code, wires or stats to open — its one editor is
+// the phone's settings, so the cluster collapses to that single button.
+const phoneWidgets = usePhoneWidgets()
+const editorTabButtons = computed(() =>
+  phoneWidgets.isPhoneWidget(props.widgetId)
+    ? [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
+    : WIDGET_EDITOR_TABS.map((id) => ({
+      id,
+      icon: WIDGET_EDITOR_TAB_META[id].icon,
+      labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
+    }))
+)
 
 function openEditorTab(tab: WidgetEditorTab) {
   editorTabs.open(props.widgetId, tab)
@@ -191,7 +199,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
             onSelect: showWidget
           }]
         : []),
-      ...editorTabButtons.map(tab => ({
+      ...editorTabButtons.value.map(tab => ({
         id: tab.id,
         icon: tab.icon,
         label: t(tab.labelKey),

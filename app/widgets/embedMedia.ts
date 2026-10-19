@@ -46,8 +46,28 @@ export type EmbeddedMedia =
       title: string
       contentType?: string
     }
+  | {
+      /** A cloud Android phone (app/components/phones/PhoneEmbed.vue). The id names
+       *  a `phones` row; the server refuses a session for one the caller does not own. */
+      kind: 'phone'
+      provider: Extract<EmbeddedMediaProvider, 'device'>
+      url: 'device:phone'
+      title: string
+      phoneId: string
+    }
 
 type MediaResolver = (url: URL, title?: string) => EmbeddedMedia | null
+
+const PHONE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The embed a Phone widget's starter code asks for. Validates the id shape only;
+ *  ownership is the server's call at /api/phones/:id/session. */
+export function resolvePhoneEmbed(opts: { id?: unknown; title?: unknown } = {}): EmbeddedMedia {
+  const id = typeof opts.id === 'string' ? opts.id.trim().toLowerCase() : ''
+  if (!PHONE_ID_RE.test(id)) throw new Error('Phone id is required')
+  const title = typeof opts.title === 'string' && opts.title.trim() ? opts.title.trim() : 'Phone'
+  return { kind: 'phone', provider: 'device', url: 'device:phone', title, phoneId: id }
+}
 
 const DIRECT_VIDEO_TYPES: Record<string, string> = {
   mp4: 'video/mp4',
@@ -511,5 +531,6 @@ export function sameEmbeddedMedia(a: EmbeddedMedia | null, b: EmbeddedMedia | nu
   }
   if (a.kind === 'video' && b.kind === 'video') return a.contentType === b.contentType
   if (a.kind === 'camera' && b.kind === 'camera') return a.facingMode === b.facingMode
+  if (a.kind === 'phone' && b.kind === 'phone') return a.phoneId === b.phoneId
   return false
 }

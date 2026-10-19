@@ -91,6 +91,9 @@ export interface RenderCtx {
     media: (params: { url: string; title?: string }) => Promise<unknown>
     web: (params: { url: string; title?: string }) => Promise<unknown>
     camera: (params?: { title?: string; facingMode?: 'user' | 'environment' }) => Promise<unknown>
+    /** Reserved for the app's own Phone element (utils/dashboard/phoneWidget):
+     *  shows the cloud Android phone `id` names. Generated code never calls it. */
+    phone: (params: { id: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -548,7 +551,10 @@ export function hash(s: string): string {
 // off-screen widget's live data and parks its animation frames, but a widget's OWN timers
 // kept running with no way to know their screen was hidden, so a dashboard of six screens
 // polled on all six. Additive: nothing changes for a widget that never reads them.
-export const SANDBOX_VERSION = 'sandbox-v36'
+// v37: ctx.embed.phone — the Phone element's starter code asks the host to overlay a
+// cloud Android device (app/components/phones/PhoneEmbed.vue), the way ctx.embed.web
+// overlays a site. Additive.
+export const SANDBOX_VERSION = 'sandbox-v37'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1101,6 +1107,7 @@ const embed = {
   media: (params) => embedRequest('media', params),
   web: (params) => embedRequest('web', params),
   camera: (params) => embedRequest('camera', params || {}),
+  phone: (params) => embedRequest('phone', params || {}),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
