@@ -633,6 +633,7 @@ describe('DashboardCanvas', () => {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
             })
@@ -679,6 +680,7 @@ describe('DashboardCanvas', () => {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0.8, fw: 0.5, fh: 0.5, title: 'A' }]
             })
@@ -701,6 +703,7 @@ describe('DashboardCanvas', () => {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.4, title: 'A' }],
               boardElements: [
@@ -721,6 +724,8 @@ describe('DashboardCanvas', () => {
       const restore = stubCanvasSize(1440, 900)
       try {
         const dashboard = makeDashboard({
+          allowXScroll: false,
+          allowYScroll: false,
           widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
         })
         const wrapper = await mountSuspended(DashboardCanvas, {

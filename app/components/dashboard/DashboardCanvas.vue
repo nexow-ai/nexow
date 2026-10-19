@@ -2,7 +2,7 @@
 import { whenIdle } from '~/utils/idle'
 import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
@@ -547,8 +547,8 @@ const flow = computed(() => {
 })
 const reflowRects = computed(() => flow.value.rects)
 
-const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
-const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
+const allowXScroll = computed(() => canvasScrollEnabled(props.dashboard.allowXScroll))
+const allowYScroll = computed(() => canvasScrollEnabled(props.dashboard.allowYScroll))
 
 // Canvas zoom. Forced back to 100% while reflowing: the phone stack is a
 // single column sized to the viewport, so scaling it is either a horizontal

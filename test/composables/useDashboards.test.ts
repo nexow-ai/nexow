@@ -117,6 +117,8 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, arrangeWidgets, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
+    d.allowYScroll = false
     addWidget(d.id)
     addWidget(d.id)
     addWidget(d.id)
@@ -856,18 +858,19 @@ describe('useDashboards', () => {
   it('toggleAllowXScroll and toggleAllowYScroll flip per-screen scroll flags', () => {
     const { addDashboard, toggleAllowXScroll, toggleAllowYScroll } = useDashboards()
     const d = addDashboard()
+    // Unset means on. The first toggle is what turns an axis off.
     expect(d.allowXScroll).toBeUndefined()
     expect(d.allowYScroll).toBeUndefined()
 
     toggleAllowXScroll(d.id)
-    expect(d.allowXScroll).toBe(true)
-    toggleAllowXScroll(d.id)
     expect(d.allowXScroll).toBe(false)
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(true)
 
     toggleAllowYScroll(d.id)
-    expect(d.allowYScroll).toBe(true)
-    toggleAllowYScroll(d.id)
     expect(d.allowYScroll).toBe(false)
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(true)
   })
 
   it('zooms the canvas in steps, within range, without an undo step', async () => {
@@ -1707,6 +1710,8 @@ describe('addSiteWidget', () => {
     const { dashboards, addDashboard, addWidget, addSiteWidget, setCanvasSize, undo } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
+    d.allowYScroll = false
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
     const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
@@ -1727,6 +1732,7 @@ describe('addSiteWidget', () => {
     const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
     d.allowYScroll = true
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })

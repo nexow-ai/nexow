@@ -163,8 +163,10 @@ export interface Dashboard {
   boardElements?: BoardElement[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
-  // When set, the canvas can grow (and scroll) past the viewport on that axis so
-  // widgets can be placed beyond the initial screen bounds. Stored per screen.
+  // The canvas can grow (and scroll) past the viewport on that axis so widgets
+  // can be placed beyond the initial screen bounds. Stored per screen.
+  // Absent means ON — every canvas scrolls both ways until someone turns an
+  // axis off. Only an explicit `false` disables it.
   allowXScroll?: boolean
   allowYScroll?: boolean
   // How big this screen's canvas is DRAWN (1 = 100%); see utils/dashboard/zoom.
@@ -414,6 +416,11 @@ export function isDefaultWidgetTitle(title: string): boolean {
 
 function createDashboard(name: string): Dashboard {
   return { id: uid(), name, widgets: [] }
+}
+
+/** An axis scrolls unless this screen has explicitly turned it off. */
+export function canvasScrollEnabled(flag: boolean | undefined): boolean {
+  return flag !== false
 }
 
 /** Out-of-the-box layout for a first visit (no saved localStorage). */
@@ -1315,8 +1322,8 @@ export function useDashboards() {
       const fh = clamp(it.fh, minH, 1)
       w.fw = fw
       w.fh = fh
-      w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
-      w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
+      w.fx = canvasScrollEnabled(d.allowXScroll) ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
+      w.fy = canvasScrollEnabled(d.allowYScroll) ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
     }
     // Re-tile from the intent just written. `snapshot: false` keeps the whole
     // arrangement a single undo step.
@@ -1475,7 +1482,7 @@ export function useDashboards() {
     if (windows.has(boxId)) return
     const b = bounds()
     if (!b.w || !b.h) return
-    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const screen = resizeScreenBounds(b, { allowX: canvasScrollEnabled(d.allowXScroll), allowY: canvasScrollEnabled(d.allowYScroll) })
     const before = topLevelGeom(d)
       .filter((it) => !windows.has(it.id))
       .map((it) => ({
@@ -1672,7 +1679,7 @@ export function useDashboards() {
       avoidTiny: avoidTinySlot(),
       // Where the room comes from on a full canvas: a scrollable screen just gets
       // taller (or wider) and nothing already placed is touched.
-      grow: { x: !!d.allowXScroll, y: !!d.allowYScroll }
+      grow: { x: canvasScrollEnabled(d.allowXScroll), y: canvasScrollEnabled(d.allowYScroll) }
     })
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
     const widgetId = uid()
@@ -2200,14 +2207,14 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d) return
     snapshot()
-    d.allowXScroll = !d.allowXScroll
+    d.allowXScroll = !canvasScrollEnabled(d.allowXScroll)
   }
 
   function toggleAllowYScroll(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d) return
     snapshot()
-    d.allowYScroll = !d.allowYScroll
+    d.allowYScroll = !canvasScrollEnabled(d.allowYScroll)
   }
 
   /**
@@ -2350,7 +2357,7 @@ export function useDashboards() {
     if (!b.w || !b.h) return
     // A hand resize is an arrangement (see Dashboard.handArranged).
     d.handArranged = true
-    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const screen = resizeScreenBounds(b, { allowX: canvasScrollEnabled(d.allowXScroll), allowY: canvasScrollEnabled(d.allowYScroll) })
     const windows = windowIds(d)
     // A window resizes over whatever is underneath; neighbours stay put.
     if (windows.has(itemId)) {
