@@ -16,7 +16,7 @@ type Row = Record<string, any>
 
 const state = vi.hoisted(() => ({
   phones: [] as Row[],
-  readError: null as { message: string } | null,
+  readError: null as { code?: string; message: string } | null,
   updates: [] as { payload: Row; filters: [string, string, unknown][] }[],
   stepped: [] as { id: string; status: string; power: string; route: string; budgetMs: number }[],
   /** Rows runPhoneSteps hands back (still there) instead of null (gone). */
@@ -93,6 +93,16 @@ describe('teardownAccountPhones', () => {
   it('surfaces a failed read instead of treating it as "no phones"', async () => {
     state.readError = { message: 'db down' }
     await expect(teardownAccountPhones(fakeDb(), 'u1', CONFIG)).rejects.toThrow(/db down/)
+  })
+
+  it.each([
+    ['PGRST205', "Could not find the table 'public.phones' in the schema cache"],
+    ['42P01', 'relation "public.phones" does not exist']
+  ])('answers 0 when the phones table is not there yet (%s)', async (code, message) => {
+    state.readError = { code, message }
+    await expect(teardownAccountPhones(fakeDb(), 'u1', null)).resolves.toBe(0)
+    expect(state.updates).toEqual([])
+    expect(state.stepped).toEqual([])
   })
 
   it("marks only the account's phones deleting, without a save, and tears each one down", async () => {

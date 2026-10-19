@@ -10,7 +10,7 @@
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { phonesConfig } from '../../utils/phones/config'
 import { phoneDeps, runPhoneStep } from '../../utils/phones/runner'
-import type { PhoneRow } from '../../utils/phones/claim'
+import { phonesTableMissing, type PhoneRow } from '../../utils/phones/claim'
 
 const BATCH = 20
 /** Stop CLAIMING past this; a claim this invocation cannot finish costs the row
@@ -55,7 +55,7 @@ export default defineTask({
       .order('next_run_at', { ascending: true })
       .limit(BATCH)
     if (error) {
-      if (error.code === '42703' || error.code === '42P01') {
+      if (error.code === '42703' || phonesTableMissing(error)) {
         console.warn('[phones:tick] schema is behind the code — apply migration 0170 (phones)')
       }
       summary.error = error.message

@@ -3,7 +3,7 @@
 // image are PAID resources the row cascade cannot touch. Idempotent: rows already
 // deleting continue from wherever they were; a retry resumes.
 
-import type { PhoneDb, PhoneRow } from './claim'
+import { phonesTableMissing, type PhoneDb, type PhoneRow } from './claim'
 import type { PhonesConfig } from './config'
 import { phoneDeps, runPhoneSteps } from './runner'
 
@@ -14,6 +14,8 @@ import { phoneDeps, runPhoneSteps } from './runner'
  */
 export async function teardownAccountPhones(db: PhoneDb, userId: string, config: PhonesConfig | null, budgetMs = 25_000): Promise<number> {
   const { data, error } = await db.from('phones').select('*').eq('user_id', userId)
+  // No table, no phones: deleting an account must not wait on a migration.
+  if (phonesTableMissing(error)) return 0
   if (error) throw new Error(`phones read: ${error.message}`)
   const rows = (data ?? []) as PhoneRow[]
   if (!rows.length) return 0

@@ -25,6 +25,14 @@ export type PhoneDb = SupabaseClient<Database>
 export const PHONE_LEASE_MS = 60_000
 
 /**
+ * The phones tables aren't there yet: the code shipped ahead of migration 0170.
+ * PostgREST answers PGRST205 (not in its schema cache); Postgres itself, 42P01.
+ */
+export function phonesTableMissing(error: { code?: string } | null | undefined): boolean {
+  return error?.code === 'PGRST205' || error?.code === '42P01'
+}
+
+/**
  * Take the lease. Returns the lease timestamp the caller must pass to every write
  * (writes are conditioned on it, so a late holder cannot clobber a new one), or
  * null when another driver got there first.
