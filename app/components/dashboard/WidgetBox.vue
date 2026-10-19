@@ -662,6 +662,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomIn'),
         icon: 'i-lucide-zoom-in',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-in'),
         disabled: isTiled.value || z >= ZOOM_MAX,
         onSelect: () => setZoom(z + ZOOM_STEP)
       },
@@ -669,6 +670,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomOut'),
         icon: 'i-lucide-zoom-out',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-out'),
         disabled: isTiled.value || z <= ZOOM_MIN,
         onSelect: () => setZoom(z - ZOOM_STEP)
       },
@@ -678,6 +680,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
             {
               label: t('widget.resetZoom', { pct }),
               icon: 'i-lucide-rotate-ccw',
+              kbds: kbdsFor('canvas-zoom-reset'),
               onSelect: () => setZoom(1)
             }
           ]

@@ -301,7 +301,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
         id: 'close',
         icon: props.widgetLocked ? 'i-lucide-lock' : 'i-lucide-x',
         label: props.widgetLocked ? t('widget.unlockWidget') : t('widget.closeWidget'),
-        kbds: props.widgetLocked ? undefined : kbdsFor('remove-widget'),
+        kbds: props.widgetLocked ? kbdsFor('toggle-widget-lock') : kbdsFor('remove-widget'),
         danger: !props.widgetLocked,
         onSelect: () => props.widgetLocked ? emit('toggleLock') : emit('remove')
       }]
@@ -582,7 +582,7 @@ function onDblClick(e: MouseEvent) {
         <UTooltip
           v-if="shows('close') && (!isLocked || (widgetLocked && !dashboardLocked))"
           :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.closeWidget')"
-          :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
+          :kbds="widgetLocked ? kbdsFor('toggle-widget-lock') : kbdsFor('remove-widget')"
         >
           <UiLockCloseButton
             :locked="!!widgetLocked"

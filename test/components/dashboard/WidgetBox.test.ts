@@ -241,6 +241,14 @@ describe('WidgetBox', () => {
     expect(menuRow('Maximize')).toBeTruthy()
   })
 
+  it('shows + and - on the zoom flyout', async () => {
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await openMenuSection('Zoom')
+    expect(menuRow('Zoom in')?.querySelector('[value="+"]')).toBeTruthy()
+    expect(menuRow('Zoom out')?.querySelector('[value="-"]')).toBeTruthy()
+  })
+
   it('minimizes from the header to half the current size', async () => {
     const wrapper = await mount()
     // Stored geom is 300×240 on a 1000×800 canvas → half is 150×120.

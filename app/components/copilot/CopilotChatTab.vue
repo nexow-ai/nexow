@@ -238,11 +238,14 @@ function onComposerResizeStart(e: PointerEvent) {
 }
 
 const toolToggles = computed(() => [
-  { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint') },
-  { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint') },
-  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint') },
-  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint') }
+  { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint'), kbds: kbdsFor('copilot-toggle-connectors') },
+  { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint'), kbds: kbdsFor('copilot-toggle-widgets') },
+  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint'), kbds: kbdsFor('copilot-toggle-web') },
+  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint'), kbds: kbdsFor('copilot-toggle-trading') }
 ])
+
+const controlsKbds = computed(() => kbdsFor('copilot-toggle-controls'))
+const crtKbds = computed(() => kbdsFor('copilot-toggle-crt'))
 
 const reasoningLevels = computed(() => [
   { value: 'fast' as CopilotReasoningLevel, label: t('copilot.controls.reasoningFast'), hint: t('copilot.controls.reasoningFastHint'), kbds: kbdsFor('copilot-reasoning-fast') },
@@ -765,6 +768,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
               :class="{ 'controls-chevron-open': copilotPrefs.controlsOpen }"
             />
             <span>{{ $t('copilot.controls.label') }}</span>
+            <span v-if="controlsKbds.length" class="composer-toggle-kbds">
+              <UKbd v-for="(k, i) in controlsKbds" :key="i" :value="k" size="sm" />
+            </span>
           </button>
           <time
             class="controls-bar-clock font-mono tabular-nums"
@@ -831,6 +837,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 v-for="b in toolToggles"
                 :key="b.key"
                 :text="`${b.label} — ${b.hint}`"
+                :kbds="b.kbds"
               >
                 <button
                   type="button"
@@ -843,9 +850,12 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 >
                   <UIcon :name="b.icon" class="size-3.5" />
                   <span class="composer-toggle-label">{{ b.label }}</span>
+                  <span v-if="b.kbds.length" class="composer-toggle-kbds">
+                    <UKbd v-for="(k, i) in b.kbds" :key="i" :value="k" size="sm" />
+                  </span>
                 </button>
               </UTooltip>
-              <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
+              <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')" :kbds="crtKbds">
                 <button
                   type="button"
                   class="composer-toggle"
@@ -856,6 +866,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 >
                   <UIcon name="i-lucide-scan-line" class="size-3.5" />
                   <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
+                  <span v-if="crtKbds.length" class="composer-toggle-kbds">
+                    <UKbd v-for="(k, i) in crtKbds" :key="i" :value="k" size="sm" />
+                  </span>
                 </button>
               </UTooltip>
             </div>
