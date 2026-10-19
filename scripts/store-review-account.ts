@@ -4,6 +4,7 @@
  *
  *   bun run review:account --yes                       # create it, or reset its password
  *   bun run review:account --email review@nexow.ai --yes
+ *   bun run review:account --plan free --yes           # leave it on the free plan
  *
  * Store review needs a real account on the production project: the apps open on a
  * sign-in screen, and a reviewer may neither create an account nor use a personal
@@ -12,11 +13,17 @@
  * it into Play Console → App content → Sign in details, and App Store Connect → App
  * Review Information. Re-running rotates the password; update both consoles after.
  *
+ * It is put on Elite (`sponsor`) for a year by default, with that plan's credits, so a
+ * reviewer reaches every feature without paying — Play reviewers may not make purchases.
+ * There is no Stripe subscription behind it; the plan simply runs out at the period end.
+ *
  * The target project comes from `.env` (NUXT_PUBLIC_SUPABASE_URL, NUXT_SUPABASE_SECRET_KEY),
  * like the starter scripts, and a remote project demands `--yes`.
  */
 
 import { randomBytes } from 'node:crypto'
+import { isPaidPlan, planCredits, type PlanKey } from '../app/billing/plans'
+import { resolveMarginPct } from '../app/billing/pricing'
 import { confirmWrite, projectRef, service } from '../starter/scripts/lib/supa'
 
 const args = process.argv.slice(2)
@@ -27,6 +34,7 @@ function arg(name: string): string | undefined {
 }
 
 const email = (arg('--email') ?? process.env.NEXOW_REVIEW_EMAIL ?? 'review@nexow.ai').trim().toLowerCase()
+const plan = (arg('--plan') ?? 'sponsor').trim() as PlanKey
 const username = (arg('--username') ?? process.env.NEXOW_REVIEW_USERNAME ?? 'storereview').trim().toLowerCase()
 
 /** 20 characters a reviewer can type without ambiguity: no 0/O, 1/l/I. */
@@ -36,6 +44,7 @@ function newPassword(): string {
 }
 
 async function main(): Promise<void> {
+  if (plan !== 'free' && !isPaidPlan(plan)) throw new Error(`--plan must be free, supporter or sponsor, not "${plan}"`)
   confirmWrite(`create or reset the store review account ${email}`)
   const admin = service()
   const password = newPassword()
@@ -69,19 +78,52 @@ async function main(): Promise<void> {
     console.log(`  ✓ created ${email} on "${projectRef()}"`)
   }
 
-  // handle_new_user seeds the username from user_metadata; asserted here so the app
-  // never sends a reviewer through the username step.
-  const { error: patchError } = await admin
-    .from('profiles')
-    .update({ username, display_name: 'Store Review' })
-    .eq('id', userId)
-  if (patchError) throw new Error(`Could not stamp the username @${username}: ${patchError.message}`)
+  if (isPaidPlan(plan)) {
+    // What invoice.paid does for a real subscriber (server/api/billing/webhook.post.ts):
+    // reset the plan's credit lot, then record the plan on the account.
+    const periodEnd = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString()
+    const credits = planCredits(plan, resolveMarginPct(process.env.NUXT_PUBLIC_CREDIT_MARGIN_PCT))
+    const { error: grantError } = await admin.rpc('reset_plan_credits', {
+      p_user_id: userId,
+      p_amount: credits,
+      p_expires_at: periodEnd,
+      p_idempotency_key: `store-review:${userId}:${periodEnd.slice(0, 10)}`
+    })
+    if (grantError) throw new Error(`Could not grant the ${plan} credits: ${grantError.message}`)
+    const { error: planError } = await admin
+      .from('credit_accounts')
+      .update({
+        plan_key: plan,
+        subscription_status: 'active',
+        current_period_end: periodEnd,
+        cancel_at_period_end: true,
+        updated_at: new Date().toISOString()
+      })
+      .eq('user_id', userId)
+    if (planError) throw new Error(`Could not set the ${plan} plan: ${planError.message}`)
+    console.log(`  ✓ ${plan} plan until ${periodEnd.slice(0, 10)}, ${credits.toLocaleString('en-US')} credits`)
+  }
 
   console.log('')
   console.log(`  email     ${email}`)
   console.log(`  password  ${password}`)
   console.log('')
   console.log('  Shown once. Paste it into the store consoles now.')
+
+  // handle_new_user seeds the username from user_metadata, which is what normally
+  // claims it. The service role has no table grant on `profiles` in production
+  // (0138 moved it to column grants for app roles), so this is a best-effort check
+  // that only warns: the credentials above are already valid either way.
+  const { data: seeded, error: readError } = await admin
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle()
+  if (readError) {
+    console.warn(`  ! could not read the profile to confirm @${username}: ${readError.message}`)
+  } else if (seeded?.username !== username) {
+    console.warn(`  ! the profile's username is @${seeded?.username ?? 'none'}, not @${username}; the app will ask for one`)
+  }
 }
 
 main().catch((error: Error) => {
