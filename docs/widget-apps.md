@@ -89,7 +89,10 @@ job in `_state`) · `secrets` (declared names, bound as `secret_text`) · `conne
 `tools` executed with `depth+1` tokens, refused at 2) · `notify` (Account Notices + push) ·
 `emit` (widget bus, topic verbatim) · `realtime.publish` (private topic
 `widget-app:<id>:<channel>`, envelope `{ payload, from, at }`) · `members` ·
-`wallet.createIntent` / `wallet.verify` (memo `nexow:<paymentId>`) · `auth` · `app` · `log`.
+`wallet.createIntent` / `wallet.verify` (memo `nexow:<paymentId>`; a verified transition fires
+the backend's `payment.verified` event after the reply, with the payer as `ctx.auth`, when the
+manifest declares it) · `auth` · `app` · `log`. Every AI call also lands in the deployer's
+Account → Usage under "Backends".
 
 ### Frontend ctx (sandbox-v37)
 

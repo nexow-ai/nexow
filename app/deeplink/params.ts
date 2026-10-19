@@ -12,6 +12,7 @@
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
 //   /?reputation=history         open Reputation on the unlock log
 //   /?store=purchases            open Store on the Purchases shelf
+//   /?monitor=backends           open Monitor on the Backends (fleet) tab
 //   /?notifications              open the dock's notifications bubble
 //   /?x=1&y=2                    show the 1st screen of the 2nd workspace
 //   /?market=<asset-id>          open one marketplace listing
@@ -127,11 +128,14 @@ export type IntentKey = (typeof INTENT_KEYS)[number]
  * The two automation panels that became widgets (2026-10). A bot or agent converted
  * to a widget KEEPS its id, so `?bots=<id>` and `?agents=<id>` now mean
  * `?widget=<id>`; `?bots=mission` (Mission Control, the fleet cockpit) means
- * `?monitor`; a bare `?bots` / `?agents` (the old PWA shortcut, a push from a bot
+ * `?monitor=backends`, the Monitor tab that took over the fleet view; a bare
+ * `?bots` / `?agents` (the old PWA shortcut, a push from a bot
  * that pre-dates the move) lands on Account → Notices, where their alerts now live.
  * Read, never written — the writer drops them like the other legacy pairs.
  */
 export const LEGACY_BOTS_KEY = 'bots'
+/** `?monitor=backends` — the Monitor panel's fleet tab, where `?bots=mission` lands. */
+export const MONITOR_BACKENDS_SUB = 'backends'
 export const LEGACY_AGENTS_KEY = 'agents'
 export const LEGACY_AUTOMATION_KEYS = [LEGACY_BOTS_KEY, LEGACY_AGENTS_KEY] as const
 
@@ -348,7 +352,7 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     else if (legacy === key) sub = queryValue(query[LEGACY_TAB_KEY]).trim()
     if (sub === null) continue
     if (key === LEGACY_BOTS_KEY && sub === 'mission') {
-      surfaces.monitor ??= ''
+      surfaces.monitor ??= MONITOR_BACKENDS_SUB
     } else if (sub) {
       // An explicit `?widget=` in the same link is the newer, more specific thing.
       intents.widget ??= sub

@@ -1,9 +1,17 @@
 <script setup lang="ts">
 // The last runs of a deployment, newest first; a row expands into its logs.
+// Monitor → Backends reuses it across the whole fleet: `source` names the backend a
+// run came from (one list, many deployments) and `title` relabels the heading.
 import type { AppRunRow } from '~/widgets/apps/api'
 import { formatRelativeTime } from '~/utils/relativeTime'
 
-const props = defineProps<{ runs: AppRunRow[] }>()
+const props = defineProps<{
+  runs: AppRunRow[]
+  /** Heading override (default: the Backend tab's "Runs"). */
+  title?: string
+  /** Which backend a run belongs to — shown before its name when given. */
+  source?: (run: AppRunRow) => string | null | undefined
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 const now = useNowTick()
@@ -31,7 +39,7 @@ const sorted = computed(() =>
 
 <template>
   <section class="flex flex-col gap-1.5">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('widget.app.runs.title') }}</h3>
+    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ title ?? t('widget.app.runs.title') }}</h3>
     <p v-if="!sorted.length" class="text-[11px] text-muted">{{ t('widget.app.runs.empty') }}</p>
     <div
       v-for="run in sorted"
@@ -46,7 +54,12 @@ const sorted = computed(() =>
         @click="toggle(run.id)"
       >
         <UBadge size="sm" variant="subtle" :color="statusColor(run.status)" :label="run.status" />
-        <span class="font-mono text-xs">{{ run.name ?? run.trigger }}</span>
+        <span
+          v-if="source && source(run)"
+          class="app-run-source min-w-0 max-w-[40%] shrink truncate text-xs text-highlighted"
+          :title="source(run) ?? undefined"
+        >{{ source(run) }}</span>
+        <span class="min-w-0 truncate font-mono text-xs">{{ run.name ?? run.trigger }}</span>
         <UBadge size="sm" variant="soft" color="neutral" :label="run.trigger" />
         <span class="ml-auto shrink-0 text-[11px] text-dimmed">
           <span v-if="typeof run.duration_ms === 'number'">{{ t('widget.app.runs.duration', { ms: run.duration_ms }) }} · </span>{{ when(run) }}
