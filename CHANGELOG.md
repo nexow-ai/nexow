@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.3...v0.42.1-dev.4) (2026-10-19)
+
+
+### Bug Fixes
+
+* **dashboard:** type the canvas paper's position as a literal ([f0b212b](https://github.com/nexow-ai/nexow/commit/f0b212b84f9f9a3f38fea003d7443e409fb52d24))
+
 ## [0.42.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.2...v0.42.1-dev.3) (2026-10-19)
 
 
