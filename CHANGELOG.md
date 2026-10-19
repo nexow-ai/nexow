@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.9...v0.42.1-dev.10) (2026-10-19)
+
+
+### Bug Fixes
+
+* **deploy:** omit the dispatch namespace until Workers for Platforms is on ([0986255](https://github.com/nexow-ai/nexow/commit/0986255b25257c4de344ace69f824f33fe4d8e2b))
+
 ## [0.42.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.8...v0.42.1-dev.9) (2026-10-19)
 
 
