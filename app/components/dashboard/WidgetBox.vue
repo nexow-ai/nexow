@@ -962,7 +962,6 @@ const shareSection = computed<ContextMenuItem>(() => ({
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = []
   if (lockMenuItem.value) main.push(lockMenuItem.value)
-  if (floatMenuItem.value) main.push(floatMenuItem.value)
 
   // A locked widget is read-only: no prompt editing, moving, combining or removal.
   if (!isLocked.value) {
@@ -1002,6 +1001,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     disabled: isPrompt.value,
     onSelect: withBody(rerenderWidget)
   })
+  if (floatMenuItem.value) main.push(floatMenuItem.value)
 
   const footer: ContextMenuItem[] = [
     {
