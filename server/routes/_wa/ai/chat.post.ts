@@ -15,6 +15,7 @@ import { estimateTokens, openCreditGateForUser } from '../../../utils/billing/cr
 import { upstreamAiError } from '../../../utils/aiProviderError'
 import {
   bumpWidgetAppAiUsage,
+  recordWidgetAppUsageDoc,
   normalizeWidgetAppMaxTokens,
   normalizeWidgetAppMessages,
   normalizeWidgetAppSystem,
@@ -75,6 +76,7 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
     .join('')
   await gate.finish({ usage, outChars: text.length, label: `${manifest.name} · ai.chat` })
   await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(usage))
+  await recordWidgetAppUsageDoc(supabase, deployment, { model, usage, op: 'ai.chat' })
 
   return { text, stopReason: message.stop_reason ?? null, model, usage }
 }))

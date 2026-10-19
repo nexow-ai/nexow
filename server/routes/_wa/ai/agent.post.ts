@@ -36,6 +36,7 @@ import {
   WA_AGENT_TIMEOUT_MS,
   backendToolDef,
   bumpWidgetAppAiUsage,
+  recordWidgetAppUsageDoc,
   pauseDeploymentForCredits,
   resolveWidgetAppModel,
   resolveWidgetAppRounds,
@@ -272,6 +273,8 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
     await gate.finish({ usage, outChars: text.length, label: `${manifest.name} · ai.agent` })
   }
   await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(usage))
+  // Recorded even when the loop failed part-way: those tokens were spent.
+  await recordWidgetAppUsageDoc(supabase, deployment, { model: req.model, usage, op: 'ai.agent' })
   if (failure) throw failure
 
   return { text, rounds, usage, ...(memoryWritten ? { memory: { text: memoryText } } : {}) }

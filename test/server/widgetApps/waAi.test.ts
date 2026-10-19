@@ -100,7 +100,7 @@ async function agent(req: unknown, tokenPartial: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  fake.db = makeFakeDb(['widget_app_deployments', 'widget_app_signals'])
+  fake.db = makeFakeDb(['widget_app_deployments', 'widget_app_signals', 'user_docs'])
   rowsIn(fake.db, 'widget_app_deployments').push(deploymentRow())
   fake.db.rpc.widget_app_usage_bump = () => null
   installSigningKey()
@@ -127,6 +127,12 @@ describe('_wa/ai/chat', () => {
     expect(gate.finishes[0]).toMatchObject({ usage: { inputTokens: 10, outputTokens: 5 } })
     const bump = fake.db.rpcCalls.find((c) => c.fn === 'widget_app_usage_bump')!
     expect(bump.args).toEqual({ p_deployment: DEPLOYMENT_ID, p_trigger: 'job', p_invocations: 0, p_errors: 0, p_wall_ms: 0, p_wa_calls: 0, p_ai_tokens: 15 })
+    // The deployer's Account → Usage row: kind widget-app, platform mode, the app's name.
+    const docs = rowsIn(fake.db, 'user_docs')
+    expect(docs).toHaveLength(1)
+    expect(docs[0]).toMatchObject({ user_id: DEPLOYER, collection: 'usage', deleted: false, origin: 'server:widget-app' })
+    expect(docs[0]!.data).toMatchObject({ kind: 'widget-app', mode: 'platform', model: 'claude-sonnet-4-6', usage: { inputTokens: 10, outputTokens: 5 } })
+    expect((docs[0]!.data as { label: string }).label).toMatch(/· ai\.chat$/)
   })
 
   it('402 from the gate pauses the deployment and answers code credits (HTTP 200); nothing is called', async () => {
@@ -194,6 +200,10 @@ describe('_wa/ai/agent', () => {
     expect(lookup.input_schema).toEqual({ type: 'object', properties: { symbol: { type: 'string' } } })
     expect(gate.opens[0]).toMatchObject({ userId: DEPLOYER, kind: 'widget-app', route: '_wa/ai/agent', rounds: 3 })
     expect(gate.finishes).toHaveLength(1)
+    const docs = rowsIn(fake.db, 'user_docs')
+    expect(docs).toHaveLength(1)
+    expect(docs[0]!.data).toMatchObject({ kind: 'widget-app', usage: { inputTokens: 150, outputTokens: 30 } })
+    expect((docs[0]!.data as { label: string }).label).toMatch(/· ai\.agent$/)
   })
 
   it('built-in sets need their connection; an unknown tool is refused before the gate', async () => {

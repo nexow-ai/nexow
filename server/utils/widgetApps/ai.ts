@@ -17,6 +17,7 @@ import { DEFAULT_AI_MAX_ROUNDS, MAX_AI_MAX_ROUNDS, type AppManifest, type FieldT
 import type { MessageParam, ToolDef } from '~/copilot/copilotAgentLoop'
 import { readEventEnv } from '../runtimeEnv'
 import { appRpc, appTable, forgetDeployment, type DeploymentRow } from './deployments'
+import { totalTokens, type TokenUsage } from '~/codegen/usage'
 import { WaRefusal } from './waAuth'
 
 /** Output cap for one `ctx.ai.chat` call (the deployed-agent run cap). */
@@ -153,6 +154,48 @@ export async function bumpWidgetAppAiUsage(
     p_ai_tokens: aiTokens
   })
   if (error) console.warn('[widget-apps] ai usage bump failed', deployment.id, error.message)
+}
+
+/**
+ * The deployer's Account → Usage entry for one AI call a backend made.
+ *
+ * The credit ledger already charged it and `widget_app_usage` counts it per app; this
+ * is the row the PERSON reads — the same replicated `usage` doc the legacy agent
+ * runner wrote, kind `widget-app`, so the Usage tab's "Backends" area shows what each
+ * app spent next to everything else. Best-effort: the call already happened, and a
+ * failed display row must never fail the backend's handler.
+ */
+export async function recordWidgetAppUsageDoc(
+  supabase: SupabaseClient<Database>,
+  deployment: DeploymentRow,
+  entry: { model: string; usage: TokenUsage; op: 'ai.chat' | 'ai.agent' }
+): Promise<void> {
+  if (totalTokens(entry.usage) <= 0) return
+  const id = crypto.randomUUID()
+  const { error } = await (supabase as unknown as {
+    from: (t: string) => { upsert: (row: Record<string, unknown>, opts: { onConflict: string }) => PromiseLike<{ error: { message: string } | null }> }
+  }).from('user_docs').upsert(
+    {
+      user_id: deployment.deployer_id,
+      collection: 'usage',
+      doc_id: id,
+      data: {
+        id,
+        time: Date.now(),
+        kind: 'widget-app',
+        // A backend always spends through the operator key + credits.
+        mode: 'platform',
+        model: entry.model,
+        label: `${deployment.manifest.name} · ${entry.op}`.slice(0, 200),
+        ...(deployment.widget_id ? { widgetId: deployment.widget_id } : {}),
+        usage: entry.usage
+      },
+      deleted: false,
+      origin: 'server:widget-app'
+    },
+    { onConflict: 'user_id,collection,doc_id' }
+  )
+  if (error) console.warn('[widget-apps] usage doc write failed', deployment.id, error.message)
 }
 
 const JSON_TYPE: Record<FieldType, Record<string, unknown>> = {
