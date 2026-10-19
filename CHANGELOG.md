@@ -2,6 +2,8 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.44.0](https://github.com/nexow-ai/nexow/compare/v0.43.0...v0.44.0) (2026-10-19)
+
 # [0.43.0](https://github.com/nexow-ai/nexow/compare/v0.42.0...v0.43.0) (2026-10-19)
 
 
