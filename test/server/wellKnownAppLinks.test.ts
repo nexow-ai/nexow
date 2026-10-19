@@ -16,7 +16,7 @@ const config = vi.hoisted(() => ({
   value: {
     mobileApp: {
       appleAppId: 'TEAMID123.ai.nexow.nexowMobile',
-      androidPackage: 'ai.nexow.nexow_mobile',
+      androidPackage: 'ai.nexow.app',
       androidCertSha256: ''
     }
   }
@@ -112,7 +112,7 @@ describe('assetlinks.json', () => {
     config.value.mobileApp.androidCertSha256 = FINGERPRINT
     const body = assetlinks({})
 
-    expect(body[0].target.package_name).toBe('ai.nexow.nexow_mobile')
+    expect(body[0].target.package_name).toBe('ai.nexow.app')
     expect(body[0].target.sha256_cert_fingerprints).toEqual([FINGERPRINT])
     expect(body[0].relation).toContain('delegate_permission/common.handle_all_urls')
     expect(headers['content-type']).toBe('application/json')
