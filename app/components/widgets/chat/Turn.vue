@@ -30,6 +30,9 @@ const props = defineProps<{
   liking?: boolean
   /** When the live turn started (status + thinking durations). */
   startedAt?: number | null
+  /** Present on the pending turn so its open reasoning row can host the status line. */
+  widgetId?: string
+  queued?: number
 }>()
 
 const emit = defineEmits<{
@@ -41,6 +44,7 @@ const emit = defineEmits<{
   copy: [text: string]
   editLast: []
   contextmenu: [e: MouseEvent, messageId: string]
+  stop: []
 }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -114,6 +118,15 @@ const errorCard = computed(() => {
 })
 
 const thinkingElapsed = computed(() => (props.startedAt && m.value.pending ? Date.now() - props.startedAt : m.value.durationMs))
+/** The reasoning row that stands in for the pinned status line: the latest open one. */
+const liveStatusThinkingId = computed(() => {
+  if (!m.value.pending || !props.widgetId) return null
+  for (let i = timeline.value.length - 1; i >= 0; i--) {
+    const ev = timeline.value[i]!
+    if (ev.type === 'thinking' && !ev.done && !ev.agent) return ev.id
+  }
+  return null
+})
 </script>
 
 <template>
@@ -219,7 +232,11 @@ const thinkingElapsed = computed(() => (props.startedAt && m.value.pending ? Dat
           v-else-if="item.event.type === 'thinking'"
           :event="item.event"
           :elapsed-ms="thinkingElapsed ?? undefined"
-        />
+        >
+          <template v-if="item.event.id === liveStatusThinkingId" #status>
+            <WidgetsChatStatusLine :widget-id="widgetId!" :queued="queued" @stop="emit('stop')" />
+          </template>
+        </WidgetsChatThinkingRow>
         <WidgetsChatToolRow
           v-else-if="item.event.type === 'tool'"
           :event="item.event"

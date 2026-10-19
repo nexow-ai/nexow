@@ -29,6 +29,7 @@ import { versionFiles } from '~/widgets/files'
 import { findCommand, type ChatCommandContext, type ChatMode } from '~/widgets/chatCommands'
 import type { ComposerSubmit } from '~/components/widgets/chat/Composer.vue'
 import '~/assets/css/widget-chat.css'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { answerBrowserTool, noteWidgetConsoleLog, registerWidgetConsole, unregisterWidgetConsole } from '~/composables/widgets/useWidgetConsole'
 import type { WidgetEvalResult } from '~/composables/widgets/useWidgetBridge'
 import type { WidgetLogEntry } from '~/widgets/db'
@@ -101,6 +102,15 @@ const naming = ref(false)
 // A background (detached, server-side) build and a fold both count as busy: one turn
 // at a time. `naming` deliberately does not (auto-titling is cosmetic).
 const busy = computed(() => sending.value || backgroundBuilding.value || compacting.value)
+const generation = useWidgetGeneration(() => props.widgetId)
+/** An open reasoning row hosts the status line, so it is not also pinned under the thread. */
+const statusInThinking = computed(() => {
+  if (!busy.value || compacting.value) return false
+  const events = generation.generating.value
+    ? generation.events.value
+    : (buildState.value[props.widgetId]?.events ?? generation.events.value)
+  return events.some((e) => e.type === 'thinking' && !e.done && !e.agent)
+})
 
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 const selectedVersionId = computed(() => chat.selectedVersion.value?.id ?? null)
@@ -539,6 +549,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           :last-user-message-id="lastUserMessageId"
           :liked-ids="feedback.likedMessageIds.value"
           :liking-ids="feedback.likingMessageIds.value"
+          :queued="queue.length"
           @send="onSend"
           @retry="onRetry"
           @show-version="onShowVersion"
@@ -547,11 +558,12 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @copy="copyMessageContent"
           @edit-last="onEditLastPrompt"
           @contextmenu="onMessageContextMenu"
+          @stop="onStop"
         />
 
         <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
 
-        <WidgetsChatStatusLine v-if="busy" :widget-id="widgetId" :compacting="compacting" :queued="queue.length" @stop="onStop" />
+        <WidgetsChatStatusLine v-if="busy && !statusInThinking" :widget-id="widgetId" :compacting="compacting" :queued="queue.length" @stop="onStop" />
         <WidgetsTerminal v-if="consoleNeeded" ref="terminal" :widget-id="widgetId" :title="widgetTitle" @log="onConsoleLog" />
 
         <WidgetsChatComposer

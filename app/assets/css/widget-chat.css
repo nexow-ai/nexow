@@ -145,6 +145,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Live turn: the status line occupies the "Thinking…" slot, latest line under it. */
+.wc-row--status-host { align-items: start; }
+.wc-think-status { grid-column: 1 / -1; }
+.wc-think-status .wc-status { margin: 0; padding: 0; }
+.wc-think-preview {
+  display: block;
+  grid-column: 2;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.wc-think-preview:focus-visible { outline: 1px solid var(--wc-run); outline-offset: 2px; border-radius: 2px; }
 
 /* prose */
 .wc-row--text .wc-prose { font: inherit; line-height: 1.6; }

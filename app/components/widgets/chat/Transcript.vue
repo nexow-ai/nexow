@@ -25,6 +25,8 @@ const props = defineProps<{
   lastUserMessageId?: string | null
   likedIds?: Set<string>
   likingIds?: Set<string>
+  /** Prompts waiting behind the live turn; shown on the status line it hosts. */
+  queued?: number
 }>()
 
 const emit = defineEmits<{
@@ -36,6 +38,7 @@ const emit = defineEmits<{
   copy: [text: string]
   editLast: []
   contextmenu: [e: MouseEvent, messageId: string]
+  stop: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -156,6 +159,9 @@ defineExpose({ scrollToBottom, scrollToMessage, follow })
           :editable="m.role === 'user' && !m.auto && m.id === lastUserMessageId"
           :liked="likedIds?.has(m.id)"
           :liking="likingIds?.has(m.id)"
+          :widget-id="m.pending ? widgetId : undefined"
+          :queued="m.pending ? queued : 0"
+          @stop="emit('stop')"
           @send="(v) => emit('send', v)"
           @retry="emit('retry')"
           @show-version="(id) => emit('showVersion', id)"
