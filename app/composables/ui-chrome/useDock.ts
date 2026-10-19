@@ -48,7 +48,7 @@ export function useDockVisibility() {
  *  their side panel and render on the dashboard route only, like the panels). */
 export const DOCK_PANEL_ITEMS = [
   'account', 'reputation', 'community', 'marketplace', 'store', 'library',
-  'bots', 'agents', 'kwami', 'connectors', 'themes', 'monitor', 'settings'
+  'kwami', 'connectors', 'themes', 'monitor', 'settings'
 ] as const
 
 /** Everything the dock can show, in pill order: Copilot, the optional panel

@@ -102,6 +102,9 @@
     "alreadyAttached": "Ya adjuntado",
     "attachmentMissing": "Eliminado",
     "usedByCode": "En uso",
-    "kindPublicApi": "API pública"
+    "kindPublicApi": "API pública",
+    "filterBackends": "Backends",
+    "kindBackend": "Backend",
+    "noBackendsYet": "Aún no hay backends. Despliega el backend de un widget desde su pestaña Backend y aparecerá aquí para adjuntarlo."
   }
 }

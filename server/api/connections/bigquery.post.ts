@@ -57,7 +57,7 @@ const POLL_MAX = 8
 async function accessToken(sa: ServiceAccount): Promise<string> {
   const cached = getCachedBigqueryToken(sa.client_email)
   if (cached) return cached
-  const res = (await $fetch(GOOGLE_TOKEN_URL, {
+  const res = (await $fetch<unknown>(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -96,7 +96,7 @@ export default defineEventHandler(async (event) => {
     const token = await accessToken(sa)
     const headers = { Authorization: `Bearer ${token}` }
 
-    let res = (await $fetch(`${base}/queries`, {
+    let res = (await $fetch<unknown>(`${base}/queries`, {
       method: 'POST',
       headers,
       body: {
@@ -116,7 +116,7 @@ export default defineEventHandler(async (event) => {
       const { jobId, location } = res.jobReference
       const qs = new URLSearchParams({ timeoutMs: String(POLL_TIMEOUT_MS), maxResults: String(maxRows) })
       if (location) qs.set('location', location)
-      res = (await $fetch(`${base}/queries/${encodeURIComponent(jobId!)}?${qs.toString()}`, {
+      res = (await $fetch<unknown>(`${base}/queries/${encodeURIComponent(jobId!)}?${qs.toString()}`, {
         headers
       })) as BigqueryQueryResponse
     }

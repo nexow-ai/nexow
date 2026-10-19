@@ -20,6 +20,10 @@ export interface WidgetTurnRequest {
   history?: { role: 'user' | 'assistant'; content: string }[]
   /** The client runs single-file widgets only: keep the whole widget in index.js. */
   singleFile?: boolean
+  /** Plan mode: the turn plans and changes no files (see buildChatTurnParts). */
+  plan?: boolean
+  /** Files the user @-mentioned — inlined in full for the model. */
+  mentionedFiles?: string[]
 }
 
 /** Prior turns kept, and the length each is cut to — the web replays plain text too. */
@@ -53,7 +57,9 @@ export function messagesForTurn(
     previousCode: previous.code,
     previousFiles: previous.files,
     providers: context.providers,
-    docIndex: context.docIndex
+    docIndex: context.docIndex,
+    plan: turn.plan === true,
+    mentionedFiles: Array.isArray(turn.mentionedFiles) ? turn.mentionedFiles.filter((p): p is string => typeof p === 'string') : undefined
   })
   const history: ChatTurn[] = (Array.isArray(turn.history) ? turn.history : [])
     .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())

@@ -115,7 +115,7 @@ export function useWidgetThumbnails() {
   // the same id space as `thumbnails` (widget id or library-entry id).
   const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
   const capture = useWidgetCapture()
-  const { embedUrlFor } = useWidgetEmbeds()
+  const { embedUrlFor, embedKindFor } = useWidgetEmbeds()
 
   /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
    *  re-marked in the meantime). Drives the row pulse. */
@@ -259,7 +259,7 @@ export function useWidgetThumbnails() {
     // would be a white rectangle. Drop any earlier one for the same reason — it
     // is that stale blank the panel used to show — and let the panel render the
     // site instead (see useWidgetEmbeds / LibrarySitePreview).
-    if (embedUrlFor(widgetId)) {
+    if (embedUrlFor(widgetId) || embedKindFor(widgetId) === 'phone') {
       await removeThumbnail(widgetId)
       return null
     }

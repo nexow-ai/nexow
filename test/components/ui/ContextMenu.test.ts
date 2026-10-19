@@ -200,6 +200,82 @@ describe('WidgetContextMenu', () => {
         vi.useRealTimers()
       }
     })
+
+    // A finger fires pointerenter and click for the same tap. Hover-opening
+    // and then toggling on click shut the submenu before it could be used.
+    it('does not open a submenu from hover when the pointer is coarse', async () => {
+      const realMatch = window.matchMedia.bind(window)
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('coarse'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+      })) as unknown as typeof window.matchMedia
+      try {
+        const { items } = sectionItems()
+        const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+        const view = menuButtons()[1] as HTMLButtonElement
+        view.dispatchEvent(new Event('pointerenter'))
+        await wrapper.vm.$nextTick()
+        expect(flyout()).toBeNull()
+
+        // pointerenter + click, and a duplicate click, are one tap on a phone.
+        view.click()
+        view.click()
+        await wrapper.vm.$nextTick()
+        expect(flyout()?.textContent).toContain('Maximize')
+      } finally {
+        window.matchMedia = realMatch
+      }
+    })
+
+    // Portrait phones have no second column. The submenu replaces the parent
+    // as a sheet that stays inside the screen, with a way back.
+    it('opens a section as an on-screen sheet on a phone-width viewport', async () => {
+      const prevW = window.innerWidth
+      const prevH = window.innerHeight
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+      try {
+        const { items, maximize } = sectionItems()
+        const wrapper = await mountMenu({ open: true, x: 200, y: 300, items })
+        ;(menuButtons()[1] as HTMLButtonElement).click()
+        await wrapper.vm.$nextTick()
+
+        // No side column — the submenu is the menu, so it can't hang off-screen.
+        expect(flyout()).toBeNull()
+        const root = menuRoot()
+        expect(root.dataset.mode).toBe('sheet')
+        expect(root.textContent).toContain('Maximize')
+        expect(root.textContent).toContain('View')
+        const left = parseFloat(root.style.left)
+        const top = parseFloat(root.style.top)
+        expect(left).toBeGreaterThanOrEqual(0)
+        expect(left).toBeLessThan(390)
+        expect(top).toBeGreaterThanOrEqual(0)
+        expect(top).toBeLessThan(844)
+
+        const back = root.querySelector('[data-testid="context-menu-back"]') as HTMLButtonElement
+        expect(back).toBeTruthy()
+        back.click()
+        await wrapper.vm.$nextTick()
+        expect(root.dataset.mode).toBe('root')
+        expect(root.textContent).not.toContain('Maximize')
+        expect(wrapper.emitted('close')).toBeFalsy()
+
+        ;(menuButtons()[1] as HTMLButtonElement).click()
+        await wrapper.vm.$nextTick()
+        const maximizeButton = [...menuRoot().querySelectorAll('button')].find((b) => b.textContent?.includes('Maximize'))
+        expect(maximizeButton).toBeTruthy()
+        ;(maximizeButton as HTMLButtonElement).click()
+        await wrapper.vm.$nextTick()
+        expect(maximize).toHaveBeenCalledTimes(1)
+        expect(wrapper.emitted('close')).toBeTruthy()
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevW })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevH })
+      }
+    })
   })
 
   it('renders a report-a-bug footer that opens the shared modal', async () => {

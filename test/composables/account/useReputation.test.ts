@@ -41,7 +41,7 @@ const { supa, auth, history } = vi.hoisted(() => ({
   history: { record: vi.fn((_input: NoticeInput) => {}) }
 }))
 
-/** Awaitable supabase filter chain: .select().eq()/.or()/.limit() resolves like supabase-js. */
+/** Awaitable supabase filter chain: .select().eq()/.neq()/.or()/.limit() resolves like supabase-js. */
 function chain(table: string) {
   const result = () => (
     supa.failTable === table
@@ -54,6 +54,7 @@ function chain(table: string) {
   )
   const links: Record<string, unknown> = {
     eq: () => links,
+    neq: () => links,
     or: () => links,
     limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)

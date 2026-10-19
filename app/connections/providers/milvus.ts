@@ -161,7 +161,7 @@ function endpoint(conn: ProviderConnection | null): MilvusEndpoint {
  *  connection names one, and unwrap the `{ code, data, message }` envelope —
  *  Milvus reports failures as HTTP 200 with a non-zero code. */
 async function milvusFetch<T>(ep: MilvusEndpoint, path: string, body: Record<string, unknown>): Promise<T> {
-  const res = (await $fetch('/api/connections/milvus', {
+  const res = (await $fetch<unknown>('/api/connections/milvus', {
     method: 'POST',
     body: { url: ep.url, apiKey: ep.token, method: 'POST', path, body: prune({ ...body, dbName: ep.dbName || undefined }) }
   })) as { code?: number; data?: T; message?: string }

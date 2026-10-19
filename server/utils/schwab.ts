@@ -52,7 +52,7 @@ export async function schwabAccessToken(opts: {
   if (!opts.force && hit && Date.now() - hit.at < TOKEN_TTL_MS) return hit.token
   let res: { access_token?: string; error?: string; error_description?: string }
   try {
-    res = await $fetch(SCHWAB_TOKEN_URL, {
+    res = await $fetch<{ access_token?: string; error?: string; error_description?: string }>(SCHWAB_TOKEN_URL, {
       method: 'POST',
       headers: {
         Authorization: schwabBasicAuth(opts.appKey, opts.appSecret),

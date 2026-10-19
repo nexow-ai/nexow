@@ -63,7 +63,7 @@ async function onSubmit() {
   if (!canSend.value) return
   sending.value = true
   try {
-    await $fetch('/api/widgets/report', {
+    await $fetch<unknown>('/api/widgets/report', {
       method: 'POST',
       body: {
         widgetId: props.widgetId,

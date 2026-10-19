@@ -47,7 +47,7 @@ import { serviceRoleClient } from '../utils/supabaseService'
  * about ITS sessions, not about who may read a page it published. `/api/auth/` is
  * pre-session by definition (an email-existence lookup has no account to check).
  */
-const EXEMPT = ['/api/billing/webhook', '/api/public-profile', '/api/public-post', '/api/auth/', '/api/health']
+const EXEMPT = ['/api/billing/webhook', '/api/phones/twilio/', '/api/public-profile', '/api/public-post', '/api/auth/', '/api/health']
 
 /** Cheap "could there be a session?" test — avoids resolving claims for anonymous
  *  traffic. Supabase auth cookies are `sb-<ref>-auth-token`; the prefix is

@@ -29,3 +29,21 @@ describe('useWidgetGeneration', () => {
     expect(b.generating.value).toBe(false)
   })
 })
+
+
+describe('the live timeline fields', () => {
+  it('start empty and are cleared with the rest on removal', async () => {
+    const { useWidgetGeneration, clearWidgetGeneration } = await import('~/composables/codegen/useWidgetGeneration')
+    const g = useWidgetGeneration('w-events')
+    expect(g.startedAt.value).toBeNull()
+    expect(g.events.value).toEqual([])
+    expect(g.outputChars.value).toBe(0)
+    g.startedAt.value = 1
+    g.events.value = [{ id: 'x', type: 'text', text: 'hi', done: true }]
+    g.outputChars.value = 9
+    clearWidgetGeneration('w-events')
+    expect(g.startedAt.value).toBeNull()
+    expect(g.events.value).toEqual([])
+    expect(g.outputChars.value).toBe(0)
+  })
+})

@@ -10,6 +10,7 @@ import {
   CODEGEN_THINKING_BUDGET,
   codegenMinOutputTokens,
   isAdaptiveCodegenModel,
+  turnModel,
   normalizeEffort,
   normalizeThinking
 } from '~/codegen/config'
@@ -67,5 +68,18 @@ describe('codegenMinOutputTokens — the floor a credit gate refuses below', () 
     const fast = codegenMinOutputTokens(model, false)
     expect(fast).toBeGreaterThan(0)
     expect(fast).toBeLessThanOrEqual(floor)
+  })
+})
+
+describe('turnModel', () => {
+  it('runs Turbo on the fast model, billed under its own id, whatever was picked', () => {
+    expect(turnModel('claude-sonnet-4-6', 'fast')).toEqual({ model: 'claude-opus-5-5', billingModel: 'claude-opus-5-5-fast', speed: 'fast' })
+    expect(turnModel('claude-sonnet-4-6', undefined)).toEqual({ model: 'claude-sonnet-4-6', billingModel: 'claude-sonnet-4-6' })
+    // Anything but the exact word is standard speed — the body comes from the browser.
+    expect(turnModel('claude-sonnet-4-6', 'FAST').speed).toBeUndefined()
+  })
+
+  it('never treats an always-thinking model as able to run without reasoning room', () => {
+    expect(codegenMinOutputTokens('claude-opus-5-5', false)).toBeGreaterThanOrEqual(1024)
   })
 })

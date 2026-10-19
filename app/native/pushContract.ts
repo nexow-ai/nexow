@@ -29,7 +29,7 @@ export interface PushPayload {
    * lock screen, not sixty.
    */
   tag?: string
-  /** Where clicking it should land, as an in-app path ('/?panel=bots'). */
+  /** Where clicking it should land, as an in-app path ('/?account=notices'). */
   url?: string
   /** unix ms, for ordering when several arrive while the device was off. */
   at?: number

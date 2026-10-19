@@ -230,10 +230,11 @@ describe('streamCompletion — private mode', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('throws a helpful error when private mode has no key', async () => {
+  it('throws the sign-in gate when private mode has no key', async () => {
     h.state.mode = 'private'
     h.state.apiKey = ''
-    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toThrow(/API key/i)
+    // A plain "no API key" Error used to land in the builder as "Couldn't reach the AI".
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toBeInstanceOf(AuthRequiredError)
   })
 
   it('runs the retrieval tool loop in-browser, executing tools locally, never calling fetch', async () => {
@@ -255,7 +256,7 @@ describe('streamCompletion — private mode', () => {
     const result = await streamCompletion({ ...baseOpts, tools, executeTool, onText: () => {} })
 
     expect(result).toBe('export function render(){}') // final turn only
-    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/OANDA.md' })
+    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/OANDA.md' }, { toolUseId: 'tu1' })
     expect(h.streamFn).toHaveBeenCalledTimes(2) // tool round-trip + final
     expect(fetchMock).not.toHaveBeenCalled() // key never left the browser
   })
@@ -343,5 +344,108 @@ describe('generateTitle', () => {
   it('falls back to the prompt when the proxy returns no usable title', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ title: '' }) })))
     expect(await generateTitle('funding rate heatmap')).toBe('Funding Rate Heatmap')
+  })
+})
+
+// The CLI transcript's wire: tool records with ids / bounded args / verdicts, subagent
+// lanes, the todo list, per-round usage, and the round boundary — decoded into the
+// callback surface the recorder consumes. Older servers' records (label only) and newer
+// servers' unknown kinds both keep working.
+describe('streamCompletion — platform transcript records', () => {
+  const rec = (ev: object) => ACTIVITY + JSON.stringify(ev) + '\n'
+
+  it('decodes tool start/end with id, args, ok, result, meta, ms and lane', async () => {
+    const body = [
+      rec({ t: 'tool', name: 'edit_file', input: 'index.js', id: 'tu1', args: { path: 'index.js', old_string: 'a', new_string: 'b' } }),
+      rec({ t: 'tool', name: 'edit_file', input: 'index.js', id: 'tu1', args: { path: 'index.js', old_string: 'a', new_string: 'b' }, done: true, ok: true, ms: 12, result: 'Edited index.js', meta: { replacements: 1, line: 4 } }),
+      rec({ t: 'tool', name: 'probe_url', input: 'https://h/x', done: true, agent: 'verifier' }),
+      'ok'
+    ]
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    const starts: unknown[] = []
+    const ends: unknown[] = []
+    await streamCompletion({ ...baseOpts, onText: () => {}, onToolStart: (e) => starts.push(e), onToolEnd: (e) => ends.push(e) })
+    expect(starts).toEqual([{ id: 'tu1', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' }, agent: undefined }])
+    expect(ends[0]).toEqual({ id: 'tu1', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' }, ok: true, result: 'Edited index.js', meta: { replacements: 1, line: 4 }, ms: 12, agent: undefined })
+    // An older server's record: label only → `{ path: label }`, as every reader expects.
+    expect(ends[1]).toMatchObject({ id: undefined, name: 'probe_url', input: { path: 'https://h/x' }, agent: 'verifier' })
+  })
+
+  it('forwards agent lanes, the todo list, per-round usage and keyed searches', async () => {
+    const body = [
+      rec({ t: 'agent', id: 'tu9', role: 'research', title: 'find tides', state: 'working' }),
+      rec({ t: 'todo', items: [{ text: 'a', status: 'done' }] }),
+      rec({ t: 'usage', round: 1, agent: 'tu9', input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }),
+      rec({ t: 'search', id: 's1', query: 'tides', agent: 'tu9' }),
+      rec({ t: 'search', id: 's1', done: true, results: [], agent: 'tu9' }),
+      rec({ t: 'agent', id: 'tu9', role: 'research', state: 'done', tokens: 9, ms: 5, summary: 'ENDPOINT: x' }),
+      'done'
+    ]
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    const agents: unknown[] = []
+    const todos: unknown[] = []
+    const usages: unknown[] = []
+    const searches: unknown[] = []
+    await streamCompletion({
+      ...baseOpts,
+      onText: () => {},
+      onAgent: (e) => agents.push(e),
+      onTodo: (items) => todos.push(items),
+      onRoundUsage: (u, info) => usages.push({ u, info }),
+      onSearchStart: (e) => searches.push(e),
+      onSearchResult: (e) => searches.push(e)
+    })
+    expect(agents).toEqual([
+      { id: 'tu9', role: 'research', title: 'find tides', state: 'working' },
+      { id: 'tu9', role: 'research', state: 'done', tokens: 9, ms: 5, summary: 'ENDPOINT: x' }
+    ])
+    expect(todos).toEqual([[{ text: 'a', status: 'done' }]])
+    expect(usages).toEqual([{ u: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 }, info: { round: 1, agent: 'tu9' } }])
+    expect(searches).toEqual([
+      { toolUseId: 's1', query: 'tides', agent: 'tu9' },
+      { toolUseId: 's1', results: [], error: undefined, agent: 'tu9' }
+    ])
+  })
+
+  it('reports every round boundary while onText keeps its last-turn semantics', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(['I will probe.', '\f', '\f', 'Built', '.']), text: async () => '' })))
+    let boundaries = 0
+    const out = await streamCompletion({ ...baseOpts, onText: () => {}, onTurnBoundary: () => { boundaries++ } })
+    expect(boundaries).toBe(2)
+    expect(out).toBe('Built.')
+  })
+
+  it('ignores a record kind it does not know (a newer server), keeping the text intact', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([ACTIVITY + '{"t":"from-the-future","x":1}\n', 'fine']), text: async () => '' })))
+    const out = await streamCompletion({ ...baseOpts, onText: () => {} })
+    expect(out).toBe('fine')
+  })
+})
+
+describe('streamCompletion — private transcript callbacks', () => {
+  it('reports per-round usage and round boundaries from the in-browser loop', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.streamFn
+      .mockReturnValueOnce(
+        fakeTurn([], [{ type: 'tool_use', id: 'tu1', name: 'get_venue_doc', input: { path: 'oanda/OANDA.md' } }], { input_tokens: 100, output_tokens: 10 })
+      )
+      .mockReturnValueOnce(fakeTurn(['code'], [{ type: 'text', text: 'x' }], { input_tokens: 200, output_tokens: 90 }))
+    const tools = [{ name: 'get_venue_doc', description: 'd', input_schema: { type: 'object' as const, properties: {} } }]
+    const rounds: unknown[] = []
+    const ends: unknown[] = []
+    let boundaries = 0
+    await streamCompletion({
+      ...baseOpts,
+      tools,
+      executeTool: async () => ({ content: 'DOC', ok: true, meta: { lines: 3 } }),
+      onText: () => {},
+      onRoundUsage: (u, info) => rounds.push({ out: u.outputTokens, ...info }),
+      onToolEnd: (e) => ends.push(e),
+      onTurnBoundary: () => { boundaries++ }
+    })
+    expect(rounds).toEqual([{ out: 10, round: 1, agent: undefined }, { out: 90, round: 2, agent: undefined }])
+    expect(ends[0]).toMatchObject({ id: 'tu1', name: 'get_venue_doc', ok: true, result: 'DOC', meta: { lines: 3 } })
+    expect(boundaries).toBe(1)
   })
 })

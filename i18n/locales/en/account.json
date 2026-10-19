@@ -132,8 +132,8 @@
         },
         "automator": {
           "title": "Automator",
-          "desc": "You've put bots to work so routines run without you watching.",
-          "how": "Deploy bots. Bronze at {bronze}, silver at {silver}, gold at {gold} bots.",
+          "desc": "You've deployed widget backends so routines run without you watching.",
+          "how": "Deploy widget backends. Bronze at {bronze}, silver at {silver}, gold at {gold} backends.",
           "why": "Automation is leverage — it shows you're building systems, not just one-offs."
         },
         "bugHunter": {
@@ -210,8 +210,8 @@
         },
         "overmind": {
           "title": "Overmind",
-          "desc": "A legendary medal for commanding a serious bot fleet.",
-          "how": "Deploy {threshold} bots.",
+          "desc": "A legendary medal for commanding a serious fleet of backends.",
+          "how": "Deploy {threshold} widget backends.",
           "why": "You're orchestrating automation like a control room — peak builder energy."
         },
         "oracle": {
@@ -468,7 +468,8 @@
         "error": "Error"
       },
       "chartTitle": "Activity",
-      "chartEmpty": "Nothing in this range"
+      "chartEmpty": "Nothing in this range",
+      "sourceApp": "App"
     },
     "messages": {
       "title": "Messages",
@@ -655,9 +656,9 @@
           "title": "Widget marketplace",
           "desc": "Buy and sell widgets crafted by the community."
         },
-        "bots": {
-          "title": "Bots",
-          "desc": "Run alerts and data processors in the cloud — on a schedule, no tab open."
+        "backends": {
+          "title": "Backends",
+          "desc": "Give a widget a backend — scheduled jobs, alerts and data that keep running in the cloud with no tab open."
         },
         "strategies": {
           "title": "Publish & follow strategies",
@@ -698,8 +699,8 @@
       "stats": {
         "creditsSignup": "credits on sign-up",
         "creditsMonthly": "credits / mo",
-        "bots": "bots",
-        "agents": "agents"
+        "backends": "backends",
+        "aiBackends": "AI backends"
       },
       "items": {
         "free": {
@@ -722,8 +723,8 @@
           "tagline": "For makers who want more room.",
           "cta": "Get Lite",
           "features": {
-            "credits": "50,000 credits every month",
-            "limits": "Up to 30 bots & 10 agents",
+            "credits": "{n} credits every month",
+            "limits": "Up to 30 backends & 10 AI backends",
             "panels": "4 custom widget panels",
             "copilot": "A Copilot per workspace",
             "gradient": "Second accent color (gradient)",
@@ -735,8 +736,8 @@
           "tagline": "For power users going pro.",
           "cta": "Get Elite",
           "features": {
-            "credits": "800,000 credits every month",
-            "limits": "Up to 300 bots & 100 agents",
+            "credits": "{n} credits every month",
+            "limits": "Up to 300 backends & 100 AI backends",
             "panels": "12 custom widget panels",
             "builder": "Custom connections (Connector Builder)",
             "copilot": "A Copilot per screen",
@@ -798,13 +799,11 @@
     "usage": {
       "empty": "No AI usage yet — token spend from widget, wire and title generations will appear here.",
       "areaWidgets": "Widgets",
-      "areaBots": "Bots",
-      "areaAgents": "Agents",
       "areaCopilot": "Copilot",
+      "areaPhones": "Phones",
       "areaCommunity": "Community",
+      "emptyPhones": "No phone usage yet — device minutes and number rent will appear here.",
       "emptyWidgets": "No AI usage yet — token spend from widget, wire and title generations will appear here.",
-      "emptyBots": "No bot usage yet — token spend from your cloud bots will appear here.",
-      "emptyAgents": "No agent usage yet — token spend from testing your agents will appear here.",
       "emptyCopilot": "No Copilot usage yet — token spend from your Copilot chats will appear here.",
       "emptyCommunity": "Community usage tracking is coming soon.",
       "generations": "{count} generation | {count} generations",
@@ -817,6 +816,8 @@
       "kindTitle": "Title",
       "kindBot": "Bot",
       "kindAgent": "Agent",
+      "kindVm": "Virtual machine",
+      "kindPhone": "Phone",
       "creditsTitle": "AI credits",
       "creditsAvailable": "available",
       "creditsReserved": "{n} reserved",
@@ -830,7 +831,10 @@
         "mixTitle": "Token mix",
         "modelsTitle": "By model",
         "otherModels": "Other ({n})"
-      }
+      },
+      "areaBackends": "Backends",
+      "emptyBackends": "No backend usage yet — AI spend from your deployed widget backends will appear here.",
+      "kindBackend": "Backend"
     },
     "viewProfile": "View your profile",
     "onboarding": {
@@ -942,24 +946,6 @@
         "copilot": {
           "title": "Copilot",
           "body": "I'm the welcome committee; the Copilot is the one that actually works. Ask it to build a widget, wire a bot or explain what it just did — it can reach into the app and do it."
-        },
-        "bots": {
-          "title": "Bots",
-          "body": "Bots run in the cloud whether or not this tab is open. They watch markets, fire signals at your widgets and drop alerts in your inbox.",
-          "choices": {
-            "watch": "Watch and alert me",
-            "trade": "Actually trade",
-            "later": "Later"
-          },
-          "replies": {
-            "watch": "Sensible. Watch-only bots are the best way to start — all signal, no risk.",
-            "trade": "Bold. That needs a broker connection and an explicit opt-in — nothing trades by accident.",
-            "later": "No rush. They'll be here."
-          }
-        },
-        "agents": {
-          "title": "Agents",
-          "body": "Agents are the bigger cousins of bots — they carry memory, tools and a model, and they keep working while you're away."
         },
         "marketplace": {
           "title": "Marketplace",
@@ -1594,7 +1580,6 @@
         "export": "Snapshotting this device",
         "upload": "Uploading to your account",
         "vault": "Sealing your keys in the vault",
-        "restore-bots": "Re-creating your bots",
         "wipe-local": "Removing the local copy",
         "hydrate": "Going live from the cloud"
       },
@@ -1604,8 +1589,6 @@
         "undecryptable": "These stored credentials could not be decrypted and need re-entry: {names}",
         "botsStashed": "{n} bot was paused and stashed on this device. | {n} bots were paused and stashed on this device.",
         "botsCreds": "Broker credentials cannot be recovered — re-enter them if you return to the cloud.",
-        "botsRestored": "{n} bot was re-created, paused — re-enter its broker credentials to enable it. | {n} bots were re-created, paused — re-enter their broker credentials to enable them.",
-        "botsRestoreFailed": "Your stashed bots could not be re-created. The stash was kept on this device — try again later.",
         "cloudWipeFailed": "Your data is on this device, but the cloud copy could not be deleted: {message}",
         "retryWipe": "Retry"
       },
@@ -1623,6 +1606,7 @@
       "subtitle": "Sign in to open your dashboards — your workspaces, widgets and bots follow your account to every device, live."
     },
     "boot": {
+      "errorEyebrow": "Signal lost",
       "errorTitle": "Could not load your workspace",
       "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
       "retry": "Try again",

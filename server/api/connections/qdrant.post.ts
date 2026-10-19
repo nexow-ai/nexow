@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'PUT',
       headers,
       body: method === 'GET' ? undefined : (reqBody?.body ?? {})

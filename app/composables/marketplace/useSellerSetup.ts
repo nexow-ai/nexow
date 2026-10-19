@@ -96,7 +96,7 @@ export function useSellerSetup() {
    */
   async function record(address: string, signature: string): Promise<boolean> {
     try {
-      await $fetch('/api/marketplace/terms', {
+      await $fetch<unknown>('/api/marketplace/terms', {
         method: 'POST',
         body: { version: TERMS_VERSION, wallet: address, signature }
       })

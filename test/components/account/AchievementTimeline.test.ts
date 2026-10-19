@@ -10,6 +10,7 @@
 // The history goes through the real store (fake-indexeddb), like NoticesTab's suite.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { TIER_REWARD_CREDITS } from '~/utils/reputation'
 import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import AchievementTimeline from '~/components/account/AchievementTimeline.vue'
@@ -358,7 +359,7 @@ describe('AccountAchievementTimeline — the "up next" tease', () => {
 describe('credit rewards', () => {
   it('says what each unlock paid, preferring the amount the notice recorded', async () => {
     await putNoticeEvents([
-      unlock({ id: 'n1', at: Date.now(), meta: { badge: 'storyteller', tier: 2, credits: 10_000 } }),
+      unlock({ id: 'n1', at: Date.now(), meta: { badge: 'storyteller', tier: 2, credits: 10_000 } }), // a recorded amount wins, whatever the current tier price
       // A row from before unlocks carried credits still prices its tier.
       unlock({ id: 'n2', at: Date.now() - DAY_MS, meta: { badge: 'pioneer', tier: 1 } })
     ])
@@ -368,7 +369,7 @@ describe('credit rewards', () => {
     await settle()
 
     const chips = wrapper.findAll('[data-testid="timeline-reward"]').map((el) => el.text().trim())
-    expect(chips).toEqual(['+10,000 credits', '+2,500 credits'])
+    expect(chips).toEqual(['+10,000 credits', `+${TIER_REWARD_CREDITS[0].toLocaleString()} credits`])
   })
 
   it('prices the badge it teases next', async () => {
@@ -382,6 +383,6 @@ describe('credit rewards', () => {
     await settle()
 
     // Silver is the bar in front of them, so silver's price is the carrot.
-    expect(wrapper.find('[data-testid="upcoming-reward"]').text()).toContain('+10,000 credits')
+    expect(wrapper.find('[data-testid="upcoming-reward"]').text()).toContain(`+${TIER_REWARD_CREDITS[1].toLocaleString()} credits`)
   })
 })

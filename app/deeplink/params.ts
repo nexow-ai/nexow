@@ -12,6 +12,7 @@
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
 //   /?reputation=history         open Reputation on the unlock log
 //   /?store=purchases            open Store on the Purchases shelf
+//   /?monitor=backends           open Monitor on the Backends (fleet) tab
 //   /?notifications              open the dock's notifications bubble
 //   /?x=1&y=2                    show the 1st screen of the 2nd workspace
 //   /?market=<asset-id>          open one marketplace listing
@@ -44,8 +45,6 @@ export const PANEL_KEYS = [
   'copilot',
   'kwami',
   'library',
-  'bots',
-  'agents',
   'connectors',
   'themes',
   'monitor',
@@ -125,6 +124,21 @@ export const INTENT_KEYS = ['widget', 'tag', 'signup', 'signin'] as const
 
 export type IntentKey = (typeof INTENT_KEYS)[number]
 
+/**
+ * The two automation panels that became widgets (2026-10). A bot or agent converted
+ * to a widget KEEPS its id, so `?bots=<id>` and `?agents=<id>` now mean
+ * `?widget=<id>`; `?bots=mission` (Mission Control, the fleet cockpit) means
+ * `?monitor=backends`, the Monitor tab that took over the fleet view; a bare
+ * `?bots` / `?agents` (the old PWA shortcut, a push from a bot
+ * that pre-dates the move) lands on Account → Notices, where their alerts now live.
+ * Read, never written — the writer drops them like the other legacy pairs.
+ */
+export const LEGACY_BOTS_KEY = 'bots'
+/** `?monitor=backends` — the Monitor panel's fleet tab, where `?bots=mission` lands. */
+export const MONITOR_BACKENDS_SUB = 'backends'
+export const LEGACY_AGENTS_KEY = 'agents'
+export const LEGACY_AUTOMATION_KEYS = [LEGACY_BOTS_KEY, LEGACY_AGENTS_KEY] as const
+
 /** The pre-bare-key form, still honoured: `/?panel=marketplace`. */
 export const LEGACY_PANEL_KEY = 'panel'
 /** Sub-state of the legacy form: `/?panel=community&tab=discover`.
@@ -146,7 +160,8 @@ export const DEEP_LINK_KEYS: readonly string[] = [
   MARKET_KEY,
   COLLAB_KEY,
   SEARCH_KEY,
-  LEGACY_PANEL_KEY
+  LEGACY_PANEL_KEY,
+  ...LEGACY_AUTOMATION_KEYS
 ]
 
 function isSurfaceKey(value: string): value is SurfaceKey {
@@ -330,6 +345,22 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     if (hasKey(query, key)) intents[key] = queryValue(query[key]).trim()
   }
 
+  // `?bots=` / `?agents=` (and `?panel=bots&tab=<id>`): the panels are widgets now.
+  for (const key of LEGACY_AUTOMATION_KEYS) {
+    let sub: string | null = null
+    if (hasKey(query, key)) sub = queryValue(query[key]).trim()
+    else if (legacy === key) sub = queryValue(query[LEGACY_TAB_KEY]).trim()
+    if (sub === null) continue
+    if (key === LEGACY_BOTS_KEY && sub === 'mission') {
+      surfaces.monitor ??= MONITOR_BACKENDS_SUB
+    } else if (sub) {
+      // An explicit `?widget=` in the same link is the newer, more specific thing.
+      intents.widget ??= sub
+    } else {
+      surfaces.account ??= 'notices'
+    }
+  }
+
   const workspaceIndex = parsePosition(query[WORKSPACE_POS_KEY])
   const screenIndex = parsePosition(query[SCREEN_POS_KEY])
   const workspace = hasKey(query, LEGACY_WORKSPACE_KEY) ? queryValue(query[LEGACY_WORKSPACE_KEY]).trim() : ''
@@ -415,6 +446,7 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   delete next[LEGACY_TAB_KEY]
   delete next[LEGACY_WORKSPACE_KEY]
   delete next[LEGACY_SCREEN_KEY]
+  for (const key of LEGACY_AUTOMATION_KEYS) delete next[key]
 
   return next
 }

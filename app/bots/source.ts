@@ -37,6 +37,7 @@ import {
   type Delivery
 } from '~/bots/contract'
 import type { BotBuilder } from '~/bots/builder'
+import { stableStringify } from '~/widgets/apps/stableJson'
 
 /** The file the editor shows. Bots are single-document today; the explorer still
  *  renders a tree so the surface matches a widget's and can grow one. */
@@ -58,27 +59,6 @@ export interface BotDoc {
   delivery: Delivery[]
   dbSink: BotDbSink | null
   webhookSink: BotWebhookSink | null
-}
-
-/** JSON with every object's keys in sorted order, so the text is a pure function of
- *  the value — see the note at the top about jsonb key order. */
-function stableStringify(value: unknown, indent = 2, depth = 1): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
-  const pad = ' '.repeat(indent * depth)
-  const closePad = ' '.repeat(indent * (depth - 1))
-  if (Array.isArray(value)) {
-    if (!value.length) return '[]'
-    const items = value.map((v) => `${pad}${stableStringify(v, indent, depth + 1)}`)
-    return `[\n${items.join(',\n')}\n${closePad}]`
-  }
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  if (!entries.length) return '{}'
-  const items = entries.map(
-    ([k, v]) => `${pad}${JSON.stringify(k)}: ${stableStringify(v, indent, depth + 1)}`
-  )
-  return `{\n${items.join(',\n')}\n${closePad}}`
 }
 
 /** The document as the editor shows it. Null sinks are OMITTED rather than written as

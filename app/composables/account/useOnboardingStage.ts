@@ -12,8 +12,6 @@ export function useOnboardingStage() {
   const { connectionsOpen } = useConnectionsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { kwamiOpen } = useKwamiPanel()
-  const { botsOpen } = useBotsPanel()
-  const { agentsOpen } = useAgentsPanel()
   const { marketplaceOpen } = useMarketplacePanel()
   const { storeOpen } = useStorePanel()
   const { communityOpen } = useCommunity()
@@ -28,8 +26,6 @@ export function useOnboardingStage() {
     connectors: connectionsOpen,
     copilot: copilotOpen,
     kwami: kwamiOpen,
-    bots: botsOpen,
-    agents: agentsOpen,
     marketplace: marketplaceOpen,
     store: storeOpen,
     community: communityOpen,

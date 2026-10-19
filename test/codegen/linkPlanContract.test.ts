@@ -55,7 +55,7 @@ describe('buildLinkPlanPrompt', () => {
     const prompt = buildLinkPlanPrompt(input({ widgets: [], sources: [] }))
 
     expect(prompt).toContain('no other widget')
-    expect(prompt).toContain('no usable connection, bot or agent')
+    expect(prompt).toContain('no usable connection or deployed backend')
   })
 
   it('includes the request and this widget so the model knows which side is which', () => {

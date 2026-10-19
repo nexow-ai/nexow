@@ -638,11 +638,12 @@ describe('openCreditGate — authentication', () => {
 describe('openCreditGateForUser — the hold', () => {
   it('reserves the worst case and a floor, under a TTL that outlives a streaming generation', async () => {
     await openCreditGateForUser('user-1', GATE_OPTS)
-    // 1000 input×0.2 + 4000 output×1 + 1000 cacheWrite×0.25 = 4450 credits.
+    // ceil((1000 input×300 + 1000 cacheWrite×375) / 75000) = 9, + 4000 output×1500/75000 = 80.
+    // min: ceil((1000 input×300 + 256 output×1500) / 75000) = 10.
     expect(callsTo('reserve_credits')[0]).toMatchObject({
       p_user_id: 'user-1',
-      p_estimate: 4450,
-      p_min: 456,
+      p_estimate: 89,
+      p_min: 10,
       p_route: '/api/widgets/generate',
       p_ttl_seconds: 300
     })
@@ -653,8 +654,8 @@ describe('openCreditGateForUser — the hold', () => {
     // Round 1 primes the prefix cache, rounds 2-4 re-read it — that is how the tool loop
     // actually bills, and pricing all four at the full input rate over-reserved a real
     // turn ~3.4x (see reserveBreakdown).
-    // 1000 input×0.2 + 1000 cacheWrite×0.25 + 3000 cacheRead×0.02 + 4000 output×1 = 4510.
-    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 4510 })
+    // ceil((1000 input×300 + 1000 cacheWrite×375 + 3000 cacheRead×30) / 75000) = 11, + 80 output.
+    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 91 })
   })
 
   it('reserves every round of output in strict mode (zero operator leak)', async () => {
@@ -670,7 +671,7 @@ describe('openCreditGateForUser — the hold', () => {
   it('takes strict mode from the operator env when the caller did not decide', async () => {
     process.env.NEXOW_STRICT_RESERVE = 'true'
     await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
-    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 16_510 })
+    expect(callsTo('reserve_credits')[0]).toMatchObject({ p_estimate: 11 + 4 * 80 })
   })
 
   it('uses a distinct idempotency key per gate so two generations never share a hold', async () => {
@@ -719,38 +720,40 @@ describe('openCreditGateForUser — failing closed', () => {
 
 describe('openCreditGateForUser — capping output to what the hold paid for', () => {
   it('leaves the route cap alone when the hold covers the whole worst case', async () => {
-    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 4450 }], error: null }
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 89 }], error: null }
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
-    expect(gate.granted).toBe(4450)
+    expect(gate.granted).toBe(89)
     expect(gate.cappedMaxTokens).toBe(4000)
   })
 
   it('shrinks the generation for a low balance — and the worst case still fits the hold', async () => {
-    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 1000 }], error: null }
+    // 20 credits: 9 go to input, the other 11 buy 11 × 50 = 550 Sonnet output tokens.
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 20 }], error: null }
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     expect(gate.cappedMaxTokens).toBe(550)
 
     // The invariant that matters: settle can only refund, so the absolute worst-case
     // charge for a generation of this size must be ≤ what was reserved.
     const worstCaseCredits =
-      (GATE_OPTS.inputCap * 300 + gate.cappedMaxTokens * 1500 + GATE_OPTS.inputCap * 375) / 1500
+      (GATE_OPTS.inputCap * 300 + gate.cappedMaxTokens * 1500 + GATE_OPTS.inputCap * 375) / 75_000
     expect(worstCaseCredits).toBeLessThanOrEqual(gate.granted)
   })
 
   it('never hands back a zero-token budget', async () => {
-    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 451 }], error: null }
+    // Exactly the input half of the reserve: nothing left for output.
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 9 }], error: null }
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     expect(gate.cappedMaxTokens).toBe(1)
   })
 
   it('accounts for the extra input a multi-round tool loop will send', async () => {
-    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 5050 }], error: null }
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 100 }], error: null }
     const single = await openCreditGateForUser('user-1', GATE_OPTS)
     const looped = await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
     expect(single.cappedMaxTokens).toBe(4000)
     expect(looped.cappedMaxTokens).toBe(4000)
     // With a hold that only just covers one round, the looped gate must buy less output.
-    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 2000 }], error: null }
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 40 }], error: null }
     const tight = await openCreditGateForUser('user-1', GATE_OPTS)
     const tightLooped = await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
     expect(tightLooped.cappedMaxTokens).toBeLessThan(tight.cappedMaxTokens)
@@ -762,10 +765,10 @@ describe('CreditGate.finish — settling the real usage', () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     await gate.finish({ usage: usage({ inputTokens: 1000, outputTokens: 500 }), label: 'BTC candles' })
 
-    // 1000×0.2 + 500×1 = 700 credits — well under the 4450 held.
+    // (1000×300 + 500×1500) / 75000 = 14 credits — well under the 89 held.
     expect(callsTo('record_pending')[0]).toEqual({
       p_hold_id: 'hold-1',
-      p_actual: 700,
+      p_actual: 14,
       p_usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 },
       p_model: 'claude-sonnet-4-6',
       p_kind: 'widget',
@@ -777,8 +780,8 @@ describe('CreditGate.finish — settling the real usage', () => {
   it('prices cache reads and writes at their own rates', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     await gate.finish({ usage: usage({ cacheReadTokens: 10_000, cacheWriteTokens: 4000 }) })
-    // 10000×0.02 + 4000×0.25 = 200 + 1000 = 1200.
-    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 1200 })
+    // (10000×30 + 4000×375) / 75000 = (300k + 1.5M) / 75k = 24.
+    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 24 })
   })
 
   it('refunds the whole hold when the generation spent nothing', async () => {
@@ -792,9 +795,9 @@ describe('CreditGate.finish — settling the real usage', () => {
   it('charges a conservative floor when the stream was cut before any usage arrived', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     await gate.finish({ usage: usage({}), outChars: 700 })
-    // 1000 input×0.2 + ceil(700/3.5)=200 output×1 = 400 credits — not a free generation.
+    // (1000 input×300 + ceil(700/3.5)=200 output×1500) / 75000 = 8 credits — not a free generation.
     expect(callsTo('record_pending')[0]).toMatchObject({
-      p_actual: 400,
+      p_actual: 8,
       p_usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 }
     })
   })
@@ -810,7 +813,7 @@ describe('CreditGate.finish — settling the real usage', () => {
   it('keeps the real usage when one arrived, even with streamed chars to fall back on', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     await gate.finish({ usage: usage({ inputTokens: 1000, outputTokens: 500 }), outChars: 999_999 })
-    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 700 })
+    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 14 })
   })
 
   it('truncates the label so a runaway prompt cannot bloat the ledger row', async () => {
@@ -851,7 +854,7 @@ describe('CreditGate.finish — settling the real usage', () => {
     ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 999_999 }], error: null }
     const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, model: 'claude-opus-4-8' })
     await gate.finish({ usage: usage({ inputTokens: 200_000, outputTokens: 64_000 }) })
-    // 200000×(500/1500) + 64000×(2500/1500) = 66666.67 + 106666.67 → ceil = 173334.
-    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 173_334, p_model: 'claude-opus-4-8' })
+    // (200000×500 + 64000×2500) / 75000 = 1333.33 + 2133.33 → ceil = 3467.
+    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 3_467, p_model: 'claude-opus-4-8' })
   })
 })

@@ -104,16 +104,20 @@ describe('the tool is armed in ONE place, not four', () => {
   it('is dispatched inside the shared loop, before the executor is consulted', () => {
     const loop = readFileSync('app/codegen/widgetToolLoop.ts', 'utf8')
     const dispatch = loop.indexOf("name === 'write_api_spec'")
-    const delegate = loop.indexOf('await opts.executeTool(name, input)')
+    // The executor call now carries a call context ({ toolUseId }), so match the prefix.
+    const delegate = loop.indexOf('await opts.executeTool(name, input')
     expect(dispatch).toBeGreaterThan(-1)
     expect(delegate).toBeGreaterThan(-1)
     expect(dispatch).toBeLessThan(delegate)
   })
 
-  it('is only offered when the caller can persist the result', () => {
+  it('is only offered when the caller can persist the result', async () => {
     // A build that cannot save a spec must not invite the model to write one.
-    const loop = readFileSync('app/codegen/widgetToolLoop.ts', 'utf8')
-    expect(loop).toMatch(/opts\.onApiSpec\s*\?\s*\[\.\.\.opts\.tools, WRITE_API_SPEC_TOOL/)
+    const { widgetRequestBase } = await import('~/codegen/widgetToolLoop')
+    const names = (apiSpec: boolean) =>
+      (widgetRequestBase({ model: 'm', system: 's', tools: [], apiSpec }).tools ?? []).map((t) => (t as { name: string }).name)
+    expect(names(false)).not.toContain('write_api_spec')
+    expect(names(true)).toContain('write_api_spec')
   })
 
   it('has a schema the model can fill in', () => {

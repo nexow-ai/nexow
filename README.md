@@ -711,6 +711,7 @@ Deeper architecture notes live in [`docs/`](docs/):
   how the graph is kept loop-free without swallowing anything
   (`node scripts/wire-harness.mjs` drives the whole loop in a real browser).
 - [Web embeds](docs/web-embeds.md) — the iframe / server / remote-browser ladder.
+- [Virtual machines](docs/virtual-machines.md) — Insert PC: cloud VMs (Windows/Ubuntu/Kali) streamed as noVNC PC widgets, metered by time.
 - [Native capabilities](docs/native-capabilities.md) — PWA device APIs and the
   capability registry.
 - [Security](docs/SECURITY.md) · [Privacy](docs/PRIVACY.md)

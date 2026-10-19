@@ -333,6 +333,18 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("m.type === 'usage:response'")
   })
 
+  it('wires member realtime: ctx.realtime.publish through the app RPC, presence as a roster push (v38)', () => {
+    expect(SANDBOX_SRCDOC).toContain("appRpc('realtime:publish'")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'realtime:response'") // ok/false/reject envelope
+    expect(SANDBOX_SRCDOC).toContain("type:'realtime:presence'") // first roster handler
+    expect(SANDBOX_SRCDOC).toContain("type:'realtime:unpresence'") // last one gone
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'realtime:roster'")
+    expect(SANDBOX_SRCDOC).toContain('realtime = { subscribe: realtimeSubscribe, publish: realtimePublish, presence: realtimePresence }')
+    // The presence registry resets with the module, like the subscribe one, so a
+    // fresh document re-announces its first handler.
+    expect(SANDBOX_SRCDOC).toContain('presenceHandlers.clear(); presenceLast.clear();')
+  })
+
   it('forwards CSP violations (a blocked resource load) to the Logs tab with a ctx hint', () => {
     expect(SANDBOX_SRCDOC).toContain("addEventListener('securitypolicyviolation'")
     expect(SANDBOX_SRCDOC).toContain('CSP_HINTS')

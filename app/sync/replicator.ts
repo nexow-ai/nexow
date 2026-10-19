@@ -20,7 +20,7 @@
 // pending local edit wins and flushes over it (pending-writes shadow).
 //
 // Account switches go A→B without passing through null, so the channel tracks the
-// uid it is bound to and re-subscribes on change (the useBotSignals rebind
+// uid it is bound to and re-subscribes on change (the useAppSignals rebind
 // pattern — a bare "already started" guard would leave the channel filtered
 // on the previous account forever).
 

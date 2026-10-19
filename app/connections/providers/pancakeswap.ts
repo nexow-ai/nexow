@@ -135,7 +135,7 @@ export function pancakeswapChartUrl(symbol: string, interval?: string): string {
 // no page and no CORS — and, decisively, no origin for a RELATIVE proxy URL to
 // resolve against, so routing through the proxy there would throw
 // `Failed to parse URL from /api/connections/http` on every tick. That is the exact
-// hazard app/bots/keylessProviders.ts exists to keep out, and pancakeswap is on
+// hazard app/connections/keylessProviders.ts exists to keep out, and pancakeswap is on
 // that list (test/live/live-serverside.test.ts is what proves it still belongs).
 //
 // The seam is `document`, not import.meta.client: the build-time flag is `true`
@@ -169,7 +169,8 @@ async function pancakeswapChart(symbol: string, interval: string | undefined): P
 
   // The proxy returns an upstream non-2xx as DATA rather than throwing, so the
   // validation echo is read off the body here instead of off an exception.
-  const res = (await $fetch('/api/connections/http', {
+  // Explicit <unknown>: inferring this route against the whole app overflows the checker.
+  const res = (await $fetch<unknown>('/api/connections/http', {
     method: 'POST',
     body: { url, as: 'json', cacheSeconds: 15 }
   })) as { status?: number; data?: unknown }

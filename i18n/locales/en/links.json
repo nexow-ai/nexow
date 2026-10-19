@@ -102,6 +102,9 @@
     "alreadyAttached": "Already attached",
     "attachmentMissing": "Deleted",
     "usedByCode": "In use",
-    "kindPublicApi": "Public API"
+    "kindPublicApi": "Public API",
+    "filterBackends": "Backends",
+    "kindBackend": "Backend",
+    "noBackendsYet": "No backends yet. Deploy a widget's backend from its Backend tab and it'll show up here to attach."
   }
 }

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Side panels mounted once; push vs overlay is a CSS positioning change only so
-// toggling overlay never tears down heavy panel trees (Agents/Bots graphs, etc.).
+// toggling overlay never tears down heavy panel trees (Community's feed, etc.).
 // DOM order matches PANEL_ACTIONS in usePanels.ts — the strip's DEFAULT left →
 // right order. Dragging the header buttons into a custom order reorders the strip
 // only; open panels keep stacking in catalogue order.
 //
 // WHEN "ONCE" HAPPENS. Rendering every one of them on the first tick linked every
-// panel tree — Community's feed, Bots' editors, Settings' every tab — into the ENTRY
+// panel tree — Community's feed, Copilot's chat, Settings' every tab — into the ENTRY
 // chunk and mounted them before the dashboard the user actually booted onto. That entry chunk
 // is what a phone has to download, parse and run before anything paints, and iOS
 // gives a WKWebView tab a far tighter budget than desktop Chrome does. So each panel
@@ -77,8 +77,8 @@ const allPanelIds = computed(() => [
 
 /** Hard deadline for each warm-up step. A hidden tab may never go idle in the way
  *  requestIdleCallback wants, and panels that never mount are worse than panels
- *  that mount during a busy frame: the account's connection-request badge and the
- *  bots inbox count are loaded by their panels at mount. */
+ *  that mount during a busy frame: the account's connection-request badge is
+ *  loaded by its panel at mount. */
 const WARMUP_DEADLINE_MS = 600
 /** Gap between one panel finishing its warm-up and the next starting. */
 const WARMUP_STEP_MS = 120
@@ -88,7 +88,7 @@ const WARMUP_STEP_MS = 120
  *
  * The warm-up used to flip a single flag, which mounted all thirteen panels in the
  * same tick — thirteen dynamic imports resolving together and thirteen component
- * trees (Community's feed, Bots' editors, Settings' every tab) constructed back to
+ * trees (Community's feed, Copilot's chat, Settings' every tab) constructed back to
  * back, about a second into the boot. On a phone that lands squarely on top of the
  * canvas mounting its widgets, and it is a large part of why the app used to go deaf
  * right after the splash left.
@@ -294,8 +294,6 @@ const paneStyle = (id: string) => (sliding[id] === 'out' ? { '--nexow-panel-w': 
 /** Filename fragment each panel's async chunk URL contains. */
 const CHUNK_MARK: Record<string, string> = {
   library: 'LibraryPanel',
-  bots: 'BotsPanel',
-  agents: 'AgentsPanel',
   copilot: 'CopilotPanel',
   account: 'AccountPanel',
   reputation: 'ReputationPanel',
@@ -424,8 +422,6 @@ watch(
          mount only (see the header) — Vue keeps the template's order as each
          one arrives, so a panel that mounts early can't jump the queue. -->
     <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" :style="paneStyle('library')" />
-    <LazyBotsPanel v-if="mounts('bots')" :class="paneClass('bots')" :style="paneStyle('bots')" />
-    <LazyAgentsPanel v-if="mounts('agents')" :class="paneClass('agents')" :style="paneStyle('agents')" />
     <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" :style="paneStyle('copilot')" />
     <LazyKwamiPanel v-if="mounts('kwami')" :class="paneClass('kwami')" :style="paneStyle('kwami')" />
     <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" :style="paneStyle('account')" />

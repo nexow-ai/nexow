@@ -22,7 +22,11 @@ import {
   toChatAttachment,
   useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
+import { messageUsage } from '~/widgets/chatTranscript'
+import type { ChatMode } from '~/widgets/chatCommands'
+import { addUsage, zeroUsage } from '~/codegen/usage'
 import {
+  aiFailureDetail,
   AiStreamInterruptedError,
   AiUnavailableError,
   AuthRequiredError,
@@ -43,7 +47,7 @@ import {
   estimateTokens,
   planCompaction
 } from '~/codegen/aiContext'
-import { widgetContextLimit } from '~/codegen/config'
+import { turnModel, widgetContextLimit } from '~/codegen/config'
 import { summarizeWidgetChat } from '~/composables/codegen/useAnthropicStream'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { recordUsage } from '~/composables/account/useUsage'
@@ -181,10 +185,16 @@ async function resolvePinned(ids: string[]): Promise<{ id: string; name: string 
 // pulls in the AI client, connections and prefs).
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
+// The composer's queue, mode and notes live in a leaf module so the widget host can read
+// the queue without importing this composable.
+import { composerState, type ChatNote, type QueuedPrompt } from '~/widgets/chatComposerState'
+export type { ChatNote, QueuedPrompt }
+
 export function useWidgetChat(widgetId: () => string) {
   // `thinking` is the live reasoning feed for this widget's run — read here so a turn
   // the user STOPS keeps the reasoning it had gathered, exactly like a settled one.
-  const { chatMessages, generating, activeTurnId, thinking } = useWidgetGeneration(widgetId())
+  // `events` is the live timeline: the Stop path reads the partial prose from it.
+  const { chatMessages, generating, activeTurnId, thinking, events: liveEvents } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
@@ -195,8 +205,77 @@ export function useWidgetChat(widgetId: () => string) {
   const { model: aiModel, mode: aiMode } = useApiKey()
   const attachments = useWidgetChatAttachments(widgetId)
 
+  // Composer state that must outlive any one instance of this composable (it is built
+  // by the chat panel, the runtime host's auto-repair scope, the Docs tab, the links
+  // rebuild bar and the Copilot's tool deps): a queue of prompts typed mid-turn, the
+  // build/plan mode for the next turn, local notes, and whether a send() is running.
+  // All per widget, none persisted.
+  const { queue, mode, notes, inFlight } = composerState(widgetId())
+
   const messages = chatMessages
-  const sending = computed(() => generating.value)
+  // Busy from the moment a turn is sent, not from when the AI layer starts: assembling
+  // the context (venue briefs, the repo, recent issues) can take seconds, and a second
+  // Enter in that window used to start a parallel turn instead of queueing.
+  const sending = computed(() => generating.value || inFlight.value)
+
+  function enqueue(item: Omit<QueuedPrompt, 'id' | 'at'>): QueuedPrompt {
+    const q: QueuedPrompt = { id: uid(), at: Date.now(), ...item }
+    queue.value = [...queue.value, q]
+    return q
+  }
+  function dequeue(id: string): void {
+    queue.value = queue.value.filter((q) => q.id !== id)
+  }
+  /** Empty the queue and hand its items back (Stop returns them to the composer). */
+  function takeQueue(): QueuedPrompt[] {
+    const items = queue.value
+    queue.value = []
+    return items
+  }
+  function setMode(next: ChatMode): void {
+    mode.value = next
+  }
+  function note(kind: ChatNote['kind'], text?: string): void {
+    notes.value = [...notes.value, { id: uid(), kind, text, at: Date.now() }]
+  }
+  function clearNotes(): void {
+    notes.value = []
+  }
+  /** Everything this thread has spent so far (every assistant turn's usage). */
+  const cost = computed(() => {
+    let total = zeroUsage()
+    let turns = 0
+    for (const m of chatMessages.value) {
+      if (m.role !== 'assistant') continue
+      const u = messageUsage(m)
+      if (!u) continue
+      turns++
+      total = addUsage(total, u)
+    }
+    return { turns, usage: total }
+  })
+
+  /** The last text block of the live timeline — the partial answer a Stop keeps. */
+  function livePartialText(): string {
+    const list = liveEvents?.value ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ev = list[i]!
+      if (ev.type === 'text') return ev.text
+    }
+    return ''
+  }
+
+  /** Send the next queued prompt once the composer is free. One at a time, on a
+   *  microtask so the settling turn's own finally has fully unwound first. */
+  function drainQueue(): void {
+    const next = queue.value[0]
+    if (!next || generating.value || inFlight.value || builds.value[widgetId()]) return
+    queue.value = queue.value.slice(1)
+    queueMicrotask(() => {
+      if (next.attachments?.length) attachments.restage(next.attachments)
+      void send(next.text, { plan: next.plan, mentionedFiles: next.mentionedFiles })
+    })
+  }
 
   /**
    * Tell the server this turn's result is durably persisted on the client, so its build job
@@ -236,7 +315,7 @@ export function useWidgetChat(widgetId: () => string) {
       return
     }
     try {
-      await $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
+      await $fetch<unknown>('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
     } catch {
       // Never surface: the user has their widget, and the fallback is a no-op re-run.
     }
@@ -534,7 +613,150 @@ export function useWidgetChat(widgetId: () => string) {
   /** Send one user message: append the turn, stream the assistant reply, and — if the
    *  model built the widget — persist it as a new version. Resolves to whether a new
    *  version was written (so the host can react, e.g. auto-title on the first build). */
-  async function send(text: string, opts?: { auto?: boolean }): Promise<{ builtVersion: boolean } | null> {
+  /**
+   * The context a turn about `text` is built from: the pinned connections, the current
+   * tree, the capability cards with briefs, and the reference-doc index. Shared by send()
+   * and prewarm(), so the stable block a pre-warm caches is the one the turn then sends.
+   */
+  async function turnContext(text: string) {
+    const pinnedIds = prefs.value.venueIds
+    // A pinned id is a venue OR one entry of the keyless Public APIs directory
+    // (`public_apis:<slug>`, see publicApiDirectory). A directory entry has no venue
+    // record, so without this it reached the model as a bare slug — the picker let
+    // the user name the API and the prompt then said nothing about it. Resolving it
+    // hands over what the directory actually knows: what it serves and where its
+    // documentation is.
+    const pinned = await resolvePinned(pinnedIds)
+    let currentCode = ''
+    let currentFiles: WidgetFile[] = []
+    let providersWithBriefs: ReturnType<typeof providerInfo> = []
+    let docIndex: ReturnType<typeof connectedVenueDocs> = []
+    try {
+      await versions.refresh()
+      currentCode = versions.activeVersion.value?.code ?? ''
+      // The tree the model edits. A legacy widget reads as one index.js, so the prompt
+      // and the tools describe the same repo either way.
+      currentFiles = versionFiles(versions.activeVersion.value)
+      // WHICH VENUES THIS CONVERSATION IS ABOUT — accumulated, not recomputed.
+      //
+      // The relevance match runs over the user's message AND the current module, both
+      // of which change every turn, so the matched set moves for reasons that have
+      // nothing to do with what the user connected: it moves the first time a widget
+      // HAS any code at all (turn 1 matches against an empty string, turn 2 against a
+      // module), and again whenever the wording shifts. Those venues' briefs and doc
+      // index are the bulk of the cacheable prefix, so recomputing them per turn threw
+      // the cache away on exactly the turns it was meant to serve — and a miss here is
+      // not neutral, it re-WRITES ~112KB at 1.25x to build an entry the next turn will
+      // miss just as badly.
+      //
+      // Unioning instead makes the set grow-only: it still picks up a venue the moment
+      // the conversation needs one (nothing is withheld from the model), but it never
+      // drops one just because this turn's phrasing stopped mentioning it. So the
+      // prefix changes when the conversation genuinely widens — once, and then holds —
+      // instead of on every turn.
+      // Every file, not the entry: a `provider:` named only in lib/data.js has to pull
+      // that venue's brief and docs exactly as one in index.js does.
+      const relevantTo = `${text}\n${scannableCode(versions.activeVersion.value)}`
+      const venueIds = widenContextVenues(widgetId(), [
+        ...connectedVenueDocs(relevantTo).map((d) => d.id),
+        ...pinnedIds
+      ])
+      const providers = providerInfo()
+      const briefs = await venueBriefs(venueIds)
+      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+      providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
+      docIndex = venueDocs(venueIds)
+    } catch (err) {
+      // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
+      // it alone — losing the capability cards would make the model forget every
+      // connection the user has.
+      console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
+      try {
+        providersWithBriefs = providerInfo()
+      } catch {
+        providersWithBriefs = []
+      }
+    }
+
+    return { pinned, currentCode, currentFiles, providersWithBriefs, docIndex }
+  }
+
+  /**
+   * Pre-warm the prompt cache for the turn the user is typing.
+   *
+   * The first turn of a session — or the first after a pause longer than the 5-minute
+   * prompt cache — reprocesses its whole ~60k-token prefix before the first token
+   * (measured 7.1 s, against ~1 s warm), which is most of the "it takes forever to start"
+   * wait. The composer calls this while the user types; it caches the exact prefix the
+   * turn will send, so by the time they press send the turn starts warm.
+   *
+   * At most once per prefix per cache lifetime. A pre-warm the user follows with a send
+   * costs nothing extra (the turn reads the entry instead of writing it); one they
+   * abandon costs that one cache write.
+   */
+  const PREWARM_TTL_MS = 4 * 60_000
+  let warmed: { key: string; at: number } | null = null
+  async function prewarm(draft: string): Promise<void> {
+    const t = draft.trim()
+    // Nothing to warm yet; a turn already running (its own rounds keep the cache warm);
+    // or a shared screen, where the host pays for turns and a guest's draft must not.
+    if (t.length < 3 || generating.value || builds.value[widgetId()] || widgetCollabId(widgetId())) return
+    try {
+      const ctx = await turnContext(t)
+      const { stable } = buildChatTurnParts({
+        text: t,
+        previousCode: ctx.currentCode,
+        previousFiles: ctx.currentFiles,
+        providers: ctx.providersWithBriefs,
+        docIndex: ctx.docIndex,
+        pinned: ctx.pinned
+      })
+      const p = prefs.value
+      // Everything the cached prefix depends on: transport, model, thinking/effort, tools.
+      const key = [aiMode.value, aiModel.value, p.reasoningLevel, p.webSearch, p.turbo, stable].join('\u0000')
+      if (warmed?.key === key && Date.now() - warmed.at < PREWARM_TTL_MS) return
+      // Claimed BEFORE the call and kept on failure: a 402 or an outage must not be
+      // retried on every keystroke. The turn then simply starts cold, as it did before.
+      warmed = { key, at: Date.now() }
+      const usage = await ai.prewarm({
+        stable,
+        fast: p.reasoningLevel === 'fast',
+        deepThink: p.reasoningLevel === 'deep',
+        webSearch: p.webSearch,
+        speed: p.turbo ? 'fast' : undefined
+      })
+      if (usage && totalTokens(usage) > 0) {
+        const { billingModel } = turnModel(aiModel.value, p.turbo ? 'fast' : undefined)
+        void recordUsage({ kind: 'widget', mode: aiMode.value, model: billingModel, widgetId: widgetId(), label: 'warm build cache', usage })
+      }
+    } catch {
+      /* best-effort: nothing breaks without a warm cache */
+    }
+  }
+
+  /** Run one turn. One at a time per widget, across every instance of this composable;
+   *  a prompt queued behind it goes out once it has fully settled. */
+  async function send(
+    text: string,
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+  ): Promise<{ builtVersion: boolean } | null> {
+    if (inFlight.value) return null
+    inFlight.value = true
+    try {
+      return await runTurn(text, opts)
+    } finally {
+      inFlight.value = false
+      // A prompt typed while this turn ran goes out now that the composer is free. Here,
+      // after the flag clears: from inside the turn, the queued send would be refused
+      // by the very turn it waited for, after being taken off the queue.
+      drainQueue()
+    }
+  }
+
+  async function runTurn(
+    text: string,
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+  ): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
@@ -675,6 +897,10 @@ export function useWidgetChat(widgetId: () => string) {
     // Wall-clock for THIS turn: what the user actually waits, so the cost of turning
     // reasoning on is visible next to the tokens it spent.
     const startedAt = Date.now()
+    // The prose streamed so far — what is on screen when the user reaches for Stop.
+    // A local string, not a per-chunk patch of the messages array (which re-rendered the
+    // whole thread per token); the transcript paints the live turn from the timeline.
+    let partialText = ''
     // Whether the request actually left. The catch below reads a settled-but-error-free
     // AI layer as "the user pressed Stop" and retracts the turn — true only once a turn
     // is in flight. Before that the same state means the turn died while being ASSEMBLED,
@@ -708,64 +934,7 @@ export function useWidgetChat(widgetId: () => string) {
       // connections picker are always included — that pick is an explicit instruction,
       // and it is the only way a keyless venue (no stored credential, so invisible to
       // the connected-venue scan) can contribute its docs at all.
-      const pinnedIds = prefs.value.venueIds
-      // A pinned id is a venue OR one entry of the keyless Public APIs directory
-      // (`public_apis:<slug>`, see publicApiDirectory). A directory entry has no venue
-      // record, so without this it reached the model as a bare slug — the picker let
-      // the user name the API and the prompt then said nothing about it. Resolving it
-      // hands over what the directory actually knows: what it serves and where its
-      // documentation is.
-      const pinned = await resolvePinned(pinnedIds)
-      let currentCode = ''
-      let currentFiles: WidgetFile[] = []
-      let providersWithBriefs: ReturnType<typeof providerInfo> = []
-      let docIndex: ReturnType<typeof connectedVenueDocs> = []
-      try {
-        await versions.refresh()
-        currentCode = versions.activeVersion.value?.code ?? ''
-        // The tree the model edits. A legacy widget reads as one index.js, so the prompt
-        // and the tools describe the same repo either way.
-        currentFiles = versionFiles(versions.activeVersion.value)
-        // WHICH VENUES THIS CONVERSATION IS ABOUT — accumulated, not recomputed.
-        //
-        // The relevance match runs over the user's message AND the current module, both
-        // of which change every turn, so the matched set moves for reasons that have
-        // nothing to do with what the user connected: it moves the first time a widget
-        // HAS any code at all (turn 1 matches against an empty string, turn 2 against a
-        // module), and again whenever the wording shifts. Those venues' briefs and doc
-        // index are the bulk of the cacheable prefix, so recomputing them per turn threw
-        // the cache away on exactly the turns it was meant to serve — and a miss here is
-        // not neutral, it re-WRITES ~112KB at 1.25x to build an entry the next turn will
-        // miss just as badly.
-        //
-        // Unioning instead makes the set grow-only: it still picks up a venue the moment
-        // the conversation needs one (nothing is withheld from the model), but it never
-        // drops one just because this turn's phrasing stopped mentioning it. So the
-        // prefix changes when the conversation genuinely widens — once, and then holds —
-        // instead of on every turn.
-        // Every file, not the entry: a `provider:` named only in lib/data.js has to pull
-        // that venue's brief and docs exactly as one in index.js does.
-        const relevantTo = `${t}\n${scannableCode(versions.activeVersion.value)}`
-        const venueIds = widenContextVenues(widgetId(), [
-          ...connectedVenueDocs(relevantTo).map((d) => d.id),
-          ...pinnedIds
-        ])
-        const providers = providerInfo()
-        const briefs = await venueBriefs(venueIds)
-        const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
-        providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-        docIndex = venueDocs(venueIds)
-      } catch (err) {
-        // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
-        // it alone — losing the capability cards would make the model forget every
-        // connection the user has.
-        console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
-        try {
-          providersWithBriefs = providerInfo()
-        } catch {
-          providersWithBriefs = []
-        }
-      }
+      const { pinned, currentCode, currentFiles, providersWithBriefs, docIndex } = await turnContext(t)
 
       // Prior turns (plain text) + the current user turn (built with context). Skip the
       // still-streaming placeholder and the current user turn (it becomes `latest`).
@@ -779,6 +948,10 @@ export function useWidgetChat(widgetId: () => string) {
       // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
       // error into chat from memory. Handing it to the model is the difference between an
       // agent that can fix its own output and one that cannot see it.
+      // Plan mode is an intent for THIS turn: explicit from a queued prompt, else the
+      // composer's current mode. The prompt carries its instruction and the loop refuses
+      // the write tools, so both must read the same flag.
+      const plan = opts?.plan ?? (opts?.auto ? false : mode.value === 'plan')
       const { stable, volatile } = buildChatTurnParts({
         text: t,
         previousCode: currentCode,
@@ -786,7 +959,11 @@ export function useWidgetChat(widgetId: () => string) {
         providers: providersWithBriefs,
         docIndex,
         pinned,
-        knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
+        knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null),
+        // Built here for both transports: the route only builds the turn itself for a
+        // `turn` body (mobile), and a BYOK turn never reaches it.
+        plan,
+        mentionedFiles: opts?.mentionedFiles
       })
       // Attachments turn the current turn into a content-block list (media first, then
       // the built text). Earlier turns replay as plain text — their bytes are gone by
@@ -823,8 +1000,20 @@ export function useWidgetChat(widgetId: () => string) {
       // assembled from async venue briefs and cannot be rebuilt just to redraw a badge.
       const promptTokens = estimateContextTokens(apiMessages)
 
+      // Stop pressed while the context was assembling: there is no request to abort yet,
+      // so stop() only released the turn id. Don't send it: retract the empty turn as a
+      // Stop on an empty reply would (the caller hands the prompt back to the composer).
+      if (activeTurnId.value !== turnId) {
+        chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
+        persist({ replace: true })
+        return null
+      }
+
       started = true
-      const { text: reply, code, files, usage, thinking, actions } = await ai.chat({
+      // Turbo is read once per turn: the request and the usage record must agree on it.
+      const turbo = prefs.value.turbo
+      const { billingModel } = turnModel(aiModel.value, turbo ? 'fast' : undefined)
+      const { text: reply, code, files, usage, thinking, actions, events } = await ai.chat({
         apiMessages,
         previousFiles: currentFiles,
         docIndex,
@@ -840,7 +1029,14 @@ export function useWidgetChat(widgetId: () => string) {
         fast: prefs.value.reasoningLevel === 'fast',
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
-        onText: (full) => patch(asstId, { content: full }),
+        speed: turbo ? 'fast' : undefined,
+        // The loop's write refusal and the job record; the prompt half is built above.
+        plan,
+        mentionedFiles: opts?.mentionedFiles,
+        // No per-chunk `content` patch: the transcript renders the pending message from
+        // the live timeline (useWidgetGeneration.events); replacing the whole messages
+        // array per token was the costliest thing on the page during a build.
+        onText: (full) => { partialText = full },
         // The model declared the widget's HTTP API. Saved as a DRAFT — declaring
         // an API never publishes it; the author does that from the API tab,
         // where the consequences of spending their own credentials are stated.
@@ -872,6 +1068,7 @@ export function useWidgetChat(widgetId: () => string) {
         pending: false,
         actions: actions.length ? actions : undefined,
         thinking: thinking.trim() || undefined,
+        events: events?.length ? events : undefined,
         usage: usageForAnswerDisplay(usage && totalTokens(usage) > 0 ? usage : null, content || reply),
         durationMs: Date.now() - startedAt,
         promptTokens
@@ -895,7 +1092,7 @@ export function useWidgetChat(widgetId: () => string) {
         const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? [{ path: ENTRY_PATH, code: clean }])
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
-        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto })
+        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto, model: billingModel })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.
@@ -941,7 +1138,7 @@ export function useWidgetChat(widgetId: () => string) {
         // transcript stays honest about why it ends mid-sentence, and keep the reasoning
         // gathered so far. An empty placeholder still goes, prompt and all: there is
         // nothing to keep and a blank bubble is worse than no bubble.
-        const partial = chatMessages.value.find((m) => m.id === asstId)?.content ?? ''
+        const partial = partialText || livePartialText() || (chatMessages.value.find((m) => m.id === asstId)?.content ?? '')
         if (partial.trim()) {
           patch(asstId, {
             content: partial,
@@ -949,6 +1146,7 @@ export function useWidgetChat(widgetId: () => string) {
             stopped: true,
             retryable: true,
             thinking: thinking.value.trim() || undefined,
+            events: liveEvents?.value?.length ? liveEvents.value.slice() : undefined,
             durationMs: Date.now() - startedAt
           })
           persist()
@@ -1010,11 +1208,14 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
-      // A transport/network failure with nothing running server-side is transient —
-      // flag it retryable so the UI can offer a Retry button instead of a dead end.
-      // Content stays empty (never the raw exception text, e.g. "Failed to fetch") —
-      // the UI supplies friendly generic copy for an error card with no other flag set.
-      patch(asstId, { content: '', pending: false, error: true, retryable: true })
+      // Anything else is flagged retryable so the UI offers Retry instead of a dead end.
+      // Content stays empty (never the raw exception text, e.g. "Failed to fetch"). A
+      // network drop gets the card's generic "check your connection" copy; any other
+      // failure carries what it said (a server 400/413/500 message, the SDK's own
+      // sentence) — relaying none of it is what made every server-side failure read as
+      // the user's connection.
+      const errorDetail = aiFailureDetail(e) || undefined
+      patch(asstId, { content: '', pending: false, error: true, retryable: true, errorDetail })
       persist()
       return null
     } finally {
@@ -1057,7 +1258,10 @@ export function useWidgetChat(widgetId: () => string) {
    *    which is how a build started on another device, or before a reload, can be named
    *    at all.
    */
-  function stop(): void {
+  function stop(): QueuedPrompt[] {
+    // The queue is taken BEFORE the abort, so the settling turn's drain finds nothing
+    // and nothing fires after an interrupt; the caller puts the texts back in the draft.
+    const returned = takeQueue()
     let turnId = activeTurnId.value
     if (!turnId) {
       for (let i = chatMessages.value.length - 1; i >= 0; i--) {
@@ -1071,12 +1275,13 @@ export function useWidgetChat(widgetId: () => string) {
     compactController?.abort()
     ai.abort(turnId ?? undefined)
     clearBuildMirror()
+    return returned
   }
 
   /** Retry the last turn (after a transient failure): drop the failed assistant
    *  reply and its user message, then resend that message so a fresh turn runs. */
   async function retry(): Promise<{ builtVersion: boolean } | null> {
-    if (generating.value) return null
+    if (sending.value) return null
     // Walk back to the most recent user message (the turn that failed is last).
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
@@ -1100,6 +1305,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
+    notes.value = []
     clearContextVenues(widgetId())
     persist({ replace: true })
   }
@@ -1108,7 +1314,7 @@ export function useWidgetChat(widgetId: () => string) {
    *  everything after it so the user can edit and resend. App-sent auto-repair
    *  turns are skipped — editing those would only re-queue a system prompt. */
   function editLastPrompt(): string | null {
-    if (generating.value) return null
+    if (sending.value) return null
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
       const m = chatMessages.value[i]!
@@ -1135,6 +1341,7 @@ export function useWidgetChat(widgetId: () => string) {
   return {
     messages,
     send,
+    prewarm,
     autoRepair,
     retry,
     editLastPrompt,
@@ -1143,6 +1350,17 @@ export function useWidgetChat(widgetId: () => string) {
     backgroundBuilding,
     stop,
     reset,
+    // Composer state shared across every instance of this widget's chat.
+    queue,
+    enqueue,
+    dequeue,
+    takeQueue,
+    mode,
+    setMode,
+    notes,
+    note,
+    clearNotes,
+    cost,
     // How full the next request is, and the fold that empties it.
     contextTokens,
     contextLimit,

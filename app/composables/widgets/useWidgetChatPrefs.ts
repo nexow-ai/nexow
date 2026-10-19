@@ -4,12 +4,17 @@
 //
 //   - reasoningLevel: fast / balanced / deep → thinking + output effort.
 //   - webSearch:      expose Anthropic's web_search server tool during a build.
+//   - turbo:          run builds on FAST_CODEGEN_MODEL at fast output speed — several
+//                     times faster to write, at a premium price. Off by default.
 //   - venueIds:       connections the user PINNED to this conversation, so their
 //                     briefs and reference-doc tree are injected whatever the turn
 //                     says (the automatic relevance match only covers venues the
 //                     message plausibly names — see useWidgetChat).
 //
-// Fast (reasoning off) is the DEFAULT — builds stay snappy unless the user opts in.
+// Balanced (reasoning on, shown live) is the DEFAULT. Fast used to be, to keep builds
+// snappy — but with reasoning off a build shows nothing at all until its first tool
+// call, and measured against the same build the reasoning costs only ~1-4 s per round
+// (~60 output tokens) while it fills exactly that silence. Fast stays one tap away.
 // The composer's old 3-way dial (Fast/Balanced/Deep) cost a toolbar row for a choice
 // that mostly meant "how much do I want to watch it think", so it was replaced by a
 // single Reasoning button (see toggleReasoning) — a plain on/off next to Web. On is
@@ -42,6 +47,8 @@ export function isWidgetReasoningLevel(v: unknown): v is WidgetReasoningLevel {
 interface ChatPrefs {
   reasoningLevel: WidgetReasoningLevel
   webSearch: boolean
+  /** Turbo: fast-mode builds (see FAST_CODEGEN_MODEL). Premium-priced, so opt-in. */
+  turbo: boolean
   /** Venue ids pinned to this widget's conversation (order = pick order). */
   venueIds: string[]
 }
@@ -55,9 +62,9 @@ interface LegacyChatPrefs {
 const STORAGE_KEY = 'nexow-widget-chat-prefs'
 // webSearch defaults ON, same as Copilot (useCopilotPrefs) — a build that needs a
 // live camera URL, a current API shape, or "what's the endpoint for X" should not
-// require the user to discover and flip a toggle first. Reasoning defaults OFF
-// (Fast): opt-in via the Reasoning button when the user wants to watch it think.
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: true, venueIds: [] }
+// require the user to discover and flip a toggle first. Reasoning defaults ON
+// (Balanced) — see the header; the Reasoning button turns it off.
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, turbo: false, venueIds: [] }
 let _initialized = false
 
 /**
@@ -65,11 +72,10 @@ let _initialized = false
  * `reasoningLevel` IS the migration marker — no separate flag to keep in sync, and the
  * conversion is idempotent.
  *
- * Legacy entries map deep → 'deep' and everything else → DEFAULTS (Fast). An explicit
- * deep-think choice is the one signal worth preserving; a bare `fastResponse: false`
- * from the old default is not a deliberate "turn reasoning on" and lands on Fast with
- * the current product default. Widgets that already store `reasoningLevel: 'balanced'`
- * keep that choice across reloads.
+ * Legacy entries map deep → 'deep' and everything else → DEFAULTS (Balanced). An
+ * explicit deep-think choice is the one signal worth preserving; a bare boolean pair from
+ * an old default is not a deliberate choice and lands on the current product default.
+ * Widgets that already store a `reasoningLevel` (Fast included) keep it across reloads.
  */
 function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): ChatPrefs {
   if (!raw) return { ...DEFAULTS }
@@ -79,6 +85,7 @@ function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): 
   return {
     reasoningLevel: level,
     webSearch: raw.webSearch ?? DEFAULTS.webSearch,
+    turbo: raw.turbo === true,
     // Defensive: this blob also arrives from another device via the settings
     // applier, so a malformed/absent list must degrade to "nothing pinned".
     venueIds: Array.isArray(raw.venueIds) ? raw.venueIds.filter((v): v is string => typeof v === 'string') : []
@@ -162,7 +169,7 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     setReasoning(prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast')
   }
 
-  function toggle(key: 'webSearch'): void {
+  function toggle(key: 'webSearch' | 'turbo'): void {
     all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
   }
 

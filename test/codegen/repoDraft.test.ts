@@ -16,6 +16,36 @@ describe('isRepoTool', () => {
   })
 })
 
+describe('the app manifest and backend layout are enforced at the tool boundary', () => {
+  const entry = f(ENTRY_PATH, 'export function render(){}')
+  const manifest = JSON.stringify({ version: 1, slug: 'app', name: 'App' })
+
+  it('refuses an invalid app.json and names the fields; accepts a valid one', () => {
+    const d = createRepoDraft([entry])
+    const bad = d.apply('write_file', { path: 'app.json', content: JSON.stringify({ version: 2, slug: 'Bad Slug', name: 'x' }) })
+    expect(bad).toContain('app.json was not written')
+    expect(bad).toContain('version')
+    expect(bad).toContain('slug')
+    expect(d.snapshot().map((x) => x.path)).toEqual([ENTRY_PATH])
+    expect(d.apply('write_file', { path: 'app.json', content: manifest })).toContain('Created app.json')
+  })
+
+  it('refuses an edit that would leave the manifest unparseable', () => {
+    const d = createRepoDraft([entry, f('app.json', manifest)])
+    const out = d.apply('edit_file', { path: 'app.json', old_string: '"version":1', new_string: '"version":1,' })
+    expect(out).toContain('not valid JSON')
+    expect(d.snapshot().find((x) => x.path === 'app.json')?.code).toBe(manifest)
+  })
+
+  it('refuses a NEW non-module under backend/ and still edits an existing one', () => {
+    const d = createRepoDraft([entry])
+    expect(d.apply('write_file', { path: 'backend/data.json', content: '{}' })).toContain('Only .js modules')
+    expect(d.apply('write_file', { path: 'backend/index.js', content: 'export default {}' })).toContain('Created backend/index.js')
+    const d2 = createRepoDraft([entry, f('backend/old.json', '{}')])
+    expect(d2.apply('write_file', { path: 'backend/old.json', content: '{"a":1}' })).toContain('Wrote backend/old.json')
+  })
+})
+
 describe('the documentation layout is enforced at the tool boundary', () => {
   it('refuses a NEW markdown file outside docs/, and names where it goes', () => {
     const d = createRepoDraft(legacy('export function render(){}'))
@@ -274,5 +304,44 @@ describe('repoMap', () => {
     expect(map).toContain('imports: ./lib/fmt.js')
     expect(map).toContain('exports: fmt, PAD')
     expect(map).toContain('2 files')
+  })
+})
+
+describe('lastChange / lastOk / lane scopes (transcript rows + subagent reads)', () => {
+  it('reports what each mutating call did, and nothing for reads and refusals', async () => {
+    const { createRepoDraft } = await import('~/codegen/repoDraft')
+    const d = createRepoDraft([{ path: 'index.js', code: 'export async function render(ctx) {}\nconst a = 1\n' }])
+    d.apply('read_file', { path: 'index.js' })
+    expect(d.lastChange).toBeNull()
+    expect(d.lastOk).toBe(true)
+    d.apply('write_file', { path: 'lib/a.js', content: 'export const a = 1\nexport const b = 2\n' })
+    expect(d.lastChange).toMatchObject({ op: 'create', path: 'lib/a.js', lines: 3 })
+    d.apply('edit_file', { path: 'index.js', old_string: 'const a = 1', new_string: 'const a = 2\nconst b = 3' })
+    expect(d.lastChange).toMatchObject({ op: 'edit', path: 'index.js', line: 2, replacements: 1, added: 2, removed: 1 })
+    d.apply('edit_file', { path: 'index.js', old_string: 'nope', new_string: 'x' })
+    expect(d.lastOk).toBe(false)
+    expect(d.lastChange).toBeNull()
+    d.apply('read_file', { path: 'missing.js' })
+    expect(d.lastOk).toBe(false)
+    d.apply('move_file', { from: 'lib/a.js', to: 'lib/b.js' })
+    expect(d.lastChange).toMatchObject({ op: 'move', path: 'lib/b.js' })
+    d.apply('delete_file', { path: 'lib/b.js' })
+    expect(d.lastChange).toMatchObject({ op: 'delete', path: 'lib/b.js' })
+  })
+
+  it('a subagent lane has its own re-read de-dup and its own read budget', async () => {
+    const { createRepoDraft, READ_BUDGET_CHARS, SUBAGENT_READ_BUDGET_CHARS } = await import('~/codegen/repoDraft')
+    const big = 'x'.repeat(SUBAGENT_READ_BUDGET_CHARS + 10)
+    const d = createRepoDraft([{ path: 'index.js', code: 'export async function render(ctx) {}' }, { path: 'lib/big.js', code: big }, { path: 'lib/small.js', code: 'export const s = 1' }])
+    d.apply('read_file', { path: 'index.js' })
+    // The builder read it; a review agent's first read must still return the file.
+    expect(d.apply('read_file', { path: 'index.js' }, 'tu9')).toContain('render(ctx)')
+    expect(d.apply('read_file', { path: 'index.js' }, 'tu9')).toContain('unchanged since you read it')
+    // The child's budget is its own and smaller…
+    d.apply('read_file', { path: 'lib/big.js' }, 'tu9')
+    expect(d.apply('read_file', { path: 'lib/small.js' }, 'tu9')).toContain('Read budget for this turn is used up')
+    // …and the builder's budget is untouched by it.
+    expect(SUBAGENT_READ_BUDGET_CHARS).toBeLessThan(READ_BUDGET_CHARS)
+    expect(d.apply('read_file', { path: 'lib/big.js' })).toContain('lib/big.js (1 lines)')
   })
 })

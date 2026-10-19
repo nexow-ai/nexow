@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
 // PromptChat owns the auto-title-on-first-message flow (moved out of PromptPanel):
@@ -10,6 +11,11 @@ import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
 const messages = ref<any[]>([])
 const sending = ref(false)
+// This tab's live build. useWidgetGeneration is per-widget shared state, so the mock
+// hands these to every caller asking for 'w1' (PromptChat, the transcript, the status
+// line) and an idle store to any other key.
+const generating = ref(false)
+const liveEvents = ref<any[]>([])
 const backgroundBuilding = ref(false)
 const error = ref<string | null>(null)
 const history = ref<any[]>([])
@@ -23,7 +29,7 @@ const restore = vi.fn(async () => {})
 const select = vi.fn()
 const selectedVersion = ref<any>(null)
 const generateTitle = vi.fn(async () => 'BTC Candles')
-const stop = vi.fn()
+const stop = vi.fn(() => [] as any[])
 const retry = vi.fn(async () => ({ builtVersion: false }))
 const editLastPrompt = vi.fn(() => 'edited prompt')
 const hydrate = vi.fn(async () => {})
@@ -34,6 +40,15 @@ const contextRatio = ref(0)
 const contextLimit = ref(200_000)
 const compacting = ref(false)
 const compactContext = vi.fn(async () => true)
+// Composer state shared across instances (queue / mode / notes), and the cost summary.
+const queue = ref<any[]>([])
+const mode = ref<'build' | 'plan'>('build')
+const notes = ref<any[]>([])
+const enqueue = vi.fn((item: any) => { queue.value = [...queue.value, { id: `q${queue.value.length}`, at: 1, ...item }] })
+const dequeue = vi.fn((id: string) => { queue.value = queue.value.filter((q) => q.id !== id) })
+const setMode = vi.fn((next: 'build' | 'plan') => { mode.value = next })
+const note = vi.fn()
+const reset = vi.fn()
 
 // Composer context: the connections pinned to this conversation and the files
 // staged on the next turn. Both are per-widget stores of their own, mocked here so
@@ -44,7 +59,7 @@ const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
-const toggle = vi.fn((key: 'webSearch') => {
+const toggle = vi.fn((key: 'webSearch' | 'turbo') => {
   prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
 })
 const toggleReasoning = vi.fn(() => {
@@ -95,6 +110,7 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
     messages,
     send,
+    prewarm: vi.fn(async () => {}),
     retry,
     editLastPrompt,
     hydrate,
@@ -114,7 +130,42 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     contextLimit,
     contextRatio,
     compacting,
-    compactContext
+    compactContext,
+    queue,
+    enqueue,
+    dequeue,
+    takeQueue: vi.fn(() => []),
+    mode,
+    setMode,
+    notes,
+    note,
+    clearNotes: vi.fn(),
+    reset,
+    cost: computed(() => ({ turns: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } })),
+    activeVersion: ref(null),
+    latestVersion: ref(null)
+  }))
+}))
+
+// The live generation store the transcript paints the pending turn from.
+vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
+  useWidgetGeneration: vi.fn((id: string) => ({
+    generating: id === 'w1' ? generating : ref(false),
+    streamedCode: ref(''),
+    streamPath: ref(''),
+    error: ref(null),
+    revision: ref(0),
+    phase: ref('idle'),
+    thinking: ref(''),
+    docReads: ref([]),
+    searches: ref([]),
+    probes: ref([]),
+    agents: ref([]),
+    startedAt: ref(null),
+    events: id === 'w1' ? liveEvents : ref([]),
+    outputChars: ref(0),
+    chatMessages: messages,
+    activeTurnId: ref(null)
   }))
 }))
 
@@ -162,8 +213,13 @@ const stubs = {
 }
 
 beforeEach(() => {
+  // Like state is shared per widget (useState) — a liked turn from one case must not
+  // short-circuit the next.
+  clearNuxtState('nexow-widget-liked-w1')
   messages.value = []
   sending.value = false
+  generating.value = false
+  liveEvents.value = []
   backgroundBuilding.value = false
   error.value = null
   history.value = []
@@ -174,6 +230,10 @@ beforeEach(() => {
   contextRatio.value = 0
   compacting.value = false
   compactContext.mockClear()
+  queue.value = []
+  mode.value = 'build'
+  notes.value = []
+  stop.mockReturnValue([])
   prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
   stagedAttachments.value = []
   userId.value = 'me'
@@ -194,7 +254,7 @@ async function mount(props: Record<string, unknown> = {}) {
 async function submit(wrapper: any, text: string) {
   const ta = wrapper.find('textarea')
   await ta.setValue(text)
-  await ta.trigger('keydown', { key: 'Enter', metaKey: true })
+  await ta.trigger('keydown', { key: 'Enter' })
   await new Promise((r) => setTimeout(r))
 }
 
@@ -206,7 +266,7 @@ describe('WidgetsPromptChat', () => {
 
     expect(generateTitle).toHaveBeenCalledWith('btc candlestick chart')
     expect(wrapper.emitted('rename')?.[0]).toEqual(['BTC Candles'])
-    expect(send).toHaveBeenCalledWith('btc candlestick chart')
+    expect(send).toHaveBeenCalledWith('btc candlestick chart', expect.objectContaining({ plan: false }))
   })
 
   it('does not auto-name when the widget already has a custom title', async () => {
@@ -216,7 +276,7 @@ describe('WidgetsPromptChat', () => {
 
     expect(generateTitle).not.toHaveBeenCalled()
     expect(wrapper.emitted('rename')).toBeFalsy()
-    expect(send).toHaveBeenCalledWith('btc candlestick chart')
+    expect(send).toHaveBeenCalledWith('btc candlestick chart', expect.objectContaining({ plan: false }))
   })
 
   it('does not auto-name once the widget already has versions (isFirstPrompt false)', async () => {
@@ -226,7 +286,7 @@ describe('WidgetsPromptChat', () => {
 
     expect(generateTitle).not.toHaveBeenCalled()
     expect(wrapper.emitted('rename')).toBeFalsy()
-    expect(send).toHaveBeenCalledWith('add a moving average')
+    expect(send).toHaveBeenCalledWith('add a moving average', expect.anything())
   })
 
   it('does not auto-name on a follow-up message (thread not empty)', async () => {
@@ -236,7 +296,7 @@ describe('WidgetsPromptChat', () => {
     await submit(wrapper, 'now add volume')
 
     expect(generateTitle).not.toHaveBeenCalled()
-    expect(send).toHaveBeenCalledWith('now add volume')
+    expect(send).toHaveBeenCalledWith('now add volume', expect.anything())
   })
 
   it('does not send when disabled (no key / credits)', async () => {
@@ -326,6 +386,18 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
+  it('says what a server-side failure said, not "check your connection"', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, errorDetail: 'Request body too large' }
+    ]
+    const wrapper = await mount()
+    const errorCard = wrapper.find('.border-error\\/40')
+    expect(errorCard.text()).toContain('The request failed')
+    expect(errorCard.text()).toContain('Request body too large')
+    expect(errorCard.text()).not.toContain("Couldn't reach the AI")
+  })
+
   it('never prices a failed turn — no duration/token line under an error card', async () => {
     // turnMetaById skips errored turns; the blank bubble's "671ms" was the tell that
     // the empty turn had been settled as a SUCCESS.
@@ -349,11 +421,25 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
   })
 
+  // Turbo runs builds on Opus 5.5 in fast mode — premium-priced, so it must read as
+  // off unless the widget opted in, and the button must actually flip it.
+  describe('the Turbo toggle', () => {
+    it('is off unless the widget opted in, and flips the preference', async () => {
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] }
+      const wrapper = await mount()
+      const button = wrapper.find('button[aria-label="Turbo"]')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      await button.trigger('click')
+      expect(toggle).toHaveBeenCalledWith('turbo')
+      expect(prefs.value.turbo).toBe(true)
+    })
+  })
+
   describe('the Reasoning toggle', () => {
-    it('sits after Web in the toolbar', async () => {
+    it('sits after Web in the toolbar, before Turbo', async () => {
       const wrapper = await mount()
       const labels = wrapper.findAll('.composer-toggle').map((b) => b.attributes('aria-label'))
-      expect(labels).toEqual(['Web', 'Reasoning'])
+      expect(labels).toEqual(['Web', 'Reasoning', 'Turbo'])
     })
 
     it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
@@ -394,25 +480,139 @@ describe('WidgetsPromptChat', () => {
     expect(removeAttachment).toHaveBeenCalledWith('f1')
   })
 
-  // Mid-build the composer folds to what the turn carries plus the way out of it.
-  it('while sending, keeps the context chips but drops every control except Stop', async () => {
+  // Mid-build the composer stays a composer: the controls are disabled (never hidden,
+  // so the row does not reflow), Send becomes Stop, and the status line appears.
+  it('while sending, keeps the context chips, disables the controls, swaps Send for Stop and shows the status line', async () => {
     prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: ['binance'] }
     stagedAttachments.value = [{ id: 'f1', kind: 'pdf', name: 'spec.pdf', mediaType: 'application/pdf', data: 'AAA' }]
     sending.value = true
     const wrapper = await mount()
 
     expect(wrapper.findAll('.context-chip')).toHaveLength(2)
-    // No unpin/remove affordances either — the turn already carries them.
+    // No unpin/remove affordances — the turn already carries them.
     expect(wrapper.find('.context-chip-x').exists()).toBe(false)
-    expect(wrapper.find('button.composer-plus').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(false)
+    expect(wrapper.find('button.composer-plus').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('button[aria-label="Web"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
-    // Tips and the textarea itself fold away — the stage + Stop stay.
-    expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
-    // No second busy mark down here: the stage above carries the live status.
-    expect(wrapper.text()).not.toContain('Crafting')
-    expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
+    expect(wrapper.find('[aria-label="Send"]').exists()).toBe(false)
+    expect(wrapper.find('.wc-status').exists()).toBe(true)
+    // The textarea stays usable: Enter queues the next prompt.
+    expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+  })
+
+  // While the model reasons, the open thinking row hosts the status line — and the
+  // pinned one under the thread steps aside, so the turn shows ONE status, not two.
+  it('moves the status line into the open thinking row of a build running in this tab', async () => {
+    sending.value = true
+    generating.value = true
+    liveEvents.value = [{ id: 'th1', type: 'thinking', text: 'Weighing the sources', done: false }]
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'a BTC chart' },
+      { id: 'a1', role: 'assistant', content: '', pending: true }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.findAll('.wc-status')).toHaveLength(1)
+    expect(wrapper.find('.wc-think-status .wc-status').exists()).toBe(true)
+
+    // Reasoning done: the status line returns under the thread.
+    liveEvents.value = [{ id: 'th1', type: 'thinking', text: 'Weighing the sources', done: true }]
+    await nextTick()
+    expect(wrapper.findAll('.wc-status')).toHaveLength(1)
+    expect(wrapper.find('.wc-think-status').exists()).toBe(false)
+  })
+
+  it('queues a prompt typed while a turn runs instead of sending it', async () => {
+    sending.value = true
+    const wrapper = await mount()
+    await submit(wrapper, 'then add a dark theme')
+    expect(send).not.toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ text: 'then add a dark theme' }))
+    expect(wrapper.find('.wc-queue-item').text()).toContain('then add a dark theme')
+  })
+
+  it('Stop hands the queued prompts back to the composer', async () => {
+    sending.value = true
+    stop.mockReturnValueOnce([{ id: 'q1', text: 'then add a dark theme', at: 1 }])
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Stop"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('textarea').element.value).toBe('then add a dark theme')
+  })
+
+  it('Stop keeps both the stopped prompt and the ones queued behind it, in the order they were typed', async () => {
+    let settle!: (v: null) => void
+    // send() resolves null for a turn that never reached the thread; the mock's type says it cannot.
+    send.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve as unknown as (v: null) => void }))
+    stop.mockReturnValueOnce([{ id: 'q1', text: 'also make it bold', at: 1 }])
+    const wrapper = await mount()
+    await submit(wrapper, 'add the word World')
+    sending.value = true
+    await nextTick()
+    await wrapper.find('[aria-label="Stop"]').trigger('click')
+    // The stopped turn produced nothing, so send() resolves empty and its prompt comes back.
+    sending.value = false
+    settle(null)
+    await flushPromises()
+    expect(wrapper.find('textarea').element.value).toBe('add the word World\n\nalso make it bold')
+  })
+
+  it('Shift+Tab flips plan mode and the badge says so; a plan turn is sent flagged', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.wc-mode').text()).toBe('BUILD')
+    await wrapper.find('textarea').trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(setMode).toHaveBeenCalledWith('plan')
+    await nextTick()
+    expect(wrapper.find('.wc-mode').classes()).toContain('wc-mode--plan')
+    await submit(wrapper, 'a tide chart')
+    expect(send).toHaveBeenCalledWith('a tide chart', expect.objectContaining({ plan: true }))
+  })
+
+  it('"Build it" on a plan leaves plan mode so the build can write; "Adjust" stays in it', async () => {
+    mode.value = 'plan'
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'a tide chart' },
+      { id: 'a1', role: 'assistant', content: 'Plan: NOAA tides…', options: ['Build it', 'Adjust'] }
+    ]
+    const wrapper = await mount()
+    const option = (label: string) => wrapper.findAll('.choice-option').find((b) => b.text() === label)!
+    await option('Adjust').trigger('click')
+    expect(send).toHaveBeenLastCalledWith('Adjust', expect.objectContaining({ plan: true }))
+    expect(mode.value).toBe('plan')
+    await option('Build it').trigger('click')
+    expect(setMode).toHaveBeenCalledWith('build')
+    expect(send).toHaveBeenLastCalledWith('Build it', expect.objectContaining({ plan: false }))
+  })
+
+  it('runs a slash command instead of sending it as a prompt', async () => {
+    const wrapper = await mount()
+    await submit(wrapper, '/web')
+    expect(send).not.toHaveBeenCalled()
+    expect(toggle).toHaveBeenCalledWith('webSearch')
+    expect(wrapper.find('textarea').element.value).toBe('')
+  })
+
+  it('opens the command palette on "/" and the file palette on "@"', async () => {
+    selectedVersion.value = { id: 'v1', code: '', files: [{ path: 'index.js', code: '' }, { path: 'lib/api.js', code: '' }], createdAt: 1 }
+    const wrapper = await mount()
+    const ta = wrapper.find('textarea')
+    await ta.setValue('/co')
+    ;(ta.element as HTMLTextAreaElement).setSelectionRange(3, 3)
+    await ta.trigger('input')
+    expect(wrapper.findAll('.wc-palette-item').some((b) => b.text().startsWith('/compact'))).toBe(true)
+
+    await ta.setValue('edit @lib')
+    ;(ta.element as HTMLTextAreaElement).setSelectionRange(9, 9)
+    await ta.trigger('input')
+    expect(wrapper.findAll('.wc-palette-item').some((b) => b.text().startsWith('@lib/api.js'))).toBe(true)
+    await wrapper.find('.wc-palette-item').trigger('click')
+    expect((ta.element as HTMLTextAreaElement).value).toContain('@lib/api.js')
+  })
+
+  it('sends the @-mentioned files with the turn', async () => {
+    selectedVersion.value = { id: 'v1', code: '', files: [{ path: 'index.js', code: '' }, { path: 'lib/api.js', code: '' }], createdAt: 1 }
+    const wrapper = await mount()
+    await submit(wrapper, 'tidy @lib/api.js please')
+    expect(send).toHaveBeenCalledWith('tidy @lib/api.js please', expect.objectContaining({ mentionedFiles: ['lib/api.js'] }))
   })
 
   it('retry on a failed turn calls chat.retry', async () => {
@@ -658,51 +858,6 @@ describe('WidgetsPromptChat', () => {
     })
   })
 
-  // ---- The composer while a turn runs ------------------------------------
-  // It used to fold away to the bare Stop row, hiding the build. It now GROWS
-  // into the live code stage instead; these lock in the direction of travel.
-  it('grows the composer into the build stage while a turn runs', async () => {
-    const wrapper = await mount()
-    const box = () => wrapper.find('.composer-box')
-    const restingHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-    expect(wrapper.find('.code-stage-stub').exists()).toBe(false)
-
-    sending.value = true
-    await nextTick()
-    await nextTick()
-
-    const busyHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-    expect(busyHeight).toBeGreaterThan(restingHeight)
-    expect(box().classes()).toContain('composer-box--building')
-    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
-  })
-
-  it('settles the composer back and drops the stage when the turn ends', async () => {
-    const wrapper = await mount()
-    const box = () => wrapper.find('.composer-box')
-    const restingHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-
-    sending.value = true
-    await nextTick()
-    await nextTick()
-    sending.value = false
-    await nextTick()
-    await nextTick()
-
-    const settledHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-    expect(settledHeight).toBe(restingHeight)
-    expect(wrapper.find('.code-stage-stub').exists()).toBe(false)
-    expect(box().classes()).not.toContain('composer-box--building')
-  })
-
-  it('shows the stage for a detached background build too', async () => {
-    const wrapper = await mount()
-    backgroundBuilding.value = true
-    await nextTick()
-    await nextTick()
-    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
-  })
-
   // THE LOCKOUT. Send/Stop used to swap on `sending` while the INPUT was disabled by the
   // wider `busy` — so a mirrored background build (a job left 'running' by a failed ack, a
   // dead worker, another device) rendered a disabled Send over a dead textarea: nothing to
@@ -737,7 +892,6 @@ describe('WidgetsPromptChat', () => {
     expect(generateTitle).toHaveBeenCalled()
     // The turn itself is over (`sending` is false), so the composer is the user's again.
     expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
-    expect(wrapper.find('.composer-input--folded').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Send"]').exists()).toBe(true)
   })
 
@@ -750,158 +904,8 @@ describe('WidgetsPromptChat', () => {
     await submit(wrapper, 'a chart of nothing')
     await nextTick()
 
-    expect(send).toHaveBeenCalledWith('a chart of nothing')
+    expect(send).toHaveBeenCalledWith('a chart of nothing', expect.anything())
     expect(wrapper.find('textarea').element.value).toBe('a chart of nothing')
-  })
-
-  // The stage used to be a fixed slice of the panel: the code was there, but you
-  // couldn't give it more room (or less) without waiting for the build to end.
-  it('keeps the resize handle live mid-build and resizes the stage with it', async () => {
-    const wrapper = await mount()
-    const box = () => wrapper.find('.composer-box')
-    const height = () =>
-      Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-
-    sending.value = true
-    await nextTick()
-    await nextTick()
-
-    const handle = wrapper.find('[role="separator"]')
-    expect(handle.exists()).toBe(true)
-    expect(handle.attributes('aria-label')).toBe('Resize build view')
-
-    const before = height()
-    await handle.trigger('pointerdown', { clientY: 300 })
-    // Dragging DOWN pushes the stage back to a glance. (Up is what gives it more
-    // room, but a headless panel measures 0 tall, so the stage opens already at its
-    // ceiling and only has slack downwards.)
-    window.dispatchEvent(new PointerEvent('pointermove', { clientY: 340 }))
-    await nextTick()
-    expect(height()).toBe(before - 40)
-
-    window.dispatchEvent(new PointerEvent('pointerup', { clientY: 340 }))
-    await nextTick()
-
-    // Resizing the stage must not resize the prompt box the run settles back into.
-    sending.value = false
-    await nextTick()
-    await nextTick()
-    expect(height()).toBe(160)
-  })
-
-  // ---- A widget box is resized by hand, down to a few rows ------------------
-  // The composer's height is a durable preference and the panel's is whatever the
-  // user dragged the box to, so the two have to negotiate: a 160px prompt in a 190px
-  // panel used to leave the conversation with no room at all — the thread the
-  // composer exists to continue was pushed off screen by the composer itself.
-  describe('in a box too short for its own composer', () => {
-    /** jsdom measures every element as zero-height, and every clamp here is keyed to
-     *  the panel's measured height — so a short box has to be faked. */
-    function withPanelHeight(px: number) {
-      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
-      const original = Object.getOwnPropertyDescriptor(proto, 'clientHeight')
-      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => px })
-      return () => {
-        if (original) Object.defineProperty(proto, 'clientHeight', original)
-        else delete proto.clientHeight
-      }
-    }
-
-    const heightOf = (wrapper: any) =>
-      Number.parseFloat(wrapper.find('.composer-box').attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
-
-    it('caps the resting composer so the conversation keeps its floor', async () => {
-      const restore = withPanelHeight(190)
-      try {
-        const wrapper = await mount()
-        // 45% of the panel — not the 160px resting default, which was most of it.
-        expect(heightOf(wrapper)).toBe(86)
-      } finally {
-        restore()
-      }
-    })
-
-    // The stage used to take "everything but 92px", i.e. ~80% of any normal panel —
-    // a mostly empty pane (nothing is written for the first seconds) on top of two
-    // surviving lines of conversation.
-    it('gives the build stage half the panel, not all of it', async () => {
-      const restore = withPanelHeight(430)
-      try {
-        const wrapper = await mount()
-        sending.value = true
-        await nextTick()
-        await nextTick()
-
-        expect(heightOf(wrapper)).toBe(215)
-      } finally {
-        restore()
-      }
-    })
-
-    // Caught in the running app: dragged narrow, the toolbar wraps its controls onto
-    // two or three lines and becomes taller than the whole panel. The composer sized
-    // itself from that (toolbar + a line of text) and hung out through the bottom of
-    // the widget, send button and all. Chrome (column gap + resize pad) is reserved
-    // too — a composer that "fit" 116 − 48 still sat a gap below the fold.
-    it('never grows past the panel, even when the toolbar alone is taller than it', async () => {
-      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
-      const originalOffset = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')
-      Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 104 })
-      const restore = withPanelHeight(116)
-      try {
-        const wrapper = await mount()
-        // 116 − 48 thread − 10 chrome (short-panel gap + handle). NOT 148 (toolbar + text).
-        expect(heightOf(wrapper)).toBe(58)
-      } finally {
-        restore()
-        if (originalOffset) Object.defineProperty(proto, 'offsetHeight', originalOffset)
-        else delete proto.offsetHeight
-      }
-    })
-
-    it('lets a short column scroll to the composer instead of clipping it', async () => {
-      const restore = withPanelHeight(90)
-      try {
-        const wrapper = await mount()
-        expect(wrapper.find('.chat-col').classes()).toContain('overflow-y-auto')
-        // 90 − 10 chrome. The thread collapses rather than pushing the send row off-box.
-        expect(heightOf(wrapper)).toBeLessThanOrEqual(80)
-      } finally {
-        restore()
-      }
-    })
-
-    it('keeps the build stage inside the box it is running in', async () => {
-      const restore = withPanelHeight(190)
-      try {
-        const wrapper = await mount()
-        sending.value = true
-        await nextTick()
-        await nextTick()
-
-        expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
-        expect(heightOf(wrapper)).toBeLessThanOrEqual(142)
-      } finally {
-        restore()
-      }
-    })
-  })
-
-  // The composer grows into the build stage, which carries the status, the reasoning,
-  // the reference chips and the code. The bubble showing the same run a second time —
-  // clipped differently, scrolling separately — read as two runs at once.
-  it('leaves the running turn’s detail to the stage and keeps the bubble to one line', async () => {
-    messages.value = [
-      { id: 'u1', role: 'user', content: 'chart' },
-      { id: 'a1', role: 'assistant', content: '', pending: true }
-    ]
-    sending.value = true
-    const wrapper = await mount()
-
-    const activity = wrapper.find('widgets-generation-activity-stub')
-    expect(activity.exists()).toBe(true)
-    expect(activity.attributes('compact')).toBeDefined()
-    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
   })
 
   // ---- Version timeline ---------------------------------------------------
@@ -1104,9 +1108,9 @@ describe('PromptChat context meter and compaction', () => {
     contextRatio.value = 0.8
     sending.value = true
     const wrapper = await mount()
-    // The toolbar row itself is hidden while a turn runs, so there is nothing to press
-    // — a stronger guarantee than a disabled button, and the Stop control takes its place.
-    expect(compactBtn(wrapper).exists()).toBe(false)
+    // The fold is disabled while a turn runs — the thread is being written.
+    expect(compactBtn(wrapper).attributes('disabled')).toBeDefined()
+    await compactBtn(wrapper).trigger('click')
     expect(compactContext).not.toHaveBeenCalled()
   })
 

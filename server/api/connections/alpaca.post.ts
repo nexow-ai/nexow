@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
   const url = `${base}${path}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'DELETE' | 'PATCH',
       headers: {
         'APCA-API-KEY-ID': apiKey,

@@ -289,7 +289,7 @@ async function kalshiPublic(
   path: string,
   query: Record<string, string | number> = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connections/kalshi', {
+  return (await $fetch<unknown>('/api/connections/kalshi', {
     method: 'POST',
     body: { environment, path: `${KALSHI_PATH_PREFIX}${path}`, query, signed: false }
   })) as Record<string, unknown>
@@ -301,7 +301,7 @@ async function kalshiPrivate(
   path: string,
   opts: { query?: Record<string, string | number>; body?: unknown } = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connections/kalshi', {
+  return (await $fetch<unknown>('/api/connections/kalshi', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

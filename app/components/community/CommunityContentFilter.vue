@@ -3,7 +3,7 @@
 // UTooltip / aria-label for the name. Each chip toggles independently; none
 // selected means "show everything".
 import type { ContentKindFilter } from '~/utils/community/contentKindFilter'
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { AI_BACKEND_ICON } from '~/widgets/apps/icons'
 
 const props = defineProps<{
   modelValue: ContentKindFilter[]
@@ -18,7 +18,7 @@ const { t } = useI18n({ useScope: 'global' })
 const items = computed(() => [
   { value: 'widget' as const, label: t('community.filters.widgets'), icon: 'i-lucide-box' },
   { value: 'bot' as const, label: t('community.filters.bots'), icon: 'i-lucide-bot' },
-  { value: 'agent' as const, label: t('community.filters.agents'), icon: AGENTS_ICON },
+  { value: 'agent' as const, label: t('community.filters.agents'), icon: AI_BACKEND_ICON },
   { value: 'video' as const, label: t('community.filters.videos'), icon: 'i-lucide-video' },
   { value: 'image' as const, label: t('community.filters.images'), icon: 'i-lucide-image' }
 ])

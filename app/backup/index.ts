@@ -23,6 +23,7 @@ import { clearRecoverySnapshot } from '~/backup/recovery'
 import { storageMode, setStorageMode } from '~/sync/mode'
 import { withMirrorSuppressedAsync } from '~/sync/localMirror'
 import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
+import { CAMERA_ROLL_DB_NAME } from '~/capture/cameraRoll'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -331,7 +332,9 @@ export async function wipeLocalData(): Promise<void> {
     // widgets. It lives outside the bundle by design (a cache, not content), so the
     // empty-bundle import above leaves it; on a shared computer that would be
     // pictures of the dashboards the user just asked to remove.
-    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot']) {
+    // The camera roll is the same kind of leftover: photos and videos of whoever
+    // used the camera widget, which the widget promised would stay on this device.
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot', CAMERA_ROLL_DB_NAME]) {
       try {
         indexedDB.deleteDatabase(db)
       } catch {

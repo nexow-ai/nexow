@@ -15,7 +15,7 @@
 // /api/connections/clickhouse) stay strictly read-only. The bot sink is a
 // SEPARATE server-only path that builds its own parameterized INSERT from a
 // validated table identifier — no caller-supplied SQL ever reaches it. See
-// server/utils/botSink.ts.
+// server/utils/widgetApps/connectionSink.ts.
 
 export const CLOUD_DB_PROVIDER_IDS = ['postgres', 'clickhouse'] as const
 

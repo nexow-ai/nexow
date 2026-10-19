@@ -19,6 +19,7 @@ import {
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
+import { readPcWidget } from '~/utils/dashboard/pcWidget'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
@@ -291,6 +292,20 @@ export function useWidgetLibrary() {
   }
 
   async function removeFromLibrary(id: string) {
+    // A PC widget's machine persists across a widget delete + Library archive; permanently
+    // deleting its Library entry is the ONE place it is destroyed. Tear the VM down
+    // best-effort BEFORE dropping the entry — resolved by the vmId in the widget code. The
+    // meter sweep reconciles a 'removing' row if this call doesn't land.
+    const entry = library.value.find((x) => x.id === id)
+    const code = entry ? activeCodeOf(entry.versions, entry.activeVersionId) : undefined
+    const pc = code ? readPcWidget(code) : null
+    if (pc?.vmId) {
+      try {
+        await $fetch<unknown>('/api/vms/remove', { method: 'POST', body: { vmKey: pc.vmId } })
+      } catch {
+        // non-fatal: the user can still delete the library entry; the sweep catches orphans
+      }
+    }
     await deleteLibraryEntry(id)
     const idx = library.value.findIndex((x) => x.id === id)
     if (idx !== -1) library.value.splice(idx, 1)

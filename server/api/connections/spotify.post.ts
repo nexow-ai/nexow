@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
   try {
     // 1) Exchange Client ID + Secret for a short-lived app token.
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
-    const token = (await $fetch(TOKEN_URL, {
+    const token = (await $fetch<unknown>(TOKEN_URL, {
       method: 'POST',
       headers: {
         Authorization: `Basic ${basic}`,
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(body?.params ?? {})) qs.set(k, String(v))
     const url = `${BASE_URL}${path}${qs.toString() ? `?${qs}` : ''}`
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token.access_token}`,

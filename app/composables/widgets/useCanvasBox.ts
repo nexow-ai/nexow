@@ -66,6 +66,8 @@ export function useCanvasBox(opts: {
   /** Settle the free canvas after a drop that wasn't a swap (make room), biased
    *  toward the axis the drop travelled along. */
   onArrange?: (prefer: 'x' | 'y' | null) => void
+  /** Window mode — the drop overlaps and nothing is rearranged. */
+  floating?: () => boolean
   /** Drag-onto-the-chrome move (free widgets only — a group owns its members'
    *  layout, so it has nowhere to teleport to). See useWidgetTeleport. */
   teleport?: {
@@ -335,6 +337,7 @@ export function useCanvasBox(opts: {
     zoom: opts.zoom,
     onSwap: opts.onSwap,
     onArrange: opts.onArrange,
+    floating: opts.floating,
     teleport: opts.teleport,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,

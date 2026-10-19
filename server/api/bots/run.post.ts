@@ -55,6 +55,16 @@ export default defineEventHandler(async (event) => {
     .single()
   if (error || !row) throw createError({ statusCode: 404, statusMessage: 'Bot not found' })
 
+  // Migrated: its widget app runs in its place, and running the legacy row too
+  // would deliver every signal twice. Point the caller at the widget instead.
+  if (row.migrated_to) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'This bot was converted to a widget app — run it from there',
+      data: { reason: 'migrated', widgetId: row.migrated_to }
+    })
+  }
+
   // Take the same lease the sweep takes. "Run now" pressed while the scheduler is
   // mid-run on the same bot would otherwise deliver everything twice and settle two
   // states from one input — and the second settle would win, silently discarding

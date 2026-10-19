@@ -323,6 +323,20 @@ describe('agents:tick — what gets claimed', () => {
     expect(summary).toMatchObject({ due: 2, ok: 2, failed: 0, skipped: 0 })
   })
 
+  it('skips a migrated deployment even when it reads as enabled and due', async () => {
+    // Migration pauses the source, but `migrated_to` is the durable mark: a widget
+    // app runs in this agent's place now, and a legacy run would spend credits on
+    // a loop the user no longer sees — whatever a later toggle did to `enabled`.
+    const migrated = deployment({ next_run_at: iso(-5 * MINUTE), migrated_to: 'widget-1' })
+    const live = deployment({ next_run_at: iso(-MINUTE) })
+
+    const summary = await sweep()
+
+    expect(ranIds()).toEqual([live.id])
+    expect(summary).toMatchObject({ due: 1, ok: 1 })
+    expect(migrated.attempts).toBe(0)
+  })
+
   it('does not fire a deployment before its slot', async () => {
     const later = deployment({ next_run_at: iso(HOUR) })
 

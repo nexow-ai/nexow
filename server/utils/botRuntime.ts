@@ -14,15 +14,15 @@
 import {
   validateSpec,
   runProcessor,
-  scheduleToMs,
   PROCESSORS,
   type BotSpec,
   type BotSource,
   type EmittedSignal,
-  type OpenTrade,
   type WalletSnapshot
-} from '~/bots/contract'
-import { KEYLESS_PROVIDERS } from '~/bots/keylessProviders'
+} from '~/widgets/apps/processors'
+import type { OpenTrade } from '~/connections/contract'
+import { scheduleToMs } from '~/bots/contract'
+import { KEYLESS_PROVIDERS } from '~/connections/keylessProviders'
 import { withDeadline } from './withDeadline'
 import { fetchEvmWalletSnapshot } from '~/connections/providers/lib/evmWallet'
 import { fetchPhantomWalletSnapshot } from '~/connections/providers/phantom'

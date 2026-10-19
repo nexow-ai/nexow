@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const upstream = () =>
-    $fetch(url, {
+    $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'DELETE',
       headers,
       body: method === 'GET' ? undefined : (body?.body ?? {})

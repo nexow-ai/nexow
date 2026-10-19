@@ -22,7 +22,7 @@ export interface VaultSecret {
 }
 
 export async function setVaultSecret(name: string, value: string): Promise<void> {
-  await $fetch('/api/vault/set', { method: 'POST', body: { name, value } })
+  await $fetch<unknown>('/api/vault/set', { method: 'POST', body: { name, value } })
 }
 
 export async function setVaultSecrets(secrets: VaultSecret[]): Promise<void> {
@@ -62,7 +62,7 @@ export async function listVaultSecrets(): Promise<VaultListing> {
 
 export async function deleteVaultSecrets(names: string[]): Promise<void> {
   if (!names.length) return
-  await $fetch('/api/vault/delete', { method: 'POST', body: { names } })
+  await $fetch<unknown>('/api/vault/delete', { method: 'POST', body: { names } })
 }
 
 /** The credentials map of one connection, or null when the vault has none. */

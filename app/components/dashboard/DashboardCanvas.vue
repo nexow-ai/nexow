@@ -2,12 +2,13 @@
 import { whenIdle } from '~/utils/idle'
 import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
@@ -91,6 +92,8 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   toggleWidgetHidden,
+  toggleWidgetFloating,
+  raiseFloatingWidget,
   clearWidgets,
   addImageWidget,
   addBoardElement,
@@ -100,8 +103,20 @@ const {
   deployFromWidget,
   beginGesture,
   endGesture,
-  undo
+  undo,
+  reshapeWidgetToPreset
 } = useDashboards()
+
+// A phone box snaps back to the handset shape when a resize ends: the snap runs
+// inside the gesture's own snapshot, so the cascade base is the layout the drag
+// started from and the whole thing stays one undo step.
+const phoneWidgets = usePhoneWidgets()
+function onResizeEnd(widgetId: string) {
+  if (phoneWidgets.isPhoneWidget(widgetId)) {
+    reshapeWidgetToPreset(props.dashboard.id, widgetId, 'phone', { withinGesture: true, fit: 'box' })
+  }
+  endResize()
+}
 
 /**
  * A screen recording is running and THIS is the screen it is aimed at.
@@ -129,6 +144,12 @@ const { links } = useLinks()
 const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
+
+/** Focus a free widget, and if it is a window bring it to the front of that stack. */
+function focusWidgetBox(id: string) {
+  focusedWidgetId.value = id
+  raiseFloatingWidget(props.dashboard.id, id)
+}
 const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
@@ -204,9 +225,9 @@ const boardElements = computed(() => props.dashboard.boardElements ?? [])
 // Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
 // widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
 // magnet, plus `locked` so a box that would refuse to be rearranged is never
-// offered as a swap partner.
+// offered as a swap partner, and `floating` so a window is skipped the same way.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked })),
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
 
@@ -538,8 +559,8 @@ const flow = computed(() => {
 })
 const reflowRects = computed(() => flow.value.rects)
 
-const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
-const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
+const allowXScroll = computed(() => canvasScrollEnabled(props.dashboard.allowXScroll))
+const allowYScroll = computed(() => canvasScrollEnabled(props.dashboard.allowYScroll))
 
 // Canvas zoom. Forced back to 100% while reflowing: the phone stack is a
 // single column sized to the viewport, so scaling it is either a horizontal
@@ -572,28 +593,34 @@ const canvasOverflowClass = computed(() => {
 })
 
 const scrollContentStyle = computed(() => {
-  if (reflow.value) return { minWidth: '100%', minHeight: '100%' }
+  if (reflow.value) return { width: '100%', minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
   const z = zoom.value
   const vw = size.value.w
   const vh = size.value.h
-  // Size overflow as a *fraction of the live scrollport*, not a pixel snapshot
-  // of the last measure. Pinning `height: ${viewport}px` the moment a screen
-  // enables scroll locks the paper to that reading: a later window resize,
-  // chrome hide, or panel close grows the scrollport, but the layer stays
-  // put and the pattern pulls away from the new edge. Percentages ride the
-  // scrollport the same way SharedScreenView does. Axes that still fit the
-  // viewport stay unpinned so `min-*` can keep covering as the screen moves.
-  const overflowSize = (enabled: boolean, content: number, viewport: number) => {
-    if (!enabled || !viewport || content <= viewport) return undefined
-    return `${(content / viewport) * 100}%`
+  // A percentage of this layer resolves against the shrink-wrapped boxes once
+  // the canvas is overflow:auto, so `100%` becomes "as far as the widgets
+  // reach" — the dots stop there and the empty screen is not the canvas (no
+  // pattern, and a right-click never hits this layer's menu). A length taken
+  // from the measured scrollport is definite: at least the screen, and further
+  // on a scroll axis when something sits past the fold. `min-*` stays a
+  // percentage so a scrollport that grows before the next measure still covers
+  // when that percentage does resolve. Divided by zoom so scale() still reaches
+  // every edge.
+  const axis = (enabled: boolean, content: number, viewport: number) => {
+    if (!viewport) return `${100 / z}%`
+    const cover = viewport / z
+    const need = enabled ? Math.max(content, cover) : cover
+    return `${Math.ceil(need)}px`
   }
   return {
-    width: overflowSize(allowXScroll.value, cs.w, vw),
-    height: overflowSize(allowYScroll.value, cs.h, vh),
-    // Divided by the zoom so the layer still COVERS the viewport once scaled —
-    // otherwise zooming out would shrink the backdrop away from the edges of
-    // the screen and leave the canvas floating in a corner.
+    // Out of flow, so the explicit length is the size — the boxes cannot
+    // shrink-wrap this layer back down to themselves.
+    position: 'absolute' as const,
+    top: '0',
+    left: '0',
+    width: axis(allowXScroll.value, cs.w, vw),
+    height: axis(allowYScroll.value, cs.h, vh),
     minWidth: `${100 / z}%`,
     minHeight: `${100 / z}%`,
     // Left off entirely at 100% rather than written as scale(1): a transform
@@ -1158,6 +1185,16 @@ function insertFromPalette(kind: BoardElementKind) {
   onInsertBoardKind(kind, { above: occupied })
 }
 
+// Camera / website / app skip the welcome hero: the new box opens on its chat,
+// with a one-line draft the user can send or rewrite. The title stays the
+// "Widget N" placeholder so the first message still names it.
+function startFromPalette(kind: PaletteStarter) {
+  const id = addWidget(props.dashboard.id)
+  if (!id) return
+  useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))
+  useWidgetView().set(id, 'prompt')
+}
+
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -1474,9 +1511,11 @@ async function confirmRemoveWidget() {
     :data-dashboard-id="dashboard.id"
     :data-active="screenVisible ? 'true' : undefined"
     tabindex="-1"
-    class="canvas-grid relative h-full w-full outline-none"
+    class="canvas-grid absolute inset-0 outline-none"
     :class="canvasOverflowClass"
     @pointermove="onCollabPointerMove"
+    @pointerdown.self="onCanvasPointerDownWithPress"
+    @contextmenu.self.prevent="onCanvasContextMenu"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"
@@ -1526,6 +1565,7 @@ async function confirmRemoveWidget() {
           :locked="locked"
           @add-widget="addWidget(props.dashboard.id)"
           @insert="insertFromPalette"
+          @start="startFromPalette"
         />
       </div>
 
@@ -1551,13 +1591,13 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
-        @focus="focusedWidgetId = w.id"
+        @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
         @drag-end="endGesture()"
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
-        @resize-end="endResize()"
+        @resize-end="onResizeEnd(w.id)"
         @swap="onSwapBoxes(w.id, $event)"
         @arrange="makeRoomFor(props.dashboard.id, w.id, $event)"
         @reset-mobile-height="setMobileHeight(props.dashboard.id, w.id, null)"
@@ -1565,6 +1605,7 @@ async function confirmRemoveWidget() {
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
         @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
+        @toggle-floating="toggleWidgetFloating(props.dashboard.id, w.id)"
       />
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap
@@ -1656,6 +1697,7 @@ async function confirmRemoveWidget() {
     v-if="active && workspaceActive && !locked"
     @add-widget="addWidget(props.dashboard.id)"
     @insert="insertFromPalette"
+    @start="startFromPalette"
   />
 
   <UiContextMenu

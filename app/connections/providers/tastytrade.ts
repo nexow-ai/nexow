@@ -150,7 +150,7 @@ async function tastytradeFetch(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/tastytrade', {
+  return $fetch<unknown>('/api/connections/tastytrade', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

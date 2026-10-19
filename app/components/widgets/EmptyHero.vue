@@ -8,9 +8,14 @@
 // widget is created, the one already on the canvas gets its first version.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { mediaWidgetCode } from '~/utils/dashboard/mediaWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
+import { pcWidgetCode } from '~/utils/dashboard/pcWidget'
+import type { VmOs } from '~/widgets/vm/types'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
-import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
+import { phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
+import { usePhones } from '~/composables/phones/usePhones'
+import { DASHBOARD_MEDIA_ACCEPT, dashboardMediaKind, isDashboardImageFile } from '~/utils/dashboard/mediaInput'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
@@ -33,8 +38,7 @@ const { t } = useI18n({ useScope: 'global' })
 // kept animating them. Plain ref, not useTemplateRef — the latter breaks mountSuspended.
 const rootEl = ref<HTMLElement | null>(null)
 const onScreen = useInViewport(rootEl)
-const { openMarketplace } = useMarketplacePanel()
-const { applyStarterCode } = useDashboards()
+const { applyStarterCode, reshapeWidgetToPreset } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
@@ -64,12 +68,21 @@ function onCreate() {
   emit('create-prompt')
 }
 
-// ---- Photo tile: hidden file input + the shared dashboard-image upload path
+// Spreadsheet matches the empty-screen chip: this widget's chat opens with a
+// one-line draft, instead of applying code or an embed form.
+function onSpreadsheet() {
+  if (interactionsDisabled.value) return
+  useWidgetDraft(() => props.widgetId).set(t('widget.paletteStarter.prompt.spreadsheet'))
+  emit('create-prompt')
+}
+
+// ---- Media tile: hidden file input + the shared dashboard upload path
 // (same Supabase bucket / auth gate as the canvas drag&drop, see
-// useDashboardImageUpload). ----
+// useDashboardImageUpload). Images keep the photo starter; video and MP3 play
+// in place; PDF, Word, and Excel become a card that opens the file. ----
 const fileInputEl = ref<HTMLInputElement | null>(null)
 
-function onPhotoClick() {
+function onMediaClick() {
   if (interactionsDisabled.value) return
   fileInputEl.value?.click()
 }
@@ -79,8 +92,9 @@ async function onFileSelected(e: Event) {
   const file = input.files?.[0] ?? null
   input.value = ''
   if (!file) return
-  if (!isDashboardImageFile(file)) {
-    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
+  const kind = dashboardMediaKind(file)
+  if (!kind) {
+    notify({ level: 'warn', title: t('widget.emptyHeroMediaUnsupported'), force: true })
     return
   }
   const userId = auth.userId.value
@@ -97,9 +111,18 @@ async function onFileSelected(e: Event) {
   try {
     const url = await uploadDashboardImage(file, userId, 0)
     const title = imageWidgetTitle(file.name)
+    const code = kind === 'image'
+      ? imageWidgetCode({ url, title })
+      : mediaWidgetCode({
+          url,
+          title,
+          kind,
+          kindLabel: t(`widget.emptyHeroMediaKind.${kind}`),
+          openLabel: t('widget.emptyHeroMediaOpen')
+        })
     const ok = await applyStarterCode(props.widgetId, {
-      code: imageWidgetCode({ url, title }),
-      prompt: `Photo: ${title}`,
+      code,
+      prompt: kind === 'image' ? `Photo: ${title}` : `Media: ${title}`,
       title
     })
     if (ok) emit('applied')
@@ -122,7 +145,10 @@ function onCamera() {
 // way) so picking one writes its code straight onto THIS widget, same as the
 // other starter tiles. The tile itself only appears once the library has at
 // least one applyable widget — so we hydrate on mount (same shared store as
-// LibraryPanel) instead of waiting for a click. Never opens the side panel. ----
+// LibraryPanel) instead of waiting for a click. Never opens the side panel.
+//
+// Browse community sits beside it and opens a gallery of marketplace widgets.
+// Picking one fills THIS widget the same way; it does not open the side panel. ----
 const showLibraryGrid = ref(false)
 const libraryLoading = ref(false)
 
@@ -152,6 +178,7 @@ onMounted(() => {
 async function openLibraryGrid() {
   if (interactionsDisabled.value || !hasLibraryWidgets.value) return
   showEmbedForm.value = false
+  showPhoneForm.value = false
   showLibraryGrid.value = true
   // Refresh in case the library changed since mount (save from another widget).
   libraryLoading.value = true
@@ -165,6 +192,18 @@ async function openLibraryGrid() {
 
 function closeLibraryGrid() {
   showLibraryGrid.value = false
+}
+
+const showCommunity = ref(false)
+
+function openCommunity() {
+  if (interactionsDisabled.value) return
+  showCommunity.value = true
+}
+
+function onCommunityApplied() {
+  showCommunity.value = false
+  emit('applied')
 }
 
 async function onPickLibraryWidget(entry: LibraryEntry) {
@@ -183,6 +222,18 @@ async function onPickLibraryWidget(entry: LibraryEntry) {
 
 // ---- Embed tile: swaps the grid for a tiny inline URL form. ----
 const showEmbedForm = ref(false)
+// ---- Insert PC: open the picker in place of the tile grid, then write the PC
+// starter code onto this widget once a machine is launched. ----
+const showPcPicker = ref(false)
+function openPcPicker() {
+  showLibraryGrid.value = false
+  showEmbedForm.value = false
+  showPcPicker.value = true
+}
+async function onPcLaunched(e: { vmKey: string; os: VmOs; title: string }) {
+  showPcPicker.value = false
+  await runApply({ code: pcWidgetCode({ vmId: e.vmKey, os: e.os, title: e.title }), prompt: `PC: ${e.os}`, title: e.title })
+}
 const embedUrl = ref('')
 const embedError = ref('')
 const embedInputEl = ref<HTMLInputElement | null>(null)
@@ -190,10 +241,64 @@ const embedInputEl = ref<HTMLInputElement | null>(null)
 function openEmbedForm() {
   if (interactionsDisabled.value) return
   showLibraryGrid.value = false
+  showPhoneForm.value = false
   showEmbedForm.value = true
   embedUrl.value = ''
   embedError.value = ''
   void nextTick(() => embedInputEl.value?.focus())
+}
+
+// ---- Phone tile: swaps the grid for the two-step create form (country, terms).
+// The server creates the phone; this widget gets the starter module that shows it,
+// and the box is reshaped to a handset. A signed-out click asks to sign in, like
+// the photo tile; the form itself shows the plan lock. ----
+const showPhoneForm = ref(false)
+const phones = usePhones()
+
+function openPhoneForm() {
+  if (interactionsDisabled.value) return
+  if (!auth.isAuthenticated.value) {
+    openAuth('email')
+    notify({ level: 'info', title: t('phones.create.signIn'), force: true })
+    return
+  }
+  showLibraryGrid.value = false
+  showEmbedForm.value = false
+  showPhoneForm.value = true
+}
+
+function cancelPhoneForm() {
+  showPhoneForm.value = false
+}
+
+async function onPhoneCreated(created: { id: string; countryCode: string; countryName: string }) {
+  const title = phoneWidgetTitle(created.countryName)
+  busy.value = true
+  let ok = false
+  try {
+    ok = await applyStarterCode(props.widgetId, {
+      code: phoneWidgetCode({ phoneId: created.id }),
+      prompt: `Phone: ${created.countryName}`,
+      title
+    })
+  } finally {
+    busy.value = false
+  }
+  if (!ok) {
+    // The phone exists but nothing shows it: release it rather than leave a
+    // number renting behind a widget that cannot be reached.
+    try {
+      await phones.remove(created.id)
+    } catch {
+      // Best-effort; the server's teardown sweep is the backstop.
+    }
+    notify({ level: 'error', title: t('phones.create.orphaned'), force: true })
+    showPhoneForm.value = false
+    return
+  }
+  reshapeWidgetToPreset(undefined, props.widgetId, 'phone')
+  showPhoneForm.value = false
+  emit('applied')
 }
 
 function cancelEmbedForm() {
@@ -325,7 +430,7 @@ const ctaGradient = {
     <input
       ref="fileInputEl"
       type="file"
-      accept="image/*"
+      :accept="DASHBOARD_MEDIA_ACCEPT"
       class="hidden"
       :disabled="interactionsDisabled"
       @change="onFileSelected"
@@ -401,6 +506,16 @@ const ctaGradient = {
       </div>
     </div>
 
+    <!-- Phone form: country + terms, then the server creates the phone and the
+         starter module lands on this widget (see onPhoneCreated). -->
+    <PhonesPhoneCreateForm
+      v-else-if="showPhoneForm"
+      :widget-id="widgetId"
+      :disabled="interactionsDisabled"
+      @created="onPhoneCreated"
+      @cancel="cancelPhoneForm"
+    />
+
     <!-- Library gallery: replaces the tile grid with a square, scrollable
          gallery of the user's own saved widgets — never opens the side panel,
          stays inside this widget's box (scroll down for older widgets). The
@@ -460,8 +575,16 @@ const ctaGradient = {
       </div>
     </div>
 
-    <!-- Starter tiles: the primary "create from prompt" CTA up top, four
-         secondary options below. -->
+    <!-- Insert PC picker: replaces the tile grid while choosing/launching a PC. -->
+    <WidgetsPcPicker
+      v-else-if="showPcPicker"
+      class="min-h-0 w-full max-w-[20rem] flex-1"
+      @launched="onPcLaunched"
+      @cancel="showPcPicker = false"
+    />
+
+    <!-- Starter tiles: the primary "create from prompt" CTA up top, then
+         library/community and the direct starters below. -->
     <div v-else class="empty-hero-tiles relative flex w-full max-w-[20rem] flex-col gap-1.5">
       <button
         type="button"
@@ -478,26 +601,41 @@ const ctaGradient = {
         <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCreate') }}</span>
       </button>
 
-      <button
-        v-if="hasLibraryWidgets"
-        type="button"
-        class="empty-hero-tile empty-hero-tile--secondary flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-        :disabled="interactionsDisabled"
-        @click="openLibraryGrid"
+      <div
+        class="grid gap-1.5"
+        :class="hasLibraryWidgets ? 'grid-cols-2' : 'grid-cols-1'"
       >
-        <UIcon name="i-lucide-library" class="size-4" />
-        <span>{{ $t('widget.emptyHeroLibrary') }}</span>
-      </button>
+        <button
+          v-if="hasLibraryWidgets"
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openLibraryGrid"
+        >
+          <UIcon name="i-lucide-library" class="size-4 shrink-0" />
+          <span class="truncate">{{ $t('widget.emptyHeroLibrary') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openCommunity"
+        >
+          <UIcon name="i-lucide-users" class="size-4 shrink-0 text-primary" />
+          <span class="truncate">{{ $t('widget.emptyHeroCommunity') }}</span>
+        </button>
+      </div>
 
       <div class="grid grid-cols-2 gap-1.5">
         <button
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
-          @click="onPhotoClick"
+          @click="onMediaClick"
         >
-          <UIcon name="i-lucide-image" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPhoto') }}</span>
+          <UIcon name="i-lucide-files" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroMedia') }}</span>
         </button>
 
         <button
@@ -523,14 +661,42 @@ const ctaGradient = {
         <button
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-          :disabled="disabled"
-          @click="openMarketplace()"
+          :disabled="interactionsDisabled"
+          @click="onSpreadsheet"
         >
-          <UIcon name="i-lucide-store" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
+          <UIcon name="i-lucide-table" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.spreadsheet') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openPhoneForm"
+        >
+          <UIcon name="i-lucide-smartphone" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ t('phones.tile') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openPcPicker"
+        >
+          <UIcon name="i-lucide-monitor" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPc') }}</span>
         </button>
       </div>
+
     </div>
+
+    <WidgetsCommunityBrowse
+      v-if="showCommunity"
+      :widget-id="widgetId"
+      @close="showCommunity = false"
+      @applied="onCommunityApplied"
+    />
   </div>
 </template>
 

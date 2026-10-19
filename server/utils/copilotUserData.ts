@@ -15,7 +15,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { decryptSecret } from './secretBox'
-import type { OpenedConnection } from './cloudConnections'
+import type { OpenedConnection } from './widgetApps/ownerConnections'
 
 // STRUCTURAL leaf copies of the client's Widget / Dashboard / WorkspaceTreeDoc / Link
 // shapes (useDashboards.ts, sync/shred.ts, widgets/db/linkDb.ts). Deliberately NOT

@@ -3,6 +3,7 @@ import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'v
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { claimAutoRepair } from '~/widgets/autoRepair'
+import { hasQueuedPrompts } from '~/widgets/chatComposerState'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -18,6 +19,9 @@ import { getWidgetRecord, setActiveVersion } from '~/widgets/db'
 import { versionOrdinals } from '~/widgets/history'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { readPhoneWidget } from '~/utils/dashboard/phoneWidget'
+import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
@@ -501,6 +505,33 @@ function openBuilderFromEmbed() {
   emit('focus')
 }
 
+// ---- Phone widgets edit the PHONE, not their code ----
+// Same routing idea as the website widget above, with no builder escape hatch:
+// the module is bound to a billed resource, and "Delete phone" is the way out.
+// The reactive registry lets the header, the box menu and the resize snap know
+// synchronously that this box is a phone (the detector needs the code, which
+// arrives from IndexedDB).
+const phoneTarget = computed(() => readPhoneWidget(activeCode.value))
+const phoneWidgets = usePhoneWidgets()
+watch(
+  [() => props.widget.id, () => phoneTarget.value?.phoneId ?? null],
+  ([id, phoneId], prev) => {
+    const prevId = prev?.[0]
+    if (prevId && prevId !== id) phoneWidgets.set(prevId, null)
+    phoneWidgets.set(id, phoneId)
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => phoneWidgets.set(props.widget.id, null))
+
+const { removeWidget: removeWidgetFromStore, dashboardIdOf } = useDashboards()
+function onPhoneDeleted() {
+  view.set(props.widget.id, 'ui')
+  const dashboardId = dashboardIdOf(props.widget.id)
+  // A starter module for a dead phone has no business in the Library.
+  if (dashboardId) removeWidgetFromStore(dashboardId, props.widget.id, { archive: false })
+}
+
 // The empty-hero's photo/camera/embed tiles write a starter version straight
 // onto this (already codeless) widget via the dashboards store — bypassing the
 // AI codegen flow entirely, so neither the `revision` watcher nor the prompt
@@ -528,8 +559,13 @@ watch(viewMode, (mode) => bindPointerWatch(mode === 'prompt'), { immediate: true
 watch(
   () => generation.revision.value,
   async () => {
+    // Read before the first await: the turn that bumped the revision drains its queue as
+    // soon as it settles, and this callback runs ahead of that.
+    const followUp = hasQueuedPrompts(props.widget.id)
     await loadCode()
-    view.set(props.widget.id, 'ui')
+    // A prompt queued behind this build runs next: keep the conversation on screen until
+    // the last one lands, as a terminal session would.
+    if (!followUp) view.set(props.widget.id, 'ui')
     // A finished codegen: refresh the library snapshot + rendered preview.
     void refreshLibraryAndPreview()
     void offerRepublish()
@@ -632,8 +668,18 @@ watch(
          into the boot bundle of every session, including the overwhelming majority
          that never open it. They are already gated on the view mode, so the chunk
          arrives with the editor the user just asked for. -->
+    <LazyPhonesPhoneEditor
+      v-if="viewMode === 'prompt' && !isLocked && phoneTarget"
+      class="widget-body-panel"
+      :widget-id="widget.id"
+      :phone-id="phoneTarget.phoneId"
+      :widget-title="widget.title"
+      @close="view.set(widget.id, 'ui')"
+      @rename="emit('update', { title: $event })"
+      @deleted="onPhoneDeleted"
+    />
     <LazyWidgetsEmbedEditor
-      v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
+      v-else-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
       :widget-id="widget.id"
       :embed="embedTarget"

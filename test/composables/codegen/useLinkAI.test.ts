@@ -57,12 +57,18 @@ function streamingResponse(chunks: string[], init: { ok?: boolean; status?: numb
 }
 
 /** A fetch that never resolves on its own — it only settles when the signal aborts. */
+/** A request that never answers until it is aborted. Like real fetch, a signal that is
+ *  ALREADY aborted rejects at once (the transport may await before it calls fetch). */
 function hangingFetch() {
-  return vi.fn((_url: string, init?: { signal?: AbortSignal }) =>
-    new Promise<never>((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
-    })
-  )
+  return vi.fn((_url: string, init?: { signal?: AbortSignal }) => abortableHang(init?.signal))
+}
+
+function abortableHang(signal?: AbortSignal): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'))
+    if (signal?.aborted) return abort()
+    signal?.addEventListener('abort', abort)
+  })
 }
 
 describe('useLinkAI.generate', () => {
@@ -197,11 +203,7 @@ describe('useLinkAI cancellation', () => {
     let call = 0
     vi.stubGlobal('fetch', vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
       call += 1
-      if (call === 1) {
-        return new Promise<never>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
-        })
-      }
+      if (call === 1) return abortableHang(init?.signal)
       return Promise.resolve(streamingResponse(['export function connect(){}']))
     }))
     const ai = useLinkAI()

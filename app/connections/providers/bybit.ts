@@ -329,7 +329,8 @@ async function bybitProxy(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  const res = (await $fetch('/api/connections/bybit', {
+  // Explicit <unknown>: see okxProxy — inference over Nitro's route table overflows.
+  const res = (await $fetch<unknown>('/api/connections/bybit', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

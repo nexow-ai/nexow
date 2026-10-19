@@ -71,7 +71,15 @@ const h = vi.hoisted(() => ({
   /** Make the summariser reject as an abort (the user pressed Stop mid-fold). */
   compactAborts: false,
   /** The request the last turn actually assembled. */
-  lastApiMessages: [] as unknown[]
+  lastApiMessages: [] as unknown[],
+  /** Every cache pre-warm the AI layer was asked for, in order. */
+  prewarms: [] as unknown[],
+  /** The per-turn flags each ai.chat call carried. */
+  chatCalls: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  /** What the turn builder was asked to put in the prompt, per send. */
+  turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  /** Holds a turn in context assembly (the venue-brief read) until resolved. */
+  briefsGate: null as Promise<void> | null
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -93,7 +101,9 @@ vi.mock('~/composables/codegen/useWidgetGeneration', async () => {
   // The live reasoning feed. Shared for the same reason as the rest: a turn the user
   // STOPS keeps the reasoning gathered so far, which send() reads from here.
   const thinking = ref('')
-  return { useWidgetGeneration: () => ({ chatMessages, generating, error, activeTurnId, thinking }) }
+  // The live timeline (events) + what the recorder settles into the message.
+  const events = ref<unknown[]>([])
+  return { useWidgetGeneration: () => ({ chatMessages, generating, error, activeTurnId, thinking, events }) }
 })
 
 vi.mock('~/composables/codegen/useWidgetAI', async () => {
@@ -107,8 +117,9 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
     useWidgetAI: () => ({
       generating: shared.generating,
       error: shared.error,
-      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[] }) {
+      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[], plan?: boolean, mentionedFiles?: string[] }) {
         h.lastApiMessages = opts.apiMessages ?? []
+        h.chatCalls.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles })
         shared.generating.value = true
         try {
           if (h.streamText) opts.onText?.(h.streamText)
@@ -124,7 +135,11 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
           shared.generating.value = false
         }
       },
-      abort: vi.fn()
+      abort: vi.fn(),
+      prewarm: vi.fn(async (input: unknown) => {
+        h.prewarms.push(input)
+        return null
+      })
     })
   }
 })
@@ -177,7 +192,10 @@ vi.mock('~/composables/connections/useConnections', () => ({
     },
     connectedVenueBriefs: async () => [],
     connectedVenueDocs: () => [],
-    venueBriefs: async () => [],
+    venueBriefs: async () => {
+      if (h.briefsGate) await h.briefsGate
+      return []
+    },
     venueDocs: () => []
   })
 }))
@@ -187,7 +205,7 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async () => {
   return {
     attachmentBlocks: () => [],
     toChatAttachment: (a: unknown) => a,
-    useWidgetChatAttachments: () => ({ staged: ref([]), clear: vi.fn() })
+    useWidgetChatAttachments: () => ({ staged: ref([]), clear: vi.fn(), restage: vi.fn() })
   }
 })
 
@@ -195,10 +213,11 @@ vi.mock('~/codegen/widgetPrompt', () => ({
   WIDGET_CHAT_SYSTEM: 'SYSTEM',
   WIDGET_SUMMARY_SYSTEM: 'SUMMARY SYSTEM',
   WIDGET_SUMMARY_MAX_TOKENS: 1500,
-  buildChatTurnParts: () => {
+  buildChatTurnParts: (opts: { plan?: boolean; mentionedFiles?: string[] }) => {
     // The turn-building window: the turn builder, recentIssues and attachmentBlocks all
     // ran here, outside any try that could resolve the placeholder.
     if (h.breakTurnBuild) throw new Error('prompt assembly blew up')
+    h.turnParts.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles })
     return { stable: 'STABLE CONTEXT', volatile: 'BUILT TURN' }
   },
   parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
@@ -290,9 +309,18 @@ beforeEach(() => {
   h.commits = []
   h.refreshBuilds = async () => {}
   h.compactions = []
+  h.chatCalls = []
+  h.turnParts = []
+  h.briefsGate = null
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
   h.compactAborts = false
+  // Composer state is module-level per widget: start every case clean.
+  const c = chat()
+  c.takeQueue()
+  c.setMode('build')
+  c.clearNotes()
   h.lastApiMessages = []
+  h.prewarms = []
   syncMode.cloud = false
   authState.userId = ''
   useWidgetBuildState().value = {}
@@ -471,6 +499,15 @@ describe('useWidgetChat.send — an unclassified transport failure', () => {
     h.throws = new TypeError('Failed to fetch')
     await chat().send('Build it')
     expect(assistant()).toMatchObject({ content: '', error: true, retryable: true })
+    expect(assistant()!.errorDetail).toBeUndefined()
+  })
+
+  it('keeps what a server-side failure said instead of blaming the connection', async () => {
+    // The route keeps the message of a failure it could not classify (aiErrorFrame's last
+    // branch); dropping it here made a server 400/500 read as "check your connection".
+    h.throws = new Error('Request body too large')
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ content: '', error: true, retryable: true, errorDetail: 'Request body too large' })
   })
 })
 
@@ -771,5 +808,161 @@ describe('useWidgetChat — what the context meter is measuring', () => {
     const after1 = c.contextTokens.value
     await c.send('two')
     expect(c.contextTokens.value).toBeGreaterThan(after1)
+  })
+})
+
+// The first turn of a session reprocesses its whole prefix before the first token — 7.1 s
+// cold against ~1 s warm, measured. The composer warms it while the user types; what
+// matters is that it warms the block the turn really sends, and does not spend a cache
+// write per keystroke.
+describe('useWidgetChat.prewarm — warming the cache for the turn being typed', () => {
+  it('warms the stable block the turn then sends, once per prefix', async () => {
+    const c = chat()
+    await c.prewarm('build a clock')
+    await c.prewarm('build a clock widget') // same venues → same prefix → no second write
+    expect(h.prewarms).toEqual([{ stable: 'STABLE CONTEXT', fast: false, deepThink: false, webSearch: false }])
+
+    await c.send('build a clock widget')
+    const lead = h.lastApiMessages[0] as { content: { text: string, cache_control?: unknown }[] }
+    expect(lead.content[0]).toEqual({ type: 'text', text: 'STABLE CONTEXT', cache_control: { type: 'ephemeral' } })
+  })
+
+  it('warms again once the cache it wrote would have expired', async () => {
+    const c = chat()
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      await c.prewarm('build a clock')
+      now += 5 * 60_000
+      await c.prewarm('build a clock')
+    } finally {
+      clock.mockRestore()
+    }
+    expect(h.prewarms).toHaveLength(2)
+  })
+
+  it('does not warm for a near-empty draft, or while a turn is running', async () => {
+    const c = chat()
+    await c.prewarm('hi')
+    shared.generating.value = true
+    await c.prewarm('build a clock')
+    expect(h.prewarms).toEqual([])
+  })
+})
+
+
+// ── The composer's queue, mode and the timeline the turn settles with ──
+describe('queue, plan mode and the settled timeline', () => {
+  it('forwards the plan flag and the @-mentioned files, defaulting plan to the composer mode', async () => {
+    const c = chat()
+    await c.send('build it', { mentionedFiles: ['lib/api.js'] })
+    expect(h.chatCalls.at(-1)).toEqual({ plan: false, mentionedFiles: ['lib/api.js'] })
+    c.setMode('plan')
+    await c.send('plan it')
+    expect(h.chatCalls.at(-1)?.plan).toBe(true)
+    await c.send('explicit', { plan: false })
+    expect(h.chatCalls.at(-1)?.plan).toBe(false)
+  })
+
+  it('puts the plan instruction and the mentioned files in the prompt itself, not only in the loop flags', async () => {
+    // A BYOK turn never reaches the route, and the route only builds a turn for mobile:
+    // the client's prompt is the only place the model can learn it is planning.
+    const c = chat()
+    await c.send('build it', { mentionedFiles: ['lib/api.js'] })
+    c.setMode('plan')
+    await c.send('plan it')
+    expect(h.turnParts).toEqual([
+      { plan: false, mentionedFiles: ['lib/api.js'] },
+      { plan: true, mentionedFiles: undefined }
+    ])
+    expect(h.turnParts.map((x) => x.plan)).toEqual(h.chatCalls.map((x) => x.plan))
+  })
+
+  it('stores the timeline the AI layer settled, once, on the assistant turn', async () => {
+    h.reply = { ...h.reply, events: [{ id: 'e1', type: 'text', text: 'built it', done: true }] } as never
+    await chat().send('go')
+    expect(assistant()?.events).toEqual([{ id: 'e1', type: 'text', text: 'built it', done: true }])
+    // The thread was persisted at send (user turn) and at settle — never per token.
+    expect(h.persisted.length).toBeLessThanOrEqual(2)
+    expect(h.persisted.at(-1)?.find((m) => m.role === 'assistant')?.events).toHaveLength(1)
+  })
+
+  it('leaves events off a turn whose AI layer reported none (older transports)', async () => {
+    await chat().send('go')
+    expect(assistant()?.events).toBeUndefined()
+  })
+
+  it('drains ONE queued prompt after a turn settles, in order', async () => {
+    const c = chat()
+    c.enqueue({ text: 'second', plan: true })
+    c.enqueue({ text: 'third' })
+    await c.send('first')
+    // The drain runs on a microtask after send()'s own finally.
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    const users = thread().filter((m) => m.role === 'user').map((m) => m.content)
+    expect(users).toEqual(['first', 'second', 'third'])
+    expect(h.chatCalls.map((x) => x.plan)).toEqual([false, true, false])
+    expect(c.queue.value).toEqual([])
+  })
+
+  it('is busy from the moment a turn is sent: a second send while the first assembles is refused', async () => {
+    let release!: () => void
+    h.briefsGate = new Promise<void>((r) => { release = r })
+    const c = chat()
+    const first = c.send('first')
+    await new Promise((r) => setTimeout(r, 0))
+    // Still assembling: the AI layer has not started, yet the composer must read busy.
+    expect(h.chatCalls).toHaveLength(0)
+    expect(c.sending.value).toBe(true)
+    expect(await c.send('second')).toBeNull()
+    release()
+    await first
+    expect(h.chatCalls).toHaveLength(1)
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['first'])
+    expect(c.sending.value).toBe(false)
+  })
+
+  it('Stop while the turn is still assembling sends nothing and retracts the turn', async () => {
+    let release!: () => void
+    h.briefsGate = new Promise<void>((r) => { release = r })
+    const c = chat()
+    const first = c.send('first')
+    await new Promise((r) => setTimeout(r, 0))
+    c.stop()
+    release()
+    expect(await first).toBeNull()
+    expect(h.chatCalls).toHaveLength(0)
+    expect(thread()).toEqual([])
+    expect(c.sending.value).toBe(false)
+  })
+
+  it('Stop takes the queue first and hands it back, so nothing fires after an interrupt', async () => {
+    const c = chat()
+    c.enqueue({ text: 'later' })
+    const returned = c.stop()
+    expect(returned.map((q) => q.text)).toEqual(['later'])
+    expect(c.queue.value).toEqual([])
+  })
+
+  it('shares queue and mode across instances of the same widget', () => {
+    const a = useWidgetChat(() => WID)
+    const b = useWidgetChat(() => WID)
+    a.setMode('plan')
+    a.enqueue({ text: 'x' })
+    expect(b.mode.value).toBe('plan')
+    expect(b.queue.value.map((q) => q.text)).toEqual(['x'])
+    expect(useWidgetChat(() => 'other-widget').queue.value).toEqual([])
+  })
+
+  it('sums the thread’s spend for /cost and keeps local notes out of persistence', async () => {
+    const c = chat()
+    h.reply = { ...h.reply, usage: { inputTokens: 100, outputTokens: 40, cacheReadTokens: 0, cacheWriteTokens: 0 } } as never
+    await c.send('one')
+    await c.send('two')
+    expect(c.cost.value).toMatchObject({ turns: 2, usage: { outputTokens: 80 } })
+    c.note('cost', 'text')
+    expect(c.notes.value).toHaveLength(1)
+    expect(h.persisted.at(-1)?.some((m) => (m as { kind?: string }).kind)).toBe(false)
   })
 })

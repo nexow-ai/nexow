@@ -14,11 +14,15 @@ import {
   affordableMaxTokens,
   minReserve,
   aiTransportError,
+  aiFailureDetail,
   isProviderOutOfFunds,
   AiUnavailableError,
-  MIN_OUTPUT_TOKENS
+  MIN_OUTPUT_TOKENS,
+  TOKENS_PER_CREDIT,
+  CREDITS_PER_WIDGET_BUILD
 } from '~/codegen/credits'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { SIGNUP_BONUS_CREDITS } from '~/billing/plans'
 import type { TokenUsage } from '~/codegen/usage'
 
 const u = (p: Partial<TokenUsage>): TokenUsage => ({
@@ -29,24 +33,41 @@ const u = (p: Partial<TokenUsage>): TokenUsage => ({
   ...p
 })
 
-describe('creditsFor — the peg (1 credit = 1 Sonnet output token)', () => {
-  it('prices a Sonnet output token at exactly 1 credit', () => {
-    expect(creditsFor(u({ outputTokens: 1500 }), 'claude-sonnet-4-6')).toBe(1500)
+describe('creditsFor — the peg (1 credit = 50 Sonnet output tokens)', () => {
+  it('prices 50 Sonnet output tokens at exactly 1 credit', () => {
+    expect(TOKENS_PER_CREDIT).toBe(50)
+    expect(creditsFor(u({ outputTokens: 50 }), 'claude-sonnet-4-6')).toBe(1)
+    expect(creditsFor(u({ outputTokens: 1500 }), 'claude-sonnet-4-6')).toBe(30)
   })
-  it('prices Sonnet input at 0.2 credits/token', () => {
-    expect(creditsFor(u({ inputTokens: 1000 }), 'claude-sonnet-4-6')).toBe(200)
+  it('prices Sonnet input at 0.004 credits/token (250 tokens per credit)', () => {
+    expect(creditsFor(u({ inputTokens: 1000 }), 'claude-sonnet-4-6')).toBe(4)
   })
   it('prices Opus output ~1.667× Sonnet (cost-normalised)', () => {
-    // 3 output tokens × 25e-6 × (1/15e-6) = 5.0
-    expect(creditsFor(u({ outputTokens: 3 }), 'claude-opus-4-8')).toBe(5)
+    // 150 output tokens × 25e-6 / (50 × 15e-6) = 5.0
+    expect(creditsFor(u({ outputTokens: 150 }), 'claude-opus-4-8')).toBe(5)
   })
   it('prices Haiku output ~0.333× Sonnet', () => {
-    // 3 output tokens × 5e-6 × (1/15e-6) = 1.0
-    expect(creditsFor(u({ outputTokens: 3 }), 'claude-haiku-4-5')).toBe(1)
+    // 150 output tokens × 5e-6 / (50 × 15e-6) = 1.0
+    expect(creditsFor(u({ outputTokens: 150 }), 'claude-haiku-4-5')).toBe(1)
   })
   it('ceils so a sub-credit generation still charges ≥ 1 (never under-charges)', () => {
     expect(creditsFor(u({ inputTokens: 1 }), 'claude-haiku-4-5')).toBe(1)
     expect(creditsFor(u({}), 'claude-sonnet-4-6')).toBe(0) // truly zero usage → 0
+  })
+  it('lands a real widget build around a thousand credits — the scale the grant is sized on', () => {
+    // A first build turn on a fresh widget: ~100k prompt tokens written to the cache,
+    // re-read over a few tool rounds, ~10k tokens of thinking + code. This is the turn
+    // that used to cost ~60k one-token credits and emptied the welcome grant in two
+    // conversations.
+    const build = u({ cacheWriteTokens: 100_000, cacheReadTokens: 300_000, inputTokens: 10_000, outputTokens: 10_000 })
+    const opus = creditsFor(build, 'claude-opus-5-5')
+    const sonnet = creditsFor(build, 'claude-sonnet-4-6')
+    expect(opus).toBeGreaterThan(600)
+    expect(opus).toBeLessThan(1_500)
+    expect(sonnet).toBeLessThan(opus)
+    // ~a hundred such builds from the welcome grant.
+    expect(Math.floor(SIGNUP_BONUS_CREDITS / opus)).toBeGreaterThanOrEqual(80)
+    expect(opus).toBeLessThanOrEqual(CREDITS_PER_WIDGET_BUILD * 1.5)
   })
 })
 
@@ -62,8 +83,9 @@ describe('rateFor — model-id normalisation', () => {
 describe('reserveBreakdown — worst-case hold', () => {
   const base = { model: 'claude-sonnet-4-6', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 1000, rounds: 4 }
   it('soft reserve counts a single output turn (tool turns are silent)', () => {
-    // 64000 output; input = 1000 input×0.2 + 1000 cacheWrite×0.25 + 3000 cacheRead×0.02
-    expect(reserveBreakdown({ ...base, strict: false }).total).toBe(64000 + (200 + 250 + 60))
+    // 64000 output × 1500 / 75000 = 1280; input = ceil((1000 input×300 + 1000 cacheWrite×375
+    // + 3000 cacheRead×30) / 75000) = ceil(10.2) = 11
+    expect(reserveBreakdown({ ...base, strict: false }).total).toBe(1280 + 11)
   })
   it('strict reserve counts every round of output and is strictly larger', () => {
     expect(reserveBreakdown({ ...base, strict: true }).total)
@@ -82,15 +104,16 @@ describe('reserveBreakdown — worst-case hold', () => {
     expect(r.input + r.output).toBe(r.total)
   })
   it('leaves a usable output budget on a hold that is only PART of the estimate', () => {
-    // The production failure this guards, with its real numbers: a 36,769-token Opus
-    // widget turn over 7 rounds, on a 97,419-credit balance. reserve_credits grants at
-    // most the balance, so the hold was a fraction of the estimate — and the old input
-    // reserve, which charged every round at the full input rate, came to 101,115 credits
-    // on its own. More than the entire hold, so nothing was left to buy output with:
-    // max_tokens collapsed to 1 and the turn came back as "insufficient credits" on an
-    // account with credit to spare.
+    // The production failure this guards, with its real numbers (in one-token credits:
+    // a 36,769-token Opus widget turn over 7 rounds, on a 97,419-credit balance; the
+    // balance is ÷50 here for the 50-token credit). reserve_credits grants at most the
+    // balance, so the hold was a fraction of the estimate — and the old input reserve,
+    // which charged every round at the full input rate, came to 101,115 one-token
+    // credits on its own. More than the entire hold, so nothing was left to buy output
+    // with: max_tokens collapsed to 1 and the turn came back as "insufficient credits"
+    // on an account with credit to spare.
     const opus = { model: 'claude-opus-4-8', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 36_769, rounds: 7 }
-    const granted = 97_419
+    const granted = Math.round(97_419 / TOKENS_PER_CREDIT)
     const oldInputReserve = creditsFor(
       { inputTokens: opus.inputCap * opus.rounds, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: opus.inputCap },
       opus.model
@@ -108,22 +131,23 @@ describe('affordableMaxTokens — low-balance cap', () => {
   it('is capped at CODEGEN_MAX_TOKENS when the balance is ample', () => {
     expect(affordableMaxTokens('claude-sonnet-4-6', 10_000_000, 0)).toBe(CODEGEN_MAX_TOKENS)
   })
-  it('buys ~grant output tokens on Sonnet (perTok = 1)', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 5000, 0)).toBe(5000)
+  it('buys 50 output tokens per credit on Sonnet (perTok = 1/50)', () => {
+    expect(affordableMaxTokens('claude-sonnet-4-6', 100, 0)).toBe(5000)
   })
   it('subtracts the reserved input portion before buying output', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 5000, 1000)).toBe(4000)
+    expect(affordableMaxTokens('claude-sonnet-4-6', 100, 20)).toBe(4000)
   })
   it('never goes negative', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 100, 1000)).toBe(0)
+    expect(affordableMaxTokens('claude-sonnet-4-6', 10, 1000)).toBe(0)
   })
 })
 
 describe('minReserve', () => {
   it('is a small positive floor (~MIN_OUTPUT_TOKENS of output)', () => {
     const m = minReserve('claude-sonnet-4-6', 1000)
-    expect(m).toBeGreaterThanOrEqual(MIN_OUTPUT_TOKENS)
-    expect(m).toBeLessThan(1000 + MIN_OUTPUT_TOKENS) // input cheap + small output
+    const outputOnly = creditsFor(u({ outputTokens: MIN_OUTPUT_TOKENS }), 'claude-sonnet-4-6')
+    expect(m).toBeGreaterThanOrEqual(outputOnly)
+    expect(m).toBeLessThan(outputOnly + 1000 / TOKENS_PER_CREDIT) // input cheap + small output
   })
 })
 
@@ -202,5 +226,46 @@ describe('isProviderOutOfFunds', () => {
     expect(isProviderOutOfFunds(apiError(429, 'rate_limit_error'))).toBe(false)
     expect(isProviderOutOfFunds(new Error('fetch failed'))).toBe(false)
     expect(isProviderOutOfFunds(null)).toBe(false)
+  })
+})
+
+// The widget chat used to word EVERY untyped failure as "check your connection", so a
+// server message that named the real problem never reached the user.
+describe('aiFailureDetail', () => {
+  it('stays silent for a request that never got an answer', () => {
+    expect(aiFailureDetail(new TypeError('Failed to fetch'))).toBe('')
+    expect(aiFailureDetail(new TypeError('NetworkError when attempting to fetch resource.'))).toBe('')
+    expect(aiFailureDetail(new TypeError('Load failed'))).toBe('')
+    expect(aiFailureDetail(new Error('fetch failed'))).toBe('')
+    expect(aiFailureDetail(new Error('Connection error.'))).toBe('')
+    expect(aiFailureDetail(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))).toBe('')
+    expect(aiFailureDetail(new Error('  '))).toBe('')
+    expect(aiFailureDetail(null)).toBe('')
+  })
+
+  it('relays what a server-side failure said', () => {
+    expect(aiFailureDetail(new Error('Request body too large'))).toBe('Request body too large')
+    expect(aiFailureDetail(new Error('Generation failed (500)'))).toBe('Generation failed (500)')
+  })
+
+  it('prefers the provider sentence nested in an SDK error over its JSON blob', () => {
+    const body = { type: 'error', error: { type: 'invalid_request_error', message: 'prompt is too long' } }
+    const err = Object.assign(new Error(`400 ${JSON.stringify(body)}`), { status: 400, error: body })
+    expect(aiFailureDetail(err)).toBe('prompt is too long')
+  })
+
+  it('caps a long message', () => {
+    const detail = aiFailureDetail(new Error('x'.repeat(1000)))
+    expect(detail.length).toBe(280)
+    expect(detail.endsWith('…')).toBe(true)
+  })
+})
+
+// Turbo is billed under its own id at exactly 2× Opus 5.5 — the premium must reach the
+// ledger, or a fast build is sold at standard price.
+describe('Turbo pricing', () => {
+  it('charges a fast turn twice what the same tokens cost at standard speed', () => {
+    const usage = { inputTokens: 1000, outputTokens: 3500, cacheReadTokens: 80_000, cacheWriteTokens: 6000 }
+    expect(creditsFor(usage, 'claude-opus-5-5-fast')).toBe(creditsFor({ ...usage }, 'claude-opus-5-5') * 2)
   })
 })

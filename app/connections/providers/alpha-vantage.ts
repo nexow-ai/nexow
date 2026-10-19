@@ -83,10 +83,10 @@ async function avFetch(apiKey: string, fn: string, params: Record<string, string
     for (const [k, v] of Object.entries(params)) {
       if (k !== 'function' && k !== 'apikey') qs.set(k, String(v))
     }
-    return $fetch(`${AV_BASE_URL}?${qs}`)
+    return $fetch<unknown>(`${AV_BASE_URL}?${qs}`)
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/alpha-vantage', {
+  return $fetch<unknown>('/api/connections/alpha-vantage', {
     method: 'POST',
     body: { apiKey, function: fn, params }
   })

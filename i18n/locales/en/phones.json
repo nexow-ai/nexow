@@ -1,0 +1,180 @@
+{
+  "phones": {
+    "tile": "Add a phone",
+    "create": {
+      "title": "New phone",
+      "subtitle": "A real number and a cloud Android device, inside this widget.",
+      "countryLabel": "Country",
+      "countryPlaceholder": "Choose a country",
+      "countriesLoading": "Loading countries…",
+      "countriesError": "Couldn't load countries.",
+      "retry": "Retry",
+      "monthly": "{price}/month",
+      "unavailable": "Not available right now",
+      "numberType": {
+        "local": "Local number",
+        "mobile": "Mobile number"
+      },
+      "perMinute": "≈ {credits} credits per minute while on",
+      "next": "Continue",
+      "back": "Back",
+      "cancel": "Cancel",
+      "accept": "I accept the phone terms",
+      "confirm": "Create phone",
+      "creating": "Creating…",
+      "signIn": "Sign in to add a phone.",
+      "orphaned": "The phone was created but couldn't be attached to this widget, so it was removed.",
+      "errors": {
+        "planRequired": "Phones are part of {tier}.",
+        "notConfigured": "Phones aren't available on this deployment yet.",
+        "capReached": "You've reached your plan's phone limit.",
+        "insufficientCredits": "Not enough credits for the first month and a few minutes of use.",
+        "generic": "Couldn't create the phone. Try again."
+      }
+    },
+    "locked": {
+      "title": "Phones are part of {tier}",
+      "body": "A real phone number and a cloud Android device, right on your canvas.",
+      "seePlans": "See plans",
+      "cap": "Your plan includes {count} phones — delete one to add another."
+    },
+    "terms": {
+      "title": "Phone terms",
+      "body": [
+        "A phone is a real phone number plus a cloud Android device that Nexow rents from its providers on your behalf. You are responsible for everything done with it.",
+        "Device time is billed in credits per minute from the moment you power the phone on until it has been saved and stopped. The number is billed in credits every 30 days; if the rent cannot be paid the phone is suspended and, after a grace period, the number is released and cannot be recovered.",
+        "An idle phone is saved and powered off automatically. Apps, accounts and settings persist on the device between sessions. Deleting the phone releases the number and destroys the device permanently.",
+        "No emergency calls, no voice calls and no outbound messages are possible yet. Some services refuse verification codes sent to virtual numbers; Nexow cannot guarantee that any given app or service will accept this number.",
+        "Use the phone lawfully and only for accounts you are entitled to hold. Spam, fraud, harassment, impersonation and any use that violates the providers' acceptable-use policies will end the phone and may end your account.",
+        "Incoming messages are stored so they can be shown in the inbox and delivered to the device. Do not use the phone for anything you would not want stored with your account."
+      ]
+    },
+    "status": {
+      "provisioning": "Setting up",
+      "ready": "Off",
+      "starting": "Starting",
+      "online": "On",
+      "stopping": "Saving",
+      "suspended": "Suspended",
+      "error": "Error",
+      "deleting": "Deleting"
+    },
+    "provisioning": {
+      "title": "Setting up your phone",
+      "steps": {
+        "rent": "Reserving the first month",
+        "number": "Reserving a number",
+        "image": "Preparing the device image",
+        "image_wait": "Preparing the device image",
+        "recipe": "Building the device"
+      }
+    },
+    "embed": {
+      "powerOn": "Power on",
+      "powerOff": "Power off",
+      "costPerMinute": "≈ {credits} credits/min while on",
+      "noNumberYet": "Number pending",
+      "starting": "Starting the device…",
+      "saving": "Saving the device…",
+      "deleting": "Deleting…",
+      "loadingPlayer": "Loading player…",
+      "connecting": "Connecting to the stream…",
+      "streamingElsewhere": "Streaming in another view",
+      "streamHere": "Stream here",
+      "errorTitle": "Something went wrong",
+      "retry": "Retry",
+      "suspended": {
+        "title": "Phone suspended",
+        "body": "The monthly rent couldn't be paid.",
+        "topUp": "Top up"
+      },
+      "creditsPaused": {
+        "title": "Paused — out of credits",
+        "body": "Add credits to turn the phone back on."
+      },
+      "providerPaused": {
+        "title": "The device was lost",
+        "body": "Anything changed since the last power-off was not saved."
+      },
+      "gone": "This phone no longer exists.",
+      "goneHint": "Close the widget to remove it.",
+      "smsFrom": "SMS from {from}",
+      "errors": {
+        "insufficient_credits": "Not enough credits.",
+        "regulatory": "This country needs regulatory approval that isn't in place yet.",
+        "no_numbers": "No numbers are available in this country right now.",
+        "country_unavailable": "This country is not available.",
+        "image_timeout": "The device image took too long to prepare.",
+        "image_failed": "The device image could not be prepared.",
+        "no_slots": "No cloud phone slot is free right now.",
+        "start_timeout": "The device took too long to start.",
+        "device_lost": "The device was lost by the provider.",
+        "save_failed": "The device could not be saved.",
+        "generic": "The phone hit a problem."
+      }
+    },
+    "player": {
+      "errors": {
+        "loadFailed": "The phone player couldn't be loaded.",
+        "sessionFailed": "Couldn't open a streaming session.",
+        "badToken": "The streaming token was refused.",
+        "expired": "The streaming session expired.",
+        "unavailable": "The device isn't reachable yet.",
+        "shutdown": "The device was shut down.",
+        "closed": "The stream was closed.",
+        "iceFailed": "The video connection failed. Check your network and try again."
+      }
+    },
+    "editor": {
+      "open": "Phone settings",
+      "title": "Phone",
+      "back": "Show phone",
+      "status": "Status",
+      "number": "Number",
+      "copyNumber": "Copy number",
+      "copied": "Number copied",
+      "country": "Country",
+      "power": "Power",
+      "inbox": "Inbox",
+      "inboxEmpty": "No messages yet. Texts sent to this number show up here.",
+      "delivered": "Delivered",
+      "pending": "Pending",
+      "resend": "Re-send to device",
+      "resendQueued": "Queued — it will be delivered the next time the phone view is open.",
+      "usage": "Usage",
+      "sessionMinutes": "{minutes} min this session",
+      "notRunning": "Not running",
+      "rentPaidUntil": "Rent paid until {date}",
+      "credits": "{credits} credits available",
+      "usageTab": "Open Usage",
+      "settings": "Settings",
+      "titleLabel": "Widget title",
+      "danger": "Danger zone",
+      "delete": "Delete phone",
+      "deleteBody": "Releases the number and destroys the device. This cannot be undone.",
+      "deleteConfirm": "Delete phone",
+      "deleteFailed": "Couldn't delete the phone."
+    },
+    "menu": {
+      "powerOn": "Power on",
+      "powerOff": "Power off",
+      "copyNumber": "Copy number",
+      "fit": "Fit to phone size",
+      "delete": "Delete phone"
+    },
+    "close": {
+      "title": "Close this phone widget?",
+      "body": "The phone keeps its number (and its rent) until you delete it. You can bring it back from the Library.",
+      "keep": "Close widget, keep phone",
+      "delete": "Delete phone",
+      "cancel": "Cancel"
+    },
+    "privacy": {
+      "blocked": "Delete your phones before turning on privacy mode."
+    },
+    "share": {
+      "refused": "Phones can't be shared or published."
+    },
+    "powerFailed": "Couldn't change the power state."
+  }
+}

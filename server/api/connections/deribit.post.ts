@@ -72,7 +72,7 @@ function rethrowDeribit(err: unknown): never {
 
 /** POST a JSON-RPC call to Deribit and return its parsed envelope. */
 function deribitCall(base: string, method: string, params: Record<string, unknown>, token?: string) {
-  return $fetch(`${base}/api/v2/${method}`, {
+  return $fetch<unknown>(`${base}/api/v2/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: { jsonrpc: '2.0', id: 1, method, params }

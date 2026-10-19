@@ -40,7 +40,19 @@ const REQUIRED_CTX_METHODS = [
   'usage',
   // ctx.api: a widget calling a published widget API. Documented in the prompt
   // and built in the srcdoc — the pair this guard exists to keep in step.
-  'api'
+  'api',
+  // The APP surface (sandbox-v37). Pinned as dotted paths rather than bare
+  // names: 'app', 'db' and 'backend' are far too common as substrings to prove
+  // anything, while 'ctx.backend.call' can only be there on purpose — the
+  // srcdoc carries each one in the comment above its RPC and the prompt in its
+  // catalogue line.
+  'ctx.backend.call',
+  'ctx.app.me',
+  'ctx.realtime.subscribe',
+  'ctx.db.query',
+  // Member realtime (sandbox-v38).
+  'ctx.realtime.publish',
+  'ctx.realtime.presence'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {
@@ -49,6 +61,15 @@ describe('widget contract ↔ runtime drift (#44)', () => {
       expect(WIDGET_CONTRACT_PROMPT, `prompt no longer documents ctx method "${name}"`).toContain(name)
       expect(SANDBOX_SRCDOC, `runtime sandbox no longer exposes ctx method "${name}"`).toContain(name)
     }
+  })
+
+  // ctx.embed.phone is the one method the prompt documents as FORBIDDEN: the
+  // runtime must still expose it (the Phone starter calls it) and the prompt must
+  // still tell the model never to.
+  it('keeps the reserved ctx.embed.phone in the runtime and off limits in the prompt', () => {
+    expect(SANDBOX_SRCDOC).toContain("embedRequest('phone'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.phone')
+    expect(WIDGET_CONTRACT_PROMPT).toMatch(/ctx\.embed\.phone[\s\S]{0,200}NEVER call it/)
   })
 
   it('documents every OrderResult status the providers can return', () => {
@@ -74,5 +95,23 @@ describe('widget contract ↔ runtime drift (#44)', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain(SEARCH_PUBLIC_APIS_TOOL.name)
     expect(WIDGET_CHAT_TOOLS.some((t) => t.name === SEARCH_PUBLIC_APIS_TOOL.name)).toBe(true)
     expect(widgetGenerationTools(false).some((t) => t.name === SEARCH_PUBLIC_APIS_TOOL.name)).toBe(true)
+  })
+})
+
+// The planning/delegation tools are chat-only: the directive names them, the chat
+// toolset carries them, one-shot generation (no conversation, no files to plan over)
+// never does.
+describe('planning + delegation tools ↔ prompt', () => {
+  it('names set_todos and run_agent in the conversation directive, and only the chat toolset has them', async () => {
+    const { WIDGET_CHAT_DIRECTIVE } = await import('~/codegen/widgetPrompt')
+    const { SET_TODOS_TOOL, RUN_AGENT_TOOL } = await import('~/codegen/widgetToolLoop')
+    for (const t of [SET_TODOS_TOOL, RUN_AGENT_TOOL]) {
+      expect(WIDGET_CHAT_DIRECTIVE).toContain(t.name)
+      expect(WIDGET_CHAT_TOOLS.some((x) => x.name === t.name)).toBe(true)
+      expect(widgetGenerationTools(true).some((x) => x.name === t.name)).toBe(false)
+      expect(widgetGenerationTools(false).some((x) => x.name === t.name)).toBe(false)
+    }
+    expect(RUN_AGENT_TOOL.input_schema.properties).toHaveProperty('role')
+    expect((RUN_AGENT_TOOL.input_schema.properties as { role: { enum: string[] } }).role.enum).toEqual(['research', 'review'])
   })
 })

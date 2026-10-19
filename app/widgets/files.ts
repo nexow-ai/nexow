@@ -36,12 +36,45 @@ export interface WidgetFile {
  *  export `render` — a `render` in a helper file is not an entry point. */
 export const ENTRY_PATH = 'index.js'
 
+// ─────────────────────────── APP WIDGETS: THE BACKEND HALF ───────────────────────────
+// A widget with an `app.json` manifest and a `backend/` folder is an APP widget: the
+// frontend half (everything else) still runs in the sandbox iframe exactly as before, and
+// the backend half is deployed as its own server-side Worker (see ~/widgets/apps/*). Both
+// halves live in ONE tree and ONE version, so a commit is always a coherent pair — but the
+// sandbox must never link `backend/*` into the running document, and the backend must never
+// be fed to the frontend scanners. These three predicates are the whole split; every
+// frontend-only chokepoint (linkableFiles, scannableCode, frameKey) reads them.
+
+/** The manifest that makes a tree an app widget. */
+export const MANIFEST_PATH = 'app.json'
+/** The folder whose modules run on the server, and its entry. */
+export const BACKEND_DIR = 'backend'
+export const BACKEND_ENTRY = 'backend/index.js'
+
+/** True for `backend/index.js` and everything under `backend/`. */
+export function isBackendPath(path: string): boolean {
+  return path === BACKEND_ENTRY || path.startsWith(`${BACKEND_DIR}/`)
+}
+
+export function isManifestPath(path: string): boolean {
+  return path === MANIFEST_PATH
+}
+
+/** The files the FRONTEND runtime and scanners may see. */
+export function isFrontendPath(path: string): boolean {
+  return !isBackendPath(path) && !isManifestPath(path)
+}
+
 /** Caps. MAX_TREE_CHARS is the load-bearing one: a version doc carries the whole tree, and
  *  screen_collab_docs constrains `pg_column_size(data) <= 524288` (0129_screen_collab.sql).
  *  300k chars keeps a version doc under that even UNCOMPRESSED, with room for the envelope
  *  (prompt, provenance, usage). Exceeding it on a shared screen would otherwise be dropped
  *  by the RPC with no error the author ever sees. */
-export const MAX_FILES = 32
+/** 48, up from 32 (2026-10): an app widget adds `app.json` plus a handful of backend
+ *  modules on top of an ordinary tree, and one number for every widget keeps the backend
+ *  split out of this module and out of the SQL sanitizer. `sanitize_widget_files` and
+ *  requestGuards.FIELD_CAPS carry hard-coded copies, pinned equal by tests. */
+export const MAX_FILES = 48
 export const MAX_TREE_CHARS = 300_000
 /** Per-file cap. Deliberately the SAME number as the tree: a single-file widget is the
  *  common shape, so an independent (smaller) per-file ceiling only ever refused trees the
@@ -165,8 +198,12 @@ export function entryCode(v: VersionLike | null | undefined): string {
  * line of the next one. Only `.js` files carry code; data files would produce false positives.
  */
 export function scannableCode(v: VersionLike | null | undefined): string {
+  // Frontend files only: the backend half never reaches the sandbox, so a `fetch(` in
+  // backend/net.js is not a sandbox violation and a venue it names is not a connection the
+  // VIEWER needs (the deployer's connections serve it). ~/widgets/apps/tree.ts has the
+  // backend-side readers.
   return versionFiles(v)
-    .filter((f) => f.path.endsWith('.js'))
+    .filter((f) => f.path.endsWith('.js') && isFrontendPath(f.path))
     .map((f) => f.code)
     .join('\n')
 }

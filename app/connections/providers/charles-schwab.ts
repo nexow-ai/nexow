@@ -198,7 +198,7 @@ async function schwabFetch(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/charles-schwab', {
+  return $fetch<unknown>('/api/connections/charles-schwab', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

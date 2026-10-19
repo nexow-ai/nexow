@@ -117,6 +117,8 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, arrangeWidgets, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
+    d.allowYScroll = false
     addWidget(d.id)
     addWidget(d.id)
     addWidget(d.id)
@@ -467,6 +469,53 @@ describe('useDashboards', () => {
     expect(a!.fx + a!.fw).toBeLessThanOrEqual(0.4 + 1e-6)
   })
 
+  it('a floating window is neither shoved nor a reason to shove', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, toggleWidgetFloating, raiseFloatingWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    toggleWidgetFloating(d.id, b!.id)
+    expect(b!.floating).toBe(true)
+    expect(b!.floatZ).toBe(0)
+
+    // Dropping the tile on top of the window leaves the window exactly where it is.
+    makeRoomFor(d.id, a!.id)
+    expect(a).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    expect(b).toMatchObject({ fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 })
+
+    // Dropping the window itself rearranges nothing.
+    b!.fx = 0.2
+    makeRoomFor(d.id, b!.id)
+    expect(a).toMatchObject({ fx: 0.2, fy: 0 })
+    expect(b!.fx).toBe(0.2)
+
+    // A second window stacks above the first; focusing the first brings it back.
+    toggleWidgetFloating(d.id, a!.id)
+    expect(a!.floatZ).toBe(1)
+    raiseFloatingWidget(d.id, b!.id)
+    expect(b!.floatZ!).toBeGreaterThan(a!.floatZ!)
+
+    // Back to a tile first (the other box is still a window, so nothing is
+    // shoved). Then the window lands back into the tiling on top of that tile.
+    toggleWidgetFloating(d.id, a!.id)
+    expect(a!.floating).toBeUndefined()
+    expect(a!.fx).toBe(0.2)
+    toggleWidgetFloating(d.id, b!.id)
+    expect(b!.floating).toBeUndefined()
+    expect(b).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    // The tile that was underneath is the one that moves (shortest way out).
+    expect(a!.fy).not.toBe(0)
+  })
+
   it('makeRoomFor is a no-op on a locked screen and on a layout already clean', () => {
     const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
@@ -691,6 +740,73 @@ describe('useDashboards', () => {
     expect(screen.widgets[1]!.fw).toBeCloseTo(0.5)
   })
 
+  it('createScreenWithWidgets places a pre-created record by id without minting one', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { createScreenWithWidgets, dashboards, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+
+    const id = await createScreenWithWidgets('Automations', [
+      { title: 'Converted bot', existingWidgetId: 'bot-record-1' },
+      { title: 'card', code: 'export async function render(ctx){}' }
+    ])
+
+    const screen = dashboards.value.find((d) => d.id === id)!
+    expect(screen.widgets.map((w) => w.title)).toEqual(['Converted bot', 'card'])
+    // The existing record keeps its id — that is what makes the migration idempotent.
+    expect(screen.widgets[0]!.id).toBe('bot-record-1')
+    // Only the code-carrying spec got a record written.
+    expect(createWidgetRecord).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createWidgetRecord).mock.calls[0]![0]).toBe(screen.widgets[1]!.id)
+    expect(screen.widgets[0]!.fw).toBeCloseTo(0.5)
+  })
+
+  it('createScreenWithWidgets with reuse appends to the screen of that name and skips ids already placed', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { createScreenWithWidgets, dashboards, activeId, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const first = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'A', existingWidgetId: 'reuse-a' }
+    ], { reuse: true })
+    const count = dashboards.value.length
+
+    // Second run: A is already on the canvas, B is new — same screen, one more box.
+    const second = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'A', existingWidgetId: 'reuse-a' },
+      { title: 'B', existingWidgetId: 'reuse-b' }
+    ], { reuse: true })
+    expect(second).toBe(first)
+    expect(dashboards.value.length).toBe(count)
+    const screen = dashboards.value.find((d) => d.id === first)!
+    expect(screen.widgets.map((w) => w.id)).toEqual(['reuse-a', 'reuse-b'])
+    expect(activeId.value).toBe(first)
+    // The newcomer took a free slot, not a tile over the existing box.
+    const [a, b] = screen.widgets
+    expect(a!.fx === b!.fx && a!.fy === b!.fy).toBe(false)
+    expect(createWidgetRecord).not.toHaveBeenCalled()
+
+    // Nothing new to place → the existing screen's id, untouched.
+    const third = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'B', existingWidgetId: 'reuse-b' }
+    ], { reuse: true })
+    expect(third).toBe(first)
+    expect(screen.widgets).toHaveLength(2)
+
+    // A record the user moved to ANOTHER screen is left there.
+    const { addDashboard } = useDashboards()
+    const elsewhere = addDashboard()
+    elsewhere.widgets.push({ id: 'reuse-c', title: 'C', fx: 0, fy: 0, fw: 0.5, fh: 0.5 })
+    await createScreenWithWidgets('Automations · reuse', [{ title: 'C', existingWidgetId: 'reuse-c' }], { reuse: true })
+    expect(screen.widgets).toHaveLength(2)
+  })
+
+  it('createScreenWithWidgets without reuse always makes a new screen, even for a repeated name', async () => {
+    const { createScreenWithWidgets, dashboards } = useDashboards()
+    const a = await createScreenWithWidgets('Twice', [{ title: 'x', existingWidgetId: 'twice-1' }])
+    const b = await createScreenWithWidgets('Twice', [{ title: 'y', existingWidgetId: 'twice-2' }])
+    expect(a).not.toBe(b)
+    expect(dashboards.value.filter((d) => d.name === 'Twice')).toHaveLength(2)
+  })
+
   it('createScreenWithWidgets is a no-op with an empty list', async () => {
     const { createScreenWithWidgets, dashboards } = useDashboards()
     const before = dashboards.value.length
@@ -742,18 +858,19 @@ describe('useDashboards', () => {
   it('toggleAllowXScroll and toggleAllowYScroll flip per-screen scroll flags', () => {
     const { addDashboard, toggleAllowXScroll, toggleAllowYScroll } = useDashboards()
     const d = addDashboard()
+    // Unset means on. The first toggle is what turns an axis off.
     expect(d.allowXScroll).toBeUndefined()
     expect(d.allowYScroll).toBeUndefined()
 
     toggleAllowXScroll(d.id)
-    expect(d.allowXScroll).toBe(true)
-    toggleAllowXScroll(d.id)
     expect(d.allowXScroll).toBe(false)
+    toggleAllowXScroll(d.id)
+    expect(d.allowXScroll).toBe(true)
 
     toggleAllowYScroll(d.id)
-    expect(d.allowYScroll).toBe(true)
-    toggleAllowYScroll(d.id)
     expect(d.allowYScroll).toBe(false)
+    toggleAllowYScroll(d.id)
+    expect(d.allowYScroll).toBe(true)
   })
 
   it('zooms the canvas in steps, within range, without an undo step', async () => {
@@ -1593,6 +1710,8 @@ describe('addSiteWidget', () => {
     const { dashboards, addDashboard, addWidget, addSiteWidget, setCanvasSize, undo } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
+    d.allowYScroll = false
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })
     const id = await addSiteWidget({ url: 'https://example.com/' }, d.id)
@@ -1613,6 +1732,7 @@ describe('addSiteWidget', () => {
     const { addDashboard, addWidget, addSiteWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
+    d.allowXScroll = false
     d.allowYScroll = true
     const big = addWidget(d.id)!
     place(d, big, { fx: 0, fy: 0, fw: 1, fh: 1 })

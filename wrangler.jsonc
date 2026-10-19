@@ -29,7 +29,7 @@
   // runs the task(s) mapped to the firing cron expression, but because
   // nitro.cloudflare.deployConfig is false the deploy uses THIS file (not Nitro's
   // generated wrangler.json) — so every cron trigger must be declared here:
-  //   * * * * *   → bots:tick, widgets:build, agents:tick, copilot:run
+  //   * * * * *   → bots:tick, widgets:build, widgets:apps, agents:tick, copilot:run, phones:tick, vms:meter
   //   */5 * * * * → billing:sweep (reconcile credit holds/lots)
   //   17 3 * * *  → docs:purge (delete user_docs tombstones older than 30 days)
   "triggers": {
@@ -42,6 +42,19 @@
   "routes": [
     { "pattern": "x.nexow.ai", "custom_domain": true }
   ],
+  // Widget app backends need a Workers for Platforms DISPATCHER binding
+  // (server/utils/widgetApps/wfpEngine.ts). This Cloudflare account does not
+  // have that add-on: GET /workers/dispatch/namespaces returns 10121, and
+  // declaring dispatch_namespaces fails the entire Worker deploy — including
+  // x.nexow.ai. Leave the binding unset until the add-on is enabled and these
+  // namespaces exist:
+  //   wrangler dispatch-namespace create nexow-widgets
+  //   wrangler dispatch-namespace create nexow-widgets-stg
+  //   wrangler dispatch-namespace create nexow-widgets-dev
+  // Then add dispatch_namespaces per env (binding DISPATCHER, outbound service
+  // nexow-widgets-outbound[-stg|-dev], parameters allowedHosts + deploymentId).
+  // Deploy the outbound Worker first. Without the binding the runtime reports
+  // the widget-apps engine as off and the rest of the Worker still ships.
   "env": {
     // Workers Free allows 5 cron triggers per account. Production keeps the
     // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.

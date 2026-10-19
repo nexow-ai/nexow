@@ -6,7 +6,7 @@
 // copy from i18n. Billing (monthly/yearly) toggles the headline price; yearly is
 // "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
 // sign-up when signed out and surfaces a "coming soon" notice when signed in.
-import { YEARLY_MONTHS_PAID } from '~/billing/plans'
+import { YEARLY_MONTHS_PAID, planCredits } from '~/billing/plans'
 import { buildPlans, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
 import { useCredits } from '~/composables/account/useCredits'
@@ -68,6 +68,13 @@ const plans = computed(() => buildPlans(useCreditMargin()))
 
 // meta + resolved price in one pass; recomputes on billing/locale change.
 const cards = computed(() => plans.value.map(p => ({ meta: p, price: priceOf(p) })))
+
+/** The monthly grant a paid plan's "{n} credits every month" feature line names — the
+ *  DERIVED amount (price ÷ credit sale price), never a number typed into the locale,
+ *  so the copy can't drift from what the invoice grants. */
+function featureCredits(meta: PlanMeta): string {
+  return planCredits(meta.key, useCreditMargin()).toLocaleString()
+}
 
 // The live plan from the credit account (defaults to 'free' when signed out / unloaded).
 const currentPlanKey = computed<PlanKey>(() => (credits.plan.value as PlanKey) || 'free')
@@ -286,7 +293,7 @@ async function onCta(p: PlanMeta): Promise<void> {
               class="flex items-start gap-1.5 text-[11px] leading-snug text-muted"
             >
               <UIcon name="i-lucide-check" class="feat-check mt-0.5 size-3 shrink-0" />
-              <span>{{ t(`account.plans.items.${c.meta.key}.features.${f}`) }}</span>
+              <span>{{ t(`account.plans.items.${c.meta.key}.features.${f}`, { n: featureCredits(c.meta) }) }}</span>
             </li>
           </ul>
         </div>

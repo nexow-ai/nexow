@@ -5,7 +5,8 @@
 // tier's ICON and ACCENT HUE come from ~/themes/tiers, the same table the theme
 // editor's gates and badges read — so a Supporter control in the Themes panel and
 // the Supporter card here are the same violet, always.
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { AI_BACKEND_ICON, BACKEND_ICON } from '~/widgets/apps/icons'
+import { AI_DEPLOYMENT_QUOTAS, DEPLOYMENT_QUOTAS } from '~/widgets/apps/plans'
 import { TIER_LOOKS } from '~/themes/tiers'
 import {
   planCredits,
@@ -46,7 +47,7 @@ export const PARTNER_CONTACT = 'mailto:admin@nexow.ai'
 
 /** Build the plan cards at a given credit margin (the coins stat shows the DERIVED monthly
  *  grant, so it always matches what the invoice will grant). Callers pass useCreditMargin();
- *  the non-credit stats (bots/agents quotas) are static. */
+ *  the non-credit stats (backend quotas, from ~/widgets/apps/plans) are static. */
 export function buildPlans(marginPct: number): PlanMeta[] {
   return [
     {
@@ -57,8 +58,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       cta: 'signup',
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsSignup', value: creditsLabel(SIGNUP_BONUS_CREDITS) },
-        { icon: 'i-lucide-bot', labelKey: 'bots', value: '10' },
-        { icon: AGENTS_ICON, labelKey: 'agents', value: '3' }
+        { icon: BACKEND_ICON, labelKey: 'backends', value: String(DEPLOYMENT_QUOTAS.free) },
+        { icon: AI_BACKEND_ICON, labelKey: 'aiBackends', value: String(AI_DEPLOYMENT_QUOTAS.free) }
       ],
       features: ['unlimited', 'panels', 'connections', 'sync', 'credits', 'copilot', 'security', 'community']
     },
@@ -71,8 +72,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       inherits: 'free',
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('supporter', marginPct)) },
-        { icon: 'i-lucide-bot', labelKey: 'bots', value: '30' },
-        { icon: AGENTS_ICON, labelKey: 'agents', value: '10' }
+        { icon: BACKEND_ICON, labelKey: 'backends', value: String(DEPLOYMENT_QUOTAS.supporter) },
+        { icon: AI_BACKEND_ICON, labelKey: 'aiBackends', value: String(AI_DEPLOYMENT_QUOTAS.supporter) }
       ],
       features: ['credits', 'limits', 'panels', 'copilot', 'gradient', 'ui']
     },
@@ -86,8 +87,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
       inherits: 'supporter',
       stats: [
         { icon: 'i-lucide-coins', labelKey: 'creditsMonthly', value: creditsLabel(planCredits('sponsor', marginPct)) },
-        { icon: 'i-lucide-bot', labelKey: 'bots', value: '300' },
-        { icon: AGENTS_ICON, labelKey: 'agents', value: '100' }
+        { icon: BACKEND_ICON, labelKey: 'backends', value: String(DEPLOYMENT_QUOTAS.sponsor) },
+        { icon: AI_BACKEND_ICON, labelKey: 'aiBackends', value: String(AI_DEPLOYMENT_QUOTAS.sponsor) }
       ],
       features: ['credits', 'limits', 'panels', 'builder', 'copilot', 'logo', 'ui']
     },

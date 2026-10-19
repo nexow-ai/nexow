@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'vm' | 'phone'
 
 export interface RateRule {
   limit: number
@@ -79,7 +79,18 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   scrape: { limit: 20, windowMs: 60_000 },
   // One anonymous sample per session, sent on tab-hide: a person with several tabs open
   // (or a reload loop) still fits, a script hammering it does not.
-  rum: { limit: 20, windowMs: 60_000 }
+  rum: { limit: 20, windowMs: 60_000 },
+  // Widget app backends (`/api/widgets/apps/*`): deploy / call / status / members —
+  // auth-gated, and the `call` path is what a running canvas copy hits, so a
+  // connection-like budget rather than codegen's. Carved out of the generic
+  // widgets prefix so a platform-codegen kill-switch cannot block a deploy.
+  widgetApp: { limit: 60, windowMs: 60_000 },
+  // Launching/suspending a PC provisions a real paid machine — a tight per-IP budget.
+  vm: { limit: 30, windowMs: 60_000 },
+  // Phones: the busiest call is the viewer heartbeat (one per streaming phone every
+  // 30 s) plus a 3–5 s /sync poll while a phone starts or stops. The Twilio
+  // webhooks are exempt (signature-authenticated, Twilio's egress IPs).
+  phone: { limit: 90, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -93,6 +104,7 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   codegen: 3 * 1024 * 1024,
   title: 32 * 1024,
   connection: 32 * 1024,
+  vm: 32 * 1024,
   community: 32 * 1024,
   // Auth bodies carry just an email — keep the cap small.
   auth: 4 * 1024,
@@ -122,7 +134,13 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A scrape body is a key + a url + a couple of small options — tiny.
   scrape: 8 * 1024,
   // A sample is ~400 bytes of numbers and enums.
-  rum: 2 * 1024
+  rum: 2 * 1024,
+  // `secrets` carries one secret value (the vault's 32KB per-field cap applies) and
+  // `call` carries a route input; neither is a code tree (the server reads the
+  // widget's files from user_docs itself, never from the body).
+  widgetApp: 64 * 1024,
+  // A phone body is a country code + terms version, or a power state — tiny.
+  phone: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -211,9 +229,12 @@ export const FIELD_CAPS = {
   // Widget chat `previousFiles` — the file tree the route's file tools edit. Mirrors
   // MAX_FILES / MAX_FILE_CHARS / MAX_TREE_CHARS in app/widgets/files.ts (this module
   // stays import-free on purpose); a test pins the three pairs equal.
-  fileCount: 32,
+  fileCount: 48,
   file: 300_000,
   filesTotal: 300_000,
+  // Widget chat @-mentions — paths of the tree the user pointed at (inlined server-side).
+  mentionedFiles: 16,
+  mentionedPath: 120,
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
   reportLogMessage: 2_000, // one log line's message
@@ -240,6 +261,10 @@ export function guardScope(path: string): GuardScope | null {
   // "Went well" build feedback also spends no AI tokens — same carve-out as report,
   // matched before the generic widgets prefix.
   if (p.startsWith('/api/widgets/like')) return 'buildLike'
+  // Widget app deployments spend no AI tokens; matched BEFORE the generic widgets
+  // prefix so the platform-codegen kill-switch (NEXOW_PLATFORM_CODEGEN=off) cannot
+  // take deploys and backend calls down with it.
+  if (p.startsWith('/api/widgets/apps/')) return 'widgetApp'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
   // platform-mode off-switch); the run path is its own lighter scope. Match the
@@ -259,6 +284,13 @@ export function guardScope(path: string): GuardScope | null {
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
   if (p.startsWith('/api/embeds/')) return 'embed'
+  // Virtual machines: launch/console/power/remove/terms — provisions paid infra.
+  if (p.startsWith('/api/vms/')) return 'vm'
+  // The Twilio webhooks arrive from Twilio's egress IPs and are authenticated by
+  // signature — unguarded, like the Stripe webhook. Everything else under
+  // /api/phones/ is user-initiated and auth-gated by the routes themselves.
+  if (p.startsWith('/api/phones/twilio/')) return null
+  if (p === '/api/phones' || p.startsWith('/api/phones/')) return 'phone'
   // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
   // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /
   // portal (auth-gated, user-initiated) get the modest `billing` budget.
@@ -356,8 +388,12 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
     // Background-build job fields (durable widget builds).
     capString('widgetId', b.widgetId, 128),
     capString('userText', b.userText, FIELD_CAPS.prompt),
-    capArray('previousFiles', b.previousFiles, FIELD_CAPS.fileCount)
+    capArray('previousFiles', b.previousFiles, FIELD_CAPS.fileCount),
+    capArray('mentionedFiles', b.mentionedFiles, FIELD_CAPS.mentionedFiles)
   ]
+  if (Array.isArray(b.mentionedFiles)) {
+    for (const path of b.mentionedFiles) checks.push(capString('mentionedFiles.path', path, FIELD_CAPS.mentionedPath))
+  }
   if (Array.isArray(b.previousFiles)) {
     let treeTotal = 0
     for (const f of b.previousFiles) {
@@ -483,6 +519,16 @@ export function validateWidgetSummarizeBody(body: unknown): Violation | null {
   const b = asRecord(body)
   return (
     capString('transcript', b.transcript, FIELD_CAPS.code)
+    ?? capString('model', b.model, 128)
+  )
+}
+
+/** /api/widgets/prewarm: the stable context block is one text content block, so it
+ *  takes the same cap as one in a chat turn — a block a turn may send can be warmed. */
+export function validateWidgetPrewarmBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  return (
+    capString('stable', b.stable, FIELD_CAPS.text)
     ?? capString('model', b.model, 128)
   )
 }

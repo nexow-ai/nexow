@@ -183,7 +183,7 @@ async function coinbaseProxy(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/coinbase', {
+  return $fetch<unknown>('/api/connections/coinbase', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

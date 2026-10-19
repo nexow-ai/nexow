@@ -370,7 +370,7 @@ async function binanceProxy(
   opts: { method?: 'GET' | 'POST' | 'DELETE'; path: string; query?: Record<string, string | number> }
 ): Promise<unknown> {
   const { apiKey, secret } = binanceCreds(conn, market)
-  return $fetch('/api/connections/binance', {
+  return $fetch<unknown>('/api/connections/binance', {
     method: 'POST',
     body: {
       apiKey,
@@ -392,7 +392,7 @@ async function binanceVerify(input: {
   market: BinanceMarket
   environment: 'practice' | 'live'
 }): Promise<void> {
-  await $fetch('/api/connections/binance', {
+  await $fetch<unknown>('/api/connections/binance', {
     method: 'POST',
     body: {
       apiKey: input.apiKey,

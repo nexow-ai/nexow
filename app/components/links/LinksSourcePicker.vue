@@ -2,7 +2,7 @@
 // Square-card picker for data Connections, Bots and Agents. Until this existed
 // nothing in the widget editor could discover a bot or an agent at all, even though
 // any widget's generated code can already listen with ctx.on('bot:<id>') /
-// ctx.on('agent:<id>') (see useBotSignals.ts).
+// ctx.on('agent:<id>') (see useAppSignals.ts).
 //
 // Cards arrive already filtered and ordered (useLinkInventory: your connected venues
 // first, then keyless ones, then the rest, followed by bots and agents); this
@@ -41,6 +41,7 @@ const STATUS_KEY: Record<LinkSourceCard['status'], string | null> = {
 
 const KIND_ORDER: { kind: AttachmentKind, labelKey: string }[] = [
   { kind: 'connection', labelKey: 'links.filterConnections' },
+  { kind: 'backend', labelKey: 'links.filterBackends' },
   { kind: 'bot', labelKey: 'links.filterBots' },
   { kind: 'agent', labelKey: 'links.filterAgents' }
 ]
@@ -79,7 +80,7 @@ function onCardClick(card: LinkSourceCard) {
     openVenueConnector(card.id)
     return
   }
-  emit('toggle', { kind: card.kind, targetId: card.id, label: card.label })
+  emit('toggle', { kind: card.kind, targetId: card.id, label: card.label, ...(card.topic ? { topic: card.topic } : {}) })
 }
 
 /** What a click will do, said out loud — the tile is the only control, so its label

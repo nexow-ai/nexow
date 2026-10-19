@@ -45,8 +45,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const { openLibraryTab } = useWidgetLibrary()
-const { botsOpen } = useBotsPanel()
-const { agentsOpen } = useAgentsPanel()
 const { themesOpen } = useThemesPanel()
 
 const title = computed(() =>
@@ -62,8 +60,9 @@ const ctaIcon = computed(() => (props.kind === 'purchases' ? 'i-lucide-store' : 
 
 /**
  * Where this kind is published FROM. A marketplace shelf can't publish anything
- * itself — the thing being shared lives in the library, the fleet, the agent panel
- * or the theme list — so the button's whole job is to open the right one.
+ * itself — the thing being shared lives in the library or the theme list — so the
+ * button's whole job is to open the right one. The legacy bot/agent shelves point
+ * at the library too: a bot or agent is a widget now, and publishes as one.
  */
 function onCta() {
   switch (props.kind) {
@@ -72,12 +71,6 @@ function onCta() {
       break
     case 'workspace':
       openLibraryTab('workspaces')
-      break
-    case 'bot':
-      botsOpen.value = true
-      break
-    case 'agent':
-      agentsOpen.value = true
       break
     case 'theme':
       themesOpen.value = true

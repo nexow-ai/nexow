@@ -107,14 +107,14 @@ async function alpacaFetch(
     // Content-Type is only allowed on the trading host's preflight; attach it
     // solely when we actually send a body (writes never target the data host).
     if (method !== 'GET') headers['Content-Type'] = 'application/json'
-    return $fetch(url, {
+    return $fetch<unknown>(url, {
       method,
       headers,
       body: method === 'GET' ? undefined : (opts.body ?? {})
     })
   }
   // Default: forward through the stateless Nitro proxy (it adds the headers).
-  return $fetch('/api/connections/alpaca', {
+  return $fetch<unknown>('/api/connections/alpaca', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

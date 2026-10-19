@@ -6,8 +6,8 @@
 // dock can never disagree with the UI.
 //
 // So what these tests protect is the aggregation and the gating, not the OS call:
-//  - the badge is the SUM of bot alerts + community notifications + friend
-//    unreads + DM groups, and it follows any one of them changing;
+//  - the badge is the SUM of unread alert notices + community notifications +
+//    friend unreads + DM groups, and it follows any one of them changing;
 //  - the user's switch wins — off means the OS badge is CLEARED, not merely left
 //    stale, and turning it back on restores the real count;
 //  - a platform that refuses the call (iOS outside an installed PWA) must be a
@@ -27,8 +27,9 @@ const inboxUnread = ref(0)
 const notificationsUnread = ref(0)
 const friendsUnread = ref(0)
 const dmUnread = ref(0)
+const noticesLoad = vi.fn(() => Promise.resolve())
 
-mockNuxtImport('useBotInbox', () => () => ({ unread: inboxUnread }))
+mockNuxtImport('useNoticeHistory', () => () => ({ unreadAlerts: inboxUnread, load: noticesLoad }))
 mockNuxtImport('useCommunityNotifications', () => () => ({ unreadCount: notificationsUnread }))
 mockNuxtImport('useCommunityFriends', () => () => ({ totalUnread: friendsUnread }))
 mockNuxtImport('useDmGroups', () => () => ({ unreadGroupCount: dmUnread }))

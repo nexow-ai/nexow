@@ -252,7 +252,12 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
     all.value = rest
   }
 
-  return { staged, addFiles, remove, clear }
+  /** Put a previously staged set back (a queued prompt's files, when its turn comes). */
+  function restage(list: StagedAttachment[]): void {
+    all.value = { ...all.value, [id()]: list.slice() }
+  }
+
+  return { staged, addFiles, remove, clear, restage }
 }
 
 /** Strip a staged file down to what the chat transcript persists (no bytes). */

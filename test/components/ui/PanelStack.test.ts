@@ -3,7 +3,7 @@
 //
 //  1. Every panel is mounted ONCE and stays mounted; push vs overlay is a class
 //     swap, never a v-if. Tearing a panel down on an overlay toggle would throw
-//     away the Agents/Bots graphs and every panel's scroll position.
+//     away the Community feed and every panel's scroll position.
 //  2. DOM order matches PANEL_ACTIONS (the header strip, left → right) — the strip
 //     and the stack have to agree or the panels come out shuffled relative to the
 //     buttons that open them. The panels arrive asynchronously now, so the order
@@ -36,8 +36,6 @@ const COMPONENT_FOR: Record<string, string> = {
   copilot: 'copilot-panel-stub',
   kwami: 'kwami-panel-stub',
   library: 'library-panel-stub',
-  bots: 'bots-panel-stub',
-  agents: 'agents-panel-stub',
   connectors: 'connections-panel-stub',
   themes: 'themes-panel-stub',
   monitor: 'monitor-panel-stub',
@@ -52,8 +50,6 @@ mockComponent('MarketplaceStorePanel', { template: '<store-panel-stub />' })
 mockComponent('CopilotPanel', { template: '<copilot-panel-stub />' })
 mockComponent('KwamiPanel', { template: '<kwami-panel-stub />' })
 mockComponent('LibraryPanel', { template: '<library-panel-stub />' })
-mockComponent('BotsPanel', { template: '<bots-panel-stub />' })
-mockComponent('AgentsPanel', { template: '<agents-panel-stub />' })
 mockComponent('ConnectionsPanel', { template: '<connections-panel-stub />' })
 mockComponent('ThemesPanel', { template: '<themes-panel-stub />' })
 mockComponent('MonitorPanel', { template: '<monitor-panel-stub />' })

@@ -105,7 +105,7 @@ export async function queryReputationStats(
     friends,
     assets,
     boards,
-    bots,
+    backends,
     likesGiven,
     reactionsGiven,
     reportsFiled,
@@ -122,7 +122,9 @@ export async function queryReputationStats(
     retrying(() => client.from('profile_friends').select('profile_a', { count: 'exact', head: true }).or(`profile_a.eq.${userId},profile_b.eq.${userId}`)),
     retrying(() => client.from('marketplace_assets').select('install_count').eq('author_id', userId).limit(1000)),
     retrying(() => client.from('profile_boards').select('id', { count: 'exact', head: true }).eq('profile_id', userId)),
-    retrying(() => client.from('bots').select('id', { count: 'exact', head: true }).eq('user_id', userId)),
+    // The "automator" stat: backends the account keeps deployed (a converted bot or
+    // agent is one). Removed deployments are history, not a fleet.
+    retrying(() => client.from('widget_app_deployments').select('id', { count: 'exact', head: true }).eq('deployer_id', userId).neq('status', 'removed')),
     retrying(() => client.from('profile_post_likes').select('post_id', { count: 'exact', head: true }).eq('profile_id', userId)),
     retrying(() => client.from('profile_post_reactions').select('post_id', { count: 'exact', head: true }).eq('profile_id', userId)),
     retrying(() => client.from('community_reports').select('id', { count: 'exact', head: true }).eq('reporter_id', userId)),
@@ -149,7 +151,7 @@ export async function queryReputationStats(
     assetsPublished: assetRows.length,
     installsReceived: assetRows.reduce((sum, row) => sum + (row.install_count ?? 0), 0),
     boards: boards.count ?? 0,
-    bots: bots.count ?? 0,
+    backends: backends.count ?? 0,
     likesGiven: likesGiven.count ?? 0,
     reactionsGiven: reactionsGiven.count ?? 0,
     reportsFiled: reportsFiled.count ?? 0,

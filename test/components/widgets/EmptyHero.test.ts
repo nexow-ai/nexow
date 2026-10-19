@@ -14,6 +14,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import EmptyHero from '~/components/widgets/EmptyHero.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { getWidgetRecord } from '~/widgets/db'
 import { setPremiumTier } from '~/billing/entitlements'
 
@@ -63,6 +64,28 @@ describe('EmptyHero — Insert website', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
+  })
+
+  it('opens this widget’s chat from Insert Spreadsheet, and enables Phone and Insert PC', async () => {
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+
+    expect(wrapper.text()).toContain('Add media')
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Use an existing widget')).toBe(false)
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'App')).toBe(false)
+    expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('application/pdf')
+    expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('.mp3')
+
+    await clickButton(wrapper, 'Insert Spreadsheet')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
+    expect(useWidgetDraft(() => widgetId).draft.value).toBe('Insert a spreadsheet')
+
+    const phone = wrapper.findAll('button').find((b) => b.text().includes('Add a phone'))
+    const pc = wrapper.findAll('button').find((b) => b.text().includes('Insert PC'))
+    expect(phone?.attributes('disabled')).toBeUndefined()
+    expect(pc?.attributes('disabled')).toBeUndefined()
+    await phone?.trigger('click')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
   })
 
   it('keeps the blank widget quiet — no rolled ambient chart behind the tiles', async () => {

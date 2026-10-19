@@ -109,6 +109,7 @@
       "connectWallet": "Conectar Phantom",
       "error": {
         "failed": "No se pudo publicar",
+        "legacyKind": "Publica el widget convertido — los bots y agentes ahora son apps de widget",
         "noWallet": "Añade un monedero de cobro antes de poner un precio",
         "notSignedIn": "Inicia sesión para publicar"
       },
@@ -219,8 +220,8 @@
       "widget": "Widgets",
       "screen": "Pantallas",
       "workspace": "Espacios",
-      "bot": "Bots",
-      "agent": "Agentes",
+      "bot": "Bots (legado)",
+      "agent": "Agentes (legado)",
       "theme": "Temas"
     },
     "addScreen": "Bifurcar pantalla",
@@ -228,7 +229,7 @@
     "addBot": "Guardar bot",
     "botContents": "Automatización en la nube",
     "botNeedsSetup": "Se instala en pausa — añade tu propia conexión para ejecutarlo",
-    "botAdded": "Bot guardado en tu flota, en pausa — revísalo en el panel de Bots",
+    "botAdded": "Bot heredado convertido — ahora es un widget",
     "botAddFailed": "No se pudo guardar ese bot — inicia sesión e inténtalo de nuevo",
     "remakeOf": "Remake de {'@'}{name}",
     "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda.",
@@ -243,7 +244,7 @@
     "addTheme": "Guardar tema",
     "agentContents": "Agente de IA · {n} de 6 configurados",
     "agentNeedsSetup": "Se instala sin desplegar — conecta tus propias cuentas para ejecutarlo",
-    "agentAdded": "Agente guardado en tu panel, sin desplegar — ábrelo en Agentes para revisarlo",
+    "agentAdded": "Agente heredado convertido — ahora es un widget",
     "agentAddFailed": "No se pudo guardar ese agente — inicia sesión e inténtalo de nuevo",
     "themeContents": "Tema de apariencia",
     "themeAdded": "Tema guardado en tu biblioteca — aplícalo desde el panel de Temas",
@@ -503,6 +504,32 @@
       "royaltiesEmptyBody": "Cuando alguien venda un remake de tu trabajo, tu parte aparece aquí con el recibo.",
       "soldBy": "Vendido por {'@'}{name}",
       "depth": "{n} saltos arriba"
+    },
+    "legacy": {
+      "every": "cada",
+      "proc": {
+        "threshold": "Umbral",
+        "change": "% Cambio",
+        "crossover": "Cruce de medias",
+        "rsi": "Nivel de RSI",
+        "volume-spike": "Pico de volumen",
+        "digest": "Resumen",
+        "new-trade": "Nueva operación",
+        "wallet-activity": "Actividad de billetera",
+        "wallet-balance": "Saldo de billetera"
+      },
+      "grant": {
+        "web": "Búsqueda web",
+        "market": "Datos de mercado",
+        "account": "Cuenta de bróker",
+        "db": "Base de datos",
+        "vector": "Búsqueda vectorial",
+        "social": "Redes sociales",
+        "widgets": "Widgets y pantallas",
+        "signals": "Señales y alertas",
+        "trading": "Trading"
+      },
+      "noTools": "ninguna"
     }
   }
 }
