@@ -438,10 +438,11 @@ describe('an agent', () => {
     expect(db.rpcCalls.filter((c) => c.fn === 'widget_app_rows_put')).toHaveLength(0)
   })
 
-  it('migrates a never-deployed agent from its doc alone — nothing to mark', async () => {
+  it('converts a never-deployed agent WITHOUT deploying it — it never ran, so it must not start spending credits', async () => {
     rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'agent', doc_id: 'agent-1', data: { id: 'agent-1' }, deleted: false })
     const r = await call({ items: [agentItem()] })
-    expect(r.body.results[0]).toMatchObject({ ok: true, deployed: true, deploymentId: 'dep-agent-1' })
+    expect(r.body.results[0]).toEqual({ id: 'agent-1', kind: 'agent', ok: true, deployed: false })
+    expect(svc.deploy).not.toHaveBeenCalled()
     expect(rowsIn(db, 'agent_deployments')).toHaveLength(0)
   })
 

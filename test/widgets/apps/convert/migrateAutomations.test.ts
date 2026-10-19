@@ -37,6 +37,13 @@ import { MANIFEST_PATH, versionFiles } from '~/widgets/files'
 import { parseManifest } from '~/widgets/apps/manifest'
 import { docFor } from './harness'
 
+/** The validated manifest a tree's app.json holds (throws on an invalid one). */
+function manifestFrom(text: string) {
+  const parsed = parseManifest(text)
+  if (!parsed.ok) throw new Error(`invalid app.json: ${JSON.stringify(parsed.issues)}`)
+  return parsed.manifest
+}
+
 const BOT_A = '6f1d2c3b-4a5e-4f60-9b71-82c93d4e5f60'
 const BOT_B = '7a2e3d4c-5b6f-4071-8c82-93da4e5f6071'
 const AGENT_A = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -183,7 +190,7 @@ function deps(over: Partial<MigrateAutomationsDeps> & { rows?: SourceRows; resul
 
 const manifestOf = (rec: WidgetRecord) => {
   const active = rec.versions.find((v) => v.id === rec.activeVersionId)!
-  return parseManifest(versionFiles(active).find((f) => f.path === MANIFEST_PATH)!.code)!
+  return manifestFrom(versionFiles(active).find((f) => f.path === MANIFEST_PATH)!.code)
 }
 
 // ── Cases ─────────────────────────────────────────────────────────────────────
@@ -343,6 +350,26 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     expect(first.dashboards.screens[0]!.widgetIds).toHaveLength(3)
     expect(second.cloudGate.write).toHaveBeenCalledTimes(1)
     expect(first.storage.map.get(migrationHintKey(UID))).toBe('1')
+  })
+
+  it('a row the server already marked (another device, an earlier run) counts as done', async () => {
+    const { d, cloudGate } = deps({
+      rows: rows(),
+      results: (items) => items.map((i) => (i.kind === 'agent'
+        ? { id: i.id, kind: i.kind, ok: false, deployed: false, skipped: 'alreadyMigrated' as const }
+        : { id: i.id, kind: i.kind, ok: true, deployed: true, warnings: ['connection conn-x not found'] }))
+    })
+    const out = await migrateAutomationsIfNeeded(d)
+    expect(out).toMatchObject({ created: 3, deployed: 2, failed: 0, gateWritten: true })
+    expect(cloudGate.write).toHaveBeenCalledTimes(1)
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining('warnings'), ['connection conn-x not found'])
+  })
+
+  it('a row missing from the results is a failure, not a success', async () => {
+    const { d, cloudGate } = deps({ rows: rows(), results: (items) => items.filter((i) => i.kind === 'bot').map((i) => ({ id: i.id, kind: i.kind, ok: true, deployed: true })) })
+    const out = await migrateAutomationsIfNeeded(d)
+    expect(out).toMatchObject({ failed: 1, gateWritten: false })
+    expect(cloudGate.write).not.toHaveBeenCalled()
   })
 
   it('a route that throws fails every row and keeps the gate shut', async () => {

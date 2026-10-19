@@ -14,7 +14,8 @@
 // the record and skips creation; placement skips widgets already on a screen; the
 // server route is told about every unmarked row again and marks them itself. The gate
 // (a `meta/apps-migrated` doc + a per-account localStorage hint, the migrateLegacy
-// pattern) is written ONLY when every row came back `ok` — until then each boot
+// pattern) is written ONLY when every row came back `ok` (or `skipped:
+// 'alreadyMigrated'` — marked by an earlier run or another device) — until then each boot
 // retries, and a retry costs one round trip, never a duplicate widget.
 //
 // PRIVACY MODE converts whatever the device holds (the bots stash, the agents store)
@@ -41,6 +42,10 @@ export const MIGRATE_ROUTE = '/api/widgets/apps/migrate'
 /** localStorage hint key prefix: `nexow-apps-migrated:<uid>` in cloud mode, `:local` in privacy mode. */
 export const APPS_MIGRATED_HINT_PREFIX = 'nexow-apps-migrated:'
 export const LOCAL_MIGRATION_SCOPE = 'local'
+/** Where a privacy-mode activation stashed the account's bot rows (privacyMode.ts
+ *  BOTS_STASH_KEY). A persisted key, so it is pinned here rather than imported: the
+ *  privacy module's bot half is being retired and this reader must outlive it. */
+export const LEGACY_BOTS_STASH_KEY = 'nexow-bots-stash'
 /** Where an agent's persistent memory lands in the converted tree, so privacy-mode
  *  conversions (which deploy nothing, hence seed no `memory` collection) keep it. */
 export const LEGACY_AGENT_MEMORY_PATH = 'docs/legacy/agent-memory.md'
@@ -128,6 +133,14 @@ export interface MigrateResult {
   deployed: boolean
   reason?: string
   deploymentId?: string
+  /** The row was already marked by an earlier run (or another device) — done, not failed. */
+  skipped?: 'alreadyMigrated'
+  warnings?: string[]
+}
+
+/** A row the server is finished with: marked now, or marked before. */
+export function migrateResultDone(r: MigrateResult | undefined): boolean {
+  return !!r && (r.ok || r.skipped === 'alreadyMigrated')
 }
 
 // ── Deps ────────────────────────────────────────────────────────────────────────
@@ -437,8 +450,9 @@ async function run(deps: MigrateAutomationsDeps, none: MigrateAutomationsOutcome
       const byId = new Map(results.map((r) => [`${r.kind}:${r.id}`, r]))
       for (const p of prepared) {
         const r = byId.get(`${p.item.kind}:${p.item.id}`)
-        if (r?.ok) {
-          if (r.deployed) deployed++
+        if (migrateResultDone(r)) {
+          if (r!.deployed && r!.skipped !== 'alreadyMigrated') deployed++
+          if (r!.warnings?.length) deps.log?.(`${p.item.kind} ${p.item.id} migrated with warnings`, r!.warnings)
         } else {
           failed++
           deps.log?.(`${p.item.kind} ${p.item.id} was not migrated server-side`, r?.reason ?? 'no result')

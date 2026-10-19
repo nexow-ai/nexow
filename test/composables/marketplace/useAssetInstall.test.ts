@@ -449,8 +449,10 @@ describe('useAssetInstall', () => {
       expect(entry.versions[0]!.prompt).toBe('Converted from agent')
       const files = entry.versions[0]!.files!
       const manifest = JSON.parse(files.find((f) => f.path === 'app.json')!.code) as { legacy: Record<string, unknown>; jobs: unknown; permissions: Record<string, unknown> }
-      expect(manifest.legacy).toMatchObject({ kind: 'agent', cadence: '1h' })
-      expect(manifest.jobs).toEqual({ run: { schedule: '1h' } })
+      // The listing's cadence rides the triggers harness, which this one leaves off —
+      // so the converted backend is run-now only, exactly as Deploy would have made it.
+      expect(manifest.legacy).toMatchObject({ kind: 'agent', cadence: 'manual' })
+      expect(manifest.jobs).toBeUndefined()
       expect(manifest.permissions.ai).toMatchObject({ webSearch: true })
       expect(files.find((f) => f.path === 'docs/legacy/agent.json')!.code).toContain('Watch BTC funding.')
       expect(entry.origin).toMatchObject({ kind: 'widget', source: 'migration', legacyKind: 'agent', legacyAssetId: 'asset-1' })

@@ -463,6 +463,11 @@ export async function legacyMigrateAutomation(i: LegacyMigrateInput): Promise<Le
       .eq('doc_id', item.id)
       .maybeSingle()
     if (!agentDoc || agentDoc.deleted) return { id: item.id, kind: 'agent', ok: false, deployed: false, reason: 'notFound' }
+    // An agent that was never deployed never ran on its own. Deploying it here would
+    // start a scheduled job that spends the user's credits on something they never
+    // switched on, so the converted widget is left undeployed — the owner deploys it
+    // from the Backend tab like any new app. Nothing to mark: there is no source row.
+    return done({ deployed: false })
   }
 
   if (row) {

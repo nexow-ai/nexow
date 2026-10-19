@@ -11,6 +11,7 @@
 import type { Database } from '~/types/database.types'
 import {
   cloudMigrationSource,
+  LEGACY_BOTS_STASH_KEY,
   localMigrationSource,
   migrateAutomationsIfNeeded,
   MIGRATE_ROUTE,
@@ -26,7 +27,6 @@ import { isCloudMode } from '~/sync/mode'
 import { cacheHas } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
 import { META_APPS_MIGRATED_DOC_ID } from '~/sync/docTypes'
-import { BOTS_STASH_KEY } from '~/sync/privacyMode'
 import { useNoticeHistory } from '~/composables/ui-chrome/useNoticeHistory'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { notify } from '~/utils/notify'
@@ -44,7 +44,7 @@ export async function runAutomationsMigration(): Promise<MigrateAutomationsOutco
   const storage = typeof localStorage === 'undefined' ? null : localStorage
   const source = cloud && uid
     ? cloudMigrationSource(useSupabaseClient<Database>() as unknown as MigrationClient, uid, agentReaders)
-    : localMigrationSource(storage, BOTS_STASH_KEY, agentReaders)
+    : localMigrationSource(storage, LEGACY_BOTS_STASH_KEY, agentReaders)
   const nuxtApp = useNuxtApp()
   const { t } = nuxtApp.$i18n as { t: (key: string, named?: Record<string, unknown>) => string }
   const dashboards = useDashboards()
