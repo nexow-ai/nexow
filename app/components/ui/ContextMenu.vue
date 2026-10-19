@@ -203,8 +203,12 @@ async function openSubFor(key: string, row: HTMLElement) {
   }
   const el = subPanel.value
   if (!el) return
-  applySubPlace(measureSub(row, { width: el.offsetWidth, height: el.offsetHeight }))
-  if (subMode.value !== 'sheet') return
+  const placed = measureSub(row, { width: el.offsetWidth, height: el.offsetHeight })
+  applySubPlace(placed)
+  // The real width can leave no room on either side, so the flyout falls back to
+  // a sheet: re-seat the panel like the branch above. Read off `placed`, not
+  // subMode — TS keeps subMode narrowed to 'flyout' across applySubPlace.
+  if (placed.mode !== 'sheet') return
   await nextTick()
   scrollMenuToTop()
   place()
