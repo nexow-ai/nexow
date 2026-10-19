@@ -47,22 +47,22 @@ describe('camera roll storage', () => {
   const tight = { maxItems: 2, maxBytes: 100, itemMax: 80 }
 
   it('round-trips a photo, newest first', async () => {
-    expect(await putCameraRoll(clip(20, 1), tight)).toBe('saved')
-    expect(await putCameraRoll(clip(20, 2), tight)).toBe('saved')
+    expect((await putCameraRoll(clip(20, 1), tight)).outcome).toBe('saved')
+    expect((await putCameraRoll(clip(20, 2), tight)).outcome).toBe('saved')
     const rows = await listCameraRoll()
     expect(rows.map((row) => row.createdAt)).toEqual([2, 1])
     expect(rows[0]?.blob.size).toBe(20)
   })
 
   it('refuses a clip that cannot fit even alone', async () => {
-    expect(await putCameraRoll(clip(90, 1), tight)).toBe('too-large')
+    expect((await putCameraRoll(clip(90, 1), tight)).outcome).toBe('too-large')
     expect(await listCameraRoll()).toEqual([])
   })
 
   it('evicts the oldest clip when the roll is over the cap', async () => {
     await putCameraRoll(clip(40, 1), tight)
     await putCameraRoll(clip(40, 2), tight)
-    expect(await putCameraRoll(clip(40, 3), tight)).toBe('saved')
+    expect((await putCameraRoll(clip(40, 3), tight)).outcome).toBe('saved')
     const rows = await listCameraRoll()
     expect(rows.map((row) => row.createdAt)).toEqual([3, 2])
   })

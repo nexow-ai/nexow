@@ -189,6 +189,8 @@
     },
     "camera": {
       "local": "La cámara se queda en este navegador.",
+      "account": "Las fotos y los vídeos se guardan en tu cuenta.",
+      "cloudFailed": "Se guardó en este dispositivo, pero no en tu cuenta.",
       "start": "Iniciar cámara",
       "starting": "Iniciando...",
       "unavailable": "La cámara no está disponible en este navegador.",

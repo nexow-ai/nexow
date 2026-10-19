@@ -189,6 +189,8 @@
     },
     "camera": {
       "local": "Camera stays local to this browser.",
+      "account": "Photos and videos are saved to your account.",
+      "cloudFailed": "Saved on this device, but not in your account.",
       "start": "Start camera",
       "starting": "Starting...",
       "unavailable": "Camera is not available in this browser.",

@@ -3269,6 +3269,42 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Camera widget photos and videos (0167). Bytes live in the private camera-roll bucket. */
+      camera_roll: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          source: string
+          filter_id: string
+          mime: string
+          storage_path: string
+          width: number
+          height: number
+          duration_ms: number
+          bytes: number
+          created_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          kind: string
+          source: string
+          filter_id?: string
+          mime: string
+          storage_path: string
+          width?: number
+          height?: number
+          duration_ms?: number
+          bytes: number
+          created_at?: string
+        }
+        Update: {
+          filter_id?: string
+          storage_path?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

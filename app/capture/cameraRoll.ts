@@ -1,10 +1,12 @@
-// The camera widget's photos and videos, on this device only.
+// The camera widget's photos and videos, on this device.
 //
-// The camera never leaves the browser — the widget says so, and the files have
-// to mean it. They live in their own database, not in the widget store that
-// backups and privacy-mode moves enumerate: a picture of the user's face is not
-// a widget, and shipping it to another machine inside a backup would contradict
-// the promise. A device wipe deletes this database by name (see wipeLocalData).
+// This database is the gallery's local copy, not the account's. A signed-in
+// cloud account also stores each clip in the private `camera-roll` bucket
+// (see cameraRollCloud.ts). Privacy mode and a signed-out browser keep only
+// this copy. It lives outside the widget store that backups enumerate: a
+// picture of the user's face is not a widget. A device wipe deletes this
+// database by name (see wipeLocalData); the account copy leaves with the
+// account (account_storage_objects).
 //
 // Bounded, because a video is large and IndexedDB quota failures surface as a
 // silent missing gallery. Oldest goes first. One clip bigger than the single-item
@@ -53,6 +55,8 @@ export interface CameraRollRecord {
   durationMs: number
   bytes: number
   createdAt: number
+  /** Path in the `camera-roll` bucket, once the account copy exists. */
+  storagePath: string | null
 }
 
 /** What IndexedDB actually holds. Blobs don't survive every structured-clone
@@ -70,6 +74,12 @@ interface StoredClip {
   durationMs: number
   bytes: number
   createdAt: number
+  storagePath?: string | null
+}
+
+export interface CameraRollPutResult {
+  outcome: CameraRollWrite
+  record: CameraRollRecord | null
 }
 
 export interface NewCameraRollItem {
@@ -149,7 +159,8 @@ function toRecord(stored: StoredClip): CameraRollRecord {
     height: stored.height,
     durationMs: stored.durationMs,
     bytes: stored.bytes,
-    createdAt: stored.createdAt
+    createdAt: stored.createdAt,
+    storagePath: stored.storagePath ?? null
   }
 }
 
@@ -169,10 +180,10 @@ export async function listCameraRoll(): Promise<CameraRollRecord[]> {
 export async function putCameraRoll(
   item: NewCameraRollItem,
   limits: CameraRollLimits = DEFAULT_CAMERA_ROLL_LIMITS
-): Promise<CameraRollWrite> {
-  if (!import.meta.client || typeof indexedDB === 'undefined') return 'unavailable'
+): Promise<CameraRollPutResult> {
+  if (!import.meta.client || typeof indexedDB === 'undefined') return { outcome: 'unavailable', record: null }
   const bytes = item.blob.size + (item.poster?.size ?? 0)
-  if (bytes <= 0 || bytes > limits.itemMax || bytes > limits.maxBytes) return 'too-large'
+  if (bytes <= 0 || bytes > limits.itemMax || bytes > limits.maxBytes) return { outcome: 'too-large', record: null }
   try {
     // Read the bytes before opening the transaction. Awaiting a Blob here
     // would let the transaction auto-commit before the put.
@@ -199,9 +210,34 @@ export async function putCameraRoll(
     }
     await tx.store.put(record)
     await tx.done
-    return 'saved'
+    return { outcome: 'saved', record: toRecord(record) }
   } catch {
-    return 'unavailable'
+    return { outcome: 'unavailable', record: null }
+  }
+}
+
+export async function getCameraRoll(id: string): Promise<CameraRollRecord | null> {
+  if (!import.meta.client || typeof indexedDB === 'undefined') return null
+  try {
+    const row = await (await db()).get(STORE, id) as StoredClip | undefined
+    if (!row?.data) return null
+    return toRecord(row)
+  } catch {
+    return null
+  }
+}
+
+/** Remember where the account copy lives, so a later delete can remove it. */
+export async function setCameraRollStoragePath(id: string, storagePath: string): Promise<void> {
+  if (!import.meta.client || typeof indexedDB === 'undefined') return
+  try {
+    const database = await db()
+    const row = await database.get(STORE, id) as StoredClip | undefined
+    if (!row) return
+    row.storagePath = storagePath
+    await database.put(STORE, row)
+  } catch {
+    /* the account copy can still be removed by id */
   }
 }
 

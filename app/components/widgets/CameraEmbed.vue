@@ -10,7 +10,7 @@
 // copy lands in the same roll when it fits, so the gallery is one place for
 // everything this widget captured.
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, effectScope, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   CAMERA_FILTERS,
   cameraFilterCss,
@@ -22,8 +22,13 @@ import {
   CAMERA_ROLL_ITEM_MAX_BYTES,
   type CameraRollSource
 } from '~/capture/cameraRoll'
+import {
+  bindScreenClipFiler,
+  cancelScreenClipIfStillIdle,
+  rememberScreenClip
+} from '~/capture/cameraScreenClip'
 import { extensionForMime, pickRecorderMime } from '~/capture/recorderCodecs'
-import { screenRecorderPhase, screenRecorderResult } from '~/composables/ui-chrome/useScreenRecorder'
+import { requestScreenRecordingStop, screenRecorderPhase, screenRecorderResult } from '~/composables/ui-chrome/useScreenRecorder'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{
@@ -32,7 +37,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { items, add: addRollItem, remove: removeRollItem } = useCameraRoll()
+const { items, savesToAccount, add: addRollItem, remove: removeRollItem } = useCameraRoll()
 
 const cameraVideoEl = ref<HTMLVideoElement | null>(null)
 const cameraStream = shallowRef<MediaStream | null>(null)
@@ -53,8 +58,6 @@ const recordingCamera = ref(false)
 const elapsedLabel = ref('0:00')
 
 const screenPhase = screenRecorderPhase()
-const pendingSource = ref<Extract<CameraRollSource, 'canvas' | 'window'> | null>(null)
-const pendingFilter = ref<CameraFilterId>('none')
 
 const cameraRunning = computed(() => !!cameraStream.value)
 const cameraSupported = computed(() =>
@@ -85,6 +88,9 @@ let recordStream: MediaStream | null = null
 let recordMime = ''
 let stoppedForLimit = false
 let clipFinished = false
+let clipStopStarted = false
+let clipToken = 0
+let clipStopTimer: ReturnType<typeof setTimeout> | null = null
 let drawing = false
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -106,11 +112,14 @@ function cameraErrorMessage(err: unknown): string {
 
 function stopCamera(): void {
   const stream = cameraStream.value
+  // Drop the ref before stopping tracks. `ended` fires synchronously from
+  // track.stop(), and that handler must not treat a deliberate stop as the
+  // camera dying underneath a recording.
+  cameraStream.value = null
+  if (cameraVideoEl.value) cameraVideoEl.value.srcObject = null
   if (stream) {
     for (const track of stream.getTracks()) track.stop()
   }
-  cameraStream.value = null
-  if (cameraVideoEl.value) cameraVideoEl.value.srcObject = null
 }
 
 async function startCamera(mode = facing.value): Promise<void> {
@@ -128,6 +137,14 @@ async function startCamera(mode = facing.value): Promise<void> {
     })
     facing.value = mode
     cameraStream.value = stream
+    const videoTrack = (typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : stream.getTracks())[0]
+    videoTrack?.addEventListener?.('ended', () => {
+      if (cameraStream.value !== stream) return
+      // The device went away (screen switch, another app took it). Keep the
+      // clip, then leave the preview so the next start is a fresh camera.
+      if (recordingCamera.value || mediaRecorder) stopCameraRecording()
+      stopCamera()
+    })
     await nextTick()
     if (cameraVideoEl.value) {
       cameraVideoEl.value.srcObject = stream
@@ -151,13 +168,12 @@ function haltRecordLoop(): void {
   recordStream = null
 }
 
-function finishCameraClip(blob: Blob, poster: Blob | null, width: number, height: number): void {
+function finishCameraClip(blob: Blob, poster: Blob | null, width: number, height: number, durationMs: number): void {
   // stop() and the track ending can both ask to finish the same clip.
   if (clipFinished) return
   clipFinished = true
   recordingCamera.value = false
   elapsedLabel.value = '0:00'
-  const durationMs = recordStartedAt ? Date.now() - recordStartedAt : 0
   recordStartedAt = 0
   if (!blob.size) {
     cameraError.value = t('widget.camera.recordFailed')
@@ -194,38 +210,80 @@ function finishCameraClip(blob: Blob, poster: Blob | null, width: number, height
   })
 }
 
+function releaseRecordLoop(): void {
+  if (clipStopTimer) clearTimeout(clipStopTimer)
+  clipStopTimer = null
+  haltRecordLoop()
+}
+
 function stopCameraRecording(): void {
+  if (clipStopStarted) return
   const recorder = mediaRecorder
-  if (!recorder || recorder.state === 'inactive') {
-    if (recordingCamera.value) {
-      haltRecordLoop()
-      recordingCamera.value = false
-    }
-    return
-  }
   const canvas = recordCanvas
   const width = canvas?.width ?? 0
   const height = canvas?.height ?? 0
-  mediaRecorder = null
-  haltRecordLoop()
-  recorder.onstop = () => {
-    const blob = new Blob(recordChunks, { type: recordMime })
+  const mime = recordMime
+  const durationMs = recordStartedAt ? Date.now() - recordStartedAt : 0
+  recordStartedAt = 0
+  // The button reads this flag. Clear it now: a recorder that never fires
+  // `stop` (the screen was torn down under it) used to leave the control
+  // showing "recording" with no way to start again.
+  recordingCamera.value = false
+  elapsedLabel.value = '0:00'
+
+  const seal = (blob: Blob) => {
+    if (clipFinished) return
+    releaseRecordLoop()
     recordChunks = []
     recordBytes = 0
+    if (!blob.size) {
+      clipFinished = true
+      return
+    }
     if (!canvas) {
-      finishCameraClip(blob, null, width, height)
+      finishCameraClip(blob, null, width, height, durationMs)
       return
     }
     canvas.toBlob((poster) => {
-      finishCameraClip(blob, poster, width, height)
+      finishCameraClip(blob, poster, width, height, durationMs)
     }, 'image/jpeg', 0.8)
   }
+
+  const token = ++clipToken
+  if (!recorder || recorder.state === 'inactive') {
+    clipStopStarted = true
+    mediaRecorder = null
+    seal(new Blob(recordChunks, { type: mime }))
+    return
+  }
+
+  clipStopStarted = true
+  mediaRecorder = null
+  // Leave the canvas stream running until the encoder has taken its last
+  // frames. Stopping those tracks first makes Chrome drop `onstop`, and the
+  // clip never reaches the gallery.
+  let sealed = false
+  const once = (blob: Blob) => {
+    if (sealed || token !== clipToken) return
+    sealed = true
+    seal(blob)
+  }
+  recorder.onstop = () => {
+    once(new Blob(recordChunks, { type: mime || recorder.mimeType }))
+  }
+  clipStopTimer = setTimeout(() => {
+    try {
+      if (recorder.state !== 'inactive') recorder.stop()
+    } catch {
+      // Already stopped.
+    }
+    once(new Blob(recordChunks, { type: mime }))
+  }, 1500)
+  try { recorder.requestData() } catch { /* a flush is optional; stop() still finalizes */ }
   try {
     recorder.stop()
   } catch {
-    const blob = new Blob(recordChunks, { type: recordMime })
-    recordChunks = []
-    finishCameraClip(blob, null, width, height)
+    once(new Blob(recordChunks, { type: mime }))
   }
 }
 
@@ -275,6 +333,10 @@ function startCameraRecording(): void {
   recordBytes = 0
   stoppedForLimit = false
   clipFinished = false
+  clipStopStarted = false
+  clipToken++
+  if (clipStopTimer) clearTimeout(clipStopTimer)
+  clipStopTimer = null
   try {
     mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1_600_000 })
   } catch {
@@ -369,7 +431,13 @@ function openRecordAsk(): void {
     stopCameraRecording()
     return
   }
-  if (screenLive.value) return
+  // A screen take survives the widget being unmounted. The button has to be
+  // able to end it — disabling it is what left "recording" stuck after a
+  // screen switch, with no stop and no clip in the gallery.
+  if (screenLive.value) {
+    requestScreenRecordingStop()
+    return
+  }
   filtersOpen.value = false
   galleryOpen.value = false
   recordAsk.value = !recordAsk.value
@@ -402,22 +470,17 @@ async function onStop(): Promise<void> {
 }
 
 function onScreenChosen(source: Extract<CameraRollSource, 'canvas' | 'window'>): void {
-  pendingSource.value = source
-  pendingFilter.value = filterId.value
+  rememberScreenClip({ source, filterId: filterId.value })
   recordAsk.value = false
   // start() either moves the recorder off `idle` before the next turn, or it
   // bailed. A pending flag left on idle would file the next toolbar recording
   // into this roll.
   void nextTick(() => {
-    if (pendingSource.value === source && screenPhase.value === 'idle') pendingSource.value = null
+    cancelScreenClipIfStillIdle(source, screenPhase.value)
   })
 }
 
-async function commitScreenClip(): Promise<void> {
-  const source = pendingSource.value
-  const filter = pendingFilter.value
-  pendingSource.value = null
-  if (!source) return
+bindScreenClipFiler(async (clip) => {
   const recorded = screenRecorderResult().value
   if (!recorded || recorded.file.size > CAMERA_ROLL_ITEM_MAX_BYTES) {
     if (recorded) {
@@ -427,8 +490,8 @@ async function commitScreenClip(): Promise<void> {
   }
   const outcome = await addRollItem({
     kind: 'video',
-    source,
-    filterId: filter,
+    source: clip.source,
+    filterId: clip.filterId,
     mime: recorded.file.type || 'video/webm',
     blob: recorded.file,
     poster: null,
@@ -444,7 +507,7 @@ async function commitScreenClip(): Promise<void> {
       record: false
     })
   }
-}
+})
 
 function downloadItem(item: { url: string; kind: 'photo' | 'video'; mime: string; createdAt: number }): void {
   const anchor = document.createElement('a')
@@ -487,12 +550,6 @@ watch(() => props.facingMode, (mode) => {
   facing.value = mode
 })
 
-watch(screenPhase, (phase) => {
-  if (!pendingSource.value) return
-  if (phase === 'reviewing') void commitScreenClip()
-  else if (phase === 'idle') pendingSource.value = null
-})
-
 onMounted(() => {
   window.addEventListener('keydown', onKey)
 })
@@ -525,7 +582,7 @@ onBeforeUnmount(() => {
       </span>
       <div class="space-y-1">
         <p class="text-sm font-semibold">{{ title }}</p>
-        <p class="text-xs leading-5 text-white/60">{{ t('widget.camera.local') }}</p>
+        <p class="text-xs leading-5 text-white/60">{{ savesToAccount ? t('widget.camera.account') : t('widget.camera.local') }}</p>
       </div>
       <button
         type="button"
@@ -641,13 +698,12 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="camera-record"
-              :class="{ 'camera-record--live': recordingCamera }"
-              :disabled="screenLive && !recordingCamera"
-              :aria-label="recordingCamera ? t('widget.camera.stopRecording') : t('widget.camera.record')"
+              :class="{ 'camera-record--live': recordingCamera || screenLive }"
+              :aria-label="(recordingCamera || screenLive) ? t('widget.camera.stopRecording') : t('widget.camera.record')"
               :aria-expanded="recordAsk"
               @click="openRecordAsk"
             >
-              <span v-if="recordingCamera" class="camera-record-stop" />
+              <span v-if="recordingCamera || screenLive" class="camera-record-stop" />
             </button>
           </div>
 

@@ -233,6 +233,11 @@ let tickTimer: ReturnType<typeof setInterval> | null = null
 let warned: RecordingLimit | null = null
 let stopping = false
 let onStopped: ((blob: Blob) => void) | null = null
+let stopTimer: ReturnType<typeof setTimeout> | null = null
+/** Bumped by abort so an in-flight start() or stop() cannot resurrect a take. */
+let captureEpoch = 0
+/** The live `stop` from whichever recorder composable is mounted. */
+let stopLive: (() => void) | null = null
 let unloadGuard: ((e: BeforeUnloadEvent) => void) | null = null
 let visibilityGuard: (() => void) | null = null
 let stopScreenWatch: (() => void) | null = null
@@ -416,9 +421,31 @@ export function isRecordingScreen(): boolean {
     && target.value.kind === 'dashboard'
 }
 
+/**
+ * Stop the take that is running, from a surface that does not mount the
+ * recorder composable (the camera widget's record button).
+ *
+ * A `starting` phase that never left the picker has no file and no stop
+ * control; leaving it up disables that button for good, so it is dropped.
+ */
+export function requestScreenRecordingStop(): void {
+  if (state.value === 'recording' || state.value === 'paused') {
+    stopLive?.()
+    return
+  }
+  if (state.value === 'starting') abortScreenRecording()
+}
+
+function captureAbandoned(epoch: number): boolean {
+  return epoch !== captureEpoch
+}
+
 /** Called on account switch: kill a live recording without surfacing a result. */
 export function abortScreenRecording() {
   if (state.value === 'idle') return
+  captureEpoch++
+  if (stopTimer) clearTimeout(stopTimer)
+  stopTimer = null
   onStopped = null
   try {
     if (recorder && recorder.state !== 'inactive') recorder.stop()
@@ -849,6 +876,7 @@ export function useScreenRecorder() {
     }
 
     state.value = 'starting'
+    const epoch = captureEpoch
     discardResult()
     chunks = []
     bytes.value = 0
@@ -860,12 +888,17 @@ export function useScreenRecorder() {
     try {
       // 1. The screen, FIRST — before any other await. See the header.
       const stream = await requestDisplay(tabAudioRequested.value)
+      if (captureAbandoned(epoch)) {
+        stopStream(stream)
+        return
+      }
       displayStream = stream
 
       const displayTrack = stream.getVideoTracks()[0]
       if (!displayTrack) throw new Error('no-video-track')
 
       await applyRegionCapture(displayTrack)
+      if (captureAbandoned(epoch)) return
       // A widget take that didn't crop is recording the whole tab — almost always
       // because the picker was pointed at another tab, a window, or a screen.
       // Recording that anyway would hand back a file of something the user never
@@ -888,8 +921,18 @@ export function useScreenRecorder() {
       })
 
       // 2. Then the microphone, 3. then the camera. Activation is already spent.
-      micStream = micRequested.value ? await openMic() : null
-      cameraStream = wantCamera ? await openCamera() : null
+      const mic = micRequested.value ? await openMic() : null
+      if (captureAbandoned(epoch)) {
+        stopStream(mic)
+        return
+      }
+      micStream = mic
+      const openedCamera = wantCamera ? await openCamera() : null
+      if (captureAbandoned(epoch)) {
+        stopStream(openedCamera)
+        return
+      }
+      cameraStream = openedCamera
       cameraStreamRef.value = cameraStream
       cameraLive.value = !!cameraStream
       cameraAvailable.value = !!cameraStream
@@ -914,6 +957,7 @@ export function useScreenRecorder() {
       // can lag the first decoded frame, and a 0-wide canvas records nothing.
       displayVideo = attachStream(new MediaStream([displayTrack]))
       await waitForFrame(displayVideo)
+      if (captureAbandoned(epoch)) return
 
       // A source that never reports dimensions is producing no frames at all, and
       // the compositor would happily record its background fill for ten minutes —
@@ -924,6 +968,7 @@ export function useScreenRecorder() {
         cropped.value = false
         await displayTrack.cropTo?.(null).catch(() => {})
         await waitForFrame(displayVideo)
+        if (captureAbandoned(epoch)) return
       }
       if (!displayVideo.videoWidth) {
         notify({ level: 'warn', title: t('capture.errors.blankSource'), source: 'capture', record: false })
@@ -1032,6 +1077,7 @@ export function useScreenRecorder() {
     if (stopping) return
     if (state.value !== 'recording' && state.value !== 'paused') return
     stopping = true
+    const epoch = captureEpoch
 
     const durationMs = accumulatedMs + (startedAt ? Date.now() - startedAt : 0)
     // Read before teardown() resets the target.
@@ -1045,14 +1091,28 @@ export function useScreenRecorder() {
     }
 
     const blob = await new Promise<Blob>((resolve) => {
-      onStopped = resolve
+      const settle = (value: Blob) => {
+        if (stopTimer) clearTimeout(stopTimer)
+        stopTimer = null
+        if (onStopped !== settle) return
+        onStopped = null
+        resolve(value)
+      }
+      onStopped = settle
+      // A recorder whose source died (the screen was torn down, the track
+      // ended) can swallow `stop` and never fire `onstop`. The camera widget
+      // then stays on "recording" forever, with the button dead and no file.
+      stopTimer = setTimeout(() => {
+        settle(new Blob(chunks, { type: recordedMime }))
+      }, 2000)
       try {
         if (recorder && recorder.state !== 'inactive') recorder.stop()
-        else resolve(new Blob(chunks, { type: recordedMime }))
+        else settle(new Blob(chunks, { type: recordedMime }))
       } catch {
-        resolve(new Blob(chunks, { type: recordedMime }))
+        settle(new Blob(chunks, { type: recordedMime }))
       }
     })
+    if (captureAbandoned(epoch)) return
 
     const mime = recordedMime
     teardown()
@@ -1208,6 +1268,8 @@ export function useScreenRecorder() {
       pickerId: 'nexow-captures'
     })
   }
+
+  stopLive = () => { void stop() }
 
   return {
     state,
