@@ -36,7 +36,8 @@ export default defineEventHandler(async (event) => {
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read the build' })
   // Not found and not yours answer the same: the row's existence is the owner's business.
   if (!job || job.user_id !== userId) throw createError({ statusCode: 404, statusMessage: 'No such build' })
-  const pending = job.pending_tool
+  // Narrowed from unknown: the column's Json union would narrow to intersections with primitives.
+  const pending: unknown = job.pending_tool
   if (!isPendingBrowserTool(pending) || pending.toolUseId !== toolUseId) return { ok: false, reason: 'not-pending' }
   if (typeof pending.result === 'string') return { ok: true, first: false }
 

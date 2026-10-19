@@ -70,6 +70,25 @@ const jobFns = vi.hoisted(() => ({
 vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
+// The run_js round trip parks on the job row and polls it (covered by
+// test/server/widgetBrowserTool.test.ts); here the wait is a fake that answers at once
+// and records how many calls were parked at the same time. The queue stays real.
+const browserTool = vi.hoisted(() => ({ active: 0, maxActive: 0, asks: [] as { toolUseId: string; input: unknown }[] }))
+vi.mock('~~/server/utils/widgetBrowserTool', async (importOriginal) => {
+  const real = await importOriginal<typeof import('~~/server/utils/widgetBrowserTool')>()
+  return {
+    ...real,
+    waitForBrowserTool: vi.fn(async (_db: unknown, _jobId: string, ask: { toolUseId: string; input: unknown }) => {
+      browserTool.asks.push({ toolUseId: ask.toolUseId, input: ask.input })
+      browserTool.active++
+      browserTool.maxActive = Math.max(browserTool.maxActive, browserTool.active)
+      await new Promise((r) => setTimeout(r, 5))
+      browserTool.active--
+      return `answer for ${ask.toolUseId}`
+    })
+  }
+})
+
 // ---- Anthropic SDK mock -----------------------------------------------------
 // Captures the most recent constructor args and stream() call so tests can make
 // assertions about how the request was built.
@@ -900,5 +919,79 @@ describe('POST /api/widgets/generate — progress checkpoints', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(jobFns.pushProgress.mock.calls.length).toBe(before)
     expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+})
+
+// The agent's console and its charts: run_js is parked for the open tab (a `browser-tool`
+// record names the job and the call) and parallel calls park one after another, since the
+// job row has one slot; plot_data paints a `plot` record and lands in the checkpoint.
+describe('POST /api/widgets/generate — run_js and plots', () => {
+  beforeEach(() => {
+    browserTool.active = 0
+    browserTool.maxActive = 0
+    browserTool.asks = []
+  })
+
+  function consoleTurn() {
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('BTC is up.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? {
+                id: 'm0',
+                content: [
+                  { type: 'tool_use', id: 'tu-js1', name: 'run_js', input: { code: 'return 1', note: 'price' } },
+                  { type: 'tool_use', id: 'tu-js2', name: 'run_js', input: { code: 'return 2', note: 'volume' } },
+                  { type: 'tool_use', id: 'tu-plot', name: 'plot_data', input: { title: 'BTC', type: 'line', series: [{ name: 'close', values: [1, 2, 3] }] } }
+                ]
+              }
+            : { id: 'm1', content: [{ type: 'text', text: 'BTC is up.' }] }
+      }
+    })
+  }
+
+  it('parks each run_js for the tab in turn, returns its answer, and paints the plot', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    consoleTurn()
+    const streamed = await drain(await handler(fakeEvent()))
+    const evs = records(streamed) as Record<string, unknown>[]
+
+    expect(evs.filter((e) => e.t === 'browser-tool')).toEqual([
+      { t: 'browser-tool', jobId: 'job-1', toolUseId: 'tu-js1', name: 'run_js', input: { code: 'return 1', note: 'price' } },
+      { t: 'browser-tool', jobId: 'job-1', toolUseId: 'tu-js2', name: 'run_js', input: { code: 'return 2', note: 'volume' } }
+    ])
+    expect(browserTool.asks.map((a) => a.toolUseId)).toEqual(['tu-js1', 'tu-js2'])
+    expect(browserTool.maxActive).toBe(1)
+    const ends = Object.fromEntries(evs.filter((e) => e.t === 'tool' && e.done).map((e) => [e.id, e]))
+    expect(ends['tu-js1']).toMatchObject({ ok: true, result: 'answer for tu-js1' })
+    expect(ends['tu-js2']).toMatchObject({ ok: true, result: 'answer for tu-js2' })
+
+    const plots = evs.filter((e) => e.t === 'plot')
+    expect(plots).toHaveLength(1)
+    expect(plots[0]!.spec).toMatchObject({ title: 'BTC', type: 'line', series: [{ name: 'close', values: [1, 2, 3] }] })
+    expect(String(ends['tu-plot']!.result)).toContain('Plotted 1 series')
+    // An answer turn: prose and a chart, no new version.
+    expect(evs.some((e) => e.t === 'widget')).toBe(false)
+    expect(codeChannel(streamed)).toContain('BTC is up.')
+
+    const calls = jobFns.pushProgress.mock.calls as unknown as [unknown, string, { events: { type: string }[] }][]
+    expect(calls.at(-1)![2].events.some((e) => e.type === 'plot')).toBe(true)
+  })
+
+  it('answers run_js with the no-browser error when the turn has no job to park on', async () => {
+    bodyToReturn = { messages: [{ role: 'user', content: 'what is BTC at?' }] }
+    consoleTurn()
+    const evs = records(await drain(await handler(fakeEvent()))) as Record<string, unknown>[]
+    expect(evs.some((e) => e.t === 'browser-tool')).toBe(false)
+    expect(browserTool.asks).toEqual([])
+    const end = evs.find((e) => e.t === 'tool' && e.done && e.id === 'tu-js1')
+    expect(String(end!.result)).toContain('error')
   })
 })

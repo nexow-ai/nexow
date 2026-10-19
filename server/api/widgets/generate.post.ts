@@ -64,7 +64,7 @@ import {
   requeueTimeoutOnce
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
-import { createSerialQueue, waitForBrowserTool } from '../../utils/widgetBrowserTool'
+import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
 
 interface GenerateBody {
   prompt?: string
@@ -378,7 +378,9 @@ export default defineEventHandler(async (event) => {
     }
     if (name === 'run_js') {
       if (!jobDb || !jobId) return BROWSER_TOOL_TIMEOUT_RESULT
-      const db = jobDb
+      // The structural slice waitForBrowserTool needs: checking the whole generated
+      // client against it overflows the type checker (TS2589).
+      const db = jobDb as unknown as BrowserToolDb
       const id = jobId
       return parkInTurn(() => {
         const ask: PendingBrowserTool = {
