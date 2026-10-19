@@ -42,31 +42,19 @@
   "routes": [
     { "pattern": "x.nexow.ai", "custom_domain": true }
   ],
-  // Widget app backends run as user Workers in a Workers for Platforms dispatch
-  // namespace (server/utils/widgetApps/wfpEngine.ts invokes them through this
-  // DISPATCHER binding; the outbound Worker, workers/widget-apps-outbound, gets
-  // the two parameters per invocation and refuses undeclared egress).
-  //
-  // THE NAMESPACES DO NOT EXIST UNTIL SOMEONE CREATES THEM, and a deploy that
-  // references a missing namespace fails the WHOLE Worker deploy (not just this
-  // feature). Once per account, before the first deploy of each environment:
+  // Widget app backends need a Workers for Platforms DISPATCHER binding
+  // (server/utils/widgetApps/wfpEngine.ts). This Cloudflare account does not
+  // have that add-on: GET /workers/dispatch/namespaces returns 10121, and
+  // declaring dispatch_namespaces fails the entire Worker deploy — including
+  // x.nexow.ai. Leave the binding unset until the add-on is enabled and these
+  // namespaces exist:
   //   wrangler dispatch-namespace create nexow-widgets
   //   wrangler dispatch-namespace create nexow-widgets-stg
   //   wrangler dispatch-namespace create nexow-widgets-dev
-  // The outbound Worker must also be deployed BEFORE this Worker (deploy.yml and
-  // the deploy:* scripts do it in that order) because a service binding to a
-  // Worker that does not exist is refused too.
-  // Workers for Platforms is a PAID add-on on the Cloudflare account.
-  "dispatch_namespaces": [
-    {
-      "binding": "DISPATCHER",
-      "namespace": "nexow-widgets",
-      "outbound": {
-        "service": "nexow-widgets-outbound",
-        "parameters": ["allowedHosts", "deploymentId"]
-      }
-    }
-  ],
+  // Then add dispatch_namespaces per env (binding DISPATCHER, outbound service
+  // nexow-widgets-outbound[-stg|-dev], parameters allowedHosts + deploymentId).
+  // Deploy the outbound Worker first. Without the binding the runtime reports
+  // the widget-apps engine as off and the rest of the Worker still ships.
   "env": {
     // Workers Free allows 5 cron triggers per account. Production keeps the
     // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.
@@ -76,16 +64,6 @@
       "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-dev.nexow.ai", "custom_domain": true }
-      ],
-      "dispatch_namespaces": [
-        {
-          "binding": "DISPATCHER",
-          "namespace": "nexow-widgets-dev",
-          "outbound": {
-            "service": "nexow-widgets-outbound-dev",
-            "parameters": ["allowedHosts", "deploymentId"]
-          }
-        }
       ]
     },
     "stg": {
@@ -94,16 +72,6 @@
       "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-stg.nexow.ai", "custom_domain": true }
-      ],
-      "dispatch_namespaces": [
-        {
-          "binding": "DISPATCHER",
-          "namespace": "nexow-widgets-stg",
-          "outbound": {
-            "service": "nexow-widgets-outbound-stg",
-            "parameters": ["allowedHosts", "deploymentId"]
-          }
-        }
       ]
     }
   }
