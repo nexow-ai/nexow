@@ -15,9 +15,10 @@
 //
 // The host owns inserting (placement, uploads, the auto-edit handoff) — this
 // only asks, and closes as soon as a choice is made.
+import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import type { BoardElementKind } from '~/utils/dashboard/boardElement'
 
-const emit = defineEmits<{ addWidget: []; insert: [BoardElementKind] }>()
+const emit = defineEmits<{ addWidget: []; insert: [BoardElementKind]; start: [PaletteStarter] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const quick = useQuickInsert()
@@ -31,6 +32,11 @@ function chooseWidget() {
 function chooseBoardKind(kind: BoardElementKind) {
   quick.hide()
   emit('insert', kind)
+}
+
+function chooseStarter(kind: PaletteStarter) {
+  quick.hide()
+  emit('start', kind)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -76,7 +82,7 @@ onBeforeUnmount(() => {
           @focusin="quick.hold()"
           @focusout="quick.resume()"
         >
-          <DashboardAddPalette @add-widget="chooseWidget" @insert="chooseBoardKind" />
+          <DashboardAddPalette @add-widget="chooseWidget" @insert="chooseBoardKind" @start="chooseStarter" />
         </div>
       </div>
     </Transition>

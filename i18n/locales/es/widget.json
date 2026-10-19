@@ -153,6 +153,16 @@
     "switchToMosaicLayout": "Cambiar a diseño en mosaico",
     "addWidget": "Añadir widget",
     "addAWidget": "Añadir un widget",
+    "paletteStarter": {
+      "camera": "Cámara",
+      "website": "Sitio web",
+      "app": "App",
+      "prompt": {
+        "camera": "Compartir mi cámara",
+        "website": "Insertar un sitio web",
+        "app": "Crear una app"
+      }
+    },
     "board": {
       "insert": "Insertar elemento",
       "text": "Texto",

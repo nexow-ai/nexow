@@ -8,6 +8,7 @@ import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowI
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
@@ -603,7 +604,7 @@ const scrollContentStyle = computed(() => {
   return {
     // Out of flow, so the explicit length is the size — the boxes cannot
     // shrink-wrap this layer back down to themselves.
-    position: 'absolute',
+    position: 'absolute' as const,
     top: '0',
     left: '0',
     width: axis(allowXScroll.value, cs.w, vw),
@@ -1172,6 +1173,16 @@ function insertFromPalette(kind: BoardElementKind) {
   onInsertBoardKind(kind, { above: occupied })
 }
 
+// Camera / website / app skip the welcome hero: the new box opens on its chat,
+// with a one-line draft the user can send or rewrite. The title stays the
+// "Widget N" placeholder so the first message still names it.
+function startFromPalette(kind: PaletteStarter) {
+  const id = addWidget(props.dashboard.id)
+  if (!id) return
+  useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))
+  useWidgetView().set(id, 'prompt')
+}
+
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -1542,6 +1553,7 @@ async function confirmRemoveWidget() {
           :locked="locked"
           @add-widget="addWidget(props.dashboard.id)"
           @insert="insertFromPalette"
+          @start="startFromPalette"
         />
       </div>
 
@@ -1673,6 +1685,7 @@ async function confirmRemoveWidget() {
     v-if="active && workspaceActive && !locked"
     @add-widget="addWidget(props.dashboard.id)"
     @insert="insertFromPalette"
+    @start="startFromPalette"
   />
 
   <UiContextMenu

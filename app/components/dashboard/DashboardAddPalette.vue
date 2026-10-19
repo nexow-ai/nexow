@@ -1,14 +1,25 @@
 <script setup lang="ts">
-// The "what do you want to add" composition: the branded widget CTA plus one
-// chip per board element. Two surfaces show it — the empty screen, and the
-// toolbar's quick-insert flash over a live screen (DashboardQuickInsert) — so it
-// lives in one component rather than being copied into both.
+// The "what do you want to add" composition: the branded widget CTA, three
+// starters that open the chat, and one chip per board element. Two surfaces
+// show it — the empty screen, and the toolbar's quick-insert flash over a live
+// screen (DashboardQuickInsert) — so it lives in one component rather than
+// being copied into both.
 //
 // It only asks; the host does the inserting (placement, media upload and the
 // auto-edit handoff are canvas-scoped), so both surfaces share the look and
 // neither duplicates the behaviour.
 import { BOARD_INSERT_MENU, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
+
+/** A blank widget whose chat opens immediately — the shape chips insert a board
+ *  element instead, and "Add a widget" lands on the welcome hero. */
+export type PaletteStarter = 'camera' | 'website' | 'app'
+
+const STARTERS: { kind: PaletteStarter; icon: string }[] = [
+  { kind: 'camera', icon: 'i-lucide-camera' },
+  { kind: 'website', icon: 'i-lucide-globe' },
+  { kind: 'app', icon: 'i-lucide-app-window' }
+]
 
 withDefaults(defineProps<{
   /** Line above the CTA. Empty string renders no line. */
@@ -17,7 +28,11 @@ withDefaults(defineProps<{
   locked?: boolean
 }>(), { hint: '', locked: false })
 
-defineEmits<{ addWidget: []; insert: [BoardElementKind] }>()
+defineEmits<{
+  addWidget: []
+  insert: [BoardElementKind]
+  start: [PaletteStarter]
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -41,15 +56,20 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
     <p v-if="hint" class="add-palette__hint text-sm text-muted">{{ hint }}</p>
 
     <div v-if="!locked" class="flex max-w-lg flex-col items-center gap-3">
-      <button
-        type="button"
-        class="add-palette-cta group"
+      <div
+        class="add-palette-cta"
         :data-intro="intro ? '' : undefined"
         :style="{ '--add-palette-from': cta.from, '--add-palette-to': cta.to }"
-        @click="$emit('addWidget')"
       >
         <span class="add-palette-cta__glow" aria-hidden="true" />
-        <span class="add-palette-cta__frame" aria-hidden="true">
+        <!-- The window graphic is its own control: the same action as the pill
+             under it, so a click on the drawing (or the plus) adds a widget. -->
+        <button
+          type="button"
+          class="add-palette-cta__frame"
+          :aria-label="t('widget.addAWidget')"
+          @click="$emit('addWidget')"
+        >
           <span class="add-palette-cta__chrome">
             <span class="add-palette-cta__dot" />
             <span class="add-palette-cta__dot" />
@@ -63,14 +83,28 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
           <span class="add-palette-cta__plus">
             <UIcon name="i-lucide-plus" class="size-5" />
           </span>
-        </span>
-        <span class="add-palette-cta__label">
+        </button>
+        <button
+          type="button"
+          class="add-palette-cta__label"
+          @click="$emit('addWidget')"
+        >
           <UIcon name="i-lucide-sparkles" class="size-3.5 shrink-0 opacity-90" />
           {{ t('widget.addAWidget') }}
-        </span>
-      </button>
+        </button>
+      </div>
 
       <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <UButton
+          v-for="{ kind, icon } in STARTERS"
+          :key="kind"
+          :icon="icon"
+          size="sm"
+          color="neutral"
+          variant="soft"
+          :label="t(`widget.paletteStarter.${kind}`)"
+          @click="$emit('start', kind)"
+        />
         <UButton
           v-for="{ kind, icon } in BOARD_INSERT_MENU"
           :key="kind"
@@ -98,22 +132,13 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   flex-direction: column;
   align-items: stretch;
   gap: 0.75rem;
-  border: 0;
-  background: transparent;
-  padding: 0;
   text-align: center;
-  cursor: pointer;
   animation: add-palette-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
 }
 
-.add-palette-cta:focus {
+.add-palette-cta__frame:focus,
+.add-palette-cta__label:focus {
   outline: none;
-}
-
-.add-palette-cta:focus-visible .add-palette-cta__frame {
-  box-shadow:
-    0 0 0 2px color-mix(in oklch, var(--ui-bg) 80%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--add-palette-from) 70%, transparent);
 }
 
 .add-palette-cta__glow {
@@ -137,16 +162,22 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   animation: add-palette-glow 5.5s ease-in-out infinite;
 }
 /* See `intro` in the script: breathing only while new or hovered. */
-.add-palette-cta:not(:hover):not(:focus-visible):not([data-intro]) .add-palette-cta__glow {
+.add-palette-cta:not(:hover):not(:focus-within):not([data-intro]) .add-palette-cta__glow {
   animation-play-state: paused;
 }
 
 .add-palette-cta__frame {
   position: relative;
   display: flex;
+  width: 100%;
   aspect-ratio: 16 / 11;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
   border-radius: 1rem;
   border: 1px solid transparent;
   background:
@@ -167,10 +198,18 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
     border-color 0.22s ease;
 }
 
-.add-palette-cta:hover .add-palette-cta__frame,
-.add-palette-cta:focus-visible .add-palette-cta__frame {
+.add-palette-cta__frame:hover,
+.add-palette-cta__frame:focus-visible {
   transform: translateY(-2px) scale(1.015);
   box-shadow:
+    0 24px 48px -26px color-mix(in srgb, var(--add-palette-to) 75%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
+}
+
+.add-palette-cta__frame:focus-visible {
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--ui-bg) 80%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--add-palette-from) 70%, transparent),
     0 24px 48px -26px color-mix(in srgb, var(--add-palette-to) 75%, transparent),
     inset 0 1px 0 color-mix(in oklch, white 10%, transparent);
 }
@@ -243,7 +282,6 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   display: grid;
   place-items: center;
   color: #fff;
-  pointer-events: none;
 }
 
 .add-palette-cta__plus :deep(svg) {
@@ -251,8 +289,8 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.add-palette-cta:hover .add-palette-cta__plus :deep(svg),
-.add-palette-cta:focus-visible .add-palette-cta__plus :deep(svg) {
+.add-palette-cta__frame:hover .add-palette-cta__plus :deep(svg),
+.add-palette-cta__frame:focus-visible .add-palette-cta__plus :deep(svg) {
   transform: scale(1.12) rotate(90deg);
 }
 
@@ -274,8 +312,8 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.add-palette-cta:hover .add-palette-cta__plus::before,
-.add-palette-cta:focus-visible .add-palette-cta__plus::before {
+.add-palette-cta__frame:hover .add-palette-cta__plus::before,
+.add-palette-cta__frame:focus-visible .add-palette-cta__plus::before {
   transform: scale(1.06);
 }
 
@@ -291,6 +329,9 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
   justify-content: center;
   gap: 0.4rem;
   align-self: center;
+  margin: 0;
+  cursor: pointer;
+  font-family: inherit;
   border-radius: 999px;
   border: 1px solid transparent;
   padding: 0.45rem 0.95rem;
@@ -312,8 +353,8 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
     box-shadow 0.18s ease;
 }
 
-.add-palette-cta:hover .add-palette-cta__label,
-.add-palette-cta:focus-visible .add-palette-cta__label {
+.add-palette-cta__label:hover,
+.add-palette-cta__label:focus-visible {
   transform: translateY(-1px);
   background:
     linear-gradient(

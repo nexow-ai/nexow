@@ -5,6 +5,8 @@ import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
@@ -53,12 +55,59 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeTruthy()
-    // Same insert-element set as the canvas context menu.
-    for (const label of ['Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
+    // Same insert-element set as the canvas context menu, plus the three
+    // starters that open a chat instead of dropping a shape.
+    for (const label of ['Camera', 'Website', 'App', 'Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
     // Empty screens stay quiet — no rolled ambient chart behind the palette.
     expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
+  })
+
+  it('opens the chat from a starter and adds a plain widget from the window graphic', async () => {
+    const { addDashboard, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const dashboard = addDashboard()
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const camera = wrapper.findAll('button').find((b) => b.text().includes('Camera'))
+    expect(camera).toBeTruthy()
+    await camera!.trigger('click')
+    expect(dashboard.widgets).toHaveLength(1)
+    const cameraId = dashboard.widgets[0]!.id
+    expect(useWidgetView().get(cameraId)).toBe('prompt')
+    expect(useWidgetDraft(() => cameraId).draft.value).toBe('Share my camera')
+
+    // The same chips ride the toolbar flash, and choosing one closes it.
+    const quick = useQuickInsert()
+    quick.hide()
+    quick.show()
+    await wrapper.vm.$nextTick()
+    const flash = [...document.querySelectorAll('.quick-insert')].at(-1)
+    const website = [...flash!.querySelectorAll('button')].find((b) => b.textContent?.includes('Website'))
+    expect(website).toBeTruthy()
+    website!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(quick.visible.value).toBe(false)
+    expect(dashboard.widgets).toHaveLength(2)
+    const websiteId = dashboard.widgets[1]!.id
+    expect(useWidgetView().get(websiteId)).toBe('prompt')
+    expect(useWidgetDraft(() => websiteId).draft.value).toBe('Insert a website')
+
+    const fresh = addDashboard()
+    const again = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: fresh },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const frame = again.find('.add-palette-cta__frame')
+    expect(frame.element.tagName).toBe('BUTTON')
+    await frame.trigger('click')
+    expect(fresh.widgets).toHaveLength(1)
+    // The drawing does what "Add a widget" does: a box on the welcome hero.
+    expect(useWidgetView().get(fresh.widgets[0]!.id)).toBe('ui')
   })
 
   it('mounts the first batch of boxes and leaves the rest for idle', async () => {
