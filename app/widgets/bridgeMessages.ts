@@ -70,6 +70,15 @@ export type BridgeMessage =
   // LAST handler of that channel is removed.
   | { type: 'realtime:subscribe'; channel: unknown }
   | { type: 'realtime:unsubscribe'; channel: unknown }
+  // ctx.realtime.publish — a member's own event on a channel the manifest opens
+  // to members. Answered with 'realtime:response' through the pending map: true
+  // when sent, false when it did not apply, a rejection for a bad name/payload.
+  | { type: 'realtime:publish'; reqId: unknown; channel: unknown; event: unknown; payload?: unknown }
+  // ctx.realtime.presence — the FIRST roster handler on a channel asks the host
+  // to present this viewer and push 'realtime:roster' updates; the mirror fires
+  // when the LAST one is removed.
+  | { type: 'realtime:presence'; channel: unknown }
+  | { type: 'realtime:unpresence'; channel: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
   // Reply to a host 'capture:request': the widget rasterized its own #root to a PNG
@@ -115,6 +124,9 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'db:query',
   'realtime:subscribe',
   'realtime:unsubscribe',
+  'realtime:publish',
+  'realtime:presence',
+  'realtime:unpresence',
   'data:subscribe',
   'data:unsubscribe',
   'capture:result',

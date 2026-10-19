@@ -94,13 +94,22 @@ the backend's `payment.verified` event after the reply, with the payer as `ctx.a
 manifest declares it) · `auth` · `app` · `log`. Every AI call also lands in the deployer's
 Account → Usage under "Backends".
 
-### Frontend ctx (sandbox-v37)
+### Frontend ctx (sandbox-v38)
 
 `ctx.backend.call(name, input)` (host-made, viewer session) · `ctx.app.me/join/members/
 target` · `ctx.realtime.subscribe(channel, handler)` · `ctx.db.query(collection, q)` (an
 RLS-gated select through the viewer's client; collections whose `read` admits them).
 Environmental states resolve `null/[]/false`; program errors reject with the backend's
 message — the room convention and the API convention, by cause.
+
+On a channel declared `publish: 'members'`, members also talk to each other without a
+backend round trip: `ctx.realtime.publish(channel, event, payload)` sends on the same
+private socket subscribe uses (the 0166 insert policy admits it; the host also checks the
+manifest and the viewer's active membership first and resolves `false` otherwise), and
+`ctx.realtime.presence(channel, handler)` pushes the live roster `[{ id, username, name,
+avatarUrl }]` — the viewer is tracked only there and only as a member. A member's `from` is
+their own claim, as in `ctx.room`: state that must be trusted (moves, scores) goes through a
+backend route that checks `ctx.auth` and publishes from the server, where `from` is null.
 
 ## The rules that keep it safe
 

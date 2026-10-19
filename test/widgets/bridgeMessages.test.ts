@@ -29,14 +29,18 @@ describe('parseBridgeMessage', () => {
     { __nexow: true, type: 'app:request', reqId: 2, method: 'me', params: {} },
     { __nexow: true, type: 'db:query', reqId: 3, collection: 'orders', q: { where: { status: 'open' } } },
     { __nexow: true, type: 'realtime:subscribe', channel: 'ticks' },
-    { __nexow: true, type: 'realtime:unsubscribe', channel: 'ticks' }
+    { __nexow: true, type: 'realtime:unsubscribe', channel: 'ticks' },
+    // sandbox-v38: member realtime
+    { __nexow: true, type: 'realtime:publish', reqId: 4, channel: 'room', event: 'move', payload: { x: 1 } },
+    { __nexow: true, type: 'realtime:presence', channel: 'room' },
+    { __nexow: true, type: 'realtime:unpresence', channel: 'room' }
   ])('accepts the app message $type', (msg) => {
     expect(parseBridgeMessage(msg)).toMatchObject({ type: msg.type })
   })
 
   // …and the replies, which only ever travel host->iframe. A widget forging one
   // of these up the bridge must be refused at the seam, not dispatched.
-  it.each(['backend:response', 'app:response', 'db:response', 'realtime:event'])(
+  it.each(['backend:response', 'app:response', 'db:response', 'realtime:event', 'realtime:response', 'realtime:roster'])(
     'rejects %s, which only ever travels host to iframe',
     (type) => {
       expect(parseBridgeMessage({ __nexow: true, type, reqId: 1, ok: true, result: null })).toBeNull()

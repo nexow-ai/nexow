@@ -120,6 +120,20 @@ export function toAppMember(raw: unknown): WidgetAppMemberRow | null {
   }
 }
 
+/** `POST /api/widgets/apps/me` answers `{ member: <row> | null }`. A bare row is
+ *  read too, so a hand-rolled host stub still works. */
+export function appMeFromResponse(raw: unknown): WidgetAppMemberRow | null {
+  if (isPlainObject(raw) && 'member' in raw) return toAppMember(raw.member)
+  return toAppMember(raw)
+}
+
+/** `POST /api/widgets/apps/members` answers `{ ok: true, members: [...] }`; a
+ *  bare array is read too. Rows without an id are dropped. */
+export function appMembersFromResponse(raw: unknown): WidgetAppMemberRow[] {
+  const rows = Array.isArray(raw) ? raw : isPlainObject(raw) && Array.isArray(raw.members) ? raw.members : []
+  return rows.map(toAppMember).filter((m): m is WidgetAppMemberRow => !!m)
+}
+
 // ── ctx.db.query planner ────────────────────────────────────────────────────
 
 export interface WidgetDbRow {
@@ -278,4 +292,40 @@ const CHANNEL_RE = /^[a-z][a-z0-9_-]{0,63}$/i
  *  that cannot be a declared channel is dropped before any socket is touched. */
 export function isValidChannelName(name: unknown): name is string {
   return typeof name === 'string' && CHANNEL_RE.test(name)
+}
+
+/** Send-side caps for ctx.realtime.publish — the server's REALTIME_MAX_EVENT_CHARS
+ *  and REALTIME_MAX_PAYLOAD_BYTES (server/utils/widgetApps/realtimePublish.ts), and
+ *  the same numbers every receiver drops above, so a message the sender accepts is
+ *  one the other members will actually see. */
+export const APP_EVENT_NAME_MAX = 64
+export const APP_EVENT_PAYLOAD_MAX = 8 * 1024
+
+/** Validate one member publish. A bad event name or a payload that is not JSON or
+ *  is too large is a PROGRAM error (the sandbox rejects with this message); the
+ *  payload comes back structured-cloned through JSON, the shape every receiver
+ *  gets. */
+export function checkAppPublish(event: unknown, payload: unknown): { ok: true; payload: unknown } | { ok: false; error: string } {
+  if (typeof event !== 'string' || !event || event.length > APP_EVENT_NAME_MAX) {
+    return { ok: false, error: `ctx.realtime.publish: event must be 1–${APP_EVENT_NAME_MAX} characters` }
+  }
+  let encoded: string
+  try {
+    encoded = JSON.stringify(payload === undefined ? null : payload)
+  } catch {
+    return { ok: false, error: 'ctx.realtime.publish: payload must be JSON-serializable' }
+  }
+  if (encoded === undefined) return { ok: false, error: 'ctx.realtime.publish: payload must be JSON-serializable' }
+  if (encoded.length > APP_EVENT_PAYLOAD_MAX) {
+    return { ok: false, error: `ctx.realtime.publish: payload exceeds ${APP_EVENT_PAYLOAD_MAX} bytes` }
+  }
+  return { ok: true, payload: JSON.parse(encoded) }
+}
+
+/** Whether members may send on a channel — the manifest's `publish: 'members'`.
+ *  It is also what presence needs: the realtime.messages insert policy that
+ *  admits a member's broadcast is the one that admits their presence track. */
+export function membersMayPublish(channels: Record<string, { publish?: string } | undefined> | null | undefined, channel: string): boolean {
+  if (!channels || !Object.prototype.hasOwnProperty.call(channels, channel)) return false
+  return channels[channel]?.publish === 'members'
 }

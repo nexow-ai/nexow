@@ -49,7 +49,10 @@ const REQUIRED_CTX_METHODS = [
   'ctx.backend.call',
   'ctx.app.me',
   'ctx.realtime.subscribe',
-  'ctx.db.query'
+  'ctx.db.query',
+  // Member realtime (sandbox-v38).
+  'ctx.realtime.publish',
+  'ctx.realtime.presence'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {
