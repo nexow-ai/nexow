@@ -315,8 +315,11 @@ export function startSoftwareBlob(
         h = nh
         canvas.width = w
         canvas.height = h
+        // ImageData wants a Uint8ClampedArray backed by ArrayBuffer. The
+        // constructor's return type is ArrayBufferLike, so the cast names the
+        // buffer it actually allocated.
         buffer = new Uint8ClampedArray(w * h * 4)
-        image = new ImageData(buffer, w, h)
+        image = new ImageData(buffer as Uint8ClampedArray<ArrayBuffer>, w, h)
       }
       renderBlobPixels(buffer, w, h, config, angles, (performance.now() - started) / 1000)
       ctx.putImageData(image, 0, 0)
