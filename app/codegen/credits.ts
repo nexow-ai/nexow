@@ -76,6 +76,39 @@ export const CREDIT_MARGIN = 1.0
  *  "how many builds is this balance" copy — never used to charge anything. */
 export const CREDITS_PER_WIDGET_BUILD = 1_000
 
+// ── Virtual machine (Insert PC) time-metered pricing ──
+// VMs are billed by wall-clock time, not tokens. A credit is still worth PEG_CENTS/1e6
+// cents, so credits = costCents * 1e6 / PEG_CENTS (= costCents / 0.075 cents). Burned AT
+// COST like every credit; the optional markup is a VM-only surcharge
+// (NUXT_PUBLIC_VM_MARKUP_PCT) that rides on top for margin — pass 0 to bill at cost.
+
+/** Credits for `minutes` of running VM at a provider rate (integer-ish cents/hour, compute
+ *  + OS license). Ceil once over the whole interval — callers pass cumulative minutes and
+ *  debit only the delta past what a session already paid, so a cheap hourly rate is never
+ *  inflated by per-minute rounding. */
+export function creditsForVmMinutes(priceCentsPerHour: number, minutes: number, markupPct = 0): number {
+  if (!(priceCentsPerHour > 0) || !(minutes > 0)) return 0
+  const costCents = (priceCentsPerHour * minutes) / 60
+  const markup = 1 + Math.max(0, markupPct) / 100
+  return Math.ceil((costCents * markup * 1_000_000) / PEG_CENTS)
+}
+
+/** Credits per hour at a provider rate — the picker's "~ N credits/hr" estimate. */
+export function creditsPerHourForVm(priceCentsPerHour: number, markupPct = 0): number {
+  return creditsForVmMinutes(priceCentsPerHour, 60, markupPct)
+}
+
+/** Credits for `minutes` of hibernated snapshot storage: a per-GB-month rate prorated to
+ *  the minute (30-day month). Cheap by design — a stopped PC should cost cents/day, not
+ *  the compute rate. Ceil once over the interval, same contract as creditsForVmMinutes. */
+export function creditsForVmStorageMinutes(centsPerGbMonth: number, gb: number, minutes: number, markupPct = 0): number {
+  if (!(centsPerGbMonth > 0) || !(gb > 0) || !(minutes > 0)) return 0
+  const minutesPerMonth = 60 * 24 * 30
+  const costCents = (centsPerGbMonth * gb * minutes) / minutesPerMonth
+  const markup = 1 + Math.max(0, markupPct) / 100
+  return Math.ceil((costCents * markup * 1_000_000) / PEG_CENTS)
+}
+
 /** Resolve the rate for a model id, tolerating dated suffixes (e.g. the title model
  *  `claude-haiku-4-5-20251001` maps to the `claude-haiku-4-5` rate). */
 export function rateFor(model: string): ModelRate {

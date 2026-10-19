@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'vm'
 
 export interface RateRule {
   limit: number
@@ -84,7 +84,9 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // auth-gated, and the `call` path is what a running canvas copy hits, so a
   // connection-like budget rather than codegen's. Carved out of the generic
   // widgets prefix so a platform-codegen kill-switch cannot block a deploy.
-  widgetApp: { limit: 60, windowMs: 60_000 }
+  widgetApp: { limit: 60, windowMs: 60_000 },
+  // Launching/suspending a PC provisions a real paid machine — a tight per-IP budget.
+  vm: { limit: 30, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -98,6 +100,7 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   codegen: 3 * 1024 * 1024,
   title: 32 * 1024,
   connection: 32 * 1024,
+  vm: 32 * 1024,
   community: 32 * 1024,
   // Auth bodies carry just an email — keep the cap small.
   auth: 4 * 1024,
@@ -275,6 +278,8 @@ export function guardScope(path: string): GuardScope | null {
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
   if (p.startsWith('/api/embeds/')) return 'embed'
+  // Virtual machines: launch/console/power/remove/terms — provisions paid infra.
+  if (p.startsWith('/api/vms/')) return 'vm'
   // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
   // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /
   // portal (auth-gated, user-initiated) get the modest `billing` budget.

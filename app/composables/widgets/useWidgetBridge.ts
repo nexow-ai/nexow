@@ -66,7 +66,7 @@ import {
 } from '~/widgets/apps/bridgeReplies'
 import { appManifestOf } from '~/widgets/apps/tree'
 import type { Json } from '~/types/database.types'
-import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolvePcEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
@@ -1321,6 +1321,14 @@ export function useWidgetBridge(opts: {
     }
   }
 
+  function resolvePcParams(params: unknown): { vmId: string; title?: string } {
+    const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>
+    return {
+      vmId: typeof p.vmId === 'string' ? p.vmId : '',
+      title: typeof p.title === 'string' ? p.title : undefined
+    }
+  }
+
   async function resolveCheckedWebEmbed(params: { url: string; title?: string }): Promise<EmbeddedMedia> {
     // The paid rung starts here, not at the buttons inside MediaEmbed: `ctx.embed.web`
     // is a door of its own, and a widget asking for a page is the same product as the
@@ -1361,11 +1369,12 @@ export function useWidgetBridge(opts: {
   }
 
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web' || m.method === 'camera') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'pc') {
       Promise.resolve()
         .then(async () => {
           const media =
-            m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
+            m.method === 'pc' ? resolvePcEmbed(resolvePcParams(m.params))
+            : m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
             : m.method === 'web' ? (
                 opts.inertEmbeds?.()
                   ? (() => {

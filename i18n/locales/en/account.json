@@ -814,6 +814,7 @@
       "kindTitle": "Title",
       "kindBot": "Bot",
       "kindAgent": "Agent",
+      "kindVm": "Virtual machine",
       "creditsTitle": "AI credits",
       "creditsAvailable": "available",
       "creditsReserved": "{n} reserved",

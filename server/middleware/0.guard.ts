@@ -52,6 +52,7 @@ function sharedCodegenSecret(event: H3Event): string {
 }
 
 const RPM_ENV: Record<GuardScope, string> = {
+  vm: 'NEXOW_VM_RPM',
   codegen: 'NEXOW_CODEGEN_RPM',
   title: 'NEXOW_TITLE_RPM',
   connection: 'NEXOW_CONNECTION_RPM',

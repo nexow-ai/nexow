@@ -1699,6 +1699,8 @@ export interface Database {
           current_period_end: string | null
           cancel_at_period_end: boolean
           updated_at: string
+          vm_terms_version: number | null
+          vm_terms_accepted_at: string | null
         }
         Insert: {
           user_id: string
@@ -1710,6 +1712,8 @@ export interface Database {
           current_period_end?: string | null
           cancel_at_period_end?: boolean
           updated_at?: string
+          vm_terms_version?: number | null
+          vm_terms_accepted_at?: string | null
         }
         Update: {
           user_id?: string
@@ -1721,6 +1725,8 @@ export interface Database {
           current_period_end?: string | null
           cancel_at_period_end?: boolean
           updated_at?: string
+          vm_terms_version?: number | null
+          vm_terms_accepted_at?: string | null
         }
         Relationships: []
       }
@@ -2898,6 +2904,86 @@ export interface Database {
       /** Widget apps: one deployed backend per (lineage, deployer) — status, the
        *  manifest snapshot the host enforces, plan limits, sweep lease/health (0166).
        *  Deployer-read only; every write is the service role's. */
+      virtual_machines: {
+        Row: {
+          id: string
+          user_id: string
+          vm_key: string
+          os: string
+          size: string
+          provider: string
+          region: string
+          status: string
+          suspend_mode: string
+          server_id: string | null
+          snapshot_id: string | null
+          snapshot_size_gb: number | null
+          ipv4: string | null
+          price_cents_per_hour: number
+          running_since: string | null
+          last_metered_at: string | null
+          session_charged: number
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          last_error: string | null
+          pause_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          vm_key: string
+          os: string
+          size: string
+          provider: string
+          region: string
+          status?: string
+          suspend_mode?: string
+          server_id?: string | null
+          snapshot_id?: string | null
+          snapshot_size_gb?: number | null
+          ipv4?: string | null
+          price_cents_per_hour: number
+          running_since?: string | null
+          last_metered_at?: string | null
+          session_charged?: number
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          last_error?: string | null
+          pause_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          vm_key?: string
+          os?: string
+          size?: string
+          provider?: string
+          region?: string
+          status?: string
+          suspend_mode?: string
+          server_id?: string | null
+          snapshot_id?: string | null
+          snapshot_size_gb?: number | null
+          ipv4?: string | null
+          price_cents_per_hour?: number
+          running_since?: string | null
+          last_metered_at?: string | null
+          session_charged?: number
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          last_error?: string | null
+          pause_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       widget_app_deployments: {
         Row: {
           id: string
@@ -3316,6 +3402,23 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      debit_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_kind: string
+          p_model: string
+          p_label: string
+          p_usage: Json
+          p_idempotency_key: string
+        }
+        Returns: number
+      }
+      accept_vm_terms: {
+        Args: { p_user: string; p_version: number }
+        Returns: boolean
+      }
+
       /** Delete anonymous performance samples older than the retention (0163, service role
        *  only; 7-day floor). Returns how many rows it removed. */
       purge_old_perf_samples: {

@@ -23,7 +23,7 @@ export function useWidgetEmbeds() {
 
   /** Record (or clear) what a widget's host embed is showing. */
   function setWidgetEmbed(widgetId: string, media: EmbeddedMedia | null): void {
-    const url = media && media.kind !== 'camera' ? media.url : null
+    const url = media && media.kind !== 'camera' && media.kind !== 'pc' ? media.url : null
     if (embeds.value[widgetId] === url) return
     if (!url) {
       if (!(widgetId in embeds.value)) return

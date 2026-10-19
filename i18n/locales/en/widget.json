@@ -1,5 +1,47 @@
 {
   "widget": {
+    "pc": {
+      "pickerTitle": "Launch a PC",
+      "os": {
+        "windows": "Windows",
+        "ubuntu": "Ubuntu",
+        "kali": "Kali"
+      },
+      "osBlurb": {
+        "windows": "A full Windows desktop in the cloud.",
+        "ubuntu": "A lightweight Ubuntu Linux desktop.",
+        "kali": "Kali Linux, loaded for security work."
+      },
+      "size": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "modeHibernate": "Hibernate",
+      "modeHibernateHint": "Saves the disk and shuts the server down. Cheapest when idle; ~1 min to resume.",
+      "modeKeepAlive": "Keep on",
+      "modeKeepAliveHint": "Keeps the server so it resumes instantly. Costs the full rate even when idle.",
+      "estimate": "About {n} credits per hour while running.",
+      "perHour": "{n}/hr",
+      "termsAccept": "I will use this PC lawfully and accept that usage is billed from my credits.",
+      "needCredits": "You don't have enough credits to launch a PC.",
+      "launch": "Launch PC",
+      "connecting": "Connecting…",
+      "retry": "Retry",
+      "provisioning": "Preparing your PC…",
+      "starting": "Starting…",
+      "stopping": "Stopping…",
+      "removing": "Removing…",
+      "stopped": "This PC is stopped.",
+      "outOfCredits": "Stopped — out of credits. Top up and resume.",
+      "error": "Something went wrong with this PC.",
+      "loading": "Loading…",
+      "resume": "Resume",
+      "stop": "Stop",
+      "ctrlAltDel": "Send Ctrl+Alt+Del",
+      "fullscreen": "Fullscreen",
+      "suspendModeHint": "How this PC persists when stopped"
+    },
     "restore": "Restore",
     "maximize": "Maximize",
     "fullscreen": "Full screen",

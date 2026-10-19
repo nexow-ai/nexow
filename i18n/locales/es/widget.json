@@ -1,5 +1,47 @@
 {
   "widget": {
+    "pc": {
+      "pickerTitle": "Lanzar un PC",
+      "os": {
+        "windows": "Windows",
+        "ubuntu": "Ubuntu",
+        "kali": "Kali"
+      },
+      "osBlurb": {
+        "windows": "Un escritorio Windows completo en la nube.",
+        "ubuntu": "Un escritorio ligero de Ubuntu Linux.",
+        "kali": "Kali Linux, preparado para seguridad."
+      },
+      "size": {
+        "small": "Pequeño",
+        "medium": "Mediano",
+        "large": "Grande"
+      },
+      "modeHibernate": "Hibernar",
+      "modeHibernateHint": "Guarda el disco y apaga el servidor. Más barato en reposo; ~1 min para reanudar.",
+      "modeKeepAlive": "Mantener encendido",
+      "modeKeepAliveHint": "Mantiene el servidor para reanudar al instante. Cuesta la tarifa completa aunque esté en reposo.",
+      "estimate": "Unos {n} créditos por hora mientras funciona.",
+      "perHour": "{n}/h",
+      "termsAccept": "Usaré este PC de forma lícita y acepto que el uso se cobra de mis créditos.",
+      "needCredits": "No tienes créditos suficientes para lanzar un PC.",
+      "launch": "Lanzar PC",
+      "connecting": "Conectando…",
+      "retry": "Reintentar",
+      "provisioning": "Preparando tu PC…",
+      "starting": "Iniciando…",
+      "stopping": "Deteniendo…",
+      "removing": "Eliminando…",
+      "stopped": "Este PC está detenido.",
+      "outOfCredits": "Detenido: sin créditos. Recarga y reanuda.",
+      "error": "Algo salió mal con este PC.",
+      "loading": "Cargando…",
+      "resume": "Reanudar",
+      "stop": "Detener",
+      "ctrlAltDel": "Enviar Ctrl+Alt+Supr",
+      "fullscreen": "Pantalla completa",
+      "suspendModeHint": "Cómo persiste este PC cuando se detiene"
+    },
     "restore": "Restaurar",
     "maximize": "Maximizar",
     "fullscreen": "Pantalla completa",

@@ -158,6 +158,7 @@ export interface RenderCtx {
     media: (params: { url: string; title?: string }) => Promise<unknown>
     web: (params: { url: string; title?: string }) => Promise<unknown>
     camera: (params?: { title?: string; facingMode?: 'user' | 'environment' }) => Promise<unknown>
+    pc: (params: { vmId: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -1346,6 +1347,7 @@ const embed = {
   media: (params) => embedRequest('media', params),
   web: (params) => embedRequest('web', params),
   camera: (params) => embedRequest('camera', params || {}),
+  pc: (params) => embedRequest('pc', params || {}),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes

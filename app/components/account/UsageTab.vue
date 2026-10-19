@@ -3,9 +3,8 @@
 // bar splits the history into Widgets / Bots / Agents / Copilot; each area shows
 // its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
-import type { UsageEvent } from '~/account/usageDb'
+import { eventCredits, type UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, shortModel, zeroUsage } from '~/codegen/usage'
-import { creditsFor } from '~/codegen/credits'
 import { AI_BACKEND_ICON, BACKEND_ICON } from '~/widgets/apps/icons'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
@@ -18,19 +17,15 @@ onMounted(() => { void load(); void credits.load() })
 // Buy-credits modal (one-time top-up).
 const buyOpen = ref(false)
 
-/** Credits a recorded generation cost (same peg the server charged with). */
-function eventCredits(e: UsageEvent): number {
-  return creditsFor(e.usage, e.model)
-}
-
 // Feature areas. Each rolls up one or more accounting `kind`s.
 type UsageArea = 'widgets' | 'backends' | 'copilot'
 
 // Backends: a deployed widget backend's AI calls (`widget-app`), plus the rows the
-// bots and agents wrote before they were converted — the same spend, one tab.
+// bots and agents wrote before they were converted, plus a PC widget's metered machine
+// time (`vm`) — all server-side resource spend, one tab.
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
-  backends: ['widget-app', 'bot', 'agent'],
+  backends: ['widget-app', 'bot', 'agent', 'vm'],
   copilot: ['copilot']
 }
 
@@ -60,7 +55,8 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   bot: 'i-lucide-bot',
   agent: AI_BACKEND_ICON,
   'widget-app': BACKEND_ICON,
-  copilot: COPILOT_ICON
+  copilot: COPILOT_ICON,
+  vm: 'i-lucide-monitor'
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
@@ -70,7 +66,8 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   bot: 'account.usage.kindBot',
   agent: 'account.usage.kindAgent',
   'widget-app': 'account.usage.kindBackend',
-  copilot: 'account.usage.areaCopilot'
+  copilot: 'account.usage.areaCopilot',
+  vm: 'account.usage.kindVm'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {

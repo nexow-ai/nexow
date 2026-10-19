@@ -725,6 +725,12 @@ onBeforeUnmount(() => {
       :facing-mode="cameraFacing"
     />
 
+    <WidgetsPcEmbed
+      v-else-if="media.kind === 'pc'"
+      :vm-id="media.vmId"
+      :title="media.title"
+    />
+
     <div
       v-else-if="remoteUrl"
       class="web-embed-viewport bg-black"

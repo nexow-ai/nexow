@@ -10,10 +10,12 @@ import { getDb, newId } from '~/widgets/db'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { TokenUsage } from '~/codegen/usage'
+import { creditsFor } from '~/codegen/credits'
 
 /** `bot` / `agent` are the rows the pre-conversion automations wrote; a deployed
- *  widget backend's AI calls are `widget-app`. */
-export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'widget-app' | 'copilot'
+ *  widget backend's AI calls are `widget-app`; `vm` is a PC widget's metered machine
+ *  time, which has no tokens — its cost is carried by `credits` below. */
+export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'widget-app' | 'copilot' | 'vm'
 
 export interface UsageEvent {
   id: string
@@ -30,6 +32,18 @@ export interface UsageEvent {
   /** Set for kind 'link'. */
   linkId?: string
   usage: TokenUsage
+  /** Credits this event cost directly, for non-token kinds like 'vm' where the token
+   *  math yields 0. When present it is the source of truth for the event's credit cost;
+   *  token kinds leave it unset and the cost is derived from `usage`. */
+  credits?: number
+}
+
+/** What one usage event cost in credits. Non-token kinds (a VM's metered time) carry the
+ *  charge directly on `credits`; token kinds derive it from the recorded usage with the
+ *  same peg the server charged with. The single source of truth for both the Usage tab's
+ *  rows/totals and its charts, so a credits-only VM never shows in one but not the other. */
+export function eventCredits(e: UsageEvent): number {
+  return e.credits ?? creditsFor(e.usage, e.model)
 }
 
 const USAGE_STORE = 'usage'

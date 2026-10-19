@@ -10,6 +10,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { mediaWidgetCode } from '~/utils/dashboard/mediaWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
+import { pcWidgetCode } from '~/utils/dashboard/pcWidget'
+import type { VmOs } from '~/widgets/vm/types'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
 import { DASHBOARD_MEDIA_ACCEPT, dashboardMediaKind } from '~/utils/dashboard/mediaInput'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
@@ -217,6 +219,18 @@ async function onPickLibraryWidget(entry: LibraryEntry) {
 
 // ---- Embed tile: swaps the grid for a tiny inline URL form. ----
 const showEmbedForm = ref(false)
+// ---- Insert PC: open the picker in place of the tile grid, then write the PC
+// starter code onto this widget once a machine is launched. ----
+const showPcPicker = ref(false)
+function openPcPicker() {
+  showLibraryGrid.value = false
+  showEmbedForm.value = false
+  showPcPicker.value = true
+}
+async function onPcLaunched(e: { vmKey: string; os: VmOs; title: string }) {
+  showPcPicker.value = false
+  await runApply({ code: pcWidgetCode({ vmId: e.vmKey, os: e.os, title: e.title }), prompt: `PC: ${e.os}`, title: e.title })
+}
 const embedUrl = ref('')
 const embedError = ref('')
 const embedInputEl = ref<HTMLInputElement | null>(null)
@@ -494,6 +508,14 @@ const ctaGradient = {
       </div>
     </div>
 
+    <!-- Insert PC picker: replaces the tile grid while choosing/launching a PC. -->
+    <WidgetsPcPicker
+      v-else-if="showPcPicker"
+      class="min-h-0 w-full max-w-[20rem] flex-1"
+      @launched="onPcLaunched"
+      @cancel="showPcPicker = false"
+    />
+
     <!-- Starter tiles: the primary "create from prompt" CTA up top, then
          library/community and the direct starters below. -->
     <div v-else class="empty-hero-tiles relative flex w-full max-w-[20rem] flex-col gap-1.5">
@@ -591,12 +613,12 @@ const ctaGradient = {
 
         <button
           type="button"
-          class="empty-hero-tile empty-hero-tile--secondary flex cursor-default flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          aria-disabled="true"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openPcPicker"
         >
           <UIcon name="i-lucide-monitor" class="size-4" />
           <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPc') }}</span>
-          <span class="text-[9px] font-medium leading-none text-dimmed">{{ $t('widget.emptyHeroComingSoon') }}</span>
         </button>
       </div>
     </div>

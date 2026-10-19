@@ -270,7 +270,9 @@ export default defineNuxtConfig({
         // resuming each from its checkpoint.
         // widgets:apps runs due widget-app jobs, re-drives stuck deployments and
         // prunes runs/signals (server/tasks/widgets/apps.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run'],
+        // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
+        // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'vms:meter'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         '*/5 * * * *': ['billing:sweep'],
@@ -390,6 +392,12 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Insert PC virtual machines. Tokens are server-only secrets (also read by raw name
+    // NEXOW_HETZNER_TOKEN / NEXOW_VULTR_TOKEN in server/utils/vm/config.ts, which wins on
+    // Workers). vmEngine defaults ON; set NEXOW_VM_ENGINE=off to disable launches.
+    hetznerToken: '',
+    vultrToken: '',
+    vmEngine: '',
     // Platform-held Google Maps API key, behind /api/maps/{tile,geocode,streetview}
     // (ctx.map in the widget sandbox). Set NUXT_GOOGLE_MAPS_API_KEY, or the
     // unprefixed GOOGLE_MAPS_API_KEY as a Workers binding — those two names ONLY.
@@ -472,6 +480,9 @@ export default defineNuxtConfig({
       // type so the env override is coerced; inlined at build (ssr:false) → redeploy to
       // change. Kept in lockstep with DEFAULT_CREDIT_MARGIN_PCT in pricing.ts.
       creditMarginPct: 480,
+      // Extra margin (%) on VM time over provider cost, on top of the at-cost credit burn.
+      // Override with NUXT_PUBLIC_VM_MARKUP_PCT. 0 = bill PC time at provider cost.
+      vmMarkupPct: 0,
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.

@@ -814,6 +814,7 @@
       "kindTitle": "Título",
       "kindBot": "Bot",
       "kindAgent": "Agente",
+      "kindVm": "Máquina virtual",
       "creditsTitle": "Créditos de IA",
       "creditsAvailable": "disponibles",
       "creditsReserved": "{n} reservados",
