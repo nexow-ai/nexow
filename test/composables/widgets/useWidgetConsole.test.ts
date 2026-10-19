@@ -77,3 +77,24 @@ describe('answerBrowserTool', () => {
     expect(await answerBrowserTool('w1', { jobId: 'j', toolUseId: 'x', name: 'run_js', input: { code: '1' } }, { post })).toBe(false)
   })
 })
+
+describe('serialization', () => {
+  it('runs overlapping calls for one widget one after another, each with its own console lines', async () => {
+    const order: string[] = []
+    registerWidgetConsole('w1', runner(async (source) => {
+      const tag = source.includes('first') ? 'first' : 'second'
+      order.push(`start:${tag}`)
+      noteWidgetConsoleLog('w1', { level: 'log', message: tag, time: 1 })
+      await new Promise((r) => setTimeout(r, tag === 'first' ? 20 : 1))
+      order.push(`end:${tag}`)
+      return { ok: true, value: tag, kind: 'string' }
+    }))
+    const [a, b] = await Promise.all([
+      runWidgetConsole('w1', { code: "return 'first'" }),
+      runWidgetConsole('w1', { code: "return 'second'" })
+    ])
+    expect(order).toEqual(['start:first', 'end:first', 'start:second', 'end:second'])
+    expect(a.outcome.logs).toEqual(['first'])
+    expect(b.outcome.logs).toEqual(['second'])
+  })
+})

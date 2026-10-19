@@ -26,6 +26,21 @@ export interface BrowserToolDb {
   }
 }
 
+/**
+ * Run tasks one after another. The job row has ONE `pending_tool` slot, so two run_js
+ * calls in a round (parallel siblings, two subagents) must park in turn — overlapping,
+ * the second overwrites the first and the first waits out its timeout. A failed task
+ * does not stop the queue.
+ */
+export function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve()
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task)
+    tail = run.then(() => {}, () => {})
+    return run
+  }
+}
+
 export const BROWSER_TOOL_CANCELLED_RESULT = 'error: the turn was stopped before the console answered.'
 
 export interface WaitForBrowserToolOptions {

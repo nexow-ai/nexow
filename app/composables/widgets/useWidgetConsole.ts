@@ -26,6 +26,9 @@ const waiters = new Map<string, Array<(r: WidgetConsoleRunner) => void>>()
 const captures = new Map<string, string[]>()
 /** Calls this tab already answered (the wire record and the row mirror can both carry one). */
 const answered = new Set<string>()
+/** One run at a time per widget: the console's output capture is per widget, and two
+ *  overlapping runs would interleave each other's console lines. */
+const chains = new Map<string, Promise<unknown>>()
 
 export const NO_CONSOLE_RESULT =
   "error: this widget's console is not open in the browser — keep the widget open while asking, or answer from what you already know."
@@ -116,11 +119,25 @@ export function plotFromConsoleValue(value: string): PlotSpec | null {
   }
 }
 
-/** Run a run_js call in this widget's console. Never throws: failures are an error RESULT. */
-export async function runWidgetConsole(
+/** Run a run_js call in this widget's console. Never throws: failures are an error RESULT.
+ *  Calls for one widget run one after another (see `chains`). */
+export function runWidgetConsole(
   widgetId: string,
   input: Record<string, unknown>,
   opts: { waitMs?: number } = {}
+): Promise<{ text: string; outcome: ReplEvalOutcome }> {
+  const prev = chains.get(widgetId) ?? Promise.resolve()
+  const run = prev.then(() => runOnce(widgetId, input, opts))
+  const tail = run.catch(() => {})
+  chains.set(widgetId, tail)
+  void tail.then(() => { if (chains.get(widgetId) === tail) chains.delete(widgetId) })
+  return run
+}
+
+async function runOnce(
+  widgetId: string,
+  input: Record<string, unknown>,
+  opts: { waitMs?: number }
 ): Promise<{ text: string; outcome: ReplEvalOutcome }> {
   const code = typeof input.code === 'string' ? input.code : ''
   if (!code.trim()) {
@@ -188,4 +205,5 @@ export function __resetWidgetConsoles(): void {
   waiters.clear()
   captures.clear()
   answered.clear()
+  chains.clear()
 }

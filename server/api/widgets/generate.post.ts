@@ -64,7 +64,7 @@ import {
   requeueTimeoutOnce
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
-import { waitForBrowserTool } from '../../utils/widgetBrowserTool'
+import { createSerialQueue, waitForBrowserTool } from '../../utils/widgetBrowserTool'
 
 interface GenerateBody {
   prompt?: string
@@ -281,6 +281,10 @@ export default defineEventHandler(async (event) => {
   // attached tab answers at once) AND parked on the job row (another device, or a tab
   // that reconnects, finds it there); the loop polls the row — see widgetBrowserTool.
   let emitBrowserTool: (ask: PendingBrowserTool) => void = () => {}
+  // ONE parked call at a time: the row has a single `pending_tool` slot, so two run_js
+  // calls in one round (parallel siblings, two subagents) would overwrite each other and
+  // the first would wait out its timeout. Chained, each parks only once the last settled.
+  const parkInTurn = createSerialQueue()
 
   // DETACH-ON-DISCONNECT bookkeeping (see cancel() below). Mirrors the sweep's own
   // action-tracking (server/utils/widgetBuildJobs.ts's runBuildJob) so a detached
@@ -374,14 +378,18 @@ export default defineEventHandler(async (event) => {
     }
     if (name === 'run_js') {
       if (!jobDb || !jobId) return BROWSER_TOOL_TIMEOUT_RESULT
-      const ask: PendingBrowserTool = {
-        toolUseId: ctx?.toolUseId ?? `run-${Date.now().toString(36)}`,
-        name: 'run_js',
-        input,
-        askedAt: Date.now()
-      }
-      emitBrowserTool(ask)
-      return waitForBrowserTool(jobDb, jobId, ask, { signal: ac.signal })
+      const db = jobDb
+      const id = jobId
+      return parkInTurn(() => {
+        const ask: PendingBrowserTool = {
+          toolUseId: ctx?.toolUseId ?? `run-${Date.now().toString(36)}`,
+          name: 'run_js',
+          input,
+          askedAt: Date.now()
+        }
+        emitBrowserTool(ask)
+        return waitForBrowserTool(db, id, ask, { signal: ac.signal })
+      })
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')

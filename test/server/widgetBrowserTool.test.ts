@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { BROWSER_TOOL_CANCELLED_RESULT, waitForBrowserTool, type BrowserToolDb } from '~~/server/utils/widgetBrowserTool'
+import { BROWSER_TOOL_CANCELLED_RESULT, createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '~~/server/utils/widgetBrowserTool'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '~/codegen/replTool'
 
 // The loop parks the call on the row and polls; the tab answers out of band. A fake row
@@ -67,5 +67,19 @@ describe('waitForBrowserTool', () => {
       })
     }
     await expect(waitForBrowserTool(db, 'job', ask, { ...fast, timeoutMs: 5 })).resolves.toBe(BROWSER_TOOL_TIMEOUT_RESULT)
+  })
+})
+
+describe('createSerialQueue', () => {
+  it('runs tasks one at a time in order, and a failure does not stop the queue', async () => {
+    const q = createSerialQueue()
+    const log: string[] = []
+    const task = (tag: string, ms: number, fail = false) => () => new Promise<string>((resolve, reject) => {
+      log.push(`start:${tag}`)
+      setTimeout(() => { log.push(`end:${tag}`); fail ? reject(new Error(tag)) : resolve(tag) }, ms)
+    })
+    const results = await Promise.allSettled([q(task('a', 15)), q(task('b', 1, true)), q(task('c', 1))])
+    expect(log).toEqual(['start:a', 'end:a', 'start:b', 'end:b', 'start:c', 'end:c'])
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
   })
 })
