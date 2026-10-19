@@ -155,6 +155,7 @@ route (the route deploys from the cloud copy of the widget; an undrained first b
 |---|---|
 | `app/widgets/apps/{manifest,tree,plans,record,health,processors}.ts` | the contract |
 | `server/widgetApps/prelude/{index,ctx,nodeHost}.mjs` | the user Worker's runtime |
+| `server/widgetApps/prelude/processors.mjs` | `@nexow/processors`, GENERATED from `processors.ts` — `bun run gen:processors` after editing it (a drift test fails otherwise); both engines ship it at the deployment root and `platformImports.ts` rewrites the bare import to it |
 | `server/utils/widgetApps/*` | engines, deployments, deploy service, job runner, `_wa` auth, rows, connections, AI, realtime |
 | `server/routes/_wa/*`, `server/api/widgets/apps/*`, `server/routes/[username]/apps/…` | the three route families |
 | `server/tasks/widgets/apps.ts` | the sweep |

@@ -8,7 +8,8 @@
 // tier not met): those are `{ ok:true, result:null, reason }`, so a widget on a
 // canvas whose backend is paused renders its empty state instead of an error
 // toast. A route that does not exist in the manifest is a PROGRAM error — the
-// author's frontend and backend disagree — and is a 404 the Logs tab shows.
+// author's frontend and backend disagree — answered `{ ok: false, error }` so the
+// call rejects with that message and the Logs tab shows it.
 //
 // Only failed api runs are persisted (`recordRun` on error): a successful call is
 // the common case and a run row per click would drown the timeline.
