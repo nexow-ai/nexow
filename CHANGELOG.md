@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.2...v0.42.1-dev.3) (2026-10-19)
+
+
+### Bug Fixes
+
+* **chrome:** stop calling unobserve on a MutationObserver ([4ba61ac](https://github.com/nexow-ai/nexow/commit/4ba61ac64ac3ee6b64d2aa8dce804ed31febc1a2))
+
+
+### Features
+
+* **phones:** add the Phone canvas element ([880d438](https://github.com/nexow-ai/nexow/commit/880d4388dd58194a5426d6c3d150d281a5567933))
+
 ## [0.42.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.1...v0.42.1-dev.2) (2026-10-18)
 
 
