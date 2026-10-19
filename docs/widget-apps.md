@@ -145,6 +145,10 @@ release the runner creates the widgets (widgetId = source id, so it is idempoten
 `bot_connections` into the vault and mark the source rows `migrated_to`. The old sweeps skip
 migrated rows and keep ticking stragglers for one release.
 
+The runner drains the outbox for the records it just created before calling the migrate
+route (the route deploys from the cloud copy of the widget; an undrained first boot answers
+"Widget not found"), and one run is in flight at a time even when both boot paths start it.
+
 ## Files
 
 | | |

@@ -324,13 +324,13 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     const order: string[] = []
     const { d, db, migrate } = deps({ rows: rows() })
     // The drain must see every record step (2) created — count them at drain time.
-    d.flush = vi.fn(async () => { order.push(`flush:${vi.mocked(db.createWidgetRecord).mock.calls.length}`); return true })
+    d.flush = vi.fn(async (ids: string[]) => { order.push(`flush:${vi.mocked(db.createWidgetRecord).mock.calls.length}:${[...ids].sort().join(',')}`); return true })
     migrate.mockImplementation(async (items: MigrateItem[]) => {
       order.push('migrate')
       return { results: items.map((i) => ({ id: i.id, kind: i.kind, ok: true, deployed: true })) }
     })
     const out = await migrateAutomationsIfNeeded(d)
-    expect(order).toEqual(['flush:3', 'migrate'])
+    expect(order).toEqual([`flush:3:${[BOT_A, BOT_B, AGENT_A].sort().join(',')}`, 'migrate'])
     expect(out.gateWritten).toBe(true)
   })
 
@@ -346,7 +346,7 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     second.d.flush = vi.fn(async () => false)
     await migrateAutomationsIfNeeded(second.d)
     expect(second.migrate).toHaveBeenCalledTimes(1)
-    expect(second.d.log).toHaveBeenCalledWith(expect.stringMatching(/outbox still holds writes/))
+    expect(second.d.log).toHaveBeenCalledWith(expect.stringMatching(/have not reached the cloud yet/))
   })
 
   it('partial server failure: gate withheld; the re-run creates nothing and re-sends only the unmarked rows', async () => {

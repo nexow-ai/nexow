@@ -25,13 +25,48 @@ import { getAgentMemory, listAgents } from '~/agents/agentDb'
 import type { LineageActor } from '~/widgets/lineage'
 import { isCloudMode } from '~/sync/mode'
 import { cacheHas } from '~/sync/cache'
-import { enqueueDoc, flushOutbox } from '~/sync/outbox'
-import { META_APPS_MIGRATED_DOC_ID } from '~/sync/docTypes'
+import { enqueueDoc, flushOutbox, hasPendingWrite } from '~/sync/outbox'
+import { META_APPS_MIGRATED_DOC_ID, widgetChildId } from '~/sync/docTypes'
 import { useNoticeHistory } from '~/composables/ui-chrome/useNoticeHistory'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { notify } from '~/utils/notify'
 
-export async function runAutomationsMigration(): Promise<MigrateAutomationsOutcome> {
+/** How long the drain before the migrate call keeps flushing. The outbox is
+ *  single-flight: a flush already in the air when the records were queued resolves
+ *  without them, so one call is not enough — flush again until they are gone. */
+const DRAIN_BUDGET_MS = 15_000
+const DRAIN_PAUSE_MS = 250
+
+/** Flush until none of these widgets' head or version docs is still queued. */
+export async function drainWidgetWrites(widgetIds: readonly string[]): Promise<boolean> {
+  const docs: [collection: 'widget' | 'widget-version', docId: string][] = []
+  for (const id of widgetIds) {
+    docs.push(['widget', id])
+    for (const v of (await getWidgetRecord(id))?.versions ?? []) docs.push(['widget-version', widgetChildId(id, v.id)])
+  }
+  const queued = () => docs.some(([collection, docId]) => hasPendingWrite(collection, docId))
+  const deadline = Date.now() + DRAIN_BUDGET_MS
+  while (true) {
+    await flushOutbox()
+    if (!queued()) return true
+    if (Date.now() >= deadline) return false
+    await new Promise((resolve) => setTimeout(resolve, DRAIN_PAUSE_MS))
+  }
+}
+
+/** Both boot paths (and a re-run of bootForUser for the same account) may call this;
+ *  one run at a time, so two passes never race each other's record creation. */
+let inFlight: Promise<MigrateAutomationsOutcome> | null = null
+
+export function runAutomationsMigration(): Promise<MigrateAutomationsOutcome> {
+  if (inFlight) return inFlight
+  inFlight = migrate().finally(() => {
+    inFlight = null
+  })
+  return inFlight
+}
+
+async function migrate(): Promise<MigrateAutomationsOutcome> {
   const cloud = isCloudMode()
   const { userId, profile } = useAuth()
   const uid = userId.value
@@ -69,7 +104,7 @@ export async function runAutomationsMigration(): Promise<MigrateAutomationsOutco
     toast: notify,
     migrate: (items: MigrateItem[]) =>
       $fetch<{ results: MigrateResult[] }>(MIGRATE_ROUTE, { method: 'POST', body: { items } }),
-    flush: flushOutbox,
+    flush: drainWidgetWrites,
     t,
     mintId: newId,
     now: Date.now,

@@ -188,11 +188,12 @@ export interface MigrateAutomationsDeps {
   toast(notice: AppNotice): void
   /** `POST /api/widgets/apps/migrate`. Never called in privacy mode. */
   migrate(items: MigrateItem[]): Promise<{ results: MigrateResult[] }>
-  /** Drain the outbox (`flushOutbox`). The records step (2) creates are still QUEUED
-   *  writes when step (4) runs, and the route deploys from the widget doc in the cloud
-   *  — without the drain a first boot's deploy answers "Widget not found" and the
-   *  migration only completes on a later retry. Resolves false when writes remain. */
-  flush?(): Promise<boolean>
+  /** Deliver these widgets' queued docs (head + versions) to the cloud. The records
+   *  step (2) creates are still QUEUED writes when step (4) runs, and the route deploys
+   *  from the widget doc in the cloud — without the drain a first boot's deploy answers
+   *  "Widget not found" and the migration only completes on a later retry. Resolves
+   *  false when some of them are still queued. */
+  flush?(widgetIds: string[]): Promise<boolean>
   t(key: string, named?: Record<string, unknown>): string
   mintId(): string
   now(): number
@@ -453,11 +454,11 @@ async function run(deps: MigrateAutomationsDeps, none: MigrateAutomationsOutcome
     if (deps.flush) {
       // A drain that fails is not fatal: rows whose doc did reach the cloud still
       // migrate, and the rest come back `ok: false` and retry next boot.
-      const drained = await deps.flush().catch((err: unknown) => {
+      const drained = await deps.flush(prepared.map((p) => p.item.widgetId)).catch((err: unknown) => {
         deps.log?.('outbox drain before the migrate call failed', err)
         return false
       })
-      if (!drained) deps.log?.('outbox still holds writes — rows whose widget has not reached the cloud will retry next boot')
+      if (!drained) deps.log?.('some converted widgets have not reached the cloud yet — those rows will retry next boot')
     }
     try {
       const { results } = await deps.migrate(prepared.map((p) => p.item))
