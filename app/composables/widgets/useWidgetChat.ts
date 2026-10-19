@@ -958,6 +958,10 @@ export function useWidgetChat(widgetId: () => string) {
       // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
       // error into chat from memory. Handing it to the model is the difference between an
       // agent that can fix its own output and one that cannot see it.
+      // Plan mode is an intent for THIS turn: explicit from a queued prompt, else the
+      // composer's current mode. The prompt carries its instruction and the loop refuses
+      // the write tools, so both must read the same flag.
+      const plan = opts?.plan ?? (opts?.auto ? false : mode.value === 'plan')
       const { stable, volatile } = buildChatTurnParts({
         text: t,
         previousCode: currentCode,
@@ -965,7 +969,11 @@ export function useWidgetChat(widgetId: () => string) {
         providers: providersWithBriefs,
         docIndex,
         pinned,
-        knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
+        knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null),
+        // Built here for both transports: the route only builds the turn itself for a
+        // `turn` body (mobile), and a BYOK turn never reaches it.
+        plan,
+        mentionedFiles: opts?.mentionedFiles
       })
       // Attachments turn the current turn into a content-block list (media first, then
       // the built text). Earlier turns replay as plain text — their bytes are gone by
@@ -1023,9 +1031,8 @@ export function useWidgetChat(widgetId: () => string) {
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
         speed: turbo ? 'fast' : undefined,
-        // Plan mode is an intent for the NEXT turn: explicit from a queued prompt, else
-        // the composer's current mode. The @-mentioned files are inlined server-side.
-        plan: opts?.plan ?? (opts?.auto ? false : mode.value === 'plan'),
+        // The loop's write refusal and the job record; the prompt half is built above.
+        plan,
         mentionedFiles: opts?.mentionedFiles,
         // No per-chunk `content` patch: the transcript renders the pending message from
         // the live timeline (useWidgetGeneration.events); replacing the whole messages

@@ -75,7 +75,9 @@ const h = vi.hoisted(() => ({
   /** Every cache pre-warm the AI layer was asked for, in order. */
   prewarms: [] as unknown[],
   /** The per-turn flags each ai.chat call carried. */
-  chatCalls: [] as { plan?: boolean; mentionedFiles?: string[] }[]
+  chatCalls: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  /** What the turn builder was asked to put in the prompt, per send. */
+  turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[]
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -206,10 +208,11 @@ vi.mock('~/codegen/widgetPrompt', () => ({
   WIDGET_CHAT_SYSTEM: 'SYSTEM',
   WIDGET_SUMMARY_SYSTEM: 'SUMMARY SYSTEM',
   WIDGET_SUMMARY_MAX_TOKENS: 1500,
-  buildChatTurnParts: () => {
+  buildChatTurnParts: (opts: { plan?: boolean; mentionedFiles?: string[] }) => {
     // The turn-building window: the turn builder, recentIssues and attachmentBlocks all
     // ran here, outside any try that could resolve the placeholder.
     if (h.breakTurnBuild) throw new Error('prompt assembly blew up')
+    h.turnParts.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles })
     return { stable: 'STABLE CONTEXT', volatile: 'BUILT TURN' }
   },
   parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
@@ -302,6 +305,7 @@ beforeEach(() => {
   h.refreshBuilds = async () => {}
   h.compactions = []
   h.chatCalls = []
+  h.turnParts = []
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
   h.compactAborts = false
   // Composer state is module-level per widget: start every case clean.
@@ -852,6 +856,20 @@ describe('queue, plan mode and the settled timeline', () => {
     expect(h.chatCalls.at(-1)?.plan).toBe(true)
     await c.send('explicit', { plan: false })
     expect(h.chatCalls.at(-1)?.plan).toBe(false)
+  })
+
+  it('puts the plan instruction and the mentioned files in the prompt itself, not only in the loop flags', async () => {
+    // A BYOK turn never reaches the route, and the route only builds a turn for mobile:
+    // the client's prompt is the only place the model can learn it is planning.
+    const c = chat()
+    await c.send('build it', { mentionedFiles: ['lib/api.js'] })
+    c.setMode('plan')
+    await c.send('plan it')
+    expect(h.turnParts).toEqual([
+      { plan: false, mentionedFiles: ['lib/api.js'] },
+      { plan: true, mentionedFiles: undefined }
+    ])
+    expect(h.turnParts.map((x) => x.plan)).toEqual(h.chatCalls.map((x) => x.plan))
   })
 
   it('stores the timeline the AI layer settled, once, on the assistant turn', async () => {
