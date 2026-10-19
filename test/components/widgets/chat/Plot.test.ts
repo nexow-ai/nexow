@@ -29,10 +29,26 @@ describe('WidgetsChatPlot', () => {
     expect(Number(dots.find('.wc-plot-dot').attributes('r'))).toBeGreaterThanOrEqual(4)
   })
 
+  // The chart from a real run_js turn (squares of 1..8) once read -2.8 · 20.7 · 44.3 · 67.8
+  // with x labels 1 2 4 5 7 8.
+  it('labels the y axis on round steps and every x point that fits', async () => {
+    const w = await mount({ type: 'line', title: 'Squares', series: [{ name: 'n²', values: [1, 4, 9, 16, 25, 36, 49, 64] }] })
+    expect(w.findAll('.wc-plot-ylabel').map((l) => l.text())).toEqual(['0', '20', '40', '60', '80'])
+    expect(w.findAll('.wc-plot-xlabel').map((l) => l.text())).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
+    const small = await mount({ type: 'bar', series: [{ name: 'r', values: [0.1, 0.35, 0.6] }] })
+    expect(small.findAll('.wc-plot-ylabel').map((l) => l.text())).toEqual(['0.0', '0.2', '0.4', '0.6'])
+    const long = await mount({ type: 'line', x: Array.from({ length: 60 }, (_, i) => `2026-10-${String((i % 28) + 1).padStart(2, '0')}`), series: [{ name: 'p', values: Array.from({ length: 60 }, (_, i) => i) }] })
+    const xs = long.findAll('.wc-plot-xlabel')
+    expect(xs.length).toBeLessThan(60)
+    const gaps = xs.slice(1).map((t, k) => Number(t.attributes('x')) - Number(xs[k]!.attributes('x')))
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.5)
+  })
+
   it('draws a recessive grid with y labels and shows the nearest value on hover', async () => {
     const w = await mount({ type: 'line', x: ['Mon', 'Tue', 'Wed'], unit: 'kg', series: [{ name: 'a', values: [10, 20, 30] }] })
-    expect(w.findAll('.wc-plot-grid line')).toHaveLength(4)
-    expect(w.findAll('.wc-plot-ylabel').length).toBe(4)
+    // Round ticks covering the data, never the data range cut in thirds.
+    expect(w.findAll('.wc-plot-ylabel').map((l) => l.text())).toEqual(['10', '15', '20', '25', '30'])
+    expect(w.findAll('.wc-plot-grid line')).toHaveLength(5)
     const svg = w.find('svg')
     ;(svg.element as SVGSVGElement).getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 220 } as DOMRect)
     await svg.trigger('mousemove', { clientX: 630, clientY: 50 })

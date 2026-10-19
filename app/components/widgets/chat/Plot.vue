@@ -13,6 +13,9 @@ const { t } = useI18n({ useScope: 'global' })
 const W = 640
 const H = 220
 const PAD = { top: 18, right: 14, bottom: 26, left: 44 }
+const Y_TICKS = 4
+/** Rough width of one axis-label character (10px mono) — decides how many x labels fit. */
+const X_LABEL_CHAR_W = 6.5
 const innerW = W - PAD.left - PAD.right
 const innerH = H - PAD.top - PAD.bottom
 
@@ -24,12 +27,21 @@ const range = computed(() => {
   let min = Infinity
   let max = -Infinity
   for (const s of series.value) for (const v of s.values) if (Number.isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v) }
-  if (!Number.isFinite(min)) return { min: 0, max: 1 }
+  if (!Number.isFinite(min)) return { min: 0, max: 1, step: 0.25 }
   if (props.spec.type === 'bar' || props.spec.type === 'area') { min = Math.min(0, min); max = Math.max(0, max) }
   if (min === max) { min -= 1; max += 1 }
-  const pad = (max - min) * 0.06
-  return { min: min - (props.spec.type === 'bar' && min >= 0 ? 0 : pad), max: max + pad }
+  // Widen to whole ticks so the grid reads 0 · 20 · 40 · 60, never 20.7 · 44.3.
+  const step = niceStep(max - min, Y_TICKS)
+  return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step }
 })
+
+/** A 1, 2, 2.5 or 5 × 10ⁿ step that cuts `span` into about `count` intervals. */
+function niceStep(span: number, count: number): number {
+  const raw = span / count
+  const pow = 10 ** Math.floor(Math.log10(raw))
+  const m = raw / pow
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * pow
+}
 
 const isBar = computed(() => props.spec.type === 'bar')
 const slot = computed(() => (n.value ? innerW / n.value : innerW))
@@ -91,11 +103,16 @@ const bars = computed(() => {
 })
 
 const gridLines = computed(() => {
-  const { min, max } = range.value
-  const steps = 3
-  return Array.from({ length: steps + 1 }, (_, k) => {
-    const v = min + ((max - min) * k) / steps
-    return { y: y(v), label: fmt(v) }
+  const { min, max, step } = range.value
+  const first = Math.round(min / step)
+  const count = Math.round((max - min) / step)
+  // As many decimals as the step needs: 0.25 → 2, 2.5 → 1, 20 → 0.
+  const exp = Math.floor(Math.log10(step))
+  const decimals = Math.max(0, -exp + (Math.abs(step / 10 ** exp - 2.5) < 1e-9 ? 1 : 0))
+  const big = Math.max(Math.abs(min), Math.abs(max)) >= 1e4
+  return Array.from({ length: count + 1 }, (_, k) => {
+    const v = (first + k) * step
+    return { y: y(v), label: big ? fmt(v) : v.toFixed(decimals) }
   })
 })
 function fmt(v: number): string {
@@ -107,13 +124,16 @@ function fmt(v: number): string {
   if (a >= 1) return v.toFixed(1)
   return v.toPrecision(2)
 }
+/** Every label when they fit, else every k-th one — an even stride, never 1 2 4 5 7 8. */
 const xTicks = computed(() => {
-  const count = Math.min(n.value, 6)
   if (!n.value) return []
-  return Array.from({ length: count }, (_, k) => {
-    const i = Math.round((k * (n.value - 1)) / Math.max(1, count - 1))
-    return { x: x(i), label: String(labels.value[i] ?? '').slice(0, 12) }
-  })
+  const text = labels.value.map((l) => String(l ?? '').slice(0, 12))
+  const chars = Math.max(1, ...text.map((l) => l.length))
+  const fit = Math.max(2, Math.floor(innerW / (chars * X_LABEL_CHAR_W + 14)))
+  const stride = Math.ceil(n.value / fit)
+  const ticks: { x: number; label: string }[] = []
+  for (let i = 0; i < n.value; i += stride) ticks.push({ x: x(i), label: text[i]! })
+  return ticks
 })
 
 // ── hover ──
