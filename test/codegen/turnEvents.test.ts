@@ -66,6 +66,48 @@ describe('createTurnRecorder — block state machine', () => {
     expect(blocks.every((b) => b.done)).toBe(true)
   })
 
+  it('opens a write row when its file starts streaming, and the tool start adopts it', () => {
+    const r = createTurnRecorder()
+    r.text('Writing the data layer.')
+    r.writeStream('lib/api.js')
+    r.writeStream('lib/api.js') // every delta reports the stream; one row
+    r.writeStream('index.js') // a second file in the same message
+    expect(r.events().map((e) => (e.type === 'tool' ? `${e.name}:${(e.input as { path?: string }).path}:${e.status}` : e.type)))
+      .toEqual(['text', 'write_file:lib/api.js:running', 'write_file:index.js:running'])
+    expect(r.events()[0]).toMatchObject({ type: 'text', done: true })
+    // The calls are reported once their input is complete: they take over those rows.
+    r.toolStart({ id: 'tu1', name: 'write_file', input: { path: 'lib/api.js', content: 'export {}' } })
+    r.toolStart({ id: 'tu2', name: 'write_file', input: { path: 'index.js', content: 'x' } })
+    r.toolEnd({ id: 'tu1', name: 'write_file', input: { path: 'lib/api.js' }, result: 'Wrote lib/api.js (1 lines)' })
+    r.toolEnd({ id: 'tu2', name: 'write_file', input: { path: 'index.js' }, result: 'Wrote index.js (1 lines)' })
+    const tools = r.events().filter((e) => e.type === 'tool')
+    expect(tools).toHaveLength(2)
+    expect(tools.map((e) => e.status)).toEqual(['done', 'done'])
+    // The adopted row keeps the call's bounded input (a write's content lives in the version).
+    expect((tools[0] as { input?: unknown }).input).toEqual({ path: 'lib/api.js' })
+  })
+
+  it('a file written again later gets a row of its own; a single-file write streams without a path', () => {
+    const r = createTurnRecorder()
+    r.writeStream('index.js')
+    r.toolStart({ id: 'a', name: 'write_file', input: { path: 'index.js' } })
+    r.toolEnd({ id: 'a', name: 'write_file', input: { path: 'index.js' }, result: 'ok' })
+    r.writeStream('index.js')
+    r.toolStart({ id: 'b', name: 'write_file', input: { path: 'index.js' } })
+    r.toolEnd({ id: 'b', name: 'write_file', input: { path: 'index.js' }, result: 'ok' })
+    r.writeStream('')
+    r.toolStart({ id: 'c', name: 'write_widget', input: { code: 'export function render(){}' } })
+    const tools = r.events().filter((e) => e.type === 'tool')
+    expect(tools.map((e) => (e.type === 'tool' ? `${e.name}:${e.status}` : ''))).toEqual(['write_file:done', 'write_file:done', 'write_widget:running'])
+  })
+
+  it('a stream whose call never arrives (Stop mid-file) does not stay running', () => {
+    const r = createTurnRecorder()
+    r.writeStream('index.js')
+    const settled = r.settle({ stopped: true })
+    expect(settled.find((e) => e.type === 'tool')?.status).not.toBe('running')
+  })
+
   it('a lane tool (verifier) running beside the prose does not split the text block', () => {
     const r = createTurnRecorder()
     r.text('Here is ')

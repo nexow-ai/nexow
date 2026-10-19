@@ -377,6 +377,10 @@ export interface TurnRecorder {
   /** TURN_RESET ('\f'): the open text block is finished. Never opens one — the loop sends
    *  the boundary eagerly before every main round, tools-only rounds included. */
   textBoundary: () => void
+  /** A file's content began streaming (the builder's eager tool input). Opens its write
+   *  row now, which the tool start then adopts: the loop reports a call only once its
+   *  input is complete, which for a write is after the whole file has streamed. */
+  writeStream: (path: string) => void
   toolStart: (e: TurnToolStart) => void
   toolEnd: (e: TurnToolEnd) => void
   searchStart: (e: { id: string; query?: string; agent?: string }) => void
@@ -473,7 +477,32 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
 
   const toolKey = (e: TurnToolStart) => (e.id ? `tool:${e.id}` : null)
 
+  // path → the write row opened while that file streams, until its tool start adopts it.
+  // '' is the single-file write_widget, which streams without a path.
+  const streaming = new Map<string, string>()
+  const streamName = (path: string) => (path ? 'write_file' : 'write_widget')
+
+  const writeStream = (path: string) => {
+    if (streaming.has(path)) return
+    closeText()
+    closeThinking('')
+    const ev = push({ id: uid(), type: 'tool', name: streamName(path), input: path ? { path } : {}, status: 'running' })
+    streaming.set(path, ev.id)
+    startedAt.set(ev.id, now())
+  }
+
   const toolStart = (e: TurnToolStart) => {
+    if (!e.agent && (e.name === 'write_file' || e.name === 'write_widget')) {
+      const path = typeof e.input?.path === 'string' ? e.input.path : ''
+      const open = find(streaming.get(path))
+      streaming.delete(path)
+      if (open?.type === 'tool' && open.name === e.name) {
+        open.input = boundToolInput(e.name, e.input)
+        const key = toolKey(e)
+        if (key) byKey.set(key, open.id)
+        return
+      }
+    }
     // A builder tool call means its text/thinking blocks are over; a lane's (verifier,
     // subagent) runs concurrently with the builder's prose and must not split it.
     if (!e.agent) {
@@ -631,6 +660,7 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     events,
     settle,
     lastText,
+    writeStream,
     actions: () => actionsFromEvents(events())
   }
 }

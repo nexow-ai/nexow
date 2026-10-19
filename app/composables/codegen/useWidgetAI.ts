@@ -642,8 +642,14 @@ export function useWidgetAI(widgetId: string) {
         },
         onWidgetCodeDelta: (code, path) => {
           if (code) {
+            const file = path ?? ''
+            // Each delta is the file so far: count its growth toward the status line's
+            // token estimate. A shorter snapshot is a new write starting over.
+            const before = file === streamPath.value ? streamedCode.value.length : 0
+            outputChars.value += Math.max(0, code.length - (code.length < before ? 0 : before))
             streamedCode.value = code
-            streamPath.value = path ?? ''
+            streamPath.value = file
+            recorder.writeStream(file)
             phase.value = 'writing'
           }
         },
