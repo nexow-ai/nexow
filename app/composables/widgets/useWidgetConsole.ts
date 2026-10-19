@@ -189,7 +189,7 @@ export async function answerBrowserTool(
   const post =
     opts.post ??
     ((jobId: string, body: { toolUseId: string; result: string }) =>
-      $fetch(`/api/widgets/jobs/${jobId}/tool-result`, { method: 'POST', body }))
+      $fetch<unknown>(`/api/widgets/jobs/${jobId}/tool-result`, { method: 'POST', body }))
   try {
     await post(ask.jobId, { toolUseId: ask.toolUseId, result: text })
   } catch {

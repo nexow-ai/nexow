@@ -120,12 +120,12 @@ export function useVirtualMachines() {
   }
 
   async function remove(id: string): Promise<void> {
-    await $fetch('/api/vms/remove', { method: 'POST', body: { id } })
+    await $fetch<unknown>('/api/vms/remove', { method: 'POST', body: { id } })
     await refresh()
   }
 
   async function acceptTerms(): Promise<void> {
-    await $fetch('/api/vms/terms', { method: 'POST', body: { version: VM_TERMS_VERSION } })
+    await $fetch<unknown>('/api/vms/terms', { method: 'POST', body: { version: VM_TERMS_VERSION } })
   }
 
   /** Permanently remove the PC backing a widget, resolved by the vmId in its code. Used by

@@ -20,7 +20,7 @@ export function useWidgetChatFeedback(widgetId: () => string) {
     if (!m.versionId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
     likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
     try {
-      await $fetch('/api/widgets/like', {
+      await $fetch<unknown>('/api/widgets/like', {
         method: 'POST',
         body: { widgetId: widgetId(), messageId: m.id, turnId: m.turnId, versionId: m.versionId }
       })

@@ -208,7 +208,7 @@ export const curveFinance: MarketProvider = {
   multiAccount: false,
   async validate(): Promise<ValidateResult> {
     // Keyless: prove the prices service is reachable with the cheapest real read.
-    await $fetch(`${PRICES_BASE}/v1/usd_price/ethereum/${DAI}`).catch((err: unknown) => {
+    await $fetch<unknown>(`${PRICES_BASE}/v1/usd_price/ethereum/${DAI}`).catch((err: unknown) => {
       throw curveErr(err, 'Could not reach prices.curve.finance')
     })
     return {}

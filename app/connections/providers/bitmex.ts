@@ -214,7 +214,7 @@ async function bitmexRest(
     signed?: boolean
   }
 ): Promise<unknown> {
-  return $fetch('/api/connections/bitmex', {
+  return $fetch<unknown>('/api/connections/bitmex', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

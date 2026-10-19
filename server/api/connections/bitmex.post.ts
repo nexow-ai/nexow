@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
   const url = `${bitmexBaseUrl(environment)}${pathWithQuery}`
 
   const upstream = () =>
-    $fetch(url, {
+    $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'DELETE',
       headers,
       // Pass the already-serialized string so the wire body matches what we signed.

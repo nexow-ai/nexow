@@ -130,7 +130,7 @@ function apiErrorFrom(err: unknown): PhoneApiError {
 
 async function call<T>(path: string, opts: { method?: 'GET' | 'POST' | 'DELETE'; body?: unknown; keepalive?: boolean } = {}): Promise<T> {
   try {
-    const res = await $fetch(path, {
+    const res = await $fetch<unknown>(path, {
       method: opts.method ?? 'GET',
       ...(opts.body !== undefined ? { body: opts.body } : {}),
       ...(opts.keepalive ? { keepalive: true } : {})

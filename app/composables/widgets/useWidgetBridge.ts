@@ -288,7 +288,7 @@ export function useWidgetBridge(opts: {
   async function persistMobileState(state: Record<string, unknown>): Promise<void> {
     const token = mobileToken()
     if (!token) throw new Error('Mobile widget session expired')
-    await $fetch(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
+    await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
       method: 'PUT',
       headers: mobileHeaders(),
       body: { state }
@@ -2398,7 +2398,7 @@ export function useWidgetBridge(opts: {
         // enforced SERVER-side in server/utils/openHttp — never here, where model-authored
         // params could influence it.
         const params = m.params as HttpParams
-        const httpOnce = (): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params })
+        const httpOnce = (): Promise<unknown> => $fetch<unknown>('/api/connections/http', { method: 'POST', body: params })
         connectionsReady()
           .then(httpOnce)
           .catch((err: { statusCode?: number; status?: number }) => {
@@ -2436,7 +2436,7 @@ export function useWidgetBridge(opts: {
         if (typeof p.lng === 'number') query.set('lng', String(p.lng))
         const path = m.method === 'mapGeocode' ? '/api/maps/geocode' : '/api/maps/streetview'
         if (m.method === 'mapStreetViewAt') query.set('meta', '1')
-        $fetch(`${path}?${query.toString()}`)
+        $fetch<unknown>(`${path}?${query.toString()}`)
           .then((result) => post({
             type: 'data:response',
             reqId: m.reqId,

@@ -247,7 +247,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     if (!head || !active || !isAppVersion(active)) return
     const state = head.app?.status?.state
     if (state !== 'live' && state !== 'error' && state !== 'deploying') return
-    void $fetch('/api/widgets/apps/deploy', { method: 'POST', body: { widgetId: widgetId(), versionId: active.id } })
+    void $fetch<unknown>('/api/widgets/apps/deploy', { method: 'POST', body: { widgetId: widgetId(), versionId: active.id } })
       .catch((err: unknown) => { console.warn('[nexow] widget app redeploy on commit failed', err) })
   }
 

@@ -315,7 +315,7 @@ export function useWidgetChat(widgetId: () => string) {
       return
     }
     try {
-      await $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
+      await $fetch<unknown>('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
     } catch {
       // Never surface: the user has their widget, and the fallback is a no-op re-run.
     }

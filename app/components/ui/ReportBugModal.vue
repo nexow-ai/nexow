@@ -41,7 +41,7 @@ function diagnostics(): string {
 async function onSubmit(_event: FormSubmitEvent<ReportState>) {
   busy.value = true
   try {
-    await $fetch('/api/community/report', {
+    await $fetch<unknown>('/api/community/report', {
       method: 'POST',
       body: {
         title: state.title.trim(),

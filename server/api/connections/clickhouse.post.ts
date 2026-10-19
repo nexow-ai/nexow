@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await $fetch(`${origin}/?${params.toString()}`, {
+    return await $fetch<unknown>(`${origin}/?${params.toString()}`, {
       method: 'POST',
       headers,
       body: sql

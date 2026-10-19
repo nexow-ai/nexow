@@ -217,7 +217,7 @@ async function saxoFetch(
 ): Promise<unknown> {
   const environment = saxoEnv(conn.meta)
   try {
-    return await $fetch('/api/connections/saxo-bank', {
+    return await $fetch<unknown>('/api/connections/saxo-bank', {
       method: 'POST',
       body: {
         apiKey: conn.apiKey,

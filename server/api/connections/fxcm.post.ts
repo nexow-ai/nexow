@@ -43,7 +43,7 @@ function buildParams(params: FxcmProxyBody['params']): URLSearchParams {
  *  the sid, which is immediately usable as the socket_id in the bearer header. */
 async function fxcmSocketId(base: string, token: string): Promise<string> {
   const url = `${base}/socket.io/?EIO=3&transport=polling&access_token=${encodeURIComponent(token)}`
-  const text = (await $fetch(url, {
+  const text = (await $fetch<unknown>(url, {
     headers: { 'User-Agent': 'request', Accept: '*/*' },
     responseType: 'text'
   })) as string
@@ -74,7 +74,9 @@ export default defineEventHandler(async (event) => {
     const socketId = await fxcmSocketId(base, apiKey)
     const qs = usp.toString()
     const url = `${base}${path}${method === 'GET' && qs ? `?${qs}` : ''}`
-    return await $fetch(url, {
+    // Explicit <unknown>: with the response left to inference, Nitro's typed $fetch
+    // matches the url against every route in the app and overflows the checker's stack.
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST',
       headers: {
         'User-Agent': 'request',

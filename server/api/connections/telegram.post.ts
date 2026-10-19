@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   const url = `${BASE_URL}/bot${apiKey}/${method}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json' }
     })

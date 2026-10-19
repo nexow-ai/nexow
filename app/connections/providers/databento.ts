@@ -139,7 +139,7 @@ async function databentoFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<string> {
-  return $fetch('/api/connections/databento', {
+  return $fetch<string>('/api/connections/databento', {
     method: 'POST',
     body: { apiKey, path, params },
     responseType: 'text'

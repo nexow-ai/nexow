@@ -27,7 +27,7 @@ async function load(term: string) {
   loading.value = true
   failed.value = false
   try {
-    const json = await $fetch(commonsSearchUrl(term, { limit: 24, width: 1920 }))
+    const json = await $fetch<unknown>(commonsSearchUrl(term, { limit: 24, width: 1920 }))
     if (my !== seq) return
     images.value = parseCommonsImages(json)
   } catch {

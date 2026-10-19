@@ -148,7 +148,7 @@ async function writeClickhouse(credentials: Record<string, string>, parts: strin
   if (database) params.set('database', database)
 
   try {
-    await $fetch(`${origin}/?${params.toString()}`, {
+    await $fetch<unknown>(`${origin}/?${params.toString()}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-ndjson',

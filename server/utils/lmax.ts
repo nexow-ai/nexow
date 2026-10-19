@@ -73,7 +73,7 @@ async function authenticate(host: string, clientKeyId: string, secretB64: string
   const timestamp = new Date().toISOString() // YYYY-MM-DDTHH:MM:SS.mmmZ
   const nonce = String(Math.floor(Math.random() * 1e16))
   const signature = lmaxSignature(secretB64, clientKeyId, nonce, timestamp)
-  const res = (await $fetch(`${host}/v1/authenticate`, {
+  const res = (await $fetch<unknown>(`${host}/v1/authenticate`, {
     method: 'POST',
     body: { client_key_id: clientKeyId, timestamp, nonce, signature }
   })) as { token?: string }
@@ -112,7 +112,7 @@ export async function lmaxServerRequest(opts: {
   if (!hosts) throw new Error(`Unknown LMAX venue ${opts.venueId}`)
   const host = hosts[opts.environment]
   const call = (token: string) =>
-    $fetch(`${host}${opts.path}`, {
+    $fetch<unknown>(`${host}${opts.path}`, {
       method: opts.method,
       query: opts.query,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

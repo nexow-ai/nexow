@@ -110,7 +110,7 @@ async function fxcmProxy(
   path: string,
   params?: Record<string, string | number | (string | number)[]>
 ): Promise<unknown> {
-  const res = await $fetch('/api/connections/fxcm', {
+  const res = await $fetch<unknown>('/api/connections/fxcm', {
     method: 'POST',
     body: { apiKey: conn.apiKey, environment: fxcmEnv(conn), method, path, params }
   })

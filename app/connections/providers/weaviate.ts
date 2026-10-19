@@ -241,7 +241,7 @@ async function weaviateFetch<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  return (await $fetch('/api/connections/weaviate', {
+  return (await $fetch<unknown>('/api/connections/weaviate', {
     method: 'POST',
     body: { url: conn.url, apiKey: conn.apiKey, method, path, body }
   })) as T

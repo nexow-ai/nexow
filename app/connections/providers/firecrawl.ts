@@ -58,7 +58,7 @@ export function mapFirecrawlResult(raw: FirecrawlRawData | null | undefined, req
 // ---------------------------------------------------------------------------
 
 async function runScrape(apiKey: string, params: ScrapeParams): Promise<ScrapeResult> {
-  const raw = (await $fetch('/api/connections/firecrawl', {
+  const raw = (await $fetch<unknown>('/api/connections/firecrawl', {
     method: 'POST',
     body: {
       apiKey,

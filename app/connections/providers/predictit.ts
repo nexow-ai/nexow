@@ -137,7 +137,7 @@ interface PredictitMarket {
 }
 
 async function fetchPredictitMarket(marketId: string): Promise<PredictitMarket> {
-  const res = (await $fetch('/api/connections/http', {
+  const res = (await $fetch<unknown>('/api/connections/http', {
     method: 'POST',
     // Let the proxy's short cache coalesce the many-widgets-one-market case
     // without ever undercutting the 60s courtesy cadence from one widget.
@@ -170,7 +170,7 @@ export const predictit: MarketProvider = {
     // Keyless: prove the marketdata API answers through the proxy. /all is the
     // only id-independent endpoint (market ids churn as markets resolve); the
     // proxy caps and caches the response, so the weight stays server-side.
-    const res = (await $fetch('/api/connections/http', {
+    const res = (await $fetch<unknown>('/api/connections/http', {
       method: 'POST',
       body: { url: `${MARKETDATA_BASE}/all/`, as: 'json', cacheSeconds: 55 }
     })) as { status?: number }

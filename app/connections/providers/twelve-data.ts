@@ -120,10 +120,10 @@ async function tdFetch(
       if (k !== 'apikey') qs.set(k, String(v))
     }
     qs.set('apikey', apiKey)
-    return $fetch(`${TD_BASE_URL}${path}?${qs}`)
+    return $fetch<unknown>(`${TD_BASE_URL}${path}?${qs}`)
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/twelve-data', {
+  return $fetch<unknown>('/api/connections/twelve-data', {
     method: 'POST',
     body: { apiKey, path, params }
   })

@@ -169,7 +169,8 @@ async function pancakeswapChart(symbol: string, interval: string | undefined): P
 
   // The proxy returns an upstream non-2xx as DATA rather than throwing, so the
   // validation echo is read off the body here instead of off an exception.
-  const res = (await $fetch('/api/connections/http', {
+  // Explicit <unknown>: inferring this route against the whole app overflows the checker.
+  const res = (await $fetch<unknown>('/api/connections/http', {
     method: 'POST',
     body: { url, as: 'json', cacheSeconds: 15 }
   })) as { status?: number; data?: unknown }

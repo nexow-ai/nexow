@@ -187,7 +187,7 @@ function credBody(input: RithmicCredInput): Record<string, string> {
 }
 
 async function rithmicProxy<T>(op: string, input: RithmicCredInput, extra: Record<string, unknown> = {}): Promise<T> {
-  return (await $fetch('/api/connections/rithmic', {
+  return (await $fetch<unknown>('/api/connections/rithmic', {
     method: 'POST',
     body: { op, ...credBody(input), ...extra }
   })) as T

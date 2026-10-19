@@ -34,7 +34,7 @@ export function deletionConfirmationMatches(typed: string, username: string | nu
 
 export async function requestAccountDeletion(confirm: string): Promise<AccountDeletionOutcome> {
   try {
-    await $fetch('/api/account/delete', { method: 'POST', body: { confirm } })
+    await $fetch<unknown>('/api/account/delete', { method: 'POST', body: { confirm } })
     return { ok: true }
   } catch (err) {
     const e = err as { statusCode?: number; status?: number; data?: { statusMessage?: string; data?: Record<string, unknown> } }

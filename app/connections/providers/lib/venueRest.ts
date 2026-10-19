@@ -32,7 +32,7 @@ export interface VenueRestProviderOpts {
 }
 
 async function callProxy(proxyRoute: string, apiKey: string, path: string, params?: Record<string, string | number>): Promise<unknown> {
-  return $fetch(`/api/connections/${proxyRoute}`, {
+  return $fetch<unknown>(`/api/connections/${proxyRoute}`, {
     method: 'POST',
     body: { apiKey, path, params }
   })

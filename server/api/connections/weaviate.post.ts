@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     // Per-object DELETE answers 204 No Content; $fetch resolves that as an empty body.
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'PUT' | 'DELETE',
       headers,
       body

@@ -129,14 +129,14 @@ async function teFetch(
     for (const [k, v] of Object.entries(params)) if (k !== 'c') qs.set(k, v)
     qs.set('c', apiKey)
     try {
-      return await $fetch(`${TE_BASE_URL}${path}?${qs}`)
+      return await $fetch<unknown>(`${TE_BASE_URL}${path}?${qs}`)
     } catch (err: unknown) {
       const e = err as { data?: { message?: string }; message?: string }
       throw new Error(e.data?.message || e.message || 'Trading Economics request failed')
     }
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/trading-economics', {
+  return $fetch<unknown>('/api/connections/trading-economics', {
     method: 'POST',
     body: { apiKey, path, params }
   })

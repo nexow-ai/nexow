@@ -301,7 +301,7 @@ export function useWidgetLibrary() {
     const pc = code ? readPcWidget(code) : null
     if (pc?.vmId) {
       try {
-        await $fetch('/api/vms/remove', { method: 'POST', body: { vmKey: pc.vmId } })
+        await $fetch<unknown>('/api/vms/remove', { method: 'POST', body: { vmKey: pc.vmId } })
       } catch {
         // non-fatal: the user can still delete the library entry; the sweep catches orphans
       }

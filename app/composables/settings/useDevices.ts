@@ -158,7 +158,7 @@ export function useDevices() {
   /** End one device's session. Realtime delivers the revocation to it. */
   async function revoke(deviceId: string): Promise<boolean> {
     try {
-      await $fetch('/api/devices/revoke', { method: 'POST', body: { deviceId } })
+      await $fetch<unknown>('/api/devices/revoke', { method: 'POST', body: { deviceId } })
       // Optimistic: the realtime patch confirms, but the row must not sit there
       // looking active while the round trip completes.
       const found = devices.value.find((d) => d.id === deviceId)
@@ -181,7 +181,7 @@ export function useDevices() {
    */
   async function revokeOthers(): Promise<boolean> {
     try {
-      await $fetch('/api/devices/revoke', {
+      await $fetch<unknown>('/api/devices/revoke', {
         method: 'POST',
         body: { all: true, keepDeviceKey: myKey.value }
       })
@@ -197,7 +197,7 @@ export function useDevices() {
   /** Drop a revoked device's row entirely. */
   async function remove(deviceId: string): Promise<boolean> {
     try {
-      await $fetch('/api/devices/remove', {
+      await $fetch<unknown>('/api/devices/remove', {
         method: 'POST',
         body: { deviceId, callerDeviceKey: myKey.value }
       })
@@ -229,7 +229,7 @@ export function useDevices() {
 
   async function unblock(id: string): Promise<boolean> {
     try {
-      await $fetch('/api/devices/unblock', { method: 'POST', body: { id } })
+      await $fetch<unknown>('/api/devices/unblock', { method: 'POST', body: { id } })
       blocks.value = blocks.value.filter((b) => b.id !== id)
       return true
     } catch (e) {

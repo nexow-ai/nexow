@@ -702,7 +702,7 @@ export function useWidgetAI(widgetId: string) {
       // platform mode goes through the route, which also stops the sweep re-running the turn.
       if (mode.value === 'private') void settleByokBuild(turnId, true)
       else {
-        void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
+        void $fetch<unknown>('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
           // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
           // persistBuildResult's turn-id idempotency stops it duplicating anything.
         })

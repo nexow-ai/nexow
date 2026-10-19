@@ -59,7 +59,7 @@ const META_FIELDS = 'properties.title,sheets.properties'
 async function accessToken(sa: ServiceAccount): Promise<string> {
   const cached = getCachedGoogleToken(sa.client_email, SHEETS_SCOPE)
   if (cached) return cached
-  const res = (await $fetch(GOOGLE_TOKEN_URL, {
+  const res = (await $fetch<unknown>(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -115,7 +115,7 @@ export default defineEventHandler(async (event) => {
     const withKey = (url: string) => (sa ? url : `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(credential)}`)
 
     const readMeta = async (): Promise<{ title: string; tabs: SheetTabResult[] }> => {
-      const raw = (await $fetch(withKey(`${base}?fields=${encodeURIComponent(META_FIELDS)}`), { headers })) as {
+      const raw = (await $fetch<unknown>(withKey(`${base}?fields=${encodeURIComponent(META_FIELDS)}`), { headers })) as {
         properties?: { title?: string }
         sheets?: { properties?: Record<string, unknown> }[]
       }
@@ -153,7 +153,7 @@ export default defineEventHandler(async (event) => {
       dateTimeRenderOption: 'FORMATTED_STRING'
     })
     const url = withKey(`${base}/values/${encodeURIComponent(a1)}?${qs.toString()}`)
-    const res = (await $fetch(url, { headers })) as { range?: string; values?: unknown[][] }
+    const res = (await $fetch<unknown>(url, { headers })) as { range?: string; values?: unknown[][] }
 
     const table = mapSheetValues(res?.values, { header: body?.header, limit })
     const resolvedRange = res?.range ?? a1

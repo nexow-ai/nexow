@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`
 
   try {
-    return await $fetch(url, { method: 'POST', headers, body: reqBody?.body ?? {} })
+    return await $fetch<unknown>(url, { method: 'POST', headers, body: reqBody?.body ?? {} })
   } catch (err: unknown) {
     const { statusCode, statusMessage } = milvusError(err)
     throw createError({ statusCode, statusMessage })

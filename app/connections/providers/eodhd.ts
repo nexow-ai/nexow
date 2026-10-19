@@ -129,7 +129,7 @@ async function eodhdFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<unknown> {
-  return $fetch('/api/connections/eodhd', {
+  return $fetch<unknown>('/api/connections/eodhd', {
     method: 'POST',
     body: { apiKey, path, params }
   })

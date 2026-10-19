@@ -334,7 +334,7 @@ async function likeTurn(m: CopilotMessage) {
   if (!conversationId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
   likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
   try {
-    await $fetch('/api/copilot/like', {
+    await $fetch<unknown>('/api/copilot/like', {
       method: 'POST',
       body: { conversationId, messageId: m.id }
     })
