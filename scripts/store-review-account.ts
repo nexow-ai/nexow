@@ -69,19 +69,26 @@ async function main(): Promise<void> {
     console.log(`  ✓ created ${email} on "${projectRef()}"`)
   }
 
-  // handle_new_user seeds the username from user_metadata; asserted here so the app
-  // never sends a reviewer through the username step.
-  const { error: patchError } = await admin
-    .from('profiles')
-    .update({ username, display_name: 'Store Review' })
-    .eq('id', userId)
-  if (patchError) throw new Error(`Could not stamp the username @${username}: ${patchError.message}`)
-
   console.log('')
   console.log(`  email     ${email}`)
   console.log(`  password  ${password}`)
   console.log('')
   console.log('  Shown once. Paste it into the store consoles now.')
+
+  // handle_new_user seeds the username from user_metadata, which is what normally
+  // claims it. The service role has no table grant on `profiles` in production
+  // (0138 moved it to column grants for app roles), so this is a best-effort check
+  // that only warns: the credentials above are already valid either way.
+  const { data: seeded, error: readError } = await admin
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle()
+  if (readError) {
+    console.warn(`  ! could not read the profile to confirm @${username}: ${readError.message}`)
+  } else if (seeded?.username !== username) {
+    console.warn(`  ! the profile's username is @${seeded?.username ?? 'none'}, not @${username}; the app will ask for one`)
+  }
 }
 
 main().catch((error: Error) => {
