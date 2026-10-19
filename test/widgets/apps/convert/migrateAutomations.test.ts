@@ -320,6 +320,35 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     expect(dashboards.setActive).toHaveBeenCalledWith('screen-1')
   })
 
+  it('drains the outbox BEFORE the migrate call — the route deploys from the cloud copy of the record', async () => {
+    const order: string[] = []
+    const { d, db, migrate } = deps({ rows: rows() })
+    // The drain must see every record step (2) created — count them at drain time.
+    d.flush = vi.fn(async () => { order.push(`flush:${vi.mocked(db.createWidgetRecord).mock.calls.length}`); return true })
+    migrate.mockImplementation(async (items: MigrateItem[]) => {
+      order.push('migrate')
+      return { results: items.map((i) => ({ id: i.id, kind: i.kind, ok: true, deployed: true })) }
+    })
+    const out = await migrateAutomationsIfNeeded(d)
+    expect(order).toEqual(['flush:3', 'migrate'])
+    expect(out.gateWritten).toBe(true)
+  })
+
+  it('a drain that fails or leaves writes behind still calls the route (its results decide the gate)', async () => {
+    const { d, migrate } = deps({ rows: rows() })
+    d.flush = vi.fn(async () => { throw new Error('offline') })
+    const out = await migrateAutomationsIfNeeded(d)
+    expect(migrate).toHaveBeenCalledTimes(1)
+    expect(out.gateWritten).toBe(true)
+    expect(d.log).toHaveBeenCalledWith('outbox drain before the migrate call failed', expect.any(Error))
+
+    const second = deps({ rows: rows() })
+    second.d.flush = vi.fn(async () => false)
+    await migrateAutomationsIfNeeded(second.d)
+    expect(second.migrate).toHaveBeenCalledTimes(1)
+    expect(second.d.log).toHaveBeenCalledWith(expect.stringMatching(/outbox still holds writes/))
+  })
+
   it('partial server failure: gate withheld; the re-run creates nothing and re-sends only the unmarked rows', async () => {
     const source = rows()
     // First run: the server marks the bots, the agent fails.

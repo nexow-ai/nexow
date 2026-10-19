@@ -188,6 +188,11 @@ export interface MigrateAutomationsDeps {
   toast(notice: AppNotice): void
   /** `POST /api/widgets/apps/migrate`. Never called in privacy mode. */
   migrate(items: MigrateItem[]): Promise<{ results: MigrateResult[] }>
+  /** Drain the outbox (`flushOutbox`). The records step (2) creates are still QUEUED
+   *  writes when step (4) runs, and the route deploys from the widget doc in the cloud
+   *  — without the drain a first boot's deploy answers "Widget not found" and the
+   *  migration only completes on a later retry. Resolves false when writes remain. */
+  flush?(): Promise<boolean>
   t(key: string, named?: Record<string, unknown>): string
   mintId(): string
   now(): number
@@ -445,6 +450,15 @@ async function run(deps: MigrateAutomationsDeps, none: MigrateAutomationsOutcome
   let failed = 0
   let allOk = !deps.cloud
   if (deps.cloud && prepared.length) {
+    if (deps.flush) {
+      // A drain that fails is not fatal: rows whose doc did reach the cloud still
+      // migrate, and the rest come back `ok: false` and retry next boot.
+      const drained = await deps.flush().catch((err: unknown) => {
+        deps.log?.('outbox drain before the migrate call failed', err)
+        return false
+      })
+      if (!drained) deps.log?.('outbox still holds writes — rows whose widget has not reached the cloud will retry next boot')
+    }
     try {
       const { results } = await deps.migrate(prepared.map((p) => p.item))
       const byId = new Map(results.map((r) => [`${r.kind}:${r.id}`, r]))

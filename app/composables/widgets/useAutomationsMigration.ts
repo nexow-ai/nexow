@@ -25,7 +25,7 @@ import { getAgentMemory, listAgents } from '~/agents/agentDb'
 import type { LineageActor } from '~/widgets/lineage'
 import { isCloudMode } from '~/sync/mode'
 import { cacheHas } from '~/sync/cache'
-import { enqueueDoc } from '~/sync/outbox'
+import { enqueueDoc, flushOutbox } from '~/sync/outbox'
 import { META_APPS_MIGRATED_DOC_ID } from '~/sync/docTypes'
 import { useNoticeHistory } from '~/composables/ui-chrome/useNoticeHistory'
 import { useDashboards } from '~/composables/widgets/useDashboards'
@@ -69,6 +69,7 @@ export async function runAutomationsMigration(): Promise<MigrateAutomationsOutco
     toast: notify,
     migrate: (items: MigrateItem[]) =>
       $fetch<{ results: MigrateResult[] }>(MIGRATE_ROUTE, { method: 'POST', body: { items } }),
+    flush: flushOutbox,
     t,
     mintId: newId,
     now: Date.now,
