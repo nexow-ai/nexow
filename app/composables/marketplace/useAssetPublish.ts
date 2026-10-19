@@ -77,6 +77,14 @@ export interface PublishInput {
   }
 }
 
+/** Asset kinds the marketplace no longer accepts NEW listings for. The CHECK and
+ *  the sanitizers keep the existing rows valid; only the writer refuses. */
+export const LEGACY_PUBLISH_KINDS: readonly AssetKind[] = ['bot', 'agent']
+
+export function isLegacyPublishKind(kind: AssetKind): boolean {
+  return LEGACY_PUBLISH_KINDS.includes(kind)
+}
+
 export interface PublishResult {
   assetId: string
   postId: string | null
@@ -105,6 +113,11 @@ export function useAssetPublish() {
   /** Publish. Returns the stamps on success, or an i18n error key. */
   async function publish(input: PublishInput): Promise<{ result?: PublishResult; error?: string }> {
     if (!userId.value) return { error: 'notSignedIn' }
+    // Publishing frozen for the legacy kinds (plan Part M5): bots and agents are
+    // widget apps now, and a NEW bot listing would be an artifact nobody can run
+    // — the panels are gone. Existing listings stay on the shelf (installing one
+    // yields a converted widget); the converted widget is what gets published.
+    if (isLegacyPublishKind(input.kind)) return { error: 'legacyKind' }
     publishing.value = true
     try {
       const { data, error } = await supabase.rpc('publish_marketplace_asset', {

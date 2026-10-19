@@ -147,17 +147,14 @@ function clearPerWidgetState(): void {
   }
 }
 
-/** Reset bot/agent cloud lists so the next open re-fetches for the new user. */
+/** Reset the legacy bot/agent cloud lists (still read by the marketplace install path
+ *  and the Wires inventory this release) so the next open re-fetches for the new user. */
 function resetCloudPanels() {
   useState('bots', () => []).value = []
   useState('bots-loaded', () => false).value = false
   useState('bots-loading', () => false).value = false
   useState('agents', () => []).value = []
   useState('agents-loaded', () => false).value = false
-  useState('bot-runs', () => []).value = []
-  useState('bot-runs-loaded', () => false).value = false
-  useState('bot-inbox', () => []).value = []
-  useState('bot-inbox-loaded', () => false).value = false
 }
 
 /** Adopt the active account's on-disk workspace into every live singleton. */
@@ -202,9 +199,6 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-library-open')
   reloadPersistedBooleanState('nexow-connectors-open')
   reloadPersistedNullableStringState('nexow-connectors-selected')
-  reloadPersistedBooleanState('nexow-bots-open')
-  reloadPersistedBooleanState('nexow-bots-welcome-dismissed')
-  reloadPersistedBooleanState('nexow-agents-open')
   reloadPersistedBooleanState('nexow-copilot-open')
   reloadPersistedBooleanState('nexow-copilot-crt', true)
   reloadPersistedBooleanState('nexow-kwami-open')

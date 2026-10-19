@@ -61,7 +61,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 /**
  * Pack nodes onto rings: widgets first (closer to the hub), then connections,
- * then bots & agents. A lone short list stays on one ring so a simple wiring
+ * then backends (and the legacy bots & agents). A lone short list stays on one ring so a simple wiring
  * still reads as the familiar star.
  */
 export function packWiringRings(nodes: { id: string, kind: LinksRadialKind }[]): { id: string, kind: LinksRadialKind }[][] {
@@ -70,7 +70,7 @@ export function packWiringRings(nodes: { id: string, kind: LinksRadialKind }[]):
 
   const widgets = nodes.filter((n) => n.kind === 'widget')
   const connections = nodes.filter((n) => n.kind === 'connection')
-  const others = nodes.filter((n) => n.kind === 'bot' || n.kind === 'agent')
+  const others = nodes.filter((n) => n.kind === 'bot' || n.kind === 'agent' || n.kind === 'backend')
 
   const rings: { id: string, kind: LinksRadialKind }[][] = []
   for (const group of [widgets, connections, others]) {

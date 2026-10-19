@@ -9,6 +9,7 @@ import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const appLock = useAppLock()
+const { kbdsFor } = useShortcutConfig()
 
 const dialogOpen = ref(false)
 const dialogMode = ref<'enable' | 'change' | 'disable'>('enable')
@@ -112,15 +113,17 @@ async function lockNow(): Promise<void> {
         @click="openDialog('enable')"
       />
       <template v-else>
-        <UButton
-          :label="t('account.appLock.lockNow')"
-          icon="i-lucide-lock"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          :disabled="appLock.busy.value"
-          @click="lockNow()"
-        />
+        <UTooltip :text="t('account.appLock.lockNow')" :kbds="kbdsFor('lock-app')">
+          <UButton
+            :label="t('account.appLock.lockNow')"
+            icon="i-lucide-lock"
+            color="neutral"
+            variant="subtle"
+            size="xs"
+            :disabled="appLock.busy.value"
+            @click="lockNow()"
+          />
+        </UTooltip>
         <UButton
           :label="t('account.appLock.changePin')"
           icon="i-lucide-key-round"

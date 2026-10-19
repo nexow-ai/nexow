@@ -6,7 +6,7 @@
 import type { UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, shortModel, zeroUsage } from '~/codegen/usage'
 import { creditsFor } from '~/codegen/credits'
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { AI_BACKEND_ICON, BACKEND_ICON } from '~/widgets/apps/icons'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
 
@@ -24,19 +24,19 @@ function eventCredits(e: UsageEvent): number {
 }
 
 // Feature areas. Each rolls up one or more accounting `kind`s.
-type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot'
+type UsageArea = 'widgets' | 'backends' | 'copilot'
 
+// Backends: a deployed widget backend's AI calls (`widget-app`), plus the rows the
+// bots and agents wrote before they were converted — the same spend, one tab.
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
-  bots: ['bot'],
-  agents: ['agent'],
+  backends: ['widget-app', 'bot', 'agent'],
   copilot: ['copilot']
 }
 
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
-  bots: 'account.usage.emptyBots',
-  agents: 'account.usage.emptyAgents',
+  backends: 'account.usage.emptyBackends',
   copilot: 'account.usage.emptyCopilot'
 }
 
@@ -44,8 +44,7 @@ const area = ref<UsageArea>('widgets')
 
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
-  { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
-  { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
+  { value: 'backends', label: t('account.usage.areaBackends'), icon: BACKEND_ICON },
   { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON }
 ])
 
@@ -59,7 +58,8 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   link: 'i-lucide-link',
   title: 'i-lucide-type',
   bot: 'i-lucide-bot',
-  agent: AGENTS_ICON,
+  agent: AI_BACKEND_ICON,
+  'widget-app': BACKEND_ICON,
   copilot: COPILOT_ICON
 }
 
@@ -69,6 +69,7 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   title: 'account.usage.kindTitle',
   bot: 'account.usage.kindBot',
   agent: 'account.usage.kindAgent',
+  'widget-app': 'account.usage.kindBackend',
   copilot: 'account.usage.areaCopilot'
 }
 

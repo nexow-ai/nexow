@@ -325,6 +325,20 @@ describe('bots:tick — what gets claimed', () => {
     expect(paused.attempts).toBe(0)
   })
 
+  it('skips a migrated bot even when it reads as enabled and due', async () => {
+    // Migration pauses the source, but `migrated_to` is the durable mark: a widget
+    // app now runs in this bot's place, and ticking the legacy row too would
+    // deliver every signal twice — whatever a later toggle did to `enabled`.
+    const migrated = bot({ next_run_at: iso(-5 * MINUTE), migrated_to: 'widget-1' })
+    const live = bot({ next_run_at: iso(-MINUTE) })
+
+    const summary = await sweep()
+
+    expect(ranIds()).toEqual([live.id])
+    expect(summary).toMatchObject({ due: 1, ok: 1 })
+    expect(migrated.attempts).toBe(0)
+  })
+
   it('does not fire a bot before its slot', async () => {
     const later = bot({ next_run_at: iso(HOUR) })
 

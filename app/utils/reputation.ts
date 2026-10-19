@@ -40,7 +40,8 @@ export interface ReputationStats extends FriendTagStats {
   assetsPublished: number
   installsReceived: number
   boards: number
-  bots: number
+  /** Widget backends the account has deployed (widget_app_deployments). */
+  backends: number
   likesGiven: number
   reactionsGiven: number
   reportsFiled: number
@@ -155,7 +156,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'shipwright', icon: 'i-lucide-package', stat: 'assetsPublished', tiers: [1, 5, 20] },
   { id: 'sensation', icon: 'i-lucide-flame', stat: 'installsReceived', tiers: [10, 100, 1000] },
   { id: 'curator', icon: 'i-lucide-layout-dashboard', stat: 'boards', tiers: [1, 5, 15] },
-  { id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10] },
+  { id: 'automator', icon: 'i-lucide-server', stat: 'backends', tiers: [1, 3, 10] },
   { id: 'bugHunter', icon: 'i-lucide-bug', stat: 'reportsFiled', tiers: [1, 5, 25] },
   { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
@@ -214,7 +215,7 @@ export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'luminary', icon: 'i-lucide-sun', stat: 'followers', threshold: 1000 },
   { id: 'blockbuster', icon: 'i-lucide-trophy', stat: 'installsReceived', threshold: 10000 },
   { id: 'grandArchitect', icon: 'i-lucide-castle', stat: 'widgetsBuilt', threshold: 250 },
-  { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'bots', threshold: 50 }
+  { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'backends', threshold: 50 }
 ] as const
 
 /**
@@ -236,7 +237,7 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   assetsPublished: 25,
   installsReceived: 10,
   boards: 10,
-  bots: 15,
+  backends: 15,
   likesGiven: 1,
   reactionsGiven: 1,
   reportsFiled: 10,

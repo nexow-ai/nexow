@@ -5,9 +5,6 @@ import { SHORTCUT_DEFS, eventToCombo, matchesEvent } from '~/composables/shortcu
 const PANEL_TOGGLES = new Set([
   'toggle-connectors',
   'toggle-library',
-  'toggle-bots',
-  'toggle-mission-control',
-  'toggle-agents',
   'toggle-copilot',
   'toggle-kwami',
   'toggle-account',
@@ -62,9 +59,6 @@ function useShortcutActions(): Record<string, () => void> {
   } = useDashboards()
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
-  const { botsOpen } = useBotsPanel()
-  const { mcOpen } = useBotsMissionControl()
-  const { agentsOpen } = useAgentsPanel()
   const { copilotOpen, copilotCrt } = useCopilotPanel()
   // useCopilot pulls the whole assistant graph behind it (its tool deps reach the
   // widget chat, the codegen client and the venue catalogue). This module is set up
@@ -130,9 +124,6 @@ function useShortcutActions(): Record<string, () => void> {
     'canvas-zoom-reset': () => resetCanvasZoom(),
     'toggle-connectors': () => { connectionsOpen.value = !connectionsOpen.value },
     'toggle-library': () => { libraryOpen.value = !libraryOpen.value },
-    'toggle-bots': () => { botsOpen.value = !botsOpen.value },
-    'toggle-mission-control': () => { mcOpen.value = !mcOpen.value },
-    'toggle-agents': () => { agentsOpen.value = !agentsOpen.value },
     'toggle-copilot': () => { copilotOpen.value = !copilotOpen.value },
     'copilot-new-chat': () => { if (copilotOpen.value) void newCopilotChat() },
     'copilot-toggle-controls': () => { if (copilotOpen.value) toggleControlsOpen() },
@@ -161,9 +152,6 @@ function useShortcutActions(): Record<string, () => void> {
 function isOverlayOpen(): boolean {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
-  const { botsOpen } = useBotsPanel()
-  const { mcOpen } = useBotsMissionControl()
-  const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
@@ -175,7 +163,7 @@ function isOverlayOpen(): boolean {
   const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
   const { anyOpen: customPanelOpen } = useCustomPanels()
-  return connectionsOpen.value || libraryOpen.value || botsOpen.value || mcOpen.value || agentsOpen.value || copilotOpen.value || kwamiOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
+  return connectionsOpen.value || libraryOpen.value || copilotOpen.value || kwamiOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {

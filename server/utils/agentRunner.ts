@@ -392,7 +392,7 @@ async function runDeployment(db: Db, row: DeploymentRow): Promise<void> {
           body: summarizeSignalsForPush([{ topic, payload }]),
           topic: 'alerts',
           tag: `agent:${row.id}`,
-          url: '/?panel=agents',
+          url: '/?account=notices',
           data: { agentId: row.id }
         }).catch(() => {})
       }

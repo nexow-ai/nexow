@@ -138,7 +138,7 @@ async function notifyByPush(
       // Collapse per bot: the phone shows this bot's LATEST alert, not a stack
       // of every run it has ever made.
       tag: `bot:${row.id}`,
-      url: '/?panel=bots',
+      url: '/?account=notices',
       data: { botId: row.id }
     })
   } catch {
@@ -311,7 +311,7 @@ async function announceAutoPause(
       body: `Paused after ${failures} failed runs — ${error ?? 'see the run log'}`,
       topic: 'alerts',
       tag: `bot:${row.id}`,
-      url: '/?panel=bots',
+      url: '/?account=notices',
       data: { botId: row.id, paused: true }
     })
   } catch {

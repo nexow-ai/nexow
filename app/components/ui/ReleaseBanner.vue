@@ -18,12 +18,12 @@ watch(visible, (on) => {
 }, { immediate: true })
 onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
 
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { AI_BACKEND_ICON } from '~/widgets/apps/icons'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 
 const SCOPE_ICONS: Record<string, string> = {
   account: 'i-lucide-user-circle',
-  agents: AGENTS_ICON,
+  agents: AI_BACKEND_ICON,
   app: 'i-lucide-layout-dashboard',
   appearance: 'i-lucide-palette',
   backup: 'i-lucide-archive',

@@ -59,8 +59,10 @@ export const ASSET_ICONS: Record<AssetKind, string> = {
 }
 
 /** Kinds that have no canvas/library split: installing them puts one thing in one
- *  place (a bot in the fleet, an agent in the panel, a theme in the list). */
-export const SINGLE_TARGET_KINDS: readonly AssetKind[] = ['bot', 'agent', 'theme'] as const
+ *  place (a theme in the list). Legacy bot/agent listings left this set when their
+ *  install started going through the converters — they land as widgets now, with
+ *  the same canvas/library choice a widget has. */
+export const SINGLE_TARGET_KINDS: readonly AssetKind[] = ['theme'] as const
 
 /** One widget inside a published screen. */
 export interface AssetWidget {
@@ -447,6 +449,23 @@ export interface AssetOrigin {
    * them growing another argument.
    */
   compiled?: boolean
+  /**
+   * Set when this copy was CONVERTED from a legacy automation rather than installed
+   * as a widget: the first-boot migration of the account's own bots/agents (plan Part
+   * M3), or a legacy bot/agent LISTING installed through the converters (M5). Such a
+   * copy carries no `assetId`/`sourcePostId` on purpose — it publishes as a NEW
+   * widget lineage (0124 keeps a marketplace chain single-kind), and the fields
+   * below keep the credit instead.
+   */
+  source?: 'migration'
+  legacyKind?: 'bot' | 'agent'
+  /** The legacy row's id. The migration keeps widgetId == legacyId; an install mints
+   *  a fresh widget id and records the listing's ids below. */
+  legacyId?: string
+  /** For a legacy listing installed through the converter: the published version +
+   *  lineage root it came from. Credit only — never passed as a publish parent. */
+  legacyAssetId?: string
+  legacyRootAssetId?: string
 }
 
 /** The provenance stamp for a widget imported from a community feed post (no

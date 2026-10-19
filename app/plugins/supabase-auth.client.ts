@@ -156,6 +156,13 @@ export default defineNuxtPlugin((nuxtApp) => {
    * failed exit code with no failing test under vitest. Logging with the name of the
    * step that broke is strictly more than an escaped promise ever told anyone.
    */
+  /** The automations migration (chunk + composables), under the Nuxt context the
+   *  detached continuation has lost. */
+  async function migrateAutomations(): Promise<void> {
+    const { runAutomationsMigration } = await import('~/composables/widgets/useAutomationsMigration')
+    await nuxtApp.runWithContext(() => runAutomationsMigration())
+  }
+
   function detached(run: () => Promise<unknown> | undefined, what: string): void {
     try {
       void Promise.resolve(run()).catch((e: unknown) => {
@@ -472,6 +479,10 @@ export default defineNuxtPlugin((nuxtApp) => {
           bootStage('widgets', 0)
           setBootState('ready')
           reportTraceAfterWidgets(trace)
+          // The device's stashed bots + local agents become app widgets on the
+          // Automations screen (plan Part M3, privacy half: local records, nothing
+          // deployed). Behind 'ready', never awaited; gated after its first run.
+          detached(() => migrateAutomations(), 'migrating automations')
           return
         }
         // The layout row lives in its own table and the useDashboards chunk is
@@ -550,6 +561,12 @@ export default defineNuxtPlugin((nuxtApp) => {
         // streams in behind the mounted app — see DEFERRED_HYDRATION_COLLECTIONS.
         // Never awaited: nothing on the first frame reads any of it.
         detached(() => hydrateDeferredCollections(), 'loading previews, usage and notices')
+        // The account's legacy bots and agents become app widgets on the Automations
+        // screen and are deployed as backends (plan Part M3). After hydration AND
+        // layout sync, so the records carry the account stamp and the placement lands
+        // on the live workspace; behind 'ready' and never awaited — nothing on the
+        // first frame reads it, and its gate makes every later boot a no-op.
+        detached(() => migrateAutomations(), 'migrating automations')
       } catch (err) {
         // Try again (or a newer sign-in) already owns the boot. Painting this
         // attempt's error — or its late success — would clobber that.

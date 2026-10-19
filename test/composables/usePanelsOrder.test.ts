@@ -73,14 +73,6 @@ describe('usePanels order', () => {
     expect(ids.indexOf('copilot')).toBe(ids.indexOf('library') + 1)
   })
 
-  it('leaves bots and agents out of the header strip', async () => {
-    const p = await mountPanels()
-    const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids).not.toContain('bots')
-    expect(ids).not.toContain('agents')
-    expect(ids).toContain('library')
-  })
-
   it('appends panels that shipped after the saved order, and drops stale ids', async () => {
     const p = await mountPanels()
     // A saved order from an older build: two known ids, one panel since removed.

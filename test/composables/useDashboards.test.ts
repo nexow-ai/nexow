@@ -738,6 +738,73 @@ describe('useDashboards', () => {
     expect(screen.widgets[1]!.fw).toBeCloseTo(0.5)
   })
 
+  it('createScreenWithWidgets places a pre-created record by id without minting one', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { createScreenWithWidgets, dashboards, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+
+    const id = await createScreenWithWidgets('Automations', [
+      { title: 'Converted bot', existingWidgetId: 'bot-record-1' },
+      { title: 'card', code: 'export async function render(ctx){}' }
+    ])
+
+    const screen = dashboards.value.find((d) => d.id === id)!
+    expect(screen.widgets.map((w) => w.title)).toEqual(['Converted bot', 'card'])
+    // The existing record keeps its id — that is what makes the migration idempotent.
+    expect(screen.widgets[0]!.id).toBe('bot-record-1')
+    // Only the code-carrying spec got a record written.
+    expect(createWidgetRecord).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createWidgetRecord).mock.calls[0]![0]).toBe(screen.widgets[1]!.id)
+    expect(screen.widgets[0]!.fw).toBeCloseTo(0.5)
+  })
+
+  it('createScreenWithWidgets with reuse appends to the screen of that name and skips ids already placed', async () => {
+    vi.mocked(createWidgetRecord).mockClear()
+    const { createScreenWithWidgets, dashboards, activeId, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const first = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'A', existingWidgetId: 'reuse-a' }
+    ], { reuse: true })
+    const count = dashboards.value.length
+
+    // Second run: A is already on the canvas, B is new — same screen, one more box.
+    const second = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'A', existingWidgetId: 'reuse-a' },
+      { title: 'B', existingWidgetId: 'reuse-b' }
+    ], { reuse: true })
+    expect(second).toBe(first)
+    expect(dashboards.value.length).toBe(count)
+    const screen = dashboards.value.find((d) => d.id === first)!
+    expect(screen.widgets.map((w) => w.id)).toEqual(['reuse-a', 'reuse-b'])
+    expect(activeId.value).toBe(first)
+    // The newcomer took a free slot, not a tile over the existing box.
+    const [a, b] = screen.widgets
+    expect(a!.fx === b!.fx && a!.fy === b!.fy).toBe(false)
+    expect(createWidgetRecord).not.toHaveBeenCalled()
+
+    // Nothing new to place → the existing screen's id, untouched.
+    const third = await createScreenWithWidgets('Automations · reuse', [
+      { title: 'B', existingWidgetId: 'reuse-b' }
+    ], { reuse: true })
+    expect(third).toBe(first)
+    expect(screen.widgets).toHaveLength(2)
+
+    // A record the user moved to ANOTHER screen is left there.
+    const { addDashboard } = useDashboards()
+    const elsewhere = addDashboard()
+    elsewhere.widgets.push({ id: 'reuse-c', title: 'C', fx: 0, fy: 0, fw: 0.5, fh: 0.5 })
+    await createScreenWithWidgets('Automations · reuse', [{ title: 'C', existingWidgetId: 'reuse-c' }], { reuse: true })
+    expect(screen.widgets).toHaveLength(2)
+  })
+
+  it('createScreenWithWidgets without reuse always makes a new screen, even for a repeated name', async () => {
+    const { createScreenWithWidgets, dashboards } = useDashboards()
+    const a = await createScreenWithWidgets('Twice', [{ title: 'x', existingWidgetId: 'twice-1' }])
+    const b = await createScreenWithWidgets('Twice', [{ title: 'y', existingWidgetId: 'twice-2' }])
+    expect(a).not.toBe(b)
+    expect(dashboards.value.filter((d) => d.name === 'Twice')).toHaveLength(2)
+  })
+
   it('createScreenWithWidgets is a no-op with an empty list', async () => {
     const { createScreenWithWidgets, dashboards } = useDashboards()
     const before = dashboards.value.length

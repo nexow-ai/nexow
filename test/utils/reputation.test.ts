@@ -53,7 +53,7 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
     assetsPublished: 0,
     installsReceived: 0,
     boards: 0,
-    bots: 0,
+    backends: 0,
     likesGiven: 0,
     reactionsGiven: 0,
     reportsFiled: 0,
@@ -183,16 +183,16 @@ describe('legendary medals', () => {
   })
 
   it('track progress toward the single threshold', () => {
-    // overmind threshold: 50 bots.
-    const summary = computeReputation(stats({ bots: 25 }))
+    // overmind threshold: 50 backends.
+    const summary = computeReputation(stats({ backends: 25 }))
     const overmind = legendary(summary, 'overmind')
     expect(overmind.earned).toBe(false)
     expect(overmind.progress).toBeCloseTo(0.5)
   })
 
   it('earning one adds the flat legendary bonus', () => {
-    // 50 bots: 50 × 15 activity + automator gold (3 × 20) + 250 legendary.
-    const summary = computeReputation(stats({ bots: 50 }))
+    // 50 backends: 50 × 15 activity + automator gold (3 × 20) + 250 legendary.
+    const summary = computeReputation(stats({ backends: 50 }))
     const overmind = legendary(summary, 'overmind')
     expect(overmind.earned).toBe(true)
     expect(overmind.progress).toBe(1)
@@ -286,9 +286,9 @@ describe('tier unlock announcements', () => {
   })
 
   it('legendary crossings announce once, flagged legendary', () => {
-    const before = computeReputation(stats({ bots: 25 }))
+    const before = computeReputation(stats({ backends: 25 }))
     const seen = seenTiersFrom(before) // automator gold, overmind unearned
-    const after = computeReputation(stats({ bots: 50 }))
+    const after = computeReputation(stats({ backends: 50 }))
     const unlocks = diffTierUnlocks(seen, after)
     expect(unlocks).toHaveLength(1)
     expect(unlocks[0]).toMatchObject({ id: 'overmind', legendary: true })

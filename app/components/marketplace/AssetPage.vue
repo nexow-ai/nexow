@@ -598,8 +598,8 @@ onBeforeUnmount(() => {
             class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/30 p-2.5 text-[11px] text-muted"
           >
             <template v-if="botPreview">
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.processor') }}</span> {{ t(`bots.proc.${botPreview.processor}`, botPreview.processor) }}</p>
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.schedule') }}</span> {{ t('bots.every') }} {{ botPreview.schedule }}</p>
+              <p><span class="text-dimmed">{{ t('marketplace.item.spec.processor') }}</span> {{ t(`marketplace.legacy.proc.${botPreview.processor}`, botPreview.processor) }}</p>
+              <p><span class="text-dimmed">{{ t('marketplace.item.spec.schedule') }}</span> {{ t('marketplace.legacy.every') }} {{ botPreview.schedule }}</p>
             </template>
             <template v-else-if="agentPreview">
               <p><span class="text-dimmed">{{ t('marketplace.item.spec.model') }}</span> {{ (agentPreview.model || 'claude').replace(/^claude-/, '') }}</p>

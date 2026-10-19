@@ -7,11 +7,15 @@
 // same ordering createScreenWithWidgets relies on).
 //
 // One undo snapshot per install, so "add this workspace" is a single Ctrl+Z.
+//
+// Legacy bot/agent listings (publishing them is frozen; the shelf still shows them)
+// install through the converters in app/widgets/apps/convert and land as app WIDGETS
+// — there is no fleet or panel for them to land in any more (plan Part M5).
 
-import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/widgets/db'
+import { createWidgetRecord, newId, saveToLibrary, type WidgetMeta, type WidgetVersion } from '~/widgets/db'
 import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
-import { copiedLineage, type LineageInstall } from '~/widgets/lineage'
+import { copiedLineage, newLineage, type LineageInstall } from '~/widgets/lineage'
 import { ancestryForInstall, parsePublicHistory } from '~/widgets/history'
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
 import {
@@ -20,13 +24,19 @@ import {
   parseBotArtifact,
   parseScreenArtifact,
   parseWorkspaceArtifact,
+  type AssetInstallResult,
   type AssetKind,
+  type AssetOrigin,
   type PaymentRequired,
   type ScreenPayload,
   type WorkspaceArtifact
 } from '~/marketplace/assetTypes'
-import { botInstallPlan } from '~/marketplace/botAssets'
-import { agentInstallPlan } from '~/marketplace/agentAssets'
+import { botInstallPlan, botPlanToDoc } from '~/marketplace/botAssets'
+import { agentFromPlan, agentInstallPlan } from '~/marketplace/agentAssets'
+import { fromBot } from '~/widgets/apps/convert/fromBot'
+import { CONVERTED_AGENT_PROMPT, fromAgent } from '~/widgets/apps/convert/fromAgent'
+import { CONVERTED_PROMPT } from '~/widgets/apps/convert/versions'
+import type { ConvertedWidget } from '~/widgets/apps/convert/types'
 import { parseThemeArtifact, themeInstallPlan } from '~/marketplace/themeAssets'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
@@ -150,9 +160,64 @@ export function useAssetInstall() {
   const { addScreenEntry } = useScreenLibrary()
   const { addWorkspaceEntry } = useWorkspaceLibrary()
   const { loadLibrary } = useWidgetLibrary()
-  const botStore = useBots()
-  const agentStore = useAgents()
   const appearance = useAppearance()
+
+  /**
+   * The provenance a legacy bot/agent listing's converted copy carries: credit for the
+   * listing (author, version, root) WITHOUT `assetId`, so republishing it starts a new
+   * widget lineage instead of trying to continue a bot/agent chain (see
+   * AssetOrigin.source).
+   */
+  function legacyOrigin(result: AssetInstallResult, kind: 'bot' | 'agent', at: number): AssetOrigin {
+    return {
+      kind: 'widget',
+      authorId: result.authorId,
+      authorUsername: result.authorUsername,
+      originAuthorUsername: result.originAuthorUsername,
+      publishedAt: result.publishedAt,
+      installedAt: at,
+      source: 'migration',
+      legacyKind: kind,
+      legacyAssetId: result.assetId,
+      legacyRootAssetId: result.rootId
+    }
+  }
+
+  /**
+   * Put a converted legacy listing to work exactly as a widget install would: on the
+   * canvas, or filed in the library. One 'import' version holding the converted tree,
+   * a lineage of its own (the artifact really is a different thing from the bot/agent
+   * row it came from), and the stamp above.
+   */
+  async function installConverted(
+    converted: ConvertedWidget,
+    prompt: string,
+    origin: AssetOrigin,
+    meta: WidgetMeta,
+    target: 'canvas' | 'library',
+    at: number
+  ): Promise<void> {
+    const version: WidgetVersion = {
+      id: newId(),
+      prompt,
+      ...commitFields({ files: converted.files }),
+      createdAt: at,
+      provenance: { origin: 'import', codeHash: hashWidgetFiles(converted.files) }
+    }
+    const input = {
+      title: converted.title,
+      versions: [version],
+      activeVersionId: version.id,
+      meta,
+      lineage: newLineage(newId(), at)
+    }
+    if (target === 'canvas') {
+      await deployWidgetArtifact(input, undefined, undefined, origin)
+    } else {
+      await saveToLibrary({ ...input, origin })
+      await loadLibrary()
+    }
+  }
 
   /**
    * Install a published asset by id: pull its runnable payload (which also counts
@@ -232,34 +297,32 @@ export function useAssetInstall() {
     }
 
     if (result.kind === 'bot') {
-      // A bot has no canvas/library split — either target recreates it as a
-      // PAUSED bot in the installer's cloud fleet (the Bots panel is where it
-      // lives from here). Bots carry their provenance in the marketplace row
-      // only: the bots table has no origin column, so a republished install
-      // starts a lineage of its own for now.
+      // A legacy listing: the same public slice as before (no connection ids, no
+      // sinks — botInstallPlan strips them) goes through the bot → app-widget
+      // converter and lands as a WIDGET, paused (`enabled: false` is baked into its
+      // manifest's legacy block) and undeployed until its new owner says so. A
+      // stripped account/wallet source yields a manifest with no connection grant;
+      // the README says what to add.
       const artifact = parseBotArtifact(result.payload)
       if (!artifact) return null
       const plan = botInstallPlan(artifact, result.title)
       if (!plan) return null
-      await botStore.create({ ...plan, enabled: false })
+      const converted = fromBot({ botId: newId(), doc: botPlanToDoc(plan), enabled: false })
+      await installConverted(converted, CONVERTED_PROMPT, legacyOrigin(result, 'bot', at), meta, target, at)
       return 'bot'
     }
 
     if (result.kind === 'agent') {
-      // Like a bot, an agent has no canvas/library split: it is recreated in the
-      // installer's own Agents panel, NOT deployed, with its tool grants intact but
-      // no connections behind them and unattended trading off. The first run is
-      // always something its new owner chose.
+      // Same for an agent: tool grants intact, no connections behind them, unattended
+      // trading off (agentInstallPlan), converted into an app widget that is NOT
+      // deployed. The first run is always something its new owner chose.
       const artifact = parseAgentArtifact(result.payload)
       if (!artifact) return null
       const plan = agentInstallPlan(artifact, result.title)
       if (!plan) return null
-      const agent = await agentStore.create(plan.name)
-      await agentStore.update(agent.id, {
-        spec: plan.spec,
-        icon: plan.icon,
-        ...(plan.accent ? { accent: plan.accent } : {})
-      })
+      const agent = agentFromPlan(plan, newId(), at)
+      const converted = fromAgent({ agentId: agent.id, agent, deploy: null })
+      await installConverted(converted, CONVERTED_AGENT_PROMPT, legacyOrigin(result, 'agent', at), meta, target, at)
       return 'agent'
     }
 

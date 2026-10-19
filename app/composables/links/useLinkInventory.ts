@@ -1,6 +1,8 @@
 // Everything this widget could be wired to, in one place: the other widgets
-// (via useLinkableWidgets), the user's data Connections, their Bots and their
-// Agents. Until this, the Links tab computed the source cards inline in
+// (via useLinkableWidgets), the user's data Connections, their deployed Backends
+// (widgets whose tree carries app.json — a converted bot or agent is one of
+// these) and, for one release, the legacy Bots and Agents rows that have not been
+// converted yet. Until this, the Links tab computed the source cards inline in
 // LinksSourcePicker, so nothing else could see them — and the natural-language
 // composer needs exactly that list to resolve "the price bot" to an id.
 //
@@ -8,18 +10,20 @@
 // glue code; a source pick stages a WidgetAttachment for a rebuild — see
 // attachmentDb.ts), but discovering them is one surface now, not two tabs.
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { PROVIDERS } from '~/connections'
 import { getCatalog } from '~/connections/connectionCatalog'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useBots } from '~/composables/bots/useBots'
 import { useAgents } from '~/composables/agents/useAgents'
 import { useLinkableWidgets, type LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
+import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { getWidgetRecord } from '~/widgets/db'
 import type { AttachmentKind } from '~/widgets/db/attachmentDb'
+import { BACKEND_ICON } from '~/widgets/apps/icons'
 
 /** Whether a source is usable right now. Connections are the only kind that can
- *  be listed but not yet reachable; bots and agents you own are always 'ready'. */
+ *  be listed but not yet reachable; backends, bots and agents you own are always 'ready'. */
 export type LinkSourceStatus = 'connected' | 'keyless' | 'needsKey' | 'ready'
 
 export interface LinkSourceCard {
@@ -32,6 +36,9 @@ export interface LinkSourceCard {
   logoFit?: 'cover' | 'contain'
   /** An agent's own accent hex. */
   accent?: string
+  /** A backend's bus topic (`bot:<id>` / `agent:<id>` for a converted automation,
+   *  `app:<widgetId>` otherwise) — what a subscribing widget passes to ctx.on(). */
+  topic?: string
 }
 
 /** One candidate as the planner model sees it — ids plus just enough prose to
@@ -48,7 +55,15 @@ export interface LinkPlanCandidate {
 const KIND_ICON: Record<AttachmentKind, string> = {
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  backend: BACKEND_ICON
+}
+
+/** The topic a backend widget broadcasts on. A converted automation keeps the topic
+ *  its subscribers already use (widgetId == the legacy id); anything else is reached
+ *  under the app namespace. */
+export function backendTopic(widgetId: string, legacyKind?: 'bot' | 'agent'): string {
+  return legacyKind ? `${legacyKind}:${widgetId}` : `app:${widgetId}`
 }
 
 /** Connected first, then keyless, then the venues that still need a key — the
@@ -73,6 +88,10 @@ export function useLinkInventory(widgetId: () => string) {
   const { connectionsForVenue, ensureLoaded: ensureConnections } = useConnections()
   const botsStore = useBots()
   const agentsStore = useAgents()
+  // Which widgets are apps is known wherever a tree is read (useWidgetAppState); the
+  // legacy kind rides the record's origin and is read once per app widget below.
+  const appState = useWidgetAppState()
+  const legacyKinds = ref<Record<string, 'bot' | 'agent' | undefined>>({})
 
   /** Populate the three stores this reads. Safe to call from every consumer — the
    *  Links tab opens this composable more than once (hub + composer) and neither
@@ -83,8 +102,20 @@ export function useLinkInventory(widgetId: () => string) {
     await Promise.all([
       ensureConnections(),
       botsStore.loaded.value ? Promise.resolve() : botsStore.load(),
-      agentsStore.loaded.value ? Promise.resolve() : agentsStore.load()
+      agentsStore.loaded.value ? Promise.resolve() : agentsStore.load(),
+      loadLegacyKinds()
     ])
+  }
+
+  /** A converted automation's topic is its LEGACY kind + id; that fact lives on the
+   *  record's origin, read once per app widget (the inventory is otherwise sync). */
+  async function loadLegacyKinds(): Promise<void> {
+    const ids = widgets.value.filter((w) => appState.value[w.id]?.isApp && !(w.id in legacyKinds.value)).map((w) => w.id)
+    if (!ids.length) return
+    const records = await Promise.all(ids.map((id) => getWidgetRecord(id).catch(() => undefined)))
+    const next = { ...legacyKinds.value }
+    ids.forEach((id, i) => { next[id] = records[i]?.origin?.legacyKind })
+    legacyKinds.value = next
   }
 
   const connections = computed<LinkSourceCard[]>(() =>
@@ -104,6 +135,22 @@ export function useLinkInventory(widgetId: () => string) {
         logoFit: v.logoFit
       }))
       .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.label.localeCompare(b.label))
+  )
+
+  /** The account's deployed backends: every linkable widget whose active tree is an
+   *  app. Status is always 'ready' — the widget is yours; whether its deployment is
+   *  live is the Backend tab's business, and a signal from a paused one is just quiet. */
+  const backends = computed<LinkSourceCard[]>(() =>
+    widgets.value
+      .filter((w) => appState.value[w.id]?.isApp)
+      .map((w) => ({
+        kind: 'backend' as const,
+        id: w.id,
+        label: w.title,
+        status: 'ready' as const,
+        icon: KIND_ICON.backend,
+        topic: backendTopic(w.id, legacyKinds.value[w.id])
+      }))
   )
 
   const bots = computed<LinkSourceCard[]>(() =>
@@ -127,7 +174,7 @@ export function useLinkInventory(widgetId: () => string) {
     }))
   )
 
-  const sources = computed<LinkSourceCard[]>(() => [...connections.value, ...bots.value, ...agents.value])
+  const sources = computed<LinkSourceCard[]>(() => [...connections.value, ...backends.value, ...bots.value, ...agents.value])
 
   function sourceFor(kind: AttachmentKind, id: string): LinkSourceCard | undefined {
     return sources.value.find((s) => s.kind === kind && s.id === id)
@@ -163,6 +210,7 @@ export function useLinkInventory(widgetId: () => string) {
     widgets,
     titleFor,
     connections,
+    backends,
     bots,
     agents,
     sources,

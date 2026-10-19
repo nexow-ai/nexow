@@ -192,6 +192,11 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
 /** doc_ids in the `meta` collection. Never mirrored to localStorage, never part of
  *  a bundle — pure account-level sync bookkeeping. */
 export const META_MIGRATED_DOC_ID = 'migrated'
+/** Written once the account's legacy automations (bots + agents) have been converted
+ *  into app widgets AND every row was marked server-side (plan Part M3). Until it
+ *  exists the runner re-runs on every boot — creation is idempotent (widgetId ==
+ *  source id), so a retry costs one round trip and never duplicates a widget. */
+export const META_APPS_MIGRATED_DOC_ID = 'apps-migrated'
 export const META_STORAGE_MODE_DOC_ID = 'storage-mode'
 /** Bumped on every vault mutation. `user_secrets` is deliberately NOT in the realtime
  *  publication (ciphertext rows, service-role writes), so a credential save is

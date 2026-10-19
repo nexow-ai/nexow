@@ -5,8 +5,9 @@
 //  * bundle assembly for activation — docsToBundle over a doc snapshot, then
 //    mergeVaultSecretsIntoBundle folding the decrypted vault rows into connection
 //    credentials + BYOK secrets;
-//  * the bots stash round-trip (stash+delete on activation, restore-paused on
-//    deactivation) against a stubbed Supabase client and localStorage.
+//  * the bots stash (stash+delete on activation — the migration runner converts the
+//    stash into widgets; deactivation re-creates nothing) against a stubbed Supabase
+//    client and localStorage.
 //
 // The full flows (importBundle/wipeLocalData, replication teardown/rehydration)
 // need a browser and are exercised manually / by the verifier.
@@ -19,7 +20,6 @@ import {
   BOTS_STASH_KEY,
   handleRemoteStorageMode,
   mergeVaultSecretsIntoBundle,
-  restoreStashedBots,
   stashAndDeleteBots
 } from '~/sync/privacyMode'
 import { cacheHas, cacheSet, __resetDocCache } from '~/sync/cache'
@@ -183,7 +183,7 @@ describe('bots stash round-trip', () => {
     }
   ]
 
-  it('stashes, deletes, and restores the bots paused with ids preserved', async () => {
+  it('stashes the bots on the device with their ids and deletes the cloud rows', async () => {
     const state: BotsStubState = { bots: [...bots], inserted: [], deletedFrom: [] }
     const client = stubClient(state)
 
@@ -191,30 +191,12 @@ describe('bots stash round-trip', () => {
     expect(stashed).toBe(2)
     // Rows and broker credentials both left the cloud.
     expect(state.deletedFrom).toEqual(['bots', 'bot_connections'])
-    expect(JSON.parse(store.get(BOTS_STASH_KEY)!)).toHaveLength(2)
-
-    const restored = await restoreStashedBots(client, 'u1')
-    expect(restored).toBe(2)
-    expect(store.has(BOTS_STASH_KEY)).toBe(false) // stash cleared after success
-    expect(state.inserted).toHaveLength(2)
-    const b1 = state.inserted.find((r) => r.id === 'b1')!
-    // Everything the user authored survives; enabled is forced OFF (broker
-    // credentials were deleted on activation); executor-owned state is dropped.
-    expect(b1).toMatchObject({
-      user_id: 'u1',
-      title: 'Momentum scout',
-      kind: 'processor',
-      spec: { steps: [] },
-      schedule: '*/5 * * * *',
-      delivery: ['inbox', 'db'],
-      // The database destination has to come back with it: bots_db_sink_chk rejects
-      // 'db' delivery without a sink, which would fail the whole restore insert.
-      db_sink: { connectionId: 'c1', table: 'public.sig' },
-      enabled: false
-    })
-    expect('state' in b1).toBe(false)
-    expect(state.inserted.find((r) => r.id === 'b2')!.db_sink).toBeNull()
-    expect(state.inserted.every((r) => r.enabled === false)).toBe(true)
+    // The stash is the ROW, untouched: it is what the migration runner converts into
+    // widgets while the account is in privacy mode.
+    const stash = JSON.parse(store.get(BOTS_STASH_KEY)!) as Array<Record<string, unknown>>
+    expect(stash.map((r) => r.id)).toEqual(['b1', 'b2'])
+    expect(stash[0]).toMatchObject({ title: 'Momentum scout', db_sink: { connectionId: 'c1', table: 'public.sig' } })
+    expect(state.inserted).toEqual([])
   })
 
   it('still deletes broker credentials when there are no bots, without clobbering an older stash', async () => {
@@ -232,17 +214,6 @@ describe('bots stash round-trip', () => {
     const state: BotsStubState = { bots: [...bots], selectError: 'network down', inserted: [], deletedFrom: [] }
     await expect(stashAndDeleteBots(stubClient(state), 'u1')).rejects.toThrow(/network down/)
     expect(state.deletedFrom).toEqual([])
-    expect(store.has(BOTS_STASH_KEY)).toBe(false)
-  })
-
-  it('restore is a no-op without a stash and tolerates a corrupt one', async () => {
-    const state: BotsStubState = { bots: [], inserted: [], deletedFrom: [] }
-    expect(await restoreStashedBots(stubClient(state), 'u1')).toBe(0)
-
-    store.set(BOTS_STASH_KEY, '{not json')
-    expect(await restoreStashedBots(stubClient(state), 'u1')).toBe(0)
-    expect(state.inserted).toEqual([])
-    // A corrupt stash is consumed rather than wedging every future deactivation.
     expect(store.has(BOTS_STASH_KEY)).toBe(false)
   })
 })

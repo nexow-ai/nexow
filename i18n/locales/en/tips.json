@@ -18,8 +18,6 @@
       "library": "Library",
       "marketplace": "Marketplace",
       "community": "Community",
-      "bots": "Bots",
-      "agents": "Agents",
       "copilot": "Copilot",
       "connectors": "Connectors",
       "themes": "Themes",
@@ -66,10 +64,6 @@
         "title": "Ask Copilot",
         "description": "Copilot can search the web, inspect your connections, and build new widgets — privately in your browser."
       },
-      "bots": {
-        "title": "Automate with bots",
-        "description": "Cloud bots watch your data on a schedule and push signals into widgets when conditions are met."
-      },
       "connectors": {
         "title": "Connect once, reuse everywhere",
         "description": "Link exchanges and brokers in Connectors — widgets, bots, and Copilot can all reuse those accounts."
@@ -101,10 +95,6 @@
       "community": {
         "title": "Explore the community",
         "description": "Browse dashboards and widgets shared by other traders — follow people and discover new ideas."
-      },
-      "agents": {
-        "title": "Cloud AI agents",
-        "description": "Agents run in the cloud with memory, skills, and tools — deploy one when you need work done while you're away."
       },
       "multiSelect": {
         "title": "Select several widgets",
@@ -197,10 +187,6 @@
       "sendWidgetToCopilot": {
         "title": "Send widget context to Copilot",
         "description": "Right-click a widget → Send image or data to Copilot when you want help with what’s on screen."
-      },
-      "missionControl": {
-        "title": "Bots Mission Control",
-        "description": "Open Mission Control from Bots (Shift+O by default) for a full-screen view of fleet health and runs."
       },
       "privacyMode": {
         "title": "Privacy mode (device-only)",
@@ -370,26 +356,6 @@
         "title": "fetch() in widget code fails",
         "description": "fetch, WebSocket, and XMLHttpRequest are blocked by CSP and linted out — use Connections or ctx.data.http() instead."
       },
-      "botWidgetBus": {
-        "title": "Subscribe to bot signals on ctx",
-        "description": "Cloud bots fan out on the widget bus. In widget code, listen with ctx.on('bot:' + botId, handler)."
-      },
-      "agentSignalBus": {
-        "title": "Agent alerts use agent:id",
-        "description": "Deployed agents deliver like bots — widgets can listen on ctx.on('agent:' + agentId, handler)."
-      },
-      "botWebhookJson": {
-        "title": "Webhook delivery shape",
-        "description": "Each bot signal POSTs JSON with botId, bot, topic, firedAt, and payload to your HTTPS URL (no private IPs)."
-      },
-      "botDatabaseSink": {
-        "title": "Log signals to a database",
-        "description": "Enable DB delivery with a cloud Postgres or ClickHouse connection so bots append rows even when your tab is closed."
-      },
-      "botDryRunPreview": {
-        "title": "Dry-run before saving a bot",
-        "description": "Use Test in the bot editor to execute an unsaved spec and inspect signals/logs without persisting anything."
-      },
       "cloudConnectionTier2": {
         "title": "Cloud connections for keyed bots",
         "description": "Store encrypted broker or DB credentials server-side so Tier-2 bots can watch accounts or write sinks with no browser open."
@@ -433,10 +399,6 @@
       "widgetVersionHistory": {
         "title": "Restore prior codegen versions",
         "description": "Each successful generation adds a version. Switch the active one from the widget editor without losing history."
-      },
-      "agentDeploySnapshot": {
-        "title": "Deploy vs live edits",
-        "description": "Deploy freezes a cloud snapshot. Harness edits show as not deployed until you push an update to the running agent."
       }
     }
   }

@@ -56,6 +56,9 @@ export default defineTask({
       .from('agent_deployments')
       .select('*')
       .eq('enabled', true)
+      // A migrated agent's widget app runs in its place now — never tick the
+      // legacy row, whatever a later toggle does to `enabled`.
+      .is('migrated_to', null)
       .lte('next_run_at', nowIso)
       .or(leaseFree)
       .order('next_run_at', { ascending: true })

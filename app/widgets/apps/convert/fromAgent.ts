@@ -31,6 +31,8 @@ import { README_PATH } from './fromBot'
 import type { ConvertedWidget } from './types'
 
 export const LEGACY_AGENT_DOC_PATH = 'docs/legacy/agent.json'
+/** The prompt of the version a conversion mints (the bot twin is versions.ts CONVERTED_PROMPT). */
+export const CONVERTED_AGENT_PROMPT = 'Converted from agent'
 
 /** How many `runs` rows a converted agent keeps (the legacy agent_runs retention). */
 export const AGENT_RUNS_KEPT = 50

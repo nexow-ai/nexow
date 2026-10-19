@@ -13,7 +13,6 @@
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
 
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
@@ -39,10 +38,6 @@ export interface PanelActionDef {
 // for entries with a header toggle, the strip and the show/hide menu.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
-  // Bots and Agents have no header toggle. Signed-out users still see the sign-in
-  // pitch inside Bots (same as Account → Profile); Agents is the harness radial.
-  { id: 'bots', labelKey: 'bots', icon: 'i-lucide-bot', headerButton: false },
-  { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON, headerButton: false },
   // Copilot: the AI chat assistant (currently a "Coming soon" mock).
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   // Kwami: the 3D companion from the npm `kwami` library — a live blob you shape

@@ -48,10 +48,6 @@ const MIN_APP_COLUMN_W = 560
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
-  // Bots lead with a visual workflow hub — wider so the graph breathes.
-  bots: 420,
-  // Agents lead with a radial harness diagram — a touch wider so the orbit breathes.
-  agents: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe.
   copilot: 380,
   // Kwami leads with a 3D stage over a column of sliders: the stage wants room to
@@ -86,8 +82,6 @@ let _overflowKeepId: string | undefined
 export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
-  const { botsOpen } = useBotsPanel()
-  const { agentsOpen } = useAgentsPanel()
   const { copilotOpen } = useCopilotPanel()
   const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
@@ -108,8 +102,6 @@ export function usePanelBehavior() {
   const openById: Record<string, Ref<boolean>> = {
     connectors: connectionsOpen,
     library: libraryOpen,
-    bots: botsOpen,
-    agents: agentsOpen,
     copilot: copilotOpen,
     kwami: kwamiOpen,
     account: accountOpen,

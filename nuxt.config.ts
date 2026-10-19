@@ -585,10 +585,10 @@ export default defineNuxtConfig({
           icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
         },
         {
-          name: 'Bots',
-          short_name: 'Bots',
-          description: 'Check your automations and their alerts',
-          url: '/?bots',
+          name: 'Notices',
+          short_name: 'Notices',
+          description: 'Check the alerts your backends and the platform sent you',
+          url: '/?account=notices',
           icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
         },
         {
@@ -615,7 +615,7 @@ export default defineNuxtConfig({
           accept: { 'application/json': ['.json'] }
         }
       ],
-      // web+nexow://?panel=bots — lets a link anywhere on the machine open the
+      // web+nexow://?account=notices — lets a link anywhere on the machine open the
       // installed app on the right surface. The scheme prefix is mandatory for
       // non-standard protocols; the query is handed to the same deep-link reader.
       protocol_handlers: [

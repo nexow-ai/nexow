@@ -18,8 +18,6 @@
       "library": "Biblioteca",
       "marketplace": "Marketplace",
       "community": "Comunidad",
-      "bots": "Bots",
-      "agents": "Agentes",
       "copilot": "Copilot",
       "connectors": "Conectores",
       "themes": "Temas",
@@ -66,10 +64,6 @@
         "title": "Pregunta a Copilot",
         "description": "Copilot puede buscar en la web, inspeccionar tus conexiones y crear widgets — en privado en tu navegador."
       },
-      "bots": {
-        "title": "Automatiza con bots",
-        "description": "Los bots en la nube vigilan tus datos con un horario y envían señales a los widgets cuando se cumplen condiciones."
-      },
       "connectors": {
         "title": "Conecta una vez, reutiliza siempre",
         "description": "Vincula exchanges y brokers en Conectores — widgets, bots y Copilot reutilizan esas cuentas."
@@ -101,10 +95,6 @@
       "community": {
         "title": "Explora la comunidad",
         "description": "Descubre dashboards y widgets de otros traders — sigue a personas y encuentra nuevas ideas."
-      },
-      "agents": {
-        "title": "Agentes de IA en la nube",
-        "description": "Los agentes corren en la nube con memoria, skills y herramientas — despliega uno cuando necesites trabajo mientras no estás."
       },
       "multiSelect": {
         "title": "Selecciona varios widgets",
@@ -197,10 +187,6 @@
       "sendWidgetToCopilot": {
         "title": "Envía contexto a Copilot",
         "description": "Clic derecho en un widget → Enviar imagen o datos a Copilot cuando quieras ayuda con lo que hay en pantalla."
-      },
-      "missionControl": {
-        "title": "Mission Control de bots",
-        "description": "Abre Mission Control desde Bots (Shift+O por defecto) para ver la flota y las ejecuciones a pantalla completa."
       },
       "privacyMode": {
         "title": "Modo privacidad (solo dispositivo)",
@@ -370,26 +356,6 @@
         "title": "fetch() en el widget falla",
         "description": "fetch, WebSocket y XMLHttpRequest están bloqueados por CSP y el linter — usa Conexiones o ctx.data.http()."
       },
-      "botWidgetBus": {
-        "title": "Suscríbete a señales de bot en ctx",
-        "description": "Los bots en la nube publican en el bus de widgets. En el código: ctx.on('bot:' + botId, handler)."
-      },
-      "agentSignalBus": {
-        "title": "Las alertas de agente usan agent:id",
-        "description": "Los agentes desplegados entregan como los bots — escucha con ctx.on('agent:' + agentId, handler)."
-      },
-      "botWebhookJson": {
-        "title": "Forma del webhook",
-        "description": "Cada señal del bot hace POST JSON con botId, bot, topic, firedAt y payload a tu URL HTTPS (sin IPs privadas)."
-      },
-      "botDatabaseSink": {
-        "title": "Registra señales en una base de datos",
-        "description": "Activa entrega DB con una conexión cloud a Postgres o ClickHouse para que los bots escriban filas aunque cierres la pestaña."
-      },
-      "botDryRunPreview": {
-        "title": "Dry-run antes de guardar un bot",
-        "description": "Usa Probar en el editor de bots para ejecutar un spec sin guardar e inspeccionar señales y logs sin persistir nada."
-      },
       "cloudConnectionTier2": {
         "title": "Conexiones cloud para bots con claves",
         "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
@@ -433,10 +399,6 @@
       "widgetVersionHistory": {
         "title": "Restaura versiones de codegen",
         "description": "Cada generación exitosa añade una versión. Cambia la activa desde el editor del widget sin perder el historial."
-      },
-      "agentDeploySnapshot": {
-        "title": "Deploy vs ediciones en vivo",
-        "description": "Deploy congela un snapshot en la nube. Los cambios del harness aparecen como no desplegados hasta que hagas push update."
       }
     }
   }

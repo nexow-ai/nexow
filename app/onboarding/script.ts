@@ -133,7 +133,7 @@ export interface TourStop {
  *  Not every one gets a stop: Reputation, Store and Kwami are here so the stage can
  *  CLOSE them, which is what keeps a stray open panel out of the walkthrough. */
 export type PanelKey =
-  | 'library' | 'connectors' | 'copilot' | 'kwami' | 'bots' | 'agents'
+  | 'library' | 'connectors' | 'copilot' | 'kwami'
   | 'marketplace' | 'store' | 'community' | 'themes' | 'settings'
   | 'account' | 'reputation' | 'monitor'
 
@@ -174,20 +174,6 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchor('copilot'),
     panel: 'copilot',
     icon: 'i-lucide-sparkles',
-    side: 'left'
-  },
-  {
-    id: 'bots',
-    anchor: panelAnchor('bots'),
-    panel: 'bots',
-    icon: 'i-lucide-bot',
-    side: 'left'
-  },
-  {
-    id: 'agents',
-    anchor: panelAnchor('agents'),
-    panel: 'agents',
-    icon: 'i-lucide-brain',
     side: 'left'
   },
   {

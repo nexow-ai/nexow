@@ -10,6 +10,13 @@ POST /<username>/api/widgets/<slug>/<controller>/<endpoint>
 
 ## The problem
 
+> **Since 2026-10 a widget may instead carry a real backend** (`app.json` + `backend/`,
+> see [widget-apps.md](./widget-apps.md)) with routes served at
+> `/<username>/apps/<slug>/<route>`. The declarative spec below stays for widgets WITHOUT a
+> backend and keeps serving every API already published; the builder no longer offers
+> `write_api_spec` to an app widget.
+
+
 A widget was a piece of UI. It could read — from a venue, from a public API, from
 its own store — and draw. It could not be read FROM, and it could not be sent
 anything. So a widget that computes something worth having could not share it,

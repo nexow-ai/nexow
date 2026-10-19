@@ -9,11 +9,9 @@
     "fullscreen": "Pantalla completa",
     "connectors": "Conectores",
     "library": "Widgets",
-    "bots": "Bots",
     "themes": "Temas",
     "copilot": "Copilot",
     "kwami": "Kwami",
-    "agents": "Agentes",
     "account": "Cuenta",
     "reputation": "Reputación",
     "community": "Comunidad",
@@ -32,11 +30,9 @@
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
       "library": "Explora widgets, grupos y cables para añadir a tu panel.",
-      "bots": "Automatizaciones en la nube que vigilan tus datos y envían señales y alertas a tus widgets.",
       "themes": "Crea y comparte temas de apariencia — colores, fuentes, bordes, densidad y más.",
       "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
       "kwami": "Tu compañero 3D de la librería kwami: una masa viva que puedes moldear — preajuste, acabado, colores, tamaño, brillo y giro.",
-      "agents": "Agentes de IA con un arnés —memoria, habilidades, herramientas y un modelo— en la nube. El despliegue llegará pronto.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "reputation": "Tus puntos, tu nivel y tus insignias de logros — y los créditos que te han dado.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
@@ -120,13 +116,13 @@
         },
         "hookSubs": {
           "free": "Suficiente para probar — después toca recargar.",
-          "supporter": "Recargados cada mes, con 30 bots y 10 agentes.",
-          "sponsor": "Todo: 300 bots, 100 agentes y Copilot en cada pantalla."
+          "supporter": "Recargados cada mes, con 30 backends y 10 backends con IA.",
+          "sponsor": "Todo: 300 backends, 100 backends con IA y Copilot en cada pantalla."
         },
         "rows": {
           "credits": "Créditos",
-          "bots": "Bots",
-          "agents": "Agentes",
+          "backends": "Backends",
+          "aiBackends": "Backends con IA",
           "copilot": "Copilot",
           "connections": "Conexiones",
           "ui": "Apariencia"
@@ -134,24 +130,24 @@
         "cells": {
           "free": {
             "credits": "{n} al registrarte",
-            "bots": "10",
-            "agents": "3",
+            "backends": "10",
+            "aiBackends": "3",
             "copilot": "Solo global",
             "connections": "Navegador ilimitado",
             "ui": "Estándar"
           },
           "supporter": {
             "credits": "{n} cada mes",
-            "bots": "30",
-            "agents": "10",
+            "backends": "30",
+            "aiBackends": "10",
             "copilot": "Por espacio",
             "connections": "Navegador ilimitado",
             "ui": "Acento degradado + UI exclusiva"
           },
           "sponsor": {
             "credits": "{n} cada mes",
-            "bots": "300",
-            "agents": "100",
+            "backends": "300",
+            "aiBackends": "100",
             "copilot": "Cada pantalla",
             "connections": "+ constructor a medida",
             "ui": "Premium + tu logo"

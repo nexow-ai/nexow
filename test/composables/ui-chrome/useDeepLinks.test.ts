@@ -39,12 +39,9 @@ const colorModeState = reactive({ value: 'light', preference: 'system' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 
 import { bindDeepLinks, useDeepLinks } from '~/composables/ui-chrome/useDeepLinks'
-import { SURFACE_KEYS, type DeepLinkQuery } from '~/deeplink/params'
+import { SURFACE_KEYS, readDeepLink, type DeepLinkQuery } from '~/deeplink/params'
 import { getVenue, tabForVenue } from '~/connections/connectionCatalog'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
-import { useAgentsPanel } from '~/composables/ui-chrome/useAgentsPanel'
-import { useBotsMissionControl } from '~/composables/ui-chrome/useBotsMissionControl'
-import { useBotsPanel } from '~/composables/ui-chrome/useBotsPanel'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 import { useCommunityHashtag } from '~/composables/community/useCommunityHashtag'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
@@ -57,6 +54,7 @@ import { useNotificationsPopup } from '~/composables/ui-chrome/useNotificationsP
 import { useSettings } from '~/composables/settings/useSettings'
 import { useUrlBehavior } from '~/composables/settings/useUrlBehavior'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
+import { useMonitorPanel } from '~/composables/ui-chrome/useMonitorPanel'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useAuthModal } from '~/composables/account/useAuthModal'
@@ -81,14 +79,11 @@ const marketplace = () => useMarketplacePanel()
 const store = () => useStorePanel()
 const copilot = () => useCopilotPanel()
 const library = () => useWidgetLibrary()
-const bots = () => useBotsPanel()
-const agents = () => useAgentsPanel()
 const connections = () => useConnectionsPanel()
 const themes = () => useThemesPanel()
 const settings = () => useSettings()
 const notifications = () => useNotificationsPopup()
 const messages = () => useMessagesPopup()
-const missionControl = () => useBotsMissionControl()
 const appearance = () => useAppearance()
 const hashtag = () => useCommunityHashtag()
 const authModal = () => useAuthModal()
@@ -101,8 +96,6 @@ function closeAll() {
   marketplace().marketItemId.value = null
   marketplace().marketplaceQuery.value = ''
   marketplace().marketplaceTab.value = null
-  bots().activeBotId.value = null
-  agents().activeAgentId.value = null
   appearance().editingThemeId.value = null
   hashtag().activeTag.value = null
   authModal().open.value = false
@@ -272,27 +265,39 @@ describe('URL → state: ?connectors=<venue>', () => {
   })
 })
 
-describe('URL → state: bots, agents and themes', () => {
-  it('?bots=mission opens Mission Control — the surface with no other address', () => {
+describe('URL → state: the automation panels that became widgets', () => {
+  // `?bots=<id>` / `?agents=<id>` used to open the builder on one row. A converted
+  // automation keeps its id as its widget id, so those links now mean `?widget=<id>`.
+  it('?bots=<id> and ?agents=<id> resolve as the widget intent', () => {
+    expect(readDeepLink({ bots: 'bot-7' }).intents.widget).toBe('bot-7')
+    expect(readDeepLink({ agents: 'agent-3' }).intents.widget).toBe('agent-3')
+    expect(readDeepLink({ panel: 'bots', tab: 'bot-7' }).intents.widget).toBe('bot-7')
+  })
+
+  it('an explicit ?widget= wins over the legacy key', () => {
+    expect(readDeepLink({ bots: 'bot-7', widget: 'Chart' }).intents.widget).toBe('Chart')
+  })
+
+  it('?bots=mission opens the Monitor panel — Mission Control folded into it', () => {
+    expect(readDeepLink({ bots: 'mission' }).surfaces.monitor).toBe('')
     links.applyQuery({ bots: 'mission' })
-    expect(bots().botsOpen.value).toBe(true)
-    expect(missionControl().mcOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorOpen.value).toBe(true)
   })
 
-  it('closing the bots surface takes the cockpit down with it', () => {
-    links.applyQuery({ bots: 'mission' })
-    links.surfaces.bots.setOpen(false, '')
-    expect(bots().botsOpen.value).toBe(false)
-    expect(missionControl().mcOpen.value).toBe(false)
+  it('a bare ?bots / ?agents lands on Account → Notices, where their alerts live', () => {
+    expect(readDeepLink({ bots: '' }).surfaces.account).toBe('notices')
+    expect(readDeepLink({ agents: '' }).surfaces.account).toBe('notices')
   })
 
-  it('?bots=<id> and ?agents=<id> open that one entity', () => {
-    links.applyQuery({ bots: 'bot-7', agents: 'agent-3' })
-    expect(bots().activeBotId.value).toBe('bot-7')
-    expect(agents().activeAgentId.value).toBe('agent-3')
-    expect(missionControl().mcOpen.value).toBe(false)
+  it('never writes the legacy keys back', () => {
+    links.applyQuery({ bots: 'mission', agents: 'agent-3' })
+    const next = links.nextQuery({ bots: 'mission', agents: 'agent-3' })
+    expect(next).not.toHaveProperty('bots')
+    expect(next).not.toHaveProperty('agents')
   })
+})
 
+describe('URL → state: themes', () => {
   it('?themes=<id> opens the theme in the editor but never repaints the app', () => {
     const before = JSON.stringify(appearance().prefs.value)
 
@@ -515,15 +520,6 @@ describe('state → URL', () => {
 
     marketplace().marketplaceOpen.value = true
     expect(links.nextQuery({}).q).toBe('binance')
-  })
-
-  it('encodes Mission Control back as ?bots=mission', () => {
-    links.applyQuery({ bots: 'mission' })
-    expect(links.nextQuery({}).bots).toBe('mission')
-
-    missionControl().mcOpen.value = false
-    bots().activeBotId.value = 'bot-9'
-    expect(links.nextQuery({}).bots).toBe('bot-9')
   })
 
   it('round-trips a surface: what applyQuery opened, nextQuery writes back', () => {

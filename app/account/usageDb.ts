@@ -11,7 +11,9 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { TokenUsage } from '~/codegen/usage'
 
-export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'copilot'
+/** `bot` / `agent` are the rows the pre-conversion automations wrote; a deployed
+ *  widget backend's AI calls are `widget-app`. */
+export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'widget-app' | 'copilot'
 
 export interface UsageEvent {
   id: string

@@ -25,8 +25,6 @@ function resetChromeState(viewport: number) {
 function resetAllPanels() {
   useConnectionsPanel().connectionsOpen.value = false
   useWidgetLibrary().libraryOpen.value = false
-  useBotsPanel().botsOpen.value = false
-  useAgentsPanel().agentsOpen.value = false
   useCopilotPanel().copilotOpen.value = false
   useAccount().accountOpen.value = false
   useCommunity().communityOpen.value = false
@@ -131,8 +129,8 @@ describe('useDock items and popup anchoring', () => {
     expect(dock.isItemVisible('messages')).toBe(true)
 
     dock.toggleItem('copilot') // re-show a default item
-    dock.toggleItem('bots') // opt a panel shortcut in
-    expect(dock.visibleItems.value).toEqual(['copilot', 'bots', 'messages'])
+    dock.toggleItem('themes') // opt a panel shortcut in
+    expect(dock.visibleItems.value).toEqual(['copilot', 'themes', 'messages'])
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {

@@ -145,6 +145,12 @@ export interface Group {
   headerHidden?: boolean
 }
 
+/** One widget createScreenWithWidgets places: code to mint a record from, or a
+ *  record that already exists. */
+export type ScreenWidgetSpec =
+  | { title: string; code: string; prompt?: string }
+  | { title: string; existingWidgetId: string }
+
 export interface Dashboard {
   id: string
   name: string
@@ -2685,35 +2691,71 @@ export function useDashboards() {
    * Create a fresh screen pre-populated with code-carrying widgets, tiled into a
    * proportional grid, and make it active. Each spec's `code` is a render(ctx)
    * module written straight into a widget record (like addImageWidget) — so this
-   * is the no-AI path for programmatically spinning up a whole dashboard (the Bots
-   * panel's "monitor this bot" action). Returns the new screen id, or null when
-   * there's nothing to place. Records are written BEFORE the boxes are pushed so a
-   * mounting WidgetBox always finds its code.
+   * is the no-AI path for programmatically spinning up a whole dashboard. A spec
+   * may instead name an `existingWidgetId` whose record the caller already wrote
+   * (the automations migration converts first, places second): it is placed as-is,
+   * nothing is minted. Returns the screen id, or null when there's nothing to
+   * place. Records are written BEFORE the boxes are pushed so a mounting WidgetBox
+   * always finds its code.
    */
   async function createScreenWithWidgets(
     name: string,
-    widgets: { title: string; code: string; prompt?: string }[]
+    widgets: ScreenWidgetSpec[],
+    opts?: { reuse?: boolean }
   ): Promise<string | null> {
-    if (!widgets.length) return null
+    // With `reuse`, a screen of that name (any workspace) takes the widgets instead of
+    // a new one, and a record already on SOME screen is left where the user put it.
+    const placedIds = new Set<string>()
+    if (opts?.reuse) {
+      for (const ws of workspaces.value) for (const s of ws.dashboards) for (const w of s.widgets) placedIds.add(w.id)
+    }
+    const pending = widgets.filter((spec) => !('existingWidgetId' in spec) || !placedIds.has(spec.existingWidgetId))
+    const existing = opts?.reuse ? findScreenByName(name) : null
+    if (!pending.length) return existing?.screen.id ?? null
     snapshot()
-    const d = createDashboard(name)
-    const tiles = tileMembers(widgets.length)
-    for (let i = 0; i < widgets.length; i++) {
-      const spec = widgets[i]!
-      const widgetId = uid()
-      const version: WidgetVersion = {
-        id: uid(),
-        prompt: spec.prompt ?? spec.title,
-        code: spec.code,
-        createdAt: Date.now()
+    const d = existing?.screen ?? createDashboard(name)
+    const b = bounds()
+    const tiles = existing ? null : tileMembers(pending.length)
+    for (let i = 0; i < pending.length; i++) {
+      const spec = pending[i]!
+      let widgetId: string
+      if ('existingWidgetId' in spec) {
+        widgetId = spec.existingWidgetId
+      } else {
+        widgetId = uid()
+        const version: WidgetVersion = {
+          id: uid(),
+          prompt: spec.prompt ?? spec.title,
+          code: spec.code,
+          createdAt: Date.now()
+        }
+        await createWidgetRecord(widgetId, [version], version.id)
       }
-      await createWidgetRecord(widgetId, [version], version.id)
-      const t = tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 }
+      // A fresh screen is tiled proportionally; a reused one keeps its layout and the
+      // newcomers take the next free slots.
+      const t = tiles
+        ? (tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 })
+        : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
       d.widgets.push({ id: widgetId, title: spec.title, fx: t.fx, fy: t.fy, fw: t.fw, fh: t.fh })
     }
-    dashboards.value.push(d)
-    activeId.value = d.id
+    if (!existing) {
+      dashboards.value.push(d)
+      activeId.value = d.id
+    } else if (existing.workspace.id === activeWorkspace.value.id) {
+      activeId.value = d.id
+    }
     return d.id
+  }
+
+  /** A screen by (trimmed) name, searching the active workspace first. */
+  function findScreenByName(name: string): { screen: Dashboard; workspace: Workspace } | null {
+    const wanted = name.trim()
+    const ordered = [activeWorkspace.value, ...workspaces.value.filter((w) => w.id !== activeWorkspace.value.id)]
+    for (const ws of ordered) {
+      const screen = ws.dashboards.find((s) => s.name.trim() === wanted)
+      if (screen) return { screen, workspace: ws }
+    }
+    return null
   }
 
   return {

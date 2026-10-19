@@ -132,8 +132,8 @@
         },
         "automator": {
           "title": "Automatizador",
-          "desc": "Has puesto bots a trabajar para que las rutinas corran sin ti.",
-          "how": "Despliega bots. Bronce a {bronze}, plata a {silver}, oro a {gold} bots.",
+          "desc": "Has desplegado backends de widgets para que las rutinas corran sin ti.",
+          "how": "Despliega backends de widgets. Bronce a {bronze}, plata a {silver}, oro a {gold} backends.",
           "why": "La automatización es apalancamiento: construyes sistemas, no solo piezas sueltas."
         },
         "bugHunter": {
@@ -210,8 +210,8 @@
         },
         "overmind": {
           "title": "Mente maestra",
-          "desc": "Una medalla legendaria por comandar una flota seria de bots.",
-          "how": "Despliega {threshold} bots.",
+          "desc": "Una medalla legendaria por comandar una flota seria de backends.",
+          "how": "Despliega {threshold} backends de widgets.",
           "why": "Orquestas automatización como una sala de control — energía máxima de builder."
         },
         "oracle": {
@@ -468,7 +468,8 @@
         "error": "Error"
       },
       "chartTitle": "Actividad",
-      "chartEmpty": "Nada en este periodo"
+      "chartEmpty": "Nada en este periodo",
+      "sourceApp": "App"
     },
     "messages": {
       "title": "Mensajes",
@@ -655,9 +656,9 @@
           "title": "Mercado de widgets",
           "desc": "Compra y vende widgets creados por la comunidad."
         },
-        "bots": {
-          "title": "Bots",
-          "desc": "Ejecuta alertas y procesadores de datos en la nube, programados y sin pestaña abierta."
+        "backends": {
+          "title": "Backends",
+          "desc": "Dale un backend a un widget: tareas programadas, alertas y datos que siguen corriendo en la nube sin ninguna pestaña abierta."
         },
         "strategies": {
           "title": "Publica y sigue estrategias",
@@ -698,8 +699,8 @@
       "stats": {
         "creditsSignup": "créditos al registrarte",
         "creditsMonthly": "créditos / mes",
-        "bots": "bots",
-        "agents": "agentes"
+        "backends": "backends",
+        "aiBackends": "backends con IA"
       },
       "items": {
         "free": {
@@ -723,7 +724,7 @@
           "cta": "Pasar a Lite",
           "features": {
             "credits": "{n} créditos cada mes",
-            "limits": "Hasta 30 bots y 10 agentes",
+            "limits": "Hasta 30 backends y 10 backends con IA",
             "panels": "4 paneles personalizados de widgets",
             "copilot": "Un Copilot por espacio",
             "gradient": "Segundo color de acento (degradado)",
@@ -736,7 +737,7 @@
           "cta": "Pasar a Elite",
           "features": {
             "credits": "{n} créditos cada mes",
-            "limits": "Hasta 300 bots y 100 agentes",
+            "limits": "Hasta 300 backends y 100 backends con IA",
             "panels": "12 paneles personalizados de widgets",
             "builder": "Conexiones a medida (Connector Builder)",
             "copilot": "Un Copilot por pantalla",
@@ -798,13 +799,9 @@
     "usage": {
       "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
-      "areaBots": "Bots",
-      "areaAgents": "Agentes",
       "areaCopilot": "Copilot",
       "areaCommunity": "Comunidad",
       "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
-      "emptyBots": "Aún no hay uso de bots: el gasto de tokens de tus bots en la nube aparecerá aquí.",
-      "emptyAgents": "Aún no hay uso de agentes: el gasto de tokens de probar tus agentes aparecerá aquí.",
       "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
       "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
       "generations": "{count} generación | {count} generaciones",
@@ -830,7 +827,10 @@
         "mixTitle": "Mezcla de tokens",
         "modelsTitle": "Por modelo",
         "otherModels": "Otros ({n})"
-      }
+      },
+      "areaBackends": "Backends",
+      "emptyBackends": "Aún no hay uso de backends: el gasto de IA de los backends de tus widgets aparecerá aquí.",
+      "kindBackend": "Backend"
     },
     "viewProfile": "Ver tu perfil",
     "onboarding": {
@@ -942,24 +942,6 @@
         "copilot": {
           "title": "Copilot",
           "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, monte un bot o te explique qué acaba de hacer: puede meter mano en la app."
-        },
-        "bots": {
-          "title": "Bots",
-          "body": "Los bots se ejecutan en la nube, con esta pestaña abierta o cerrada. Vigilan mercados, disparan señales a tus widgets y dejan avisos en tu bandeja.",
-          "choices": {
-            "watch": "Que vigilen y me avisen",
-            "trade": "Que operen de verdad",
-            "later": "Más tarde"
-          },
-          "replies": {
-            "watch": "Sensato. Los bots de solo vigilancia son la mejor forma de empezar: toda la señal, ningún riesgo.",
-            "trade": "Valiente. Eso pide una conexión de bróker y un permiso explícito: nada opera por accidente.",
-            "later": "Sin prisa. Aquí estarán."
-          }
-        },
-        "agents": {
-          "title": "Agentes",
-          "body": "Los agentes son los primos mayores de los bots: llevan memoria, herramientas y un modelo, y siguen trabajando mientras no estás."
         },
         "marketplace": {
           "title": "Mercado",
@@ -1594,7 +1576,6 @@
         "export": "Capturando este dispositivo",
         "upload": "Subiendo a tu cuenta",
         "vault": "Cifrando tus claves en el almacén",
-        "restore-bots": "Recreando tus bots",
         "wipe-local": "Eliminando la copia local",
         "hydrate": "Activando la nube en vivo"
       },
@@ -1604,8 +1585,6 @@
         "undecryptable": "Estas credenciales guardadas no se pudieron descifrar y deben introducirse de nuevo: {names}",
         "botsStashed": "{n} bot se pausó y se guardó en este dispositivo. | {n} bots se pausaron y se guardaron en este dispositivo.",
         "botsCreds": "Las credenciales de bróker no se pueden recuperar — vuelve a introducirlas si regresas a la nube.",
-        "botsRestored": "{n} bot se recreó en pausa — vuelve a introducir sus credenciales de bróker para activarlo. | {n} bots se recrearon en pausa — vuelve a introducir sus credenciales de bróker para activarlos.",
-        "botsRestoreFailed": "No se pudieron recrear tus bots guardados. La copia se conservó en este dispositivo — inténtalo más tarde.",
         "cloudWipeFailed": "Tus datos están en este dispositivo, pero la copia en la nube no se pudo eliminar: {message}",
         "retryWipe": "Reintentar"
       },

@@ -13,6 +13,11 @@ const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 const { prefs, setMode: setColorMode } = useAppearance()
 const { label: uiZoomLabel, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom } = useUiZoom()
+
+function fixedShortcutKbds(key: string): string[] {
+  const row = FIXED_SHORTCUTS.find(s => s.key === key)
+  return row ? [...row.kbds] : []
+}
 const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { urlSync } = useUrlBehavior()
@@ -247,7 +252,7 @@ async function test() {
           <p class="text-xs text-dimmed">{{ t('settings.appearance.zoom.hint') }}</p>
         </div>
         <div class="mt-0.5 flex shrink-0 items-center gap-0.5">
-          <UTooltip :text="t('settings.appearance.zoom.zoomOut')">
+          <UTooltip :text="t('settings.appearance.zoom.zoomOut')" :kbds="fixedShortcutKbds('zoom-out')">
             <UButton
               icon="i-lucide-minus"
               size="xs"
@@ -259,7 +264,7 @@ async function test() {
               @click="zoomOut"
             />
           </UTooltip>
-          <UTooltip :text="t('settings.appearance.zoom.reset')">
+          <UTooltip :text="t('settings.appearance.zoom.reset')" :kbds="fixedShortcutKbds('zoom-reset')">
             <UButton
               size="xs"
               color="neutral"
@@ -271,7 +276,7 @@ async function test() {
               {{ uiZoomLabel }}
             </UButton>
           </UTooltip>
-          <UTooltip :text="t('settings.appearance.zoom.zoomIn')">
+          <UTooltip :text="t('settings.appearance.zoom.zoomIn')" :kbds="fixedShortcutKbds('zoom-in')">
             <UButton
               icon="i-lucide-plus"
               size="xs"

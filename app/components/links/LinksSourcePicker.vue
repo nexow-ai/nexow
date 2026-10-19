@@ -41,6 +41,7 @@ const STATUS_KEY: Record<LinkSourceCard['status'], string | null> = {
 
 const KIND_ORDER: { kind: AttachmentKind, labelKey: string }[] = [
   { kind: 'connection', labelKey: 'links.filterConnections' },
+  { kind: 'backend', labelKey: 'links.filterBackends' },
   { kind: 'bot', labelKey: 'links.filterBots' },
   { kind: 'agent', labelKey: 'links.filterAgents' }
 ]
@@ -79,7 +80,7 @@ function onCardClick(card: LinkSourceCard) {
     openVenueConnector(card.id)
     return
   }
-  emit('toggle', { kind: card.kind, targetId: card.id, label: card.label })
+  emit('toggle', { kind: card.kind, targetId: card.id, label: card.label, ...(card.topic ? { topic: card.topic } : {}) })
 }
 
 /** What a click will do, said out loud — the tile is the only control, so its label

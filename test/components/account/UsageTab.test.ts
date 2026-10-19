@@ -136,8 +136,10 @@ describe('UsageTab', () => {
         event({ kind: 'widget', label: 'W' }),
         event({ kind: 'link', label: 'L' }),
         event({ kind: 'title', label: 'T' }),
+        // The pre-conversion rows and a deployed backend's AI call share one tab.
         event({ kind: 'bot', label: 'B' }),
         event({ kind: 'agent', label: 'A' }),
+        event({ kind: 'widget-app', label: 'WA' }),
         event({ kind: 'copilot', label: 'C' })
       ]
     })
@@ -158,15 +160,14 @@ describe('UsageTab', () => {
     })
 
     it.each([
-      ['bots', 1],
-      ['agents', 1],
+      ['backends', 3],
       ['copilot', 1]
     ])('shows only %s spend on its own tab', async (area, count) => {
       const wrapper = await mount()
       await pickArea(wrapper, area)
 
       expect(rows(wrapper)).toHaveLength(count)
-      expect(wrapper.text()).toContain('1 generation')
+      expect(wrapper.text()).toContain(count === 1 ? '1 generation' : `${count} generations`)
     })
 
     // Totals, credits, charts and rows all have to describe the same slice, or a
@@ -175,16 +176,15 @@ describe('UsageTab', () => {
       const wrapper = await mount()
       expect((charts(wrapper).props('events') as UsageEvent[])).toHaveLength(3)
 
-      await pickArea(wrapper, 'bots')
-      expect((charts(wrapper).props('events') as UsageEvent[])).toHaveLength(1)
+      await pickArea(wrapper, 'backends')
+      expect((charts(wrapper).props('events') as UsageEvent[])).toHaveLength(3)
     })
 
     // Each area's empty state names what would show up there, so a blank tab is
     // not mistaken for a loading one.
     it.each([
       ['widgets', 'widget, wire and title generations'],
-      ['bots', 'your cloud bots'],
-      ['agents', 'testing your agents'],
+      ['backends', 'your deployed widget backends'],
       ['copilot', 'your Copilot chats']
     ])('explains an empty %s tab in its own terms', async (area, text) => {
       state.events.value = []

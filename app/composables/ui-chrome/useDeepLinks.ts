@@ -124,8 +124,6 @@ export function useDeepLinks() {
   const copilot = useCopilotPanel()
   const kwami = useKwamiPanel()
   const library = useWidgetLibrary()
-  const bots = useBotsPanel()
-  const agents = useAgentsPanel()
   const connections = useConnectionsPanel()
   const themes = useThemesPanel()
   const monitor = useMonitorPanel()
@@ -133,7 +131,6 @@ export function useDeepLinks() {
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
   const dashboards = useDashboards()
-  const missionControl = useBotsMissionControl()
   const appearance = useAppearance()
   const fullscreen = useFullscreen()
   const hashtag = useCommunityHashtag()
@@ -229,32 +226,9 @@ export function useDeepLinks() {
       readSub: () => store.storeTab.value
     },
 
-    // `?bots=<id>` opens that bot in the builder; `?bots=mission` opens Mission
-    // Control, the full-screen fleet cockpit — a surface with no other address.
-    bots: {
-      isOpen: () => bots.botsOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) {
-          bots.botsOpen.value = false
-          missionControl.mcOpen.value = false
-          return
-        }
-        if (sub === 'mission') missionControl.mcOpen.value = true
-        else if (sub) bots.activeBotId.value = sub
-        bots.botsOpen.value = true
-      },
-      readSub: () => (missionControl.mcOpen.value ? 'mission' : bots.activeBotId.value || '')
-    },
-
-    agents: {
-      isOpen: () => agents.agentsOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (agents.agentsOpen.value = false)
-        if (sub) agents.activeAgentId.value = sub
-        agents.agentsOpen.value = true
-      },
-      readSub: () => agents.activeAgentId.value || ''
-    },
+    // There is no `bots` / `agents` surface any more: the panels became widgets.
+    // `?bots=<id>` / `?agents=<id>` / `?bots=mission` are read by deeplink/params as
+    // the `widget` intent and the `monitor` surface (see LEGACY_AUTOMATION_KEYS).
 
     copilot: {
       isOpen: () => copilot.copilotOpen.value,

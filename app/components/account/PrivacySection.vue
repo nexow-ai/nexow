@@ -288,17 +288,7 @@ async function retryWipe() {
         <UIcon name="i-lucide-cloud-check" class="mt-0.5 size-4 shrink-0 text-success" />
         <div class="min-w-0 flex flex-col gap-1">
           <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.done.deactivated') }}</p>
-          <p v-if="deactivated.botsRestored" class="text-[11px] text-dimmed">
-            {{ t('account.privacy.done.botsRestored', deactivated.botsRestored) }}
-          </p>
         </div>
-      </div>
-      <div
-        v-if="deactivated.botsRestoreFailed"
-        class="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
-      >
-        <UIcon name="i-lucide-bot" class="mt-0.5 size-4 shrink-0 text-warning" />
-        <p class="text-[11px] text-dimmed">{{ t('account.privacy.done.botsRestoreFailed') }}</p>
       </div>
     </div>
 
