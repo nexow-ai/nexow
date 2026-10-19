@@ -63,6 +63,7 @@ const jobFns = vi.hoisted(() => ({
   finishGenerationResult: vi.fn(async () => ({ versionId: 'v1' })),
   jobWasCancelled: vi.fn(async () => false),
   markJobError: vi.fn(async () => {}),
+  pushProgress: vi.fn(async () => {}),
   requeueJob: vi.fn(async () => {}),
   requeueTimeoutOnce: vi.fn(async () => {})
 }))
@@ -165,6 +166,7 @@ beforeEach(() => {
   jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
   jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
   jobFns.markJobError.mockClear().mockResolvedValue(undefined)
+  jobFns.pushProgress.mockClear().mockResolvedValue(undefined)
   jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
   jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
 })
@@ -767,6 +769,136 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     await Promise.all(tasks)
 
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+})
+
+// The CLI transcript on the wire: every tool call is a start + end record with the
+// tool_use id, bounded args, verdict, duration and meta; the todo list and each round's
+// usage ride as records; the credit hold covers the subagent rounds; plan mode and the
+// @-mentioned files reach the durable job so a rescue re-runs the same turn.
+describe('POST /api/widgets/generate — transcript records', () => {
+  it('emits tool/todo/usage records with ids and structured fields, and carries plan + mentions into the job', async () => {
+    bodyToReturn = {
+      messages: [{ role: 'user', content: 'plan a tide chart' }],
+      widgetId: 'w1',
+      turnId: 't-1',
+      plan: true,
+      mentionedFiles: ['index.js'],
+      previousFiles: [{ path: 'index.js', code: 'export async function render(ctx) {}' }]
+    }
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Planned.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? {
+                id: 'm0',
+                usage: { input_tokens: 100, output_tokens: 20 },
+                content: [
+                  { type: 'tool_use', id: 'tu-read', name: 'read_file', input: { path: 'index.js' } },
+                  { type: 'tool_use', id: 'tu-todo', name: 'set_todos', input: { items: [{ text: 'probe', status: 'in_progress' }] } },
+                  { type: 'tool_use', id: 'tu-edit', name: 'edit_file', input: { path: 'index.js', old_string: 'ctx', new_string: 'c' } }
+                ]
+              }
+            : { id: 'm1', usage: { input_tokens: 50, output_tokens: 5 }, content: [{ type: 'text', text: 'Planned.' }] }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+    const evs = records(streamed) as Record<string, unknown>[]
+
+    const starts = evs.filter((e) => e.t === 'tool' && !e.done)
+    expect(starts.map((e) => [e.id, e.name])).toEqual([['tu-read', 'read_file'], ['tu-todo', 'set_todos'], ['tu-edit', 'edit_file']])
+    expect(starts[0]!.args).toEqual({ path: 'index.js' })
+    expect(starts[2]!.args).toEqual({ path: 'index.js', old_string: 'ctx', new_string: 'c' })
+    const ends = Object.fromEntries(evs.filter((e) => e.t === 'tool' && e.done).map((e) => [e.id, e]))
+    expect(ends['tu-read']).toMatchObject({ ok: true, meta: { lines: 1 } })
+    expect(typeof ends['tu-read']!.ms).toBe('number')
+    expect(String(ends['tu-read']!.result)).toContain('index.js (1 lines)')
+    expect(ends['tu-todo']).toMatchObject({ ok: true, result: 'Todos: 0/1 done.' })
+    // Plan mode: the edit is refused by the loop and the file is untouched (no `widget` record).
+    expect(ends['tu-edit']).toMatchObject({ ok: false })
+    expect(String(ends['tu-edit']!.result)).toContain('Plan mode')
+    expect(evs.some((e) => e.t === 'widget')).toBe(false)
+    expect(evs.filter((e) => e.t === 'todo')).toEqual([{ t: 'todo', items: [{ text: 'probe', status: 'in_progress' }] }])
+    expect(evs.filter((e) => e.t === 'usage')).toEqual([
+      { t: 'usage', round: 1, input: 100, output: 20, cacheRead: 0, cacheWrite: 0 },
+      { t: 'usage', round: 2, input: 50, output: 5, cacheRead: 0, cacheWrite: 0 }
+    ])
+    expect(codeChannel(streamed)).toContain('Planned.')
+
+    // The hold covers the parent's rounds, the repair round and the subagent budget.
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    const gateOpts = (openCreditGate as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { rounds: number }
+    expect(gateOpts.rounds).toBe(6 + 1 + 10)
+    // The durable job carries what a rescue needs to re-run the same turn.
+    const jobArgs = (jobFns.createBuildJob as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { payload: { plan?: boolean; mentionedFiles?: string[] } }
+    expect(jobArgs.payload.plan).toBe(true)
+    expect(jobArgs.payload.mentionedFiles).toEqual(['index.js'])
+  })
+})
+
+// The live checkpoint (widget_build_jobs.progress): while a job exists the route writes
+// the transcript so far on every structural row (and a final flush), and never again
+// once the attempt is cancelled — the sweep owns the row from then on.
+describe('POST /api/widgets/generate — progress checkpoints', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes the transcript to the job on structural rows and flushes once at the end', async () => {
+    bodyToReturn = { ...(chatBodyWithWidget() as object), previousFiles: [{ path: 'index.js', code: 'export async function render(ctx) {}' }] }
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Done.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 'tu-read', name: 'read_file', input: { path: 'index.js' } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'Done.' }] }
+      }
+    })
+    await drain(await handler(fakeEvent()))
+    const calls = jobFns.pushProgress.mock.calls as unknown as [unknown, string, { events: { type: string; name?: string; status?: string }[]; at: number }][]
+    expect(calls.length).toBeGreaterThanOrEqual(2)
+    for (const [, jobId, progress] of calls) {
+      expect(jobId).toBe('job-1')
+      expect(typeof progress.at).toBe('number')
+    }
+    // The first checkpoint is the tool row starting; the last carries the settled turn.
+    expect(calls[0]![2].events).toEqual([expect.objectContaining({ type: 'tool', name: 'read_file', status: 'running' })])
+    const last = calls[calls.length - 1]![2].events
+    expect(last).toEqual([
+      expect.objectContaining({ type: 'tool', name: 'read_file', status: 'done' }),
+      expect.objectContaining({ type: 'text', text: 'Done.', done: true })
+    ])
+  })
+
+  it('writes nothing once the attempt is cancelled, even if the model answers afterwards', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    await result.cancel('client went away')
+    await Promise.all(tasks)
+    const before = jobFns.pushProgress.mock.calls.length
+    // The hung round now resolves with a tool call: the recorder still runs, the pump is stopped.
+    resolveFinal({ id: 'm0', content: [{ type: 'tool_use', id: 'tu1', name: 'list_files', input: {} }] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(jobFns.pushProgress.mock.calls.length).toBe(before)
     expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })

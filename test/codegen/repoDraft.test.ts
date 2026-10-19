@@ -306,3 +306,42 @@ describe('repoMap', () => {
     expect(map).toContain('2 files')
   })
 })
+
+describe('lastChange / lastOk / lane scopes (transcript rows + subagent reads)', () => {
+  it('reports what each mutating call did, and nothing for reads and refusals', async () => {
+    const { createRepoDraft } = await import('~/codegen/repoDraft')
+    const d = createRepoDraft([{ path: 'index.js', code: 'export async function render(ctx) {}\nconst a = 1\n' }])
+    d.apply('read_file', { path: 'index.js' })
+    expect(d.lastChange).toBeNull()
+    expect(d.lastOk).toBe(true)
+    d.apply('write_file', { path: 'lib/a.js', content: 'export const a = 1\nexport const b = 2\n' })
+    expect(d.lastChange).toMatchObject({ op: 'create', path: 'lib/a.js', lines: 3 })
+    d.apply('edit_file', { path: 'index.js', old_string: 'const a = 1', new_string: 'const a = 2\nconst b = 3' })
+    expect(d.lastChange).toMatchObject({ op: 'edit', path: 'index.js', line: 2, replacements: 1, added: 2, removed: 1 })
+    d.apply('edit_file', { path: 'index.js', old_string: 'nope', new_string: 'x' })
+    expect(d.lastOk).toBe(false)
+    expect(d.lastChange).toBeNull()
+    d.apply('read_file', { path: 'missing.js' })
+    expect(d.lastOk).toBe(false)
+    d.apply('move_file', { from: 'lib/a.js', to: 'lib/b.js' })
+    expect(d.lastChange).toMatchObject({ op: 'move', path: 'lib/b.js' })
+    d.apply('delete_file', { path: 'lib/b.js' })
+    expect(d.lastChange).toMatchObject({ op: 'delete', path: 'lib/b.js' })
+  })
+
+  it('a subagent lane has its own re-read de-dup and its own read budget', async () => {
+    const { createRepoDraft, READ_BUDGET_CHARS, SUBAGENT_READ_BUDGET_CHARS } = await import('~/codegen/repoDraft')
+    const big = 'x'.repeat(SUBAGENT_READ_BUDGET_CHARS + 10)
+    const d = createRepoDraft([{ path: 'index.js', code: 'export async function render(ctx) {}' }, { path: 'lib/big.js', code: big }, { path: 'lib/small.js', code: 'export const s = 1' }])
+    d.apply('read_file', { path: 'index.js' })
+    // The builder read it; a review agent's first read must still return the file.
+    expect(d.apply('read_file', { path: 'index.js' }, 'tu9')).toContain('render(ctx)')
+    expect(d.apply('read_file', { path: 'index.js' }, 'tu9')).toContain('unchanged since you read it')
+    // The child's budget is its own and smaller…
+    d.apply('read_file', { path: 'lib/big.js' }, 'tu9')
+    expect(d.apply('read_file', { path: 'lib/small.js' }, 'tu9')).toContain('Read budget for this turn is used up')
+    // …and the builder's budget is untouched by it.
+    expect(SUBAGENT_READ_BUDGET_CHARS).toBeLessThan(READ_BUDGET_CHARS)
+    expect(d.apply('read_file', { path: 'lib/big.js' })).toContain('lib/big.js (1 lines)')
+  })
+})

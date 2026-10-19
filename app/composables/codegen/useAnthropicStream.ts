@@ -11,6 +11,7 @@
 
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import type { WidgetFile } from '~/widgets/files'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
 import {
@@ -21,6 +22,7 @@ import {
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity } from '~/codegen/activity'
+import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetPrompt'
@@ -41,6 +43,7 @@ import {
   aiErrorFromFrame,
   aiTransportError
 } from '~/codegen/credits'
+import type { BrowserToolAsk, PlotSpec } from '~/codegen/replTool'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -76,11 +79,40 @@ export interface StreamOptions {
    *  from the platform stream's activity records (see codegen/activity.ts). */
   onThinking?: (delta: string) => void
   onPhase?: (phase: ActivityLoopPhase) => void
-  onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
-  onToolEnd?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
-  /** A concurrent build agent (the verifier) changed state. Wired identically in
-   *  both modes: loop callback (private) or decoded `agent` activity records. */
+  /** A tool call started / finished. `id` is the tool_use id (synthetic for the verifier's
+   *  probes; absent on an older server's records); `agent` names the lane — 'verifier' or a
+   *  subagent's run_agent id. The end carries whether it worked, what the model read (capped
+   *  on the platform wire), structured meta for the transcript row, and its duration. In
+   *  platform mode `input` is the bounded `args` the route sent, or `{ path: label }` from an
+   *  older server. */
+  onToolStart?: (info: { id?: string; name: string; input: Record<string, unknown>; agent?: string }) => void
+  onToolEnd?: (info: {
+    id?: string
+    name: string
+    input: Record<string, unknown>
+    ok?: boolean
+    result?: string
+    meta?: WidgetToolMeta
+    ms?: number
+    agent?: string
+  }) => void
+  /** A concurrent build agent (the verifier, a subagent) changed state. Wired identically
+   *  in both modes: loop callback (private) or decoded `agent` activity records. */
   onAgent?: (ev: AgentActivity) => void
+  /** The model replaced its todo list (set_todos). */
+  onTodo?: (items: WidgetTodoItem[]) => void
+  /** The model drew a chart inline (plot_data) — see ~/codegen/replTool. */
+  onPlot?: (spec: PlotSpec) => void
+  /** The server-side loop needs THIS tab to run a run_js call (platform mode). */
+  onBrowserTool?: (ask: BrowserToolAsk) => void
+  /** One model round's usage, live, tagged with the subagent lane when it was a child's.
+   *  `onUsage` keeps reporting the authoritative total (per round in private mode, once at
+   *  the end of a platform stream) — this one feeds the live token counter. */
+  onRoundUsage?: (usage: TokenUsage, info: { round: number; agent?: string }) => void
+  /** A new assistant round began (TURN_RESET on the platform wire; the loop's boundary in
+   *  private mode) — the transcript closes its open text block here. `onText` keeps its
+   *  last-turn semantics regardless. */
+  onTurnBoundary?: () => void
   /** The model declared the widget's HTTP API. Passing this is what arms the
    *  write_api_spec tool (see ~/codegen/apiSpecTool). */
   onApiSpec?: (spec: WidgetApiSpec) => void
@@ -96,8 +128,8 @@ export interface StreamOptions {
   /** A web_search server-tool call started (query known) / returned (results).
    *  Wired identically in both modes: SDK message content (private) or decoded from
    *  the platform stream's `search` activity records. */
-  onSearchStart?: (info: { toolUseId: string; query?: string }) => void
-  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
+  onSearchStart?: (info: { toolUseId: string; query?: string; agent?: string }) => void
+  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string; agent?: string }) => void
   /** The chat's write_widget tool produced a complete module (chat mode). Fired in
    *  platform mode from the stream's `widget` activity record; in private mode the
    *  caller's `executeTool` captures the code directly, so this stays unused there. */
@@ -120,7 +152,12 @@ export interface StreamOptions {
   serverTools?: ServerToolSpec[]
   /** Resolves a tool call client-side (private mode only — platform reads docs on
    *  the server). */
-  executeTool?: (name: string, input: Record<string, unknown>) => Promise<string>
+  executeTool?: (name: string, input: Record<string, unknown>, ctx?: ToolCallContext) => Promise<string | ToolExecution>
+  /** Plan mode (private loop; platform mode carries it in `body`): write tools refused. */
+  plan?: boolean
+  /** Arms run_agent in the private loop with the turn's hard deadline (epoch ms); platform
+   *  mode arms it server-side. Absent = no delegation. */
+  deadlineAt?: number
   /** Cancels the in-flight request across all three transport paths. */
   signal?: AbortSignal
   /** How long the platform stream may go SILENT before it is treated as a dead
@@ -131,11 +168,16 @@ export interface StreamOptions {
 }
 
 export async function streamCompletion(opts: StreamOptions): Promise<string> {
+  // Signed-in users with no key run on platform credits. Skipping this left the
+  // builder on the anonymous default and every turn died before a request existed.
+  await settleAiMode()
   const { mode, apiKey } = useApiKey()
 
   if (mode.value === 'private') {
     if (!apiKey.value) {
-      throw new Error('No Anthropic API key set. Add your own key in Settings → General to generate — it stays in your browser.')
+      // The sign-in / add-your-own-key gate. A plain Error here was painted as
+      // "Couldn't reach the AI — check your connection", which is a different failure.
+      throw new AuthRequiredError()
     }
     const client = await createBrowserAnthropic(apiKey.value)
 
@@ -161,9 +203,12 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         history: opts.history,
         tools: opts.tools,
         executeTool: opts.executeTool,
+        plan: opts.plan,
+        agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt } : undefined,
         signal: opts.signal,
         onTurnBoundary: () => {
           turnBuf = ''
+          opts.onTurnBoundary?.()
           opts.onText(turnBuf)
         },
         onDelta: (delta) => {
@@ -175,6 +220,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onToolStart: opts.onToolStart,
         onToolEnd: opts.onToolEnd,
         onAgent: opts.onAgent,
+        onTodo: opts.onTodo,
+        onPlot: opts.onPlot,
         onApiSpec: opts.onApiSpec,
         verify: opts.verify,
         onSearchStart: opts.onSearchStart,
@@ -184,7 +231,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
           else codeBuf += patch.append
           opts.onWidgetCodeDelta?.(codeBuf, codePath)
         },
-        onUsage: opts.onUsage
+        onUsage: (u, info) => {
+          opts.onRoundUsage?.(u, info)
+          opts.onUsage?.(u)
+        }
       })
     }
 
@@ -281,17 +331,31 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     else if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
     else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
     else if (ev.t === 'tool') {
-      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown>, agent: ev.agent }
-      if (ev.done) opts.onToolEnd?.(info)
-      else opts.onToolStart?.(info)
+      // `args` is the bounded structured input a current server sends; an older one sent
+      // only the label, which every reader accepts under `path` (see toolInputLabel).
+      const input = (ev.args ?? { path: ev.input ?? '' }) as Record<string, unknown>
+      if (ev.done) opts.onToolEnd?.({ id: ev.id, name: ev.name, input, ok: ev.ok, result: ev.result, meta: ev.meta, ms: ev.ms, agent: ev.agent })
+      else opts.onToolStart?.({ id: ev.id, name: ev.name, input, agent: ev.agent })
     }
-    else if (ev.t === 'agent') opts.onAgent?.({ id: ev.id, state: ev.state, count: ev.count, issues: ev.issues })
+    else if (ev.t === 'agent') {
+      const { t: _t, ...agent } = ev
+      opts.onAgent?.(agent)
+    }
+    else if (ev.t === 'todo') opts.onTodo?.(ev.items)
+    else if (ev.t === 'plot') opts.onPlot?.(ev.spec)
+    else if (ev.t === 'browser-tool') opts.onBrowserTool?.({ jobId: ev.jobId, toolUseId: ev.toolUseId, name: ev.name, input: ev.input })
+    else if (ev.t === 'usage') {
+      opts.onRoundUsage?.(
+        { inputTokens: ev.input, outputTokens: ev.output, cacheReadTokens: ev.cacheRead, cacheWriteTokens: ev.cacheWrite },
+        { round: ev.round, agent: ev.agent }
+      )
+    }
     else if (ev.t === 'search') {
-      // The platform proxy has no tool_use_id vocabulary on the wire; the query is a
-      // stable enough key to pair a start with its result within one turn.
-      const toolUseId = ev.query ?? 'web-search'
-      if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
-      else opts.onSearchStart?.({ toolUseId, query: ev.query })
+      // A current server keys the pair by the server_tool_use id; an older one sent only
+      // the query, which is a stable enough key within one turn.
+      const toolUseId = ev.id ?? ev.query ?? 'web-search'
+      if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error, agent: ev.agent })
+      else opts.onSearchStart?.({ toolUseId, query: ev.query, agent: ev.agent })
     }
     else if (ev.t === 'widget-delta') {
       sawWidgetCode = true
@@ -310,7 +374,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // tool loop's intermediate turns never pollute the final code.
   const keepLastTurn = () => {
     const i = codeBuffer.lastIndexOf(TURN_RESET)
-    if (i >= 0) codeBuffer = codeBuffer.slice(i + 1)
+    if (i < 0) return
+    // Every reset in this chunk is a round boundary the transcript wants to hear about.
+    for (let k = 0; k <= i; k++) if (codeBuffer[k] === TURN_RESET) opts.onTurnBoundary?.()
+    codeBuffer = codeBuffer.slice(i + 1)
   }
   // The usage trailer (marker + JSON, possibly split across chunks) is transport
   // metadata — never show it as text.
@@ -377,6 +444,7 @@ export const TITLE_TIMEOUT_MS = 15_000
 export async function generateTitle(prompt: string): Promise<string> {
   const text = prompt.trim()
   if (!text) return ''
+  await settleAiMode()
   const { mode, apiKey } = useApiKey()
   const logUsage = (usage: TokenUsage | null) => {
     if (!usage || totalTokens(usage) === 0) return
@@ -446,6 +514,7 @@ export async function summarizeWidgetChat(opts: {
 }): Promise<{ summary: string, usage: TokenUsage | null }> {
   const transcript = opts.transcript.trim()
   if (!transcript) return { summary: '', usage: null }
+  await settleAiMode()
   const { mode, apiKey } = useApiKey()
   const deadline = deadlineSignal(opts.signal, SUMMARIZE_TIMEOUT_MS)
   try {

@@ -1,0 +1,84 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import type { WidgetChatMessage } from '~/widgets/db'
+import type { WidgetTurnEvent } from '~/codegen/turnEvents'
+import { groupEvents, legacyEvents, resultSummary, timelineFor, toolTitle } from '~/widgets/chatTranscript'
+
+const tool = (over: Partial<Extract<WidgetTurnEvent, { type: 'tool' }>>): Extract<WidgetTurnEvent, { type: 'tool' }> => ({
+  id: over.id ?? Math.random().toString(36),
+  type: 'tool',
+  name: 'read_file',
+  status: 'done',
+  ...over
+})
+
+describe('legacyEvents / timelineFor', () => {
+  it('maps actions, thinking and content of a pre-timeline message into rows', () => {
+    const m: WidgetChatMessage = {
+      id: 'm1',
+      role: 'assistant',
+      content: 'Built it.',
+      thinking: 'hmm',
+      actions: [
+        { kind: 'connector', detail: 'OPEN_METEO', done: true },
+        { kind: 'web-search', detail: 'moon', done: true, results: [{ title: 'M', url: 'https://m' }] },
+        { kind: 'api-search', detail: 'tides', done: true },
+        { kind: 'probe', detail: 'api.example', done: false },
+        { kind: 'writing', done: true }
+      ]
+    }
+    const ev = legacyEvents(m)
+    expect(ev.map((e) => e.type)).toEqual(['thinking', 'tool', 'tool', 'tool', 'tool', 'tool', 'text'])
+    expect(ev[1]).toMatchObject({ name: 'get_venue_doc', input: { path: 'OPEN_METEO' } })
+    expect(ev[2]).toMatchObject({ name: 'web_search', meta: { results: [{ title: 'M', url: 'https://m' }] } })
+    expect(ev[4]).toMatchObject({ name: 'probe_url', status: 'running' })
+    expect(ev[5]).toMatchObject({ name: 'write_file', input: { path: 'index.js' } })
+    expect(ev[6]).toMatchObject({ type: 'text', text: 'Built it.', done: true })
+  })
+  it('prefers live events for a pending message and stored events for a settled one', () => {
+    const live: WidgetTurnEvent[] = [{ id: 'l', type: 'text', text: 'streaming', done: false }]
+    const stored: WidgetTurnEvent[] = [{ id: 's', type: 'text', text: 'stored', done: true }]
+    expect(timelineFor({ id: 'a', role: 'assistant', content: '', pending: true }, live)).toBe(live)
+    expect(timelineFor({ id: 'a', role: 'assistant', content: 'x', events: stored })).toBe(stored)
+    expect(timelineFor({ id: 'a', role: 'assistant', content: 'x' })[0]).toMatchObject({ type: 'text', text: 'x' })
+    expect(timelineFor({ id: 'a', role: 'assistant', content: '' })).toEqual([])
+  })
+})
+
+describe('groupEvents', () => {
+  it('nests agent-tagged tools under their card, drops usage rows, keeps orphans flat', () => {
+    const events: WidgetTurnEvent[] = [
+      { id: 't0', type: 'text', text: 'Checking.', done: true },
+      { id: 'agent:tu9', type: 'agent', role: 'research', status: 'done' },
+      tool({ id: 'c1', name: 'probe_url', agent: 'tu9' }),
+      tool({ id: 'c2', name: 'read_file', agent: 'tu9' }),
+      { id: 'u', type: 'usage', round: 1, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 } },
+      tool({ id: 'orphan', name: 'probe_url', agent: 'ghost' }),
+      tool({ id: 'main', name: 'write_file' }),
+      { id: 'agent:verifier', type: 'agent', role: 'verifier', status: 'done' },
+      tool({ id: 'v1', name: 'probe_url', agent: 'verifier' })
+    ]
+    const items = groupEvents(events)
+    expect(items.map((i) => (i.kind === 'task' ? `task:${i.agent.role}:${i.tools.length}` : i.event.id))).toEqual([
+      't0', 'task:research:2', 'orphan', 'main', 'task:verifier:1'
+    ])
+  })
+})
+
+describe('toolTitle / resultSummary', () => {
+  it('prints name(arg) with hosts for probes and role titles for agents', () => {
+    expect(toolTitle(tool({ name: 'probe_url', input: { url: 'https://www.api.example.com/v1/x?y=1' } }))).toEqual({ name: 'probe_url', arg: 'api.example.com/v1/x' })
+    expect(toolTitle(tool({ name: 'move_file', input: { from: 'a.js', to: 'lib/a.js' } }))).toEqual({ name: 'move_file', arg: 'a.js → lib/a.js' })
+    expect(toolTitle(tool({ name: 'run_agent', input: { role: 'research', task: 'find tides' } }))).toEqual({ name: 'Research', arg: 'find tides' })
+    expect(toolTitle(tool({ name: 'read_file', input: { path: 'x'.repeat(100) } })).arg).toHaveLength(64)
+  })
+  it('summarises by meta first, then the first result line', () => {
+    expect(resultSummary(tool({ status: 'running' }))).toBeNull()
+    expect(resultSummary(tool({ name: 'probe_url', meta: { status: 404, json: false, bytes: 2048 } }))).toEqual({ text: '404 · text · 2.0 KB', tone: 'error' })
+    expect(resultSummary(tool({ name: 'edit_file', meta: { added: 4, removed: 1 } }))).toEqual({ text: '+4 −1', tone: 'muted' })
+    expect(resultSummary(tool({ name: 'write_file', meta: { lines: 84 } }))).toEqual({ text: '84 lines', tone: 'muted' })
+    expect(resultSummary(tool({ name: 'web_search', meta: { results: [] } }))).toEqual({ text: '0 results', tone: 'muted' })
+    expect(resultSummary(tool({ name: 'delete_file', result: 'Deleted a.js. 3 files left.' }))).toEqual({ text: 'Deleted a.js. 3 files left.', tone: 'muted' })
+    expect(resultSummary(tool({ status: 'error' }))).toEqual({ text: 'error', tone: 'error' })
+  })
+})

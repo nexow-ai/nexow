@@ -88,3 +88,20 @@ describe('helpers', () => {
     expect(mentionsHandler('const quotesCount = 1', 'quotes')).toBe(false)
   })
 })
+
+describe('buildVerifierLint includes the backend lint', () => {
+  it('reports a backend issue through the shared verifier and nothing for a frontend-only tree', async () => {
+    const { buildVerifierLint } = await import('~/codegen/widgetPrompt')
+    const lint = buildVerifierLint()
+    const entry = 'export async function render(ctx) { ctx.mount.textContent = "x" }'
+    const plain = lint(entry, [{ path: 'index.js', code: entry }, { path: 'README.md', code: '# w' }])
+    expect(plain.some((i) => i.includes('backend/'))).toBe(false)
+    const app = lint(entry, [
+      { path: 'index.js', code: entry },
+      { path: 'README.md', code: '# w' },
+      { path: 'app.json', code: JSON.stringify({ version: 1, slug: 'app', name: 'App', jobs: { poll: { schedule: '5m' } } }) },
+      { path: 'backend/index.js', code: 'export default { jobs: { async poll(ctx) { await fetch("https://x.com") } } }' }
+    ])
+    expect(app.some((i) => i.includes('calls fetch() directly'))).toBe(true)
+  })
+})

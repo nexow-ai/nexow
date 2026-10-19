@@ -20,6 +20,7 @@
 // never know which backend served them, and getDb() itself stays IDB-only — in
 // cloud mode nothing reaches it through these functions.
 
+import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
@@ -243,8 +244,17 @@ export interface WidgetChatMessage {
   /** When the build landed (mirrors the version's createdAt, kept on the message
    *  so the timestamp survives even after that version is pruned from history). */
   builtAt?: number
-  /** The recorded actions the agent took on this turn (connectors, searches, …). */
+  /** The recorded actions the agent took on this turn (connectors, searches, …).
+   *  Kept for readers that predate `events` (publish, remix, library preview); derived
+   *  from the timeline when one exists. */
   actions?: WidgetChatAction[]
+  /**
+   * The ordered timeline of this assistant turn — prose, reasoning, every tool call with
+   * its result, subagent lanes, the todo list — as the transcript renders it. Capped per
+   * TURN_EVENT_CAPS on persist (see ~/codegen/turnEvents). Absent on turns recorded
+   * before timelines existed; those render from `actions`/`thinking`/`content`.
+   */
+  events?: WidgetTurnEvent[]
   /**
    * Concrete problems found in the code this turn produced (lintWidgetCode).
    *

@@ -22,6 +22,7 @@ import { addUsage, zeroUsage } from './usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { probeHostLabel } from './probe'
 import { toolInputLabel, venueFromDocPath } from './activity'
+import type { PlotSpec } from './replTool'
 
 export type WidgetTodoStatus = 'pending' | 'in_progress' | 'done'
 export interface WidgetTodoItem {
@@ -80,6 +81,8 @@ export type WidgetTurnEvent =
       summary?: string
     }
   | { id: string; type: 'todo'; items: WidgetTodoItem[] }
+  /** A chart the agent drew inline (plot_data, or a `{ plot }` returned by run_js). */
+  | { id: string; type: 'plot'; spec: PlotSpec }
   | { id: string; type: 'usage'; round: number; agent?: string; usage: TokenUsage }
   | { id: string; type: 'interrupted' }
   | { id: string; type: 'error'; code?: string; message: string }
@@ -103,6 +106,22 @@ export const TURN_EVENT_CAPS = {
   trimmedInputString: 200,
   trimmedThinkingBlock: 2_000
 } as const
+
+/** What an executor may hand back for a tool call instead of a bare string: the
+ *  result text the model reads, whether the call succeeded, and structured meta for
+ *  the transcript row (a draft's lastChange, a probe's status). */
+export interface ToolExecution {
+  content: string
+  ok?: boolean
+  meta?: WidgetToolMeta
+}
+
+/** The lane a tool call runs in, passed to executors so a subagent's reads are scoped. */
+export interface ToolCallContext {
+  agent?: string
+  /** The Anthropic tool_use id of the call — what a browser-executed tool is keyed by. */
+  toolUseId?: string
+}
 
 export const WRITE_TOOLS = ['write_file', 'edit_file', 'delete_file', 'move_file', 'write_widget'] as const
 
@@ -131,7 +150,7 @@ function str(v: unknown): string | undefined {
  */
 export function boundToolInput(name: string, input: Record<string, unknown> | undefined): Record<string, unknown> {
   const i = input ?? {}
-  const max = TURN_EVENT_CAPS.toolInputString
+  const max: number = TURN_EVENT_CAPS.toolInputString
   const out: Record<string, unknown> = {}
   const take = (key: string, limit = max) => {
     const v = i[key]
@@ -365,6 +384,8 @@ export interface TurnRecorder {
   agent: (e: TurnAgentUpdate) => void
   /** The model replaced its todo list — ONE row per turn, updated in place. */
   todo: (items: WidgetTodoItem[]) => void
+  /** The model drew a chart inline. */
+  plot: (spec: PlotSpec) => void
   usage: (u: TokenUsage, info?: { round?: number; agent?: string }) => void
   interrupted: () => void
   error: (code: string | undefined, message: string) => void
@@ -516,7 +537,9 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     const role: WidgetAgentRole = e.role ?? (e.id === 'verifier' ? 'verifier' : 'research')
     let ev = find(byKey.get(key))
     if (ev?.type !== 'agent') {
-      ev = push({ id: uid(), type: 'agent', role, status: e.state, ...(e.title ? { title: cap(e.title, TURN_EVENT_CAPS.agentTitle) } : {}) })
+      // The event id IS the lane key: tool rows carry `agent: <lane>` and the transcript
+      // nests them under `agent:<lane>` with no second lookup.
+      ev = push({ id: key, type: 'agent', role, status: e.state, ...(e.title ? { title: cap(e.title, TURN_EVENT_CAPS.agentTitle) } : {}) })
       byKey.set(key, ev.id)
       startedAt.set(ev.id, now())
     }
@@ -547,6 +570,10 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
       return
     }
     todoId = push({ id: uid(), type: 'todo', items: clean }).id
+  }
+
+  const plot = (spec: PlotSpec) => {
+    push({ id: uid(), type: 'plot', spec })
   }
 
   const usage = (u: TokenUsage, info?: { round?: number; agent?: string }) => {
@@ -588,6 +615,7 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     searchEnd,
     agent,
     todo,
+    plot,
     usage,
     interrupted,
     error,

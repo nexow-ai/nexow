@@ -85,3 +85,21 @@ describe('widget contract ↔ runtime drift (#44)', () => {
     expect(widgetGenerationTools(false).some((t) => t.name === SEARCH_PUBLIC_APIS_TOOL.name)).toBe(true)
   })
 })
+
+// The planning/delegation tools are chat-only: the directive names them, the chat
+// toolset carries them, one-shot generation (no conversation, no files to plan over)
+// never does.
+describe('planning + delegation tools ↔ prompt', () => {
+  it('names set_todos and run_agent in the conversation directive, and only the chat toolset has them', async () => {
+    const { WIDGET_CHAT_DIRECTIVE } = await import('~/codegen/widgetPrompt')
+    const { SET_TODOS_TOOL, RUN_AGENT_TOOL } = await import('~/codegen/widgetToolLoop')
+    for (const t of [SET_TODOS_TOOL, RUN_AGENT_TOOL]) {
+      expect(WIDGET_CHAT_DIRECTIVE).toContain(t.name)
+      expect(WIDGET_CHAT_TOOLS.some((x) => x.name === t.name)).toBe(true)
+      expect(widgetGenerationTools(true).some((x) => x.name === t.name)).toBe(false)
+      expect(widgetGenerationTools(false).some((x) => x.name === t.name)).toBe(false)
+    }
+    expect(RUN_AGENT_TOOL.input_schema.properties).toHaveProperty('role')
+    expect((RUN_AGENT_TOOL.input_schema.properties as { role: { enum: string[] } }).role.enum).toEqual(['research', 'review'])
+  })
+})

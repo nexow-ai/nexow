@@ -211,3 +211,36 @@ describe('backward compatibility (server emits no activity records)', () => {
     expect(r.code).toBe('final code here')
   })
 })
+
+// The CLI-transcript records: tool start/end with ids, bounded args, verdict, timing and
+// meta; subagent lanes; the todo list; per-round usage. All ADDITIVE — an older client's
+// dispatch reads named fields and ignores kinds it does not know (pinned in
+// useAnthropicStream.test.ts), so a newer server may always say more.
+describe('transcript records (tool ids, lanes, todos, usage)', () => {
+  it('round-trips every new record and field', () => {
+    const evs: ActivityEvent[] = [
+      { t: 'tool', name: 'edit_file', input: 'index.js', id: 'tu1', args: { path: 'index.js', old_string: 'a', new_string: 'b' } },
+      { t: 'tool', name: 'edit_file', input: 'index.js', id: 'tu1', done: true, ok: true, ms: 12, result: 'Edited index.js: 1 replacement at line 4.', meta: { replacements: 1, line: 4, lines: 9, added: 1, removed: 1 } },
+      { t: 'tool', name: 'probe_url', input: 'https://h/x', id: 'verifier-1', agent: 'verifier', done: true, ok: false, ms: 3, result: 'HTTP 404 (non-JSON)\nnope', meta: { status: 404, json: false, bytes: 4 } },
+      { t: 'agent', id: 'tu9', role: 'research', title: 'find a keyless tides API', state: 'working' },
+      { t: 'agent', id: 'tu9', role: 'research', state: 'done', tokens: 812, ms: 20_000, summary: 'ENDPOINT: …' },
+      { t: 'agent', id: 'tu9', role: 'research', state: 'failed' },
+      { t: 'todo', items: [{ text: 'probe', status: 'done' }, { text: 'write', status: 'in_progress' }, { text: 'wire', status: 'pending' }] },
+      { t: 'usage', round: 2, agent: 'tu9', input: 10, output: 20, cacheRead: 30_000, cacheWrite: 0 },
+      { t: 'search', id: 'srvtoolu_1', query: 'tides', agent: 'tu9' },
+      { t: 'search', id: 'srvtoolu_1', done: true, results: [{ title: 'T', url: 'https://t' }] }
+    ]
+    const wire = evs.map(encodeActivity).join('')
+    const { events, text, rest } = drainActivity(wire)
+    expect(events).toEqual(evs)
+    expect(text).toBe('')
+    expect(rest).toBe('')
+  })
+
+  it('a record of a kind this build does not know still drains as a record, never as text', () => {
+    const wire = encodeActivity({ t: 'phase', phase: 'thinking' }) + '\x1e{"t":"from-the-future","x":1}\n' + 'code'
+    const { events, text } = drainActivity(wire)
+    expect(events).toHaveLength(2)
+    expect(text).toBe('code')
+  })
+})

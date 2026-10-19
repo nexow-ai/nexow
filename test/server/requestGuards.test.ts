@@ -455,3 +455,16 @@ describe('validateWidgetChatBody — previousFiles (the widget file tree)', () =
     expect(v!.message).toContain('previousFiles')
   })
 })
+
+// @-mentions: the composer sends the paths the user pointed at; the route inlines them.
+// Bounded like every other list the body carries.
+describe('validateWidgetChatBody — mentionedFiles', () => {
+  it('passes a short list of short paths', () => {
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['index.js', 'lib/api.js'], plan: true })).toBeNull()
+  })
+  it('rejects too many mentions and an oversized path', () => {
+    const many = Array.from({ length: FIELD_CAPS.mentionedFiles + 1 }, (_, i) => `f${i}.js`)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: many })?.statusCode).toBe(413)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['x'.repeat(FIELD_CAPS.mentionedPath + 1)] })?.statusCode).toBe(413)
+  })
+})

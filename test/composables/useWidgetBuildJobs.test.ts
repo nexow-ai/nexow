@@ -101,6 +101,43 @@ describe('useWidgetBuildJobs', () => {
     expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1', status: 'running', phase: 'writing' })
   })
 
+  // A build running after the tab closed (or on another device) must still SHOW its
+  // work: the runner checkpoints the timeline into `progress`, and the mirror carries it.
+  it('mirrors the job’s checkpointed progress and creation time, dropping malformed rows', async () => {
+    const events = [{ id: 'e1', type: 'tool', name: 'probe_url', status: 'done' }, { nope: true }, 'junk']
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: fresh(), created_at: '2026-10-19T10:00:00.000Z', progress: { events, at: 1234 } },
+      { id: 'job-2', widget_id: 'w-2', status: 'queued', phase: null, updated_at: fresh(), progress: 'not an object' }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toMatchObject({ createdAt: Date.parse('2026-10-19T10:00:00.000Z'), progressAt: 1234 })
+    expect(builds.value['w-1']?.events).toEqual([{ id: 'e1', type: 'tool', name: 'probe_url', status: 'done' }])
+    expect(builds.value['w-2']?.events).toBeUndefined()
+  })
+
+  it('holds realtime refetches to one per second while a build is active', async () => {
+    vi.useFakeTimers()
+    try {
+      state.rows = [{ id: 'job-1', widget_id: 'w-1', status: 'running', phase: null, updated_at: fresh() }]
+      const { start } = useWidgetBuildJobs()
+      start('user-1')
+      await vi.advanceTimersByTimeAsync(0)
+      const initial = client.from.mock.calls.length
+      // The channel handler is what every postgres_changes event calls.
+      const handler = channelMock.on.mock.calls[0]?.[2] as () => void
+      handler(); handler(); handler()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(client.from.mock.calls.length).toBe(initial)
+      await vi.advanceTimersByTimeAsync(800)
+      // One refresh = the two queries (active set + recent failures).
+      expect(client.from.mock.calls.length).toBe(initial + 2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // The row knows WHY a build stopped; nothing read it, so every terminal outcome
   // reached the user as "the page probably closed mid-run" — wrong, and wrong in the
   // direction that sends them to check their connection instead of asking for less.

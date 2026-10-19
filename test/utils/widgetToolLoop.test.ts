@@ -96,7 +96,9 @@ describe('runWidgetToolLoop', () => {
       onDelta: (d) => { display += d }
     })
 
-    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/v20/endpoints/Order.md' })
+    // The third argument is the call context: the tool_use id a browser-executed tool
+    // (run_js) is keyed by, and the lane for a subagent's reads.
+    expect(executeTool).toHaveBeenCalledWith('get_venue_doc', { path: 'oanda/v20/endpoints/Order.md' }, expect.objectContaining({ toolUseId: expect.any(String) }))
     // Final turn is the returned code; the boundary reset cleared turn 1's text.
     expect(out).toBe('export async function render(){ /* order */ }')
     expect(display).toBe('export async function render(){ /* order */ }')
@@ -975,11 +977,14 @@ describe('runWidgetToolLoop verifier', () => {
 // the builder is back to shipping URLs it never checked. The names here are the
 // wire contract between the toolsets and the three executors.
 describe('toolsets', () => {
-  it('chat exposes docs + probe + api search + the FILE tools, with write_widget last', () => {
+  it('chat exposes docs + probe + api search + the FILE tools + planning/delegation, with write_widget last', () => {
     // write_widget stays registered as a deprecated alias that writes the entry file: the
     // widgets:build sweep replays payloads recorded before the file tools existed, and a
     // model with a strong prior may still reach for it. Last, so the file tools read as
-    // the primary way to change a widget.
+    // the primary way to change a widget. set_todos / run_agent live in the STATIC toolset
+    // (not armed per call like write_api_spec): the tools array is part of the cache
+    // prefix and the prewarm routes send WIDGET_CHAT_TOOLS, so arming them per call would
+    // put the warm-up and the turn on different prefixes.
     expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual([
       'get_venue_doc',
       'probe_url',
@@ -990,6 +995,12 @@ describe('toolsets', () => {
       'edit_file',
       'delete_file',
       'move_file',
+      'set_todos',
+      'run_agent',
+      // The agent's own console and inline charts (see replTool.ts) — chat-only, like the
+      // planning tools above, and before the deprecated alias for the same reason.
+      'run_js',
+      'plot_data',
       'write_widget'
     ])
   })

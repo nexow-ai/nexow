@@ -673,6 +673,8 @@ export interface Database {
           status: string
           payload: Json
           phase: string | null
+          progress: Json | null
+          pending_tool: Json | null
           error: string | null
           attempts: number
           lease_until: string | null
@@ -692,6 +694,8 @@ export interface Database {
           status?: string
           payload: Json
           phase?: string | null
+          progress?: Json | null
+          pending_tool?: Json | null
           error?: string | null
           attempts?: number
           lease_until?: string | null
@@ -711,6 +715,8 @@ export interface Database {
           status?: string
           payload?: Json
           phase?: string | null
+          progress?: Json | null
+          pending_tool?: Json | null
           error?: string | null
           attempts?: number
           lease_until?: string | null

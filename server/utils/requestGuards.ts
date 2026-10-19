@@ -223,6 +223,9 @@ export const FIELD_CAPS = {
   fileCount: 48,
   file: 300_000,
   filesTotal: 300_000,
+  // Widget chat @-mentions — paths of the tree the user pointed at (inlined server-side).
+  mentionedFiles: 16,
+  mentionedPath: 120,
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
   reportLogMessage: 2_000, // one log line's message
@@ -369,8 +372,12 @@ export function validateWidgetChatBody(body: unknown): Violation | null {
     // Background-build job fields (durable widget builds).
     capString('widgetId', b.widgetId, 128),
     capString('userText', b.userText, FIELD_CAPS.prompt),
-    capArray('previousFiles', b.previousFiles, FIELD_CAPS.fileCount)
+    capArray('previousFiles', b.previousFiles, FIELD_CAPS.fileCount),
+    capArray('mentionedFiles', b.mentionedFiles, FIELD_CAPS.mentionedFiles)
   ]
+  if (Array.isArray(b.mentionedFiles)) {
+    for (const path of b.mentionedFiles) checks.push(capString('mentionedFiles.path', path, FIELD_CAPS.mentionedPath))
+  }
   if (Array.isArray(b.previousFiles)) {
     let treeTotal = 0
     for (const f of b.previousFiles) {

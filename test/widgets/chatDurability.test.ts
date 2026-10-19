@@ -246,3 +246,77 @@ describe('applyLibraryHistoryPatch — a dedupe must merge, never discard', () =
     expect(merged!.updatedAt).toBeGreaterThan(42)
   })
 })
+
+// The CLI transcript — the timeline of what a turn DID — is durable, validated row by
+// row, capped, and never published.
+describe('plainWidgetChat — the turn timeline', () => {
+  const events = [
+    { id: 'th', type: 'thinking', text: 'hmm', done: true },
+    { id: 't1', type: 'tool', name: 'probe_url', input: { url: 'https://h/x', method: 'GET' }, status: 'done', result: 'HTTP 200 (JSON)\n{}', meta: { status: 200, json: true, bytes: 2 }, ms: 40 },
+    { id: 'agent:tu9', type: 'agent', role: 'research', title: 'find tides', status: 'done', count: 2, tokens: 9, ms: 100, summary: 'ENDPOINT: x' },
+    { id: 'td', type: 'todo', items: [{ text: 'a', status: 'done' }, { text: 'b', status: 'pending' }] },
+    { id: 'u1', type: 'usage', round: 1, agent: 'tu9', usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 } },
+    { id: 'x1', type: 'text', text: 'Built.', done: true },
+    { id: 'i1', type: 'interrupted' },
+    { id: 'e1', type: 'error', code: 'ai_unavailable', message: 'down' }
+  ] as unknown as NonNullable<WidgetChatMessage['events']>
+
+  it('keeps every well-formed row, through a merge too', () => {
+    const [stored] = plainWidgetChat([msg('m1', { role: 'assistant', events })])
+    expect(stored!.events).toEqual(events)
+    // A merge replaces a turn whole with the incoming copy — the timeline rides with it.
+    const merged = mergeChatThreads([msg('m1', { role: 'assistant' })], [msg('m1', { role: 'assistant', events })])
+    expect(merged.find((m) => m.id === 'm1')!.events).toEqual(events)
+  })
+
+  it('drops malformed rows and unknown kinds without taking the rest down', () => {
+    const [stored] = plainWidgetChat([
+      msg('m1', {
+        role: 'assistant',
+        events: [
+          { id: 'ok', type: 'text', text: 'fine', done: true },
+          { type: 'text', text: 'no id' },
+          { id: 'bad-tool', type: 'tool', status: 'done' },
+          { id: 'bad-agent', type: 'agent', role: 'wizard', status: 'done' },
+          { id: 'future', type: 'hologram' },
+          { id: 'bad-usage', type: 'usage', round: 1 },
+          { id: 'todo', type: 'todo', items: [{ text: 'a', status: 'done' }, { text: '', status: 'done' }, { text: 'b', status: 'later' }] }
+        ] as unknown as NonNullable<WidgetChatMessage['events']>
+      })
+    ])
+    expect(stored!.events).toEqual([
+      { id: 'ok', type: 'text', text: 'fine', done: true },
+      { id: 'todo', type: 'todo', items: [{ text: 'a', status: 'done' }] }
+    ])
+    expect(plainWidgetChat([msg('m2', { role: 'assistant', events: [] })])[0]).not.toHaveProperty('events')
+  })
+
+  it('re-applies the size caps, so a stored doc never exceeds them', () => {
+    const huge = Array.from({ length: 80 }, (_, i) => ({ id: `t${i}`, type: 'tool' as const, name: 'read_file', input: { path: `f${i}.js`, note: 'n'.repeat(1900) }, status: 'done' as const, result: 'r'.repeat(5000) }))
+    const [stored] = plainWidgetChat([msg('m1', { role: 'assistant', events: huge })])
+    expect(stored!.events).toHaveLength(80)
+    expect(JSON.stringify(stored!.events).length).toBeLessThanOrEqual(48_000)
+  })
+
+  it('never leaves the device on publish — the artifact projection has no timeline', async () => {
+    const { publishableChat } = await import('~/utils/community/widgetArtifact')
+    const published = publishableChat([msg('m1', { role: 'assistant', content: 'Built.', events, at: 5 })])
+    expect(published).toHaveLength(1)
+    expect(JSON.stringify(published)).not.toContain('probe_url')
+    expect(published[0]).not.toHaveProperty('events')
+  })
+})
+
+describe('plot events', () => {
+  it('keeps a valid inline chart and drops an unusable one', () => {
+    const base: WidgetChatMessage = { id: 'p', role: 'assistant', content: 'Here.' }
+    const [kept] = plainWidgetChat([{
+      ...base,
+      events: [
+        { id: 'ok', type: 'plot', spec: { type: 'line', title: 'BTC', series: [{ name: 'close', values: [1, 2] }] } },
+        { id: 'bad', type: 'plot', spec: { type: 'pie', series: [] } } as never
+      ]
+    }])
+    expect(kept!.events).toEqual([{ id: 'ok', type: 'plot', spec: { type: 'line', title: 'BTC', series: [{ name: 'close', values: [1, 2] }] } }])
+  })
+})

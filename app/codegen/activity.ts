@@ -8,13 +8,28 @@
 // proxy route share one vocabulary (mirrors usage.ts).
 //
 // Wire format (platform proxy → browser): the proxy interleaves activity records
-// into the SAME text stream that carries the code. Each record is ACTIVITY_MARKER
+// into the SAME text stream that carries the code. The record vocabulary is the union
+// below — phase / thinking / tool (start + end, with id, bounded args, ok, result, meta,
+// ms) / agent (a lane: the verifier or a subagent) / search / todo / usage (per round)
+// / widget-delta / widget-append / widget / done / error. EXTENSIONS ARE ADDITIVE: a
+// deployed older client ignores record kinds and fields it does not know (its dispatch
+// reads named fields and has no default branch), so a new server may always emit more
+// than an old client reads — never less, and never a changed meaning.
+//
+// Records of the same text stream:  Each record is ACTIVITY_MARKER
 // (ASCII "record separator", which can never appear in generated source) + compact
 // JSON + '\n'. JSON.stringify escapes every control char (U+0000–U+001F) as \uXXXX,
 // so a record body can never contain a raw marker, TURN_RESET ('\f'), USAGE_MARKER
 // ('\x1f') or a literal newline — the client splits records out unambiguously BEFORE
 // the code text reaches sanitizeCode / the turn-reset / usage-trailer logic. A server
 // that emits no records parses identically to plain text (backward compatible).
+
+import type { WidgetTodoItem, WidgetToolMeta } from './turnEvents'
+import type { PlotSpec } from './replTool'
+
+/** Characters of a tool result carried on the wire — the row shows a summary; the model
+ *  already read the whole thing. */
+export const TOOL_RESULT_WIRE_CHARS = 600
 
 export type ActivityPhase =
   | 'idle'
@@ -33,10 +48,19 @@ export type ActivityLoopPhase = 'thinking' | 'reading-docs' | 'writing' | 'repai
  *  `count` is how many endpoints a working verifier is probing; `issues` is what
  *  a finished one found (0 = clean). Rendered as an agent lane in the builder tab. */
 export interface AgentActivity {
+  /** The lane: 'verifier', or a subagent's run_agent tool_use id. */
   id: string
-  state: 'working' | 'done'
+  state: 'working' | 'done' | 'failed'
+  /** What kind of lane; absent on old streams (= the verifier). */
+  role?: 'research' | 'review' | 'verifier'
+  /** A subagent's task, shortened. */
+  title?: string
   count?: number
   issues?: number
+  /** A finished subagent: output tokens it spent, wall time, and the head of its report. */
+  tokens?: number
+  ms?: number
+  summary?: string
 }
 
 export type ActivityEvent =
@@ -44,13 +68,32 @@ export type ActivityEvent =
   | { t: 'thinking'; d: string }
   // `agent` attributes a tool run to a concurrent lane (e.g. the verifier's own
   // probes) — absent means the main builder, which keeps old streams parsing.
-  | { t: 'tool'; name: string; input?: string; done?: boolean; agent?: string }
+  // `input` is the human label (kept for old clients); `id` is the tool_use id, `args`
+  // the bounded structured input (see turnEvents.boundToolInput), and the end record
+  // carries `ok`, `ms`, a capped `result` and structured `meta` for the transcript row.
+  | {
+      t: 'tool'
+      name: string
+      input?: string
+      done?: boolean
+      agent?: string
+      id?: string
+      args?: Record<string, unknown>
+      ok?: boolean
+      ms?: number
+      result?: string
+      meta?: WidgetToolMeta
+    }
   // A concurrent build agent changed state (see AgentActivity).
   | ({ t: 'agent' } & AgentActivity)
   // A web_search server-tool call: the `start` record carries the query; the `done`
   // record carries the results (or an error). Emitted by the platform proxy so the
   // browser records the same web searches BYOK mode observes from the SDK directly.
-  | { t: 'search'; query?: string; results?: { title: string; url: string }[]; error?: string; done?: boolean }
+  | { t: 'search'; query?: string; results?: { title: string; url: string }[]; error?: string; done?: boolean; id?: string; agent?: string }
+  // The model replaced its todo list (set_todos) — rendered as a checklist, in place.
+  | { t: 'todo'; items: WidgetTodoItem[] }
+  // One model round's token usage, live (the \x1f trailer stays the authoritative total).
+  | { t: 'usage'; round: number; agent?: string; input: number; output: number; cacheRead: number; cacheWrite: number }
   // Incremental write_widget tool input as it streams in (chat mode). The partial
   // module source rides in the record body; JSON.stringify escapes its newlines/
   // braces so it can never be mistaken for surrounding text or another marker.
@@ -75,6 +118,12 @@ export type ActivityEvent =
   // The stream reached its natural end. Emitted LAST on every successful platform
   // response so the browser can tell "the model finished" from "the connection died
   // before it said anything" — see the `error` record below for why that mattered.
+  // The model drew a chart inline (plot_data / a `{ plot }` from run_js) — see replTool.ts.
+  | { t: 'plot'; spec: PlotSpec }
+  // The server-side loop needs the TAB to run something (run_js): the console the
+  // call needs is the widget's REPL frame in the browser. The tab executes and answers
+  // through /api/widgets/jobs/:id/tool-result; the loop polls the job row meanwhile.
+  | { t: 'browser-tool'; jobId: string; toolUseId: string; name: 'run_js'; input: Record<string, unknown> }
   | { t: 'done' }
   // A terminal upstream failure that happened AFTER the response headers went out.
   // Streaming routes answer 200 the moment they open the stream, so from then on an

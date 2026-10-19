@@ -9,7 +9,7 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, ref, watch, type Ref } from 'vue'
 import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -20,8 +20,12 @@ import { useConnections } from '~/composables/connections/useConnections'
 import {
   attachmentBlocks,
   toChatAttachment,
-  useWidgetChatAttachments
+  useWidgetChatAttachments,
+  type StagedAttachment
 } from '~/composables/widgets/useWidgetChatAttachments'
+import { messageUsage } from '~/widgets/chatTranscript'
+import type { ChatMode } from '~/widgets/chatCommands'
+import { addUsage, zeroUsage } from '~/codegen/usage'
 import {
   AiStreamInterruptedError,
   AiUnavailableError,
@@ -181,10 +185,48 @@ async function resolvePinned(ids: string[]): Promise<{ id: string; name: string 
 // pulls in the AI client, connections and prefs).
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
+/** A prompt typed while a turn was running, waiting its turn. */
+export interface QueuedPrompt {
+  id: string
+  text: string
+  attachments?: StagedAttachment[]
+  plan?: boolean
+  mentionedFiles?: string[]
+  at: number
+}
+
+/** A local, never-persisted line in the transcript (`/help`, `/cost`). */
+export interface ChatNote {
+  id: string
+  kind: 'help' | 'cost' | 'info'
+  text?: string
+  at: number
+}
+
+/** Composer state per widget, shared by every instance of this composable (the chat
+ *  panel, the runtime host's auto-repair scope, the Docs tab, the links rebuild bar,
+ *  the Copilot's tool deps) and surviving any of them unmounting. Module-level like
+ *  `_contextVenues` — plain refs, so it needs no Nuxt app (the send() tests run bare). */
+interface ComposerState {
+  queue: Ref<QueuedPrompt[]>
+  mode: Ref<ChatMode>
+  notes: Ref<ChatNote[]>
+}
+const _composerState = new Map<string, ComposerState>()
+function composerState(widgetId: string): ComposerState {
+  let state = _composerState.get(widgetId)
+  if (!state) {
+    state = { queue: ref([]), mode: ref<ChatMode>('build'), notes: ref([]) }
+    _composerState.set(widgetId, state)
+  }
+  return state
+}
+
 export function useWidgetChat(widgetId: () => string) {
   // `thinking` is the live reasoning feed for this widget's run — read here so a turn
   // the user STOPS keeps the reasoning it had gathered, exactly like a settled one.
-  const { chatMessages, generating, activeTurnId, thinking } = useWidgetGeneration(widgetId())
+  // `events` is the live timeline: the Stop path reads the partial prose from it.
+  const { chatMessages, generating, activeTurnId, thinking, events: liveEvents } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
@@ -197,6 +239,71 @@ export function useWidgetChat(widgetId: () => string) {
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
+
+  // Composer state that must outlive any one instance of this composable (it is built
+  // by the chat panel, the runtime host's auto-repair scope, the Docs tab, the links
+  // rebuild bar and the Copilot's tool deps): a queue of prompts typed mid-turn, the
+  // build/plan mode for the next turn, and local notes. All per widget, none persisted.
+  const { queue, mode, notes } = composerState(widgetId())
+
+  function enqueue(item: Omit<QueuedPrompt, 'id' | 'at'>): QueuedPrompt {
+    const q: QueuedPrompt = { id: uid(), at: Date.now(), ...item }
+    queue.value = [...queue.value, q]
+    return q
+  }
+  function dequeue(id: string): void {
+    queue.value = queue.value.filter((q) => q.id !== id)
+  }
+  /** Empty the queue and hand its items back (Stop returns them to the composer). */
+  function takeQueue(): QueuedPrompt[] {
+    const items = queue.value
+    queue.value = []
+    return items
+  }
+  function setMode(next: ChatMode): void {
+    mode.value = next
+  }
+  function note(kind: ChatNote['kind'], text?: string): void {
+    notes.value = [...notes.value, { id: uid(), kind, text, at: Date.now() }]
+  }
+  function clearNotes(): void {
+    notes.value = []
+  }
+  /** Everything this thread has spent so far (every assistant turn's usage). */
+  const cost = computed(() => {
+    let total = zeroUsage()
+    let turns = 0
+    for (const m of chatMessages.value) {
+      if (m.role !== 'assistant') continue
+      const u = messageUsage(m)
+      if (!u) continue
+      turns++
+      total = addUsage(total, u)
+    }
+    return { turns, usage: total }
+  })
+
+  /** The last text block of the live timeline — the partial answer a Stop keeps. */
+  function livePartialText(): string {
+    const list = liveEvents?.value ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ev = list[i]!
+      if (ev.type === 'text') return ev.text
+    }
+    return ''
+  }
+
+  /** Send the next queued prompt once the composer is free. One at a time, on a
+   *  microtask so the settling turn's own finally has fully unwound first. */
+  function drainQueue(): void {
+    const next = queue.value[0]
+    if (!next || generating.value || builds.value[widgetId()]) return
+    queue.value = queue.value.slice(1)
+    queueMicrotask(() => {
+      if (next.attachments?.length) attachments.restage(next.attachments)
+      void send(next.text, { plan: next.plan, mentionedFiles: next.mentionedFiles })
+    })
+  }
 
   /**
    * Tell the server this turn's result is durably persisted on the client, so its build job
@@ -655,7 +762,10 @@ export function useWidgetChat(widgetId: () => string) {
     }
   }
 
-  async function send(text: string, opts?: { auto?: boolean }): Promise<{ builtVersion: boolean } | null> {
+  async function send(
+    text: string,
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+  ): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
@@ -796,6 +906,10 @@ export function useWidgetChat(widgetId: () => string) {
     // Wall-clock for THIS turn: what the user actually waits, so the cost of turning
     // reasoning on is visible next to the tokens it spent.
     const startedAt = Date.now()
+    // The prose streamed so far — what is on screen when the user reaches for Stop.
+    // A local string, not a per-chunk patch of the messages array (which re-rendered the
+    // whole thread per token); the transcript paints the live turn from the timeline.
+    let partialText = ''
     // Whether the request actually left. The catch below reads a settled-but-error-free
     // AI layer as "the user pressed Stop" and retracts the turn — true only once a turn
     // is in flight. Before that the same state means the turn died while being ASSEMBLED,
@@ -891,7 +1005,7 @@ export function useWidgetChat(widgetId: () => string) {
       // Turbo is read once per turn: the request and the usage record must agree on it.
       const turbo = prefs.value.turbo
       const { billingModel } = turnModel(aiModel.value, turbo ? 'fast' : undefined)
-      const { text: reply, code, files, usage, thinking, actions } = await ai.chat({
+      const { text: reply, code, files, usage, thinking, actions, events } = await ai.chat({
         apiMessages,
         previousFiles: currentFiles,
         docIndex,
@@ -908,7 +1022,14 @@ export function useWidgetChat(widgetId: () => string) {
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
         speed: turbo ? 'fast' : undefined,
-        onText: (full) => patch(asstId, { content: full }),
+        // Plan mode is an intent for the NEXT turn: explicit from a queued prompt, else
+        // the composer's current mode. The @-mentioned files are inlined server-side.
+        plan: opts?.plan ?? (opts?.auto ? false : mode.value === 'plan'),
+        mentionedFiles: opts?.mentionedFiles,
+        // No per-chunk `content` patch: the transcript renders the pending message from
+        // the live timeline (useWidgetGeneration.events); replacing the whole messages
+        // array per token was the costliest thing on the page during a build.
+        onText: (full) => { partialText = full },
         // The model declared the widget's HTTP API. Saved as a DRAFT — declaring
         // an API never publishes it; the author does that from the API tab,
         // where the consequences of spending their own credentials are stated.
@@ -940,6 +1061,7 @@ export function useWidgetChat(widgetId: () => string) {
         pending: false,
         actions: actions.length ? actions : undefined,
         thinking: thinking.trim() || undefined,
+        events: events?.length ? events : undefined,
         usage: usageForAnswerDisplay(usage && totalTokens(usage) > 0 ? usage : null, content || reply),
         durationMs: Date.now() - startedAt,
         promptTokens
@@ -1009,7 +1131,7 @@ export function useWidgetChat(widgetId: () => string) {
         // transcript stays honest about why it ends mid-sentence, and keep the reasoning
         // gathered so far. An empty placeholder still goes, prompt and all: there is
         // nothing to keep and a blank bubble is worse than no bubble.
-        const partial = chatMessages.value.find((m) => m.id === asstId)?.content ?? ''
+        const partial = partialText || livePartialText() || (chatMessages.value.find((m) => m.id === asstId)?.content ?? '')
         if (partial.trim()) {
           patch(asstId, {
             content: partial,
@@ -1017,6 +1139,7 @@ export function useWidgetChat(widgetId: () => string) {
             stopped: true,
             retryable: true,
             thinking: thinking.value.trim() || undefined,
+            events: liveEvents?.value?.length ? liveEvents.value.slice() : undefined,
             durationMs: Date.now() - startedAt
           })
           persist()
@@ -1103,6 +1226,8 @@ export function useWidgetChat(widgetId: () => string) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true })
         persist()
       }
+      // A prompt typed while this turn ran goes out now that the composer is free.
+      drainQueue()
     }
   }
 
@@ -1125,7 +1250,10 @@ export function useWidgetChat(widgetId: () => string) {
    *    which is how a build started on another device, or before a reload, can be named
    *    at all.
    */
-  function stop(): void {
+  function stop(): QueuedPrompt[] {
+    // The queue is taken BEFORE the abort, so the settling turn's drain finds nothing
+    // and nothing fires after an interrupt; the caller puts the texts back in the draft.
+    const returned = takeQueue()
     let turnId = activeTurnId.value
     if (!turnId) {
       for (let i = chatMessages.value.length - 1; i >= 0; i--) {
@@ -1139,6 +1267,7 @@ export function useWidgetChat(widgetId: () => string) {
     compactController?.abort()
     ai.abort(turnId ?? undefined)
     clearBuildMirror()
+    return returned
   }
 
   /** Retry the last turn (after a transient failure): drop the failed assistant
@@ -1168,6 +1297,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
+    notes.value = []
     clearContextVenues(widgetId())
     persist({ replace: true })
   }
@@ -1212,6 +1342,17 @@ export function useWidgetChat(widgetId: () => string) {
     backgroundBuilding,
     stop,
     reset,
+    // Composer state shared across every instance of this widget's chat.
+    queue,
+    enqueue,
+    dequeue,
+    takeQueue,
+    mode,
+    setMode,
+    notes,
+    note,
+    clearNotes,
+    cost,
     // How full the next request is, and the fold that empties it.
     contextTokens,
     contextLimit,
