@@ -663,6 +663,13 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
   container: widget-chat / inline-size;
 }
 
+/* The column's height is assigned by the flex parent, so size containment here
+   does not ask the composer to size itself. Descendants read it as cqh to keep
+   the field from outgrowing a short widget. */
+.chat-col {
+  container: widget-chat-col / size;
+}
+
 /* Where a rail jump landed. */
 :deep(.message-flash) {
   border-radius: 0.5rem;

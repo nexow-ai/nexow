@@ -378,6 +378,7 @@
 .wc-composer {
   position: relative;
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 6px;
   border: 1px solid var(--ui-border);
@@ -392,10 +393,11 @@
 }
 .wc-composer--busy { border-color: color-mix(in oklch, var(--ui-primary) 35%, transparent); }
 .wc-composer--plan { border-style: dashed; }
-.wc-composer-row { display: flex; align-items: flex-start; gap: 0.4rem; }
+.wc-composer-row { display: flex; flex: none; align-items: flex-start; gap: 0.4rem; }
 .wc-prompt { color: var(--wc-run); font-weight: 700; line-height: 1.55; }
 .wc-textarea {
-  flex: 1;
+  display: block;
+  width: 100%;
   min-width: 0;
   resize: none;
   border: none;
@@ -405,12 +407,17 @@
   color: var(--wc-fg);
   line-height: 1.55;
   padding: 0;
+  overflow-y: auto;
+  /* One line until the draft needs more. The cap tracks the chat column (a size
+     container — see PromptChat `.chat-col`) so a short tile never grows a 10rem
+     empty well. The 2.6rem floor keeps a collapsed column (0cqh) from zeroing it. */
   max-height: 10rem;
+  max-height: min(10rem, max(2.6rem, 32cqh));
 }
 .wc-textarea::placeholder { color: var(--wc-dim); }
 .wc-textarea:disabled { opacity: 0.6; }
 /* suggestion overlay: sits exactly over the first textarea line, clicks fall through */
-.wc-field { position: relative; display: flex; flex: 1; min-width: 0; }
+.wc-field { position: relative; display: block; flex: 1; min-width: 0; }
 .wc-suggest {
   position: absolute;
   inset: 0;
@@ -496,6 +503,23 @@
 .wc-palette-desc { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── width responses (the chat row is an inline-size container, see PromptChat) ── */
+/* Short column: the hint and the padding are the first thing to give, so the
+   thread keeps a few lines above a one-row field. */
+@container widget-chat-col (max-height: 22rem) {
+  .wc-hint { display: none; }
+  .wc-composer-wrap { gap: 0; padding-bottom: 6px; }
+  .wc-composer { padding: 6px 8px; gap: 4px; }
+  .wc-toolbar { margin-top: 4px; }
+  /* Labels wrapping onto a second row is what makes the box taller than a
+     short column. Icons stay; the tooltips still name them. */
+  .composer-toggle-label, .send-kbd { display: none; }
+  .composer-toggles { flex-wrap: nowrap; }
+}
+@container widget-chat-col (max-height: 14rem) {
+  .wc-textarea { max-height: 2.6rem; }
+  .wc-composer { padding: 4px 8px; gap: 2px; }
+}
+
 @container widget-chat (max-width: 22rem) {
   .wc, .wc-composer-wrap { --wc-gutter: 1rem; --wc-fs: 11.5px; --wc-pad: 12px; }
   .wc-hint-text, .composer-toggle-label, .send-kbd, .user-msg-action-label { display: none; }

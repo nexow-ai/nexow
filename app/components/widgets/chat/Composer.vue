@@ -221,15 +221,38 @@ function onSelect(e: Event) {
 }
 
 const MAX_ROWS = 8
+const LINE = 18
+// Measure from a collapsed height. `height: auto` reports the stretched size when a
+// short widget's column has already flexed the field open, and that reading then
+// locks the empty box at its cap (a 10rem well in a tile that can barely hold it).
 function autoGrow() {
   const ta = textarea.value
   if (!ta) return
-  ta.style.height = 'auto'
-  const line = 18
-  ta.style.height = `${Math.min(ta.scrollHeight, line * MAX_ROWS + 12)}px`
+  // Unhook while the field is collapsed: that intermediate box would resize the
+  // column and the observer would call straight back in.
+  growObserver?.disconnect()
+  ta.style.height = '0px'
+  const cap = Number.parseFloat(getComputedStyle(ta).maxHeight)
+  const max = Number.isFinite(cap) && cap > 0 ? cap : LINE * MAX_ROWS + 12
+  const next = Math.min(Math.max(ta.scrollHeight, LINE), max)
+  ta.style.height = `${next}px`
+  const col = ta.closest('.chat-col')
+  if (col && growObserver) growObserver.observe(col)
 }
 watch(draft, () => { if (textarea.value && textarea.value.value !== draft.value) { textarea.value.value = draft.value; autoGrow() } })
-onMounted(autoGrow)
+
+let growObserver: ResizeObserver | null = null
+onMounted(() => {
+  autoGrow()
+  const col = textarea.value?.closest('.chat-col')
+  if (!col || typeof ResizeObserver === 'undefined') return
+  // The cap is a fraction of the column (see widget-chat.css). Re-measure when the
+  // tile is dragged so a long draft shrinks with the widget and grows back when
+  // there is room again.
+  growObserver = new ResizeObserver(() => autoGrow())
+  growObserver.observe(col)
+})
+onBeforeUnmount(() => growObserver?.disconnect())
 
 // Rotating suggestion while the draft is empty. It is painted as an overlay (not the
 // native placeholder) so a Tab key chip can sit after the text; Tab copies it into the
