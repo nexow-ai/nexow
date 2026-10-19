@@ -9,7 +9,7 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed, getCurrentInstance, ref, watch, type Ref } from 'vue'
+import { computed, getCurrentInstance, ref, watch } from 'vue'
 import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -20,8 +20,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import {
   attachmentBlocks,
   toChatAttachment,
-  useWidgetChatAttachments,
-  type StagedAttachment
+  useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
 import { messageUsage } from '~/widgets/chatTranscript'
 import type { ChatMode } from '~/widgets/chatCommands'
@@ -186,42 +185,10 @@ async function resolvePinned(ids: string[]): Promise<{ id: string; name: string 
 // pulls in the AI client, connections and prefs).
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
-/** A prompt typed while a turn was running, waiting its turn. */
-export interface QueuedPrompt {
-  id: string
-  text: string
-  attachments?: StagedAttachment[]
-  plan?: boolean
-  mentionedFiles?: string[]
-  at: number
-}
-
-/** A local, never-persisted line in the transcript (`/help`, `/cost`). */
-export interface ChatNote {
-  id: string
-  kind: 'help' | 'cost' | 'info'
-  text?: string
-  at: number
-}
-
-/** Composer state per widget, shared by every instance of this composable (the chat
- *  panel, the runtime host's auto-repair scope, the Docs tab, the links rebuild bar,
- *  the Copilot's tool deps) and surviving any of them unmounting. Module-level like
- *  `_contextVenues` — plain refs, so it needs no Nuxt app (the send() tests run bare). */
-interface ComposerState {
-  queue: Ref<QueuedPrompt[]>
-  mode: Ref<ChatMode>
-  notes: Ref<ChatNote[]>
-}
-const _composerState = new Map<string, ComposerState>()
-function composerState(widgetId: string): ComposerState {
-  let state = _composerState.get(widgetId)
-  if (!state) {
-    state = { queue: ref([]), mode: ref<ChatMode>('build'), notes: ref([]) }
-    _composerState.set(widgetId, state)
-  }
-  return state
-}
+// The composer's queue, mode and notes live in a leaf module so the widget host can read
+// the queue without importing this composable.
+import { composerState, type ChatNote, type QueuedPrompt } from '~/widgets/chatComposerState'
+export type { ChatNote, QueuedPrompt }
 
 export function useWidgetChat(widgetId: () => string) {
   // `thinking` is the live reasoning feed for this widget's run — read here so a turn

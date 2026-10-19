@@ -8,6 +8,8 @@ import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 import { rememberPoster, resetPosters } from '~/widgets/posters'
+import { composerState } from '~/widgets/chatComposerState'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -212,6 +214,30 @@ describe('WidgetView', () => {
 
     expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
     expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+  })
+})
+
+// ---- A build landing --------------------------------------------------------
+// A landed build shows the running widget, unless the user queued more prompts behind
+// it: then the conversation stays on screen until the last of them lands.
+describe('WidgetView — a build landing', () => {
+  it('shows the widget, but keeps the chat open while prompts are queued behind the build', async () => {
+    const id = 'land1'
+    activeCode.value = 'export function render(){}'
+    await mount({ widget: { ...widget, id } })
+    const view = useWidgetView()
+    const { revision } = useWidgetGeneration(id)
+    view.set(id, 'prompt')
+
+    composerState(id).queue.value = [{ id: 'q1', text: 'make it green', at: 1 }]
+    revision.value++
+    await flushPromises()
+    expect(view.get(id)).toBe('prompt')
+
+    composerState(id).queue.value = []
+    revision.value++
+    await flushPromises()
+    expect(view.get(id)).toBe('ui')
   })
 })
 
