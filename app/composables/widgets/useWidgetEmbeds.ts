@@ -16,14 +16,29 @@
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 
 export function useWidgetEmbeds() {
-  // widget id → the URL its host embed is pointing at. Camera embeds carry the
-  // `device:camera` pseudo-URL, which is not a site, so they are left out: a
-  // camera widget has no preview to show and falls back to its glyph.
+  // widget id → the URL its host embed is pointing at. Camera and phone embeds
+  // carry `device:*` pseudo-URLs, which are not sites, so they are left out: such
+  // a widget has no site preview to show and falls back to its glyph.
   const embeds = useState<Record<string, string>>('nexow-widget-embeds', () => ({}))
+  // widget id → the KIND of its host embed, for the readers that only need to know
+  // "is something painted over the sandbox" (the thumbnail capture, the menus).
+  const kinds = useState<Record<string, EmbeddedMedia['kind']>>('nexow-widget-embed-kinds', () => ({}))
+
+  function setKind(widgetId: string, kind: EmbeddedMedia['kind'] | null): void {
+    if ((kinds.value[widgetId] ?? null) === kind) return
+    if (!kind) {
+      const next = { ...kinds.value }
+      delete next[widgetId]
+      kinds.value = next
+      return
+    }
+    kinds.value = { ...kinds.value, [widgetId]: kind }
+  }
 
   /** Record (or clear) what a widget's host embed is showing. */
   function setWidgetEmbed(widgetId: string, media: EmbeddedMedia | null): void {
-    const url = media && media.kind !== 'camera' && media.kind !== 'pc' ? media.url : null
+    setKind(widgetId, media?.kind ?? null)
+    const url = media && (media.kind === 'iframe' || media.kind === 'video') ? media.url : null
     if (embeds.value[widgetId] === url) return
     if (!url) {
       if (!(widgetId in embeds.value)) return
@@ -40,5 +55,10 @@ export function useWidgetEmbeds() {
     return embeds.value[widgetId]
   }
 
-  return { embeds, setWidgetEmbed, embedUrlFor }
+  /** What kind of host embed a live widget is showing, if any. */
+  function embedKindFor(widgetId: string): EmbeddedMedia['kind'] | undefined {
+    return kinds.value[widgetId]
+  }
+
+  return { embeds, setWidgetEmbed, embedUrlFor, embedKindFor }
 }

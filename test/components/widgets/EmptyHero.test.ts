@@ -66,7 +66,7 @@ describe('EmptyHero — Insert website', () => {
     wrapper = null
   })
 
-  it('opens this widget’s chat from Insert Spreadsheet, keeps Phone coming soon, and enables Insert PC', async () => {
+  it('opens this widget’s chat from Insert Spreadsheet, and enables Phone and Insert PC', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
 
@@ -80,11 +80,10 @@ describe('EmptyHero — Insert website', () => {
     expect(wrapper.emitted('create-prompt')).toHaveLength(1)
     expect(useWidgetDraft(() => widgetId).draft.value).toBe('Insert a spreadsheet')
 
-    const phone = wrapper.findAll('button').find((b) => b.text().includes('Insert Phone'))
+    const phone = wrapper.findAll('button').find((b) => b.text().includes('Add a phone'))
     const pc = wrapper.findAll('button').find((b) => b.text().includes('Insert PC'))
-    // Phone is still a coming-soon stub; Insert PC is now live (opens the PC picker).
-    expect(phone?.attributes('aria-disabled')).toBe('true')
-    expect(pc?.attributes('aria-disabled')).toBeUndefined()
+    expect(phone?.attributes('disabled')).toBeUndefined()
+    expect(pc?.attributes('disabled')).toBeUndefined()
     await phone?.trigger('click')
     expect(wrapper.emitted('create-prompt')).toHaveLength(1)
   })

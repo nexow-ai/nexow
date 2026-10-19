@@ -9,10 +9,13 @@
 //     403 before anything is touched: `reauth` without a second factor,
 //     `stepUp: 'mfa'` with one (aal2 AND a fresh factor).
 //   * WHAT ORDER. Stripe first — an account must never be erased while it can
-//     still be charged — then Storage, then the anonymizing RPC, then the auth
-//     user, then a log row that names nobody.
+//     still be charged — then the phones (a number and a device at two providers
+//     that no cascade releases, torn down while the rows still name them), then
+//     Storage, then the anonymizing RPC, then the auth user, then a log row that
+//     names nobody.
 //   * FAILING IN THE RIGHT DIRECTION. A Stripe error stops everything: nothing
-//     else is deleted. A Storage error stops before the auth user goes.
+//     else is deleted. A phone still releasing stops before any data goes. A
+//     Storage error stops before the auth user goes.
 //   * IDEMPOTENCY. A retry after a success answers success without touching
 //     anything; a retry after a partial failure finishes the job without
 //     billing twice.
@@ -52,6 +55,9 @@ const state = vi.hoisted(() => ({
   } as { profiles: Row[]; credit_accounts: Row[]; account_deletion_log: Row[] } & Record<string, Row[]>,
   storage: [] as { bucket_id: string; name: string }[],
   failStorageRemove: false,
+  /** What the phones step answers: phones still releasing, or a throw. */
+  phonesRemaining: 0,
+  failPhones: false,
   failRpc: new Set<string>(),
   stripe: {
     subscriptions: [] as { id: string; status: string }[],
@@ -181,6 +187,16 @@ vi.mock('~~/server/utils/billing/stripe', () => ({
   }
 }))
 
+// The phones step at its seam: teardownAccountPhones' own logic is
+// test/server/phonesTeardown.test.ts's.
+vi.mock('~~/server/utils/phones/teardown', () => ({
+  teardownAccountPhones: vi.fn(async () => {
+    state.log.push('phones:teardown')
+    if (state.failPhones) throw new Error('phones read: down')
+    return state.phonesRemaining
+  })
+}))
+
 let requestBody: unknown = null
 
 beforeAll(() => {
@@ -251,6 +267,8 @@ beforeEach(() => {
     { bucket_id: 'profile-posts', name: `${USER}/p1/1.png` }
   ]
   state.failStorageRemove = false
+  state.phonesRemaining = 0
+  state.failPhones = false
   state.failRpc = new Set()
   state.stripe = {
     subscriptions: [
@@ -339,7 +357,7 @@ describe('typed confirmation', () => {
 // ───────────────────────────────── steps ────────────────────────────────────
 
 describe('the deletion', () => {
-  it('runs billing → storage → data → auth user → log, in that order', async () => {
+  it('runs billing → phones → storage → data → auth user → log, in that order', async () => {
     await expect(call()).resolves.toEqual({ deleted: true })
 
     expect(mutations()).toEqual([
@@ -347,6 +365,7 @@ describe('the deletion', () => {
       // Only the live subscription is cancelled, at once and without proration.
       'stripe:subscriptions.cancel:sub_live:noprorate',
       'stripe:customers.del',
+      'phones:teardown',
       'storage:remove:avatars:1',
       'storage:remove:dm-media:1',
       'storage:remove:profile-posts:2',
@@ -397,6 +416,28 @@ describe('the deletion', () => {
     expect(state.tables.account_deletion_log[0]?.stripe_customer_removed).toBe(false)
   })
 
+  it('stops while a phone is still releasing: no data goes (502 phones)', async () => {
+    state.phonesRemaining = 1
+    const res = await refusal(call())
+    expect(res.status).toBe(502)
+    expect(res.data).toEqual({ step: 'phones' })
+    expect(mutations()).toEqual([
+      'stripe:subscriptions.list',
+      'stripe:subscriptions.cancel:sub_live:noprorate',
+      'stripe:customers.del',
+      'phones:teardown'
+    ])
+    expect(state.storage).toHaveLength(4)
+    expect(state.authUser).not.toBeNull()
+  })
+
+  it('stops when the phones cannot even be read (502 phones)', async () => {
+    state.failPhones = true
+    const res = await refusal(call())
+    expect(res.data).toEqual({ step: 'phones' })
+    expect(state.log).not.toContain('rpc:prepare_account_deletion')
+  })
+
   it('stops at a Storage failure before the auth user goes (502 storage)', async () => {
     state.failStorageRemove = true
     const res = await refusal(call())
@@ -442,6 +483,18 @@ describe('idempotency', () => {
     // The customer id was cleared once Stripe confirmed: the retry never calls it.
     expect(state.log.some((l) => l.startsWith('stripe:'))).toBe(false)
     expect(state.storage).toEqual([])
+    expect(state.authUser).toBeNull()
+  })
+
+  it('finishes once the phones are gone, without billing twice', async () => {
+    state.phonesRemaining = 1
+    await refusal(call())
+
+    state.phonesRemaining = 0
+    state.log = []
+    await expect(call()).resolves.toEqual({ deleted: true })
+    expect(state.log.some((l) => l.startsWith('stripe:'))).toBe(false)
+    expect(mutations()[0]).toBe('phones:teardown')
     expect(state.authUser).toBeNull()
   })
 

@@ -66,7 +66,7 @@ import {
 } from '~/widgets/apps/bridgeReplies'
 import { appManifestOf } from '~/widgets/apps/tree'
 import type { Json } from '~/types/database.types'
-import { resolveCameraEmbed, resolvePcEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolveMediaEmbed, resolvePcEmbed, resolvePhoneEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
@@ -1369,12 +1369,15 @@ export function useWidgetBridge(opts: {
   }
 
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'pc') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'pc' || m.method === 'phone') {
       Promise.resolve()
         .then(async () => {
           const media =
             m.method === 'pc' ? resolvePcEmbed(resolvePcParams(m.params))
             : m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
+            // No gate and no server call here: the overlay itself asks the server for
+            // a session, and THAT is where ownership and the plan are checked.
+            : m.method === 'phone' ? resolvePhoneEmbed((m.params ?? {}) as { id?: unknown; title?: unknown })
             : m.method === 'web' ? (
                 opts.inertEmbeds?.()
                   ? (() => {

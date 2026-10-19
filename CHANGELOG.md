@@ -2,6 +2,51 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.42.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.6...v0.42.1-dev.7) (2026-10-19)
+
+
+### Bug Fixes
+
+* **phones:** let account deletion run before migration 0170 ([440fc7b](https://github.com/nexow-ai/nexow/commit/440fc7b69d67c241a35917e8f45c5ff15f595c09))
+
+## [0.42.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.5...v0.42.1-dev.6) (2026-10-19)
+
+
+### Bug Fixes
+
+* **scripts:** print the review credentials before checking the profile ([1043f78](https://github.com/nexow-ai/nexow/commit/1043f784cfff19d196598217eba69f3ff79beea3))
+
+
+### Features
+
+* **scripts:** put the store review account on Elite ([ba6b45b](https://github.com/nexow-ai/nexow/commit/ba6b45b888859ecc4c3b3d14aacaad8c0647fa35))
+
+## [0.42.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.4...v0.42.1-dev.5) (2026-10-19)
+
+
+### Bug Fixes
+
+* **deeplink:** name the Android app ai.nexow.app in assetlinks.json ([c884cec](https://github.com/nexow-ai/nexow/commit/c884cec11451f49342d35eb1ddff0f424a192f98))
+
+## [0.42.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.3...v0.42.1-dev.4) (2026-10-19)
+
+
+### Bug Fixes
+
+* **dashboard:** type the canvas paper's position as a literal ([f0b212b](https://github.com/nexow-ai/nexow/commit/f0b212b84f9f9a3f38fea003d7443e409fb52d24))
+
+## [0.42.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.2...v0.42.1-dev.3) (2026-10-19)
+
+
+### Bug Fixes
+
+* **chrome:** stop calling unobserve on a MutationObserver ([4ba61ac](https://github.com/nexow-ai/nexow/commit/4ba61ac64ac3ee6b64d2aa8dce804ed31febc1a2))
+
+
+### Features
+
+* **phones:** add the Phone canvas element ([880d438](https://github.com/nexow-ai/nexow/commit/880d4388dd58194a5426d6c3d150d281a5567933))
+
 ## [0.42.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.42.1-dev.1...v0.42.1-dev.2) (2026-10-18)
 
 

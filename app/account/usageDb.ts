@@ -13,9 +13,10 @@ import type { TokenUsage } from '~/codegen/usage'
 import { creditsFor } from '~/codegen/credits'
 
 /** `bot` / `agent` are the rows the pre-conversion automations wrote; a deployed
- *  widget backend's AI calls are `widget-app`; `vm` is a PC widget's metered machine
- *  time, which has no tokens — its cost is carried by `credits` below. */
-export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'widget-app' | 'copilot' | 'vm'
+ *  widget backend's AI calls are `widget-app`. `vm` is a PC widget's metered machine
+ *  time and `phone` is device minutes or number rent — neither has tokens, so the
+ *  cost is carried by `credits` below. */
+export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'widget-app' | 'copilot' | 'vm' | 'phone'
 
 export interface UsageEvent {
   id: string
@@ -31,17 +32,18 @@ export interface UsageEvent {
   versionId?: string
   /** Set for kind 'link'. */
   linkId?: string
+  /** Set for kind 'phone'. */
+  phoneId?: string
   usage: TokenUsage
-  /** Credits this event cost directly, for non-token kinds like 'vm' where the token
-   *  math yields 0. When present it is the source of truth for the event's credit cost;
-   *  token kinds leave it unset and the cost is derived from `usage`. */
+  /** A flat (non-token) charge — VM minutes, phone minutes, number rent. When present
+   *  it is the source of truth; token kinds leave it unset and derive the cost from `usage`. */
   credits?: number
 }
 
-/** What one usage event cost in credits. Non-token kinds (a VM's metered time) carry the
- *  charge directly on `credits`; token kinds derive it from the recorded usage with the
- *  same peg the server charged with. The single source of truth for both the Usage tab's
- *  rows/totals and its charts, so a credits-only VM never shows in one but not the other. */
+/** What one usage event cost in credits. Non-token kinds (a VM's metered time, phone
+ *  minutes, number rent) carry the charge directly on `credits`; token kinds derive it
+ *  from the recorded usage with the same peg the server charged with. The single source
+ *  of truth for both the Usage tab's rows/totals and its charts. */
 export function eventCredits(e: UsageEvent): number {
   return e.credits ?? creditsFor(e.usage, e.model)
 }

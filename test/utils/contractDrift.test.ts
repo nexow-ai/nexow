@@ -63,6 +63,15 @@ describe('widget contract ↔ runtime drift (#44)', () => {
     }
   })
 
+  // ctx.embed.phone is the one method the prompt documents as FORBIDDEN: the
+  // runtime must still expose it (the Phone starter calls it) and the prompt must
+  // still tell the model never to.
+  it('keeps the reserved ctx.embed.phone in the runtime and off limits in the prompt', () => {
+    expect(SANDBOX_SRCDOC).toContain("embedRequest('phone'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.embed.phone')
+    expect(WIDGET_CONTRACT_PROMPT).toMatch(/ctx\.embed\.phone[\s\S]{0,200}NEVER call it/)
+  })
+
   it('documents every OrderResult status the providers can return', () => {
     const prompt = WIDGET_CONTRACT_PROMPT.toLowerCase()
     for (const status of ['filled', 'pending', 'cancelled', 'rejected']) {

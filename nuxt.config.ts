@@ -270,9 +270,11 @@ export default defineNuxtConfig({
         // resuming each from its checkpoint.
         // widgets:apps runs due widget-app jobs, re-drives stuck deployments and
         // prunes runs/signals (server/tasks/widgets/apps.ts).
+        // phones:tick advances due phone rows (provisioning, metering, idle save,
+        // teardown) — the production driver of server/utils/phones/advance.ts.
         // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
         // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'vms:meter'],
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         '*/5 * * * *': ['billing:sweep'],
@@ -463,11 +465,49 @@ export default defineNuxtConfig({
     // default. The Android side is the fingerprint of the RELEASE signing
     // certificate, which lives in a keystore deliberately kept out of this repo
     // — so it comes from the environment, and while it is unset the route
+    // Phones (server/utils/phones/config.ts): a Twilio number plus a Genymotion
+    // SaaS Android device per phone. ALL of twilio.* and genymotion.{apiToken,
+    // goldenImageUuid, hardwareProfileUuid} plus a non-empty phones.countries are
+    // required or the feature answers 503. Set via NUXT_TWILIO_* / NUXT_GENYMOTION_*
+    // / NUXT_PHONES_* (runtimeConfig is the only source the phones:tick task can
+    // read); request handlers also accept the raw TWILIO_* / GENYMOTION_* names.
+    twilio: {
+      accountSid: '',
+      apiKeySid: '',
+      apiKeySecret: '',
+      // The AUTH TOKEN (not the API key) signs inbound webhooks.
+      authToken: '',
+      // Fixed public origin the number's webhook URLs are built from, e.g.
+      // https://x.nexow.ai — the signature is checked against this exact string.
+      webhookBaseUrl: ''
+    },
+    genymotion: {
+      apiToken: '',
+      // The golden OS image (Android + Google Play) every phone is cloned from, and
+      // the handset-shaped hardware profile. Both created once in the SaaS portal.
+      goldenImageUuid: '',
+      hardwareProfileUuid: '',
+      // Provider-side backstops passed to start-disposable (units per Genymotion;
+      // our own idle save fires well before either).
+      timeoutGlobal: 28800,
+      timeoutInactivity: 1800,
+      // Platform-wide running-device cap (PAYG concurrency, raised via sales).
+      maxOnline: 2,
+      // Device-time price per running minute, in cents.
+      minuteCents: 6
+    },
+    phones: {
+      // JSON: [{"cc":"US","type":"local"},{"cc":"GB","type":"mobile","bundleSid":"BU…","addressSid":"AD…"}]
+      countries: '',
+      idleMinutes: 10,
+      maxSessionMinutes: 240,
+      rentGraceDays: 7
+    },
     // answers 404 rather than publishing an association that verifies nothing.
     // Read it with: keytool -list -v -keystore <upload.jks> -alias <alias>
     mobileApp: {
       appleAppId: 'H2JT653RZB.ai.nexow.nexowMobile',
-      androidPackage: 'ai.nexow.nexow_mobile',
+      androidPackage: 'ai.nexow.app',
       // Comma-separated, so a key rotation can publish both at once. Override
       // with NUXT_MOBILE_APP_ANDROID_CERT_SHA256.
       androidCertSha256: ''
@@ -812,7 +852,10 @@ export default defineNuxtConfig({
         'buffer',
         'idb',
         'marked',
-        'tweetnacl'
+        'tweetnacl',
+        // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed
+        // here only so dev does not reload the page the first time a phone streams.
+        '@genymotion/device-web-player'
       ]
     }
   }

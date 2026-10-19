@@ -273,6 +273,14 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   onProgress?.('collab')
   await endLiveCollabSessions(client, userId)
 
+  //    Phones are PAID provider resources (a rented number, a cloud device) that a
+  //    cloud wipe cannot release — and `user_docs_wipe()` refuses while one is
+  //    provisioned (0170). Refuse here first, with a reason the person can act on.
+  const { count: phoneCount } = await client.from('phones').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+  if ((phoneCount ?? 0) > 0) {
+    throw new Error('Delete your phones before turning on privacy mode')
+  }
+
   // 1. Everything the user just edited must be IN the cloud rows before we treat
   //    them as the source of truth.
   onProgress?.('flush')

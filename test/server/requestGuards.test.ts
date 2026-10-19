@@ -73,6 +73,16 @@ describe('guardScope', () => {
     expect(guardScope('/api/newsletter')).toBe('community')
 
   })
+  it('maps phone routes to the phone scope and leaves the Twilio webhooks unguarded', () => {
+    expect(guardScope('/api/phones')).toBe('phone')
+    expect(guardScope('/api/phones/abc/power?x=1')).toBe('phone')
+    expect(guardScope('/api/phones/abc/heartbeat')).toBe('phone')
+    // Signature-authenticated, from Twilio's egress — like the Stripe webhook.
+    expect(guardScope('/api/phones/twilio/sms')).toBeNull()
+    expect(guardScope('/api/phones/twilio/voice')).toBeNull()
+    expect(RATE_RULES.phone.limit).toBeGreaterThan(0)
+    expect(MAX_BODY_BYTES.phone).toBeLessThanOrEqual(8 * 1024)
+  })
   it('maps the badge reward claim to the billing budget — it grants into the same ledger', () => {
     expect(guardScope('/api/reputation/claim-rewards')).toBe('billing')
     expect(guardScope('/api/reputation/claim-rewards?x=1')).toBe('billing')

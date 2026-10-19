@@ -122,8 +122,8 @@ describe('IP block middleware', () => {
 
   it('exempts the routes with no account behind them', async () => {
     dbState.blocks = [{ ip: '203.0.113.9' }]
-    // Stripe's webhook, the signed-out public readers, and pre-session auth lookups.
-    for (const path of ['/api/billing/webhook', '/api/public-profile/alice', '/api/auth/exists', '/api/health']) {
+    // Stripe's and Twilio's webhooks, the signed-out public readers, and pre-session auth lookups.
+    for (const path of ['/api/billing/webhook', '/api/phones/twilio/sms', '/api/public-profile/alice', '/api/auth/exists', '/api/health']) {
       await expect(middleware(request(path))).resolves.toBeUndefined()
     }
     expect(dbState.reads).toBe(0)

@@ -159,6 +159,9 @@ export interface RenderCtx {
     web: (params: { url: string; title?: string }) => Promise<unknown>
     camera: (params?: { title?: string; facingMode?: 'user' | 'environment' }) => Promise<unknown>
     pc: (params: { vmId: string; title?: string }) => Promise<unknown>
+    /** Reserved for the app's own Phone element (utils/dashboard/phoneWidget):
+     *  shows the cloud Android phone `id` names. Generated code never calls it. */
+    phone: (params: { id: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -703,7 +706,9 @@ export function hash(s: string): string {
 // (realtime:roster). The host sends on the same private socket subscribe uses, so
 // the 0166 insert policy is the gate; boot() resets the presence registry like the
 // subscribe one.
-export const SANDBOX_VERSION = 'sandbox-v38'
+// v39: ctx.embed.phone and ctx.embed.pc — host overlays for the Phone element and
+// Insert PC, the way ctx.embed.web overlays a site. Additive.
+export const SANDBOX_VERSION = 'sandbox-v39'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1348,6 +1353,7 @@ const embed = {
   web: (params) => embedRequest('web', params),
   camera: (params) => embedRequest('camera', params || {}),
   pc: (params) => embedRequest('pc', params || {}),
+  phone: (params) => embedRequest('phone', params || {}),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes

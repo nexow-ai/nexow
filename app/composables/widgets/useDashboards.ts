@@ -3,6 +3,7 @@ import {
   getLibrary,
   getWidgetRecord,
   createWidgetRecord,
+  deleteWidgetRecord,
   setWidgetChat,
   type LibraryEntry,
   type WidgetChatMessage,
@@ -22,8 +23,11 @@ import {
   nearestFreeRect,
   nextSlotGeometry,
   orderFlowItems,
+  PHONE_REAL_PX,
+  presetAspect,
   presetSlotGeometry,
   resizeScreenBounds,
+  shapeSize,
   tileMembers,
   type FracGeom,
   type PxRect,
@@ -1846,7 +1850,21 @@ export function useDashboards() {
   // / restoreMissingRecords — live in useRecycleBin, wired above.)
   const { archiveGroup: archiveGroupToLibrary } = useGroupLibrary()
 
-  function removeWidget(dashboardId: string, widgetId: string) {
+  /** The screen a widget sits on, or null when no screen holds it. */
+  function dashboardIdOf(widgetId: string): string | null {
+    for (const d of dashboards.value) {
+      if (d.widgets.some((w) => w.id === widgetId)) return d.id
+    }
+    return null
+  }
+
+  /**
+   * Remove a widget from its screen. By default its record is archived to the
+   * Library (closing useful work is non-destructive); `archive: false` deletes
+   * the record instead — for a starter module whose resource is gone (a deleted
+   * phone), which has nothing to come back to.
+   */
+  function removeWidget(dashboardId: string, widgetId: string, opts: { archive?: boolean } = {}) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
@@ -1864,7 +1882,10 @@ export function useDashboards() {
         else retileGroup(d, group)
       }
     }
-    if (import.meta.client && removed) void recycleAndArchive(removed)
+    if (import.meta.client && removed) {
+      if (opts.archive === false) void deleteWidgetRecord(widgetId)
+      else void recycleAndArchive(removed)
+    }
   }
 
   /**
@@ -2456,6 +2477,84 @@ export function useDashboards() {
     }
   }
 
+  /** Header strip + the box borders, in px — what sits above a widget's body. */
+  const BOX_CHROME_PX = 30
+
+  /**
+   * Reshape a free widget to a shaped preset (the handset). Two fits:
+   *
+   *   * `lifeSize` (default) — creating a Phone element and its "Fit to phone
+   *     size" menu item. The BODY becomes PHONE_REAL_PX, shrunk only when the
+   *     canvas itself is too small, whatever size the box was before: a phone is
+   *     meant to look like a phone. The box slides up/left if life size would run
+   *     off the canvas, and whatever it now overlaps is shoved aside with the same
+   *     makeRoom a drop uses — the box itself is pinned.
+   *   * `box` — the snap at the end of a hand resize. The handset that fits INSIDE
+   *     the size the user just dragged to, top-left fixed, through the resize
+   *     cascade; springing back to life size would undo the resize.
+   *
+   * Width never drops below MIN_PX and the height is re-derived from the final
+   * width, so the shape survives the clamp. One undo step: the action opens its
+   * own gesture unless the caller is already inside one (`withinGesture`).
+   *
+   * No-op for a group member (its fractions are group-relative), a locked board,
+   * and the phone-class viewport (the reflow layout owns heights there).
+   */
+  function reshapeWidgetToPreset(
+    dashboardId: string | undefined,
+    widgetId: string,
+    preset: SizePreset = 'phone',
+    opts: { withinGesture?: boolean; fit?: 'lifeSize' | 'box' } = {}
+  ): boolean {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    const w = d.widgets.find((x) => x.id === widgetId)
+    if (!w || w.groupId) return false
+    if (isPhoneViewport()) return false
+    const aspect = presetAspect(preset)
+    if (!aspect) return false
+    const b = bounds()
+    if (!b.w || !b.h) return false
+    const chrome = w.headerHidden ? 0 : BOX_CHROME_PX
+    const fit = opts.fit ?? 'lifeSize'
+    const gesture = !opts.withinGesture
+
+    if (fit === 'box') {
+      const cur = { w: w.fw * b.w, h: w.fh * b.h }
+      const body = shapeSize(preset, {
+        w: Math.min(Math.max(MIN_PX.w, cur.w), b.w),
+        h: Math.min(Math.max(MIN_PX.h, cur.h - chrome), b.h - chrome)
+      })
+      const width = Math.max(MIN_PX.w, body.w)
+      const height = (width === body.w ? body.h : Math.round(width / aspect)) + chrome
+      if (gesture) startResize(d.id, widgetId)
+      resizeItem(d.id, widgetId, width, height)
+      if (gesture) endResize()
+      return true
+    }
+
+    // Life size, bounded by the canvas (a scrollable axis does not bound it).
+    const body = shapeSize(preset, {
+      w: Math.min(PHONE_REAL_PX.w, d.allowXScroll ? PHONE_REAL_PX.w : b.w),
+      h: Math.min(PHONE_REAL_PX.h, d.allowYScroll ? PHONE_REAL_PX.h : b.h - chrome)
+    })
+    const width = Math.max(MIN_PX.w, body.w)
+    // shapeSize already fitted the body height; re-deriving it from a rounded
+    // width can land a pixel past the limit. Only the MIN_PX bump needs a re-derive.
+    const height = (width === body.w ? body.h : Math.round(width / aspect)) + chrome
+    const x = w.fx * b.w
+    const y = w.fy * b.h
+    const nx = Math.max(0, d.allowXScroll ? x : Math.min(x, b.w - width))
+    const ny = Math.max(0, d.allowYScroll ? y : Math.min(y, b.h - height))
+    if (gesture) beginGesture()
+    // A hand-made arrangement, like any resize (see Dashboard.handArranged).
+    d.handArranged = true
+    Object.assign(w, { fx: nx / b.w, fy: ny / b.h, fw: width / b.w, fh: height / b.h })
+    makeRoomFor(d.id, widgetId, null)
+    if (gesture) endGesture()
+    return true
+  }
+
   /** Resize a free widget (back-compat name; delegates to the top-level cascade). */
   function resizeWidget(
     dashboardId: string,
@@ -2851,6 +2950,8 @@ export function useDashboards() {
     swapMobileOrder,
     setMobileHeight,
     removeWidget,
+    dashboardIdOf,
+    reshapeWidgetToPreset,
     toggleLock,
     toggleAllowXScroll,
     toggleAllowYScroll,

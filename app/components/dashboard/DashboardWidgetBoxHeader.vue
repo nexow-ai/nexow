@@ -17,6 +17,7 @@ import {
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
+import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -76,16 +77,23 @@ const editorTabs = useWidgetEditorTab()
 const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
 
 // App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
-// the shared map is written wherever the active version is read.
+// the shared map is written wherever the active version is read. A phone widget has no
+// chat, code, wires or stats to open — its one editor is the phone's settings.
 const appState = useWidgetAppState()
 const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
-const editorTabButtons = computed(() => WIDGET_EDITOR_TABS
-  .filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
-  .map((id) => ({
-    id,
-    icon: WIDGET_EDITOR_TAB_META[id].icon,
-    labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
-  })))
+const phoneWidgets = usePhoneWidgets()
+const editorTabButtons = computed(() => {
+  if (phoneWidgets.isPhoneWidget(props.widgetId)) {
+    return [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
+  }
+  return WIDGET_EDITOR_TABS
+    .filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
+    .map((id) => ({
+      id,
+      icon: WIDGET_EDITOR_TAB_META[id].icon,
+      labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
+    }))
+})
 
 function openEditorTab(tab: WidgetEditorTab) {
   editorTabs.open(props.widgetId, tab)
