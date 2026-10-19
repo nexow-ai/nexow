@@ -162,7 +162,7 @@
       },
       "pauseWidgetLinks": {
         "title": "Pausa un cable",
-        "description": "En Widgets → Cables, desactiva un cable temporalmente sin borrar el cableado entre widgets."
+        "description": "En la pestaña Cables de un widget, desactiva un cable con su interruptor sin borrar el cableado entre widgets."
       },
       "resumeDraft": {
         "title": "Retoma un borrador",
@@ -214,7 +214,7 @@
       },
       "widgetLogsTab": {
         "title": "Depura con los logs del widget",
-        "description": "Usa la pestaña Logs de un widget para filtrar errores y avisos en tiempo de ejecución sin salir del lienzo."
+        "description": "Usa la pestaña Terminal de un widget para filtrar errores y avisos en tiempo de ejecución sin salir del lienzo."
       },
       "publishSavedLayout": {
         "title": "Publica diseños guardados",
@@ -508,6 +508,9 @@
       },
       "archiveGroupOnClose": {
         "groups": "Cierra un grupo y acaba aquí, en Grupos. Arrastra el conjunto entero a cualquier pantalla."
+      },
+      "pauseWidgetLinks": {
+        "wires": "Pasa el cursor por el título de un widget cableado y abre Cables. Cada cable tiene un interruptor: apágalo para pausarlo sin deshacer el cableado."
       },
       "resumeDraft": {
         "drafts": "Los builds sin terminar esperan aquí, en Biblioteca, como borradores. Retoma uno y su chat sigue donde se quedó."

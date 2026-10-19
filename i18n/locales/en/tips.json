@@ -162,7 +162,7 @@
       },
       "pauseWidgetLinks": {
         "title": "Pause a wire",
-        "description": "In Widgets → Wires, disable a wire temporarily without deleting the wiring between widgets."
+        "description": "In a widget's Wires tab, switch a wire off to pause it without deleting the wiring between widgets."
       },
       "resumeDraft": {
         "title": "Resume a draft build",
@@ -214,7 +214,7 @@
       },
       "widgetLogsTab": {
         "title": "Debug from widget logs",
-        "description": "Use the Logs tab on a widget to filter runtime errors and warnings without leaving the canvas."
+        "description": "Use the Terminal tab on a widget to filter runtime errors and warnings without leaving the canvas."
       },
       "publishSavedLayout": {
         "title": "Publish saved layouts",
@@ -508,6 +508,9 @@
       },
       "archiveGroupOnClose": {
         "groups": "Close a group and it lands here in Groups. Drag the whole bundle back onto any screen."
+      },
+      "pauseWidgetLinks": {
+        "wires": "Hover a wired widget's title and open Wires. Every wire has a switch — flip it off to pause the wire without unwiring anything."
       },
       "resumeDraft": {
         "drafts": "Unfinished builds wait here in Library as drafts. Resume one and its chat picks up where it stopped."

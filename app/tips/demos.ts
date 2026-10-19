@@ -107,6 +107,7 @@ export const TIP_DEMOS: Readonly<Record<string, readonly TipDemoStep[]>> = {
   dropImagesOnCanvas: [{ id: 'drop', anchor: CANVAS, side: 'bottom' }],
   saveWorkspace: [panelStep('save', 'library', 'workspaces')],
   archiveGroupOnClose: [panelStep('groups', 'library', 'groups')],
+  pauseWidgetLinks: [widgetStep('wires')],
   resumeDraft: [panelStep('drafts', 'library', 'library')],
   jumpToScreenNumber: [{ id: 'tabs', anchor: SCREEN_TAB, side: 'bottom' }],
   screenTabMenu: [{ id: 'tab', anchor: SCREEN_TAB, side: 'bottom' }],
