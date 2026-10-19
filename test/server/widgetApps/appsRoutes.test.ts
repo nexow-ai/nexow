@@ -158,10 +158,14 @@ describe('POST /api/widgets/apps/call', () => {
     expect(engine.requests).toHaveLength(0)
   })
 
-  it('404s a route the manifest does not declare — a program error, not an environment', async () => {
+  it('answers an undeclared route as a program error IN THE CONTRACT SHAPE, never invoking', async () => {
+    // Changed from an HTTP 404: the sandbox bridge only reads `{ ok:false, error }` as a
+    // backend error; an error page reads as "backend unreachable" and hides the typo.
     dep()
     const r = await call('call', { lineageId: 'lin-1', name: 'nope' })
-    expect(r).toMatchObject({ status: 404, message: 'unknown route' })
+    expect(r).toMatchObject({ body: { ok: false } })
+    expect((r as { body: { error: string } }).body.error).toMatch(/unknown route 'nope'/)
+    expect(engine.requests).toHaveLength(0)
   })
 
   it('resolves null with forbidden when the caller does not meet the tier', async () => {

@@ -42,7 +42,10 @@ export default defineEventHandler(async (event) => {
   if (!deployment || deployment.status !== 'active') return { ok: true, result: null, reason: 'notDeployed' }
 
   const route = deployment.manifest.api?.[name]
-  if (!route) throw createError({ statusCode: 404, statusMessage: 'unknown route' })
+  // A program error, answered in the contract shape: the sandbox bridge reads
+  // `{ ok: false, error }` and rejects ctx.backend.call with that message, while an
+  // HTTP error page reads as "backend unreachable" and hides the typo from the author.
+  if (!route) return { ok: false, error: `unknown route '${name}' — declare it in app.json api` }
 
   const role = await appRoleOf(supabase, deployment.id, userId)
   if (!appAuthSatisfied(route.auth, role)) return { ok: true, result: null, reason: 'forbidden' }
