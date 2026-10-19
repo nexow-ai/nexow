@@ -11,6 +11,7 @@ import type { WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatTokens } from '~/codegen/usage'
 import { CONTEXT_COMPACT_OFFER } from '~/codegen/aiContext'
+import { PLAN_BUILD_OPTION } from '~/codegen/widgetPrompt'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -223,6 +224,9 @@ onBeforeUnmount(() => {
 
 // ── sending ──
 async function onSend(payload: ComposerSubmit | string) {
+  // Approving a plan by its quick reply leaves plan mode — otherwise the build it asks
+  // for would be refused every write.
+  if (payload === PLAN_BUILD_OPTION && mode.value === 'plan' && !busy.value) chat.setMode('build')
   const p: ComposerSubmit = typeof payload === 'string'
     ? { text: payload, plan: mode.value === 'plan', mentionedFiles: [], mentionedVenues: [] }
     : payload

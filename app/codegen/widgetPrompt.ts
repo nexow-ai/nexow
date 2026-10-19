@@ -939,13 +939,16 @@ export function buildChatTurnParts(opts: {
 /** Characters of @-mentioned files inlined in one turn. */
 export const MENTION_INLINE_CHARS = 40_000
 
+/** The quick reply that approves a plan: choosing it leaves plan mode, so the build can write. */
+export const PLAN_BUILD_OPTION = 'Build it'
+
 /** The per-turn instruction of plan mode — sent after the request, never in the system prompt. */
 export const PLAN_MODE_ADDENDUM =
   'PLAN MODE for this turn: do not write, edit, delete or move files and do not declare an API — plan only. '
   + 'You may research first (search_public_apis, get_venue_doc, probe_url, run_agent research). Then call '
   + 'set_todos with the build steps and reply with an approach of at most 120 words naming the data source '
   + '(venue or endpoint, and whether it is verified), the files you will create or change, and the risks. '
-  + 'End with exactly this line: Options: Build it · Adjust'
+  + `End with exactly this line: Options: ${PLAN_BUILD_OPTION} · Adjust`
 
 /**
  * The files the user pointed at with @-mentions, in full, ahead of the repo section —

@@ -549,6 +549,22 @@ describe('WidgetsPromptChat', () => {
     expect(send).toHaveBeenCalledWith('a tide chart', expect.objectContaining({ plan: true }))
   })
 
+  it('"Build it" on a plan leaves plan mode so the build can write; "Adjust" stays in it', async () => {
+    mode.value = 'plan'
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'a tide chart' },
+      { id: 'a1', role: 'assistant', content: 'Plan: NOAA tides…', options: ['Build it', 'Adjust'] }
+    ]
+    const wrapper = await mount()
+    const option = (label: string) => wrapper.findAll('.choice-option').find((b) => b.text() === label)!
+    await option('Adjust').trigger('click')
+    expect(send).toHaveBeenLastCalledWith('Adjust', expect.objectContaining({ plan: true }))
+    expect(mode.value).toBe('plan')
+    await option('Build it').trigger('click')
+    expect(setMode).toHaveBeenCalledWith('build')
+    expect(send).toHaveBeenLastCalledWith('Build it', expect.objectContaining({ plan: false }))
+  })
+
   it('runs a slash command instead of sending it as a prompt', async () => {
     const wrapper = await mount()
     await submit(wrapper, '/web')
