@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'phone'
 
 export interface RateRule {
   limit: number
@@ -79,7 +79,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   scrape: { limit: 20, windowMs: 60_000 },
   // One anonymous sample per session, sent on tab-hide: a person with several tabs open
   // (or a reload loop) still fits, a script hammering it does not.
-  rum: { limit: 20, windowMs: 60_000 }
+  rum: { limit: 20, windowMs: 60_000 },
+  // Phones: the busiest call is the viewer heartbeat (one per streaming phone every
+  // 30 s) plus a 3–5 s /sync poll while a phone starts or stops. The Twilio
+  // webhooks are exempt (signature-authenticated, Twilio's egress IPs).
+  phone: { limit: 90, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -122,7 +126,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A scrape body is a key + a url + a couple of small options — tiny.
   scrape: 8 * 1024,
   // A sample is ~400 bytes of numbers and enums.
-  rum: 2 * 1024
+  rum: 2 * 1024,
+  // A phone body is a country code + terms version, or a power state — tiny.
+  phone: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -259,6 +265,11 @@ export function guardScope(path: string): GuardScope | null {
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
   if (p.startsWith('/api/embeds/')) return 'embed'
+  // The Twilio webhooks arrive from Twilio's egress IPs and are authenticated by
+  // signature — unguarded, like the Stripe webhook. Everything else under
+  // /api/phones/ is user-initiated and auth-gated by the routes themselves.
+  if (p.startsWith('/api/phones/twilio/')) return null
+  if (p === '/api/phones' || p.startsWith('/api/phones/')) return 'phone'
   // The Stripe webhook must NOT be per-IP rate limited (it arrives from Stripe's
   // egress IPs and is authenticated by signature) — leave it unguarded. Checkout /
   // portal (auth-gated, user-initiated) get the modest `billing` budget.

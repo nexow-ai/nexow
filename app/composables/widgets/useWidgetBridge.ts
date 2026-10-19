@@ -48,7 +48,7 @@ import { useWidgetRoomGrants } from '~/composables/widgets/useWidgetRoomGrants'
 import { useSolanaWallet } from '~/composables/marketplace/useSolanaWallet'
 import type { WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult } from '~/widgets/sandbox'
 import type { Json } from '~/types/database.types'
-import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolveMediaEmbed, resolvePhoneEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
@@ -1105,11 +1105,14 @@ export function useWidgetBridge(opts: {
   }
 
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web' || m.method === 'camera') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'phone') {
       Promise.resolve()
         .then(async () => {
           const media =
             m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
+            // No gate and no server call here: the overlay itself asks the server for
+            // a session, and THAT is where ownership and the plan are checked.
+            : m.method === 'phone' ? resolvePhoneEmbed((m.params ?? {}) as { id?: unknown; title?: unknown })
             : m.method === 'web' ? (
                 opts.inertEmbeds?.()
                   ? (() => {

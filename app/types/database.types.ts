@@ -954,6 +954,149 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Phones: a Twilio number + a Genymotion cloud Android device (0170). */
+      phones: {
+        Row: {
+          id: string
+          user_id: string
+          status: string
+          phase: string | null
+          power: string
+          label: string | null
+          country_code: string
+          number_type: string
+          phone_number: string | null
+          twilio_number_sid: string | null
+          geny_image_uuid: string | null
+          geny_recipe_uuid: string | null
+          geny_instance_uuid: string | null
+          instance_state: string | null
+          online_since: string | null
+          last_seen_at: string | null
+          billed_until: string | null
+          rent_paid_until: string | null
+          rent_grace_until: string | null
+          pause_reason: string | null
+          error: string | null
+          attempts: number
+          lease_until: string | null
+          next_run_at: string
+          terms_version: string
+          terms_accepted_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          status?: string
+          phase?: string | null
+          power?: string
+          label?: string | null
+          country_code: string
+          number_type: string
+          phone_number?: string | null
+          twilio_number_sid?: string | null
+          geny_image_uuid?: string | null
+          geny_recipe_uuid?: string | null
+          geny_instance_uuid?: string | null
+          instance_state?: string | null
+          online_since?: string | null
+          last_seen_at?: string | null
+          billed_until?: string | null
+          rent_paid_until?: string | null
+          rent_grace_until?: string | null
+          pause_reason?: string | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          next_run_at?: string
+          terms_version: string
+          terms_accepted_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          status?: string
+          phase?: string | null
+          power?: string
+          label?: string | null
+          country_code?: string
+          number_type?: string
+          phone_number?: string | null
+          twilio_number_sid?: string | null
+          geny_image_uuid?: string | null
+          geny_recipe_uuid?: string | null
+          geny_instance_uuid?: string | null
+          instance_state?: string | null
+          online_since?: string | null
+          last_seen_at?: string | null
+          billed_until?: string | null
+          rent_paid_until?: string | null
+          rent_grace_until?: string | null
+          pause_reason?: string | null
+          error?: string | null
+          attempts?: number
+          lease_until?: string | null
+          next_run_at?: string
+          terms_version?: string
+          terms_accepted_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Inbound SMS to a phone's number (0170). */
+      phone_messages: {
+        Row: {
+          id: string
+          phone_id: string
+          user_id: string
+          direction: string
+          from_number: string
+          to_number: string
+          body: string
+          num_media: number
+          provider_sid: string
+          delivered_to_device_at: string | null
+          delivery_attempts: number
+          delivery_error: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          phone_id: string
+          user_id: string
+          direction: string
+          from_number: string
+          to_number: string
+          body: string
+          num_media?: number
+          provider_sid: string
+          delivered_to_device_at?: string | null
+          delivery_attempts?: number
+          delivery_error?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          phone_id?: string
+          user_id?: string
+          direction?: string
+          from_number?: string
+          to_number?: string
+          body?: string
+          num_media?: number
+          provider_sid?: string
+          delivered_to_device_at?: string | null
+          delivery_attempts?: number
+          delivery_error?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       /** Public-widget live rooms: per-lineage shared board config (0127). */
       widget_rooms: {
         Row: {

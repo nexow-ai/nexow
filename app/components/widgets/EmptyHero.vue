@@ -10,6 +10,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
+import { phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
+import { usePhones } from '~/composables/phones/usePhones'
 import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
@@ -34,7 +36,7 @@ const { t } = useI18n({ useScope: 'global' })
 const rootEl = ref<HTMLElement | null>(null)
 const onScreen = useInViewport(rootEl)
 const { openMarketplace } = useMarketplacePanel()
-const { applyStarterCode } = useDashboards()
+const { applyStarterCode, reshapeWidgetToPreset } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
@@ -152,6 +154,7 @@ onMounted(() => {
 async function openLibraryGrid() {
   if (interactionsDisabled.value || !hasLibraryWidgets.value) return
   showEmbedForm.value = false
+  showPhoneForm.value = false
   showLibraryGrid.value = true
   // Refresh in case the library changed since mount (save from another widget).
   libraryLoading.value = true
@@ -190,10 +193,64 @@ const embedInputEl = ref<HTMLInputElement | null>(null)
 function openEmbedForm() {
   if (interactionsDisabled.value) return
   showLibraryGrid.value = false
+  showPhoneForm.value = false
   showEmbedForm.value = true
   embedUrl.value = ''
   embedError.value = ''
   void nextTick(() => embedInputEl.value?.focus())
+}
+
+// ---- Phone tile: swaps the grid for the two-step create form (country, terms).
+// The server creates the phone; this widget gets the starter module that shows it,
+// and the box is reshaped to a handset. A signed-out click asks to sign in, like
+// the photo tile; the form itself shows the plan lock. ----
+const showPhoneForm = ref(false)
+const phones = usePhones()
+
+function openPhoneForm() {
+  if (interactionsDisabled.value) return
+  if (!auth.isAuthenticated.value) {
+    openAuth('email')
+    notify({ level: 'info', title: t('phones.create.signIn'), force: true })
+    return
+  }
+  showLibraryGrid.value = false
+  showEmbedForm.value = false
+  showPhoneForm.value = true
+}
+
+function cancelPhoneForm() {
+  showPhoneForm.value = false
+}
+
+async function onPhoneCreated(created: { id: string; countryCode: string; countryName: string }) {
+  const title = phoneWidgetTitle(created.countryName)
+  busy.value = true
+  let ok = false
+  try {
+    ok = await applyStarterCode(props.widgetId, {
+      code: phoneWidgetCode({ phoneId: created.id }),
+      prompt: `Phone: ${created.countryName}`,
+      title
+    })
+  } finally {
+    busy.value = false
+  }
+  if (!ok) {
+    // The phone exists but nothing shows it: release it rather than leave a
+    // number renting behind a widget that cannot be reached.
+    try {
+      await phones.remove(created.id)
+    } catch {
+      // Best-effort; the server's teardown sweep is the backstop.
+    }
+    notify({ level: 'error', title: t('phones.create.orphaned'), force: true })
+    showPhoneForm.value = false
+    return
+  }
+  reshapeWidgetToPreset(undefined, props.widgetId, 'phone')
+  showPhoneForm.value = false
+  emit('applied')
 }
 
 function cancelEmbedForm() {
@@ -401,6 +458,16 @@ const ctaGradient = {
       </div>
     </div>
 
+    <!-- Phone form: country + terms, then the server creates the phone and the
+         starter module lands on this widget (see onPhoneCreated). -->
+    <PhonesPhoneCreateForm
+      v-else-if="showPhoneForm"
+      :widget-id="widgetId"
+      :disabled="interactionsDisabled"
+      @created="onPhoneCreated"
+      @cancel="cancelPhoneForm"
+    />
+
     <!-- Library gallery: replaces the tile grid with a square, scrollable
          gallery of the user's own saved widgets — never opens the side panel,
          stays inside this widget's box (scroll down for older widgets). The
@@ -523,13 +590,23 @@ const ctaGradient = {
         <button
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-          :disabled="disabled"
-          @click="openMarketplace()"
+          :disabled="interactionsDisabled"
+          @click="openPhoneForm"
         >
-          <UIcon name="i-lucide-store" class="size-4" />
-          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
+          <UIcon name="i-lucide-smartphone" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ t('phones.tile') }}</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        class="empty-hero-tile empty-hero-tile--secondary flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+        :disabled="disabled"
+        @click="openMarketplace()"
+      >
+        <UIcon name="i-lucide-store" class="size-4" />
+        <span>{{ $t('widget.emptyHeroExisting') }}</span>
+      </button>
     </div>
   </div>
 </template>

@@ -312,6 +312,18 @@ const PRESET_FRACS: Record<SizePreset, { w: number; h: number }> = {
  */
 const PRESET_ASPECT: Partial<Record<SizePreset, number>> = { phone: 9 / 19.5 }
 
+/** The aspect (w/h) a shaped preset is drawn at, or null for the fraction-only ones. */
+export function presetAspect(preset: SizePreset): number | null {
+  return PRESET_ASPECT[preset] ?? null
+}
+
+/**
+ * A handset at life size on a desktop screen: ~6.1" body at 96 CSS px per inch,
+ * on the `phone` aspect. The size a Phone element's BODY (below the header) is
+ * reshaped to when it is created, shrunk only when the canvas cannot take it.
+ */
+export const PHONE_REAL_PX = { w: 270, h: 585 } as const
+
 /**
  * Fit the preset's aspect-locked rectangle inside `size`, height first, falling
  * back to width when the box is too narrow to take it.
@@ -321,7 +333,7 @@ const PRESET_ASPECT: Partial<Record<SizePreset, number>> = { phone: 9 / 19.5 }
  * shape is a subset of a rectangle that was known to be free, so it stays free.
  * Identity for every preset without an aspect.
  */
-function shapeSize(preset: SizePreset, size: { w: number; h: number }): { w: number; h: number } {
+export function shapeSize(preset: SizePreset, size: { w: number; h: number }): { w: number; h: number } {
   const aspect = PRESET_ASPECT[preset]
   if (!aspect) return size
   const w = Math.round(size.h * aspect)

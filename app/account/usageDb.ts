@@ -11,7 +11,7 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { TokenUsage } from '~/codegen/usage'
 
-export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'copilot'
+export type UsageKind = 'widget' | 'link' | 'title' | 'bot' | 'agent' | 'copilot' | 'phone'
 
 export interface UsageEvent {
   id: string
@@ -27,6 +27,11 @@ export interface UsageEvent {
   versionId?: string
   /** Set for kind 'link'. */
   linkId?: string
+  /** Set for kind 'phone'. */
+  phoneId?: string
+  /** A flat (non-token) charge's credit amount — phone minutes, number rent. Token
+   *  events leave it unset and derive credits from `usage`. */
+  credits?: number
   usage: TokenUsage
 }
 

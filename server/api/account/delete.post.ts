@@ -26,6 +26,8 @@
 
 import { requestUserClaims } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { phonesConfig } from '../../utils/phones/config'
+import { teardownAccountPhones } from '../../utils/phones/teardown'
 import {
   accountDeletionConfirmed,
   accountReauthDemand,
@@ -40,10 +42,11 @@ export interface AccountDeletionResponse {
   alreadyDeleted?: true
 }
 
-type Step = 'billing' | 'storage' | 'data' | 'account'
+type Step = 'billing' | 'phones' | 'storage' | 'data' | 'account'
 
 const STEP_MESSAGE: Record<Step, string> = {
   billing: 'Could not cancel your subscription. Nothing was deleted; try again.',
+  phones: 'Could not release your phones. Your subscription is cancelled; try again to finish.',
   storage: 'Could not remove your files. Your subscription is cancelled; try again to finish.',
   data: 'Could not prepare your data for deletion. Try again to finish.',
   account: 'Could not delete your account. Try again to finish.'
@@ -115,6 +118,15 @@ export default defineEventHandler(async (event): Promise<AccountDeletionResponse
     // An unconfigured deploy with a customer on file cannot stop the billing:
     // that is a refusal, not a success.
     stepFailed('billing', err)
+  }
+
+  // Phones hold a number and a device at two providers that no cascade can
+  // release. Before the data goes, while the rows still name them.
+  try {
+    const remaining = await teardownAccountPhones(supabase, userId, phonesConfig(event))
+    if (remaining > 0) throw new Error(`${remaining} phone(s) still releasing`)
+  } catch (err) {
+    stepFailed('phones', err)
   }
 
   let storageRemoved: number
