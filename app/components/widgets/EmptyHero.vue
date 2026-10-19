@@ -64,6 +64,14 @@ function onCreate() {
   emit('create-prompt')
 }
 
+// App and spreadsheet match the empty-screen chips: this widget's chat opens
+// with a one-line draft, instead of applying code or an embed form.
+function onStarter(kind: 'app' | 'spreadsheet') {
+  if (interactionsDisabled.value) return
+  useWidgetDraft(() => props.widgetId).set(t(`widget.paletteStarter.prompt.${kind}`))
+  emit('create-prompt')
+}
+
 // ---- Photo tile: hidden file input + the shared dashboard-image upload path
 // (same Supabase bucket / auth gate as the canvas drag&drop, see
 // useDashboardImageUpload). ----
@@ -475,8 +483,8 @@ const ctaGradient = {
       </div>
     </div>
 
-    <!-- Starter tiles: the primary "create from prompt" CTA up top, four
-         secondary options below. -->
+    <!-- Starter tiles: the primary "create from prompt" CTA up top, then
+         library/community and the direct starters below. -->
     <div v-else class="empty-hero-tiles relative flex w-full max-w-[20rem] flex-col gap-1.5">
       <button
         type="button"
@@ -558,6 +566,26 @@ const ctaGradient = {
         >
           <UIcon name="i-lucide-store" class="size-4" />
           <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="onStarter('app')"
+        >
+          <UIcon name="i-lucide-app-window" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.app') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="onStarter('spreadsheet')"
+        >
+          <UIcon name="i-lucide-table" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.spreadsheet') }}</span>
         </button>
       </div>
     </div>

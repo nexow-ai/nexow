@@ -516,6 +516,7 @@ function onOpenChange(open: boolean) {
   </UiModal>
 
   <MarketplacePurchaseGateModal
+    v-if="gateOpen"
     v-model:open="gateOpen"
     :kind="checkoutRow?.kind ?? 'widget'"
     :title="checkoutRow?.title ?? ''"
@@ -526,6 +527,7 @@ function onOpenChange(open: boolean) {
   />
 
   <MarketplaceCheckoutModal
+    v-if="checkoutOpen"
     v-model:open="checkoutOpen"
     :asset-id="checkoutRow?.assetId ?? null"
     :kind="checkoutRow?.kind ?? 'widget'"

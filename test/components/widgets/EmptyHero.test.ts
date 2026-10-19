@@ -14,6 +14,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import EmptyHero from '~/components/widgets/EmptyHero.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { getWidgetRecord } from '~/widgets/db'
 import { setPremiumTier } from '~/billing/entitlements'
 
@@ -63,6 +64,19 @@ describe('EmptyHero — Insert website', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
+  })
+
+  it('opens this widget’s chat from App and Insert Spreadsheet', async () => {
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+
+    await clickButton(wrapper, 'App')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
+    expect(useWidgetDraft(() => widgetId).draft.value).toBe('Build an app')
+
+    await clickButton(wrapper, 'Insert Spreadsheet')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(2)
+    expect(useWidgetDraft(() => widgetId).draft.value).toBe('Insert a spreadsheet')
   })
 
   it('keeps the blank widget quiet — no rolled ambient chart behind the tiles', async () => {
