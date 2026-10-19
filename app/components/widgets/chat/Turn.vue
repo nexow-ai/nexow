@@ -118,7 +118,12 @@ const errorCard = computed(() => {
   return { icon, title, body, retryable: !!msg.retryable }
 })
 
-const thinkingElapsed = computed(() => (props.startedAt && m.value.pending ? Date.now() - props.startedAt : m.value.durationMs))
+/** The turn's time stands in for a block's own only when the block is the turn's sole
+ *  reasoning (a legacy `thinking` field, or a turn recorded before blocks were timed). */
+const thinkingElapsed = computed(() => {
+  if (timeline.value.filter((ev) => ev.type === 'thinking' && !ev.agent).length !== 1) return null
+  return props.startedAt && m.value.pending ? Date.now() - props.startedAt : m.value.durationMs
+})
 /** The reasoning row that stands in for the pinned status line: the latest open one. */
 const liveStatusThinkingId = computed(() => {
   if (!m.value.pending || !props.widgetId) return null

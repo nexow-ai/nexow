@@ -147,6 +147,8 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       const ev: Extract<WidgetTurnEvent, { type: 'thinking' }> = { id, type: 'thinking', text: raw.text }
       if (typeof raw.done === 'boolean') ev.done = raw.done
       if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      const ms = finiteNumber(raw.ms)
+      if (ms !== undefined) ev.ms = ms
       return ev
     }
     case 'tool': {

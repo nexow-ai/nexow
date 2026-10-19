@@ -260,7 +260,7 @@ describe('applyLibraryHistoryPatch — a dedupe must merge, never discard', () =
 // row, capped, and never published.
 describe('plainWidgetChat — the turn timeline', () => {
   const events = [
-    { id: 'th', type: 'thinking', text: 'hmm', done: true },
+    { id: 'th', type: 'thinking', text: 'hmm', done: true, ms: 3_200 },
     { id: 't1', type: 'tool', name: 'probe_url', input: { url: 'https://h/x', method: 'GET' }, status: 'done', result: 'HTTP 200 (JSON)\n{}', meta: { status: 200, json: true, bytes: 2 }, ms: 40 },
     { id: 'agent:tu9', type: 'agent', role: 'research', title: 'find tides', status: 'done', count: 2, tokens: 9, ms: 100, summary: 'ENDPOINT: x' },
     { id: 'td', type: 'todo', items: [{ text: 'a', status: 'done' }, { text: 'b', status: 'pending' }] },

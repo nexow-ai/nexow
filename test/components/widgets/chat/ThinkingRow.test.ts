@@ -36,6 +36,14 @@ describe('WidgetsChatThinkingRow', () => {
     expect(w.find('.wc-think-status').exists()).toBe(false)
   })
 
+  it('says the block\'s own time over the turn\'s, and claims none when it has neither', async () => {
+    const own = await mount({ event: { id: 'th', type: 'thinking', text: 'a', done: true, ms: 3_400 }, elapsedMs: 116_000 })
+    expect(own.text()).toContain('Thought for 3s')
+    const none = await mount({ event: { id: 'th2', type: 'thinking', text: 'a', done: true } })
+    expect(none.text()).not.toMatch(/Thought for/)
+    expect(none.text()).toContain('Thought')
+  })
+
   it('says how long it thought once done, and expands to the full text', async () => {
     const w = await mount({ event: { id: 'th', type: 'thinking', text: 'a\nb', done: true }, elapsedMs: 12_400 })
     expect(w.text()).toContain('Thought for 12s')

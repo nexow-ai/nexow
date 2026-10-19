@@ -8,7 +8,8 @@ import { useChatExpansion } from '~/composables/widgets/useWidgetChatExpansion'
 
 const props = defineProps<{
   event: Extract<WidgetTurnEvent, { type: 'thinking' }>
-  /** Elapsed ms for a block that carries no timing (the live turn). */
+  /** The turn's time, for a block recorded before blocks carried their own — passed only
+   *  when it is the turn's sole block, where the two are the same thing. */
   elapsedMs?: number
 }>()
 
@@ -27,7 +28,8 @@ const latestLine = computed(() => {
 
 const label = computed(() => {
   if (!props.event.done) return t('widget.chat.cli.thinking')
-  const seconds = props.elapsedMs ? Math.max(1, Math.round(props.elapsedMs / 1000)) : null
+  const ms = props.event.ms ?? props.elapsedMs
+  const seconds = ms !== undefined ? Math.max(1, Math.round(ms / 1000)) : null
   return seconds ? t('widget.chat.cli.thoughtFor', { seconds }) : t('widget.chat.cli.thought')
 })
 </script>

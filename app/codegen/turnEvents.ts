@@ -55,7 +55,8 @@ export interface WidgetToolMeta {
 
 export type WidgetTurnEvent =
   | { id: string; type: 'text'; text: string; done?: boolean }
-  | { id: string; type: 'thinking'; text: string; done?: boolean; agent?: string }
+  /** `ms`: first delta to latest — the block's own reasoning time, not the turn's. */
+  | { id: string; type: 'thinking'; text: string; done?: boolean; agent?: string; ms?: number }
   | {
       id: string
       type: 'tool'
@@ -407,8 +408,8 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
   const own: WidgetTurnEvent[] = []
   const now = opts.now ?? (() => Date.now())
   const events = (): WidgetTurnEvent[] => opts.getEvents?.() ?? own
-  // tool_use id / agent id → event id, plus when each tool row started (for `ms` when
-  // the executor reports none).
+  // tool_use id / agent id → event id, plus when each tool row (for `ms` when the
+  // executor reports none) and each open reasoning block started.
   const byKey = new Map<string, string>()
   const startedAt = new Map<string, number>()
   let openText: string | null = null
@@ -430,7 +431,10 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
   }
   const closeThinking = (lane: string) => {
     const e = find(openThinking.get(lane))
-    if (e?.type === 'thinking') e.done = true
+    if (e?.type === 'thinking') {
+      e.done = true
+      startedAt.delete(e.id)
+    }
     openThinking.delete(lane)
   }
 
@@ -439,13 +443,18 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     const open = find(openThinking.get(lane))
     if (open?.type === 'thinking') {
       open.text += delta
+      // Timed to the latest delta, not to the close: a block closes when the next tool
+      // STARTS, which for a write_file is after its whole input has streamed.
+      const began = startedAt.get(open.id)
+      if (began !== undefined) open.ms = now() - began
       return
     }
     const first = delta.replace(/^\s+/, '')
     if (!first) return
     if (!agent) closeText()
-    const ev = push({ id: uid(), type: 'thinking', text: first, done: false, ...(agent ? { agent } : {}) })
+    const ev = push({ id: uid(), type: 'thinking', text: first, done: false, ms: 0, ...(agent ? { agent } : {}) })
     openThinking.set(lane, ev.id)
+    startedAt.set(ev.id, now())
   }
 
   const text = (delta: string) => {

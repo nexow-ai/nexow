@@ -45,6 +45,28 @@ describe('WidgetsChatTranscript', () => {
     expect(w.find('[data-message-id="a1"]').exists()).toBe(true)
   })
 
+  it('lends the turn\'s time only to a sole untimed reasoning block, never to several', async () => {
+    const w = await mount({
+      messages: [
+        { id: 'u1', role: 'user', content: 'go' },
+        { id: 'a1', role: 'assistant', content: 'one', durationMs: 116_000, events: [{ id: 'th', type: 'thinking', text: 'a', done: true }, { id: 'x', type: 'text', text: 'one', done: true }] },
+        { id: 'u2', role: 'user', content: 'again' },
+        {
+          id: 'a2', role: 'assistant', content: 'two', durationMs: 116_000,
+          events: [
+            { id: 'th1', type: 'thinking', text: 'a', done: true },
+            { id: 'p', type: 'tool', name: 'probe_url', status: 'done' },
+            { id: 'th2', type: 'thinking', text: 'b', done: true },
+            { id: 'th3', type: 'thinking', text: 'c', done: true, ms: 4_000 },
+            { id: 'y', type: 'text', text: 'two', done: true }
+          ]
+        }
+      ]
+    })
+    const labels = w.findAll('.wc-row--thinking .wc-row-head').map((r) => r.attributes('aria-label'))
+    expect(labels).toEqual(['Thought for 116s', 'Thought', 'Thought', 'Thought for 4s'])
+  })
+
   it('paints the pending message from the live timeline, with the running write expanded', async () => {
     gen.generating.value = true
     gen.events.value = [

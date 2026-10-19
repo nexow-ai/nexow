@@ -45,6 +45,27 @@ describe('createTurnRecorder — block state machine', () => {
     expect(r.events()[3]).toMatchObject({ type: 'thinking', text: 'Looks fine', done: true })
   })
 
+  it('times each reasoning block from its first delta to its latest, not to when the next tool starts', () => {
+    let t = 1_000
+    const r = createTurnRecorder({ now: () => t })
+    r.thinking('Need the shape')
+    t = 4_000
+    r.thinking(' of the response.')
+    t = 7_000
+    r.thinking(' Probe it.')
+    // The write's input streams for 40 s before its tool row opens and closes the block.
+    t = 47_000
+    r.toolStart({ id: 'tu1', name: 'write_file', input: { path: 'index.js' } })
+    t = 50_000
+    r.thinking('Second round')
+    t = 52_500
+    r.thinking('.')
+    r.text('Built it.')
+    const blocks = r.events().filter((e) => e.type === 'thinking')
+    expect(blocks.map((b) => b.ms)).toEqual([6_000, 2_500])
+    expect(blocks.every((b) => b.done)).toBe(true)
+  })
+
   it('a lane tool (verifier) running beside the prose does not split the text block', () => {
     const r = createTurnRecorder()
     r.text('Here is ')
