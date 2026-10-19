@@ -607,7 +607,7 @@ const scrollContentStyle = computed(() => {
   return {
     // Out of flow, so the explicit length is the size — the boxes cannot
     // shrink-wrap this layer back down to themselves.
-    position: 'absolute',
+    position: 'absolute' as const,
     top: '0',
     left: '0',
     width: axis(allowXScroll.value, cs.w, vw),
