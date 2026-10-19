@@ -38,7 +38,7 @@ describe('WidgetsChatToolRow', () => {
     await w.setProps({ event: { ...event, status: 'done', meta: { lines: 1 } } })
     await nextTick()
     expect(w.find('.code-stream-stub').exists()).toBe(false)
-    expect(w.find('.wc-result').text()).toBe('1 lines')
+    expect(w.find('.wc-result').text()).toBe('1 line')
   })
 
   it('does not claim another file’s stream', async () => {
