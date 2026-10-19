@@ -383,8 +383,11 @@ describe('phones:tick', () => {
     expect(db.calls).toEqual([])
   })
 
-  it('reports a schema behind the code instead of throwing', async () => {
-    db.selectError = { code: '42P01', message: 'relation "public.phones" does not exist' }
+  it.each([
+    ['PGRST205', "Could not find the table 'public.phones' in the schema cache"],
+    ['42P01', 'relation "public.phones" does not exist']
+  ])('reports a schema behind the code instead of throwing (%s)', async (code, message) => {
+    db.selectError = { code, message }
     const summary = await sweep()
     expect(summary.error).toContain('phones')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('0170'))
