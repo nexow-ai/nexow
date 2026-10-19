@@ -12,7 +12,11 @@
 //   * db:query runs through the viewer's Supabase client as an RLS-gated select
 //     and a non-equality `where` never reaches it;
 //   * channels are acquired per declared name, released on pause/unsubscribe,
-//     re-acquired on resume, and events reach the frame as 'realtime:event'.
+//     re-acquired on resume, and events reach the frame as 'realtime:event';
+//   * member realtime (sandbox-v38): publish sends only on a `publish: 'members'`
+//     channel, only for an active member (one cached membership read), with the
+//     viewer as `from`; presence tracks only there and only for a member,
+//     answers `[]` otherwise, starts after a join, and follows pause/resume.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
@@ -66,15 +70,27 @@ vi.mock('~/composables/account/useAuth', () => ({
 }))
 
 // The channel registry — the bridge acquires through it; we record the calls.
-const { acquireSpy, releaseSpy, consumers } = vi.hoisted(() => {
+type Consumer = {
+  onEvent: (e: string, p: unknown, f: string | null, at: number) => void
+  onMembers?: (members: unknown[]) => void
+}
+const { acquireSpy, releaseSpy, sendSpy, trackSpy, untrackSpy, roster, consumers } = vi.hoisted(() => {
   const releaseSpy = vi.fn()
-  const consumers = new Map<string, { onEvent: (e: string, p: unknown, f: string | null, at: number) => void }>()
+  const sendSpy = vi.fn(async (..._args: unknown[]) => true)
+  const trackSpy = vi.fn()
+  const untrackSpy = vi.fn()
+  const roster = { members: [] as unknown[] }
+  const consumers = new Map<string, Consumer>()
   return {
     releaseSpy,
+    sendSpy,
+    trackSpy,
+    untrackSpy,
+    roster,
     consumers,
-    acquireSpy: vi.fn((deploymentId: string, channel: string, consumer: { onEvent: (e: string, p: unknown, f: string | null, at: number) => void }) => {
+    acquireSpy: vi.fn((deploymentId: string, channel: string, consumer: Consumer) => {
       consumers.set(`${deploymentId}:${channel}`, consumer)
-      return { release: releaseSpy }
+      return { release: releaseSpy, send: sendSpy, track: trackSpy, untrack: untrackSpy, members: () => roster.members }
     })
   }
 })
@@ -123,7 +139,10 @@ const MANIFEST = JSON.stringify({
   version: 1,
   slug: 'btc-desk',
   name: 'BTC Desk',
-  channels: { ticks: { subscribe: 'public', publish: 'backend' } }
+  channels: {
+    ticks: { subscribe: 'public', publish: 'backend' },
+    room: { subscribe: 'members', publish: 'members' }
+  }
 })
 
 function makeBridge(opts: { app?: boolean; lineageId?: string | null } = {}) {
@@ -177,6 +196,11 @@ beforeEach(() => {
   authState.profile.value = { username: 'me', display_name: 'Me', avatar_url: null }
   acquireSpy.mockClear()
   releaseSpy.mockClear()
+  sendSpy.mockClear()
+  sendSpy.mockResolvedValue(true)
+  trackSpy.mockClear()
+  untrackSpy.mockClear()
+  roster.members = []
   consumers.clear()
   confirmSpy.mockReset()
   confirmSpy.mockResolvedValue(true)
@@ -306,6 +330,19 @@ describe('app:request', () => {
     expect(await h2.reply('app:response', 2)).toMatchObject({
       ok: true, result: { id: 'u1', username: 'me', name: null, avatarUrl: null, role: 'admin', status: 'active' }
     })
+  })
+
+  it("me() and members() read the routes' real shapes: { member } and { ok, members }", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/resolve') return jsonResponse({ deploymentId: 'dep-canon', live: true })
+      if (url === '/api/widgets/apps/me') return jsonResponse({ member: { id: 'u1', username: 'me', name: 'Me', avatarUrl: null, role: 'member', status: 'active', joinedAt: null } })
+      return jsonResponse({ ok: true, members: [{ id: 'u2', username: 'bob', name: null, avatarUrl: null, role: 'owner', joinedAt: null }] })
+    })
+    const h = makeBridge()
+    h.send({ type: 'app:request', reqId: 1, method: 'me' })
+    h.send({ type: 'app:request', reqId: 2, method: 'members' })
+    expect((await h.reply('app:response', 1)).result).toMatchObject({ id: 'u1', username: 'me', role: 'member', status: 'active' })
+    expect((await h.reply('app:response', 2)).result).toEqual([{ id: 'u2', username: 'bob', name: null, avatarUrl: null, role: 'owner', status: 'active' }])
   })
 
   it('members() clamps the limit and drops rows without an id', async () => {
@@ -491,5 +528,163 @@ describe('realtime:subscribe / unsubscribe', () => {
     h.send({ type: 'app:request', reqId: 1, method: 'target' })
     await h.reply('app:response', 1)
     expect(postsTo('/api/widgets/apps/resolve')).toHaveLength(2)
+  })
+})
+
+/** Answer the membership route as the server does: `{ member }`. */
+function asMember(member: Record<string, unknown> | null) {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url === '/api/widgets/apps/resolve') return jsonResponse({ deploymentId: 'dep-canon', live: true })
+    if (url === '/api/widgets/apps/me') return jsonResponse({ member })
+    if (url === '/api/widgets/apps/join') return jsonResponse({ ok: true, role: 'member', status: 'active' })
+    return jsonResponse({ statusMessage: 'nope' }, 404)
+  })
+}
+const ME = { id: 'u1', username: 'me', name: 'Me', avatarUrl: null, role: 'member', status: 'active' }
+
+describe('realtime:publish', () => {
+  it("a member sends on a 'members' channel as themselves; the membership is read once per document", async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.send({ type: 'realtime:publish', reqId: 1, channel: 'room', event: 'cursor', payload: { x: 1 } })
+    expect(await h.reply('realtime:response', 1)).toMatchObject({ ok: true, result: true })
+    h.send({ type: 'realtime:publish', reqId: 2, channel: 'room', event: 'cursor', payload: { x: 2 } })
+    await h.reply('realtime:response', 2)
+
+    expect(acquireSpy).toHaveBeenCalledTimes(1)
+    expect(acquireSpy).toHaveBeenCalledWith('dep-canon', 'room', expect.anything())
+    expect(sendSpy).toHaveBeenNthCalledWith(1, 'cursor', { x: 1 }, 'u1')
+    expect(sendSpy).toHaveBeenNthCalledWith(2, 'cursor', { x: 2 }, 'u1')
+    expect(postsTo('/api/widgets/apps/me')).toHaveLength(1)
+  })
+
+  it('holding a channel only to publish does not deliver its events into the frame', async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.send({ type: 'realtime:publish', reqId: 1, channel: 'room', event: 'hi' })
+    await h.reply('realtime:response', 1)
+    consumers.get('dep-canon:room')!.onEvent('hi', null, 'u2', 1)
+    expect(h.win.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'realtime:event' }), '*')
+  })
+
+  it("false — without a send — for a non-member, a 'backend' channel, an undeclared one, or a signed-out viewer", async () => {
+    asMember(null)
+    const h = makeBridge()
+    h.send({ type: 'realtime:publish', reqId: 1, channel: 'room', event: 'e' })
+    h.send({ type: 'realtime:publish', reqId: 2, channel: 'ticks', event: 'e' })
+    h.send({ type: 'realtime:publish', reqId: 3, channel: 'nope', event: 'e' })
+    for (const id of [1, 2, 3]) expect(await h.reply('realtime:response', id)).toMatchObject({ ok: true, result: false })
+
+    authState.isAuthenticated.value = false
+    const h2 = makeBridge()
+    h2.send({ type: 'realtime:publish', reqId: 4, channel: 'room', event: 'e' })
+    expect(await h2.reply('realtime:response', 4)).toMatchObject({ ok: true, result: false })
+
+    expect(acquireSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
+    // Only the non-member check reached the membership route.
+    expect(postsTo('/api/widgets/apps/me')).toHaveLength(1)
+  })
+
+  it('a bad event name or payload rejects before anything leaves', async () => {
+    const h = makeBridge()
+    h.send({ type: 'realtime:publish', reqId: 1, channel: 'room', event: '' })
+    h.send({ type: 'realtime:publish', reqId: 2, channel: 'room', event: 'big', payload: 'x'.repeat(9000) })
+    expect(await h.reply('realtime:response', 1)).toMatchObject({ ok: false, error: expect.stringMatching(/event must be/) })
+    expect(await h.reply('realtime:response', 2)).toMatchObject({ ok: false, error: expect.stringMatching(/exceeds/) })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('a paused widget publishes nothing', async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.bridge.pauseData()
+    h.send({ type: 'realtime:publish', reqId: 1, channel: 'room', event: 'e' })
+    expect(await h.reply('realtime:response', 1)).toMatchObject({ ok: true, result: false })
+    expect(sendSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('realtime:presence / unpresence', () => {
+  const rosterPosts = (win: { postMessage: ReturnType<typeof vi.fn> }) =>
+    win.postMessage.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((m) => m.type === 'realtime:roster')
+
+  it('a member is tracked on the channel and its roster pushes reach the frame; unpresence withdraws them', async () => {
+    asMember(ME)
+    roster.members = [{ id: 'u2', username: 'bob', name: null, avatarUrl: null }]
+    const h = makeBridge()
+    h.send({ type: 'realtime:presence', channel: 'room' })
+    await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledWith({ id: 'u1', username: 'me', name: 'Me', avatarUrl: null }))
+    expect(rosterPosts(h.win).at(-1)).toMatchObject({ channel: 'room', members: roster.members })
+
+    const both = [...roster.members, { id: 'u1', username: 'me', name: 'Me', avatarUrl: null }]
+    consumers.get('dep-canon:room')!.onMembers!(both)
+    expect(rosterPosts(h.win).at(-1)).toMatchObject({ channel: 'room', members: both })
+
+    h.send({ type: 'realtime:unpresence', channel: 'room' })
+    expect(untrackSpy).toHaveBeenCalledTimes(1)
+    expect(releaseSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers [] once and tracks nothing for a non-member — then starts by itself after a join', async () => {
+    asMember(null)
+    const h = makeBridge()
+    h.send({ type: 'realtime:presence', channel: 'room' })
+    await vi.waitFor(() => expect(rosterPosts(h.win)).toEqual([expect.objectContaining({ channel: 'room', members: [] })]))
+    expect(acquireSpy).not.toHaveBeenCalled()
+
+    // They join (consent granted); the server now knows them.
+    h.send({ type: 'app:request', reqId: 1, method: 'join' })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/resolve') return jsonResponse({ deploymentId: 'dep-canon', live: true })
+      if (url === '/api/widgets/apps/join') return jsonResponse({ ok: true, role: 'member', status: 'active' })
+      if (url === '/api/widgets/apps/me') return jsonResponse({ member: ME })
+      return jsonResponse({}, 404)
+    })
+    expect(await h.reply('app:response', 1)).toMatchObject({ ok: true, result: true })
+    await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledTimes(1))
+  })
+
+  it("answers [] for a channel members may not publish on, or one the manifest does not declare", async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.send({ type: 'realtime:presence', channel: 'ticks' })
+    h.send({ type: 'realtime:presence', channel: 'nope' })
+    await vi.waitFor(() => expect(rosterPosts(h.win)).toHaveLength(2))
+    expect(rosterPosts(h.win).every((m) => Array.isArray(m.members) && (m.members as unknown[]).length === 0)).toBe(true)
+    expect(trackSpy).not.toHaveBeenCalled()
+  })
+
+  it('pause withdraws the viewer, resume presents them again', async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.send({ type: 'realtime:presence', channel: 'room' })
+    await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledTimes(1))
+
+    h.bridge.pauseData()
+    expect(releaseSpy).toHaveBeenCalledTimes(1)
+    // A roster push from the released handle no longer reaches the frame.
+    const before = rosterPosts(h.win).length
+    consumers.get('dep-canon:room')!.onMembers!([])
+    expect(rosterPosts(h.win)).toHaveLength(before)
+
+    h.bridge.resumeData()
+    await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledTimes(2))
+    expect(acquireSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('subscribe + presence on one channel share ONE handle; dropping one keeps it for the other', async () => {
+    asMember(ME)
+    const h = makeBridge()
+    h.send({ type: 'realtime:subscribe', channel: 'room' })
+    h.send({ type: 'realtime:presence', channel: 'room' })
+    await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledTimes(1))
+    expect(acquireSpy).toHaveBeenCalledTimes(1)
+
+    h.send({ type: 'realtime:unpresence', channel: 'room' })
+    expect(untrackSpy).toHaveBeenCalledTimes(1)
+    expect(releaseSpy).not.toHaveBeenCalled()
+    h.send({ type: 'realtime:unsubscribe', channel: 'room' })
+    expect(releaseSpy).toHaveBeenCalledTimes(1)
   })
 })

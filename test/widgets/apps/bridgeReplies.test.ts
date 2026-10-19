@@ -15,11 +15,16 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import {
+  APP_EVENT_PAYLOAD_MAX,
+  appMeFromResponse,
+  appMembersFromResponse,
   backendReply,
   BACKEND_UNREACHABLE,
+  checkAppPublish,
   DB_QUERY_MAX_LIMIT,
   DB_UNSUPPORTED_OP,
   isValidChannelName,
+  membersMayPublish,
   pageFromRows,
   planDbQuery,
   resolveAppTarget,
@@ -204,5 +209,59 @@ describe('isValidChannelName', () => {
     expect(isValidChannelName('widget-app:x')).toBe(false)
     expect(isValidChannelName(' ticks')).toBe(false)
     expect(isValidChannelName(42)).toBe(false)
+  })
+})
+
+// The two membership routes wrap their rows — `{ member }` and `{ ok, members }`.
+// Reading them as a bare row / bare array answered null and [] for everyone.
+describe('appMeFromResponse / appMembersFromResponse — the route shapes', () => {
+  it('unwraps { member } from /api/widgets/apps/me, null included', () => {
+    expect(appMeFromResponse({ member: { id: 'u1', username: 'alice', role: 'owner', status: 'active' } }))
+      .toMatchObject({ id: 'u1', username: 'alice', role: 'owner', status: 'active' })
+    expect(appMeFromResponse({ member: null })).toBeNull()
+    expect(appMeFromResponse({ id: 'u2' })).toMatchObject({ id: 'u2', role: 'member' })
+    expect(appMeFromResponse(null)).toBeNull()
+  })
+
+  it('unwraps { ok, members } from /api/widgets/apps/members and drops rows without an id', () => {
+    expect(appMembersFromResponse({ ok: true, members: [{ id: 'u1', role: 'owner' }, { username: 'ghost' }, { id: 'u2' }] })
+      .map((m) => `${m.id}:${m.role}`)).toEqual(['u1:owner', 'u2:member'])
+    expect(appMembersFromResponse([{ id: 'u3' }]).map((m) => m.id)).toEqual(['u3'])
+    expect(appMembersFromResponse({ ok: true })).toEqual([])
+    expect(appMembersFromResponse('nope')).toEqual([])
+  })
+})
+
+describe('checkAppPublish — the send-side caps', () => {
+  it('accepts a JSON payload and hands back a JSON clone (undefined → null)', () => {
+    const payload = { x: 1, at: new Date(0) }
+    const r = checkAppPublish('cursor', payload)
+    expect(r).toEqual({ ok: true, payload: { x: 1, at: '1970-01-01T00:00:00.000Z' } })
+    expect(checkAppPublish('ping', undefined)).toEqual({ ok: true, payload: null })
+  })
+
+  it('rejects a missing or over-long event name', () => {
+    expect(checkAppPublish('', 1)).toMatchObject({ ok: false, error: expect.stringMatching(/event must be 1–64/) })
+    expect(checkAppPublish('x'.repeat(65), 1)).toMatchObject({ ok: false })
+    expect(checkAppPublish(7, 1)).toMatchObject({ ok: false })
+  })
+
+  it('rejects a payload that is not JSON or exceeds 8 KB', () => {
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    expect(checkAppPublish('e', cyclic)).toMatchObject({ ok: false, error: expect.stringMatching(/JSON-serializable/) })
+    expect(checkAppPublish('e', () => 1)).toMatchObject({ ok: false, error: expect.stringMatching(/JSON-serializable/) })
+    expect(checkAppPublish('e', 'x'.repeat(APP_EVENT_PAYLOAD_MAX))).toMatchObject({ ok: false, error: expect.stringMatching(/exceeds/) })
+  })
+})
+
+describe('membersMayPublish', () => {
+  const channels = { room: { publish: 'members' }, ticks: { publish: 'backend' } }
+  it("is true only for a declared channel with publish: 'members'", () => {
+    expect(membersMayPublish(channels, 'room')).toBe(true)
+    expect(membersMayPublish(channels, 'ticks')).toBe(false)
+    expect(membersMayPublish(channels, 'nope')).toBe(false)
+    expect(membersMayPublish(channels, 'toString')).toBe(false)
+    expect(membersMayPublish(null, 'room')).toBe(false)
   })
 })
