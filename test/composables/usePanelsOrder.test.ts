@@ -23,7 +23,10 @@ async function mountPanels(): Promise<Panels> {
   return probe
 }
 
-const DEFAULT_IDS = PANEL_ACTIONS.map(a => a.id)
+// Catalogue order with the pinned-end buttons (Account) moved after everything else:
+// the strip's built-in order, which the stack order in PANEL_ACTIONS is not.
+const STRIP_DEFS = PANEL_ACTIONS.filter(a => a.headerButton !== false)
+const DEFAULT_IDS = [...STRIP_DEFS.filter(a => !a.pinEnd), ...STRIP_DEFS.filter(a => a.pinEnd)].map(a => a.id)
 
 describe('usePanels order', () => {
   beforeEach(() => {
@@ -40,8 +43,8 @@ describe('usePanels order', () => {
 
   it('drops a button past the one it was dragged onto, rightwards', async () => {
     const p = await mountPanels()
-    p.movePanel('library', 'agents')
-    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['bots', 'agents', 'library'])
+    p.movePanel('library', 'kwami')
+    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['copilot', 'kwami', 'library'])
     expect(p.customOrder.value).toBe(true)
   })
 
@@ -49,7 +52,7 @@ describe('usePanels order', () => {
     const p = await mountPanels()
     p.movePanel('settings', 'library')
     expect(p.orderedPanels.value.map(a => a.id)[0]).toBe('settings')
-    expect(p.orderedPanels.value).toHaveLength(PANEL_ACTIONS.length)
+    expect(p.orderedPanels.value).toHaveLength(DEFAULT_IDS.length)
   })
 
   it('ignores a drop on itself or on an unknown id', async () => {
@@ -61,24 +64,45 @@ describe('usePanels order', () => {
 
   it('keeps hidden buttons in the order so showing one puts it back', async () => {
     const p = await mountPanels()
-    p.toggle('bots')
+    p.toggle('copilot')
     p.movePanel('settings', 'library')
-    expect(p.visiblePanels.value.map(a => a.id)).not.toContain('bots')
-    p.toggle('bots')
-    // Still between library and agents, where it was hidden from.
+    expect(p.visiblePanels.value.map(a => a.id)).not.toContain('copilot')
+    p.toggle('copilot')
+    // Still right after library, where it was hidden from.
     const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids.indexOf('bots')).toBe(ids.indexOf('library') + 1)
+    expect(ids.indexOf('copilot')).toBe(ids.indexOf('library') + 1)
   })
 
   it('appends panels that shipped after the saved order, and drops stale ids', async () => {
     const p = await mountPanels()
     // A saved order from an older build: two known ids, one panel since removed.
-    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'account']
+    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'reputation']
     await nextTick()
     const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids.slice(0, 2)).toEqual(['settings', 'account'])
-    expect(ids).toHaveLength(PANEL_ACTIONS.length)
+    expect(ids.slice(0, 2)).toEqual(['settings', 'reputation'])
+    expect(ids).toHaveLength(DEFAULT_IDS.length)
     expect(new Set(ids)).toEqual(new Set(DEFAULT_IDS))
+  })
+
+  it('keeps Account pinned at the right end, whatever the saved order says', async () => {
+    const p = await mountPanels()
+    expect(p.orderedPanels.value.at(-1)?.id).toBe('account')
+    // An old saved order that put Account first no longer moves it.
+    useState<string[]>('nexow-panels-order').value = ['account', 'settings', 'library']
+    await nextTick()
+    const ids = p.orderedPanels.value.map(a => a.id)
+    expect(ids.slice(0, 2)).toEqual(['settings', 'library'])
+    expect(ids.at(-1)).toBe('account')
+  })
+
+  it('neither drags the pinned Account button nor drops another onto it', async () => {
+    const p = await mountPanels()
+    p.movePanel('account', 'library')
+    p.movePanel('settings', 'account')
+    expect(p.customOrder.value).toBe(false)
+    expect(p.orderedPanels.value.map(a => a.id)).toEqual(DEFAULT_IDS)
+    expect(p.isPinned('account')).toBe(true)
+    expect(p.isPinned('settings')).toBe(false)
   })
 
   it('resets back to the catalogue order', async () => {

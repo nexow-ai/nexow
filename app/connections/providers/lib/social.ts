@@ -17,7 +17,7 @@ export async function socialProxy<T = unknown>(
   venue: string,
   body: Record<string, unknown>
 ): Promise<T> {
-  return (await $fetch(`/api/connections/${venue}`, { method: 'POST', body })) as T
+  return (await $fetch<unknown>(`/api/connections/${venue}`, { method: 'POST', body })) as T
 }
 
 /** Strip a leading '@' and surrounding whitespace from a channel/handle input. */
@@ -39,7 +39,7 @@ export async function openSocialJson<T = unknown>(
   url: string,
   opts: { cacheSeconds?: number } = {}
 ): Promise<T> {
-  const res = (await $fetch('/api/connections/http', {
+  const res = (await $fetch<unknown>('/api/connections/http', {
     method: 'POST',
     body: { url, as: 'json', cacheSeconds: opts.cacheSeconds ?? 30 }
   })) as { status?: number; data?: unknown }

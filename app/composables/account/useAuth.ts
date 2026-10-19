@@ -217,7 +217,7 @@ export function useAuth() {
     // so no route of ours saw it — the endpoint corroborates the claim against
     // auth.users.updated_at before writing, and a failure here is never worth
     // failing a password change over.
-    void $fetch('/api/security/event', { method: 'POST', body: { kind: 'password_changed' } }).catch(() => {})
+    void $fetch<unknown>('/api/security/event', { method: 'POST', body: { kind: 'password_changed' } }).catch(() => {})
     return {}
   }
 

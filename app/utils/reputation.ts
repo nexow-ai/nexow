@@ -40,7 +40,8 @@ export interface ReputationStats extends FriendTagStats {
   assetsPublished: number
   installsReceived: number
   boards: number
-  bots: number
+  /** Widget backends the account has deployed (widget_app_deployments). */
+  backends: number
   likesGiven: number
   reactionsGiven: number
   reportsFiled: number
@@ -75,9 +76,11 @@ export interface AchievementDef {
 // claim_badge_rewards in 0147): the client's view of its own badges is a
 // display, never a claim.
 //
-// Sized against the 100k signup grant. Every bronze a new account can reach in
-// its first hour adds up to about half of it; gold takes months of real
-// activity; the prestige medals are meant to be rare and pay like it. Friend
+// Sized in REAL COST, in 50-token credits (1,000 ≈ one widget build ≈ $0.75 of
+// provider spend): a gold tier pays about a build, a legendary medal about five.
+// These were divided by 50 with the credit re-peg (0165) so the money they mint
+// stayed exactly what it was — they are deliberately NOT a fraction of the 100k
+// welcome grant, which became fifty times more valuable in that move. Friend
 // tags are the exception: a tag is a private label the owner applies for free
 // (the same reason they earn no points per unit), so their badges pay a token
 // amount — enough to be a reward, too little to be worth relabelling an
@@ -85,19 +88,19 @@ export interface AchievementDef {
 // ---------------------------------------------------------------------------
 
 /** Credits per tier (bronze / silver / gold) for a regular tiered badge. */
-export const TIER_REWARD_CREDITS: readonly [number, number, number] = [2_500, 10_000, 40_000]
+export const TIER_REWARD_CREDITS: readonly [number, number, number] = [50, 200, 800]
 
 /** Credits per tier for a friend-tag badge (free to earn → token reward). */
-export const TAG_TIER_REWARD_CREDITS: readonly [number, number, number] = [500, 2_000, 5_000]
+export const TAG_TIER_REWARD_CREDITS: readonly [number, number, number] = [10, 40, 100]
 
 /** Credits for a rare medal. */
-export const RARE_REWARD_CREDITS = 100_000
+export const RARE_REWARD_CREDITS = 2_000
 
 /** Credits for a legendary medal. */
-export const LEGENDARY_REWARD_CREDITS = 250_000
+export const LEGENDARY_REWARD_CREDITS = 5_000
 
 /** Credits for the tag-based rare medals (partner / love / rolodex). */
-export const TAG_PRESTIGE_REWARD_CREDITS = 5_000
+export const TAG_PRESTIGE_REWARD_CREDITS = 100
 
 /**
  * Thresholds per friend tag, scaled to how many people that relationship
@@ -153,7 +156,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'shipwright', icon: 'i-lucide-package', stat: 'assetsPublished', tiers: [1, 5, 20] },
   { id: 'sensation', icon: 'i-lucide-flame', stat: 'installsReceived', tiers: [10, 100, 1000] },
   { id: 'curator', icon: 'i-lucide-layout-dashboard', stat: 'boards', tiers: [1, 5, 15] },
-  { id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10] },
+  { id: 'automator', icon: 'i-lucide-server', stat: 'backends', tiers: [1, 3, 10] },
   { id: 'bugHunter', icon: 'i-lucide-bug', stat: 'reportsFiled', tiers: [1, 5, 25] },
   { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
@@ -212,7 +215,7 @@ export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'luminary', icon: 'i-lucide-sun', stat: 'followers', threshold: 1000 },
   { id: 'blockbuster', icon: 'i-lucide-trophy', stat: 'installsReceived', threshold: 10000 },
   { id: 'grandArchitect', icon: 'i-lucide-castle', stat: 'widgetsBuilt', threshold: 250 },
-  { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'bots', threshold: 50 }
+  { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'backends', threshold: 50 }
 ] as const
 
 /**
@@ -234,7 +237,7 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   assetsPublished: 25,
   installsReceived: 10,
   boards: 10,
-  bots: 15,
+  backends: 15,
   likesGiven: 1,
   reactionsGiven: 1,
   reportsFiled: 10,

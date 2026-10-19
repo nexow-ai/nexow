@@ -124,10 +124,10 @@ async function finnhubFetch(
       if (k !== 'token') qs.set(k, String(v))
     }
     qs.set('token', apiKey)
-    return $fetch(`${FINNHUB_BASE_URL}${path}?${qs}`)
+    return $fetch<unknown>(`${FINNHUB_BASE_URL}${path}?${qs}`)
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/finnhub', {
+  return $fetch<unknown>('/api/connections/finnhub', {
     method: 'POST',
     body: { apiKey, path, params }
   })

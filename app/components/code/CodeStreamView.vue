@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { highlightCode } from '~/components/code/highlight.client'
+import { streamHighlighter } from '~/components/code/highlight.client'
 
 // The code window: source arriving line by line, highlighted, with a camera that
 // follows the writer. This is the shared engine behind the widget build stage
@@ -17,8 +17,9 @@ import { highlightCode } from '~/components/code/highlight.client'
 //  - the viewport eases toward the bottom every frame instead of jumping, so the
 //    view reads as a camera following the writer — until you scroll up, which
 //    unpins it and hands control back;
-//  - highlighting is Shiki (same themes as the Code tab), throttled and rendered
-//    per line so only the tail actually re-paints as the stream grows.
+//  - highlighting is Shiki (same themes as the Code tab), throttled, and
+//    incremental: finished lines are tokenized once (see streamHighlighter), so a
+//    pass costs the new text, not the whole module.
 const props = withDefaults(
   defineProps<{
     /** The source so far. Growing it appends lines; clearing it resets the window. */
@@ -38,9 +39,8 @@ const props = withDefaults(
 const emit = defineEmits<{ lines: [count: number] }>()
 
 // ---- Highlighting ---------------------------------------------------------
-// Re-tokenizing the whole module on every stream chunk would burn the main thread
-// for no visible gain (chunks land far faster than a frame). Coalesce to one pass
-// per THROTTLE_MS, never overlapping, and always re-run against the latest text.
+// Chunks land far faster than a frame. Coalesce to one pass per THROTTLE_MS, never
+// overlapping, and always re-run against the latest text.
 const THROTTLE_MS = 90
 // Past this size the panel stops highlighting and shows plain text: a runaway
 // module must not make the tab janky just to look pretty.
@@ -51,6 +51,10 @@ const lines = ref<string[]>([])
 const animateFrom = ref(0)
 
 let renderTimer: ReturnType<typeof setTimeout> | null = null
+// One incremental highlighter per window, rebuilt when the language changes (a new
+// file being written); it restarts by itself whenever the code is not an extension.
+let highlighter = streamHighlighter(props.language)
+let highlighterLang = props.language
 let rendering = false
 let dirty = false
 
@@ -74,12 +78,13 @@ async function render() {
     return
   }
   const previous = lines.value.length
-  // Shiki emits one `<span class="line">` per source line, newline-separated, so
-  // splitting the inner markup gives exactly the per-line chunks we render.
-  const inner = import.meta.client && code.length <= MAX_HIGHLIGHT_CHARS
-    ? await highlightCode(code, props.language)
-    : escapeHtml(code)
-  const next = inner.split('\n')
+  if (highlighterLang !== props.language) {
+    highlighter = streamHighlighter(props.language)
+    highlighterLang = props.language
+  }
+  const next = import.meta.client && code.length <= MAX_HIGHLIGHT_CHARS
+    ? await highlighter(code)
+    : escapeHtml(code).split('\n')
   animateFrom.value = Math.min(previous, next.length)
   lines.value = next
   emit('lines', next.length)

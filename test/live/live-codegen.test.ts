@@ -46,11 +46,14 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { WIDGET_CHAT_SYSTEM, buildVerifierLint, lintWidgetCode } from '~/codegen/widgetPrompt'
+import { PLAN_MODE_ADDENDUM, WIDGET_CHAT_SYSTEM, buildVerifierLint, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { lintWidgetDocs } from '~/widgets/docs'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, type ChatTurn } from '~/codegen/widgetToolLoop'
 import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
-import { unprobedHttpUrls, unprobedTreeWarning, writeWidgetToolResult } from '~/codegen/probe'
+import { formatProbeFailure, formatProbeResult, probeRequestFrom, unprobedHttpUrls, unprobedTreeWarning, writeWidgetToolResult } from '~/codegen/probe'
+import type { AgentActivity } from '~/codegen/activity'
+import type { TokenUsage } from '~/codegen/usage'
+import { openHttpFetch } from '~~/server/utils/openHttp'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
@@ -98,6 +101,14 @@ interface BuildResult {
   files: WidgetFile[]
   code: string
   tools: string[]
+  /** Every tool call, with the subagent lane that made it (absent = the builder). */
+  calls: { name: string; agent?: string }[]
+  /** Subagent lifecycle, last state per lane. */
+  agents: AgentActivity[]
+  todos: number
+  /** The last round's prose (what the user reads). */
+  text: string
+  usage: { round: number; agent?: string; usage: TokenUsage }[]
 }
 
 /**
@@ -105,7 +116,11 @@ interface BuildResult {
  * route wires it. `previousCode`/`previousFiles` seed the repo draft — the same seed
  * the BYOK executor builds from `previousFiles` and the sweep reads from user_docs.
  */
-async function build(message: string, previous: { code: string, files?: WidgetFile[] }): Promise<BuildResult> {
+async function build(
+  message: string,
+  previous: { code: string, files?: WidgetFile[] },
+  opts: { plan?: boolean; agents?: boolean } = {}
+): Promise<BuildResult> {
   const client = new Anthropic({ apiKey: KEY })
   const draft = createRepoDraft(versionFiles({ code: previous.code, files: previous.files }))
   const probedUrls = new Set<string>()
@@ -113,8 +128,23 @@ async function build(message: string, previous: { code: string, files?: WidgetFi
   let capturedCode: string | null = null
   let capturedFiles: WidgetFile[] | null = null
   const tools: string[] = []
+  const calls: BuildResult['calls'] = []
+  const agents = new Map<string, AgentActivity>()
+  const usage: BuildResult['usage'] = []
+  let todos = 0
+  let text = ''
 
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name === 'probe_url') {
+      // Same fetch path as the route (and the runtime ctx.data.http proxy).
+      const req = probeRequestFrom(input)
+      probedUrls.add(req.url)
+      try {
+        return formatProbeResult(await openHttpFetch(req))
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
+    }
     if (isRepoTool(name)) {
       const before = draft.revision
       const result = draft.apply(name, input)
@@ -146,7 +176,8 @@ async function build(message: string, previous: { code: string, files?: WidgetFi
     return `Unsupported tool: ${name}`
   }
 
-  const history: ChatTurn[] = [{ role: 'user', content: message }]
+  // Plan mode is two halves, like the route: the turn's text says so, the loop refuses writes.
+  const history: ChatTurn[] = [{ role: 'user', content: opts.plan ? `${message}\n\n${PLAN_MODE_ADDENDUM}` : message }]
   await runWidgetToolLoop({
     client: client as never,
     model: DEFAULT_CODEGEN_MODEL,
@@ -158,18 +189,26 @@ async function build(message: string, previous: { code: string, files?: WidgetFi
     tools: [...WIDGET_CHAT_TOOLS],
     maxRounds: 6,
     executeTool,
+    plan: opts.plan,
+    agents: opts.agents ? { deadlineAt: Date.now() + 280_000 } : undefined,
+    onAgent: (ev) => { agents.set(ev.id, { ...agents.get(ev.id), ...ev }) },
+    onTodo: () => { todos++ },
+    onUsage: (u, info) => { usage.push({ ...info, usage: u }) },
+    onTurnBoundary: () => { text = '' },
     verify: {
       lint: buildVerifierLint(),
       snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
     },
-    onToolStart: ({ name, input }) => {
+    onToolStart: ({ name, input, agent }) => {
+      calls.push({ name, agent })
+      if (agent) return
       const path = (input as { path?: string }).path
       tools.push(path ? `${name} ${path}` : name)
     },
-    onDelta: () => {}
+    onDelta: (d) => { text += d }
   })
 
-  return { files: capturedFiles ?? [], code: capturedCode ?? '', tools }
+  return { files: capturedFiles ?? [], code: capturedCode ?? '', tools, calls, agents: [...agents.values()], todos, text, usage }
 }
 
 /**
@@ -270,5 +309,40 @@ describe.runIf(CAN_RUN)('live: the widget generator produces runnable multi-file
     // seeded, which is the hop that was empty when this broke.
     expect(result.tools.some((t) => t.startsWith('read_file') || t.startsWith('list_files'))).toBe(true)
     expectClean(result)
+  })
+})
+
+// The conversation-mode features a scripted stream cannot vouch for: that the REAL model
+// plans without touching files when asked to, and that a research agent actually spawns,
+// verifies an endpoint, and rides the builder's cached prefix (the reason it is cheap).
+describe.runIf(CAN_RUN)('live: plan mode and research agents', () => {
+  it('plans in plan mode: a checklist and the Build it / Adjust choice, no files', BUILD, async () => {
+    const result = await build(
+      'Plan a widget that charts today\'s earthquakes by magnitude from '
+      + 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson. Keep the plan short.',
+      { code: '' },
+      { plan: true }
+    )
+    expect(result.files, `tools: ${result.tools.join(', ')}`).toEqual([])
+    expect(result.todos).toBeGreaterThan(0)
+    expect(result.text).toMatch(/Options:\s*Build it\s*·\s*Adjust/)
+  })
+
+  it('delegates research to an agent that probes the endpoint and reuses the cached prefix', BUILD, async () => {
+    const result = await build(
+      'Before anything else, call run_agent with role research to verify the response shape of '
+      + 'https://api.coinbase.com/v2/prices/BTC-USD/spot. Do not write any files: reply with the '
+      + 'verified field names in one sentence.',
+      { code: '' },
+      { agents: true }
+    )
+    const research = result.agents.find((a) => a.role === 'research')
+    expect(research, `calls: ${result.calls.map((c) => (c.agent ? `${c.agent}:${c.name}` : c.name)).join(', ')}`).toBeDefined()
+    expect(research!.state).toBe('done')
+    expect(result.calls.some((c) => c.agent === research!.id && c.name === 'probe_url')).toBe(true)
+    // The child's first request reads the builder's cached tools + system from the cache.
+    const childFirst = result.usage.find((u) => u.agent === research!.id)
+    expect(childFirst?.usage.cacheReadTokens ?? 0).toBeGreaterThan(10_000)
+    expect(result.files).toEqual([])
   })
 })

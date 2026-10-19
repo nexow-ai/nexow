@@ -55,7 +55,7 @@ async function onSubmit() {
   if (!canSend.value) return
   sending.value = true
   try {
-    await $fetch('/api/copilot/report', {
+    await $fetch<unknown>('/api/copilot/report', {
       method: 'POST',
       body: {
         conversationId: props.conversationId,

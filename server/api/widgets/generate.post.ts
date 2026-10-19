@@ -12,6 +12,7 @@ import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buil
 import {
   runWidgetToolLoop,
   widgetGenerationTools,
+  SUBAGENT_ROUND_BUDGET,
   WIDGET_CHAT_TOOLS,
   WEB_SEARCH_TOOL,
   type ChatTurn
@@ -19,18 +20,17 @@ import {
 import {
   formatProbeFailure,
   formatProbeResult,
-  probeHostLabel,
   probeRequestFrom,
   unprobedHttpUrls,
   unprobedTreeWarning,
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
-import { encodeActivity, toolInputLabel, venueFromDocPath } from '../../../app/codegen/activity'
-import type { WidgetChatAction } from '../../../app/widgets/db'
+import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
+import { boundToolInput, createTurnRecorder, type ToolCallContext, type ToolExecution } from '../../../app/codegen/turnEvents'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import { loadServerPublicApiDirectory } from '../../utils/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../../app/codegen/publicApiSearch'
@@ -46,25 +46,34 @@ import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
 import { noteCollabSpend, resolveCollabPayer } from '../../utils/collabBilling'
 import { creditsFor } from '~/codegen/credits'
-import { createRepoDraft, isRepoTool } from '../../../app/codegen/repoDraft'
+import { changeMeta, createRepoDraft, isRepoTool } from '../../../app/codegen/repoDraft'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../../app/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { requestUserId } from '../../utils/requestUser'
 import { isWidgetTurn, messagesForTurn, type WidgetTurnRequest } from '../../utils/widgetTurn'
 import { turnVenueContextFor } from '../../utils/turnContext'
+import { createProgressPump } from '../../utils/widgetBuildProgress'
 import {
   createBuildJob,
   finishGenerationResult,
+  pushProgress,
   jobWasCancelled,
   markJobError,
   requeueJob,
   requeueTimeoutOnce
 } from '../../utils/widgetBuildJobs'
+import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
+import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
 
 interface GenerateBody {
   prompt?: string
   previousCode?: string
+  /** Chat mode, plan mode: the turn plans and changes no files (see PLAN_MODE_ADDENDUM). */
+  plan?: boolean
+  /** Chat mode: the file paths the user @-mentioned, inlined in full by the client's turn
+   *  builder (web) or by messagesForTurn (mobile); carried to the durable job for the record. */
+  mentionedFiles?: string[]
   /** Chat mode: the widget's CURRENT file tree, which the file tools edit. The prompt
    *  inlines (or indexes) the same tree for the model to read, but the draft the tools
    *  operate on needs the real bytes — seeded from nothing, every edit_file fails and
@@ -95,6 +104,9 @@ interface GenerateBody {
   deep?: boolean
   /** Web-search toggle: expose Anthropic's web_search server tool (chat mode). */
   webSearch?: boolean
+  /** Turbo toggle: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed,
+   *  whatever `model` says (see turnModel). */
+  speed?: string
   /** The widget this chat turn builds — enables the durable background-build job
    *  (a disconnect requeues the turn for the widgets:build sweep instead of losing
    *  it). Absent on one-shot generation and on older clients. */
@@ -167,7 +179,12 @@ export default defineEventHandler(async (event) => {
   // Honor the user's model choice (platform mode forwards it); fall back to the
   // default and reject anything not in our allow-list so the body can't pin an
   // arbitrary/expensive model.
-  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
+  //
+  // Turbo overrides the pick: fast mode runs on one model, and is billed under its own id.
+  const { model, billingModel, speed } = turnModel(
+    body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL,
+    body?.speed
+  )
 
   const client = new Anthropic({ apiKey })
   // One-shot mode builds a single user message; chat mode seeds the loop with the
@@ -254,12 +271,20 @@ export default defineEventHandler(async (event) => {
   async function settleGate(u: TokenUsage, chars: number): Promise<void> {
     if (!gate) return
     await gate.finish({ usage: u, outChars: chars, label })
-    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, model))
+    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, billingModel))
   }
 
   // The chat's write_widget tool streams its module source back to the browser as a
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
   let emitWidgetCode: (code: string, files?: WidgetFile[] | null) => void = () => {}
+  // run_js: the console the call needs is in the user's tab. Announced on the wire (the
+  // attached tab answers at once) AND parked on the job row (another device, or a tab
+  // that reconnects, finds it there); the loop polls the row — see widgetBrowserTool.
+  let emitBrowserTool: (ask: PendingBrowserTool) => void = () => {}
+  // ONE parked call at a time: the row has a single `pending_tool` slot, so two run_js
+  // calls in one round (parallel siblings, two subagents) would overwrite each other and
+  // the first would wait out its timeout. Chained, each parks only once the last settled.
+  const parkInTurn = createSerialQueue()
 
   // DETACH-ON-DISCONNECT bookkeeping (see cancel() below). Mirrors the sweep's own
   // action-tracking (server/utils/widgetBuildJobs.ts's runBuildJob) so a detached
@@ -269,15 +294,12 @@ export default defineEventHandler(async (event) => {
   let capturedCode: string | null = null
   let capturedFiles: WidgetFile[] | null = null
   let capturedThinking = ''
-  const capturedActions: WidgetChatAction[] = []
-  const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
-    for (let i = capturedActions.length - 1; i >= 0; i--) {
-      if (capturedActions[i]!.kind === kind && !capturedActions[i]!.done) {
-        capturedActions[i] = { ...capturedActions[i]!, done: true, ...patch }
-        break
-      }
-    }
-  }
+  // The turn's timeline, recorded here the same way the browser records it from the
+  // wire, so a detached finish persists the transcript a connected tab would have.
+  const recorder = createTurnRecorder()
+  // Its live checkpoint on the job row (widget_build_jobs.progress) — what another device,
+  // or this one after a reload, renders while the turn runs. Armed once the job exists.
+  let pump: ReturnType<typeof createProgressPump> | null = null
 
   // The endpoints probe_url actually fetched this turn, so write_widget can call
   // out any ctx.data.http() URL the code ships UNVERIFIED (once per turn).
@@ -288,10 +310,16 @@ export default defineEventHandler(async (event) => {
   // what the model's tools see never depends on which executor runs the turn. A legacy
   // widget seeds as one index.js, so there is no second shape here either.
   const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '', files: body.previousFiles }))
-  const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+  const executeTool = async (name: string, input: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
     if (isRepoTool(name)) {
       const before = draft.revision
-      const result = draft.apply(name, input)
+      // A subagent lane reads in its own scope (its own re-read de-dup and budget).
+      const result = draft.apply(name, input, ctx?.agent)
+      const execution = (content: string): ToolExecution => ({
+        content,
+        ok: draft.lastOk,
+        ...(draft.lastChange ? { meta: changeMeta(draft.lastChange) } : {})
+      })
       if (draft.revision !== before) {
         // The entry module is what the stream and the committed version carry; a change
         // to any file re-derives it, so the UI never shows a stale head.
@@ -302,12 +330,12 @@ export default defineEventHandler(async (event) => {
       // Same unprobed-endpoint nudge the whole-module tool gave, now across the tree —
       // but only on a WRITE. Appending "Widget saved… write_widget again" to a read_file
       // told the model a read had saved the widget and steered it to the alias.
-      if (draft.revision === before) return result
+      if (draft.revision === before) return execution(result)
       const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
       const warn = unprobedTreeWarning(unprobed, probeWarned)
-      if (!warn) return result
+      if (!warn) return execution(result)
       probeWarned = true
-      return `${result}\n\n${warn}`
+      return execution(`${result}\n\n${warn}`)
     }
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -347,6 +375,23 @@ export default defineEventHandler(async (event) => {
       const query = String((input as { query?: unknown })?.query ?? '')
       const { apis } = await loadServerPublicApiDirectory()
       return formatApiSearchResults(query, searchPublicApis(apis, query))
+    }
+    if (name === 'run_js') {
+      if (!jobDb || !jobId) return BROWSER_TOOL_TIMEOUT_RESULT
+      // The structural slice waitForBrowserTool needs: checking the whole generated
+      // client against it overflows the type checker (TS2589).
+      const db = jobDb as unknown as BrowserToolDb
+      const id = jobId
+      return parkInTurn(() => {
+        const ask: PendingBrowserTool = {
+          toolUseId: ctx?.toolUseId ?? `run-${Date.now().toString(36)}`,
+          name: 'run_js',
+          input,
+          askedAt: Date.now()
+        }
+        emitBrowserTool(ask)
+        return waitForBrowserTool(db, id, ask, { signal: ac.signal })
+      })
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -388,11 +433,13 @@ export default defineEventHandler(async (event) => {
 
   const encoder = new TextEncoder()
   const creditGateOpts = {
-    model,
+    model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + system.length),
     // +1: the verifier may spend one automatic in-turn repair round (chat mode).
-    rounds: maxRounds + 1,
+    // + SUBAGENT_ROUND_BUDGET: the rounds the turn's research/review agents may spend
+    // between them (chat only — one-shot cannot delegate).
+    rounds: isChat ? maxRounds + 1 + SUBAGENT_ROUND_BUDGET : maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
     // A hold too small to buy both the reasoning and an answer is refused with a 402, so
@@ -405,6 +452,10 @@ export default defineEventHandler(async (event) => {
       // client turns it into a new version. Available only now that the stream is open.
       // Guarded: once cancelled the controller may be torn down, but the tool loop —
       // now possibly running detached — must keep calling this harmlessly.
+      emitBrowserTool = (ask) => {
+        if (cancelled) return
+        controller.enqueue(encoder.encode(encodeActivity({ t: 'browser-tool', jobId: jobId ?? '', toolUseId: ask.toolUseId, name: ask.name, input: ask.input })))
+      }
       emitWidgetCode = (code, files) => {
         if (cancelled) return
         // Only carry `files` once the widget actually has a tree: a single-file widget
@@ -445,9 +496,12 @@ export default defineEventHandler(async (event) => {
               deep: body.deep,
               webSearch: body.webSearch,
               model,
+              speed,
               label,
               turnId,
-              userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined
+              userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined,
+              ...(body.plan === true ? { plan: true } : {}),
+              ...(Array.isArray(body.mentionedFiles) && body.mentionedFiles.length ? { mentionedFiles: body.mentionedFiles } : {})
             }
           })
         }
@@ -456,6 +510,11 @@ export default defineEventHandler(async (event) => {
           // hand the row to the sweep ourselves.
           if (jobDb && jobId) event.waitUntil?.(requeueJob(jobDb, jobId))
           return
+        }
+        if (jobDb && jobId) {
+          const db = jobDb
+          const id = jobId
+          pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, id, p) })
         }
 
         // Reserve credits before spending the operator's key. The tool loop can take
@@ -483,6 +542,7 @@ export default defineEventHandler(async (event) => {
         loopPromise = runWidgetToolLoop({
           client: client as never,
           model,
+          speed,
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,
@@ -507,13 +567,36 @@ export default defineEventHandler(async (event) => {
                 snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
               }
             : undefined,
+          // Plan mode: the loop refuses the write tools; the turn's prompt said what to do
+          // instead. Delegation is armed with the turn's hard deadline so no subagent can
+          // run the turn into the route timeout.
+          plan: isChat && body.plan === true,
+          agents: isChat ? { deadlineAt: requestStartedAt + WIDGET_BUILD_TIMEOUT_MS } : undefined,
           onAgent: (ev) => {
+            recorder.agent(ev)
+            pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent', ...ev })))
           },
+          onPlot: (spec) => {
+            recorder.plot(spec)
+            pump?.note(true)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'plot', spec })))
+          },
+          onTodo: (items) => {
+            recorder.todo(items)
+            pump?.note(true)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'todo', items })))
+          },
           signal: ac.signal,
-          onTurnBoundary: () => { if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET)) },
+          onTurnBoundary: () => {
+            recorder.textBoundary()
+            pump?.note(false)
+            if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET))
+          },
           onDelta: (delta) => {
             outChars += delta.length
+            recorder.text(delta)
+            pump?.note(false)
             if (!cancelled) controller.enqueue(encoder.encode(delta))
           },
           // Interleave structured activity records so the browser can render a live
@@ -521,60 +604,84 @@ export default defineEventHandler(async (event) => {
           // strips these before the code text is parsed (see codegen/activity.ts).
           onThinking: (delta) => {
             capturedThinking += delta
+            recorder.thinking(delta)
+            pump?.note(false)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta })))
           },
           onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
-          onToolStart: ({ name, input, agent }) => {
-            // The activity record's `input` is the human-facing label: the doc path
-            // for get_venue_doc, the probed URL for probe_url. (`toolLabel`, not
-            // `label` — the ledger label lives in this closure too, and shadowing it
-            // here left a future edit one variable away from billing a doc path.)
+          onToolStart: ({ id, name, input, agent }) => {
+            // The activity record's `input` is the human-facing label (the doc path for
+            // get_venue_doc, the probed URL for probe_url) — kept for older clients;
+            // `args` is the bounded structured input the transcript row renders.
+            // (`toolLabel`, not `label` — the ledger label lives in this closure too, and
+            // shadowing it here left a future edit one variable away from billing a doc path.)
             const toolLabel = toolInputLabel(input)
-            if (name === 'get_venue_doc') {
-              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(toolLabel).toUpperCase() || toolLabel, done: false })
-            }
-            if (name === 'probe_url') {
-              capturedActions.push({ kind: 'probe', detail: probeHostLabel(toolLabel), done: false })
-            }
-            if (name === 'search_public_apis') {
-              capturedActions.push({ kind: 'api-search', detail: toolLabel, done: false })
-            }
+            recorder.toolStart({ id, name, input, agent })
+            pump?.note(true)
             if (!cancelled) {
-              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, ...(agent ? { agent } : {}) })))
+              controller.enqueue(encoder.encode(encodeActivity({
+                t: 'tool', name, input: toolLabel, ...(id ? { id } : {}), args: boundToolInput(name, input), ...(agent ? { agent } : {})
+              })))
             }
           },
-          onToolEnd: ({ name, input, agent }) => {
+          onToolEnd: ({ id, name, input, ok, result, meta, ms, agent }) => {
             const toolLabel = toolInputLabel(input)
-            if (name === 'get_venue_doc') finishAction('connector')
-            if (name === 'probe_url') finishAction('probe')
-            if (name === 'search_public_apis') finishAction('api-search')
+            recorder.toolEnd({ id, name, input, ok, result, meta, ms, agent })
+            pump?.note(true)
             if (!cancelled) {
-              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, done: true, ...(agent ? { agent } : {}) })))
+              controller.enqueue(encoder.encode(encodeActivity({
+                t: 'tool',
+                name,
+                input: toolLabel,
+                done: true,
+                ...(id ? { id } : {}),
+                args: boundToolInput(name, input),
+                ok,
+                ms,
+                result: result.length > TOOL_RESULT_WIRE_CHARS ? `${result.slice(0, TOOL_RESULT_WIRE_CHARS)}…` : result,
+                ...(meta ? { meta } : {}),
+                ...(agent ? { agent } : {})
+              })))
             }
           },
-          onSearchStart: ({ query }) => {
-            capturedActions.push({ kind: 'web-search', detail: query, done: false })
-            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', query })))
+          onSearchStart: ({ toolUseId, query, agent }) => {
+            recorder.searchStart({ id: toolUseId, query, agent })
+            pump?.note(true)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', id: toolUseId, query, ...(agent ? { agent } : {}) })))
           },
-          onSearchResult: ({ results, error }) => {
-            finishAction('web-search', { results: error ? [] : results })
-            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error })))
+          onSearchResult: ({ toolUseId, results, error, agent }) => {
+            recorder.searchEnd({ id: toolUseId, results, error, agent })
+            pump?.note(true)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', id: toolUseId, done: true, results, error, ...(agent ? { agent } : {}) })))
           },
           // A patch, never a snapshot: forwarding the whole module per chunk made
           // this enqueue O(module²) bytes and was what stalled large builds.
           onWidgetCodeDelta: (patch) => {
             if (cancelled) return
             const record = 'replace' in patch
-              ? ({ t: 'widget-delta', code: patch.replace } as const)
+              ? ({ t: 'widget-delta', code: patch.replace, ...(patch.path ? { path: patch.path } : {}) } as const)
               : ({ t: 'widget-append', d: patch.append } as const)
             controller.enqueue(encoder.encode(encodeActivity(record)))
           },
-          onUsage: (u) => { usage = addUsage(usage, u) }
+          onUsage: (u, info) => {
+            usage = addUsage(usage, u)
+            recorder.usage(u, info)
+            pump?.note(true)
+            if (!cancelled) {
+              controller.enqueue(encoder.encode(encodeActivity({
+                t: 'usage', round: info.round, ...(info.agent ? { agent: info.agent } : {}),
+                input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadTokens, cacheWrite: u.cacheWriteTokens
+              })))
+            }
+          }
         })
         const text = await loopPromise
         // cancel() already claimed this generation's outcome (a detach is in flight,
         // or a non-detach cancel already settled it) — nothing left to do here.
         if (!claimSettle()) return
+        // One last checkpoint of the SETTLED timeline (another device keeps showing it
+        // until the client's commit lands and acks the job), then no more writes.
+        if (pump) { recorder.settle(); await pump.flush(); pump.stop() }
 
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
@@ -598,6 +705,7 @@ export default defineEventHandler(async (event) => {
         closeAiTextStream(controller)
       } catch (err) {
         if (!claimSettle()) return
+        pump?.stop()
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream / credit failure.
         if (!cancelled) {
@@ -656,6 +764,9 @@ export default defineEventHandler(async (event) => {
       if (!detachEligible) {
         clearTimeout(timeout)
         ac.abort()
+        // The sweep (or nobody) owns the row from here: no checkpoint from this attempt
+        // may land on top of what it writes.
+        pump?.stop()
         // Requeueing unconditionally meant a Stop re-ran the turn detached, re-charged
         // the gate, and resurrected a turn the client had already retracted from the
         // thread. So: settle whatever was spent (finish is idempotent and never
@@ -683,6 +794,7 @@ export default defineEventHandler(async (event) => {
           // user retracted, detach-eligible or not.
           clearTimeout(timeout)
           ac.abort()
+          pump?.stop()
           await openGate.finish({ usage, outChars, label })
           return
         }
@@ -692,6 +804,8 @@ export default defineEventHandler(async (event) => {
         // most DETACH_MAX_REMAINING_MS, comfortably inside waitUntil's extension.
         try {
           const text = await loopPromise!
+          const events = recorder.settle()
+          if (pump) { await pump.flush(); pump.stop() }
           await finishGenerationResult(
             jobDb!,
             openGate,
@@ -699,19 +813,22 @@ export default defineEventHandler(async (event) => {
             {
               label,
               userText: (body.userText ?? '').trim(),
-              model,
+              // The usage event prices by this id — a Turbo turn records its fast rate.
+              model: billingModel,
               turnId,
               text,
               code: capturedCode,
               files: capturedFiles,
               thinking: capturedThinking,
-              actions: capturedActions,
+              actions: recorder.actions(),
+              events,
               usage,
               outChars,
               durationMs: Date.now() - requestStartedAt
             }
           )
         } catch (err) {
+          pump?.stop()
           // finishGenerationResult already settles the gate on ITS OWN failure path
           // (an empty result, or a persist/markDone failure) — this branch is for a
           // rejection from the loop itself (the fallback timeout firing, an upstream

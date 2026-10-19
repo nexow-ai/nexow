@@ -118,7 +118,7 @@ const contents = computed(() => {
   const row = props.row
   if (row.kind === 'bot') {
     return props.botPreview
-      ? `${t('marketplace.botContents')} · ${t('bots.every')} ${props.botPreview.schedule}`
+      ? `${t('marketplace.botContents')} · ${t('marketplace.legacy.every')} ${props.botPreview.schedule}`
       : t('marketplace.botContents')
   }
   if (row.kind === 'agent') {
@@ -147,7 +147,7 @@ function botSource(bot: BotAssetPreview): string {
 }
 
 const agentTools = computed(() =>
-  (props.agentPreview?.grants ?? []).slice(0, 3).map((g) => t(`agents.toolsCfg.grant.${g}`, g))
+  (props.agentPreview?.grants ?? []).slice(0, 3).map((g) => t(`marketplace.legacy.grant.${g}`, g))
 )
 
 /** The one-line spec a bot / agent card shows instead of a picture. Both are
@@ -155,7 +155,7 @@ const agentTools = computed(() =>
 const specLine = computed(() => {
   if (props.botPreview) return botSource(props.botPreview)
   if (props.agentPreview) {
-    return agentTools.value.join(', ') || t('agents.deployCtl.noTools')
+    return agentTools.value.join(', ') || t('marketplace.legacy.noTools')
   }
   return ''
 })

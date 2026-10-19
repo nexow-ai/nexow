@@ -32,7 +32,7 @@ export function useGenerationStatus(widgetId: string): {
   phase: ComputedRef<ActivityPhase>
 } {
   const { t } = useI18n({ useScope: 'global' })
-  const { phase: localPhase, docReads, searches, generating } = useWidgetGeneration(widgetId)
+  const { phase: localPhase, docReads, searches, generating, streamPath } = useWidgetGeneration(widgetId)
   const builds = useWidgetBuildState()
 
   const phase = computed<ActivityPhase>(() => {
@@ -60,7 +60,9 @@ export function useGenerationStatus(widgetId: string): {
           ? t('widget.activity.reading', { venue: latestVenue.value.toUpperCase() })
           : t('widget.activity.readingGeneric')
       case 'writing':
-        return t('widget.activity.writing')
+        return streamPath.value
+          ? t('widget.activity.writingFile', { file: streamPath.value })
+          : t('widget.activity.writing')
       case 'repairing':
         return t('widget.activity.repairing')
       case 'done':

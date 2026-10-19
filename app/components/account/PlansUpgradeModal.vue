@@ -37,7 +37,7 @@ type PaidKey = 'supporter' | 'sponsor'
 type TierKey = 'free' | PaidKey
 
 const TIER_KEYS: readonly TierKey[] = ['free', 'supporter', 'sponsor']
-const ROW_KEYS = ['credits', 'bots', 'agents', 'copilot', 'connections', 'ui'] as const
+const ROW_KEYS = ['credits', 'backends', 'aiBackends', 'copilot', 'connections', 'ui'] as const
 
 /** Upgrade order, so a tier at or below the current plan is never "buyable". */
 const RANK: Record<string, number> = { free: 0, supporter: 1, sponsor: 2, partner: 3 }

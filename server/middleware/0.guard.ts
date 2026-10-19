@@ -52,6 +52,7 @@ function sharedCodegenSecret(event: H3Event): string {
 }
 
 const RPM_ENV: Record<GuardScope, string> = {
+  vm: 'NEXOW_VM_RPM',
   codegen: 'NEXOW_CODEGEN_RPM',
   title: 'NEXOW_TITLE_RPM',
   connection: 'NEXOW_CONNECTION_RPM',
@@ -67,7 +68,9 @@ const RPM_ENV: Record<GuardScope, string> = {
   buildReport: 'NEXOW_BUILD_REPORT_RPM',
   buildLike: 'NEXOW_BUILD_LIKE_RPM',
   scrape: 'NEXOW_SCRAPE_RPM',
-  rum: 'NEXOW_RUM_RPM'
+  rum: 'NEXOW_RUM_RPM',
+  widgetApp: 'NEXOW_WIDGET_APP_RPM',
+  phone: 'NEXOW_PHONE_RPM'
 }
 
 function ruleFor(event: H3Event, scope: GuardScope) {

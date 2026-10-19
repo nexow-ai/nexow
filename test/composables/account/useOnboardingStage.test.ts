@@ -19,8 +19,6 @@ function panelFlags() {
     // (see the connectors→connections rename: keys were deliberately preserved).
     connectors: useState<boolean>('nexow-connectors-open', () => false),
     copilot: useState<boolean>('nexow-copilot-open', () => false),
-    bots: useState<boolean>('nexow-bots-open', () => false),
-    agents: useState<boolean>('nexow-agents-open', () => false),
     marketplace: useState<boolean>('nexow-marketplace-open', () => false),
     community: useState<boolean>('nexow-community-open', () => false),
     themes: useState<boolean>('themes-panel-open', () => false),
@@ -51,8 +49,8 @@ describe('useOnboardingStage', () => {
       const flags = panelFlags()
       expect(flags.library.value).toBe(true)
 
-      stage.showOnly('bots')
-      expect(flags.bots.value).toBe(true)
+      stage.showOnly('marketplace')
+      expect(flags.marketplace.value).toBe(true)
       expect(flags.library.value).toBe(false)
     })
   })
@@ -67,16 +65,16 @@ describe('useOnboardingStage', () => {
       stage.snapshot()
       stage.closeAll()
       stage.showOnly('library')
-      stage.showOnly('agents')
+      stage.showOnly('account')
 
       expect(flags.community.value).toBe(false)
-      expect(flags.agents.value).toBe(true)
+      expect(flags.account.value).toBe(true)
 
       stage.restore()
 
       expect(flags.community.value).toBe(true)
       expect(flags.themes.value).toBe(true)
-      expect(flags.agents.value).toBe(false)
+      expect(flags.account.value).toBe(false)
       expect(flags.library.value).toBe(false)
     })
   })
@@ -87,13 +85,13 @@ describe('useOnboardingStage', () => {
 
     await withStage((stage) => {
       stage.snapshot()
-      stage.showOnly('bots')
-      // A second snapshot mid-tour must not record "bots open" as the user's state.
+      stage.showOnly('marketplace')
+      // A second snapshot mid-tour must not record "marketplace open" as the user's state.
       stage.snapshot()
       stage.restore()
 
       expect(flags.settings.value).toBe(true)
-      expect(flags.bots.value).toBe(false)
+      expect(flags.marketplace.value).toBe(false)
     })
   })
 

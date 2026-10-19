@@ -56,7 +56,7 @@ async function runQuery(
   command: string,
   opts: { database?: string; limit?: number } = {}
 ): Promise<QueryResult> {
-  return (await $fetch('/api/connections/mongodb', {
+  return (await $fetch<unknown>('/api/connections/mongodb', {
     method: 'POST',
     body: {
       uri: auth.uri,

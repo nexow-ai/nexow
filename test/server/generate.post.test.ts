@@ -63,11 +63,31 @@ const jobFns = vi.hoisted(() => ({
   finishGenerationResult: vi.fn(async () => ({ versionId: 'v1' })),
   jobWasCancelled: vi.fn(async () => false),
   markJobError: vi.fn(async () => {}),
+  pushProgress: vi.fn(async () => {}),
   requeueJob: vi.fn(async () => {}),
   requeueTimeoutOnce: vi.fn(async () => {})
 }))
 vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
+
+// The run_js round trip parks on the job row and polls it (covered by
+// test/server/widgetBrowserTool.test.ts); here the wait is a fake that answers at once
+// and records how many calls were parked at the same time. The queue stays real.
+const browserTool = vi.hoisted(() => ({ active: 0, maxActive: 0, asks: [] as { toolUseId: string; input: unknown }[] }))
+vi.mock('~~/server/utils/widgetBrowserTool', async (importOriginal) => {
+  const real = await importOriginal<typeof import('~~/server/utils/widgetBrowserTool')>()
+  return {
+    ...real,
+    waitForBrowserTool: vi.fn(async (_db: unknown, _jobId: string, ask: { toolUseId: string; input: unknown }) => {
+      browserTool.asks.push({ toolUseId: ask.toolUseId, input: ask.input })
+      browserTool.active++
+      browserTool.maxActive = Math.max(browserTool.maxActive, browserTool.active)
+      await new Promise((r) => setTimeout(r, 5))
+      browserTool.active--
+      return `answer for ${ask.toolUseId}`
+    })
+  }
+})
 
 // ---- Anthropic SDK mock -----------------------------------------------------
 // Captures the most recent constructor args and stream() call so tests can make
@@ -106,9 +126,12 @@ const streamFn = vi.fn((args: unknown) => {
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
     messages: { stream: typeof streamFn }
+    beta: { messages: { stream: typeof streamFn } }
     constructor(args: unknown) {
       streamState.ctorArgs = args
       this.messages = { stream: streamFn }
+      // Same recorder: a test tells the endpoints apart by the fields fast mode adds.
+      this.beta = { messages: { stream: streamFn } }
     }
   }
   return { default: FakeAnthropic }
@@ -162,6 +185,7 @@ beforeEach(() => {
   jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
   jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
   jobFns.markJobError.mockClear().mockResolvedValue(undefined)
+  jobFns.pushProgress.mockClear().mockResolvedValue(undefined)
   jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
   jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
 })
@@ -203,6 +227,17 @@ function records(raw: string) {
 const fakeEvent = () => ({}) as unknown
 
 describe('POST /api/widgets/generate', () => {
+  // Turbo: the browser asks for speed 'fast'; the route — not the body — decides the
+  // model, and holds credits at the fast rate under the fast billing id.
+  it('runs a Turbo turn on the fast model, at fast speed, billed at the fast rate', async () => {
+    bodyToReturn = { prompt: 'a clock', model: 'claude-sonnet-4-6', speed: 'fast' }
+    streamState.deltas = ['export async function render(){}']
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    expect(streamState.streamArgs).toMatchObject({ model: 'claude-opus-5-5', speed: 'fast', betas: ['fast-mode-2026-02-01'] })
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    expect(vi.mocked(openCreditGate).mock.calls.at(-1)![1]).toMatchObject({ model: 'claude-opus-5-5-fast' })
+  })
+
   it('rejects with 500 when no API key is configured', async () => {
     cfgState.runtimeConfig = {}
     delete process.env.ANTHROPIC_API_KEY
@@ -754,5 +789,209 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
     expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+})
+
+// The CLI transcript on the wire: every tool call is a start + end record with the
+// tool_use id, bounded args, verdict, duration and meta; the todo list and each round's
+// usage ride as records; the credit hold covers the subagent rounds; plan mode and the
+// @-mentioned files reach the durable job so a rescue re-runs the same turn.
+describe('POST /api/widgets/generate — transcript records', () => {
+  it('emits tool/todo/usage records with ids and structured fields, and carries plan + mentions into the job', async () => {
+    bodyToReturn = {
+      messages: [{ role: 'user', content: 'plan a tide chart' }],
+      widgetId: 'w1',
+      turnId: 't-1',
+      plan: true,
+      mentionedFiles: ['index.js'],
+      previousFiles: [{ path: 'index.js', code: 'export async function render(ctx) {}' }]
+    }
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Planned.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? {
+                id: 'm0',
+                usage: { input_tokens: 100, output_tokens: 20 },
+                content: [
+                  { type: 'tool_use', id: 'tu-read', name: 'read_file', input: { path: 'index.js' } },
+                  { type: 'tool_use', id: 'tu-todo', name: 'set_todos', input: { items: [{ text: 'probe', status: 'in_progress' }] } },
+                  { type: 'tool_use', id: 'tu-edit', name: 'edit_file', input: { path: 'index.js', old_string: 'ctx', new_string: 'c' } }
+                ]
+              }
+            : { id: 'm1', usage: { input_tokens: 50, output_tokens: 5 }, content: [{ type: 'text', text: 'Planned.' }] }
+      }
+    })
+
+    const streamed = await drain(await handler(fakeEvent()))
+    const evs = records(streamed) as Record<string, unknown>[]
+
+    const starts = evs.filter((e) => e.t === 'tool' && !e.done)
+    expect(starts.map((e) => [e.id, e.name])).toEqual([['tu-read', 'read_file'], ['tu-todo', 'set_todos'], ['tu-edit', 'edit_file']])
+    expect(starts[0]!.args).toEqual({ path: 'index.js' })
+    expect(starts[2]!.args).toEqual({ path: 'index.js', old_string: 'ctx', new_string: 'c' })
+    const ends = Object.fromEntries(evs.filter((e) => e.t === 'tool' && e.done).map((e) => [e.id, e]))
+    expect(ends['tu-read']).toMatchObject({ ok: true, meta: { lines: 1 } })
+    expect(typeof ends['tu-read']!.ms).toBe('number')
+    expect(String(ends['tu-read']!.result)).toContain('index.js (1 lines)')
+    expect(ends['tu-todo']).toMatchObject({ ok: true, result: 'Todos: 0/1 done.' })
+    // Plan mode: the edit is refused by the loop and the file is untouched (no `widget` record).
+    expect(ends['tu-edit']).toMatchObject({ ok: false })
+    expect(String(ends['tu-edit']!.result)).toContain('Plan mode')
+    expect(evs.some((e) => e.t === 'widget')).toBe(false)
+    expect(evs.filter((e) => e.t === 'todo')).toEqual([{ t: 'todo', items: [{ text: 'probe', status: 'in_progress' }] }])
+    expect(evs.filter((e) => e.t === 'usage')).toEqual([
+      { t: 'usage', round: 1, input: 100, output: 20, cacheRead: 0, cacheWrite: 0 },
+      { t: 'usage', round: 2, input: 50, output: 5, cacheRead: 0, cacheWrite: 0 }
+    ])
+    expect(codeChannel(streamed)).toContain('Planned.')
+
+    // The hold covers the parent's rounds, the repair round and the subagent budget.
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    const gateOpts = (openCreditGate as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { rounds: number }
+    expect(gateOpts.rounds).toBe(6 + 1 + 10)
+    // The durable job carries what a rescue needs to re-run the same turn.
+    const jobArgs = (jobFns.createBuildJob as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { payload: { plan?: boolean; mentionedFiles?: string[] } }
+    expect(jobArgs.payload.plan).toBe(true)
+    expect(jobArgs.payload.mentionedFiles).toEqual(['index.js'])
+  })
+})
+
+// The live checkpoint (widget_build_jobs.progress): while a job exists the route writes
+// the transcript so far on every structural row (and a final flush), and never again
+// once the attempt is cancelled — the sweep owns the row from then on.
+describe('POST /api/widgets/generate — progress checkpoints', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes the transcript to the job on structural rows and flushes once at the end', async () => {
+    bodyToReturn = { ...(chatBodyWithWidget() as object), previousFiles: [{ path: 'index.js', code: 'export async function render(ctx) {}' }] }
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('Done.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? { id: 'm0', content: [{ type: 'tool_use', id: 'tu-read', name: 'read_file', input: { path: 'index.js' } }] }
+            : { id: 'm1', content: [{ type: 'text', text: 'Done.' }] }
+      }
+    })
+    await drain(await handler(fakeEvent()))
+    const calls = jobFns.pushProgress.mock.calls as unknown as [unknown, string, { events: { type: string; name?: string; status?: string }[]; at: number }][]
+    expect(calls.length).toBeGreaterThanOrEqual(2)
+    for (const [, jobId, progress] of calls) {
+      expect(jobId).toBe('job-1')
+      expect(typeof progress.at).toBe('number')
+    }
+    // The first checkpoint is the tool row starting; the last carries the settled turn.
+    expect(calls[0]![2].events).toEqual([expect.objectContaining({ type: 'tool', name: 'read_file', status: 'running' })])
+    const last = calls[calls.length - 1]![2].events
+    expect(last).toEqual([
+      expect.objectContaining({ type: 'tool', name: 'read_file', status: 'done' }),
+      expect.objectContaining({ type: 'text', text: 'Done.', done: true })
+    ])
+  })
+
+  it('writes nothing once the attempt is cancelled, even if the model answers afterwards', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    await result.cancel('client went away')
+    await Promise.all(tasks)
+    const before = jobFns.pushProgress.mock.calls.length
+    // The hung round now resolves with a tool call: the recorder still runs, the pump is stopped.
+    resolveFinal({ id: 'm0', content: [{ type: 'tool_use', id: 'tu1', name: 'list_files', input: {} }] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(jobFns.pushProgress.mock.calls.length).toBe(before)
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+})
+
+// The agent's console and its charts: run_js is parked for the open tab (a `browser-tool`
+// record names the job and the call) and parallel calls park one after another, since the
+// job row has one slot; plot_data paints a `plot` record and lands in the checkpoint.
+describe('POST /api/widgets/generate — run_js and plots', () => {
+  beforeEach(() => {
+    browserTool.active = 0
+    browserTool.maxActive = 0
+    browserTool.asks = []
+  })
+
+  function consoleTurn() {
+    let round = 0
+    streamFn.mockImplementation((args: unknown) => {
+      streamState.streamArgs = args
+      const turn = round++
+      return {
+        on(event: string, cb: (delta: string) => void) {
+          if (event === 'text' && turn === 1) cb('BTC is up.')
+          return this
+        },
+        finalMessage: async () =>
+          turn === 0
+            ? {
+                id: 'm0',
+                content: [
+                  { type: 'tool_use', id: 'tu-js1', name: 'run_js', input: { code: 'return 1', note: 'price' } },
+                  { type: 'tool_use', id: 'tu-js2', name: 'run_js', input: { code: 'return 2', note: 'volume' } },
+                  { type: 'tool_use', id: 'tu-plot', name: 'plot_data', input: { title: 'BTC', type: 'line', series: [{ name: 'close', values: [1, 2, 3] }] } }
+                ]
+              }
+            : { id: 'm1', content: [{ type: 'text', text: 'BTC is up.' }] }
+      }
+    })
+  }
+
+  it('parks each run_js for the tab in turn, returns its answer, and paints the plot', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    consoleTurn()
+    const streamed = await drain(await handler(fakeEvent()))
+    const evs = records(streamed) as Record<string, unknown>[]
+
+    expect(evs.filter((e) => e.t === 'browser-tool')).toEqual([
+      { t: 'browser-tool', jobId: 'job-1', toolUseId: 'tu-js1', name: 'run_js', input: { code: 'return 1', note: 'price' } },
+      { t: 'browser-tool', jobId: 'job-1', toolUseId: 'tu-js2', name: 'run_js', input: { code: 'return 2', note: 'volume' } }
+    ])
+    expect(browserTool.asks.map((a) => a.toolUseId)).toEqual(['tu-js1', 'tu-js2'])
+    expect(browserTool.maxActive).toBe(1)
+    const ends = Object.fromEntries(evs.filter((e) => e.t === 'tool' && e.done).map((e) => [e.id, e]))
+    expect(ends['tu-js1']).toMatchObject({ ok: true, result: 'answer for tu-js1' })
+    expect(ends['tu-js2']).toMatchObject({ ok: true, result: 'answer for tu-js2' })
+
+    const plots = evs.filter((e) => e.t === 'plot')
+    expect(plots).toHaveLength(1)
+    expect(plots[0]!.spec).toMatchObject({ title: 'BTC', type: 'line', series: [{ name: 'close', values: [1, 2, 3] }] })
+    expect(String(ends['tu-plot']!.result)).toContain('Plotted 1 series')
+    // An answer turn: prose and a chart, no new version.
+    expect(evs.some((e) => e.t === 'widget')).toBe(false)
+    expect(codeChannel(streamed)).toContain('BTC is up.')
+
+    const calls = jobFns.pushProgress.mock.calls as unknown as [unknown, string, { events: { type: string }[] }][]
+    expect(calls.at(-1)![2].events.some((e) => e.type === 'plot')).toBe(true)
+  })
+
+  it('answers run_js with the no-browser error when the turn has no job to park on', async () => {
+    bodyToReturn = { messages: [{ role: 'user', content: 'what is BTC at?' }] }
+    consoleTurn()
+    const evs = records(await drain(await handler(fakeEvent()))) as Record<string, unknown>[]
+    expect(evs.some((e) => e.t === 'browser-tool')).toBe(false)
+    expect(browserTool.asks).toEqual([])
+    const end = evs.find((e) => e.t === 'tool' && e.done && e.id === 'tu-js1')
+    expect(String(end!.result)).toContain('error')
   })
 })

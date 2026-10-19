@@ -27,6 +27,7 @@ import {
   HARNESSES,
   emptyAgentSpec,
   isAgentModel,
+  makeAgent,
   type Agent,
   type AgentSpec,
   type AgentTrigger,
@@ -156,6 +157,21 @@ export function agentInstallPlan(artifact: AgentAssetArtifact, fallbackName = ''
     icon: (AGENT_ICONS as readonly string[]).includes(icon) ? icon : DEFAULT_AGENT_ICON,
     ...(/^#[0-9a-f]{6}$/i.test(text(artifact.accent, 9)) ? { accent: artifact.accent } : {}),
     spec
+  }
+}
+
+/**
+ * The plan as a full Agent record for the converter (fromAgent), under a fresh id. An
+ * installed legacy agent is materialised as an app WIDGET from this — the Agents panel
+ * it used to land in is gone (plan Part M5).
+ */
+export function agentFromPlan(plan: AgentInstallPlan, id: string, at: number): Agent {
+  const agent = makeAgent(id, plan.name, 0, at)
+  return {
+    ...agent,
+    icon: plan.icon,
+    ...(plan.accent ? { accent: plan.accent } : {}),
+    spec: plan.spec
   }
 }
 

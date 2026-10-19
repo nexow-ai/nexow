@@ -21,26 +21,27 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
 import { WIDGET_CHAT_SYSTEM, buildVerifierLint, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
+import { runWidgetToolLoop, SUBAGENT_ROUND_BUDGET, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
+import { createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '../../app/codegen/turnEvents'
+import { createProgressPump, type WidgetBuildProgress } from './widgetBuildProgress'
 import { sanitizeCode, sanitizeTree } from '../../app/codegen/sanitize'
-import { toolInputLabel, venueFromDocPath } from '../../app/codegen/activity'
 import {
   formatProbeFailure,
   formatProbeResult,
-  probeHostLabel,
   probeRequestFrom,
   unprobedHttpUrls,
   unprobedTreeWarning,
   writeWidgetToolResult
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
-import { createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
+import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
   DEFAULT_CODEGEN_MODEL,
   codegenMinOutputTokens,
-  isCodegenModel
+  isCodegenModel,
+  turnModel
 } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
@@ -51,6 +52,7 @@ import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publ
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars } from './requestGuards'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
+import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -66,6 +68,8 @@ export interface WidgetBuildPayload {
   deep?: boolean
   webSearch?: boolean
   model?: string
+  /** 'fast' for a Turbo turn — re-run on the same fast model and billed the same way. */
+  speed?: 'fast'
   /** Ledger label (the raw user message, capped). */
   label?: string
   /** The raw user message of this turn, uncapped — becomes the version prompt and
@@ -74,6 +78,10 @@ export interface WidgetBuildPayload {
   /** The turn's idempotency key, carried so a detached re-run stamps the same value and
    *  a second rescue recognizes the turn as already persisted. */
   turnId?: string | null
+  /** Plan mode: the re-run refuses the write tools too. */
+  plan?: boolean
+  /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
+  mentionedFiles?: string[]
 }
 
 const MAX_DOC_CHARS = 16000
@@ -241,6 +249,19 @@ export async function jobWasCancelled(db: Db, jobId: string): Promise<boolean> {
   return data?.status === 'cancelled' || !!data?.cancelled_at
 }
 
+/** Best-effort live transcript checkpoint for cross-device / detached progress. Never throws. */
+export async function pushProgress(db: Db, jobId: string, progress: WidgetBuildProgress): Promise<void> {
+  try {
+    const { error } = await db
+      .from('widget_build_jobs')
+      .update({ progress: progress as unknown as Json })
+      .eq('id', jobId)
+    if (error) console.warn('[widget-build] progress update failed', jobId, error.message)
+  } catch (err) {
+    console.warn('[widget-build] progress update failed', jobId, err)
+  }
+}
+
 /** Best-effort live phase for cross-device progress (fire-and-forget). */
 function pushPhase(db: Db, jobId: string, phase: string): void {
   void db
@@ -335,6 +356,8 @@ export async function persistBuildResult(
     files?: WidgetFile[] | null
     thinking: string
     actions: WidgetChatAction[]
+    /** The turn's timeline, as the transcript renders it (see ~/codegen/turnEvents). */
+    events?: WidgetTurnEvent[]
     usage: TokenUsage | null
     durationMs: number
     /** Model that produced this turn, for the usage event. */
@@ -422,16 +445,23 @@ export async function persistBuildResult(
         const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
         return !!last && last.role === 'user' && last.content === args.userText
       })()
+  // Dated and attributed like a turn the client would have written (the rescue used to
+  // leave both out, so a background-built turn read as undated and anonymous).
+  const now = Date.now()
+  const author = { id: args.userId }
   if (args.userText && !hasUserTurn) {
-    chatDoc({ id: newId(), role: 'user', content: args.userText, ...(args.turnId ? { turnId: args.turnId } : {}) })
+    chatDoc({ id: newId(), role: 'user', content: args.userText, at: now, author, ...(args.turnId ? { turnId: args.turnId } : {}) })
   }
   const { content, options } = parseAssistantOptions(args.text)
   chatDoc({
     id: newId(),
     role: 'assistant',
     content: content || args.text,
+    at: now,
+    author,
     options: options.length ? options : undefined,
     actions: args.actions.length ? args.actions : undefined,
+    events: args.events?.length ? args.events : undefined,
     thinking: args.thinking.trim() || undefined,
     usage: args.usage && totalTokens(args.usage) > 0 ? args.usage : undefined,
     durationMs: args.durationMs,
@@ -519,6 +549,7 @@ export async function finishGenerationResult(
     files?: WidgetFile[] | null
     thinking: string
     actions: WidgetChatAction[]
+    events?: WidgetTurnEvent[]
     usage: TokenUsage
     outChars: number
     durationMs: number
@@ -552,6 +583,7 @@ export async function finishGenerationResult(
       files: args.files?.length ? sanitizeTree(args.files) : null,
       thinking: args.thinking,
       actions: args.actions,
+      events: args.events,
       usage: totalTokens(args.usage) > 0 ? args.usage : null,
       durationMs: args.durationMs
     })
@@ -643,7 +675,10 @@ async function runBuildJob(
   const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('Anthropic API key not configured')
 
-  const model = payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL
+  const { model, billingModel, speed } = turnModel(
+    payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL,
+    payload.speed
+  )
   const inputChars = chatInputChars(messages)
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
@@ -653,12 +688,12 @@ async function runBuildJob(
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`.
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
-    model,
+    model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
-    // +1: the verifier may spend one automatic in-turn repair round (mirror of
-    // the generate route).
-    rounds: maxRounds + 1,
+    // +1: the verifier may spend one automatic in-turn repair round; + the subagent
+    // budget (mirror of the generate route — the hold must not depend on who runs the turn).
+    rounds: maxRounds + 1 + SUBAGENT_ROUND_BUDGET,
     kind: 'widget',
     route: 'task:widgets:build',
     // The same output floor the route enforces. Omitting it here was not a harmless
@@ -672,36 +707,36 @@ async function runBuildJob(
   // Seeded from the widget's CURRENT stored tree, so a rescued turn edits the same repo
   // the client was editing rather than starting from an empty one.
   const draft = createRepoDraft(versionFiles(await activeVersionForJob(db, job)))
-  const actions: WidgetChatAction[] = []
-  const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
-    for (let i = actions.length - 1; i >= 0; i--) {
-      if (actions[i]!.kind === kind && !actions[i]!.done) {
-        actions[i] = { ...actions[i]!, done: true, ...patch }
-        break
-      }
-    }
-  }
+  // The turn's timeline — the same recorder the browser and the route feed, so a
+  // rescued turn carries the transcript a connected tab would have recorded — and the
+  // live checkpoint of it, so a device looking at this widget sees the rows arrive.
+  const recorder = createTurnRecorder()
+  const pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, job.id, p) })
 
   // Mirrors the generate route: probe bookkeeping so write_widget flags any
   // ctx.data.http() endpoint the code ships unverified (once per turn).
   const probedUrls: string[] = []
   let probeWarned = false
-  const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
+  const executeTool = async (name: string, input: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
     if (isRepoTool(name)) {
       const before = draft.revision
-      const result = draft.apply(name, input)
+      const result = draft.apply(name, input, ctx?.agent)
+      const execution = (content: string): ToolExecution => ({
+        content,
+        ok: draft.lastOk,
+        ...(draft.lastChange ? { meta: changeMeta(draft.lastChange) } : {})
+      })
       if (draft.revision !== before) {
         capturedFiles = draft.snapshot()
         capturedCode = entryCode({ files: capturedFiles })
-        if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
       // Only a WRITE earns the nudge (see the generate route's executor).
-      if (draft.revision === before) return result
+      if (draft.revision === before) return execution(result)
       const unprobedTree = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
       const warn = unprobedTreeWarning(unprobedTree, probeWarned)
-      if (!warn) return result
+      if (!warn) return execution(result)
       probeWarned = true
-      return `${result}\n\n${warn}`
+      return execution(`${result}\n\n${warn}`)
     }
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -714,7 +749,6 @@ async function runBuildJob(
         if (draft.revision === before) return refusal
         capturedFiles = draft.snapshot()
         capturedCode = entryCode({ files: capturedFiles })
-        if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
       const unprobed = unprobedHttpUrls(code, probedUrls)
       const result = writeWidgetToolResult(unprobed, probeWarned)
@@ -738,6 +772,8 @@ async function runBuildJob(
       const { apis } = await loadServerPublicApiDirectory()
       return formatApiSearchResults(query, searchPublicApis(apis, query))
     }
+    // A background run has no tab, hence no console: say so instead of waiting.
+    if (name === 'run_js') return BROWSER_TOOL_TIMEOUT_RESULT
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -757,6 +793,7 @@ async function runBuildJob(
     const text = await runWidgetToolLoop({
       client: new Anthropic({ apiKey }) as never,
       model,
+      speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
       effort: payload.deep ? 'high' : undefined,
@@ -769,52 +806,52 @@ async function runBuildJob(
       executeTool,
       // The verifier runs on rescued builds too — a detached turn's code deserves
       // the same lint + endpoint probes + one repair round the live route gets.
-      // Headless: no stream to carry agent events, so onAgent stays unwired.
+      // Headless: no stream to carry events — the recorder keeps the timeline for the
+      // persisted turn. Plan mode is honoured; delegation is NOT re-armed on a re-run
+      // (`agents` unset → run_agent is refused): a turn that timed out with subagents
+      // must not spend them all again, bounded exactly like a turn without them.
+      plan: payload.plan === true,
       verify: {
         lint: buildVerifierLint(),
         snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
       },
       signal: ac.signal,
-      onDelta: (delta) => { outChars += delta.length },
-      onThinking: (delta) => { thinking += delta },
+      onDelta: (delta) => { outChars += delta.length; recorder.text(delta); pump.note(false) },
+      onTurnBoundary: () => { recorder.textBoundary(); pump.note(false) },
+      onThinking: (delta) => { thinking += delta; recorder.thinking(delta); pump.note(false) },
       onPhase: (p) => pushPhase(db, job.id, p),
-      onToolStart: ({ name, input }) => {
-        if (name === 'get_venue_doc') {
-          const path = String((input as { path?: unknown })?.path ?? '')
-          actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
-        }
-        if (name === 'probe_url') {
-          const url = String((input as { url?: unknown })?.url ?? '')
-          actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
-        }
-        if (name === 'search_public_apis') {
-          actions.push({ kind: 'api-search', detail: toolInputLabel(input), done: false })
-        }
-      },
-      onToolEnd: ({ name }) => {
-        if (name === 'get_venue_doc') finishAction('connector')
-        if (name === 'probe_url') finishAction('probe')
-        if (name === 'search_public_apis') finishAction('api-search')
-      },
-      onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
-      onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),
-      onUsage: (u) => { usage = addUsage(usage, u) }
+      onAgent: (ev) => { recorder.agent(ev); pump.note(true) },
+      onTodo: (items) => { recorder.todo(items); pump.note(true) },
+      onPlot: (spec) => { recorder.plot(spec); pump.note(true) },
+      onToolStart: (e) => { recorder.toolStart(e); pump.note(true) },
+      onToolEnd: (e) => { recorder.toolEnd(e); pump.note(true) },
+      onSearchStart: ({ toolUseId, query, agent }) => { recorder.searchStart({ id: toolUseId, query, agent }); pump.note(true) },
+      onSearchResult: ({ toolUseId, results, error, agent }) => { recorder.searchEnd({ id: toolUseId, results, error, agent }); pump.note(true) },
+      onUsage: (u, info) => { usage = addUsage(usage, u); recorder.usage(u, info); pump.note(true) }
     })
+    // The last checkpoint — of the settled timeline — before the stored turn replaces
+    // it, then no more writes: a late write landing after markJobDone would resurrect
+    // a spinner nobody can clear.
+    const events = recorder.settle()
+    await pump.flush()
+    pump.stop()
     await finishGenerationResult(db, gate, job, {
       label,
       userText: (payload.userText ?? '').trim(),
-      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+      model: billingModel,
       turnId: payload.turnId,
       text,
       code: capturedCode,
       files: capturedFiles,
       thinking,
-      actions,
+      actions: recorder.actions(),
+      events,
       usage,
       outChars,
       durationMs: Date.now() - startedAt
     })
   } catch (err) {
+    pump.stop()
     await gate.finish({ usage, outChars, label })
     // Nothing else can abort a detached run — there is no client on the other end —
     // so an aborted signal here means the budget ran out, not that anything broke.

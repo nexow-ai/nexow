@@ -19,6 +19,8 @@ import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
+import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
+import { usePhones } from '~/composables/phones/usePhones'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -57,6 +59,7 @@ const emit = defineEmits<{
   toggleLock: []
   toggleHeader: []
   toggleHidden: []
+  toggleFloating: []
 }>()
 
 // Read-only when either the dashboard or this individual widget is locked.
@@ -77,9 +80,67 @@ const {
   activeId,
   activeWorkspaceId,
   setActiveWorkspace,
-  focusWidget
+  focusWidget,
+  reshapeWidgetToPreset,
+  dashboardIdOf,
+  removeWidget: removeWidgetFromStore
 } = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
+
+// ---- Phone widgets: their own menu items, and a close that asks which of the
+// box and the phone was meant (the number keeps renting until the phone is
+// deleted). The registry is reactive and synchronous — the detector needs the
+// code, which View.vue has and this frame does not. ----
+const phoneWidgets = usePhoneWidgets()
+const phones = usePhones()
+const phoneId = computed(() => phoneWidgets.phoneIdFor(props.widget.id) ?? null)
+const phoneRow = computed(() => (phoneId.value ? phones.get(phoneId.value) : undefined))
+const phoneCloseOpen = ref(false)
+
+function phonePower(on: boolean) {
+  if (!phoneId.value) return
+  void phones.power(phoneId.value, on).catch((err: unknown) => {
+    notify({ level: 'error', title: err instanceof Error && err.message ? err.message : t('phones.powerFailed'), force: true })
+  })
+}
+
+async function copyPhoneNumber() {
+  const number = phoneRow.value?.phone_number
+  if (!number) return
+  try {
+    await navigator.clipboard.writeText(number)
+    notify({ level: 'info', title: t('phones.editor.copied'), force: true })
+  } catch {
+    // Clipboard refused — the number is on the box to read.
+  }
+}
+
+function fitPhone() {
+  const dashboardId = dashboardIdOf(props.widget.id)
+  if (dashboardId) reshapeWidgetToPreset(dashboardId, props.widget.id, 'phone')
+}
+
+/** The phone was deleted from the close dialog: the box goes without an archive. */
+function onPhoneDeleted() {
+  const dashboardId = dashboardIdOf(props.widget.id)
+  if (dashboardId) removeWidgetFromStore(dashboardId, props.widget.id, { archive: false })
+}
+
+const phoneSection = computed<ContextMenuItem | null>(() => {
+  if (!phoneId.value) return null
+  const row = phoneRow.value
+  const canOn = row?.status === 'ready'
+  const canOff = (row?.status === 'online' || row?.status === 'starting') && row?.power === 'on'
+  const children: ContextMenuItem[] = [
+    canOff
+      ? { label: t('phones.menu.powerOff'), icon: 'i-lucide-power-off', onSelect: () => phonePower(false) }
+      : { label: t('phones.menu.powerOn'), icon: 'i-lucide-power', disabled: !canOn, onSelect: () => phonePower(true) },
+    { label: t('phones.menu.copyNumber'), icon: 'i-lucide-copy', disabled: !row?.phone_number, onSelect: () => { void copyPhoneNumber() } },
+    { label: t('phones.menu.fit'), icon: 'i-lucide-smartphone', disabled: isLocked.value, onSelect: fitPhone },
+    { label: t('phones.menu.delete'), icon: 'i-lucide-trash-2', color: 'error', disabled: isLocked.value, onSelect: () => { phoneCloseOpen.value = true } }
+  ]
+  return { label: t('phones.editor.title'), icon: 'i-lucide-smartphone', children }
+})
 
 // Jump to an off-screen link's other endpoint: switch workspace first if it's in a
 // different one, then focusWidget does the screen switch + highlight-ring + timer.
@@ -182,6 +243,7 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   zoom: () => canvas.zoom.value,
   onSwap: (targetId) => emit('swap', targetId),
   onArrange: (prefer) => emit('arrange', prefer),
+  floating: () => !!props.widget.floating,
   teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
@@ -520,6 +582,11 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
 // placeholder simply closes. Every close route lands in DashboardCanvas so it can
 // coordinate confirmation, animation and the archive.
 function requestRemove() {
+  // A phone box: closing it is not deleting the phone, so ask which was meant.
+  if (phoneId.value) {
+    phoneCloseOpen.value = true
+    return
+  }
   emit('remove')
 }
 
@@ -660,6 +727,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomIn'),
         icon: 'i-lucide-zoom-in',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-in'),
         disabled: isTiled.value || z >= ZOOM_MAX,
         onSelect: () => setZoom(z + ZOOM_STEP)
       },
@@ -667,6 +735,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomOut'),
         icon: 'i-lucide-zoom-out',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-out'),
         disabled: isTiled.value || z <= ZOOM_MIN,
         onSelect: () => setZoom(z - ZOOM_STEP)
       },
@@ -676,6 +745,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
             {
               label: t('widget.resetZoom', { pct }),
               icon: 'i-lucide-rotate-ccw',
+              kbds: kbdsFor('canvas-zoom-reset'),
               onSelect: () => setZoom(1)
             }
           ]
@@ -721,6 +791,20 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
     icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
     kbds: kbdsFor('toggle-widget-lock'),
     onSelect: () => emit('toggleLock')
+  }
+})
+
+// Window mode — a free widget can sit on top of the tiling and be dragged
+// without the drop shoving everyone else. Hidden on a locked box (it can't
+// move) and on a group member (the group owns the layout).
+const floatMenuItem = computed<ContextMenuItem | null>(() => {
+  if (isLocked.value || props.widget.groupId) return null
+  return {
+    type: 'checkbox' as const,
+    label: t('widget.floatAsWindow'),
+    icon: 'i-lucide-app-window',
+    checked: !!props.widget.floating,
+    onSelect: () => emit('toggleFloating')
   }
 })
 
@@ -965,7 +1049,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 
   main.push(viewSection.value)
-  if (zoomSection.value) main.push(zoomSection.value)
+  if (phoneSection.value) main.push(phoneSection.value)
+  // Interior zoom only scales the hidden sandbox under a phone's stream.
+  if (zoomSection.value && !phoneSection.value) main.push(zoomSection.value)
   // Fork this widget (history included) into a custom side panel. Creates a NEW
   // entity and never touches this one, so — like Share — it stays available on a
   // locked widget. The lock icon flags a full plan quota; selecting it then
@@ -982,6 +1068,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     disabled: isPrompt.value,
     onSelect: withBody(rerenderWidget)
   })
+  if (floatMenuItem.value) main.push(floatMenuItem.value)
 
   const footer: ContextMenuItem[] = [
     {
@@ -1015,7 +1102,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',
       isSettling ? 'widget-box--settling' : '',
-      closing ? 'widget-box--closing' : ''
+      closing ? 'widget-box--closing' : '',
+      widget.floating ? 'widget-box--window' : ''
     ]"
     :style="{
       // While the box is being dragged on the free canvas it keeps the layout position
@@ -1041,9 +1129,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         dragging: !!(dragOffset || dragging),
         raised,
         active,
-        othersRaised
+        othersRaised,
+        floating: !!widget.floating,
+        floatZ: widget.floatZ
       }),
-      isolation: raised ? 'isolate' : undefined
+      isolation: raised || widget.floating ? 'isolate' : undefined
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"
@@ -1272,6 +1362,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 
+    <LazyPhonesPhoneCloseDialog
+      v-if="phoneId"
+      :open="phoneCloseOpen"
+      :phone-id="phoneId"
+      @update:open="phoneCloseOpen = $event"
+      @keep="emit('remove')"
+      @deleted="onPhoneDeleted"
+    />
+
     <!-- Gesture shield: while dragging/resizing, a full-screen layer above every
          widget iframe keeps pointer events flowing to `window`, so the move never
          stalls when the cursor crosses a sandboxed iframe (smooth, not laggy). -->
@@ -1347,6 +1446,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 .widget-box--arranging {
   transition-duration: 560ms !important;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* A window sits on the dashboard rather than in the seam. The z-index does
+   the stacking; the shadow is what makes the lift readable. */
+.widget-box--window > :first-child {
+  box-shadow:
+    0 18px 44px -16px rgb(0 0 0 / 0.45),
+    0 6px 16px -8px rgb(0 0 0 / 0.28);
 }
 
 .widget-box--arranging > :first-child {

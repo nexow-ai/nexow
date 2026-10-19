@@ -152,14 +152,14 @@ export interface KucoinAccountRow {
 // ---------------------------------------------------------------------------
 
 async function kucoinPublic(path: string, query: Record<string, string | number>): Promise<unknown> {
-  return $fetch('/api/connections/kucoin', { method: 'POST', body: { path, query, signed: false } })
+  return $fetch<unknown>('/api/connections/kucoin', { method: 'POST', body: { path, query, signed: false } })
 }
 
 async function kucoinPrivate(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/kucoin', {
+  return $fetch<unknown>('/api/connections/kucoin', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

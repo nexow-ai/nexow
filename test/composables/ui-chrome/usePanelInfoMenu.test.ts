@@ -72,17 +72,17 @@ describe('usePanelInfoMenu', () => {
 
   it('never leaves two panel cards open at once', () => {
     const library = usePanelInfoMenu('library')
-    const bots = usePanelInfoMenu('bots')
+    const copilotMenu = usePanelInfoMenu('copilot')
 
     library.onContextMenu(rightClick(1, 1))
-    bots.onContextMenu(rightClick(2, 2))
+    copilotMenu.onContextMenu(rightClick(2, 2))
 
     expect(library.open.value).toBe(false)
-    expect(bots.open.value).toBe(true)
+    expect(copilotMenu.open.value).toBe(true)
   })
 
   it('gives way to any other overlay menu, and takes it back', () => {
-    const panel = usePanelInfoMenu('bots')
+    const panel = usePanelInfoMenu('copilot')
     const widget = useWidgetContextMenu('w-1')
 
     panel.onContextMenu(rightClick(5, 5))
@@ -121,12 +121,12 @@ describe('usePanelInfoMenu', () => {
 
     // The same component is reused for another panel: it must stop claiming the
     // card that belongs to the old id.
-    panelId.value = 'agents'
+    panelId.value = 'themes'
     expect(menu.open.value).toBe(false)
     expect(useOverlayContextMenu().openKey.value).toBe('panel-info:copilot')
 
     menu.onContextMenu(rightClick(10, 11))
-    expect(useOverlayContextMenu().openKey.value).toBe('panel-info:agents')
+    expect(useOverlayContextMenu().openKey.value).toBe('panel-info:themes')
     expect(menu.open.value).toBe(true)
   })
 })

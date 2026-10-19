@@ -117,7 +117,8 @@ function memoByCode<T>(fn: (code: string) => T): (code: string | null | undefine
   }
 }
 
-const stripComments = memoByCode(stripCommentsUncached)
+/** Exported for the backend lint (app/codegen/backendLint.ts), which scans server-side modules with the same comment-blind eye. */
+export const stripComments = memoByCode(stripCommentsUncached)
 function stripCommentsUncached(code: string): string {
   let out = ''
   let i = 0

@@ -5,8 +5,19 @@
 // able to.
 
 import { describe, it, expect } from 'vitest'
-import { agentAssetPayload, agentInstallPlan, agentNeedsSetup } from '~/marketplace/agentAssets'
+import { agentAssetPayload, agentFromPlan, agentInstallPlan, agentNeedsSetup } from '~/marketplace/agentAssets'
+import { fromAgent, LEGACY_AGENT_DOC_PATH } from '~/widgets/apps/convert/fromAgent'
+import { README_PATH } from '~/widgets/apps/convert/fromBot'
+import { MANIFEST_PATH, validateFiles } from '~/widgets/files'
+import { parseManifest } from '~/widgets/apps/manifest'
 import { emptyAgentSpec, type Agent } from '~/agents/contract'
+
+/** The validated manifest a tree's app.json holds (throws on an invalid one). */
+function manifestFrom(text: string) {
+  const parsed = parseManifest(text)
+  if (!parsed.ok) throw new Error(`invalid app.json: ${JSON.stringify(parsed.issues)}`)
+  return parsed.manifest
+}
 
 function agent(over: Partial<Agent> = {}): Agent {
   const spec = emptyAgentSpec()
@@ -129,5 +140,47 @@ describe('agentNeedsSetup', () => {
     expect(agentNeedsSetup({ grants: ['trading'] })).toBe(true)
     expect(agentNeedsSetup({ grants: ['web', 'market'] })).toBe(false)
     expect(agentNeedsSetup({ grants: [] })).toBe(false)
+  })
+})
+
+// A legacy listing installs as an app WIDGET now (plan Part M5): the plan becomes a
+// fresh Agent record for the agent → widget converter, undeployed, with the grants
+// intact and nothing of the author's behind them.
+describe('install yields a converted widget', () => {
+  const fileOf = (files: { path: string; code: string }[], path: string) => files.find((f) => f.path === path)?.code ?? ''
+  const NEW_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+
+  it('converts into an app tree under the minted id, with the harness and none of the author\'s connections', () => {
+    const plan = agentInstallPlan(agentAssetPayload(agent())!, 'fallback')!
+    const installed = agentFromPlan(plan, NEW_ID, 5_000)
+    expect(installed).toMatchObject({ id: NEW_ID, name: 'Funding watcher', icon: 'i-lucide-radar', accent: '#10b981', createdAt: 5_000, updatedAt: 5_000 })
+    expect(installed.spec).toBe(plan.spec)
+
+    const out = fromAgent({ agentId: NEW_ID, agent: installed, deploy: null })
+    expect(validateFiles(out.files)).toBeNull()
+    expect(out.title).toBe('Funding watcher')
+    expect(out.legacyTopic).toBe(`agent:${NEW_ID}`)
+    const m = manifestFrom(fileOf(out.files, MANIFEST_PATH))
+    expect(m.legacy).toMatchObject({ kind: 'agent', id: NEW_ID, cadence: '1h' })
+    expect(m.jobs).toEqual({ run: { schedule: '1h' } })
+    expect(m.permissions?.ai).toMatchObject({ models: ['claude-sonnet-5'], webSearch: true })
+    // The account grant travelled, the connection behind it did not — so no grant, no
+    // trading opt-in, and the author's ids appear nowhere in the tree.
+    expect(m.permissions?.connections).toBeUndefined()
+    expect(m.permissions?.trading).toBeUndefined()
+    for (const f of out.files) {
+      expect(f.code).not.toContain('conn-db-private')
+      expect(f.code).not.toContain('conn-broker-private')
+    }
+    expect(fileOf(out.files, LEGACY_AGENT_DOC_PATH)).toContain('"unattendedTrading": false')
+    expect(fileOf(out.files, README_PATH)).toContain('Funding watcher')
+  })
+
+  it('a plan without an accent keeps the default palette colour', () => {
+    const plan = agentInstallPlan({ kind: 'agent', title: 'Plain', instructions: 'Do things.', harnesses: ['model'], grants: [], skills: [], cadence: 'manual' })!
+    const installed = agentFromPlan(plan, NEW_ID, 1)
+    expect(installed.accent).toMatch(/^#[0-9a-f]{6}$/i)
+    const m = fromAgent({ agentId: NEW_ID, agent: installed, deploy: null }).manifest
+    expect(m.jobs).toBeUndefined()
   })
 })

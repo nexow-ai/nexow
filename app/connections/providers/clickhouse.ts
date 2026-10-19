@@ -64,7 +64,7 @@ function authFromConn(conn: ProviderConnection | null): ClickhouseAuth {
 }
 
 async function runQuery(auth: ClickhouseAuth, sql: string, opts: { database?: string; limit?: number } = {}): Promise<QueryResult> {
-  const raw = (await $fetch('/api/connections/clickhouse', {
+  const raw = (await $fetch<unknown>('/api/connections/clickhouse', {
     method: 'POST',
     body: {
       baseUrl: auth.baseUrl,

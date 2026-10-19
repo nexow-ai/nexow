@@ -160,7 +160,7 @@ async function tradovateFetch(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/tradovate', {
+  return $fetch<unknown>('/api/connections/tradovate', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

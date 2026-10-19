@@ -11,8 +11,6 @@ export type TipCategory =
   | 'library'
   | 'marketplace'
   | 'community'
-  | 'bots'
-  | 'agents'
   | 'copilot'
   | 'connectors'
   | 'themes'
@@ -38,7 +36,6 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'library', icon: 'i-lucide-library', category: 'library' },
   { id: 'marketplace', icon: 'i-lucide-store', category: 'marketplace' },
   { id: 'copilot', icon: 'i-lucide-sparkles', category: 'copilot' },
-  { id: 'bots', icon: 'i-lucide-bot', category: 'bots' },
   { id: 'connectors', icon: 'i-lucide-unplug', category: 'connectors' },
   { id: 'themes', icon: 'i-lucide-palette', category: 'themes' },
   { id: 'autohide', icon: 'i-lucide-panel-top', category: 'chrome' },
@@ -47,7 +44,6 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'screenshot', icon: 'i-lucide-camera', category: 'chrome' },
   { id: 'screenRecording', icon: 'i-lucide-circle-dot', category: 'chrome' },
   { id: 'community', icon: 'i-lucide-users', category: 'community' },
-  { id: 'agents', icon: 'i-lucide-brain', category: 'agents' },
   { id: 'multiSelect', icon: 'i-lucide-square-mouse-pointer', category: 'widgets' },
   { id: 'saveScreen', icon: 'i-lucide-save', category: 'library' },
   { id: 'joinWidgets', icon: 'i-lucide-columns-3', category: 'widgets' },
@@ -71,7 +67,6 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'moveToolbarEdge', icon: 'i-lucide-grip-vertical', category: 'chrome' },
   { id: 'dockCustomize', icon: 'i-lucide-dock', category: 'chrome' },
   { id: 'sendWidgetToCopilot', icon: 'i-lucide-send', category: 'copilot' },
-  { id: 'missionControl', icon: 'i-lucide-radar', category: 'chrome' },
   { id: 'privacyMode', icon: 'i-lucide-shield', category: 'privacy' },
   { id: 'backupRestore', icon: 'i-lucide-hard-drive-download', category: 'settings' },
   { id: 'libraryBulkSelect', icon: 'i-lucide-list-checks', category: 'library' },
@@ -114,11 +109,6 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'sandboxNoNetwork', icon: 'i-lucide-shield-off', category: 'developer' },
   { id: 'ctxDataHttp', icon: 'i-lucide-globe', category: 'developer' },
   { id: 'directFetchBlocked', icon: 'i-lucide-circle-x', category: 'developer' },
-  { id: 'botWidgetBus', icon: 'i-lucide-radio-tower', category: 'bots' },
-  { id: 'agentSignalBus', icon: 'i-lucide-megaphone', category: 'agents' },
-  { id: 'botWebhookJson', icon: 'i-lucide-webhook', category: 'bots' },
-  { id: 'botDatabaseSink', icon: 'i-lucide-database-zap', category: 'bots' },
-  { id: 'botDryRunPreview', icon: 'i-lucide-flask-conical', category: 'bots' },
   { id: 'cloudConnectionTier2', icon: 'i-lucide-server', category: 'connectors' },
   { id: 'linkTopicVocabulary', icon: 'i-lucide-tags', category: 'widgets' },
   { id: 'linkJsonSafe', icon: 'i-lucide-brackets', category: 'widgets' },
@@ -129,8 +119,7 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'getVenueDocTool', icon: 'i-lucide-book-open', category: 'connectors' },
   { id: 'codegenPrivateKey', icon: 'i-lucide-key-round', category: 'copilot' },
   { id: 'backgroundWidgetBuild', icon: 'i-lucide-cloud-upload', category: 'widgets' },
-  { id: 'widgetVersionHistory', icon: 'i-lucide-git-branch', category: 'widgets' },
-  { id: 'agentDeploySnapshot', icon: 'i-lucide-package-check', category: 'agents' }
+  { id: 'widgetVersionHistory', icon: 'i-lucide-git-branch', category: 'widgets' }
 ] as const
 
 /** One minute in ms — the unit of the escalating tip schedule. */
@@ -156,6 +145,8 @@ export interface TipGateInput {
   visible: boolean
   /** The onboarding robot is mid-interview or mid-tour and owns the screen. */
   onboardingActive: boolean
+  /** A tip's Try walk-through is playing — the next tip must not land on it. */
+  demoActive: boolean
 }
 
 /**
@@ -169,5 +160,5 @@ export interface TipGateInput {
  * A blocked tip is re-armed by the caller, so this defers rather than discards.
  */
 export function canShowTip(s: TipGateInput): boolean {
-  return s.tipsEnabled && s.bootReady && s.visible && !s.onboardingActive
+  return s.tipsEnabled && s.bootReady && s.visible && !s.onboardingActive && !s.demoActive
 }

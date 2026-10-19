@@ -48,7 +48,9 @@ export default defineEventHandler(async (event) => {
   const url = `${BASE[environment]}${path}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    // Explicit <unknown>: with the response left to inference, Nitro's typed $fetch
+    // matches the url against every route in the app and overflows the checker's stack.
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'PUT' | 'PATCH',
       headers: {
         Authorization: `Bearer ${apiKey}`,

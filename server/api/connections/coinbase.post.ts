@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const url = `${COINBASE_BASE_URL}${path}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'DELETE',
       headers: {
         Authorization: `Bearer ${token}`,

@@ -138,7 +138,7 @@ export function usePushNotifications() {
           applicationServerKey: urlBase64ToUint8Array(serverKey) as BufferSource
         })
 
-      await $fetch('/api/push/subscribe', {
+      await $fetch<unknown>('/api/push/subscribe', {
         method: 'POST',
         body: {
           endpoint: sub.endpoint,
@@ -171,7 +171,7 @@ export function usePushNotifications() {
         // Server first: if the local unsubscribe succeeds and the API call then
         // fails, the row lives on and the user keeps getting notifications they
         // just turned off. The reverse leaves a dead row the reaper collects.
-        await $fetch('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {})
+        await $fetch<unknown>('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {})
         await sub.unsubscribe()
       }
       pushSubscribed.value = false
@@ -187,7 +187,7 @@ export function usePushNotifications() {
     const reg = await registration()
     const sub = await reg?.pushManager.getSubscription()
     if (!sub) return
-    await $fetch('/api/push/subscribe', {
+    await $fetch<unknown>('/api/push/subscribe', {
       method: 'POST',
       body: {
         endpoint: sub.endpoint,
@@ -203,7 +203,7 @@ export function usePushNotifications() {
   async function sendTestPush(): Promise<void> {
     const reg = await registration()
     const sub = await reg?.pushManager.getSubscription()
-    await $fetch('/api/push/test', { method: 'POST', body: { endpoint: sub?.endpoint } })
+    await $fetch<unknown>('/api/push/test', { method: 'POST', body: { endpoint: sub?.endpoint } })
   }
 
   return {

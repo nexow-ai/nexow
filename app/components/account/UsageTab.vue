@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // Account → Usage: the AI accounting history, grouped by feature area. A sub-tab
-// bar splits the history into Widgets / Bots / Agents / Copilot; each area shows
+// bar splits the history into Widgets / Backends / Copilot / Phones; each area shows
 // its own lifetime totals then one row per generation, newest first.
 // Events are recorded by the AI composables via recordUsage(); this tab only reads.
-import type { UsageEvent } from '~/account/usageDb'
+import { eventCredits, type UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, shortModel, zeroUsage } from '~/codegen/usage'
-import { creditsFor } from '~/codegen/credits'
-import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { AI_BACKEND_ICON, BACKEND_ICON } from '~/widgets/apps/icons'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { useCredits } from '~/composables/account/useCredits'
 
@@ -18,35 +17,34 @@ onMounted(() => { void load(); void credits.load() })
 // Buy-credits modal (one-time top-up).
 const buyOpen = ref(false)
 
-/** Credits a recorded generation cost (same peg the server charged with). */
-function eventCredits(e: UsageEvent): number {
-  return creditsFor(e.usage, e.model)
-}
+// Feature areas. Each rolls up one or more accounting `kind`s. Bots and agents
+// folded into Backends when they became app widgets; phones stay their own area.
+type UsageArea = 'widgets' | 'backends' | 'copilot' | 'phones'
 
-// Feature areas. Each rolls up one or more accounting `kind`s.
-type UsageArea = 'widgets' | 'bots' | 'agents' | 'copilot'
-
+// Backends: a deployed widget backend's AI calls (`widget-app`), plus the rows the
+// bots and agents wrote before they were converted, plus a PC widget's metered machine
+// time (`vm`) — all server-side resource spend, one tab.
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
   widgets: ['widget', 'link', 'title'],
-  bots: ['bot'],
-  agents: ['agent'],
-  copilot: ['copilot']
+  backends: ['widget-app', 'bot', 'agent', 'vm'],
+  copilot: ['copilot'],
+  phones: ['phone']
 }
 
 const AREA_EMPTY: Record<UsageArea, string> = {
   widgets: 'account.usage.emptyWidgets',
-  bots: 'account.usage.emptyBots',
-  agents: 'account.usage.emptyAgents',
-  copilot: 'account.usage.emptyCopilot'
+  backends: 'account.usage.emptyBackends',
+  copilot: 'account.usage.emptyCopilot',
+  phones: 'account.usage.emptyPhones'
 }
 
 const area = ref<UsageArea>('widgets')
 
 const areaItems = computed(() => [
   { value: 'widgets', label: t('account.usage.areaWidgets'), icon: 'i-lucide-box' },
-  { value: 'bots', label: t('account.usage.areaBots'), icon: 'i-lucide-bot' },
-  { value: 'agents', label: t('account.usage.areaAgents'), icon: AGENTS_ICON },
-  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON }
+  { value: 'backends', label: t('account.usage.areaBackends'), icon: BACKEND_ICON },
+  { value: 'copilot', label: t('account.usage.areaCopilot'), icon: COPILOT_ICON },
+  { value: 'phones', label: t('account.usage.areaPhones'), icon: 'i-lucide-smartphone' }
 ])
 
 // The events + lifetime totals for the active area only.
@@ -59,8 +57,11 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   link: 'i-lucide-link',
   title: 'i-lucide-type',
   bot: 'i-lucide-bot',
-  agent: AGENTS_ICON,
-  copilot: COPILOT_ICON
+  agent: AI_BACKEND_ICON,
+  'widget-app': BACKEND_ICON,
+  copilot: COPILOT_ICON,
+  vm: 'i-lucide-monitor',
+  phone: 'i-lucide-smartphone'
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
@@ -69,7 +70,10 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   title: 'account.usage.kindTitle',
   bot: 'account.usage.kindBot',
   agent: 'account.usage.kindAgent',
-  copilot: 'account.usage.areaCopilot'
+  'widget-app': 'account.usage.kindBackend',
+  copilot: 'account.usage.areaCopilot',
+  vm: 'account.usage.kindVm',
+  phone: 'account.usage.kindPhone'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {

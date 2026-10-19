@@ -36,7 +36,7 @@
 // it ("bare specifier … was not remapped to anything") — so testing Chrome alone would
 // have shipped a sandbox where every cross-file import fails in Firefox.
 
-import { ENTRY_PATH, isValidPath, type WidgetFile } from '~/widgets/files'
+import { ENTRY_PATH, isValidPath, type WidgetFile, isFrontendPath } from '~/widgets/files'
 
 /** What the host posts to the sandbox for a bootable widget. */
 export interface LinkedModules {
@@ -308,7 +308,12 @@ export function moduleDataUrl(source: string): string {
  * frameKey, which decides when a running iframe has to be thrown away.
  */
 export function linkableFiles(files: readonly WidgetFile[]): WidgetFile[] {
-  return files.filter((f) => !f.path.endsWith('.md'))
+  // Nor the backend half of an app widget: `backend/*` runs on the server and `app.json`
+  // is its manifest. Keeping them out of the import map is what makes a backend-only
+  // commit leave the running iframe alone (same frameKey), and what makes a frontend
+  // `import './backend/x.js'` fail to link — the right outcome, since that code has no
+  // business in the browser (call it with ctx.backend.call instead).
+  return files.filter((f) => !f.path.endsWith('.md') && isFrontendPath(f.path))
 }
 
 /**

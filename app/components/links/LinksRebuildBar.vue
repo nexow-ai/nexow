@@ -35,7 +35,7 @@ const attachmentsStore = useWidgetAttachments()
 
 function buildDefaultInstruction(items: StagedAttachment[]): string {
   const connections = items.filter((s) => s.kind === 'connection')
-  const signals = items.filter((s): s is StagedAttachment & { kind: 'bot' | 'agent' } => s.kind !== 'connection')
+  const signals = items.filter((s): s is StagedAttachment & { kind: 'bot' | 'agent' | 'backend' } => s.kind !== 'connection')
   const parts: string[] = []
   if (connections.length) {
     parts.push(`Rebuild this widget to use ${connections.map((c) => c.label).join(', ')} for its data.`)
@@ -93,7 +93,8 @@ async function onRebuild() {
 const KIND_ICON: Record<AttachmentKind, string> = {
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  backend: 'i-lucide-server'
 }
 </script>
 

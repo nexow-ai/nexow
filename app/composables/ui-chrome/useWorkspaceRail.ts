@@ -30,6 +30,10 @@ export const RAIL_BASE_W = 24
 export function useWorkspaceRail() {
   const railOpen = useState<boolean>(OPEN_KEY, () => true)
   const railAutoHide = useState<boolean>(AUTOHIDE_KEY, () => false)
+  // Whether the rail is actually on screen. Same contract as the header: auto-hide
+  // slides the aside off without unmounting it, and the accent overlay would
+  // otherwise keep stroking the edge it left behind.
+  const shown = useState<boolean>('nexow-workspace-rail-shown', () => true)
   // What the rail actually turned out to be. Not a pref and not persisted: the
   // rail shrink-wraps its squares, which grow to fit a name when its tab-labels
   // mode asks for one (see useWorkspaceTabLabels) — so the width is a measurement
@@ -73,5 +77,10 @@ export function useWorkspaceRail() {
     railWidth.value = Math.max(RAIL_BASE_W, Math.round(px ?? RAIL_BASE_W))
   }
 
-  return { railOpen, toggleRail, railAutoHide, toggleAutoHide, railWidth, reportRailWidth }
+  /** WorkspaceRail reports this as the aside slides in and out. */
+  function reportShown(value: boolean) {
+    shown.value = value
+  }
+
+  return { railOpen, toggleRail, railAutoHide, toggleAutoHide, railWidth, reportRailWidth, shown, reportShown }
 }

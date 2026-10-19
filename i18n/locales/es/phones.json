@@ -1,0 +1,180 @@
+{
+  "phones": {
+    "tile": "Añadir un teléfono",
+    "create": {
+      "title": "Nuevo teléfono",
+      "subtitle": "Un número real y un dispositivo Android en la nube, dentro de este widget.",
+      "countryLabel": "País",
+      "countryPlaceholder": "Elige un país",
+      "countriesLoading": "Cargando países…",
+      "countriesError": "No se pudieron cargar los países.",
+      "retry": "Reintentar",
+      "monthly": "{price}/mes",
+      "unavailable": "No disponible ahora mismo",
+      "numberType": {
+        "local": "Número local",
+        "mobile": "Número móvil"
+      },
+      "perMinute": "≈ {credits} créditos por minuto mientras está encendido",
+      "next": "Continuar",
+      "back": "Atrás",
+      "cancel": "Cancelar",
+      "accept": "Acepto las condiciones del teléfono",
+      "confirm": "Crear teléfono",
+      "creating": "Creando…",
+      "signIn": "Inicia sesión para añadir un teléfono.",
+      "orphaned": "El teléfono se creó pero no pudo vincularse a este widget, así que se eliminó.",
+      "errors": {
+        "planRequired": "Los teléfonos forman parte de {tier}.",
+        "notConfigured": "Los teléfonos aún no están disponibles en este despliegue.",
+        "capReached": "Has alcanzado el límite de teléfonos de tu plan.",
+        "insufficientCredits": "No hay créditos suficientes para el primer mes y unos minutos de uso.",
+        "generic": "No se pudo crear el teléfono. Inténtalo de nuevo."
+      }
+    },
+    "locked": {
+      "title": "Los teléfonos forman parte de {tier}",
+      "body": "Un número de teléfono real y un dispositivo Android en la nube, en tu lienzo.",
+      "seePlans": "Ver planes",
+      "cap": "Tu plan incluye {count} teléfonos: elimina uno para añadir otro."
+    },
+    "terms": {
+      "title": "Condiciones del teléfono",
+      "body": [
+        "Un teléfono es un número de teléfono real más un dispositivo Android en la nube que Nexow alquila a sus proveedores en tu nombre. Eres responsable de todo lo que se haga con él.",
+        "El tiempo del dispositivo se cobra en créditos por minuto desde que enciendes el teléfono hasta que se ha guardado y detenido. El número se cobra en créditos cada 30 días; si no se puede pagar el alquiler, el teléfono se suspende y, tras un periodo de gracia, el número se libera y no se puede recuperar.",
+        "Un teléfono inactivo se guarda y se apaga automáticamente. Las apps, cuentas y ajustes se conservan en el dispositivo entre sesiones. Eliminar el teléfono libera el número y destruye el dispositivo de forma permanente.",
+        "Todavía no es posible hacer llamadas de emergencia, llamadas de voz ni enviar mensajes. Algunos servicios rechazan los códigos de verificación enviados a números virtuales; Nexow no puede garantizar que una app o servicio concreto acepte este número.",
+        "Usa el teléfono de forma legal y solo para cuentas que tengas derecho a tener. El spam, el fraude, el acoso, la suplantación y cualquier uso que infrinja las políticas de uso aceptable de los proveedores pondrán fin al teléfono y pueden poner fin a tu cuenta.",
+        "Los mensajes entrantes se almacenan para mostrarlos en la bandeja de entrada y entregarlos al dispositivo. No uses el teléfono para nada que no quieras que se guarde con tu cuenta."
+      ]
+    },
+    "status": {
+      "provisioning": "Configurando",
+      "ready": "Apagado",
+      "starting": "Arrancando",
+      "online": "Encendido",
+      "stopping": "Guardando",
+      "suspended": "Suspendido",
+      "error": "Error",
+      "deleting": "Eliminando"
+    },
+    "provisioning": {
+      "title": "Configurando tu teléfono",
+      "steps": {
+        "rent": "Reservando el primer mes",
+        "number": "Reservando un número",
+        "image": "Preparando la imagen del dispositivo",
+        "image_wait": "Preparando la imagen del dispositivo",
+        "recipe": "Construyendo el dispositivo"
+      }
+    },
+    "embed": {
+      "powerOn": "Encender",
+      "powerOff": "Apagar",
+      "costPerMinute": "≈ {credits} créditos/min encendido",
+      "noNumberYet": "Número pendiente",
+      "starting": "Arrancando el dispositivo…",
+      "saving": "Guardando el dispositivo…",
+      "deleting": "Eliminando…",
+      "loadingPlayer": "Cargando el reproductor…",
+      "connecting": "Conectando con la transmisión…",
+      "streamingElsewhere": "Transmitiendo en otra vista",
+      "streamHere": "Transmitir aquí",
+      "errorTitle": "Algo salió mal",
+      "retry": "Reintentar",
+      "suspended": {
+        "title": "Teléfono suspendido",
+        "body": "No se pudo pagar el alquiler mensual.",
+        "topUp": "Recargar"
+      },
+      "creditsPaused": {
+        "title": "En pausa: sin créditos",
+        "body": "Añade créditos para volver a encender el teléfono."
+      },
+      "providerPaused": {
+        "title": "Se perdió el dispositivo",
+        "body": "Los cambios desde el último apagado no se guardaron."
+      },
+      "gone": "Este teléfono ya no existe.",
+      "goneHint": "Cierra el widget para quitarlo.",
+      "smsFrom": "SMS de {from}",
+      "errors": {
+        "insufficient_credits": "No hay créditos suficientes.",
+        "regulatory": "Este país necesita una aprobación regulatoria que aún no está en vigor.",
+        "no_numbers": "Ahora mismo no hay números disponibles en este país.",
+        "country_unavailable": "Este país no está disponible.",
+        "image_timeout": "La imagen del dispositivo tardó demasiado en prepararse.",
+        "image_failed": "No se pudo preparar la imagen del dispositivo.",
+        "no_slots": "Ahora mismo no hay ninguna plaza libre de teléfono en la nube.",
+        "start_timeout": "El dispositivo tardó demasiado en arrancar.",
+        "device_lost": "El proveedor perdió el dispositivo.",
+        "save_failed": "No se pudo guardar el dispositivo.",
+        "generic": "El teléfono tuvo un problema."
+      }
+    },
+    "player": {
+      "errors": {
+        "loadFailed": "No se pudo cargar el reproductor del teléfono.",
+        "sessionFailed": "No se pudo abrir una sesión de transmisión.",
+        "badToken": "El token de transmisión fue rechazado.",
+        "expired": "La sesión de transmisión caducó.",
+        "unavailable": "El dispositivo aún no está accesible.",
+        "shutdown": "El dispositivo se apagó.",
+        "closed": "La transmisión se cerró.",
+        "iceFailed": "Falló la conexión de vídeo. Revisa tu red e inténtalo de nuevo."
+      }
+    },
+    "editor": {
+      "open": "Ajustes del teléfono",
+      "title": "Teléfono",
+      "back": "Mostrar teléfono",
+      "status": "Estado",
+      "number": "Número",
+      "copyNumber": "Copiar número",
+      "copied": "Número copiado",
+      "country": "País",
+      "power": "Encendido",
+      "inbox": "Bandeja de entrada",
+      "inboxEmpty": "Aún no hay mensajes. Los SMS enviados a este número aparecerán aquí.",
+      "delivered": "Entregado",
+      "pending": "Pendiente",
+      "resend": "Reenviar al dispositivo",
+      "resendQueued": "En cola: se entregará la próxima vez que se abra la vista del teléfono.",
+      "usage": "Uso",
+      "sessionMinutes": "{minutes} min en esta sesión",
+      "notRunning": "No está en marcha",
+      "rentPaidUntil": "Alquiler pagado hasta el {date}",
+      "credits": "{credits} créditos disponibles",
+      "usageTab": "Abrir Uso",
+      "settings": "Ajustes",
+      "titleLabel": "Título del widget",
+      "danger": "Zona de peligro",
+      "delete": "Eliminar teléfono",
+      "deleteBody": "Libera el número y destruye el dispositivo. No se puede deshacer.",
+      "deleteConfirm": "Eliminar teléfono",
+      "deleteFailed": "No se pudo eliminar el teléfono."
+    },
+    "menu": {
+      "powerOn": "Encender",
+      "powerOff": "Apagar",
+      "copyNumber": "Copiar número",
+      "fit": "Ajustar al tamaño de un teléfono",
+      "delete": "Eliminar teléfono"
+    },
+    "close": {
+      "title": "¿Cerrar este widget de teléfono?",
+      "body": "El teléfono conserva su número (y su alquiler) hasta que lo elimines. Puedes recuperarlo desde la Biblioteca.",
+      "keep": "Cerrar widget, conservar teléfono",
+      "delete": "Eliminar teléfono",
+      "cancel": "Cancelar"
+    },
+    "privacy": {
+      "blocked": "Elimina tus teléfonos antes de activar el modo privado."
+    },
+    "share": {
+      "refused": "Los teléfonos no se pueden compartir ni publicar."
+    },
+    "powerFailed": "No se pudo cambiar el estado de encendido."
+  }
+}

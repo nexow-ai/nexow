@@ -426,7 +426,7 @@ function expectRefused() {
 // The signature is the authentication: this route is public, and any body that
 // verifies is taken as Stripe's word on who paid what.
 //
-// Every case here delivers an event that WOULD have granted 800,000 credits and
+// Every case here delivers an event that WOULD have granted 16,000 credits and
 // upgraded the account had it been processed — so a verification regression shows up
 // as a granted lot, not just a missing 400.
 
@@ -500,7 +500,7 @@ describe('idempotency', () => {
     expect(await deliver(evt)).toEqual({ received: true, duplicate: true })
 
     expect(db.tables.credit_lots).toHaveLength(1)
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
     expect(db.tables.billing_transactions).toHaveLength(1)
     // The second delivery never even reached the ledger.
     expect(db.rpcCalls).toHaveLength(1)
@@ -548,7 +548,7 @@ describe('idempotency', () => {
 
     db.failingRpc.clear()
     expect(await deliver(evt)).toEqual({ received: true })
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
     expect(account().plan_key).toBe('sponsor')
   })
 
@@ -563,7 +563,7 @@ describe('idempotency', () => {
     db.failing.clear()
     expect(await deliver(stripeEvent('evt_1', 'invoice.paid', invoice()))).toEqual({ received: true })
     expect(db.tables.credit_lots).toHaveLength(1)
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
     expect(account().plan_key).toBe('sponsor')
   })
 })
@@ -622,8 +622,8 @@ describe('checkout.session.completed — one-time credit pack', () => {
   it('derives the grant from the pack when a legacy session carried no credits metadata', async () => {
     const session = packSession({ id: 'cs_legacy', metadata: { pack_id: 'cr20k' }, amount_total: 499 })
     await deliver(stripeEvent('evt_1', 'checkout.session.completed', session))
-    expect(db.tables.credit_lots[0]!.amount).toBe(55_000) // $4.99 at the default margin
-    expect(db.tables.billing_transactions[0]).toMatchObject({ amount_cents: 499, credits: 55_000 })
+    expect(db.tables.credit_lots[0]!.amount).toBe(1_100) // $4.99 at the default margin
+    expect(db.tables.billing_transactions[0]).toMatchObject({ amount_cents: 499, credits: 1_100 })
   })
 
   it('does not fulfil a session whose payment has not cleared yet', async () => {
@@ -702,18 +702,18 @@ describe('invoice.paid', () => {
     expect(await deliver(stripeEvent('evt_1', 'invoice.paid', invoice()))).toEqual({ received: true })
 
     // $69.99/mo at the deployment's 480 % margin.
-    expect(planCredits('sponsor', 480)).toBe(800_000)
+    expect(planCredits('sponsor', 480)).toBe(16_000)
     expect(db.tables.credit_lots[0]).toMatchObject({
       user_id: USER,
       source: 'subscription',
-      amount: 800_000,
+      amount: 16_000,
       priority: 20,
       // Use-it-or-lose-it: the lot dies with the billing period.
       expires_at: PERIOD_END_ISO,
       idempotency_key: 'in_1',
       stripe_ref: 'in_1'
     })
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
 
     expect(account()).toMatchObject({
       plan_key: 'sponsor',
@@ -728,7 +728,7 @@ describe('invoice.paid', () => {
       kind: 'subscription',
       amount_cents: 6999,
       currency: 'usd',
-      credits: 800_000,
+      credits: 16_000,
       description: 'sponsor plan',
       plan_key: 'sponsor',
       invoice_url: 'https://invoice.stripe.test/in_1',
@@ -744,7 +744,7 @@ describe('invoice.paid', () => {
     seedSubscription()
     await deliver(stripeEvent('evt_1', 'invoice.paid', invoice()))
     expect(db.tables.credit_lots[0]!.amount).toBe(planCredits('sponsor', 1150))
-    expect(db.tables.credit_lots[0]!.amount).toBe(370_000)
+    expect(db.tables.credit_lots[0]!.amount).toBe(7_500)
   })
 
   it('grants the supporter allotment for the supporter price', async () => {
@@ -752,7 +752,7 @@ describe('invoice.paid', () => {
       items: { object: 'list', data: [{ id: 'si_1', price: { id: SUPPORTER_MONTHLY }, current_period_end: PERIOD_END_UNIX }] }
     })
     await deliver(stripeEvent('evt_1', 'invoice.paid', invoice({ amount_paid: 999 })))
-    expect(db.tables.credit_lots[0]!.amount).toBe(115_000)
+    expect(db.tables.credit_lots[0]!.amount).toBe(2_300)
     expect(account().plan_key).toBe('supporter')
     expect(db.tables.billing_transactions[0]).toMatchObject({ amount_cents: 999, description: 'supporter plan' })
   })
@@ -764,8 +764,8 @@ describe('invoice.paid', () => {
 
     expect(db.tables.credit_lots).toHaveLength(2)
     expect(db.tables.credit_lots[0]!.remaining).toBe(0)
-    expect(db.tables.credit_lots[1]!.remaining).toBe(800_000)
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(db.tables.credit_lots[1]!.remaining).toBe(16_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
   })
 
   it('reads the period end from the legacy top-level field too', async () => {
@@ -809,7 +809,7 @@ describe('invoice.paid', () => {
     // stored (e.g. the account row was restored from a backup).
     seedSubscription({ customer: 'cus_never_seen', metadata: { user_id: USER } })
     await deliver(stripeEvent('evt_1', 'invoice.paid', invoice({ customer: 'cus_never_seen' })))
-    expect(account().balance).toBe(SEED_BALANCE + 800_000)
+    expect(account().balance).toBe(SEED_BALANCE + 16_000)
     expect(account().plan_key).toBe('sponsor')
   })
 

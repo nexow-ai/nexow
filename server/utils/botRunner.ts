@@ -7,7 +7,7 @@
 //
 // Delivery to the user's OWN database ('db') is handled here too, and unlike the
 // other two targets it leaves no bot_signals row: the row in their table IS the
-// delivery. See server/utils/botSink.ts.
+// delivery. See server/utils/widgetApps/connectionSink.ts.
 //
 // This module also owns the CLAIM (claimBot/releaseBot) and the failure policy —
 // backoff, and the auto-pause that stops a broken bot from failing forever in
@@ -19,9 +19,9 @@ import type { Database, Json } from '~/types/database.types'
 import { executeBot, type AccountFetcher, type RunLog, type RunOutcome } from './botRuntime'
 import { normalizeDbSink, normalizeDeliveries, normalizeWebhookSink } from '~/bots/contract'
 import { nextRunDelayMs, shouldAutoPause } from '~/bots/health'
-import { openCloudConnection } from './cloudConnections'
+import { openCloudConnection } from './widgetApps/ownerConnections'
 import { fetchOpenTrades } from './venueAccount'
-import { toSinkRows, writeSinkRows } from './botSink'
+import { toSinkRows, writeSinkRows } from './widgetApps/connectionSink'
 import { pushToUser } from './pushSender'
 import { withDeadline } from './withDeadline'
 import type { EmittedSignal } from '~/bots/contract'
@@ -138,7 +138,7 @@ async function notifyByPush(
       // Collapse per bot: the phone shows this bot's LATEST alert, not a stack
       // of every run it has ever made.
       tag: `bot:${row.id}`,
-      url: '/?panel=bots',
+      url: '/?account=notices',
       data: { botId: row.id }
     })
   } catch {
@@ -311,7 +311,7 @@ async function announceAutoPause(
       body: `Paused after ${failures} failed runs — ${error ?? 'see the run log'}`,
       topic: 'alerts',
       tag: `bot:${row.id}`,
-      url: '/?panel=bots',
+      url: '/?account=notices',
       data: { botId: row.id, paused: true }
     })
   } catch {

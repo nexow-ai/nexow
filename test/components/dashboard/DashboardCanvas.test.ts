@@ -5,6 +5,8 @@ import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
@@ -53,12 +55,59 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeTruthy()
-    // Same insert-element set as the canvas context menu.
-    for (const label of ['Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
+    // Same insert-element set as the canvas context menu, plus the three
+    // starters that open a chat instead of dropping a shape.
+    for (const label of ['Camera', 'Website', 'App', 'Insert Spreadsheet', 'Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
     // Empty screens stay quiet — no rolled ambient chart behind the palette.
     expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
+  })
+
+  it('opens the chat from a starter and adds a plain widget from the window graphic', async () => {
+    const { addDashboard, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const dashboard = addDashboard()
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const camera = wrapper.findAll('button').find((b) => b.text().includes('Camera'))
+    expect(camera).toBeTruthy()
+    await camera!.trigger('click')
+    expect(dashboard.widgets).toHaveLength(1)
+    const cameraId = dashboard.widgets[0]!.id
+    expect(useWidgetView().get(cameraId)).toBe('prompt')
+    expect(useWidgetDraft(() => cameraId).draft.value).toBe('Share my camera')
+
+    // The same chips ride the toolbar flash, and choosing one closes it.
+    const quick = useQuickInsert()
+    quick.hide()
+    quick.show()
+    await wrapper.vm.$nextTick()
+    const flash = [...document.querySelectorAll('.quick-insert')].at(-1)
+    const website = [...flash!.querySelectorAll('button')].find((b) => b.textContent?.includes('Website'))
+    expect(website).toBeTruthy()
+    website!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(quick.visible.value).toBe(false)
+    expect(dashboard.widgets).toHaveLength(2)
+    const websiteId = dashboard.widgets[1]!.id
+    expect(useWidgetView().get(websiteId)).toBe('prompt')
+    expect(useWidgetDraft(() => websiteId).draft.value).toBe('Insert a website')
+
+    const fresh = addDashboard()
+    const again = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: fresh },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const frame = again.find('.add-palette-cta__frame')
+    expect(frame.element.tagName).toBe('BUTTON')
+    await frame.trigger('click')
+    expect(fresh.widgets).toHaveLength(1)
+    // The drawing does what "Add a widget" does: a box on the welcome hero.
+    expect(useWidgetView().get(fresh.widgets[0]!.id)).toBe('ui')
   })
 
   it('mounts the first batch of boxes and leaves the rest for idle', async () => {
@@ -561,10 +610,12 @@ describe('DashboardCanvas', () => {
     })
   })
   describe('scrollable canvas', () => {
-    // The paper (the patterned content layer) must keep covering the scrollport
-    // when a screen enables scroll. Pinning it to a pixel snapshot of the last
-    // measure is what left a blank band under the dots after a resize / chrome
-    // change — percentages of the live scrollport grow with it.
+    // The paper must cover the whole scrollport, not just the boxes. A percentage
+    // of this layer resolves against those boxes once the canvas scrolls, so the
+    // dots (and the right-click that opens the canvas menu) used to stop where
+    // the widgets stopped. The length is the live measure: the scrollport, or
+    // the content when that runs past the fold. min-height stays a percentage so
+    // a scrollport that grows before the next measure still covers.
     function stubCanvasSize(w: number, h: number) {
       for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
         Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
@@ -576,12 +627,13 @@ describe('DashboardCanvas', () => {
       }
     }
 
-    it('does not pin the paper to a pixel viewport when scroll is on and nothing is past the fold', async () => {
+    it('covers the whole scrollport when scroll is on and nothing is past the fold', async () => {
       const restore = stubCanvasSize(1440, 900)
       try {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
             })
@@ -589,9 +641,34 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).not.toMatch(/height:\s*900px/)
+        // The box only occupies the corner. Both axes still reach the scrollport,
+        // or the empty screen is not part of the canvas.
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
         expect(style).toMatch(/min-height:\s*100%/)
+        expect(style).toContain('position: absolute')
         expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-y-auto')
+      } finally {
+        restore()
+      }
+    })
+
+    it('covers both edges of the scrollport when both axes scroll and the boxes sit in the corner', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowXScroll: true,
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.35, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
       } finally {
         restore()
       }
@@ -603,6 +680,7 @@ describe('DashboardCanvas', () => {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0.8, fw: 0.5, fh: 0.5, title: 'A' }]
             })
@@ -610,9 +688,10 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        // 0.8 + 0.5 = 1.3 viewports. A percentage tracks a later screen-size
-        // change; 1170px would stay put and leave a blank band under the pattern.
-        expect(style).toMatch(/height:\s*130%/)
+        // 0.8 + 0.5 = 1.3 viewports: the paper runs past the fold, and the
+        // cross axis still covers the full scrollport.
+        expect(style).toMatch(/height:\s*1170px/)
+        expect(style).toMatch(/width:\s*1440px/)
       } finally {
         restore()
       }
@@ -624,6 +703,7 @@ describe('DashboardCanvas', () => {
         const wrapper = await mountSuspended(DashboardCanvas, {
           props: {
             dashboard: makeDashboard({
+              allowXScroll: false,
               allowYScroll: true,
               widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.4, fh: 0.4, title: 'A' }],
               boardElements: [
@@ -634,7 +714,7 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).toMatch(/height:\s*150%/)
+        expect(style).toMatch(/height:\s*1350px/)
       } finally {
         restore()
       }
@@ -644,6 +724,8 @@ describe('DashboardCanvas', () => {
       const restore = stubCanvasSize(1440, 900)
       try {
         const dashboard = makeDashboard({
+          allowXScroll: false,
+          allowYScroll: false,
           widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'A' }]
         })
         const wrapper = await mountSuspended(DashboardCanvas, {
@@ -657,7 +739,8 @@ describe('DashboardCanvas', () => {
         const root = wrapper.find('.canvas-grid')
         expect(root.classes()).toContain('overflow-y-auto')
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).not.toMatch(/height:\s*\d+px/)
+        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/height:\s*900px/)
         expect(style).toMatch(/min-height:\s*100%/)
       } finally {
         restore()

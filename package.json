@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.40.1-dev.3",
+  "version": "0.42.1-dev.8",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -8,6 +8,8 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.43.1",
+    "@genymotion/device-web-player": "4.3.1",
+    "@novnc/novnc": "1.7.0",
     "@nuxt/ui": "^4.8.2",
     "@nuxtjs/i18n": "^10.4.0",
     "@nuxtjs/supabase": "^2.0.9",
@@ -50,18 +52,20 @@
     "test:coverage": "vitest run --coverage",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "list:secrets": "node scripts/list-deploy-secrets.mjs",
+    "gen:processors": "bun scripts/gen-widget-processors.mjs",
     "starter:build": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/build.ts",
     "starter:pull": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/pull.ts",
     "starter:seed": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/seed.ts",
     "starter:smoke": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/smoke.ts",
+    "review:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/store-review-account.ts",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",
     "release": "semantic-release",
     "prepare": "husky",
-    "deploy:dev": "bun run build && wrangler deploy --env dev --keep-vars",
-    "deploy:stg": "bun run build && wrangler deploy --env stg --keep-vars",
-    "deploy:prod": "bun run build && wrangler deploy --env '' --keep-vars"
+    "deploy:dev": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env dev && wrangler deploy --env dev --keep-vars",
+    "deploy:stg": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env stg && wrangler deploy --env stg --keep-vars",
+    "deploy:prod": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env '' && wrangler deploy --env '' --keep-vars"
   },
   "trustedDependencies": [
     "@parcel/watcher",

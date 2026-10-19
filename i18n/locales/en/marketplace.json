@@ -109,6 +109,7 @@
       "connectWallet": "Connect Phantom",
       "error": {
         "failed": "Couldn’t publish that",
+        "legacyKind": "Publish the converted widget instead — bots and agents are widget apps now",
         "noWallet": "Add a payout wallet before setting a price",
         "notSignedIn": "Sign in to publish"
       },
@@ -219,8 +220,8 @@
       "widget": "Widgets",
       "screen": "Screens",
       "workspace": "Workspaces",
-      "bot": "Bots",
-      "agent": "Agents",
+      "bot": "Legacy bots",
+      "agent": "Legacy agents",
       "theme": "Themes"
     },
     "addScreen": "Fork screen",
@@ -228,7 +229,7 @@
     "addBot": "Save bot",
     "botContents": "Cloud automation",
     "botNeedsSetup": "Installs paused — add your own connection to run it",
-    "botAdded": "Bot saved to your fleet, paused — review it in the Bots panel",
+    "botAdded": "Legacy bot converted — it is a widget now",
     "botAddFailed": "Couldn't save that bot — sign in and try again",
     "remakeOf": "Remake of {'@'}{name}",
     "emptyLegacy": "No widgets match — try another category or search.",
@@ -243,7 +244,7 @@
     "addTheme": "Save theme",
     "agentContents": "AI agent · {n} of 6 wired",
     "agentNeedsSetup": "Installs undeployed — connect your own accounts to run it",
-    "agentAdded": "Agent saved to your panel, undeployed — open Agents to review it",
+    "agentAdded": "Legacy agent converted — it is a widget now",
     "agentAddFailed": "Couldn’t save that agent — sign in and try again",
     "themeContents": "Appearance theme",
     "themeAdded": "Theme saved to your library — apply it from the Themes panel",
@@ -503,6 +504,32 @@
       "royaltiesEmptyBody": "When someone sells a remake of your work, your cut lands here with the receipt.",
       "soldBy": "Sold by {'@'}{name}",
       "depth": "{n} hops up"
+    },
+    "legacy": {
+      "every": "every",
+      "proc": {
+        "threshold": "Threshold",
+        "change": "% Change",
+        "crossover": "MA Crossover",
+        "rsi": "RSI level",
+        "volume-spike": "Volume spike",
+        "digest": "Digest",
+        "new-trade": "New trade",
+        "wallet-activity": "Wallet activity",
+        "wallet-balance": "Wallet balance"
+      },
+      "grant": {
+        "web": "Web search",
+        "market": "Market data",
+        "account": "Broker account",
+        "db": "Database",
+        "vector": "Vector search",
+        "social": "Social feeds",
+        "widgets": "Widgets & screens",
+        "signals": "Signals & alerts",
+        "trading": "Trading"
+      },
+      "noTools": "none"
     }
   }
 }

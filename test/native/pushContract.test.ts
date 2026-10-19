@@ -65,14 +65,14 @@ describe('buildPushPayload', () => {
       body: 'crossed\n30k',
       topic: 'alerts',
       tag: 'bot:1',
-      url: '/?bots'
+      url: '/?account=notices'
     })
     expect(payload).toMatchObject({
       title: 'BTC alert',
       body: 'crossed 30k',
       topic: 'alerts',
       tag: 'bot:1',
-      url: '/?bots'
+      url: '/?account=notices'
     })
     expect(typeof payload!.at).toBe('number')
   })

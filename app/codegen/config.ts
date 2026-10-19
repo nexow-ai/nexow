@@ -20,6 +20,38 @@ export function isAdaptiveCodegenModel(model: string): boolean {
   return !PRE_ADAPTIVE_MODELS.has(model)
 }
 
+/** Models whose thinking cannot be switched off — `thinking: {type: "disabled"}` is a 400
+ *  there. "Reasoning off" maps to effort `low` on these instead (see widgetRequestBase). */
+const ALWAYS_THINKING_MODELS = new Set(['claude-opus-5-5'])
+
+export function isAlwaysThinkingModel(model: string): boolean {
+  return ALWAYS_THINKING_MODELS.has(model)
+}
+
+// ───────────────────────────── Turbo (fast mode) ─────────────────────────────
+
+/**
+ * The model the composer's Turbo toggle runs, at fast output speed (`speed: "fast"`).
+ * Measured on the same code-writing prompt: ~658 tok/s, against ~204 for Opus 5.5 at
+ * standard speed and ~86 for Sonnet 4.6 in real builds — a ~3,500-token widget writes in
+ * seconds instead of half a minute. Fixed, not user-picked: fast mode exists on only a
+ * few Opus models, and Opus 4.8's is a research preview this deployment cannot use.
+ */
+export const FAST_CODEGEN_MODEL = 'claude-opus-5-5'
+/** Fast mode is only accepted on the beta endpoint, with this flag. */
+export const FAST_MODE_BETA = 'fast-mode-2026-02-01'
+/** The id fast turns are BILLED and recorded under. Fast mode is priced at 2× the model's
+ *  standard rate, and every billing path prices by model id (see MODEL_RATES), so the
+ *  premium rides on the id. Never sent to the API. */
+export const FAST_BILLING_MODEL = 'claude-opus-5-5-fast'
+
+/** What a turn runs on: the model sent to the API, the id it is billed under, and its speed. */
+export function turnModel(model: string, speed?: unknown): { model: string; billingModel: string; speed?: 'fast' } {
+  return speed === 'fast'
+    ? { model: FAST_CODEGEN_MODEL, billingModel: FAST_BILLING_MODEL, speed: 'fast' }
+    : { model, billingModel: model }
+}
+
 /** Thinking budget for the pre-adaptive models, which need an explicit token count.
  *  Sits well under CODEGEN_MAX_TOKENS, as the API requires. */
 export const CODEGEN_THINKING_BUDGET = 8000
@@ -40,7 +72,7 @@ export const CODEGEN_THINKING_BUDGET = 8000
  * nothing anywhere to say why.
  */
 export function codegenMinOutputTokens(model: string, thinkingOn: boolean): number {
-  if (!thinkingOn) return 512
+  if (!thinkingOn && !isAlwaysThinkingModel(model)) return 512
   const budget = isAdaptiveCodegenModel(model) ? 0 : CODEGEN_THINKING_BUDGET
   return Math.max(1024, budget + 256)
 }

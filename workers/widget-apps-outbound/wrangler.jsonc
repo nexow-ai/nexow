@@ -1,0 +1,27 @@
+{
+  // The egress filter for widget app backends (Workers for Platforms outbound
+  // Worker). The main Worker's dispatch namespace (../../wrangler.jsonc
+  // `dispatch_namespaces[].outbound.service`) points at THIS Worker by name, so it
+  // must be deployed before the main Worker — deploy.yml and the deploy:* scripts
+  // run it first:
+  //   wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env <dev|stg|''>
+  // No bindings, no vars, no secrets, no route: it is only ever reached through the
+  // dispatcher, which supplies `allowedHosts` / `deploymentId` as env per invocation.
+  "name": "nexow-widgets-outbound",
+  "main": "src/index.mjs",
+  "compatibility_date": "2025-07-15",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true
+  },
+  "env": {
+    "dev": {
+      "name": "nexow-widgets-outbound-dev",
+      "workers_dev": false
+    },
+    "stg": {
+      "name": "nexow-widgets-outbound-stg",
+      "workers_dev": false
+    }
+  }
+}

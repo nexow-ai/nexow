@@ -4,6 +4,7 @@ import {
   clipboardImageFiles,
   dashboardImageFileExtension,
   dashboardMediaFileExtension,
+  dashboardMediaKind,
   dashboardVideoFileExtension,
   isDashboardImageFile,
   isDashboardVideoFile,
@@ -34,6 +35,19 @@ describe('dashboard media input helpers', () => {
     expect(dashboardVideoFileExtension(new File(['x'], 'take.webm', { type: '' }))).toBe('webm')
     expect(dashboardMediaFileExtension(new File(['x'], 'pic.png', { type: 'image/png' }))).toBe('png')
     expect(dashboardMediaFileExtension(new File(['x'], 'clip.mp4', { type: 'video/mp4' }))).toBe('mp4')
+    expect(dashboardMediaFileExtension(new File(['x'], 'notes.pdf', { type: 'application/pdf' }))).toBe('pdf')
+    expect(dashboardMediaFileExtension(new File(['x'], 'song.mp3', { type: 'audio/mpeg' }))).toBe('mp3')
+    expect(dashboardMediaFileExtension(new File(['x'], 'book.docx', { type: '' }))).toBe('docx')
+  })
+
+  it('classifies the empty-hero media tile’s file types and refuses the rest', () => {
+    expect(dashboardMediaKind(new File(['x'], 'photo.png', { type: 'image/png' }))).toBe('image')
+    expect(dashboardMediaKind(new File(['x'], 'clip.mp4', { type: 'video/mp4' }))).toBe('video')
+    expect(dashboardMediaKind(new File(['x'], 'song.mp3', { type: '' }))).toBe('audio')
+    expect(dashboardMediaKind(new File(['x'], 'brief.pdf', { type: 'application/pdf' }))).toBe('pdf')
+    expect(dashboardMediaKind(new File(['x'], 'memo.docx', { type: '' }))).toBe('word')
+    expect(dashboardMediaKind(new File(['x'], 'sheet.xlsx', { type: '' }))).toBe('excel')
+    expect(dashboardMediaKind(new File(['x'], 'notes.txt', { type: 'text/plain' }))).toBeNull()
   })
 
   it('reads copied images from clipboard file lists', () => {

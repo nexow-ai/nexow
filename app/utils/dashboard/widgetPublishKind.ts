@@ -8,12 +8,15 @@
 import { readCameraWidget } from './cameraWidget'
 import { readEmbedWidget } from './embedWidget'
 import { readImageWidget } from './imageWidget'
+import { readPhoneWidget } from './phoneWidget'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 
-export type WidgetPublishKind = 'code' | 'website' | 'media' | 'image' | 'other'
+/** `phone` is a billed resource bound to one account — never publishable. */
+export type WidgetPublishKind = 'code' | 'website' | 'media' | 'image' | 'phone' | 'other'
 
 export function widgetPublishKind(code: string | null | undefined): WidgetPublishKind {
   if (!code?.trim()) return 'other'
+  if (readPhoneWidget(code)) return 'phone'
   if (readImageWidget(code)) return 'image'
   const embed = readEmbedWidget(code)
   if (embed) return tryResolveMediaEmbed(embed.url) ? 'media' : 'website'

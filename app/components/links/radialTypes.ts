@@ -2,7 +2,7 @@
 // file itself) so LinksTabList.vue can import the type without relying on Vue SFC
 // type-export resolution.
 
-export type LinksRadialKind = 'widget' | 'connection' | 'bot' | 'agent'
+export type LinksRadialKind = 'widget' | 'connection' | 'bot' | 'agent' | 'backend'
 
 export interface LinksRadialNode {
   id: string

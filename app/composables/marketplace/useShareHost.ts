@@ -154,6 +154,11 @@ export function useShareHost() {
   ): boolean {
     const kind = widgetPublishKind(code)
     if (kind === 'code') return false
+    // A phone is a billed resource bound to one account: never a post, never a listing.
+    if (kind === 'phone') {
+      notify({ level: 'warn', title: t('phones.share.refused'), force: true })
+      return true
+    }
     const embed = readEmbedWidget(code)
     const image = readImageWidget(code)
     sharePost({

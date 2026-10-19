@@ -40,6 +40,13 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/like')).toBe('buildLike')
     expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
   })
+  it('carves widget app deployments out of the /api/widgets/ codegen catch-all', () => {
+    // A deploy spends no AI tokens; inheriting the codegen scope would let the
+    // platform-codegen kill-switch block deploys and every ctx.backend.call.
+    expect(guardScope('/api/widgets/apps/deploy')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/call?x=1')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/status')).toBe('widgetApp')
+  })
   it('maps Copilot report/like out of the /api/copilot/ codegen catch-all', () => {
     expect(guardScope('/api/copilot/report')).toBe('buildReport')
     expect(guardScope('/api/copilot/report?x=1')).toBe('buildReport')
@@ -65,6 +72,16 @@ describe('guardScope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
     expect(guardScope('/api/newsletter')).toBe('community')
 
+  })
+  it('maps phone routes to the phone scope and leaves the Twilio webhooks unguarded', () => {
+    expect(guardScope('/api/phones')).toBe('phone')
+    expect(guardScope('/api/phones/abc/power?x=1')).toBe('phone')
+    expect(guardScope('/api/phones/abc/heartbeat')).toBe('phone')
+    // Signature-authenticated, from Twilio's egress — like the Stripe webhook.
+    expect(guardScope('/api/phones/twilio/sms')).toBeNull()
+    expect(guardScope('/api/phones/twilio/voice')).toBeNull()
+    expect(RATE_RULES.phone.limit).toBeGreaterThan(0)
+    expect(MAX_BODY_BYTES.phone).toBeLessThanOrEqual(8 * 1024)
   })
   it('maps the badge reward claim to the billing budget — it grants into the same ledger', () => {
     expect(guardScope('/api/reputation/claim-rewards')).toBe('billing')
@@ -446,5 +463,18 @@ describe('validateWidgetChatBody — previousFiles (the widget file tree)', () =
     const v = validateWidgetChatBody({ messages, previousFiles })
     expect(v).toMatchObject({ statusCode: 413 })
     expect(v!.message).toContain('previousFiles')
+  })
+})
+
+// @-mentions: the composer sends the paths the user pointed at; the route inlines them.
+// Bounded like every other list the body carries.
+describe('validateWidgetChatBody — mentionedFiles', () => {
+  it('passes a short list of short paths', () => {
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['index.js', 'lib/api.js'], plan: true })).toBeNull()
+  })
+  it('rejects too many mentions and an oversized path', () => {
+    const many = Array.from({ length: FIELD_CAPS.mentionedFiles + 1 }, (_, i) => `f${i}.js`)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: many })?.statusCode).toBe(413)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['x'.repeat(FIELD_CAPS.mentionedPath + 1)] })?.statusCode).toBe(413)
   })
 })

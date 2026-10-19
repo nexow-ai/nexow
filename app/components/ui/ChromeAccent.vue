@@ -7,6 +7,10 @@
 // bar sliding out under auto-hide) and re-deriving those here would mean re-deriving
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
+// A bar that has left does not: auto-hide parks its edge on the overlay boundary,
+// and a 1px stroke centered there (plus the beam) stays on screen. HeaderBar and
+// WorkspaceRail report when the bar is actually shown, and an edge that close to
+// the boundary is treated as gone either way.
 // CSS zoom (Ctrl+/−) is stripped back out via localFrame so those rects land in
 // the overlay SVG's layout-pixel space rather than drifting as the page scales.
 
@@ -14,7 +18,8 @@ import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo
 import { localFrame } from '~/utils/localRect'
 import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 
-const { railOpen, railAutoHide } = useWorkspaceRail()
+const { railOpen, railAutoHide, shown: railShown } = useWorkspaceRail()
+const { shown: headerShown } = useHeaderChrome()
 const { openPanelsWidth, overlayActive } = usePanelBehavior()
 const { zoom: uiZoom } = useUiZoom()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
@@ -49,6 +54,13 @@ const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length,
 // then stop. Cheap, and it tracks the whole transition rather than snapping to
 // wherever things happened to be on its first frame.
 
+/** A bar edge this close to the overlay boundary still paints: the rule is inset
+ *  half a pixel and the beam is 4px wide. Auto-hide parks the bar exactly there. */
+const ON_STAGE_PX = 4
+function onStage(edge: number): boolean {
+  return edge > ON_STAGE_PX
+}
+
 function read(): boolean {
   const root = rootEl.value
   // Covers the whole workspace row; the app column and push panels are siblings.
@@ -66,6 +78,8 @@ function read(): boolean {
 
   const headerRect = appColumn?.querySelector('.chrome-header')?.getBoundingClientRect()
   const railRect = appColumn?.querySelector('.chrome-rail')?.getBoundingClientRect()
+  const headerBox = headerRect ? rel(headerRect) : null
+  const railBox = railRect && railOpen.value ? rel(railRect) : null
   const squareRect = appColumn?.querySelector('.chrome-tab-rail--active')?.getBoundingClientRect()
 
   // Everything the main header's rule breaks around: the active screen tab at the
@@ -123,9 +137,11 @@ function read(): boolean {
     width,
     height,
     appColumnWidth,
-    headerBottom: headerRect ? rel(headerRect).bottom : null,
-    rail: railRect && railOpen.value
-      ? { right: rel(railRect).right, top: rel(railRect).top, bottom: rel(railRect).bottom }
+    // Shown, and far enough inside the overlay that the stroke is not sitting on
+    // the clip edge. Auto-hide leaves the element mounted, translated just off.
+    headerBottom: headerShown.value && headerBox && onStage(headerBox.bottom) ? headerBox.bottom : null,
+    rail: railShown.value && railBox && onStage(railBox.right)
+      ? { right: railBox.right, top: railBox.top, bottom: railBox.bottom }
       : null,
     railDocked: railDocked.value,
     square: squareRect
@@ -168,12 +184,25 @@ let bootDone = !import.meta.client || !bootSplashUp()
 if (!bootDone) {
   void whenBootWidgetsSettled().then(() => { bootDone = true; scheduleMeasure() })
 }
-function scheduleMeasure() {
+let trailTimer: ReturnType<typeof setTimeout> | null = null
+
+function kick() {
   still = 0
   if (!bootDone && import.meta.client) return
   if (rafId != null) return
   if (typeof requestAnimationFrame === 'undefined') { read(); nextTick(measureLength); return }
   rafId = requestAnimationFrame(settle)
+}
+
+function scheduleMeasure() {
+  kick()
+  // The hide/show transition is 200ms. The first frames can still report the
+  // pre-transition box, and two unchanged frames would end the settle before the
+  // bar has moved — leaving the stroke where the bar used to be. One more read
+  // after the slide has finished catches that.
+  if (!import.meta.client || !bootDone) return
+  if (trailTimer) clearTimeout(trailTimer)
+  trailTimer = setTimeout(() => { trailTimer = null; kick() }, 280)
 }
 
 /** Could this mutation have moved anything read() measures inside the panel stack?
@@ -258,9 +287,11 @@ onMounted(() => {
             // style pass each read forced on the half-built document).
             if (r.type !== 'childList') { measure = true; continue }
             const added = new Set<Node>(r.addedNodes)
+            // A MutationObserver has no per-node unobserve: a detached panel simply
+            // stops producing records (calling the non-existent method threw inside
+            // this callback and skipped the measure for every unmount).
             for (const n of r.removedNodes) {
               if (!(n instanceof Element) || added.has(n)) continue
-              panelMo.unobserve(n)
               if (!n.classList.contains('chrome-panel-dormant')) measure = true
             }
             for (const n of r.addedNodes) {
@@ -315,9 +346,10 @@ onBeforeUnmount(() => {
   mo?.disconnect()
   stackMo?.disconnect()
   if (rafId != null) cancelAnimationFrame(rafId)
+  if (trailTimer) clearTimeout(trailTimer)
 })
 
-watch([railDocked, openPanelsWidth, overlayActive, uiZoom], scheduleMeasure)
+watch([railDocked, openPanelsWidth, overlayActive, uiZoom, headerShown, railShown], scheduleMeasure)
 </script>
 
 <template>

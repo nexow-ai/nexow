@@ -5,7 +5,7 @@
 // browser. v1 supports OANDA open trades; extend per venue as the cloud-account
 // allow-list (app/bots/accountProviders) grows.
 
-import type { OpenTrade } from '~/bots/contract'
+import type { OpenTrade } from '~/connections/contract'
 
 export type { OpenTrade }
 

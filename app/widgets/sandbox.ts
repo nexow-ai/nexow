@@ -83,6 +83,73 @@ export interface WalletTransferResult {
   error?: string
 }
 
+/** What a widget's published HTTP API declares (ctx.api.info()). */
+export interface WidgetApiInfo {
+  enabled: boolean
+  slug?: string
+  endpoints: unknown[]
+}
+
+/** A member of an APP widget (one that ships a backend). Same all-null-not-
+ *  omitted shape as WidgetUser, plus the standing the backend gave them. */
+export interface WidgetAppMember {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+  /** 'owner' | 'admin' | 'member' — the manifest's membership roles. */
+  role: string
+  /** 'active' | 'pending' | 'banned' … — null-free; 'active' is the usual. */
+  status: string
+}
+
+/** One member present on an app channel right now (ctx.realtime.presence). Who
+ *  is HERE, not who belongs — that is ctx.app.members(). */
+export interface WidgetAppPresenceMember {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** Which deployment this copy of an app widget talks to. `deploymentId` is
+ *  null when nothing is deployed (then every backend call resolves null). */
+export interface WidgetAppTargetInfo {
+  target: 'canonical' | 'own'
+  deploymentId: string | null
+  live: boolean
+}
+
+/** One row of an app collection as ctx.db.query returns it. */
+export interface WidgetDbRow {
+  id: string
+  data: Record<string, unknown>
+  createdBy: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** The bounded read DSL the FRONTEND can run (the backend's ctx.db has more). */
+export interface WidgetDbQuery {
+  /** Equality only: `{ status: 'open', owner: ctx.user.id }`. Any other
+   *  operator rejects — run that query from the backend. */
+  where?: Record<string, unknown>
+  /** `'field'`, `'-field'` (descending) or `{ field, dir }`. `createdAt` /
+   *  `updatedAt` sort on the row timestamps; anything else sorts on the JSON
+   *  field as TEXT. */
+  sort?: string | { field: string; dir?: 'asc' | 'desc' }
+  /** 1–200, default 50. */
+  limit?: number
+  /** The `cursor` a previous page returned; omit for the first page. */
+  cursor?: string | null
+}
+
+export interface WidgetDbPage {
+  rows: WidgetDbRow[]
+  /** Pass back as `cursor` for the next page; null when this was the last. */
+  cursor: string | null
+}
+
 /** The context object passed to a widget's exported `render` function. */
 export interface RenderCtx {
   mount: HTMLElement
@@ -91,6 +158,10 @@ export interface RenderCtx {
     media: (params: { url: string; title?: string }) => Promise<unknown>
     web: (params: { url: string; title?: string }) => Promise<unknown>
     camera: (params?: { title?: string; facingMode?: 'user' | 'environment' }) => Promise<unknown>
+    pc: (params: { vmId: string; title?: string }) => Promise<unknown>
+    /** Reserved for the app's own Phone element (utils/dashboard/phoneWidget):
+     *  shows the cloud Android phone `id` names. Generated code never calls it. */
+    phone: (params: { id: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
@@ -339,7 +410,75 @@ export interface RenderCtx {
      *  sheet and, on approval, builds + signs + sends via the viewer's own
      *  wallet. Resolves 'unavailable' when no signing wallet exists in this
      *  browser (common on mobile). */
-    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string }) => Promise<WalletTransferResult>
+    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string; paymentId?: string }) => Promise<WalletTransferResult>
+  }
+  /** Call a PUBLISHED widget API — this widget's own or another author's —
+   *  through the host, which makes the request with the viewer's real session
+   *  (the sandbox cannot: its requests carry no cookies). Paths are PARTS, never
+   *  a URL. Rejects with the API's own message on failure. */
+  api: {
+    /** `get('alice/btc-tracker/quotes/latest', { symbol })` — a foreign API. */
+    get: (path: string, params?: Record<string, unknown>) => Promise<unknown>
+    post: (path: string, body?: Record<string, unknown>) => Promise<unknown>
+    /** This widget's OWN API: the path is just `'<controller>/<endpoint>'`. */
+    self: (path: string, params?: Record<string, unknown>) => Promise<unknown>
+    selfPost: (path: string, body?: Record<string, unknown>) => Promise<unknown>
+    /** What this widget publishes; `enabled: false` when it has no API. */
+    info: () => Promise<WidgetApiInfo>
+  }
+  /** The widget's OWN BACKEND (an app widget: `app.json` + `backend/`). The host
+   *  picks the deployment this copy targets (the author's canonical one, or the
+   *  viewer's own) and makes the call with the viewer's session. Resolves `null`
+   *  when there is nothing to call — no deployment is live, the viewer is signed
+   *  out, or the route refuses them — and REJECTS with the backend's own message
+   *  when the route threw or does not exist (an author bug to render and fix). */
+  backend: {
+    /** `call('quote', { symbol })` runs `api.quote(ctx, input)` of backend/index.js. */
+    call: (name: string, input?: unknown) => Promise<unknown>
+  }
+  /** The app's membership. Every call resolves to its empty value (`null` /
+   *  `false` / `[]`) in an environmental state — signed out, not deployed, not
+   *  a member — never rejects for those. */
+  app: {
+    /** The viewer's standing in this app, or null (signed out / not a member). */
+    me: () => Promise<WidgetAppMember | null>
+    /** Ask to join. The HOST asks the viewer first (a consent modal outside the
+     *  sandbox); resolves false when they decline or the app is closed. */
+    join: () => Promise<boolean>
+    /** The members list, as the manifest allows the viewer to see it. */
+    members: (opts?: { limit?: number }) => Promise<WidgetAppMember[]>
+    /** Which deployment this copy talks to. Answered locally, no round trip. */
+    target: () => Promise<WidgetAppTargetInfo>
+  }
+  /** Events the BACKEND publishes on one of the app's declared channels
+   *  (`ctx.realtime.publish` on the server). Never replayed: nothing that
+   *  happened while this widget was paused or unmounted arrives later, so a
+   *  widget that renders state re-reads it with ctx.db.query in ctx.onResume.
+   *  Subscribing to an undeclared channel, or one the viewer may not hear,
+   *  silently delivers nothing. Returns an unsubscribe. */
+  realtime: {
+    subscribe: (channel: string, handler: (event: string, payload: unknown, from: string | null, at: number) => void) => () => void
+    /** Send an event to every OTHER viewer subscribed to `channel`, as this
+     *  member — only on a channel app.json declares `publish: 'members'`.
+     *  Resolves false when it did not apply (signed out, nothing deployed, not a
+     *  member, the channel is not open to members); REJECTS for an event name
+     *  over 64 characters or a payload that is not JSON or over 8 KB. `from` is
+     *  the sender's own claim: a move or a score that must be trusted goes
+     *  through a backend route that checks ctx.auth and publishes itself. */
+    publish: (channel: string, event: string, payload?: unknown) => Promise<boolean>
+    /** Who is on `channel` right now, pushed on every arrival and departure.
+     *  The host presents the viewer only on a `publish: 'members'` channel and
+     *  only while they are a member; otherwise the handler receives `[]` once.
+     *  Returns an unsubscribe (the last one withdraws the viewer). */
+    presence: (channel: string, handler: (members: WidgetAppPresenceMember[]) => void) => () => void
+  }
+  /** READ the app's collections (the backend's ctx.db writes them). Executed by
+   *  the host as a row-level-secured select, so a collection the manifest marks
+   *  `read: 'backend'` answers an empty page here. Environmental states resolve
+   *  `{ rows: [], cursor: null }`; a query the client cannot run (a non-equality
+   *  `where`, a bad field) REJECTS — move that query into a backend route. */
+  db: {
+    query: (collection: string, q?: WidgetDbQuery) => Promise<WidgetDbPage>
   }
 }
 
@@ -548,7 +687,28 @@ export function hash(s: string): string {
 // off-screen widget's live data and parks its animation frames, but a widget's OWN timers
 // kept running with no way to know their screen was hidden, so a dashboard of six screens
 // polled on all six. Additive: nothing changes for a widget that never reads them.
-export const SANDBOX_VERSION = 'sandbox-v36'
+// v37: the APP surface — ctx.backend.call, ctx.app (me/join/members/target),
+// ctx.realtime.subscribe and ctx.db.query — for a widget that ships app.json + a
+// backend/ folder. Four new iframe->host messages (backend:call, app:request,
+// db:query, realtime:subscribe/unsubscribe) and four replies (backend:response,
+// app:response, db:response through the pending map; realtime:event fanned out to a
+// per-channel handler registry that boot() resets like the room ones). The reply
+// envelope is `{ ok, result | error }`: the sandbox rejects ONLY on ok:false, so an
+// environmental state (nothing deployed, signed out, not a member) resolves to the
+// call's empty value while a backend error reaches the widget as a rejection. The
+// host owns the deployment choice and the viewer's session; the widget never names
+// a deployment id, a topic or a URL. No CSP change — pure postMessage RPCs.
+// v38: member realtime — ctx.realtime.publish(channel, event, payload) on a channel the
+// manifest opens to members (`publish: 'members'`), and ctx.realtime.presence(channel,
+// handler), the live roster of that channel. Three new iframe->host messages
+// (realtime:publish through the pending map with a realtime:response reply,
+// realtime:presence / realtime:unpresence fire-and-forget) and one push
+// (realtime:roster). The host sends on the same private socket subscribe uses, so
+// the 0166 insert policy is the gate; boot() resets the presence registry like the
+// subscribe one.
+// v39: ctx.embed.phone and ctx.embed.pc — host overlays for the Phone element and
+// Insert PC, the way ctx.embed.web overlays a site. Additive.
+export const SANDBOX_VERSION = 'sandbox-v39'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1048,6 +1208,97 @@ const wallet = {
   address: () => walletRequest('address', {}),
   proposeTransfer: (params) => walletRequest('proposeTransfer', params || {})
 };
+// ctx.backend.call / ctx.app.me / ctx.db.query / ctx.realtime.subscribe — the
+// APP surface of a widget that ships app.json + backend/. Same postMessage-RPC
+// shape as the members above, with one difference in the reply: the host answers
+// { ok:true, result } or { ok:false, error }, and ONLY ok:false rejects. That is
+// what lets an environmental state (nothing deployed, signed out, not a member)
+// resolve to the call's empty value (null / false / [] / an empty page) while a
+// backend error — the route threw, an unknown route, a bad query — reaches the
+// widget as a rejection it must render. The host resolves which deployment this
+// copy targets and calls it with the viewer's session; this document never sees
+// a deployment id, a channel topic or a URL.
+function appRpc(type, fields){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage(Object.assign({ __nexow:true, type: type, reqId: reqId }, fields), '*');
+  });
+}
+const backend = {
+  // ctx.backend.call('quote', { symbol }) -> api.quote(ctx, input) in backend/index.js
+  call: (name, input) => appRpc('backend:call', { name: name, input: input === undefined ? null : input })
+};
+const app = {
+  me: () => appRpc('app:request', { method: 'me', params: {} }),
+  join: () => appRpc('app:request', { method: 'join', params: {} }),
+  members: (opts) => appRpc('app:request', { method: 'members', params: opts || {} }),
+  target: () => appRpc('app:request', { method: 'target', params: {} })
+};
+const db = {
+  // ctx.db.query('orders', { where: { status: 'open' }, sort: '-createdAt', limit: 50, cursor })
+  query: (collection, q) => appRpc('db:query', { collection: collection, q: q || {} })
+};
+// ctx.realtime.subscribe — per-channel handler sets. The FIRST handler on a channel
+// asks the host to acquire its socket (realtime:subscribe), the LAST removal releases
+// it (realtime:unsubscribe); the host fans 'realtime:event' messages back here.
+// Nothing is replayed: a widget that renders state re-reads it with ctx.db.query in
+// ctx.onResume, because events published while it was paused are gone.
+const realtimeHandlers = new Map();
+function realtimeSubscribe(channel, handler){
+  if (typeof channel !== 'string' || !channel || typeof handler !== 'function') return () => {};
+  let set = realtimeHandlers.get(channel);
+  if (!set){ set = new Set(); realtimeHandlers.set(channel, set); parent.postMessage({ __nexow:true, type:'realtime:subscribe', channel: channel }, '*'); }
+  set.add(handler);
+  let off = false;
+  return () => {
+    if (off) return; off = true;
+    const s = realtimeHandlers.get(channel); if (!s) return;
+    s.delete(handler);
+    if (s.size === 0){ realtimeHandlers.delete(channel); parent.postMessage({ __nexow:true, type:'realtime:unsubscribe', channel: channel }, '*'); }
+  };
+}
+function realtimeDeliver(m){
+  const set = realtimeHandlers.get(m.channel); if (!set) return;
+  set.forEach(cb => { try{ cb(m.event, m.payload, m.from || null, typeof m.at === 'number' ? m.at : Date.now()); }catch(e){ console.error(e); } });
+}
+// ctx.realtime.publish — a member's own message on a channel the manifest opens to
+// members. Caps are checked HERE first so the rejection names the problem before
+// anything crosses the boundary; the host checks them again and decides whether the
+// send applies (signed in, deployed, a member, a members channel) — false otherwise.
+function realtimePublish(channel, event, payload){
+  if (typeof event !== 'string' || !event || event.length > 64) return Promise.reject(new Error('ctx.realtime.publish: event must be 1–64 characters'));
+  let body = null;
+  try { const encoded = JSON.stringify(payload === undefined ? null : payload); if (encoded === undefined) throw 0; if (encoded.length > 8192) return Promise.reject(new Error('ctx.realtime.publish: payload exceeds 8192 bytes')); body = JSON.parse(encoded); }
+  catch (e) { return Promise.reject(new Error('ctx.realtime.publish: payload must be JSON-serializable')); }
+  return appRpc('realtime:publish', { channel: channel, event: event, payload: body });
+}
+// ctx.realtime.presence — per-channel roster handlers, the subscribe shape: the FIRST
+// handler asks the host to present this viewer (realtime:presence), the LAST removal
+// withdraws them (realtime:unpresence). The host pushes 'realtime:roster' on every
+// change; a handler added later gets the last roster at once.
+const presenceHandlers = new Map();
+const presenceLast = new Map();
+function realtimePresence(channel, handler){
+  if (typeof channel !== 'string' || !channel || typeof handler !== 'function') return () => {};
+  let set = presenceHandlers.get(channel);
+  if (!set){ set = new Set(); presenceHandlers.set(channel, set); parent.postMessage({ __nexow:true, type:'realtime:presence', channel: channel }, '*'); }
+  else if (presenceLast.has(channel)){ const last = presenceLast.get(channel); setTimeout(() => { const s = presenceHandlers.get(channel); if (s && s.has(handler)) { try{ handler(last.slice()); }catch(e){ console.error(e); } } }, 0); }
+  set.add(handler);
+  let off = false;
+  return () => {
+    if (off) return; off = true;
+    const s = presenceHandlers.get(channel); if (!s) return;
+    s.delete(handler);
+    if (s.size === 0){ presenceHandlers.delete(channel); presenceLast.delete(channel); parent.postMessage({ __nexow:true, type:'realtime:unpresence', channel: channel }, '*'); }
+  };
+}
+function presenceDeliver(m){
+  const set = presenceHandlers.get(m.channel); if (!set) return;
+  const members = Array.isArray(m.members) ? m.members : [];
+  presenceLast.set(m.channel, members);
+  set.forEach(cb => { try{ cb(members.slice()); }catch(e){ console.error(e); } });
+}
+const realtime = { subscribe: realtimeSubscribe, publish: realtimePublish, presence: realtimePresence };
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -1101,6 +1352,8 @@ const embed = {
   media: (params) => embedRequest('media', params),
   web: (params) => embedRequest('web', params),
   camera: (params) => embedRequest('camera', params || {}),
+  pc: (params) => embedRequest('pc', params || {}),
+  phone: (params) => embedRequest('phone', params || {}),
   clear: () => embedRequest('clear', {})
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
@@ -1375,7 +1628,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet, backend, app, realtime, db };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1412,6 +1665,10 @@ async function boot(m){
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
   roomEventHandlers.clear(); roomChangeHandlers = []; roomMemberHandlers = []; roomSubscribed = false;
+  // Same for the app channels: the host drops every acquired channel on 'ready',
+  // so the fresh module's first subscribe() re-sends realtime:subscribe (and the
+  // first presence() re-sends realtime:presence).
+  realtimeHandlers.clear(); presenceHandlers.clear(); presenceLast.clear();
   themeCbs = []; resumeCbs = []; pauseCbs = []; pauseNotified = false; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
@@ -1482,6 +1739,11 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  // The app replies carry an { ok, result | error } envelope: ONLY ok:false rejects,
+  // so a null/false/[] result (an environmental state) resolves as a value.
+  else if (m.type === 'backend:response' || m.type === 'app:response' || m.type === 'db:response' || m.type === 'realtime:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.ok === false ? p.reject(new Error(typeof m.error === 'string' && m.error ? m.error : 'backend error')) : p.resolve(m.result === undefined ? null : m.result); }
+  else if (m.type === 'realtime:event'){ realtimeDeliver(m); }
+  else if (m.type === 'realtime:roster'){ presenceDeliver(m); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with

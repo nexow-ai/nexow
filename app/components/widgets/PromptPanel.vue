@@ -8,6 +8,7 @@ import { useWidgetEditorTab, type WidgetEditorTab } from '~/composables/widgets/
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { versionOrdinals } from '~/widgets/history'
 import { scannableCode, versionFiles } from '~/widgets/files'
+import { isAppWidget } from '~/widgets/apps/tree'
 import { describeUpload, type UploadedFile } from '~/widgets/upload'
 import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
@@ -114,6 +115,22 @@ watch(
 // hide Links/Logs until there's something to link to or log.
 const hasCode = computed(() => !!activeVersion.value)
 
+/** The ACTIVE version's whole tree — what a Deploy ships. The Backend and Data tabs read
+ *  this rather than the rail's reading head: moving the head changes what the editor
+ *  looks at, never what runs. */
+const activeFiles = computed(() => versionFiles(activeVersion.value))
+
+/** An app widget: the active tree carries app.json + backend/index.js. Decides whether
+ *  the Backend / Data tabs exist, and whether the declarative API tab still makes sense
+ *  (an app's routes live in its manifest; ApiTab stays for backend-less widgets). */
+const isApp = computed(() => isAppWidget(activeFiles.value))
+
+/** version id → ordinal, so the Backend tab can say "v3 deployed · v4 active". */
+const ordinals = computed(() => {
+  const map = versionOrdinals(versions.history.value, versions.record.value?.ancestry ?? [])
+  return Object.fromEntries(map)
+})
+
 // The chat's draft, mirrored up so search-before-create can match existing
 // widgets while the user is still typing their first prompt.
 const promptDraft = ref('')
@@ -163,9 +180,20 @@ const tabItems = computed((): PromptTabItem[] => {
   // which is truer than hiding the tab and leaving the user to wonder where docs live.
   items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  // Backend and Data exist only for an APP widget (kept while already selected, so the
+  // strip and the body cannot disagree mid-build).
+  if (isApp.value || tab.value === 'backend') {
+    items.push({ value: 'backend', label: t('widget.tabs.backend'), icon: 'i-lucide-server' })
+  }
+  if (isApp.value || tab.value === 'data') {
+    items.push({ value: 'data', label: t('widget.tabs.data'), icon: 'i-lucide-database' })
+  }
   // API sits right after Code: it is the other thing this widget IS to the
-  // outside world, and it only exists once there is a build to expose.
-  if (hasCode.value || tab.value === 'api') {
+  // outside world, and it only exists once there is a build to expose. An app
+  // widget's routes live in its manifest (Backend tab), so the declarative API tab
+  // only stays for one that already carries a spec.
+  const wantsApi = !isApp.value || !!versions.record.value?.api
+  if ((hasCode.value && wantsApi) || tab.value === 'api') {
     items.push({ value: 'api', label: t('widget.tabs.api'), icon: 'i-lucide-webhook' })
   }
   if (hasCode.value || tab.value === 'logs') {
@@ -474,6 +502,30 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                 />
               </div>
 
+              <!-- Backend tab: an app widget's deployment — jobs, runs, routes,
+                   secrets, members. Reads the ACTIVE tree (what deploys). -->
+              <div v-else-if="tab === 'backend'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsAppBackendTab
+                  :widget-id="widgetId"
+                  :files="activeFiles"
+                  :lineage-id="versions.record.value?.lineage?.id"
+                  :lineage="versions.record.value?.lineage"
+                  :installed="!!versions.record.value?.origin"
+                  :active-version-id="activeVersion?.id ?? null"
+                  :ordinals="ordinals"
+                />
+              </div>
+
+              <!-- Data tab: the app's collections, live from widget_app_rows. -->
+              <div v-else-if="tab === 'data'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsAppDataTab
+                  :widget-id="widgetId"
+                  :files="activeFiles"
+                  :lineage-id="versions.record.value?.lineage?.id"
+                  :lineage="versions.record.value?.lineage"
+                />
+              </div>
+
               <!-- API tab: the widget's own HTTP surface. Reads the widget
                    record and the published spec; it needs no running frame. -->
               <div v-else-if="tab === 'api'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
@@ -499,7 +551,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
 
         <WidgetsVersionRail
           v-if="showRail"
-          v-show="tab !== 'logs' && tab !== 'stats' && tab !== 'api'"
+          v-show="tab !== 'logs' && tab !== 'stats' && tab !== 'api' && tab !== 'backend' && tab !== 'data'"
           v-bind="railProps"
           @select="onRailSelect"
           @jump="onRailJump"

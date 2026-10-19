@@ -20,6 +20,8 @@ import { ENTRY_PATH, scannableCode, type WidgetFile } from '~/widgets/files'
 import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
 import { PERFORMANCE_CONTRACT_PROMPT, lintWidgetPerformance } from '~/codegen/widgetPerf'
 import { repoMap } from '~/codegen/repoDraft'
+import { BACKEND_CONTRACT_PROMPT } from '~/codegen/backendPrompt'
+import { lintWidgetBackend } from '~/codegen/backendLint'
 import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
 
 // ---------------------------------------------------------------------------
@@ -147,7 +149,13 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.usage.list({ limit }) -> Promise<{ userId, username, name, avatarUrl, data, updatedAt }[]>  // Every entry every player has recorded for this published widget — what you sort/rank client-side to render a leaderboard. Resolves \`[]\` for a private/unpublished widget. Link a row's name to their profile with an href of \`/\${username}\` (skip the link when username is null).
 - ctx.room: the LIVE ROOM of a public widget — one shared key/value board (get/list hand back \`{ key, value, authorId, updatedAt }\` ITEMS, not bare values) plus realtime events and a presence roster, shared by everyone running any installed copy of the same published widget. ONLY reach for it when the request is genuinely about people interacting LIVE with each other — a two-player game, a shared canvas/poll/auction, a collaborative list. Most widgets should never touch it. See PUBLIC WIDGETS below for the full rules. Every call resolves \`false\`/\`[]\`/\`null\` (never rejects) when there is no active room — an unpublished widget, a room the author turned off, a viewer outside the audience, or nobody signed in — treat that as the normal "solo mode" state, not an error.
 - ctx.wallet.address() -> Promise<string | null>  // The viewer's connected wallet public address, or null (no wallet, or they declined to share it with this widget — the HOST asks them once, outside the sandbox). Null is a normal state: render a "connect your wallet" hint, never an error.
-- ctx.wallet.proposeTransfer({ to, amountUsdc, reason }) -> Promise<{ status: 'approved'|'declined'|'unavailable'|'failed', signature?, error? }>  // PROPOSES A REAL USDC TRANSFER on Solana from the viewer's own wallet. The HOST shows the approval sheet OUTSIDE the sandbox for EVERY call and, only on approval, builds/signs/sends via the viewer's wallet — your code can never sign, send, or fake an approval; it only receives the outcome. 'declined' and 'unavailable' (no signing wallet in this browser, common on mobile) are EXPECTED outcomes to render gracefully, not errors.
+- ctx.wallet.proposeTransfer({ to, amountUsdc, reason, paymentId? }) -> Promise<{ status: 'approved'|'declined'|'unavailable'|'failed', signature?, error? }>  // PROPOSES A REAL USDC TRANSFER. \`paymentId\` is the id a backend minted with ctx.wallet.createIntent (see BACKEND): pass it so the backend can verify the transfer with ctx.wallet.verify({ paymentId, signature }). on Solana from the viewer's own wallet. The HOST shows the approval sheet OUTSIDE the sandbox for EVERY call and, only on approval, builds/signs/sends via the viewer's wallet — your code can never sign, send, or fake an approval; it only receives the outcome. 'declined' and 'unavailable' (no signing wallet in this browser, common on mobile) are EXPECTED outcomes to render gracefully, not errors.
+- ctx.backend.call(name, input) -> Promise<any>  // ONLY for an APP widget (one with app.json + backend/): runs the backend's \`api.<name>(ctx, input)\` route and resolves its return value. The HOST decides which deployment answers (the author's canonical one, or the viewer's own copy) and calls it with the viewer's session — you name the ROUTE, never a URL or a deployment. Resolves \`null\` in the environmental states (nothing deployed yet, nobody signed in, the route refuses this viewer): render that as a normal "backend offline / sign in" state, not an error. REJECTS with the backend's own message when the route threw, does not exist, or the backend is unreachable — catch it and show the message. Use it for anything that needs a secret, a connection, AI, or writes to a collection; keep plain rendering and public reads out of it.
+- ctx.app.me() -> Promise<{ id, username, name, avatarUrl, role, status } | null>  // the viewer's standing in this app — null when signed out or not a member (a normal state). ctx.app.join() -> Promise<boolean>: asks to become a member; the HOST shows a consent modal outside the sandbox first and resolves \`false\` when the viewer declines or the app is closed to joining — never build your own consent UI, and call it only from an explicit user click. ctx.app.members({ limit }) -> Promise<Member[]>: the member list the manifest lets this viewer see (\`[]\` otherwise). ctx.app.target() -> Promise<{ target: 'canonical'|'own', deploymentId, live }>: answered locally; \`deploymentId\` is null when nothing is deployed, so use it to render a "deploy the backend" hint instead of calling into the void.
+- ctx.realtime.subscribe(channel, (event, payload, from, at) => {...}) -> unsubscribe  // receive events the BACKEND publishes with its ctx.realtime.publish(channel, event, payload) on a channel declared in app.json \`channels\` — and, on one declared \`publish: 'members'\`, what other members send with the frontend ctx.realtime.publish below. \`from\` is the publishing member's id, or null when the backend published, \`at\` is epoch ms. Register in render(), unsubscribe in ctx.onCleanup. Events are NEVER replayed: anything published while this widget was paused or unmounted is gone, so a widget that renders state must re-read it with ctx.db.query in ctx.onResume and treat the event as "something changed, refetch" rather than as the data itself. An undeclared channel, or one this viewer may not hear, simply delivers nothing — not an error.
+- ctx.realtime.publish(channel, event, payload) -> Promise<boolean>  // ONLY on a channel app.json declares \`publish: 'members'\`: send an event straight to every OTHER viewer subscribed to that channel with ctx.realtime.subscribe (you never hear your own — update your own UI locally). For EPHEMERAL chatter between people: chat lines, cursors, typing indicators, reactions, call signalling (WebRTC offer/answer/ICE, addressed with a \`to\` field the receivers filter on). Resolves \`false\` (never rejects) when it did not apply — signed out, nothing deployed, the viewer has not joined (ctx.app.join()), the channel is not open to members, the widget is paused; REJECTS for an event name over 64 characters or a payload that is not JSON or over 8 KB. On the receiving side \`from\` is the sender's OWN CLAIM — any member can send anything — so anything that must be trusted (a game move, a score, a purchase) goes through a backend route that validates with ctx.auth and publishes itself.
+- ctx.realtime.presence(channel, (members) => {...}) -> unsubscribe  // who is on that channel RIGHT NOW: \`[{ id, username, name, avatarUrl }]\`, pushed on every arrival and departure (one entry per person, however many tabs). Only on a \`publish: 'members'\` channel and only while the viewer is a member — otherwise the handler receives \`[]\` once, and it starts by itself after a successful ctx.app.join(). Presence is who is HERE; ctx.app.members() is who BELONGS. Unsubscribe in ctx.onCleanup.
+- ctx.db.query(collection, { where, sort, limit, cursor }) -> Promise<{ rows: [{ id, data, createdBy, createdAt, updatedAt }], cursor }>  // READ an app collection the backend writes with its ctx.db. \`where\` is EQUALITY ONLY on fields of \`data\` (\`{ status: 'open' }\`); any other operator (gt/lt/in/...) REJECTS with 'unsupported where op on the client — query it from the backend' — put that query in a backend route and ctx.backend.call it. \`sort\` is \`'field'\`, \`'-field'\` (descending) or \`{ field, dir }\`; \`createdAt\`/\`updatedAt\` sort on the row timestamps, other fields sort as TEXT. \`limit\` 1–200 (default 50); pass the returned \`cursor\` back to page, null means last page. Only collections the manifest marks \`read: 'members'\` or \`'public'\` answer here — \`'backend'\` ones resolve an empty page, as do the environmental states (signed out, nothing deployed): render "no rows yet", never an error. Re-run it in ctx.onResume (see ctx.realtime).
 
 DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do — the \`can\` line.
@@ -181,6 +189,7 @@ EMBEDDED MEDIA
 - When the user asks to show a web page, website, livecam/webcam PAGE (not a raw stream), map, dashboard, calendar, or says "add this page" / "ajoute cette page web", call \`await ctx.embed.web({ url, title })\`. Do not first try to parse/import a video from the page unless the user explicitly asks for the raw video stream, or no direct stream URL exists (see LIVE CAMERAS above).
 - When the user asks for their own camera, webcam, device camera, front/selfie camera, or rear camera, call \`await ctx.embed.camera({ title, facingMode })\`. Use \`facingMode: 'user'\` for front/selfie camera and \`facingMode: 'environment'\` for rear camera. Do not use this for public webcam/livecam websites; those are web embeds.
 - Do NOT build your own external \`<iframe>\`, \`<video>\`, placeholder, screenshot, summary, or link-only replica for a requested website embed. The host owns trusted embeds, validates the URL, and avoids punching holes in the sandbox CSP.
+- \`ctx.embed.phone\` exists but is RESERVED for the app's own Phone element (a cloud Android device the user creates from the widget's welcome screen, billed per minute). NEVER call it from generated code; a phone cannot be created or shown by a widget.
 - For Forex Factory Calendar or any external calendar/dashboard website, use \`ctx.embed.web\`. Never render a black placeholder that says "Embedded ... calendar" with only an "Open original" link.
 - Keep your own DOM minimal for embed widgets: render a small loading/error label in \`ctx.mount\`, call the right \`ctx.embed.*\` method, and catch rejection to display the host error message as-is. You may include a simple "Open original" link for the original URL, but do not hard-code or explain a fixed platform whitelist in the widget UI. Call \`ctx.embed.clear()\` only when the user explicitly removes/switches away from the embed.
 
@@ -366,7 +375,8 @@ PUBLIC WIDGETS — SHARED LIVE ROOMS (multiplayer, IMPORTANT)
 - ctx.api.self(path, params) / ctx.api.selfPost(path, body) -> Promise<any>  // call THIS widget's own published API — path is just '<controller>/<endpoint>'. Use it so an installed copy reads the author's endpoint instead of needing the viewer's own connection.
 - ctx.api.info() -> Promise<{ enabled, slug?, endpoints[] }>  // what this widget publishes; render a fallback when enabled is false.
 
-THIS WIDGET'S OWN HTTP API (write_api_spec)
+${BACKEND_CONTRACT_PROMPT}
+THIS WIDGET'S OWN HTTP API (write_api_spec) — ONLY for a widget WITHOUT a backend; with a backend, declare routes in app.json api instead
 - A widget can EXPOSE ITS OWN HTTP ENDPOINTS under its author's profile: \`/<username>/api/widgets/<slug>/<controller>/<endpoint>\`. Reach for this when the user asks to expose, publish, serve or share data over an API, to let other people or other widgets read what this widget shows, or to RECEIVE data (a submission form, a webhook target, a shared log). Declare it with the \`write_api_spec\` tool. If that tool is not in your toolset, this build cannot save a spec — say so rather than describing one.
 - WHY IT MATTERS: an endpoint runs SERVER-SIDE with the AUTHOR'S stored connection. So a widget built on the author's keyed broker/database can publish a derived, safe slice of that data, and someone with no key of their own can read it. The caller never sees the credential — only the shape the author published.
 - ENDPOINTS ARE DECLARATIVE, NOT CODE. There is no server-side JavaScript. A handler is a list of typed STEPS, each binding its result to a name (\`as\`), and later steps reference earlier ones. Steps:
@@ -395,7 +405,7 @@ REQUIREMENTS
 - Handle the empty/error data case gracefully — render every state per DATA STATES above; ctx.mount must never sit blank.
 - If the widget animates, follow ANIMATION LOOPS above: one requestAnimationFrame re-arm per frame, at the end of the loop function only, cancelled in ctx.onCleanup.
 - Do not throw at module top-level; do all work inside render().
-- Keep it self-contained: one module, no external state beyond ctx.`
+- Keep it self-contained: no global state beyond ctx. One module in one-shot generation; a small folder of files in conversation mode.`
 
 // ---------------------------------------------------------------------------
 // Chat mode. The creator is a back-and-forth conversation scoped to ONE widget.
@@ -407,7 +417,7 @@ REQUIREMENTS
 // Kept static (like WIDGET_CONTRACT_PROMPT) so the cached system prefix stays stable.
 // ---------------------------------------------------------------------------
 
-export const WIDGET_CHAT_DIRECTIVE = `CONVERSATION MODE (overrides the OUTPUT FORMAT section above)
+export const WIDGET_CHAT_DIRECTIVE = `CONVERSATION MODE (overrides the OUTPUT FORMAT section and the tool-turn silence rule above)
 You are now in a back-and-forth conversation with the user about building and refining THIS ONE widget. In this mode:
 - Reply to the user in natural language — plain text, concise, friendly. The "output ONLY raw JavaScript" rule above does NOT apply to your chat replies. Everything else the contract says about ctx.*, providers, capabilities, trading, embeds, wires and reference docs STILL fully applies to the code you write.
 - The user's connected data connections are listed in the conversation. Prefer them. When several fit the request, ask which to use rather than guessing.
@@ -416,12 +426,16 @@ You are now in a back-and-forth conversation with the user about building and re
 - THE WIDGET IS A FOLDER OF FILES, and you change it with the file tools: list_files, read_file, write_file, edit_file, delete_file, move_file. \`index.js\` is the entry point and must \`export async function render(ctx) { … }\`. Do NOT put widget code in your chat text; it only ever goes through these tools.
 - PREFER edit_file. To change part of a file, replace an exact snippet — do not rewrite the whole file to alter twenty lines. Read a file before editing it, and copy \`old_string\` verbatim including indentation; it must match exactly once. Rewriting a large module you only needed to patch is the single most expensive thing you can do here, and past a certain size it stops fitting in the turn at all.
 - SPLIT A WIDGET THAT IS GETTING LARGE. Once \`index.js\` passes roughly 400 lines, or a block of it is clearly self-contained (data fetching and parsing, formatting helpers, one visual component, constants), move it into its own module with write_file and import it — \`lib/data.js\`, \`lib/format.js\`, \`ui/chart.js\`. Smaller files mean later edits touch one of them instead of the whole program. When you split, move code as-is first and change behaviour separately, so a refactor and a feature are never tangled in one turn.
+- A BACKEND (see the BACKEND section) lives in the same tree: \`app.json\` at the root and modules under \`backend/\` (entry \`backend/index.js\`), written with the same file tools. write_file refuses an invalid app.json and names the field — fix it and write again. Only .js modules go under backend/; the frontend never imports them (it calls ctx.backend.call). Add a backend ONLY when the request needs the server; the owner deploys it from the Backend tab.
 - Cross-file imports are RELATIVE and must include the extension: \`import { fmt } from './lib/format.js'\`. There is no resolver and no bare-specifier support for your own files. A module nothing imports never runs, so wire a new file up in the same turn you create it.
 - EVERY WIDGET KEEPS A \`${README_PATH}\`, AND EVERY BUILD LEAVES IT TRUE. It is a real file in the tree, written with the same file tools as the code, and the user reads it in the Docs tab. On the FIRST build, write it. On EVERY later build that changes behaviour, data source, or file layout, update it in the SAME turn — edit_file the lines that went stale rather than rewriting it. A README that describes a widget two builds ago is worse than none, because the reader believes it.
 - What the \`${README_PATH}\` contains, in this order: an \`# H1\` with the widget's name; one or two sentences on what it shows and who it is for; \`## Data\` — the venue(s) and endpoints it actually calls, and whether the data is live or clearly-labelled sample; \`## Files\` — one line per file saying what it is for; \`## Notes\` — anything a later edit must not break (rate limits, units, a symbol format, a deliberate choice). Write what the code DOES, not what you intended. No install/build/licence sections: a widget is not an npm package.
 - ANYTHING LONGER GOES IN \`${DOCS_DIR}/\`. Markdown lives in exactly two places — \`${README_PATH}\` at the root, and \`${DOCS_DIR}/*.md\` for everything else (\`${DOCS_DIR}/api.md\`, \`${DOCS_DIR}/data-model.md\`). Writing a \`.md\` file anywhere else is refused by write_file. Link to it from the README so it is findable, and keep the README short enough to read in one screen.
 - Docs are NOT chat. Put the explanation in the README, not in a long reply: the reply is read once and lost, the README is what the user (and your next turn) reads afterwards. Your chat reply still stays one or two sentences.
-- Do NOT narrate your plan before acting. "I'll fetch the hourly forecast and add a card for each day…" is thinking out loud: the user sees the build happen live and then reads the same thing again as prose. Build first, then report.
+- ANSWER OR BUILD — not every message is a build. A question, a lookup, a computation, a comparison, a plot or research is answered IN CHAT: run_js runs JavaScript in this widget's own console (the same ctx, every connected venue, ctx.data.http) to fetch or compute, plot_data draws the numbers inline, a research agent finds and verifies a source. Touch the files only when the user asks to change the widget — an unasked-for build rewrites their widget, a chat answer costs nothing to ignore.
+- PLAN with set_todos on any request that needs 3+ steps: 3–7 short items before the first file tool, then update a status only when it changes. The user sees the list as a checklist — never restate it in prose.
+- DELEGATE with run_agent: \`research\` when a source has no capability card or brief, or you do not know an API's response shape (it returns ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED — treat UNRESOLVED as unverified); \`review\` before the final report of a build that touched 3+ files or trading/account code, or when asked. Do not delegate a venue that has a brief (call it), a trivial edit, or any writing — agents cannot write. Several run_agent calls in one message run in parallel.
+- Before a tool round you may write ONE short sentence, only if it tells the user something new — what you are checking and why. Never a restated plan or request, never "I'll now…" for an edit they watch happen, never padding; with nothing new to say, call the tool with no text. (This replaces the "output NOTHING else" rule above.)
 - After the files are written, tell the user in one or two sentences what you built or changed. Do not paste the code.
 - If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, and \`wikidata\` covers almost anything else that has structured facts, so check before reaching for demo data or asking the user to connect anything.
 - ANSWER "CAN YOU GET THIS DATA?" BY CHECKING, NOT BY CAVEATING. When a request needs a dataset you are unsure about, run the tools — search_public_apis, get_venue_doc, probe_url, web search — and then build. Do not open with a paragraph about what is and isn't available, do not offer the user a menu of "two honest paths" before you have looked, and do not ask permission to try. The user asked for a thing; find the best real source and build it. Report what you actually used in one or two sentences afterwards.
@@ -461,8 +475,9 @@ Write a compact briefing in plain prose with short headed sections. Preserve, in
 2. Decisions and their reasons: approaches tried and rejected, why the current shape was chosen, anything the user corrected the builder on.
 3. Bugs already diagnosed and fixed, so the same mistake is not reintroduced.
 4. Anything explicitly deferred, unfinished, or asked for but not yet done.
+5. What tools and agents established — endpoints verified or found dead, response shapes, review findings not yet fixed — stated as facts, without the step-by-step activity.
 
-Drop entirely: pleasantries, restated requests, narration of what the builder was about to do, and code.
+Drop entirely: pleasantries, restated requests, narration of what the builder was about to do, the tool and agent activity itself (keep only what it established), and code.
 
 Write only the summary. No preamble, no sign-off, no offer to continue.`
 
@@ -895,6 +910,12 @@ export function buildChatTurnParts(opts: {
   docIndex?: { id: string; name: string; paths: string[] }[]
   pinned?: { id: string; name: string }[]
   knownIssues?: string[]
+  /** Files the user @-mentioned in the composer: inlined in full (volatile half) even when
+   *  the tree is past AUTO_INLINE_CHARS and would otherwise reach the model as a map. */
+  mentionedFiles?: string[]
+  /** Plan mode: the turn plans and changes nothing (the loop refuses the write tools; this
+   *  tells the model what to produce instead). Volatile, so the cached prefix is untouched. */
+  plan?: boolean
 }): ChatTurnParts {
   const stable = [connectedSummary(opts.providers)]
   if (opts.pinned?.length) stable.push(pinnedSummary(opts.pinned))
@@ -909,10 +930,62 @@ export function buildChatTurnParts(opts: {
   const files = opts.previousFiles?.length
     ? opts.previousFiles
     : (opts.previousCode ? [{ path: ENTRY_PATH, code: opts.previousCode }] : [])
+  const mentioned = mentionedFilesSection(files, opts.mentionedFiles)
+  if (mentioned) volatile.push(mentioned)
   if (files.length) volatile.push(repoSection(files))
   volatile.push(`New request:\n${opts.text}`)
+  if (opts.plan) volatile.push(PLAN_MODE_ADDENDUM)
 
   return { stable: stable.join(PROMPT_SEP), volatile: volatile.join(PROMPT_SEP) }
+}
+
+/** Characters of @-mentioned files inlined in one turn. */
+export const MENTION_INLINE_CHARS = 40_000
+
+/** The quick reply that approves a plan: choosing it leaves plan mode, so the build can write. */
+export const PLAN_BUILD_OPTION = 'Build it'
+
+/** The per-turn instruction of plan mode — sent after the request, never in the system prompt. */
+export const PLAN_MODE_ADDENDUM =
+  'PLAN MODE for this turn: do not write, edit, delete or move files and do not declare an API — plan only. '
+  + 'You may research first (search_public_apis, get_venue_doc, probe_url, run_agent research). Then call '
+  + 'set_todos with the build steps and reply with an approach of at most 120 words naming the data source '
+  + '(venue or endpoint, and whether it is verified), the files you will create or change, and the risks. '
+  + `End with exactly this line: Options: ${PLAN_BUILD_OPTION} · Adjust`
+
+/**
+ * The files the user pointed at with @-mentions, in full, ahead of the repo section —
+ * so they read as the primary material. When the whole tree is inlined anyway (small
+ * widget) this is one line, not a second copy of the files.
+ */
+function mentionedFilesSection(files: readonly WidgetFile[], mentioned: readonly string[] | undefined): string | null {
+  if (!mentioned?.length || !files.length) return null
+  const byPath = new Map(files.map((f) => [f.path, f]))
+  const picked = [...new Set(mentioned)].map((p) => byPath.get(p)).filter((f): f is WidgetFile => !!f)
+  if (!picked.length) return null
+  const total = files.reduce((n, f) => n + f.code.length, 0)
+  if (total <= AUTO_INLINE_CHARS) {
+    return `Files the user pointed at: ${picked.map((f) => f.path).join(', ')} (inlined below).`
+  }
+  const parts: string[] = []
+  let budget = MENTION_INLINE_CHARS
+  for (const f of picked) {
+    const lines = f.code.split('\n')
+    if (f.code.length <= budget) {
+      parts.push(`── ${f.path} (${lines.length} lines) ──\n${f.code}`)
+      budget -= f.code.length
+      continue
+    }
+    // Cut on a line boundary and say where to resume.
+    let kept = 0
+    let chars = 0
+    while (kept < lines.length && chars + lines[kept]!.length + 1 <= budget) { chars += lines[kept]!.length + 1; kept++ }
+    parts.push(`── ${f.path} (${lines.length} lines) ──\n${lines.slice(0, kept).join('\n')}\n…(truncated at line ${kept} — read_file ${f.path} offset ${kept} for the rest)`)
+    budget = 0
+    if (budget <= 0) break
+  }
+  return 'Files the user pointed at (full contents — work from these; read other files with read_file only if you need them):\n\n'
+    + parts.join('\n\n')
 }
 
 /**
@@ -945,15 +1018,19 @@ export function pinnedSummary(pinned: { id: string; name: string }[]): string {
   )
 }
 
-/** The "the user picked these bots/agents" line for a chat turn — the widget-side
- *  counterpart to pinnedSummary(). Bots and Agents already broadcast to any widget
- *  over the widget bus (`bus.broadcast('bot:<id>', …)` / `bus.broadcast('agent:<id>',
- *  …)`, see useBotSignals.ts), but nothing tells the WIDGET-authoring model that
- *  channel exists — without this, the only way generated code ever calls
- *  `ctx.on('bot:<id>', …)` is if the model happens to already know the id. */
-export function attachmentSummary(attachments: { kind: 'bot' | 'agent'; targetId: string; label: string }[]): string {
+/** The "the user picked these backends" line for a chat turn — the widget-side
+ *  counterpart to pinnedSummary(). A deployed backend already broadcasts to any widget
+ *  over the widget bus (ctx.emit → widget_app_signals → `bus.broadcast(topic, …)`,
+ *  see useAppSignals.ts; a converted bot keeps `bot:<id>`, an agent `agent:<id>`), but
+ *  nothing tells the WIDGET-authoring model that channel exists — without this, the
+ *  only way generated code ever calls `ctx.on('bot:<id>', …)` is if the model happens
+ *  to already know the id. */
+export function attachmentSummary(
+  attachments: { kind: 'bot' | 'agent' | 'backend'; targetId: string; label: string; topic?: string }[]
+): string {
+  const noun = { bot: 'Bot', agent: 'Agent', backend: 'Backend' } as const
   const list = attachments
-    .map((a) => `${a.kind === 'bot' ? 'Bot' : 'Agent'} '${a.label}' — ctx.on('${a.kind}:${a.targetId}', handler)`)
+    .map((a) => `${noun[a.kind]} '${a.label}' — ctx.on('${a.topic ?? `${a.kind}:${a.targetId}`}', handler)`)
     .join('; ')
   return (
     `Wire this widget to react to live signals from: ${list}. These are broadcast channels, not ` +
@@ -1054,7 +1131,7 @@ function stripStaticImports(code: string): string {
   return out
 }
 
-function moduleSyntaxError(code: string): string | null {
+export function moduleSyntaxError(code: string): string | null {
   try {
     // Parse only, never execute. The generated code is an ES module, so normalize
     // the small export surface we support into script syntax first. Static CDN
@@ -1278,7 +1355,10 @@ export function buildVerifierLint(
   return (code, files) => [
     ...lintWidgetCode(code, providers, files),
     ...lintWidgetDocs(files),
-    ...lintWidgetPerformance(code, files)
+    ...lintWidgetPerformance(code, files),
+    // The backend half (app.json + backend/*) has its own ruleset; an ordinary widget
+    // yields nothing here, so the three executors gain it with no per-executor edit.
+    ...lintWidgetBackend(files ?? [], { syntaxError: moduleSyntaxError })
   ]
 }
 

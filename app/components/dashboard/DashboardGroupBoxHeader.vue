@@ -50,7 +50,9 @@ const emit = defineEmits<{
   toggleLock: []
 }>()
 
-const editorTabButtons = WIDGET_EDITOR_TABS.map((id) => ({
+// A group fans one tab out to every member; the app-only tabs (Backend / Data) are
+// per-widget surfaces and stay out of the group cluster.
+const editorTabButtons = WIDGET_EDITOR_TABS.filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly).map((id) => ({
   id,
   icon: WIDGET_EDITOR_TAB_META[id].icon,
   labelKey: WIDGET_EDITOR_TAB_META[id].labelKey

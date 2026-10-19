@@ -23,7 +23,7 @@
 /** A planner answer is a handful of fields — no code, no long prose. */
 export const LINK_PLAN_MAX_TOKENS = 700
 
-export type LinkPlanSourceKind = 'connection' | 'bot' | 'agent'
+export type LinkPlanSourceKind = 'connection' | 'bot' | 'agent' | 'backend'
 
 export interface LinkPlanWidgetCandidate {
   id: string
@@ -111,14 +111,14 @@ function renderWidgets(widgets: LinkPlanWidgetCandidate[]): string {
 }
 
 function renderSources(sources: LinkPlanSourceCandidate[]): string {
-  if (!sources.length) return '(none — this account has no usable connection, bot or agent)'
+  if (!sources.length) return '(none — this account has no usable connection or deployed backend)'
   const group = (kind: LinkPlanSourceKind, label: string) => {
     const items = sources.filter((s) => s.kind === kind)
     if (!items.length) return ''
     const lines = items.map((s) => `- kind: ${s.kind}, id: ${s.id} — "${s.title}"`).join('\n')
     return `${label}:\n${lines}`
   }
-  return [group('connection', 'Connections'), group('bot', 'Bots'), group('agent', 'Agents')]
+  return [group('connection', 'Connections'), group('backend', 'Backends'), group('bot', 'Bots'), group('agent', 'Agents')]
     .filter(Boolean)
     .join('\n\n')
 }

@@ -49,7 +49,25 @@ export const RATE_BUCKET = {
    * stranger cannot turn an author's broker quota into a denial-of-service
    * against that author.
    */
-  widgetApiOwnerRead: 'widget-api-owner-read'
+  widgetApiOwnerRead: 'widget-api-owner-read',
+  /**
+   * Invoking a widget app backend through its public URL. Two subjects share
+   * the bucket name: `caller:<id|ip>` bounds what one stranger may make a
+   * deployment do (POSTs only — a GET is bounded by the response cache and the
+   * per-deployment budget), `deployment:<id>` bounds how much of the deployer's
+   * plan a crowd can burn through one app. Shared for the widgetApiWrite reason:
+   * these budgets ARE the control, and a per-isolate count multiplies by the
+   * number of instances.
+   */
+  widgetAppCall: 'widget-app-call',
+  /**
+   * A widget app backend spending the DEPLOYER's connection credential
+   * (`ctx.connections.*`), per deployment. A backend runs unattended and can be
+   * driven by a public API route, so without a cluster-wide ceiling a stranger
+   * hammering that route turns the author's venue quota into a denial-of-service
+   * against the author.
+   */
+  widgetAppConnection: 'widget-app-connection'
 } as const
 
 export type RateBucket = (typeof RATE_BUCKET)[keyof typeof RATE_BUCKET]

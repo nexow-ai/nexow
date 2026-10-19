@@ -110,7 +110,7 @@ describe('AccountBadgeGrid — the wall', () => {
     const wrapper = await mount({
       achievements: [
         achievement({ id: 'storyteller', tier: 2, value: 12, nextThreshold: 50, progress: 0.04 }),
-        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10] })
+        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10] })
       ],
       rare: [medal({ id: 'oracle', earned: true })],
       legendary: [medal({ id: 'immortal', icon: 'i-lucide-hourglass' })]
@@ -138,7 +138,7 @@ describe('AccountBadgeGrid — the wall', () => {
     const wrapper = await mount({
       achievements: [
         achievement({ id: 'storyteller', tier: 1, value: 4, nextThreshold: 10, progress: 0.33 }),
-        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
+        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
       ]
     })
     await settle()
@@ -171,7 +171,7 @@ describe('AccountBadgeGrid — the wall', () => {
       achievements: [
         achievement({ id: 'storyteller', tier: 1, value: 4, nextThreshold: 10, progress: 0.3 }),
         achievement({ id: 'curator', icon: 'i-lucide-layout-dashboard', stat: 'boards', tiers: [1, 5, 15], tier: 1, value: 2, nextThreshold: 5, progress: 0.25 }),
-        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
+        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
       ]
     })
     await settle()
@@ -225,7 +225,7 @@ describe('AccountBadgeGrid — opening a badge', () => {
 
   it('tells a locked badge how to earn it rather than how it was earned', async () => {
     const wrapper = await mount({
-      achievements: [achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })]
+      achievements: [achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })]
     })
     await settle()
 
@@ -242,7 +242,7 @@ describe('AccountBadgeGrid — narrowing the wall', () => {
     const wrapper = await mount({
       achievements: [
         achievement({ id: 'storyteller', tier: 1, value: 4, nextThreshold: 10, progress: 0.3 }),
-        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
+        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
       ]
     })
     await settle()
@@ -266,7 +266,7 @@ describe('AccountBadgeGrid — narrowing the wall', () => {
     const wrapper = await mount({
       achievements: [
         achievement({ id: 'storyteller', tier: 1, value: 4, nextThreshold: 10, progress: 0.3 }),
-        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
+        achievement({ id: 'automator', icon: 'i-lucide-bot', stat: 'backends', tiers: [1, 3, 10], value: 0, nextThreshold: 1 })
       ]
     })
     await settle()

@@ -52,7 +52,7 @@ export async function tastytradeSessionToken(opts: {
   if (!opts.force && hit && Date.now() - hit.at < SESSION_TTL_MS) return hit.token
   let res: { data?: { 'session-token'?: string } }
   try {
-    res = await $fetch(`${host}/sessions`, {
+    res = await $fetch<{ data?: { 'session-token'?: string } }>(`${host}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': TASTYTRADE_USER_AGENT },
       body: { login: opts.login, password: opts.password, 'remember-me': false }
@@ -94,7 +94,7 @@ export async function tastytradeServerRequest(opts: {
 }): Promise<unknown> {
   const host = TASTYTRADE_HOSTS[opts.environment]
   const call = (token: string) =>
-    $fetch(`${host}${opts.path}`, {
+    $fetch<unknown>(`${host}${opts.path}`, {
       method: opts.method,
       query: opts.query,
       headers: {

@@ -55,6 +55,37 @@ export async function ensurePlatformAiWhenSignedIn(): Promise<boolean> {
   return mode.value === 'platform'
 }
 
+/** How long a turn will wait for the stored key before sending anyway.
+ *
+ *  The vault read behind whenHydrated() has no timeout of its own. Waiting forever
+ *  latches every later turn on the same dead promise (see the Copilot preflight). */
+const AI_MODE_SETTLE_MS = 4_000
+
+/**
+ * Put the AI mode in the state a turn should actually run in.
+ *
+ * The widget builder used to skip this. Mode defaults to private (the anonymous
+ * path) and only moves to platform credits when the sign-in prompt happens to run.
+ * A signed-in user who never hit that prompt — or who still has `nexow-ai-mode=private`
+ * from before they had an account — has no key, so every build throws before a
+ * request exists. The chat then paints that as "Couldn't reach the AI", which is
+ * why a widget prompt failed on every retry while the page itself was fine.
+ * Copilot already settles mode on each send; the builder has to as well.
+ */
+export async function settleAiMode(): Promise<void> {
+  if (!import.meta.client) return
+  try {
+    const { whenHydrated } = useApiKey()
+    await Promise.race([
+      whenHydrated(),
+      new Promise<void>((resolve) => setTimeout(resolve, AI_MODE_SETTLE_MS))
+    ])
+    await ensurePlatformAiWhenSignedIn()
+  } catch {
+    /* best-effort: the turn sends with whatever mode is already loaded */
+  }
+}
+
 async function tryOpen() {
   if (!import.meta.client || !_pending.value || _open.value || _trying) return
 

@@ -125,7 +125,7 @@ export async function tradovateServerRequest(opts: {
 }): Promise<unknown> {
   const host = TRADOVATE_HOSTS[opts.environment]
   const call = (token: string) =>
-    $fetch(`${host}${opts.path}`, {
+    $fetch<unknown>(`${host}${opts.path}`, {
       method: opts.method,
       query: opts.query,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },

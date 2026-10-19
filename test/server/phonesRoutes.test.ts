@@ -1,0 +1,429 @@
+// @vitest-environment node
+//
+// The /api/phones routes, at the gates: who may reach what, in what order, and the
+// webhook's trust model. The step function has its own suite (phonesAdvance); here
+// it is stubbed, so these tests pin the ROUTES' refusals:
+//
+//   * every user route is 401 before anything else, and 503 on a deployment
+//     without the provider config;
+//   * creating and powering on are plan-gated (402 `plan_required`) and refuse a
+//     caller past the caps or without the credits — before any row is written;
+//   * a session is handed out only for an ONLINE phone the caller owns, and never
+//     carries the platform API token;
+//   * the webhook is signature-only: a bad signature is 403 and stores nothing, a
+//     good one stores once (a redelivery is a silent 200), an unknown number is a
+//     silent 200 too.
+
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { createError, defineEventHandler, getQuery, getRequestHeader, getRouterParam, setResponseHeader } from 'h3'
+import { twilioSignature } from '~~/server/utils/phones/twilio'
+import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
+
+type Row = Record<string, any>
+
+// ---- in-memory database -----------------------------------------------------------
+
+const db = vi.hoisted(() => ({
+  tables: {
+    phones: [] as Row[],
+    phone_messages: [] as Row[],
+    credit_accounts: [] as Row[]
+  } as Record<string, Row[]>,
+  seq: 0
+}))
+
+vi.mock('~~/server/utils/supabaseService', () => {
+  type Filter = { kind: 'eq' | 'neq' | 'in' | 'lt'; col: string; value: unknown }
+  class Query {
+    private filters: Filter[] = []
+    private selected = false
+    private one: 'single' | 'maybe' | null = null
+    private count = false
+    constructor(private table: string, private op: 'select' | 'insert' | 'update' | 'upsert' | 'delete', private payload?: Row, private conflict?: string) {}
+    eq(col: string, value: unknown) { this.filters.push({ kind: 'eq', col, value }); return this }
+    neq(col: string, value: unknown) { this.filters.push({ kind: 'neq', col, value }); return this }
+    lt(col: string, value: unknown) { this.filters.push({ kind: 'lt', col, value }); return this }
+    in(col: string, value: unknown[]) { this.filters.push({ kind: 'in', col, value }); return this }
+    select(_cols?: string, opts?: { count?: string }) { this.selected = true; if (opts?.count) this.count = true; return this }
+    single() { this.one = 'single'; return this }
+    maybeSingle() { this.one = 'maybe'; return this }
+    order() { return this }
+    limit() { return this }
+    private matches(r: Row) {
+      return this.filters.every((f) => {
+        if (f.kind === 'eq') return r[f.col] === f.value
+        if (f.kind === 'neq') return r[f.col] !== f.value
+        if (f.kind === 'lt') return String(r[f.col]) < String(f.value)
+        return (f.value as unknown[]).includes(r[f.col])
+      })
+    }
+    private run() {
+      const rows = db.tables[this.table] ?? (db.tables[this.table] = [])
+      if (this.op === 'insert') {
+        const added = { id: `00000000-0000-4000-8000-00000000000${++db.seq}`, ...(this.payload ?? {}) }
+        rows.push(added)
+        return { data: this.one ? added : [added], error: null, count: null }
+      }
+      if (this.op === 'upsert') {
+        const key = this.conflict ?? 'id'
+        if (rows.some((r) => r[key] === this.payload?.[key])) return { data: [], error: null, count: null }
+        const added = { id: `m-${++db.seq}`, ...(this.payload ?? {}) }
+        rows.push(added)
+        return { data: [added], error: null, count: null }
+      }
+      const hit = rows.filter((r) => this.matches(r))
+      if (this.op === 'update') for (const r of hit) Object.assign(r, this.payload)
+      if (this.op === 'delete') db.tables[this.table] = rows.filter((r) => !hit.includes(r))
+      if (this.count) return { data: null, error: null, count: hit.length }
+      return { data: this.one ? (hit[0] ?? null) : hit, error: null, count: null }
+    }
+    then(resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) {
+      return Promise.resolve(this.run()).then(resolve, reject)
+    }
+  }
+  return {
+    serviceRoleClient: () => ({
+      from: (table: string) => ({
+        select: (cols?: string, opts?: { count?: string }) => new Query(table, 'select').select(cols, opts),
+        insert: (payload: Row) => new Query(table, 'insert', payload),
+        update: (payload: Row) => new Query(table, 'update', payload),
+        upsert: (payload: Row, opts?: { onConflict?: string }) => new Query(table, 'upsert', payload, opts?.onConflict),
+        delete: () => new Query(table, 'delete')
+      })
+    })
+  }
+})
+
+// ---- auth, tier, config -------------------------------------------------------------
+
+const authState = vi.hoisted(() => ({ userId: 'u1' as string | null }))
+vi.mock('~~/server/utils/requestUser', () => ({
+  requestUserId: vi.fn(async () => authState.userId),
+  requestClient: vi.fn(async () => ({}))
+}))
+
+const tierState = vi.hoisted(() => ({ tier: 'sponsor' as 'free' | 'supporter' | 'sponsor' }))
+vi.mock('~~/server/utils/accountTier', () => ({ readAccountTier: vi.fn(async () => tierState.tier) }))
+
+const AUTH_TOKEN = 'auth-token'
+const cfgState = vi.hoisted(() => ({
+  configured: true,
+  runtimeConfig: {} as Record<string, unknown>
+}))
+const FULL_CONFIG = {
+  twilio: { accountSid: 'AC1', apiKeySid: 'SK1', apiKeySecret: 'sec', authToken: AUTH_TOKEN, webhookBaseUrl: 'https://x.test' },
+  genymotion: { apiToken: 'GENY-SECRET', goldenImageUuid: 'golden', hardwareProfileUuid: 'hw', maxOnline: 2, minuteCents: 6 },
+  phones: { countries: JSON.stringify([{ cc: 'US', type: 'local', monthlyCents: 115 }]) }
+}
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => (cfgState.configured ? FULL_CONFIG : {}) }))
+
+// The step function is covered by phonesAdvance.test.ts; here it must only not run.
+const steps = vi.hoisted(() => ({ calls: 0 }))
+vi.mock('~~/server/utils/phones/runner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/phones/runner')>()),
+  phoneDeps: vi.fn(() => ({})),
+  runPhoneSteps: vi.fn(async (_db: unknown, row: Row) => { steps.calls++; return row }),
+  runPhoneStep: vi.fn(async (_db: unknown, row: Row) => { steps.calls++; return { kind: 'advanced', row } })
+}))
+
+// Genymotion is reached only by /session; Twilio only by the price lookup in create.
+const geny = vi.hoisted(() => ({ instance: null as Row | null }))
+vi.mock('~~/server/utils/phones/genymotion', () => ({
+  genymotionClient: () => ({
+    getInstance: vi.fn(async () => geny.instance),
+    accessToken: vi.fn(async () => 'player-token')
+  })
+}))
+
+// ---- Nitro auto-import shims ---------------------------------------------------------
+
+const h3State = vi.hoisted(() => ({ body: undefined as unknown, raw: '' as string }))
+
+beforeAll(() => {
+  const g = globalThis as Record<string, unknown>
+  g.defineEventHandler = defineEventHandler
+  g.createError = createError
+  g.getRequestHeader = getRequestHeader
+  g.setResponseHeader = setResponseHeader
+  g.getRouterParam = getRouterParam
+  g.getQuery = getQuery
+  g.readBody = vi.fn(async () => h3State.body)
+  g.readRawBody = vi.fn(async () => h3State.raw)
+  g.useRuntimeConfig = () => (cfgState.configured ? FULL_CONFIG : {})
+})
+
+type Handler = (event: any) => Promise<any>
+let countries: Handler
+let create: Handler
+let power: Handler
+let session: Handler
+let sms: Handler
+
+beforeAll(async () => {
+  countries = (await import('~~/server/api/phones/countries.get')).default as unknown as Handler
+  create = (await import('~~/server/api/phones/index.post')).default as unknown as Handler
+  power = (await import('~~/server/api/phones/[id]/power.post')).default as unknown as Handler
+  session = (await import('~~/server/api/phones/[id]/session.post')).default as unknown as Handler
+  sms = (await import('~~/server/api/phones/twilio/sms.post')).default as unknown as Handler
+})
+
+/** A minimal event: headers, router params, and a response header sink. */
+function event(opts: { params?: Record<string, string>; headers?: Record<string, string> } = {}) {
+  const headers = new Headers(opts.headers ?? {})
+  const resHeaders: Record<string, string> = {}
+  return {
+    path: '/api/phones',
+    method: 'POST',
+    context: { params: opts.params ?? {} },
+    headers,
+    node: { req: { headers: Object.fromEntries(headers.entries()) }, res: { setHeader: (k: string, v: string) => { resHeaders[k] = v }, getHeader: (k: string) => resHeaders[k] } },
+    resHeaders
+  }
+}
+
+async function caught(run: () => Promise<unknown>): Promise<any> {
+  try {
+    await run()
+  } catch (err) {
+    return err
+  }
+  throw new Error('expected the route to reject, but it resolved')
+}
+
+const PHONE_ID = '11111111-1111-4111-8111-111111111111'
+
+function seedPhone(overrides: Row = {}): Row {
+  const row = {
+    id: PHONE_ID,
+    user_id: 'u1',
+    status: 'ready',
+    power: 'off',
+    country_code: 'US',
+    number_type: 'local',
+    phone_number: '+15550001111',
+    geny_instance_uuid: null,
+    rent_paid_until: '2027-01-01T00:00:00.000Z',
+    ...overrides
+  }
+  db.tables.phones!.push(row)
+  return row
+}
+
+beforeEach(() => {
+  db.tables.phones = []
+  db.tables.phone_messages = []
+  db.tables.credit_accounts = [{ user_id: 'u1', balance: 10_000_000, held: 0 }]
+  db.seq = 0
+  authState.userId = 'u1'
+  tierState.tier = 'sponsor'
+  cfgState.configured = true
+  h3State.body = undefined
+  h3State.raw = ''
+  steps.calls = 0
+  geny.instance = null
+})
+
+// ---- gates ----------------------------------------------------------------------------
+
+describe('gates', () => {
+  it('refuses a signed-out caller before reading anything', async () => {
+    authState.userId = null
+    for (const run of [
+      () => countries(event()),
+      () => create(event()),
+      () => power(event({ params: { id: PHONE_ID } })),
+      () => session(event({ params: { id: PHONE_ID } }))
+    ]) {
+      expect((await caught(run)).statusCode).toBe(401)
+    }
+    expect(db.tables.phones).toEqual([])
+  })
+
+  it('answers 503 on a deployment without the provider configuration', async () => {
+    cfgState.configured = false
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    expect((await caught(() => countries(event()))).statusCode).toBe(503)
+    expect((await caught(() => create(event()))).statusCode).toBe(503)
+    expect(db.tables.phones).toEqual([])
+  })
+
+  it('plan-gates creation (402 plan_required) for Free and Lite, before any row is written', async () => {
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    for (const tier of ['free', 'supporter'] as const) {
+      tierState.tier = tier
+      const err = await caught(() => create(event()))
+      expect(err.statusCode).toBe(402)
+      expect(err.data).toMatchObject({ error: 'plan_required', requiredTier: 'sponsor', tier })
+    }
+    expect(db.tables.phones).toEqual([])
+    expect(steps.calls).toBe(0)
+  })
+
+  it('refuses an unknown country and stale terms', async () => {
+    h3State.body = { countryCode: 'ZZ', termsVersion: PHONE_TERMS_VERSION }
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'country_unavailable' })
+    h3State.body = { countryCode: 'US', termsVersion: 'old' }
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'terms_required' })
+    expect(db.tables.phones).toEqual([])
+  })
+
+  it('refuses creation past the plan cap (402 phone_limit)', async () => {
+    seedPhone({ id: 'a' })
+    seedPhone({ id: 'b' })
+    seedPhone({ id: 'c' })
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    const err = await caught(() => create(event()))
+    expect(err.statusCode).toBe(402)
+    expect(err.data).toMatchObject({ error: 'phone_limit' })
+    expect(db.tables.phones).toHaveLength(3)
+  })
+
+  it('refuses creation without the credits for the rent plus a few minutes', async () => {
+    db.tables.credit_accounts = [{ user_id: 'u1', balance: 10, held: 0 }]
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    const err = await caught(() => create(event()))
+    expect(err.statusCode).toBe(402)
+    expect(err.data).toMatchObject({ error: 'insufficient_credits' })
+    expect(db.tables.phones).toEqual([])
+  })
+
+  it('creates a provisioning row and runs the first steps inline', async () => {
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    const res = await create(event())
+    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', power: 'off', country_code: 'US', number_type: 'local', terms_version: PHONE_TERMS_VERSION })
+    expect(db.tables.phones).toHaveLength(1)
+    expect(steps.calls).toBe(1)
+  })
+})
+
+describe('power', () => {
+  it('plan-gates power-on and leaves the row alone', async () => {
+    seedPhone()
+    tierState.tier = 'supporter'
+    h3State.body = { power: 'on' }
+    const err = await caught(() => power(event({ params: { id: PHONE_ID } })))
+    expect(err.statusCode).toBe(402)
+    expect(db.tables.phones![0]!.power).toBe('off')
+  })
+
+  it('refuses a power-on past the online cap (402 online_limit)', async () => {
+    seedPhone()
+    seedPhone({ id: '22222222-2222-4222-8222-222222222222', status: 'online', power: 'on' })
+    h3State.body = { power: 'on' }
+    const err = await caught(() => power(event({ params: { id: PHONE_ID } })))
+    expect(err.statusCode).toBe(402)
+    expect(err.data).toMatchObject({ error: 'online_limit' })
+  })
+
+  it('answers busy (503 no_slots) when the platform cap is reached by other accounts', async () => {
+    seedPhone()
+    seedPhone({ id: 'x1', user_id: 'other', status: 'online' })
+    seedPhone({ id: 'x2', user_id: 'other2', status: 'starting' })
+    h3State.body = { power: 'on' }
+    const err = await caught(() => power(event({ params: { id: PHONE_ID } })))
+    expect(err.statusCode).toBe(503)
+    expect(err.data).toMatchObject({ error: 'no_slots' })
+  })
+
+  it('refuses a power-on the balance cannot cover', async () => {
+    seedPhone()
+    db.tables.credit_accounts = [{ user_id: 'u1', balance: 5, held: 0 }]
+    h3State.body = { power: 'on' }
+    const err = await caught(() => power(event({ params: { id: PHONE_ID } })))
+    expect(err.statusCode).toBe(402)
+    expect(err.data).toMatchObject({ error: 'insufficient_credits' })
+  })
+
+  it('records the intent and runs a step', async () => {
+    seedPhone()
+    h3State.body = { power: 'on' }
+    const res = await power(event({ params: { id: PHONE_ID } }))
+    expect(res.phone.power).toBe('on')
+    expect(steps.calls).toBe(1)
+  })
+
+  it('never powers on a phone that is not the caller\'s', async () => {
+    seedPhone({ user_id: 'someone-else' })
+    h3State.body = { power: 'on' }
+    expect((await caught(() => power(event({ params: { id: PHONE_ID } })))).statusCode).toBe(404)
+  })
+
+  it('power-off needs no plan', async () => {
+    seedPhone({ status: 'online', power: 'on' })
+    tierState.tier = 'free'
+    h3State.body = { power: 'off' }
+    const res = await power(event({ params: { id: PHONE_ID } }))
+    expect(res.phone.power).toBe('off')
+  })
+})
+
+describe('session', () => {
+  it('is 409 for a phone that is not online', async () => {
+    seedPhone()
+    const err = await caught(() => session(event({ params: { id: PHONE_ID } })))
+    expect(err.statusCode).toBe(409)
+    expect(err.data).toMatchObject({ error: 'not_online' })
+  })
+
+  it('hands out the WebRTC address and a player token — never the API token', async () => {
+    seedPhone({ status: 'online', power: 'on', geny_instance_uuid: 'inst1' })
+    geny.instance = { uuid: 'inst1', state: 'ONLINE', webrtcUrl: 'wss://stream.test/inst1' }
+    const res = await session(event({ params: { id: PHONE_ID } }))
+    expect(res).toEqual({ webrtcUrl: 'wss://stream.test/inst1', accessToken: 'player-token', expiresAt: null })
+    expect(JSON.stringify(res)).not.toContain('GENY-SECRET')
+    expect(db.tables.phones![0]!.last_seen_at).toBeTruthy()
+  })
+
+  it('is 409 and reschedules a step when the device is no longer online', async () => {
+    seedPhone({ status: 'online', power: 'on', geny_instance_uuid: 'inst1' })
+    geny.instance = { uuid: 'inst1', state: 'OFFLINE', webrtcUrl: null }
+    expect((await caught(() => session(event({ params: { id: PHONE_ID } })))).statusCode).toBe(409)
+  })
+})
+
+// ---- the webhook -----------------------------------------------------------------------
+
+describe('twilio sms webhook', () => {
+  const URL = 'https://x.test/api/phones/twilio/sms'
+  const params = { MessageSid: 'SM1', From: '+15550009999', To: '+15550001111', Body: 'code 123456', NumMedia: '0' }
+  const encode = (p: Record<string, string>) => new URLSearchParams(p).toString()
+
+  it('refuses a bad signature and stores nothing', async () => {
+    seedPhone()
+    h3State.raw = encode(params)
+    const err = await caught(() => sms(event({ headers: { 'x-twilio-signature': 'nope' } })))
+    expect(err.statusCode).toBe(403)
+    expect(db.tables.phone_messages).toEqual([])
+  })
+
+  it('stores a verified message once and answers empty TwiML', async () => {
+    seedPhone()
+    h3State.raw = encode(params)
+    const sig = await twilioSignature(AUTH_TOKEN, URL, params)
+    const res = await sms(event({ headers: { 'x-twilio-signature': sig } }))
+    expect(res).toContain('<Response></Response>')
+    expect(db.tables.phone_messages).toEqual([
+      expect.objectContaining({ phone_id: PHONE_ID, user_id: 'u1', direction: 'inbound', from_number: '+15550009999', body: 'code 123456', provider_sid: 'SM1' })
+    ])
+    // Redelivery: same sid, same answer, no second row.
+    await sms(event({ headers: { 'x-twilio-signature': sig } }))
+    expect(db.tables.phone_messages).toHaveLength(1)
+  })
+
+  it('answers 200 for an unknown number without storing', async () => {
+    h3State.raw = encode(params)
+    const sig = await twilioSignature(AUTH_TOKEN, URL, params)
+    const res = await sms(event({ headers: { 'x-twilio-signature': sig } }))
+    expect(res).toContain('<Response></Response>')
+    expect(db.tables.phone_messages).toEqual([])
+  })
+
+  it('is signed against the canonical URL, so a different Host changes nothing', async () => {
+    seedPhone()
+    h3State.raw = encode(params)
+    const sig = await twilioSignature(AUTH_TOKEN, URL, params)
+    const res = await sms(event({ headers: { 'x-twilio-signature': sig, host: 'nexow.workers.dev' } }))
+    expect(res).toContain('<Response></Response>')
+    expect(db.tables.phone_messages).toHaveLength(1)
+  })
+})

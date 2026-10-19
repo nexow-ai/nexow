@@ -1,5 +1,7 @@
 // IndexedDB persistence for widget Attachments — a lightweight, non-versioned
-// declaration that a widget is wired to a data Connection, Bot, or Agent. Unlike a
+// declaration that a widget is wired to a data Connection or a deployed Backend
+// (`bot` / `agent` are the pre-conversion kinds, still read so an old attachment
+// keeps its label and its `bot:<id>` topic; new picks are `backend`). Unlike a
 // Link (linkDb.ts), an attachment carries no AI-generated glue code and no version
 // history: it just records what the widget's OWN generated code was (re)built to
 // use, so the Links tab can show "this widget listens to Bot X" and let the user
@@ -11,13 +13,13 @@ import { getDb, newId } from '~/widgets/db'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 
-export type AttachmentKind = 'connection' | 'bot' | 'agent'
+export type AttachmentKind = 'connection' | 'bot' | 'agent' | 'backend'
 
 export interface WidgetAttachment {
   id: string
   widgetId: string
   kind: AttachmentKind
-  /** Venue id (connection) | bot.id | agent.id. */
+  /** Venue id (connection) | widget id (backend) | bot.id | agent.id (legacy). */
   targetId: string
   /** Display name snapshot, so a since-deleted bot/agent still shows something. */
   label: string
@@ -35,6 +37,10 @@ export interface StagedAttachment {
   kind: AttachmentKind
   targetId: string
   label: string
+  /** The bus topic a backend emits on (`bot:<id>` for a converted bot, `agent:<id>`
+   *  for a converted agent, `app:<widgetId>` otherwise) — what the rebuild
+   *  instruction tells the model to ctx.on(). Legacy kinds derive it from the kind. */
+  topic?: string
 }
 
 const ATTACHMENT_STORE = 'attachments'

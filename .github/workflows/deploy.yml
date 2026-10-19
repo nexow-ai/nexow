@@ -65,6 +65,32 @@ jobs:
           fi
           cat /tmp/cf-whoami.txt
 
+      # The widget-apps outbound Worker (workers/widget-apps-outbound) is the egress
+      # filter the dispatch namespace binds to; the main Worker's deploy references it
+      # by name, so it must exist FIRST. The dispatch namespaces themselves are created
+      # once by hand (`wrangler dispatch-namespace create …`, see wrangler.jsonc).
+      - name: Deploy widget-apps outbound Worker for branch
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            dev)
+              echo "Deploying nexow-widgets-outbound-dev"
+              bunx wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env dev
+              ;;
+            stg)
+              echo "Deploying nexow-widgets-outbound-stg"
+              bunx wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env stg
+              ;;
+            main)
+              echo "Deploying nexow-widgets-outbound"
+              bunx wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env ''
+              ;;
+            *)
+              echo "Unexpected branch: $BRANCH" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Deploy Worker for branch
         run: |
           set -euo pipefail

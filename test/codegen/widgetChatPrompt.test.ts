@@ -318,3 +318,67 @@ describe('buildVerifierLint', () => {
     expect(issues.some((i) => i.includes('coinbase'))).toBe(true)
   })
 })
+
+// The CLI-transcript builder: a todo list, delegation to research/review agents, one
+// line of narration before a tool round, plan mode as a per-turn addendum, and
+// @-mentioned files inlined ahead of the repo map — all without touching the cached half.
+describe('WIDGET_CHAT_DIRECTIVE — planning, delegation, narration', () => {
+  it('names the planning and delegation tools and the report headings the parent parses', () => {
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('PLAN with set_todos')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('DELEGATE with run_agent')
+    for (const h of ['ENDPOINT', 'VERIFIED SHAPE', 'GOTCHAS', 'UNRESOLVED']) expect(WIDGET_CHAT_DIRECTIVE).toContain(h)
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('treat UNRESOLVED as unverified')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('agents cannot write')
+  })
+  it('allows ONE short sentence before a tool round and overrides the contract\'s silence rule (which one-shot keeps)', () => {
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('ONE short sentence')
+    expect(WIDGET_CHAT_DIRECTIVE).not.toContain('Do NOT narrate your plan')
+    expect(WIDGET_CHAT_DIRECTIVE.startsWith('CONVERSATION MODE (overrides the OUTPUT FORMAT section and the tool-turn silence rule above)')).toBe(true)
+    expect(WIDGET_CONTRACT_PROMPT).toContain('output NOTHING else')
+    expect(WIDGET_CONTRACT_PROMPT).not.toContain('one module, no external state')
+  })
+})
+
+describe('buildChatTurnParts — plan mode and @-mentions', () => {
+  const files = [
+    { path: 'index.js', code: 'export async function render(ctx) {}\n' },
+    { path: 'lib/data.js', code: 'export const d = 1\n' }
+  ]
+  const opts = { text: 'add tides', previousFiles: files, providers: [provider({ id: 'binance', connected: true })] }
+
+  it('puts the PLAN MODE addendum after the request, in volatile only', () => {
+    const plain = buildChatTurnParts(opts)
+    const plan = buildChatTurnParts({ ...opts, plan: true })
+    expect(plan.stable).toBe(plain.stable)
+    expect(plain.volatile).not.toContain('PLAN MODE')
+    expect(plan.volatile).toContain('PLAN MODE for this turn')
+    expect(plan.volatile.indexOf('New request:')).toBeLessThan(plan.volatile.indexOf('PLAN MODE for this turn'))
+    expect(plan.volatile.trimEnd().endsWith('Options: Build it · Adjust')).toBe(true)
+    expect(parseAssistantOptions('Approach: …\nOptions: Build it · Adjust').options).toEqual(['Build it', 'Adjust'])
+  })
+
+  it('names mentioned files in one line when the tree is already inlined', () => {
+    const { stable, volatile } = buildChatTurnParts({ ...opts, mentionedFiles: ['lib/data.js', 'nope.js'] })
+    expect(volatile).toContain('Files the user pointed at: lib/data.js (inlined below).')
+    expect(stable).toBe(buildChatTurnParts(opts).stable)
+  })
+
+  it('inlines mentioned files in full AHEAD of the repo map when the tree is large, capped', () => {
+    const big = Array.from({ length: 2000 }, (_, i) => `export const v${i} = ${i}`).join('\n')
+    const tree = [files[0]!, { path: 'lib/big.js', code: big }, { path: 'lib/small.js', code: 'export const s = 1' }]
+    const { volatile } = buildChatTurnParts({ ...opts, previousFiles: tree, mentionedFiles: ['lib/small.js', 'lib/big.js'] })
+    expect(volatile).toContain('Files the user pointed at (full contents')
+    expect(volatile).toContain('── lib/small.js (1 lines) ──\nexport const s = 1')
+    expect(volatile).toContain('── lib/big.js (2000 lines) ──')
+    expect(volatile).toContain('read_file lib/big.js offset')
+    expect(volatile.indexOf('Files the user pointed at')).toBeLessThan(volatile.indexOf('This widget is a repo of'))
+  })
+})
+
+describe('WIDGET_SUMMARY_SYSTEM', () => {
+  it('keeps what tools and agents established, not the activity itself', async () => {
+    const { WIDGET_SUMMARY_SYSTEM } = await import('~/codegen/widgetPrompt')
+    expect(WIDGET_SUMMARY_SYSTEM).toContain('What tools and agents established')
+    expect(WIDGET_SUMMARY_SYSTEM).toContain('the tool and agent activity itself')
+  })
+})

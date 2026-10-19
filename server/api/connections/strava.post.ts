@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
         grant_type: 'authorization_code',
         code
       })
-      const token = (await $fetch(TOKEN_URL, {
+      const token = (await $fetch<unknown>(TOKEN_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: form.toString()
@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
       grant_type: 'refresh_token',
       refresh_token: refreshToken
     })
-    const token = (await $fetch(TOKEN_URL, {
+    const token = (await $fetch<unknown>(TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: form.toString()
@@ -92,7 +92,7 @@ export default defineEventHandler(async (event) => {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(body?.params ?? {})) qs.set(k, String(v))
     const url = `${BASE_URL}${path}${qs.toString() ? `?${qs}` : ''}`
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token.access_token}`,

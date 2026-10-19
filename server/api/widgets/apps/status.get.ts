@@ -1,0 +1,66 @@
+// GET /api/widgets/apps/status?lineageId=…
+//
+// What the workbench's Backend tab shows: the caller's OWN deployment of the
+// lineage with its jobs, last runs and which declared secrets are set (names and
+// flags only — never a value, never ciphertext), plus the canonical deployment
+// an installed copy would talk to (id, deployer, liveness — nothing else).
+
+import { serverSupabaseServiceRole } from '#supabase/server'
+import type { Database } from '~/types/database.types'
+import { requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import {
+  appTable,
+  loadCanonicalDeployment,
+  loadDeploymentFor,
+  type DeploymentRow,
+  type JobRow,
+  type RunInsert
+} from '../../../utils/widgetApps/deployments'
+import type { MemberRow, SecretRow } from '../../../utils/widgetApps/deployService'
+
+const RUNS_SHOWN = 20
+const MEMBERS_COUNTED = 1000
+
+export default defineEventHandler(async (event) => {
+  const userId = await requireAppUser(event, 'see app status')
+  const query = getQuery(event)
+  const lineageId = typeof query.lineageId === 'string' ? query.lineageId.trim() : ''
+  if (!lineageId || lineageId.length > 200) throw createError({ statusCode: 400, statusMessage: 'lineageId is required' })
+
+  const supabase = serverSupabaseServiceRole<Database>(event)
+  const [own, canonical] = await Promise.all([
+    loadDeploymentFor(supabase, lineageId, userId),
+    loadCanonicalDeployment(supabase, lineageId)
+  ])
+
+  let detail: {
+    jobs: JobRow[]
+    runs: Array<RunInsert & { id?: string }>
+    secrets: Array<{ name: string; set: boolean }>
+    membersCount: number
+  } | null = null
+  if (own && own.status !== 'removed') {
+    const [jobsRes, runsRes, secretsRes, membersRes] = await Promise.all([
+      appTable<JobRow>(supabase, 'widget_app_jobs').select('*').eq('deployment_id', own.id).order('name', { ascending: true }),
+      appTable<RunInsert>(supabase, 'widget_app_runs').select('*').eq('deployment_id', own.id).order('started_at', { ascending: false }).limit(RUNS_SHOWN),
+      appTable<SecretRow>(supabase, 'widget_app_secrets').select('name').eq('deployment_id', own.id),
+      appTable<MemberRow>(supabase, 'widget_app_members').select('user_id').eq('deployment_id', own.id).eq('status', 'active').limit(MEMBERS_COUNTED)
+    ])
+    const setNames = new Set(((secretsRes.data ?? []) as Pick<SecretRow, 'name'>[]).map((s) => s.name))
+    detail = {
+      jobs: (jobsRes.data ?? []) as JobRow[],
+      runs: (runsRes.data ?? []) as Array<RunInsert & { id?: string }>,
+      secrets: (own.manifest.secrets ?? []).map((name) => ({ name, set: setNames.has(name) })),
+      membersCount: ((membersRes.data ?? []) as unknown[]).length
+    }
+  }
+
+  type OwnView = DeploymentRow & { jobs: JobRow[]; runs: Array<RunInsert & { id?: string }>; secrets: Array<{ name: string; set: boolean }>; membersCount: number }
+  const ownView: OwnView | null = own && detail ? ({ ...own, ...detail } as OwnView) : null
+  return {
+    own: ownView,
+    canonical: canonical
+      ? { id: canonical.id, deployerId: canonical.deployer_id, status: canonical.status, live: canonical.status === 'active' }
+      : null
+  }
+})

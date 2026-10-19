@@ -20,6 +20,7 @@ import type { ActivityPhase } from '~/codegen/activity'
 // WidgetRecord and ride the cloud snapshot); re-export so existing importers of
 // '~/composables/codegen/useWidgetGeneration' keep working unchanged.
 import type { WidgetChatMessage, WidgetChatAction } from '~/widgets/db'
+import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { clearAutoRepair } from '~/widgets/autoRepair'
 
 export type { WidgetChatMessage, WidgetChatAction }
@@ -49,11 +50,18 @@ export interface WidgetProbe {
  *  written module while the model finishes its prose), for the agent chips. */
 export interface WidgetAgentLane {
   id: string
-  state: 'working' | 'done'
+  state: 'working' | 'done' | 'failed'
   /** Endpoints a working verifier is probing. */
   count?: number
   /** Problems a finished verifier found (0 = clean → the build ships as-is). */
   issues?: number
+  /** A model subagent's role ('research' | 'review'); absent = the verifier. */
+  role?: string
+  /** The task a subagent was given (short). */
+  title?: string
+  tokens?: number
+  ms?: number
+  summary?: string
 }
 
 export interface WidgetGeneration {
@@ -61,6 +69,8 @@ export interface WidgetGeneration {
   generating: Ref<boolean>
   /** The generated code as it streams in (for a live preview). */
   streamedCode: Ref<string>
+  /** The file `streamedCode` is a live write of (write_file), or '' for the entry module. */
+  streamPath: Ref<string>
   /** The last generation error message, or null. */
   error: Ref<string | null>
   /** Bumped once a new active version is persisted; a completion signal. */
@@ -77,6 +87,13 @@ export interface WidgetGeneration {
   probes: Ref<WidgetProbe[]>
   /** Concurrent build agents working this run (the verifier), for the agent lanes. */
   agents: Ref<WidgetAgentLane[]>
+  /** When the current turn started (epoch ms), for the status line's elapsed clock. */
+  startedAt: Ref<number | null>
+  /** The live timeline of the current turn (see ~/codegen/turnEvents) — the transcript
+   *  renders the pending message from it; it is copied onto the message at settle. */
+  events: Ref<WidgetTurnEvent[]>
+  /** Characters of prose streamed so far this turn — the token estimate between usage rows. */
+  outputChars: Ref<number>
   /** The creator chat thread for this widget (turn-based, connection-aware). */
   chatMessages: Ref<WidgetChatMessage[]>
   /** The turn currently in flight (its idempotency key), or null.
@@ -124,6 +141,7 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
   return {
     generating: useState<boolean>(`nexow-widget-generating-${widgetId}`, () => false),
     streamedCode: useState<string>(`nexow-widget-streamed-${widgetId}`, () => ''),
+    streamPath: useState<string>(`nexow-widget-streampath-${widgetId}`, () => ''),
     error: useState<string | null>(`nexow-widget-generror-${widgetId}`, () => null),
     revision: useState<number>(`nexow-widget-revision-${widgetId}`, () => 0),
     phase: useState<ActivityPhase>(`nexow-widget-phase-${widgetId}`, () => 'idle'),
@@ -132,6 +150,9 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     searches: useState<WidgetSearch[]>(`nexow-widget-searches-${widgetId}`, () => []),
     probes: useState<WidgetProbe[]>(`nexow-widget-probes-${widgetId}`, () => []),
     agents: useState<WidgetAgentLane[]>(`nexow-widget-agents-${widgetId}`, () => []),
+    startedAt: useState<number | null>(`nexow-widget-startedat-${widgetId}`, () => null),
+    events: useState<WidgetTurnEvent[]>(`nexow-widget-events-${widgetId}`, () => []),
+    outputChars: useState<number>(`nexow-widget-outputchars-${widgetId}`, () => 0),
     chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => []),
     activeTurnId: useState<string | null>(`nexow-widget-turn-${widgetId}`, () => null)
   }
@@ -151,6 +172,7 @@ export function clearWidgetGeneration(widgetId: string): void {
   const g = useWidgetGeneration(widgetId)
   g.generating.value = false
   g.streamedCode.value = ''
+  g.streamPath.value = ''
   g.error.value = null
   g.revision.value = 0
   g.phase.value = 'idle'
@@ -159,6 +181,9 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.searches.value = []
   g.probes.value = []
   g.agents.value = []
+  g.startedAt.value = null
+  g.events.value = []
+  g.outputChars.value = 0
   g.chatMessages.value = []
   g.activeTurnId.value = null
 }

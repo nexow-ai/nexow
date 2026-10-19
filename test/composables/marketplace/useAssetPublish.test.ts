@@ -119,6 +119,16 @@ describe('useAssetPublish', () => {
     expect(api.publishing.value).toBe(false)
   })
 
+  it.each(['bot', 'agent'] as const)('refuses to publish a legacy %s, with no round trip — publish the converted widget instead', async (kind) => {
+    // Plan Part M5: the panels are gone, so a NEW bot/agent listing would be an
+    // artifact nobody can run. The CHECK and sanitizers keep EXISTING rows valid;
+    // only the writer refuses, before the RPC.
+    const api = useAssetPublish()
+    expect(await api.publish(input({ kind, payload: { kind, title: 'Legacy' } as unknown as PublishInput['payload'] }))).toEqual({ error: 'legacyKind' })
+    expect(client.rpc).not.toHaveBeenCalled()
+    expect(api.publishing.value).toBe(false)
+  })
+
   it('returns the server’s stamps on success', async () => {
     const api = useAssetPublish()
     const { result, error } = await api.publish(input())

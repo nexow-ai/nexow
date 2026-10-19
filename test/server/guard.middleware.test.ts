@@ -115,6 +115,9 @@ describe('server guard middleware', () => {
     // BYOK connector proxies stay available (no operator spend) so a fully-local
     // user can still reach CORS-blocked venues.
     expect(statusOf(() => guard(event('/api/connections/binance', { ip: 'off5' })))).toBeUndefined()
+    // Widget app deploys / backend calls spend no operator key either — they live
+    // under /api/widgets/ but carry their own scope, so the kill-switch skips them.
+    expect(statusOf(() => guard(event('/api/widgets/apps/deploy', { ip: 'off7' })))).toBeUndefined()
   })
 
   it('gates the key-spending routes behind the shared secret when configured', () => {

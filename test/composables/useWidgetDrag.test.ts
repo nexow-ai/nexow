@@ -484,6 +484,48 @@ describe('useWidgetDrag', () => {
       expect(onArrange).toHaveBeenCalledTimes(1)
     })
 
+    it('a window keeps the release spot and neither swaps nor makes room', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api, spies } = await mountDrag({
+        ...freeOpts,
+        widgetId: () => 'f-win',
+        floating: () => true,
+        onSwap,
+        onArrange
+      })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      // Released squarely inside f-b, which would otherwise be a swap.
+      fireMove(560, 460)
+      await flushFrame()
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).not.toHaveBeenCalled()
+      expect(spies.onUpdate).toHaveBeenLastCalledWith({ fx: 550 / 1000, fy: 450 / 800 })
+    })
+
+    it('a window is never a swap partner for a tiled drop', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api } = await mountDrag({
+        ...freeOpts,
+        widgetId: () => 'f-tile',
+        siblings: () => [{ id: 'f-b', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.25, floating: true }] as never,
+        onSwap,
+        onArrange
+      })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      fireMove(560, 460)
+      await flushFrame()
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).toHaveBeenCalledTimes(1)
+    })
+
     it('a teleport drop wins: no sibling claims it and nothing is rearranged', async () => {
       const onSwap = vi.fn()
       const onArrange = vi.fn()

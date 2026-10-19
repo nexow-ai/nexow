@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   const url = `${BASE[environment]}${path}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: method === 'GET' ? undefined : (body?.body ?? {})

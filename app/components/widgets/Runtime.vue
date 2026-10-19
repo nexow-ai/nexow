@@ -670,7 +670,14 @@ onBeforeUnmount(() => {
       />
     </Transition>
 
-    <WidgetsMediaEmbed v-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
+    <!-- A cloud phone is its own overlay: the device player, not an iframe. -->
+    <LazyPhonesPhoneEmbed
+      v-if="embeddedMedia && embeddedMedia.kind === 'phone' && !embedsInert"
+      :phone-id="embeddedMedia.phoneId"
+      :widget-id="widgetId"
+      :paused="paused"
+    />
+    <WidgetsMediaEmbed v-else-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
     <!-- Inert previews: a static card in place of the real embed — nothing
          third-party loads for a non-interactive feed tile. -->
     <div
@@ -678,7 +685,7 @@ onBeforeUnmount(() => {
       class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center text-white"
     >
       <UIcon
-        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
+        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'pc' ? 'i-lucide-monitor' : embeddedMedia.kind === 'phone' ? 'i-lucide-smartphone' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
         class="size-6 text-white/80"
       />
       <p class="max-w-full truncate text-xs font-medium text-white/80">{{ embeddedMedia.title }}</p>

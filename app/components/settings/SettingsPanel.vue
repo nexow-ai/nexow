@@ -81,9 +81,6 @@ const SHORTCUT_ICONS: Record<string, string> = {
 
   'toggle-connectors': 'i-lucide-plug',
   'toggle-library': 'i-lucide-box',
-  'toggle-bots': 'i-lucide-bot',
-  'toggle-mission-control': 'i-lucide-radar',
-  'toggle-agents': 'i-lucide-brain-circuit',
   'toggle-copilot': 'i-lucide-sparkles',
   'toggle-kwami': KWAMI_ICON,
   'toggle-account': 'i-lucide-circle-user',

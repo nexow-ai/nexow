@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
   const url = `${BASE_URL}${path}${query ? `?${query}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       responseType: 'text',
       headers: {

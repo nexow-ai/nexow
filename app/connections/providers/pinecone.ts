@@ -135,7 +135,7 @@ async function pineconeFetch<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  return (await $fetch('/api/connections/pinecone', {
+  return (await $fetch<unknown>('/api/connections/pinecone', {
     method: 'POST',
     body: { url: conn.url, apiKey: conn.apiKey, method, path, body }
   })) as T

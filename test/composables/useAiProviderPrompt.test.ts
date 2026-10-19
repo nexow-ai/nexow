@@ -76,6 +76,23 @@ describe('useAiProviderPrompt', () => {
     expect(useAiProviderPrompt().open.value).toBe(false)
   })
 
+  it('settleAiMode moves a signed-in user with no key onto platform before a turn', async () => {
+    localStorage.setItem('nexow-ai-mode', 'private')
+    const { settleAiMode } = await freshModule()
+    isAuthenticated.value = true
+    await settleAiMode()
+    expect(setMode).toHaveBeenCalledWith('platform')
+  })
+
+  it('settleAiMode leaves a real private key alone', async () => {
+    const { settleAiMode } = await freshModule()
+    isAuthenticated.value = true
+    hasKey.value = true
+    mode.value = 'private'
+    await settleAiMode()
+    expect(setMode).not.toHaveBeenCalled()
+  })
+
   it('switches to platform when private mode was saved but no local key exists', async () => {
     localStorage.setItem('nexow-ai-mode', 'private')
     const { useAiProviderPrompt, ensurePlatformAiWhenSignedIn } = await freshModule()

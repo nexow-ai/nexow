@@ -92,7 +92,7 @@ export default defineEventHandler(async (event) => {
 
   // 2) Call the requested v3 endpoint with the bearer token.
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: method as 'GET' | 'POST' | 'PUT' | 'DELETE',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: method === 'GET' ? undefined : (body?.body ?? {})

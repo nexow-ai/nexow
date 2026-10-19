@@ -47,6 +47,10 @@ const supabaseServer = fileURLToPath(
   new URL('./node_modules/@nuxtjs/supabase/dist/runtime/server/services/index.js', import.meta.url)
 )
 const vitestQuietBoot = fileURLToPath(new URL('./test/nuxtVitestQuietBoot.module.ts', import.meta.url))
+// `#nexow-widget-apps-prelude` is a Nitro virtual module (nuxt.config.ts) that inlines
+// the widget-app prelude sources for the Workers for Platforms engine. There is no
+// Nitro here, so point it at a shim that reads the same files from disk.
+const widgetAppsPrelude = fileURLToPath(new URL('./test/widgetApps/preludeVirtual.ts', import.meta.url))
 
 export default defineVitestConfig({
   resolve: {
@@ -56,7 +60,8 @@ export default defineVitestConfig({
       '~~': root,
       '@@': root,
       '@vue/test-utils': vueTestUtils,
-      '#supabase/server': supabaseServer
+      '#supabase/server': supabaseServer,
+      '#nexow-widget-apps-prelude': widgetAppsPrelude
     },
     dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared']
   },

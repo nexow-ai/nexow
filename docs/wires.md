@@ -135,3 +135,12 @@ happy-dom, and every bug listed above is invisible without it.
    the frame is hidden, so this is the only way to see them.
 3. **The endpoint advisories** at the top of the wire editor name the widget that
    isn't emitting or isn't reacting.
+
+## Events from a widget's backend
+
+An app widget's backend (see [widget-apps.md](./widget-apps.md)) emits onto the same bus
+with `ctx.emit(topic, payload)`: the row lands in `widget_app_signals`, the client bridge
+broadcasts the topic **verbatim**, and any widget on the owner's canvas receives it through
+`ctx.on(topic)` exactly as a wired peer's event. Converted bots and agents keep their old
+topics (`bot:<id>`, `agent:<id>`), so monitor widgets built before the migration keep
+working; new apps should name topics `app:<slug>:<event>`.

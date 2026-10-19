@@ -282,7 +282,7 @@ export function useMfa() {
    *  admin API before writing, so this is a nudge, not an assertion. */
   async function reportState(kind: 'mfa_enabled' | 'mfa_disabled'): Promise<void> {
     try {
-      await $fetch('/api/security/event', { method: 'POST', body: { kind } })
+      await $fetch<unknown>('/api/security/event', { method: 'POST', body: { kind } })
     } catch {
       /* the log is a nicety; never fail an auth change over it */
     }
