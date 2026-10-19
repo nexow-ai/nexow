@@ -3,6 +3,10 @@
     "title": "Monitor",
     "close": "Close monitor",
     "now": "now",
+    "tabs": {
+      "overview": "Overview",
+      "backends": "Backends"
+    },
     "app": {
       "title": "Application",
       "blurb": "What this tab is costing the browser right now, sampled once a second.",
@@ -151,6 +155,49 @@
       "session": "Session uptime",
       "sessionHint": "How long this tab has been open, from performance.now(). Resets on a full reload.",
       "unavailable": "Not reported by this browser"
+    },
+    "backends": {
+      "title": "Backends",
+      "blurb": "Every widget backend you have deployed: its status, its scheduled jobs and its latest runs. Updates live as runs land.",
+      "refresh": "Refresh backends",
+      "loading": "Loading your backends…",
+      "loadError": "Couldn't load your backends: {error}",
+      "retry": "Retry",
+      "empty": "You haven't deployed any widget backends yet.",
+      "emptyHint": "Any widget can get a backend — ask for one in its chat (“check this every hour”, “keep a shared list”), then deploy it from the widget’s Backend tab.",
+      "statsLabel": "Backends summary",
+      "stats": {
+        "live": "Live",
+        "paused": "Paused",
+        "failing": "Failing",
+        "jobsToday": "Job runs today",
+        "errorsToday": "Errors today",
+        "aiTokensToday": "AI tokens today",
+        "todayHint": "Today's totals count from midnight UTC."
+      },
+      "attention": "{n} issue needs your attention | {n} issues need your attention",
+      "showAttention": "Show only these",
+      "showAll": "Show all",
+      "list": "Deployments",
+      "lastRun": "last run {time}",
+      "neverRun": "no runs yet",
+      "jobs": "{n} job | {n} jobs",
+      "open": "Open",
+      "openAria": "Open {name} on its Backend tab",
+      "openMissing": "That widget isn't on this device any more.",
+      "openBlocked": "Couldn't open that widget here — try again from one of your own unlocked screens.",
+      "noWidget": "No widget attached",
+      "offCanvas": "Not on any screen",
+      "onScreen": "{screen} · {workspace}",
+      "pauseReason": {
+        "user": "Paused by you",
+        "failing": "Paused after repeated failures",
+        "credits": "Paused — out of credits",
+        "plan": "Paused — over your plan's backend limit",
+        "privacy": "Paused — private mode",
+        "migrated": "Paused — migrated"
+      },
+      "runs": "Recent runs"
     }
   }
 }

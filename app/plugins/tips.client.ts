@@ -3,6 +3,8 @@
 // Skips when the tab is hidden or while the onboarding robot is running
 // (see canShowTip), and avoids repeating the last tip.
 // Titles/descriptions come from the `tips` i18n namespace.
+// Tips with a demo (~/tips/demos) also offer Try: the robot walks the user
+// through it on the real chrome (TipsDemo.vue).
 import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
 import TipToastBody from '~/components/tips/TipToastBody.vue'
@@ -12,8 +14,10 @@ import {
   canShowTip,
   tipIntervalMs
 } from '~/tips/catalog'
+import { tipDemoId } from '~/tips/demos'
 import { bootState } from '~/composables/account/useAppBoot'
 import { useOnboarding } from '~/composables/account/useOnboarding'
+import { useTipDemo } from '~/composables/ui-chrome/useTipDemo'
 import { useTips } from '~/composables/ui-chrome/useTips'
 
 export default defineNuxtPlugin((nuxtApp) => {
@@ -22,6 +26,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const { tipsEnabled, requestDeactivate } = useTips()
   // The onboarding robot owns the screen while it's running (see showTip).
   const { active: onboardingActive } = useOnboarding()
+  const demo = useTipDemo()
   // Tips render a custom toast body, so they never pass through notify()'s sink —
   // they have to record themselves or the history would be missing a whole category
   // of what the platform said.
@@ -53,7 +58,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       tipsEnabled: tipsEnabled.value,
       bootReady: bootState() === 'ready',
       visible: typeof document === 'undefined' || document.visibilityState === 'visible',
-      onboardingActive: onboardingActive.value
+      onboardingActive: onboardingActive.value,
+      demoActive: demo.active.value
     }
     if (!canShowTip(gate)) return
 
@@ -93,6 +99,18 @@ export default defineNuxtPlugin((nuxtApp) => {
       color: 'neutral',
       orientation: 'vertical',
       actions: [
+        ...(tipDemoId(tip.id)
+          ? [{
+              label: t('tips.try'),
+              icon: 'i-lucide-play',
+              color: 'primary' as const,
+              variant: 'solid' as const,
+              onClick: () => {
+                toast.remove(toastId)
+                demo.start(tip.id)
+              }
+            }]
+          : []),
         {
           label: t('tips.understood'),
           icon: 'i-lucide-check',

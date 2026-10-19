@@ -58,7 +58,6 @@ const chrome = {
   toggleWorkspaceAutoHide: vi.fn(),
   lockNow: vi.fn(async () => {})
 }
-const mcOpen = ref(false)
 const communityOpen = ref(false)
 
 mockNuxtImport('useDashboards', () => () => dash)
@@ -85,15 +84,12 @@ mockNuxtImport('useWorkspaceRail', () => () => ({
   toggleAutoHide: chrome.toggleWorkspaceAutoHide
 }))
 mockNuxtImport('useAppLock', () => () => ({ lockNow: chrome.lockNow }))
-mockNuxtImport('useBotsMissionControl', () => () => ({ mcOpen }))
 
 /** Every overlay flag tryDispatchShortcut consults, so a test can close all of them. */
 function panelFlags() {
   return [
     useConnectionsPanel().connectionsOpen,
     useWidgetLibrary().libraryOpen,
-    useBotsPanel().botsOpen,
-    useAgentsPanel().agentsOpen,
     useCopilotPanel().copilotOpen,
     useKwamiPanel().kwamiOpen,
     useAccount().accountOpen,
@@ -184,9 +180,6 @@ async function assertShortcutFired(
     case 'canvas-zoom-reset': expect(dash.resetCanvasZoom, id).toHaveBeenCalledTimes(1); break
     case 'toggle-connectors': expect(useConnectionsPanel().connectionsOpen.value, id).toBe(true); break
     case 'toggle-library': expect(useWidgetLibrary().libraryOpen.value, id).toBe(true); break
-    case 'toggle-bots': expect(useBotsPanel().botsOpen.value, id).toBe(true); break
-    case 'toggle-mission-control': expect(mcOpen.value, id).toBe(true); break
-    case 'toggle-agents': expect(useAgentsPanel().agentsOpen.value, id).toBe(true); break
     case 'toggle-copilot': expect(useCopilotPanel().copilotOpen.value, id).toBe(true); break
     case 'toggle-kwami': expect(useKwamiPanel().kwamiOpen.value, id).toBe(true); break
     case 'copilot-toggle-controls': expect(copilotPrefs.toggleControlsOpen, id).toHaveBeenCalledTimes(1); break
@@ -244,7 +237,6 @@ describe('useAppShortcuts', () => {
     useShortcutConfig().resetAll()
     useShortcutConfig().recording.value = null
     for (const flag of panelFlags()) flag.value = false
-    mcOpen.value = false
     dash.activeIndex.value = 1
     dash.activeId.value = 's2'
     useWidgetFocus().focusedWidgetId.value = null
@@ -630,8 +622,7 @@ describe('useAppShortcuts', () => {
         vi.clearAllMocks()
         handler.mockClear()
         for (const flag of panelFlags()) flag.value = false
-        mcOpen.value = false
-        dash.activeIndex.value = 1
+            dash.activeIndex.value = 1
         focus.focusedWidgetId.value = 'w1'
         copilotPrefs.prefs.value = { connectorsEnabled: true, widgetsEnabled: true, webSearch: false, tradingEnabled: false }
         if (def.id.startsWith('copilot-')) useCopilotPanel().copilotOpen.value = true
@@ -769,8 +760,7 @@ describe('handleWidgetShortcutKey', () => {
       vi.clearAllMocks()
       handler.mockClear()
       for (const flag of panelFlags()) flag.value = false
-      mcOpen.value = false
-      dash.activeIndex.value = 1
+        dash.activeIndex.value = 1
       focus.focusedWidgetId.value = def.id.startsWith('toggle-') && def.group === 'Widgets' ? null : 'w9'
       if (def.id.startsWith('copilot-')) useCopilotPanel().copilotOpen.value = true
       if (def.id === 'deselect-widget') focus.focusedWidgetId.value = 'w9'
@@ -795,14 +785,5 @@ describe('handleWidgetShortcutKey', () => {
   it('jumps to a screen by number from a forwarded iframe key', () => {
     expect(handleWidgetShortcutKey(key({ key: '3', code: 'Digit3', keyCode: 51 }), 'w9')).toBe(true)
     expect(dash.goTo).toHaveBeenCalledWith(2)
-  })
-
-  it('suppresses canvas shortcuts while Mission Control is open', () => {
-    mcOpen.value = true
-    expect(tryDispatchShortcut(key({ key: 'n', code: 'KeyN' }))).toBe(false)
-    expect(dash.addWidget).not.toHaveBeenCalled()
-
-    expect(tryDispatchShortcut(key({ key: 'O', shiftKey: true, code: 'KeyO' }))).toBe(true)
-    expect(mcOpen.value).toBe(false)
   })
 })

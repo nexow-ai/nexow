@@ -27,7 +27,8 @@ const KIND_ICON: Record<LinksRadialKind, string> = {
   widget: 'i-lucide-layout-dashboard',
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  backend: 'i-lucide-server'
 }
 
 const PLACEHOLDER_NODES: LinksRadialNode[] = [
@@ -58,6 +59,7 @@ function colorFor(node: LinksRadialNode): string {
   switch (node.kind) {
     case 'connection': return 'var(--ui-info)'
     case 'bot': return 'var(--ui-warning)'
+    case 'backend': return 'var(--ui-warning)'
     case 'agent': return 'var(--ui-secondary)'
     default: return 'var(--ui-primary)'
   }

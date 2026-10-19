@@ -22,14 +22,14 @@ import { isUrlPin, parseWidgetUrl, urlPinHost, urlPinId, urlPinUrl } from '~/con
 import { useConnections } from '~/composables/connections/useConnections'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
-const props = defineProps<{ selected: string[] }>()
+const props = defineProps<{ selected: string[]; /** Pre-filled search (the composer's /connect <query>). */ initialQuery?: string }>()
 const emit = defineEmits<{ toggle: [venueId: string]; connect: [venueId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { connectionsForVenue } = useConnections()
 const { openVenueConnector } = useVenueConnectorLink()
 
-const query = ref('')
+const query = ref(props.initialQuery ?? '')
 
 // The keyless Public APIs directory (~700 entries) used to be ONE row here — the
 // `public_apis` venue — which meant "use the holidays API" was a thing the user could

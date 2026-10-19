@@ -17,6 +17,8 @@
 // Type-only imports from ./index.ts are erased at build time, so there is no cycle.
 import type { WidgetChatAction, WidgetChatAttachment, WidgetChatAuthor, WidgetChatMessage, WidgetChatSummary } from './index'
 import type { TokenUsage } from '~/codegen/usage'
+import { TURN_EVENT_CAPS, capTurnEvents, type WidgetAgentRole, type WidgetAgentStatus, type WidgetToolMeta, type WidgetTodoItem, type WidgetToolStatus, type WidgetTurnEvent } from '~/codegen/turnEvents'
+import { parsePlotSpec } from '~/codegen/replTool'
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
@@ -86,6 +88,138 @@ function plainChatAttachment(value: unknown): WidgetChatAttachment | null {
   const size = finiteNumber(raw.size)
   if (size !== undefined) attachment.size = size
   return attachment
+}
+
+function plainToolMeta(value: unknown): WidgetToolMeta | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as Record<string, unknown>
+  const meta: WidgetToolMeta = {}
+  for (const k of ['lines', 'added', 'removed', 'line', 'replacements', 'status', 'bytes'] as const) {
+    const n = finiteNumber(raw[k])
+    if (n !== undefined) meta[k] = n
+  }
+  if (typeof raw.json === 'boolean') meta.json = raw.json
+  if (Array.isArray(raw.results)) {
+    const results = raw.results
+      .map((r) => {
+        const x = (r ?? {}) as { title?: unknown; url?: unknown }
+        return typeof x.title === 'string' && typeof x.url === 'string' ? { title: x.title, url: x.url } : null
+      })
+      .filter((r): r is { title: string; url: string } => !!r)
+    meta.results = results
+  }
+  return Object.keys(meta).length ? meta : undefined
+}
+
+function plainToolInput(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+const TOOL_STATUSES: WidgetToolStatus[] = ['running', 'done', 'error']
+const AGENT_ROLES: WidgetAgentRole[] = ['research', 'review', 'verifier']
+const AGENT_STATUSES: WidgetAgentStatus[] = ['working', 'done', 'failed']
+const TODO_STATUSES: WidgetTodoItem['status'][] = ['pending', 'in_progress', 'done']
+
+/**
+ * One timeline event, validated field by field. Unknown types are dropped (a newer
+ * client may record kinds this build does not know), as are rows missing their
+ * identity — a timeline is only useful when every row is well-formed.
+ */
+function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  if (typeof raw.id !== 'string' || !raw.id) return null
+  const id = raw.id
+  switch (raw.type) {
+    case 'text': {
+      if (typeof raw.text !== 'string') return null
+      const ev: Extract<WidgetTurnEvent, { type: 'text' }> = { id, type: 'text', text: raw.text }
+      if (typeof raw.done === 'boolean') ev.done = raw.done
+      return ev
+    }
+    case 'thinking': {
+      if (typeof raw.text !== 'string') return null
+      const ev: Extract<WidgetTurnEvent, { type: 'thinking' }> = { id, type: 'thinking', text: raw.text }
+      if (typeof raw.done === 'boolean') ev.done = raw.done
+      if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      const ms = finiteNumber(raw.ms)
+      if (ms !== undefined) ev.ms = ms
+      return ev
+    }
+    case 'tool': {
+      if (typeof raw.name !== 'string' || !raw.name) return null
+      const status = TOOL_STATUSES.includes(raw.status as WidgetToolStatus) ? (raw.status as WidgetToolStatus) : 'done'
+      const ev: Extract<WidgetTurnEvent, { type: 'tool' }> = { id, type: 'tool', name: raw.name, status }
+      const input = plainToolInput(raw.input)
+      if (input) ev.input = input
+      if (typeof raw.result === 'string' && raw.result) ev.result = raw.result
+      const meta = plainToolMeta(raw.meta)
+      if (meta) ev.meta = meta
+      const ms = finiteNumber(raw.ms)
+      if (ms !== undefined) ev.ms = ms
+      if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      return ev
+    }
+    case 'agent': {
+      if (!AGENT_ROLES.includes(raw.role as WidgetAgentRole)) return null
+      const status = AGENT_STATUSES.includes(raw.status as WidgetAgentStatus) ? (raw.status as WidgetAgentStatus) : 'done'
+      const ev: Extract<WidgetTurnEvent, { type: 'agent' }> = { id, type: 'agent', role: raw.role as WidgetAgentRole, status }
+      if (typeof raw.title === 'string' && raw.title) ev.title = raw.title
+      for (const k of ['count', 'issues', 'tokens', 'ms'] as const) {
+        const n = finiteNumber(raw[k])
+        if (n !== undefined) ev[k] = n
+      }
+      if (typeof raw.summary === 'string' && raw.summary) ev.summary = raw.summary
+      return ev
+    }
+    case 'todo': {
+      if (!Array.isArray(raw.items)) return null
+      const items = raw.items
+        .map((it) => {
+          const x = (it ?? {}) as { text?: unknown; status?: unknown }
+          return typeof x.text === 'string' && x.text && TODO_STATUSES.includes(x.status as WidgetTodoItem['status'])
+            ? { text: x.text, status: x.status as WidgetTodoItem['status'] }
+            : null
+        })
+        .filter((it): it is WidgetTodoItem => !!it)
+      return { id, type: 'todo', items }
+    }
+    case 'usage': {
+      const usage = plainUsage(raw.usage)
+      if (!usage) return null
+      const ev: Extract<WidgetTurnEvent, { type: 'usage' }> = { id, type: 'usage', round: finiteNumber(raw.round) ?? 0, usage }
+      if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      return ev
+    }
+    case 'plot': {
+      const spec = parsePlotSpec(raw.spec)
+      return spec ? { id, type: 'plot', spec } : null
+    }
+    case 'interrupted':
+      return { id, type: 'interrupted' }
+    case 'error': {
+      if (typeof raw.message !== 'string') return null
+      const ev: Extract<WidgetTurnEvent, { type: 'error' }> = { id, type: 'error', message: raw.message }
+      if (typeof raw.code === 'string' && raw.code) ev.code = raw.code
+      return ev
+    }
+    default:
+      return null
+  }
+}
+
+/** The timeline, validated and re-capped (a message that grew past the caps in memory
+ *  is cut down here, so the stored doc never exceeds them). */
+export function plainTurnEvents(value: unknown): WidgetTurnEvent[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const events = value.map(plainTurnEvent).filter((e): e is WidgetTurnEvent => !!e)
+  if (!events.length) return undefined
+  return capTurnEvents(events).slice(-TURN_EVENT_CAPS.eventsPerMessage)
 }
 
 /** The author stamp, dropped entirely when it names nobody. */
@@ -158,6 +292,11 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
     if (actions.length) message.actions = actions
   }
   if (typeof raw.thinking === 'string') message.thinking = raw.thinking
+  // Durable: the transcript of what the turn DID, row by row — what the CLI-style
+  // thread renders after a reload or on another device. Validated and capped here so a
+  // row the renderer cannot understand is dropped rather than stored.
+  const events = plainTurnEvents(raw.events)
+  if (events) message.events = events
   // Durable: the server's rescue path reads it to avoid re-persisting a turn.
   if (typeof raw.turnId === 'string') message.turnId = raw.turnId
   if (typeof raw.error === 'boolean') message.error = raw.error
@@ -176,6 +315,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // Durable for the same reason as `retryable`: it is what makes the blank-turn card
   // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
   if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply
+  // Durable for the same reason as `needCredits`: a reload must not turn the server's
+  // actual reason back into "check your connection". Capped: it is relayed error text.
+  if (typeof raw.errorDetail === 'string' && raw.errorDetail.trim()) message.errorDetail = raw.errorDetail.slice(0, 500)
   // Durable too: a reply the user stopped is KEPT, and after a reload the transcript
   // still has to say why it ends mid-sentence — otherwise a half-written answer reads
   // as the model's finished thought.

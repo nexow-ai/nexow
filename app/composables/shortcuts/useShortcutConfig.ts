@@ -41,9 +41,6 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
   { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'b' },
-  { id: 'toggle-bots', label: 'Bots', group: 'Panels', defaultCombo: 'o' },
-  { id: 'toggle-mission-control', label: 'Mission Control', group: 'Panels', defaultCombo: 'shift_o' },
-  { id: 'toggle-agents', label: 'Agents', group: 'Panels', defaultCombo: 'g' },
   { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
   // `shift_k`, not `k`: plain `k` collapses the focused tile (Widgets group).
   { id: 'toggle-kwami', label: 'Kwami', group: 'Panels', defaultCombo: 'shift_k' },

@@ -172,7 +172,7 @@ async function ibFetch(
   base: string,
   opts: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; query?: Record<string, string | number | boolean>; body?: unknown }
 ): Promise<unknown> {
-  return $fetch('/api/connections/interactive-brokers', {
+  return $fetch<unknown>('/api/connections/interactive-brokers', {
     method: 'POST',
     body: { baseUrl: base, method: opts.method ?? 'GET', path: opts.path, query: opts.query, body: opts.body }
   })

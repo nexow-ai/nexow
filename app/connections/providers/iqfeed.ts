@@ -119,7 +119,7 @@ async function iqfeedFetch(opts: {
   command: string
   requestId: string
 }): Promise<string[]> {
-  const res = (await $fetch('/api/connections/iqfeed', { method: 'POST', body: opts })) as { rows?: string[] }
+  const res = (await $fetch<unknown>('/api/connections/iqfeed', { method: 'POST', body: opts })) as { rows?: string[] }
   return res.rows ?? []
 }
 

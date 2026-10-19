@@ -9,13 +9,13 @@
 //                  └ model-dep ┘    └ constant by construction ┘   └ margin ┘
 //
 //   • Y — the REAL cost of a credit. A credit is cost-normalised: burning 1 credit always
-//     costs the operator exactly one Sonnet-4.6 output token = PEG_CENTS/1e6 cents,
-//     WHATEVER model produced it (Opus just burns credits ~1.67× faster because it costs
-//     more). So Y is a single constant, `CREDIT_COST_CENTS`. This is what the ledger
-//     charges (app/codegen/credits.ts) — never marked up, so we can never overspend a
-//     user's paid budget.
-//   • X — how many tokens a credit buys, per model+bucket. `PEG_CENTS / rate` (e.g. 1
-//     Sonnet output token, 0.6 Opus output tokens, 3 Haiku output tokens). Model- and
+//     costs the operator exactly TOKENS_PER_CREDIT (50) Sonnet-4.6 output tokens =
+//     PEG_CENTS/1e6 cents = $0.00075, WHATEVER model produced it (Opus just burns credits
+//     ~1.67× faster because it costs more). So Y is a single constant, `CREDIT_COST_CENTS`.
+//     This is what the ledger charges (app/codegen/credits.ts) — never marked up, so we
+//     can never overspend a user's paid budget. A widget build is ~600–1,200 credits.
+//   • X — how many tokens a credit buys, per model+bucket. `PEG_CENTS / rate` (e.g. 50
+//     Sonnet output tokens, 30 Opus output tokens, 150 Haiku output tokens). Model- and
 //     bucket-dependent — the "depends on model and provider" term.
 //   • Z — the operator's profit margin, a percentage from the env (buy-side): we SELL a
 //     credit for cost × (1 + Z/100). All plan/pack credit grants derive from their fixed
@@ -42,9 +42,9 @@ import { PEG_CENTS, rateFor, type ModelRate } from '../codegen/credits'
 export const DEFAULT_CREDIT_MARGIN_PCT = 480
 
 /** Y — the real provider cost of one credit, in USD cents. Constant by construction
- *  (a credit is one Sonnet-4.6 output token of cost). PEG_CENTS is cents per 1M tokens,
- *  so one token (= one credit at the peg) costs PEG_CENTS / 1e6 cents. */
-export const CREDIT_COST_CENTS = PEG_CENTS / 1_000_000 // 0.0015 ¢ = $0.000015
+ *  (a credit is TOKENS_PER_CREDIT Sonnet-4.6 output tokens of cost). PEG_CENTS is cents
+ *  per 1M tokens at that peg, so one credit costs PEG_CENTS / 1e6 cents. */
+export const CREDIT_COST_CENTS = PEG_CENTS / 1_000_000 // 0.075 ¢ = $0.00075
 
 /** Y in whole USD, for display ("a credit costs us $X"). */
 export function creditCostUsd(): number {
@@ -74,8 +74,8 @@ export function creditSaleUsd(marginPct: number = DEFAULT_CREDIT_MARGIN_PCT): nu
 
 /**
  * X — how many tokens of `model` one credit buys for a given bucket (default output).
- * PEG_CENTS / rate: 1 Sonnet output token, 0.6 Opus output tokens, 3 Haiku output tokens.
- * The "1 credit = X AI tokens (depends on model and provider)" term.
+ * PEG_CENTS / rate: 50 Sonnet output tokens, 30 Opus output tokens, 150 Haiku output
+ * tokens. The "1 credit = X AI tokens (depends on model and provider)" term.
  */
 export function tokensPerCredit(model: string, bucket: keyof ModelRate = 'output'): number {
   const rate = rateFor(model)[bucket]
@@ -85,11 +85,13 @@ export function tokensPerCredit(model: string, bucket: keyof ModelRate = 'output
 /**
  * Round a raw credit amount to a clean catalog number. Marketing likes round grants; the
  * step scales with magnitude so small packs stay precise and large ones stay tidy. Pure
- * and deterministic (no Math.random / Date).
+ * and deterministic (no Math.random / Date). The steps are sized for the 50-token credit,
+ * where a plan grants thousands, not hundreds of thousands (a 1,000 step on a 2,300-credit
+ * grant would be a 13 % rounding error).
  */
 export function niceRound(n: number): number {
   if (!Number.isFinite(n) || n <= 0) return 0
-  const step = n < 20_000 ? 1_000 : n < 200_000 ? 5_000 : n < 1_000_000 ? 10_000 : 25_000
+  const step = n < 400 ? 10 : n < 4_000 ? 100 : n < 20_000 ? 500 : 1_000
   return Math.round(n / step) * step
 }
 

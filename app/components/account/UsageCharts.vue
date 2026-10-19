@@ -12,9 +12,8 @@
 // mix's three parts. Identity never rests on colour alone — the mix has a legend,
 // the bar list is directly labelled, and the columns carry an aria-label plus a
 // readout line that hover, keyboard focus and tap all drive.
-import type { UsageEvent } from '~/account/usageDb'
+import { eventCredits, type UsageEvent } from '~/account/usageDb'
 import { addUsage, formatTokens, shortModel, zeroUsage } from '~/codegen/usage'
-import { creditsFor } from '~/codegen/credits'
 
 const props = defineProps<{ events: UsageEvent[] }>()
 
@@ -41,7 +40,7 @@ const days = computed(() => {
   for (const e of props.events) {
     const slot = byKey.get(dayKey(new Date(e.time)))
     if (!slot) continue
-    slot.credits += creditsFor(e.usage, e.model)
+    slot.credits += eventCredits(e)
     slot.count++
   }
   return slots
@@ -102,7 +101,7 @@ const models = computed(() => {
   const byModel = new Map<string, { credits: number, count: number }>()
   for (const e of props.events) {
     const row = byModel.get(e.model) ?? { credits: 0, count: 0 }
-    row.credits += creditsFor(e.usage, e.model)
+    row.credits += eventCredits(e)
     row.count++
     byModel.set(e.model, row)
   }

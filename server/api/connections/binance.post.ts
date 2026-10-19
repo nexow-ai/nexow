@@ -60,7 +60,7 @@ export default defineEventHandler(async (event) => {
   const url = `${binanceBaseUrl(market, environment)}${path}?${params.toString()}`
 
   const upstream = () =>
-    $fetch(url, { method: method as 'GET' | 'POST' | 'DELETE', headers: { 'X-MBX-APIKEY': apiKey } })
+    $fetch<unknown>(url, { method: method as 'GET' | 'POST' | 'DELETE', headers: { 'X-MBX-APIKEY': apiKey } })
 
   try {
     // Public (unsigned GET) market data is identical for every caller, so coalesce

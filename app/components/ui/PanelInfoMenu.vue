@@ -50,11 +50,14 @@ const items = computed<ContextMenuItem[][]>(() => {
         icon: 'i-lucide-panel-right-close',
         onSelect: () => setPanelOpen(d.id, false)
       },
-      {
-        label: t('header.info.hide'),
-        icon: 'i-lucide-eye-off',
-        onSelect: () => toggle(d.id)
-      }
+      // Bots and Agents have no header toggle, so there is nothing to hide.
+      ...(d.headerButton === false
+        ? []
+        : [{
+            label: t('header.info.hide'),
+            icon: 'i-lucide-eye-off',
+            onSelect: () => toggle(d.id)
+          }])
     ],
     behaviorItems.value,
     [

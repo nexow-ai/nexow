@@ -3,6 +3,7 @@ import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'v
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { claimAutoRepair } from '~/widgets/autoRepair'
+import { hasQueuedPrompts } from '~/widgets/chatComposerState'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -558,8 +559,13 @@ watch(viewMode, (mode) => bindPointerWatch(mode === 'prompt'), { immediate: true
 watch(
   () => generation.revision.value,
   async () => {
+    // Read before the first await: the turn that bumped the revision drains its queue as
+    // soon as it settles, and this callback runs ahead of that.
+    const followUp = hasQueuedPrompts(props.widget.id)
     await loadCode()
-    view.set(props.widget.id, 'ui')
+    // A prompt queued behind this build runs next: keep the conversation on screen until
+    // the last one lands, as a terminal session would.
+    if (!followUp) view.set(props.widget.id, 'ui')
     // A finished codegen: refresh the library snapshot + rendered preview.
     void refreshLibraryAndPreview()
     void offerRepublish()

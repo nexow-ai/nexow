@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   try {
     // 1) Exchange Client ID + Secret for a short-lived app-only token.
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
-    const token = (await $fetch(TOKEN_URL, {
+    const token = (await $fetch<unknown>(TOKEN_URL, {
       method: 'POST',
       headers: {
         Authorization: `Basic ${basic}`,
@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
     // raw_json=1 stops Reddit HTML-escaping &, < and > in JSON string fields.
     qs.set('raw_json', '1')
     const url = `${BASE_URL}${path}?${qs}`
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token.access_token}`,

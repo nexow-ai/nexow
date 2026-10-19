@@ -43,6 +43,7 @@ const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
 const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
+const { kbdsFor } = useShortcutConfig()
 
 // Sit above the fast-action toolbar when it docks to the window floor (same
 // 1.5rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
@@ -458,6 +459,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     v-if="visible"
     ref="dockEl"
     data-testid="dock"
+    data-tour="dock"
     :data-collapsed="collapsed ? '' : undefined"
     class="dock-glass fixed z-[35] flex touch-none select-none items-center justify-end overflow-hidden p-1.5"
     :class="dock.dragging.value ? 'cursor-grabbing' : morph"
@@ -525,7 +527,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
         <UIcon name="i-lucide-grip-vertical" class="size-3.5" />
       </button>
 
-      <UTooltip v-if="onDashboard && dock.isItemVisible('copilot')" :text="t('header.copilot')">
+      <UTooltip v-if="onDashboard && dock.isItemVisible('copilot')" :text="t('header.copilot')" :kbds="kbdsFor('toggle-copilot')">
         <button
           type="button"
           class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -539,7 +541,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
         </button>
       </UTooltip>
 
-      <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)">
+      <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)" :kbds="kbdsFor(`toggle-${id}`)">
         <button
           type="button"
           class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"

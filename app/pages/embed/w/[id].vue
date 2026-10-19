@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { WidgetEmbedPayload } from '~~/server/utils/widgetEmbed'
+
 definePageMeta({ layout: false })
 
 const route = useRoute()
@@ -17,7 +19,7 @@ if (import.meta.server) {
 
 const { data: widget, error } = await useAsyncData(
   () => `mobile-widget-embed:${widgetId.value}`,
-  () => $fetch(`/api/mobile/widgets/${encodeURIComponent(widgetId.value)}/embed`, { headers }),
+  () => $fetch<WidgetEmbedPayload>(`/api/mobile/widgets/${encodeURIComponent(widgetId.value)}/embed`, { headers }),
   { server: true }
 )
 

@@ -51,7 +51,7 @@ async function runQuery(
   sql: string,
   opts: { database?: string; limit?: number } = {}
 ): Promise<QueryResult> {
-  return (await $fetch('/api/connections/snowflake', {
+  return (await $fetch<unknown>('/api/connections/snowflake', {
     method: 'POST',
     body: {
       account: auth.account,

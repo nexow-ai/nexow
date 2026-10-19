@@ -21,9 +21,11 @@ import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('account.notices.now'))
-const { entries, loaded, load, clear } = useNoticeHistory()
+const { entries, loaded, load, clear, markSeen } = useNoticeHistory()
 
-onMounted(() => { void load() })
+// Opening the tab is reading it: the alert watermark moves (the app-icon badge
+// counts alerts newer than it), once the rows are in so nothing lands "unseen".
+onMounted(() => { void load().then(markSeen) })
 
 /**
  * Stack + legend order. This IS the palette's safety mechanism, not a preference:
@@ -53,6 +55,15 @@ function kindLabel(kind: NoticeKind): string {
  *  rather than vanishing from the chart. */
 function kindOf(entry: NoticeEvent): NoticeKind {
   return KIND_ORDER.includes(entry.kind) ? entry.kind : 'system'
+}
+
+/** The app slug a backend alert came from (ctx.notify writes it into meta) — shown
+ *  as a chip so an alert raised by a deployed backend reads apart from the
+ *  platform's own. */
+function appOf(entry: NoticeEvent): string | null {
+  if (entry.source !== 'widget-app') return null
+  const slug = entry.meta?.app
+  return typeof slug === 'string' && slug ? slug : t('account.notices.sourceApp')
 }
 
 // ---------------------------------------------------------------------------------
@@ -387,7 +398,16 @@ onBeforeUnmount(() => {
           <div class="min-w-0 flex-1">
             <p class="text-xs font-medium leading-5 text-highlighted">{{ entry.title }}</p>
             <p v-if="entry.description" class="text-xs leading-5 text-muted">{{ entry.description }}</p>
-            <p class="text-[10px] leading-4 text-dimmed">{{ kindLabel(kindOf(entry)) }}</p>
+            <p class="flex items-center gap-1 text-[10px] leading-4 text-dimmed">
+              <span>{{ kindLabel(kindOf(entry)) }}</span>
+              <span
+                v-if="appOf(entry)"
+                class="inline-flex items-center gap-0.5 rounded-sm border border-default px-1 text-[9px] leading-3.5 text-muted"
+              >
+                <UIcon name="i-lucide-server" class="size-2.5" />
+                {{ appOf(entry) }}
+              </span>
+            </p>
           </div>
           <span class="shrink-0 pt-0.5 text-[10px] text-dimmed">{{ relativeTime(entry.at) }}</span>
         </li>

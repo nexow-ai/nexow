@@ -13,6 +13,18 @@ export interface Candle {
   volume?: number
 }
 
+/** A normalized open trade — the unit an account snapshot is made of (what the
+ *  new-trade processor diffs on, what `ctx.connections.account` returns). */
+export interface OpenTrade {
+  id: string
+  instrument: string
+  /** Signed units (positive long, negative short). */
+  units: number
+  price: number
+  openTime: string
+  unrealizedPL: number
+}
+
 /** Parameters for a market-data request. */
 export interface DataParams {
   symbol: string

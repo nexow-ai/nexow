@@ -429,7 +429,7 @@ function lmaxErr(err: unknown, fallback: string): Error {
 async function lmaxKeyedRequest(auth: LmaxKeyedAuth, opts: LmaxRequest): Promise<unknown> {
   if (!auth.clientKeyId || !auth.secret) throw new Error('Connect LMAX with an API key and secret first')
   try {
-    return await $fetch('/api/connections/lmax', {
+    return await $fetch<unknown>('/api/connections/lmax', {
       method: 'POST',
       body: {
         venueId: auth.venueId,

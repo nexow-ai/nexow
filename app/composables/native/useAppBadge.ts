@@ -6,8 +6,9 @@
 // Chromium; Chrome Android has no launcher badge, where it is a silent no-op.
 //
 // The count is the union of everything already surfaced as an unread dot inside
-// the app — bot/agent alerts, community notifications, DMs — so the icon can
-// never disagree with the dock. One source, three renderers.
+// the app — unread alert notices (a backend's ctx.notify lands in Account →
+// Notices), community notifications, DMs — so the icon can never disagree with
+// the dock. One source, three renderers.
 
 /** Once per app load — shared across useAppBadge() calls so the native plugin
  *  and a later component cannot each attach their own unread watcher. */
@@ -47,13 +48,17 @@ export function useAppBadge() {
     if (!import.meta.client || bound) return
     bound = true
 
-    const inbox = useBotInbox()
+    const notices = useNoticeHistory()
     const notifications = useCommunityNotifications()
     const friends = useCommunityFriends()
     const dmGroups = useDmGroups()
 
+    // The history loads lazily (the Notices tab is its usual first reader); the
+    // badge needs the rows to count alerts, so it asks once here.
+    void notices.load()
+
     const total = computed(() =>
-      inbox.unread.value
+      notices.unreadAlerts.value
       + notifications.unreadCount.value
       + friends.totalUnread.value
       + dmGroups.unreadGroupCount.value

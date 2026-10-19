@@ -39,6 +39,7 @@ import {
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
 import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
+import { isMonitorTab } from '~/composables/ui-chrome/useMonitorPanel'
 import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
 import { isReputationTab } from '~/composables/ui-chrome/useReputationPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
@@ -124,8 +125,6 @@ export function useDeepLinks() {
   const copilot = useCopilotPanel()
   const kwami = useKwamiPanel()
   const library = useWidgetLibrary()
-  const bots = useBotsPanel()
-  const agents = useAgentsPanel()
   const connections = useConnectionsPanel()
   const themes = useThemesPanel()
   const monitor = useMonitorPanel()
@@ -133,7 +132,6 @@ export function useDeepLinks() {
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
   const dashboards = useDashboards()
-  const missionControl = useBotsMissionControl()
   const appearance = useAppearance()
   const fullscreen = useFullscreen()
   const hashtag = useCommunityHashtag()
@@ -229,32 +227,9 @@ export function useDeepLinks() {
       readSub: () => store.storeTab.value
     },
 
-    // `?bots=<id>` opens that bot in the builder; `?bots=mission` opens Mission
-    // Control, the full-screen fleet cockpit — a surface with no other address.
-    bots: {
-      isOpen: () => bots.botsOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) {
-          bots.botsOpen.value = false
-          missionControl.mcOpen.value = false
-          return
-        }
-        if (sub === 'mission') missionControl.mcOpen.value = true
-        else if (sub) bots.activeBotId.value = sub
-        bots.botsOpen.value = true
-      },
-      readSub: () => (missionControl.mcOpen.value ? 'mission' : bots.activeBotId.value || '')
-    },
-
-    agents: {
-      isOpen: () => agents.agentsOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (agents.agentsOpen.value = false)
-        if (sub) agents.activeAgentId.value = sub
-        agents.agentsOpen.value = true
-      },
-      readSub: () => agents.activeAgentId.value || ''
-    },
+    // There is no `bots` / `agents` surface any more: the panels became widgets.
+    // `?bots=<id>` / `?agents=<id>` / `?bots=mission` are read by deeplink/params as
+    // the `widget` intent and `?monitor=backends` (see LEGACY_AUTOMATION_KEYS).
 
     copilot: {
       isOpen: () => copilot.copilotOpen.value,
@@ -319,12 +294,20 @@ export function useDeepLinks() {
       readSub: () => ''
     },
 
-    // `?monitor` — the whole address: the panel is one scroller of live
-    // sections, so there is no sub-state to encode.
+    // `?monitor` is the Overview (the live scroller); `?monitor=backends` the fleet
+    // view over the account's widget backends — also where the retired
+    // `?bots=mission` lands. Backends is signed-in only: a signed-out viewer is shown
+    // (and written back as) the Overview, while the choice itself is kept for when
+    // the session lands a beat later. A value this build doesn't know still opens
+    // the panel, on whichever tab it was.
     monitor: {
       isOpen: () => monitor.monitorOpen.value,
-      setOpen: (open) => { monitor.monitorOpen.value = open },
-      readSub: () => ''
+      setOpen: (open, sub) => {
+        if (!open) return void (monitor.monitorOpen.value = false)
+        monitor.openMonitor(sub === '' ? 'overview' : isMonitorTab(sub) ? sub : undefined)
+      },
+      readSub: () =>
+        monitor.monitorTab.value === 'backends' && (user.value || session.value) ? 'backends' : ''
     },
 
     settings: {

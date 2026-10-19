@@ -137,6 +137,9 @@ watch(
     <!-- Post-signup tour — once per NEW account (the signup flows mark it). -->
     <AccountOnboardingTour />
 
+    <!-- A tip toast's "Try": the same robot walks through that one tip. -->
+    <TipsDemo />
+
     <!-- Signup credit celebration — opens after the tour ends for a new account. -->
     <AccountSignupBonusModal />
 

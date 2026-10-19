@@ -1,0 +1,350 @@
+// @vitest-environment node
+//
+// The deploy pipeline: server/utils/widgetApps/deployService.ts.
+//
+// What these tests protect:
+//
+//   * nothing reaches the engine for a tree that is not an app, a manifest that
+//     does not validate, or a record without a lineage id — and the refusal says
+//     which;
+//   * the plan quota counts the deployer's OTHER live deployments (a redeploy of
+//     the same lineage never counts against itself);
+//   * the row is the lock: deploying → active with the version, tree hash, plan
+//     snapshot and tags; a live lease answers 409 before any upload;
+//   * secrets reach the engine DECRYPTED and only the declared ones;
+//   * a backend that exports no handler for a declared job fails the deploy with
+//     a message naming it, and no job row is written for it;
+//   * jobs are upserted with the plan-clamped interval and a jittered first slot,
+//     an existing job keeps its slot, an undeclared one is deleted.
+//
+// readWidgetDoc and readAccountTier are mocked at their seams (the first drags in
+// the Anthropic SDK); everything else — manifest validation, the engine contract,
+// secretBox, invokeDeployment's token minting — runs for real.
+
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
+import { encryptSecret } from '~~/server/utils/secretBox'
+import type { WidgetAppEngine } from '~~/server/utils/widgetApps/engine'
+import { makeFakeDb, rowsIn, type Row } from './fakeAppDb'
+
+const docs = vi.hoisted(() => ({ record: null as Row | null, tier: 'free' as string }))
+
+vi.mock('~~/server/utils/widgetBuildJobs', () => ({
+  readWidgetDoc: vi.fn(async () => docs.record)
+}))
+vi.mock('~~/server/utils/accountTier', () => ({
+  readAccountTier: vi.fn(async () => docs.tier)
+}))
+
+const db = makeFakeDb(['widget_app_deployments', 'widget_app_jobs', 'widget_app_secrets', 'widget_app_members'])
+
+const SECRETS_KEY = 'test-secrets-key'
+const SIGNING_KEY = 'test-signing-key'
+const PREV = { secrets: process.env.NUXT_SECRETS_KEY, signing: process.env.NUXT_WIDGET_APPS_SIGNING_KEY }
+
+type Deploy = typeof import('~~/server/utils/widgetApps/deployService')
+let svc: Deploy
+
+beforeAll(async () => {
+  process.env.NUXT_SECRETS_KEY = SECRETS_KEY
+  process.env.NUXT_WIDGET_APPS_SIGNING_KEY = SIGNING_KEY
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  svc = await import('~~/server/utils/widgetApps/deployService')
+})
+afterAll(() => {
+  if (PREV.secrets === undefined) delete process.env.NUXT_SECRETS_KEY
+  else process.env.NUXT_SECRETS_KEY = PREV.secrets
+  if (PREV.signing === undefined) delete process.env.NUXT_WIDGET_APPS_SIGNING_KEY
+  else process.env.NUXT_WIDGET_APPS_SIGNING_KEY = PREV.signing
+})
+
+const MANIFEST = {
+  version: 1,
+  slug: 'quotes',
+  name: 'Quotes',
+  api: { latest: { method: 'GET', auth: 'public', ttlSeconds: 30 } },
+  jobs: { poll: { schedule: '1m' } },
+  secrets: ['API_KEY', 'UNSET']
+}
+
+function record(over: { manifest?: unknown; files?: Row[]; lineage?: Row | null } = {}): Row {
+  const files = over.files ?? [
+    { path: 'index.js', code: 'export function render(ctx) {}' },
+    { path: 'app.json', code: JSON.stringify(over.manifest ?? MANIFEST) },
+    { path: 'backend/index.js', code: "import { x } from './lib.js'; export default { api: { latest() {} }, jobs: { poll() {} } }" },
+    { path: 'backend/lib.js', code: 'export const x = 1' }
+  ]
+  return {
+    widgetId: 'w1',
+    activeVersionId: 'v2',
+    versions: [
+      { id: 'v1', prompt: '', code: 'old', createdAt: 1 },
+      { id: 'v2', prompt: '', code: files[0]!.code, files, createdAt: 2 }
+    ],
+    ...(over.lineage === null ? {} : { lineage: over.lineage ?? { id: 'lin-1', createdAt: 1 } })
+  }
+}
+
+interface FakeEngine extends WidgetAppEngine {
+  deploys: Parameters<WidgetAppEngine['deploy']>[0][]
+  describe: unknown
+  deployError: string | null
+}
+function fakeEngine(): FakeEngine {
+  const e: FakeEngine = {
+    deploys: [],
+    describe: { api: ['latest'], jobs: ['poll'], events: [], tools: [] },
+    deployError: null,
+    deploy: vi.fn(async (input) => {
+      e.deploys.push(input)
+      return e.deployError ? { ok: false as const, error: e.deployError } : { ok: true as const }
+    }),
+    remove: vi.fn(async () => {}),
+    invoke: vi.fn(async ({ request }) => {
+      const url = new URL(request.url)
+      if (url.pathname === '/describe/describe') {
+        return new Response(JSON.stringify({ ok: true, result: e.describe, logs: [], usage: { waCalls: 0, wallMs: 1 } }))
+      }
+      return new Response(JSON.stringify({ ok: false, error: { message: 'unexpected' }, logs: [], usage: { waCalls: 0, wallMs: 0 } }))
+    })
+  }
+  return e
+}
+
+let engine: FakeEngine
+const NOW = Date.parse('2026-10-19T10:00:00.000Z')
+
+beforeEach(() => {
+  db.reset()
+  docs.record = record()
+  docs.tier = 'free'
+  engine = fakeEngine()
+})
+
+const deploy = (over: Partial<Parameters<Deploy['deployWidgetApp']>[0]> = {}) =>
+  svc.deployWidgetApp({ supabase: db.client, userId: 'alice', widgetId: 'w1', engine, now: NOW, rand: () => 0.5, ...over })
+
+describe('deployWidgetApp refusals (nothing reaches the engine)', () => {
+  it('refuses a widget without a backend', async () => {
+    docs.record = record({ files: [{ path: 'index.js', code: 'export function render() {}' }] })
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('notApp')
+    expect(engine.deploys).toHaveLength(0)
+    expect(rowsIn(db, 'widget_app_deployments')).toHaveLength(0)
+  })
+
+  it('refuses an invalid manifest and lists every issue', async () => {
+    docs.record = record({ manifest: { version: 1, slug: 'Bad Slug', name: '', api: { x: { method: 'PUT', auth: 'public' } } } })
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.reason).toBe('invalidManifest')
+      expect(r.issues!.join('\n')).toMatch(/slug/)
+      expect(r.issues!.join('\n')).toMatch(/api\.x\.method/)
+    }
+    expect(engine.deploys).toHaveLength(0)
+  })
+
+  it('refuses a record with no lineage id', async () => {
+    docs.record = record({ lineage: null })
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('noLineage')
+  })
+
+  it('refuses an unknown widget', async () => {
+    docs.record = null
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.status).toBe(404)
+  })
+
+  it('enforces the plan quota against OTHER deployments only', async () => {
+    for (let i = 0; i < 10; i++) {
+      rowsIn(db, 'widget_app_deployments').push({ id: `d${i}`, lineage_id: `other-${i}`, deployer_id: 'alice', status: 'active', manifest: {} })
+    }
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('quota')
+
+    // The same lineage's own row is not counted: one of the ten IS this lineage.
+    rowsIn(db, 'widget_app_deployments')[0]!.lineage_id = 'lin-1'
+    const again = await deploy()
+    expect(again.ok).toBe(true)
+  })
+
+  it('answers 409 while another deploy holds the lease, before any upload', async () => {
+    rowsIn(db, 'widget_app_deployments').push({
+      id: 'd1', lineage_id: 'lin-1', deployer_id: 'alice', status: 'deploying',
+      lease_until: new Date(NOW + 30_000).toISOString(), attempts: 1, manifest: {}
+    })
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r).toMatchObject({ reason: 'deployInProgress', status: 409 })
+    expect(engine.deploys).toHaveLength(0)
+  })
+})
+
+describe('deployWidgetApp happy path', () => {
+  it('writes deploying → active, uploads the backend modules with decrypted secrets, and syncs jobs', async () => {
+    // A row must exist for a secret to belong to; seed the id a fresh deploy will
+    // adopt by pre-creating the row as `failed` (a previous attempt).
+    rowsIn(db, 'widget_app_deployments').push({
+      id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', status: 'failed', attempts: 0, manifest: {}, lease_until: null, script_name: 'w-dep-1'
+    })
+    const sealed = await encryptSecret('sk-live-123')
+    rowsIn(db, 'widget_app_secrets').push({ deployment_id: 'dep-1', name: 'API_KEY', ...sealed })
+    const stray = await encryptSecret('not-declared')
+    rowsIn(db, 'widget_app_secrets').push({ deployment_id: 'dep-1', name: 'STRAY', ...stray })
+
+    const r = await deploy()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const row = rowsIn(db, 'widget_app_deployments')[0]!
+    expect(row.status).toBe('active')
+    expect(row.version_id).toBe('v2')
+    expect(row.slug).toBe('quotes')
+    expect(row.plan_key).toBe('free')
+    expect(row.limits.minScheduleMs).toBe(15 * 60_000)
+    expect(row.tree_hash).toMatch(/^[0-9a-f]+$/)
+    expect(row.lease_until).toBeNull()
+    expect(row.attempts).toBe(0)
+    expect(row.deployed_at).toBe(new Date(NOW).toISOString())
+    expect(row.script_name).toBe('w-dep-1')
+
+    // The row went through 'deploying' with a lease before the upload.
+    const updates = db.calls.filter((c) => c.table === 'widget_app_deployments' && c.op === 'update')
+    expect((updates[0]!.payload as Row).status).toBe('deploying')
+    expect((updates[0]!.payload as Row).lease_until).toBe(new Date(NOW + 90_000).toISOString())
+    expect((updates[0]!.payload as Row).attempts).toBe(1)
+
+    // Backend modules only, secrets decrypted and filtered to the manifest.
+    const upload = engine.deploys[0]!
+    expect(upload.modules.map((m) => m.path).sort()).toEqual(['backend/index.js', 'backend/lib.js'])
+    expect(upload.secrets).toEqual({ API_KEY: 'sk-live-123' })
+    expect(upload.tags).toEqual(['deployer:alice', 'lineage:lin-1', 'plan:free'])
+    expect(upload.deployment).toMatchObject({ id: 'dep-1', scriptName: 'w-dep-1' })
+
+    // Jobs: '1m' clamped to the free floor (15m), first slot = now + jitter
+    // (rand 0.5 → floor(0.5 × min(interval/10, 20 s)) = 10 s).
+    const jobs = rowsIn(db, 'widget_app_jobs')
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]).toMatchObject({ deployment_id: 'dep-1', name: 'poll', schedule: '1m', interval_ms: 15 * 60_000, enabled: true })
+    expect(jobs[0]!.next_run_at).toBe(new Date(NOW + 10_000).toISOString())
+
+    // The deployer owns their app.
+    expect(rowsIn(db, 'widget_app_members')).toEqual([
+      expect.objectContaining({ deployment_id: 'dep-1', user_id: 'alice', role: 'owner', status: 'active' })
+    ])
+  })
+
+  it('inserts a fresh row with a client-minted id and no script_name (a generated column)', async () => {
+    const r = await deploy()
+    expect(r.ok).toBe(true)
+    const insert = db.calls.find((c) => c.table === 'widget_app_deployments' && c.op === 'insert')!
+    const payload = insert.payload as Row
+    expect(payload.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect('script_name' in payload).toBe(false)
+    expect(payload).toMatchObject({ lineage_id: 'lin-1', deployer_id: 'alice', status: 'deploying', widget_id: 'w1' })
+  })
+
+  it('keeps an existing job’s slot, respects a paid plan’s floor, and deletes undeclared jobs', async () => {
+    docs.tier = 'sponsor'
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', status: 'active', attempts: 0, manifest: {}, lease_until: null })
+    const keep = new Date(NOW + 5 * 60_000).toISOString()
+    rowsIn(db, 'widget_app_jobs').push({ deployment_id: 'dep-1', name: 'poll', schedule: '5m', interval_ms: 300_000, enabled: false, pause_reason: 'failing', next_run_at: keep })
+    rowsIn(db, 'widget_app_jobs').push({ deployment_id: 'dep-1', name: 'gone', schedule: '1h', interval_ms: 3_600_000, enabled: true, next_run_at: keep })
+
+    const r = await deploy()
+    expect(r.ok).toBe(true)
+    const jobs = rowsIn(db, 'widget_app_jobs')
+    expect(jobs.map((j) => j.name)).toEqual(['poll'])
+    expect(jobs[0]).toMatchObject({ interval_ms: 60_000, next_run_at: keep, enabled: true, pause_reason: null })
+    expect(engine.deploys[0]!.tags).toContain('plan:sponsor')
+  })
+
+  it('uses the requested version instead of the active one', async () => {
+    docs.record = record()
+    docs.record.versions[0] = {
+      id: 'v1', prompt: '', code: '', createdAt: 1,
+      files: [
+        { path: 'index.js', code: '' },
+        { path: 'app.json', code: JSON.stringify({ ...MANIFEST, slug: 'older' }) },
+        { path: 'backend/index.js', code: 'export default { api: { latest() {} }, jobs: { poll() {} } }' }
+      ]
+    }
+    const r = await deploy({ versionId: 'v1' })
+    expect(r.ok).toBe(true)
+    expect(rowsIn(db, 'widget_app_deployments')[0]).toMatchObject({ version_id: 'v1', slug: 'older' })
+  })
+})
+
+describe('deployWidgetApp failures after the row exists', () => {
+  it('marks the row failed with the engine’s error', async () => {
+    engine.deployError = 'upload rejected: node:fs is not available'
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r).toMatchObject({ reason: 'deployFailed', message: /node:fs/ })
+    expect(rowsIn(db, 'widget_app_deployments')[0]).toMatchObject({ status: 'failed', status_error: expect.stringMatching(/node:fs/), lease_until: null })
+    expect(rowsIn(db, 'widget_app_jobs')).toHaveLength(0)
+  })
+
+  it('fails the deploy naming a declared job the backend does not export, and writes no job', async () => {
+    engine.describe = { api: ['latest'], jobs: [], events: [], tools: [] }
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.reason).toBe('deployFailed')
+      expect(r.message).toMatch(/declares job 'poll'/)
+    }
+    expect(rowsIn(db, 'widget_app_deployments')[0]).toMatchObject({ status: 'failed', status_error: expect.stringMatching(/poll/) })
+    expect(rowsIn(db, 'widget_app_jobs')).toHaveLength(0)
+    expect(rowsIn(db, 'widget_app_members')).toHaveLength(0)
+  })
+
+  it('fails the deploy when the backend cannot load (describe answers an error)', async () => {
+    engine.invoke = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { message: 'SyntaxError: unexpected token' }, logs: [], usage: { waCalls: 0, wallMs: 0 } })))
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.message).toMatch(/failed to load.*SyntaxError/)
+  })
+
+  it('fails when a stored secret cannot be decrypted, naming the secret', async () => {
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', status: 'failed', attempts: 0, manifest: {}, lease_until: null })
+    rowsIn(db, 'widget_app_secrets').push({ deployment_id: 'dep-1', name: 'API_KEY', ciphertext: 'AAAA', iv: 'AAAAAAAAAAAAAAAA' })
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.message).toMatch(/API_KEY/)
+    expect(engine.deploys).toHaveLength(0)
+  })
+})
+
+describe('undeployWidgetApp + redeployBindings', () => {
+  it('removes the script, marks the row removed and deletes its jobs', async () => {
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', status: 'active', manifest: {}, script_name: 'w-dep-1' })
+    rowsIn(db, 'widget_app_jobs').push({ deployment_id: 'dep-1', name: 'poll' })
+    const r = await svc.undeployWidgetApp({ supabase: db.client, userId: 'alice', lineageId: 'lin-1', engine })
+    expect(r).toEqual({ ok: true })
+    expect(engine.remove).toHaveBeenCalledWith(expect.objectContaining({ id: 'dep-1', scriptName: 'w-dep-1' }))
+    expect(rowsIn(db, 'widget_app_deployments')[0]!.status).toBe('removed')
+    expect(rowsIn(db, 'widget_app_jobs')).toHaveLength(0)
+  })
+
+  it('reports notDeployed for a lineage the caller has not deployed', async () => {
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'bob', status: 'active', manifest: {} })
+    const r = await svc.undeployWidgetApp({ supabase: db.client, userId: 'alice', lineageId: 'lin-1', engine })
+    expect(r).toEqual({ ok: false, reason: 'notDeployed' })
+    expect(engine.remove).not.toHaveBeenCalled()
+  })
+
+  it('redeployBindings re-uploads the same modules with the current secrets', async () => {
+    const row = { id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', widget_id: 'w1', version_id: 'v2', status: 'active', manifest: MANIFEST, script_name: 'w-dep-1', plan_key: 'supporter', limits: null }
+    rowsIn(db, 'widget_app_deployments').push(row)
+    rowsIn(db, 'widget_app_secrets').push({ deployment_id: 'dep-1', name: 'API_KEY', ...(await encryptSecret('rotated')) })
+    const r = await svc.redeployBindings({ supabase: db.client, deployment: row as never, engine })
+    expect(r).toEqual({ ok: true })
+    expect(engine.deploys[0]!.secrets).toEqual({ API_KEY: 'rotated' })
+    expect(engine.deploys[0]!.modules.map((m) => m.path)).toContain('backend/index.js')
+    expect(engine.deploys[0]!.tags).toContain('plan:supporter')
+  })
+})

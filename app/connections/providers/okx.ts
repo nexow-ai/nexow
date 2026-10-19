@@ -292,7 +292,9 @@ async function okxProxy(
   conn: ProviderConnection,
   opts: { method?: 'GET' | 'POST'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
-  const res = (await $fetch('/api/connections/okx', {
+  // Explicit <unknown>: with the response left to inference, Nitro's typed $fetch
+  // walks every route in the app and overflows the checker's stack.
+  const res = (await $fetch<unknown>('/api/connections/okx', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

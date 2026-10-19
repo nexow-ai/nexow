@@ -23,7 +23,7 @@
 //
 // There is no server-side eval anywhere in this repo and there cannot be: the
 // Cloudflare Workers runtime blocks `eval`/`new Function`, which is why bots run
-// bundled processors (app/bots/contract.ts) rather than authored JS. A widget's
+// bundled processors (app/widgets/apps/processors.ts) rather than authored JS. A widget's
 // API handler is in exactly that position — authored by an LLM, executed on our
 // infrastructure, under the author's credentials — so it is a SPEC the server
 // interprets, never a program the server runs.

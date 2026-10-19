@@ -239,11 +239,28 @@ export default defineNuxtConfig({
     // Inline CHANGELOG.md for the public docs API on hosts without a repo
     // checkout (Cloudflare Workers). Local `nuxt dev` reads the file from disk
     // in server/utils/changelogSource.ts — skip the 480 KB virtual string there.
-    virtual: isNuxtDev
-      ? {}
-      : {
-        '#nexow-changelog': `export default ${JSON.stringify(changelog)}`
-      },
+    virtual: {
+      ...(isNuxtDev
+        ? {}
+        : { '#nexow-changelog': `export default ${JSON.stringify(changelog)}` }),
+      // The widget-app prelude (server/widgetApps/prelude/{index,ctx}.mjs), inlined
+      // for the Workers for Platforms engine (server/utils/widgetApps/wfpEngine.ts):
+      // every user Worker upload carries these two sources beside the author's
+      // backend, and a Worker has no filesystem to read them from. nodeHost.mjs is
+      // node-only and deliberately left out. A function (not a string) so a dev
+      // rebuild re-reads edited prelude files; ~30 KB, so dev keeps it too.
+      '#nexow-widget-apps-prelude': () => {
+        const read = (name: string) => readFileSync(new URL(`./server/widgetApps/prelude/${name}`, import.meta.url), 'utf8')
+        return [
+          `export const index = ${JSON.stringify(read('index.mjs'))}`,
+          `export const ctx = ${JSON.stringify(read('ctx.mjs'))}`,
+          // `@nexow/processors`, generated from app/widgets/apps/processors.ts
+          // (scripts/gen-widget-processors.mjs).
+          `export const processors = ${JSON.stringify(read('processors.mjs'))}`,
+          'export default { index, ctx, processors }'
+        ].join('\n')
+      }
+    },
     scheduledTasks: enableScheduledTasks
       ? {
         // widgets:build re-runs detached widget build jobs (browser closed mid-build)
@@ -251,9 +268,13 @@ export default defineNuxtConfig({
         // agents:tick runs due deployed agents (scheduled cadences + run-now).
         // copilot:run finishes detached Copilot turns (browser closed mid-answer),
         // resuming each from its checkpoint.
+        // widgets:apps runs due widget-app jobs, re-drives stuck deployments and
+        // prunes runs/signals (server/tasks/widgets/apps.ts).
         // phones:tick advances due phone rows (provisioning, metering, idle save,
         // teardown) — the production driver of server/utils/phones/advance.ts.
-        '* * * * *': ['bots:tick', 'widgets:build', 'agents:tick', 'copilot:run', 'phones:tick'],
+        // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
+        // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         '*/5 * * * *': ['billing:sweep'],
@@ -351,6 +372,18 @@ export default defineNuxtConfig({
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
     secretsKey: '',
+    // Widget apps on Workers for Platforms (server/utils/widgetApps/wfpEngine.ts).
+    // Server-only. NUXT_CF_ACCOUNT_ID + NUXT_CF_API_TOKEN (token scoped to the dispatch
+    // namespace) upload/delete the user Workers; NUXT_WIDGET_APPS_SIGNING_KEY signs the
+    // 60 s invocation tokens (as sensitive as NUXT_SECRETS_KEY — the `_wa/*` routes are
+    // public and it is their only guard). Namespace and service name resolve from each
+    // other (`nexow-widgets-stg` ↔ `nexow-stg`); both empty = production names. When
+    // the account/token are empty, deploys fail closed with a legible error.
+    cfAccountId: '',
+    cfApiToken: '',
+    widgetAppsSigningKey: '',
+    widgetAppsNamespace: '',
+    widgetAppsServiceName: '',
     // Optional remote browser provider for level-3 web embeds. The endpoint should
     // accept POST { url, mode, transport, viewport } with a bearer key and return an
     // embeddable viewerUrl/liveUrl. Server-only; never exposed to the browser.
@@ -361,6 +394,12 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Insert PC virtual machines. Tokens are server-only secrets (also read by raw name
+    // NEXOW_HETZNER_TOKEN / NEXOW_VULTR_TOKEN in server/utils/vm/config.ts, which wins on
+    // Workers). vmEngine defaults ON; set NEXOW_VM_ENGINE=off to disable launches.
+    hetznerToken: '',
+    vultrToken: '',
+    vmEngine: '',
     // Platform-held Google Maps API key, behind /api/maps/{tile,geocode,streetview}
     // (ctx.map in the widget sandbox). Set NUXT_GOOGLE_MAPS_API_KEY, or the
     // unprefixed GOOGLE_MAPS_API_KEY as a Workers binding — those two names ONLY.
@@ -481,6 +520,9 @@ export default defineNuxtConfig({
       // type so the env override is coerced; inlined at build (ssr:false) → redeploy to
       // change. Kept in lockstep with DEFAULT_CREDIT_MARGIN_PCT in pricing.ts.
       creditMarginPct: 480,
+      // Extra margin (%) on VM time over provider cost, on top of the at-cost credit burn.
+      // Override with NUXT_PUBLIC_VM_MARKUP_PCT. 0 = bill PC time at provider cost.
+      vmMarkupPct: 0,
       // Surfaced in Settings → General. Sourced straight from package.json (kept
       // in sync by semantic-release alongside CHANGELOG.md), so the version shown
       // in the UI always matches the released build — nothing to bump by hand.
@@ -597,10 +639,10 @@ export default defineNuxtConfig({
           icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
         },
         {
-          name: 'Bots',
-          short_name: 'Bots',
-          description: 'Check your automations and their alerts',
-          url: '/?bots',
+          name: 'Notices',
+          short_name: 'Notices',
+          description: 'Check the alerts your backends and the platform sent you',
+          url: '/?account=notices',
           icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
         },
         {
@@ -627,7 +669,7 @@ export default defineNuxtConfig({
           accept: { 'application/json': ['.json'] }
         }
       ],
-      // web+nexow://?panel=bots — lets a link anywhere on the machine open the
+      // web+nexow://?account=notices — lets a link anywhere on the machine open the
       // installed app on the right surface. The scheme prefix is mandatory for
       // non-standard protocols; the query is handed to the same deep-link reader.
       protocol_handlers: [

@@ -96,7 +96,7 @@ export const customApi: MarketProvider = {
     for (const [k, v] of Object.entries(params.params ?? {})) {
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') query[k] = String(v)
     }
-    return (await $fetch('/api/connections/custom-api', {
+    return (await $fetch<unknown>('/api/connections/custom-api', {
       method: 'POST',
       body: {
         baseUrl: auth.baseUrl,

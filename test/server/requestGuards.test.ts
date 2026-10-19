@@ -40,6 +40,13 @@ describe('guardScope', () => {
     expect(guardScope('/api/widgets/like')).toBe('buildLike')
     expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
   })
+  it('carves widget app deployments out of the /api/widgets/ codegen catch-all', () => {
+    // A deploy spends no AI tokens; inheriting the codegen scope would let the
+    // platform-codegen kill-switch block deploys and every ctx.backend.call.
+    expect(guardScope('/api/widgets/apps/deploy')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/call?x=1')).toBe('widgetApp')
+    expect(guardScope('/api/widgets/apps/status')).toBe('widgetApp')
+  })
   it('maps Copilot report/like out of the /api/copilot/ codegen catch-all', () => {
     expect(guardScope('/api/copilot/report')).toBe('buildReport')
     expect(guardScope('/api/copilot/report?x=1')).toBe('buildReport')
@@ -456,5 +463,18 @@ describe('validateWidgetChatBody — previousFiles (the widget file tree)', () =
     const v = validateWidgetChatBody({ messages, previousFiles })
     expect(v).toMatchObject({ statusCode: 413 })
     expect(v!.message).toContain('previousFiles')
+  })
+})
+
+// @-mentions: the composer sends the paths the user pointed at; the route inlines them.
+// Bounded like every other list the body carries.
+describe('validateWidgetChatBody — mentionedFiles', () => {
+  it('passes a short list of short paths', () => {
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['index.js', 'lib/api.js'], plan: true })).toBeNull()
+  })
+  it('rejects too many mentions and an oversized path', () => {
+    const many = Array.from({ length: FIELD_CAPS.mentionedFiles + 1 }, (_, i) => `f${i}.js`)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: many })?.statusCode).toBe(413)
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['x'.repeat(FIELD_CAPS.mentionedPath + 1)] })?.statusCode).toBe(413)
   })
 })

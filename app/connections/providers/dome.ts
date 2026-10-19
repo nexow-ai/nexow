@@ -178,7 +178,7 @@ function domeErr(err: unknown, fallback: string): Error {
 async function domeProxy<T>(conn: ProviderConnection | null, path: string, query: Record<string, string | number> = {}): Promise<T> {
   if (!conn?.apiKey) throw new Error('Connect Dome with an API key first (dashboard.domeapi.io)')
   try {
-    return (await $fetch('/api/connections/dome', {
+    return (await $fetch<unknown>('/api/connections/dome', {
       method: 'POST',
       body: { apiKey: conn.apiKey, path, query }
     })) as T

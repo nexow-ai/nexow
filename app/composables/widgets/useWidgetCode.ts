@@ -4,6 +4,8 @@
 import type { Ref } from 'vue'
 import { getActiveVersion } from '~/widgets/db'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { isAppWidget } from '~/widgets/apps/tree'
+import { markWidgetApp, useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 
 export function useWidgetCode(): {
   /** The ENTRY module's source — what the embed/image/hero checks read. */
@@ -22,12 +24,16 @@ export function useWidgetCode(): {
   const activeCode = ref('')
   const activeFiles = ref<WidgetFile[]>([])
   const activeVersionId = ref<string | null>(null)
+  // Captured in setup: loadCode runs from async continuations, where useState is unavailable.
+  const appState = useWidgetAppState()
 
   async function loadCode(widgetId: string): Promise<string | null> {
     const v = await getActiveVersion(widgetId)
     activeCode.value = v?.code ?? ''
     activeFiles.value = v ? versionFiles(v) : []
     activeVersionId.value = v?.id ?? null
+    // The header's app badge and editor-tab cluster read this, never the tree.
+    markWidgetApp(appState, widgetId, isAppWidget(activeFiles.value))
     return v?.id ?? null
   }
 

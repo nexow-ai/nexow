@@ -340,7 +340,7 @@ interface KrakenFuturesPosition {
 }
 
 async function krakenPublic(path: string, query: Record<string, string | number>): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connections/kraken', { method: 'POST', body: { path, query, signed: false } })) as Record<
+  return (await $fetch<unknown>('/api/connections/kraken', { method: 'POST', body: { path, query, signed: false } })) as Record<
     string,
     unknown
   >
@@ -351,7 +351,7 @@ async function krakenPrivate(
   path: string,
   query: Record<string, string | number> = {}
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connections/kraken', {
+  return (await $fetch<unknown>('/api/connections/kraken', {
     method: 'POST',
     body: { apiKey: conn.apiKey, secret: conn.meta?.secret || '', path, query, signed: true }
   })) as Record<string, unknown>
@@ -361,7 +361,7 @@ async function krakenFuturesPublic(
   path: string,
   query: Record<string, string | number>
 ): Promise<Record<string, unknown>> {
-  return (await $fetch('/api/connections/kraken', {
+  return (await $fetch<unknown>('/api/connections/kraken', {
     method: 'POST',
     body: { market: 'futures', path, query, signed: false }
   })) as Record<string, unknown>
@@ -376,7 +376,7 @@ async function krakenFuturesPrivate(
   // supplied only one set.
   const apiKey = conn.meta?.futuresApiKey || conn.apiKey
   const secret = conn.meta?.futuresSecret || conn.meta?.secret || ''
-  return (await $fetch('/api/connections/kraken', {
+  return (await $fetch<unknown>('/api/connections/kraken', {
     method: 'POST',
     body: {
       market: 'futures',

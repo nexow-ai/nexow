@@ -15,8 +15,8 @@ import { defineComponent, h, nextTick, type Ref, type ComputedRef } from 'vue'
 interface PanelProbe {
   connectionsOpen: Ref<boolean>
   libraryOpen: Ref<boolean>
-  botsOpen: Ref<boolean>
-  agentsOpen: Ref<boolean>
+  marketplaceOpen: Ref<boolean>
+  kwamiOpen: Ref<boolean>
   overlayActive: ComputedRef<boolean>
   overlayLocked: ComputedRef<boolean>
   panelOverlay: Ref<boolean>
@@ -33,8 +33,8 @@ function resetOverlayState(viewport = 1200) {
 function resetAllPanels() {
   useConnectionsPanel().connectionsOpen.value = false
   useWidgetLibrary().libraryOpen.value = false
-  useBotsPanel().botsOpen.value = false
-  useAgentsPanel().agentsOpen.value = false
+  useMarketplacePanel().marketplaceOpen.value = false
+  useKwamiPanel().kwamiOpen.value = false
   useCopilotPanel().copilotOpen.value = false
   useAccount().accountOpen.value = false
   useCommunity().communityOpen.value = false
@@ -56,8 +56,8 @@ async function mountPanels(viewport: number, seed?: (p: PanelProbe) => void): Pr
       probe = {
         connectionsOpen: useConnectionsPanel().connectionsOpen,
         libraryOpen: useWidgetLibrary().libraryOpen,
-        botsOpen: useBotsPanel().botsOpen,
-        agentsOpen: useAgentsPanel().agentsOpen,
+        marketplaceOpen: useMarketplacePanel().marketplaceOpen,
+        kwamiOpen: useKwamiPanel().kwamiOpen,
         overlayActive: pb.overlayActive,
         overlayLocked: pb.overlayLocked,
         panelOverlay: pb.panelOverlay,
@@ -85,12 +85,12 @@ describe('usePanelBehavior overlay auto-force', () => {
     localStorage.setItem('nexow-panels-switcher', 'false')
     localStorage.setItem('nexow-panels-overlay', 'false')
 
-    // connectors 384 + library 320 + bots 420 = 1124 of a 1200 viewport, leaving the app
+    // connectors 384 + library 320 + marketplace 420 = 1124 of a 1200 viewport, leaving the app
     // column far under MIN_APP_COLUMN_W (560) → overlay is forced on and locked.
     const p = await mountPanels(1200, (p) => {
       p.connectionsOpen.value = true
       p.libraryOpen.value = true
-      p.botsOpen.value = true
+      p.marketplaceOpen.value = true
     })
     await nextTick()
 
@@ -106,7 +106,7 @@ describe('usePanelBehavior overlay auto-force', () => {
     const p = await mountPanels(1200, (p) => {
       p.connectionsOpen.value = true
       p.libraryOpen.value = true
-      p.botsOpen.value = true
+      p.marketplaceOpen.value = true
     })
     await nextTick()
     expect(p.overlayActive.value).toBe(true)
@@ -129,7 +129,7 @@ describe('usePanelBehavior overlay auto-force', () => {
       p.panelOverlay.value = true
       p.connectionsOpen.value = true
       p.libraryOpen.value = true
-      p.botsOpen.value = true
+      p.marketplaceOpen.value = true
     })
     await nextTick()
 
@@ -150,36 +150,36 @@ describe('usePanelBehavior panel overflow', () => {
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
     p.libraryOpen.value = true // 320
-    p.botsOpen.value = true // 420 → 740, still fits
+    p.marketplaceOpen.value = true // 420 → 740, still fits
     await nextTick()
     expect(p.openPanelsWidth.value).toBe(740)
 
-    p.agentsOpen.value = true // +420 → 1160 > 864, so the oldest (bots) is evicted
+    p.kwamiOpen.value = true // +380 → 1120 > 864, so the most recent other (marketplace) is evicted
     await nextTick()
 
     expect(p.libraryOpen.value).toBe(true)
-    expect(p.botsOpen.value).toBe(false)
-    expect(p.agentsOpen.value).toBe(true)
-    expect(p.openPanelsWidth.value).toBe(740)
+    expect(p.marketplaceOpen.value).toBe(false)
+    expect(p.kwamiOpen.value).toBe(true)
+    expect(p.openPanelsWidth.value).toBe(700)
   })
 
   it('closes overflow panels after a resize drag ends', async () => {
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
     p.libraryOpen.value = true // 320
-    p.botsOpen.value = true // 420
+    p.marketplaceOpen.value = true // 420
     await nextTick()
-    expect(p.botsOpen.value).toBe(true)
+    expect(p.marketplaceOpen.value).toBe(true)
     expect(p.openPanelsWidth.value).toBe(740)
 
-    // Widening bots to 640 puts the pair at 960 > 864. The fit is only enforced once the
-    // drag ENDS, and the most recently opened panel (bots) is the one that gives way.
+    // Widening marketplace to 640 puts the pair at 960 > 864. The fit is only enforced once the
+    // drag ENDS, and the most recently opened panel (marketplace) is the one that gives way.
     p.isResizing.value = true
-    p.setWidth('bots', 640)
+    p.setWidth('marketplace', 640)
     p.isResizing.value = false
     await nextTick()
 
-    expect(p.botsOpen.value).toBe(false)
+    expect(p.marketplaceOpen.value).toBe(false)
     expect(p.openPanelsWidth.value).toBe(320)
   })
 
@@ -205,7 +205,7 @@ describe('usePanelBehavior same-size panels', () => {
     widthFor: (id: string) => number
     panelSameSize: Ref<boolean>
     libraryOpen: Ref<boolean>
-    botsOpen: Ref<boolean>
+    marketplaceOpen: Ref<boolean>
   }
 
   async function mountSameSize(): Promise<SameSizeProbe> {
@@ -221,7 +221,7 @@ describe('usePanelBehavior same-size panels', () => {
           widthFor: pb.widthFor,
           panelSameSize: pb.panelSameSize,
           libraryOpen: useWidgetLibrary().libraryOpen,
-          botsOpen: useBotsPanel().botsOpen
+          marketplaceOpen: useMarketplacePanel().marketplaceOpen
         }
         return () => h('div')
       }
@@ -240,15 +240,15 @@ describe('usePanelBehavior same-size panels', () => {
     await nextTick()
 
     expect(p.widthFor('library')).toBe(500)
-    expect(p.widthFor('bots')).toBe(500)
-    expect(p.widthFor('agents')).toBe(500)
+    expect(p.widthFor('marketplace')).toBe(500)
+    expect(p.widthFor('kwami')).toBe(500)
     expect(p.widthFor('settings')).toBe(500)
   })
 
   it('equalizes all panels to the open panel when the pref turns on', async () => {
     const p = await mountSameSize()
-    p.setWidth('bots', 480)
-    p.botsOpen.value = true
+    p.setWidth('marketplace', 480)
+    p.marketplaceOpen.value = true
     await nextTick()
 
     expect(p.widthFor('library')).not.toBe(480)
@@ -256,7 +256,7 @@ describe('usePanelBehavior same-size panels', () => {
     p.panelSameSize.value = true
     await nextTick()
 
-    expect(p.widthFor('bots')).toBe(480)
+    expect(p.widthFor('marketplace')).toBe(480)
     expect(p.widthFor('library')).toBe(480)
     expect(p.widthFor('connectors')).toBe(480)
   })
@@ -264,11 +264,11 @@ describe('usePanelBehavior same-size panels', () => {
   it('keeps per-panel widths independent when same-size is off', async () => {
     const p = await mountSameSize()
     p.setWidth('library', 300)
-    p.setWidth('bots', 500)
+    p.setWidth('marketplace', 500)
     await nextTick()
 
     expect(p.widthFor('library')).toBe(300)
-    expect(p.widthFor('bots')).toBe(500)
+    expect(p.widthFor('marketplace')).toBe(500)
   })
 })
 

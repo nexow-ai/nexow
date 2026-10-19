@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   const url = `${BASE_URL}${path}${qs.toString() ? `?${qs}` : ''}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${apiKey}`,

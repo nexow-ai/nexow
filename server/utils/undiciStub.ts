@@ -17,6 +17,14 @@ export class Agent {
   constructor(_options?: unknown) {}
 }
 
-export const fetch: typeof globalThis.fetch = (...args) => globalThis.fetch(...args)
+// Spelled out rather than `typeof globalThis.fetch`: the Nitro tsconfig has no DOM
+// lib, so that alias does not resolve, while Node's own global Request/Response
+// types do. The alias in nuxt.config applies to the typecheck too, so the
+// Interactive Brokers route reads `res` through this signature — it must stay a
+// real Response, not unknown. `init` is loose because undici's RequestInit carries
+// a `dispatcher` field the platform type lacks (ignored by native fetch).
+type PlatformFetch = (input: string | URL | Request, init?: RequestInit & Record<string, unknown>) => Promise<Response>
+export const fetch: PlatformFetch = (input, init) =>
+  (globalThis as unknown as { fetch: PlatformFetch }).fetch(input, init)
 
 export default { Agent, fetch }

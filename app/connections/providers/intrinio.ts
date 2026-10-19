@@ -75,14 +75,14 @@ async function intrinioFetch(
     qs.set('api_key', apiKey)
     for (const [k, v] of Object.entries(params)) if (k !== 'api_key') qs.set(k, String(v))
     try {
-      return await $fetch(`${INTRINIO_BASE_URL}${path}?${qs}`)
+      return await $fetch<unknown>(`${INTRINIO_BASE_URL}${path}?${qs}`)
     } catch (err: unknown) {
       const e = err as { data?: { message?: string; error?: string }; message?: string }
       throw new Error(e.data?.message || e.data?.error || e.message || 'Intrinio request failed')
     }
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/intrinio', {
+  return $fetch<unknown>('/api/connections/intrinio', {
     method: 'POST',
     body: { apiKey, path, params }
   })

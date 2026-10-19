@@ -47,7 +47,7 @@ async function runQuery(
   sql: string,
   opts: { database?: string; limit?: number } = {}
 ): Promise<QueryResult> {
-  return (await $fetch('/api/connections/postgres', {
+  return (await $fetch<unknown>('/api/connections/postgres', {
     method: 'POST',
     body: {
       host: auth.host,

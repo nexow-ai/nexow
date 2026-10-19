@@ -25,6 +25,7 @@ import {
   type ProcessorKind
 } from '~/bots/contract'
 import type { BotAssetArtifact, BotAssetSource } from '~/marketplace/assetTypes'
+import type { BotDoc } from '~/bots/source'
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -80,7 +81,7 @@ export function botAssetPayload(row: {
   }
 }
 
-/** What an installed bot is created from (the input useBots().create takes). */
+/** What an installed bot listing is converted from (fed to the fromBot converter). */
 export interface BotInstallPlan {
   title: string
   spec: BotSpec
@@ -112,6 +113,22 @@ export function botInstallPlan(artifact: BotAssetArtifact, fallbackTitle = ''): 
     },
     schedule: scheduleToMs(artifact.schedule) ? artifact.schedule : '15m',
     delivery: publicDeliveries(artifact.delivery)
+  }
+}
+
+/**
+ * The plan as the converter's input (fromBot): a bot document with no sinks, since the
+ * author's never travelled. An installed legacy bot is materialised as an app WIDGET
+ * from this — the Bots panel it used to land in is gone (plan Part M5).
+ */
+export function botPlanToDoc(plan: BotInstallPlan): BotDoc {
+  return {
+    title: plan.title,
+    schedule: plan.schedule,
+    spec: plan.spec,
+    delivery: plan.delivery,
+    dbSink: null,
+    webhookSink: null
   }
 }
 

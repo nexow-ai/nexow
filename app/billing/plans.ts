@@ -25,10 +25,10 @@ export function normalizePlanKey(value: string | null | undefined): PlanKey {
 }
 
 /** One-time signup bonus. MUST match the constant in grant_signup_credits
- *  (0018, raised to 100_000 in 0142) — this one grant is a fixed promo, not
- *  price-derived, so it stays a hand-set constant mirrored in SQL. A real widget
- *  soft-reserve is ~70k–140k credits; 10k was marketing-wrong and refused the
- *  first build with "Out of credits". */
+ *  (0018, raised to 100_000 in 0142, re-denominated in 0165) — this one grant is a
+ *  fixed promo, not price-derived, so it stays a hand-set constant mirrored in SQL.
+ *  In 50-token credits a widget build is ~600–1,200, so this is about a hundred
+ *  builds (≈ $75 of provider cost at the peg — a deliberate welcome, not a rounding). */
 export const SIGNUP_BONUS_CREDITS = 100_000
 
 /** Plans purchasable through Stripe Checkout (Partner is contact-sales). */
@@ -127,6 +127,10 @@ export interface CreditPack {
   featured?: boolean
 }
 
+// The ids are Stripe IDENTITY keys (nexow_pack_id metadata, lookup_keys) from the
+// one-token-credit era and no longer describe the grant — a 'cr20k' pack grants ~1,100
+// 50-token credits. They must never be renamed: scripts/sync-stripe-products.ts matches
+// existing Products on them, and renaming would orphan every pack in Stripe.
 export const CREDIT_PACKS: CreditPack[] = [
   { id: 'cr20k', priceCents: 499, volumeBonus: 0 },
   { id: 'cr75k', priceCents: 1699, volumeBonus: 0.05 },

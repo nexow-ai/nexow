@@ -90,7 +90,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    let res = (await $fetch(`https://${host}/api/v2/statements`, {
+    let res = (await $fetch<unknown>(`https://${host}/api/v2/statements`, {
       method: 'POST',
       headers,
       body: {
@@ -108,7 +108,7 @@ export default defineEventHandler(async (event) => {
     while (!res?.resultSetMetaData && res?.statementHandle && polls < POLL_MAX) {
       polls += 1
       await sleep(POLL_DELAY_MS)
-      res = (await $fetch(`https://${host}/api/v2/statements/${encodeURIComponent(res.statementHandle)}`, {
+      res = (await $fetch<unknown>(`https://${host}/api/v2/statements/${encodeURIComponent(res.statementHandle)}`, {
         headers
       })) as SnowflakeStatementResponse
     }

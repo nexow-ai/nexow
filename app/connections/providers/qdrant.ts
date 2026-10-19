@@ -143,7 +143,7 @@ async function qdrantFetch<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  const res = (await $fetch('/api/connections/qdrant', {
+  const res = (await $fetch<unknown>('/api/connections/qdrant', {
     method: 'POST',
     body: { url: conn.url, apiKey: conn.apiKey, method, path, body }
   })) as QdrantEnvelope<T>

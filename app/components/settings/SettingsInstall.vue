@@ -35,7 +35,7 @@ if ($pwa) {
     () => $pwa.isPWAInstalled,
     (installed, was) => {
       if (!installed || was) return
-      $fetch('/api/pwa/install', {
+      $fetch<unknown>('/api/pwa/install', {
         method: 'POST',
         body: { platform: navigator.platform || null, userAgent: navigator.userAgent }
       }).catch(() => {})

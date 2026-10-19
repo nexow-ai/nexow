@@ -26,7 +26,7 @@ interface FloatPos {
 const POS: Record<string, FloatPos> = {
   sync: { side: 'left', top: '12%', dur: 7, delay: 0 },
   community: { side: 'left', top: '34%', dur: 8, delay: 0.35 },
-  bots: { side: 'left', top: '56%', dur: 6.5, delay: 0.15 },
+  backends: { side: 'left', top: '56%', dur: 6.5, delay: 0.15 },
   signupCredits: { side: 'left', top: '78%', dur: 7.2, delay: 0.45 },
   credits: { side: 'right', top: '12%', dur: 7.5, delay: 0.1 },
   marketplace: { side: 'right', top: '34%', dur: 6, delay: 0.4 },

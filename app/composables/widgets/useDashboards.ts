@@ -38,6 +38,7 @@ import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widget
 import type { PublicCommit } from '~/widgets/history'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { CANVAS_BOX_Z, FLOATING_Z_MAX } from '~/utils/dashboard/boxLayer'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
@@ -109,6 +110,13 @@ export interface Widget {
   // When set, this widget is a member of the Group with this id; it renders
   // inside the group box (not free on the canvas). See the geometry note above.
   groupId?: string
+  // Window mode: the box floats above the tiled layout. A drag keeps the spot
+  // it was released on and does NOT shove neighbours (or swap with them) — it
+  // overlaps freely, the way a desktop window does. `floatZ` is the stack
+  // order among windows (higher paints closer). Cleared when the widget joins
+  // a group, which is a tiled container again.
+  floating?: boolean
+  floatZ?: number
 }
 
 /**
@@ -141,6 +149,12 @@ export interface Group {
   headerHidden?: boolean
 }
 
+/** One widget createScreenWithWidgets places: code to mint a record from, or a
+ *  record that already exists. */
+export type ScreenWidgetSpec =
+  | { title: string; code: string; prompt?: string }
+  | { title: string; existingWidgetId: string }
+
 export interface Dashboard {
   id: string
   name: string
@@ -153,8 +167,10 @@ export interface Dashboard {
   boardElements?: BoardElement[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
-  // When set, the canvas can grow (and scroll) past the viewport on that axis so
-  // widgets can be placed beyond the initial screen bounds. Stored per screen.
+  // The canvas can grow (and scroll) past the viewport on that axis so widgets
+  // can be placed beyond the initial screen bounds. Stored per screen.
+  // Absent means ON — every canvas scrolls both ways until someone turns an
+  // axis off. Only an explicit `false` disables it.
   allowXScroll?: boolean
   allowYScroll?: boolean
   // How big this screen's canvas is DRAWN (1 = 100%); see utils/dashboard/zoom.
@@ -317,9 +333,44 @@ function touchesGeometry(patch: Partial<FracGeom>): boolean {
 
 function occupancy(d: Dashboard): FracGeom[] {
   return [
-    ...d.widgets.filter((w) => !w.groupId),
+    // A window doesn't reserve a tile — new boxes may land underneath it.
+    ...d.widgets.filter((w) => !w.groupId && !w.floating),
     ...(d.groups ?? []).map((g) => ({ fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
   ]
+}
+
+/** Free widgets currently floating above the tiling. They are absent from every
+ *  collision pass (make-room, cascade, auto-layout) so a drop never shoves them
+ *  and they never punch a hole in the arrangement underneath. */
+function windowIds(d: Dashboard): Set<string> {
+  return new Set(d.widgets.filter((w) => !w.groupId && w.floating).map((w) => w.id))
+}
+
+/** Highest stack rank that still maps inside the floating z-band. */
+const FLOAT_RANK_MAX = FLOATING_Z_MAX - CANVAS_BOX_Z.floating
+
+/** Put `w` on top of the other windows on this screen, compacting ranks when
+ *  the band is full so the front window always paints strictly above the rest. */
+function raiseWindow(d: Dashboard, w: Widget) {
+  const peers = d.widgets.filter((x) => x.floating && !x.groupId && x.id !== w.id)
+  const max = peers.reduce((m, x) => Math.max(m, x.floatZ ?? 0), -1)
+  if ((w.floatZ ?? -1) > max && (w.floatZ ?? 0) <= FLOAT_RANK_MAX) return
+  if (max + 1 > FLOAT_RANK_MAX) {
+    // The band is full. Keep the most recently raised peers, park the rest at
+    // the back, and give this window the front rank so it paints strictly above.
+    const ordered = [...peers].sort((a, b) => (a.floatZ ?? 0) - (b.floatZ ?? 0))
+    const keep = ordered.slice(-FLOAT_RANK_MAX)
+    for (const x of ordered.slice(0, ordered.length - keep.length)) x.floatZ = 0
+    keep.forEach((x, i) => { x.floatZ = i })
+    w.floatZ = keep.length
+    return
+  }
+  w.floatZ = max + 1
+}
+
+function clearWindowMode(w: Widget) {
+  delete w.floating
+  delete w.floatZ
 }
 
 /** Id + geometry of every canvas-level item (free widgets + groups) for cascade. */
@@ -369,6 +420,11 @@ export function isDefaultWidgetTitle(title: string): boolean {
 
 function createDashboard(name: string): Dashboard {
   return { id: uid(), name, widgets: [] }
+}
+
+/** An axis scrolls unless this screen has explicitly turned it off. */
+export function canvasScrollEnabled(flag: boolean | undefined): boolean {
+  return flag !== false
 }
 
 /** Out-of-the-box layout for a first visit (no saved localStorage). */
@@ -1261,7 +1317,8 @@ export function useDashboards() {
     const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
     const targets = items
       .map((it) => ({ it, w: d.widgets.find((w) => w.id === it.id && !w.groupId) }))
-      .filter((t): t is { it: (typeof items)[number]; w: Widget } => !!t.w)
+      // A window is outside the tiling: a compose must not yank it into a slot.
+      .filter((t): t is { it: (typeof items)[number]; w: Widget } => !!t.w && !t.w.floating)
     if (!targets.length) return 0
     snapshot()
     for (const { it, w } of targets) {
@@ -1269,8 +1326,8 @@ export function useDashboards() {
       const fh = clamp(it.fh, minH, 1)
       w.fw = fw
       w.fh = fh
-      w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
-      w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
+      w.fx = canvasScrollEnabled(d.allowXScroll) ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
+      w.fy = canvasScrollEnabled(d.allowYScroll) ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
     }
     // Re-tile from the intent just written. `snapshot: false` keeps the whole
     // arrangement a single undo step.
@@ -1326,7 +1383,9 @@ export function useDashboards() {
       // the arranger would inflate it to MIN_PX like any other box, quietly
       // undoing the collapse. It still acts as an obstacle, so nothing lands
       // on top of it.
-      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
+      // Windows overlay the composition; they are neither moved nor obstacles,
+      // so the tiles underneath still meet edge to edge.
+      ...free.filter((w) => !w.floating).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
       ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked })),
       ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
     ]
@@ -1383,6 +1442,9 @@ export function useDashboards() {
     const a = find(aId)
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
+    // A window isn't a tile to trade places with — the drop that would have
+    // swapped is refused by the gesture, and this is the same refusal.
+    if ((a as Widget).floating || (b as Widget).floating) return
     snapshot()
     d.handArranged = true
     const tmp = { fx: a.fx, fy: a.fy, fw: a.fw, fh: a.fh }
@@ -1406,20 +1468,34 @@ export function useDashboards() {
    * `prefer` is the axis the drop travelled along, so a widget pushed sideways
    * pushes its row-mates sideways rather than dropping one out of the row to save
    * a handful of pixels.
+   *
+   * Windows are not part of this pass. Dropping one is a no-op here (it keeps
+   * the overlap), and dropping a tile on top of one does not shove the window
+   * or treat it as occupied ground.
    */
-  function makeRoomFor(dashboardId: string, boxId: string, prefer: 'x' | 'y' | null = null) {
+  function makeRoomFor(
+    dashboardId: string,
+    boxId: string,
+    prefer: 'x' | 'y' | null = null,
+    opts?: { snapshot?: boolean }
+  ) {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
+    const windows = windowIds(d)
+    // The dropped box is a window: the overlap is the point, so nothing moves.
+    if (windows.has(boxId)) return
     const b = bounds()
     if (!b.w || !b.h) return
-    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
-    const before = topLevelGeom(d).map((it) => ({
-      id: it.id,
-      x: it.fx * b.w,
-      y: it.fy * b.h,
-      w: it.fw * b.w,
-      h: it.fh * b.h
-    }))
+    const screen = resizeScreenBounds(b, { allowX: canvasScrollEnabled(d.allowXScroll), allowY: canvasScrollEnabled(d.allowYScroll) })
+    const before = topLevelGeom(d)
+      .filter((it) => !windows.has(it.id))
+      .map((it) => ({
+        id: it.id,
+        x: it.fx * b.w,
+        y: it.fy * b.h,
+        w: it.fw * b.w,
+        h: it.fh * b.h
+      }))
     const groups = d.groups ?? []
     const immovable = [
       ...d.widgets.filter((w) => !w.groupId && w.locked),
@@ -1455,8 +1531,9 @@ export function useDashboards() {
     }
     if (!moved.length) return
     // No-op inside the drag gesture that called this (it already snapshotted);
-    // a programmatic caller still gets its own undo entry.
-    snapshot()
+    // a programmatic caller still gets its own undo entry. `snapshot: false`
+    // folds the shove into a caller that already snapshotted (leaving window mode).
+    if (opts?.snapshot !== false) snapshot()
     d.handArranged = true
     // The dropped box was placed by hand — only the boxes it displaced should
     // read as "the screen rearranging itself" around it.
@@ -1606,7 +1683,7 @@ export function useDashboards() {
       avoidTiny: avoidTinySlot(),
       // Where the room comes from on a full canvas: a scrollable screen just gets
       // taller (or wider) and nothing already placed is touched.
-      grow: { x: !!d.allowXScroll, y: !!d.allowYScroll }
+      grow: { x: canvasScrollEnabled(d.allowXScroll), y: canvasScrollEnabled(d.allowYScroll) }
     })
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
     const widgetId = uid()
@@ -1663,6 +1740,51 @@ export function useDashboards() {
       createdAt: Date.now()
     }
     await createWidgetRecord(widgetId, [version], version.id)
+    if (input.title) w.title = input.title
+    return true
+  }
+
+  /**
+   * Give an EMPTY widget already on the canvas a published install — the community
+   * gallery uses this so "browse, then use" fills the box the hero is sitting in
+   * instead of dropping a second widget beside it. Same guards as applyStarterCode.
+   * The versions, lineage and origin are the install's own (already stamped by the
+   * caller); this only places them.
+   */
+  async function applyInstalledWidget(
+    widgetId: string,
+    input: {
+      title: string
+      versions: WidgetVersion[]
+      activeVersionId: string | null
+      meta?: WidgetMeta
+      lineage?: WidgetLineage
+      ancestry?: PublicCommit[]
+      origin?: AssetOrigin
+      api?: WidgetApiSpec
+      chat?: WidgetChatMessage[]
+    },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    const w = d.widgets.find((widget) => widget.id === widgetId)
+    if (!w) return false
+    if (!input.versions.length) return false
+    const existing = await getWidgetRecord(widgetId)
+    if (existing?.versions.length) return false
+    snapshot()
+    await createWidgetRecord(
+      widgetId,
+      input.versions,
+      input.activeVersionId,
+      input.meta,
+      input.lineage,
+      input.ancestry,
+      input.origin,
+      input.api
+    )
+    if (input.chat?.length) await setWidgetChat(widgetId, input.chat)
     if (input.title) w.title = input.title
     return true
   }
@@ -2151,14 +2273,14 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d) return
     snapshot()
-    d.allowXScroll = !d.allowXScroll
+    d.allowXScroll = !canvasScrollEnabled(d.allowXScroll)
   }
 
   function toggleAllowYScroll(dashboardId?: string) {
     const d = getDashboard(dashboardId)
     if (!d) return
     snapshot()
-    d.allowYScroll = !d.allowYScroll
+    d.allowYScroll = !canvasScrollEnabled(d.allowYScroll)
   }
 
   /**
@@ -2217,6 +2339,37 @@ export function useDashboards() {
     w.hidden = !w.hidden
   }
 
+  /**
+   * Window mode for one free widget. On: it floats above the tiling and a later
+   * drag will not reorganize the screen. Off: it rejoins the tiling, and if it
+   * was sitting on top of something that overlap is resolved (the same shove a
+   * normal drop would do) as part of this one undo step.
+   */
+  function toggleWidgetFloating(dashboardId: string, widgetId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const w = d.widgets.find((x) => x.id === widgetId && !x.groupId)
+    if (!w || w.locked) return
+    snapshot()
+    if (w.floating) {
+      clearWindowMode(w)
+      makeRoomFor(dashboardId, widgetId, null, { snapshot: false })
+      return
+    }
+    w.floating = true
+    raiseWindow(d, w)
+  }
+
+  /** Bring a window to the front of the floating stack. Not an undo step — a
+   *  click shouldn't litter history with z-order. No-op for a tiled box. */
+  function raiseFloatingWidget(dashboardId: string, widgetId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    const w = d.widgets.find((x) => x.id === widgetId)
+    if (!w?.floating || w.groupId) return
+    raiseWindow(d, w)
+  }
+
   /** Remove every widget (and group) from a dashboard (no-op when locked). */
   function clearWidgets(dashboardId?: string) {
     const d = getDashboard(dashboardId)
@@ -2270,17 +2423,38 @@ export function useDashboards() {
     if (!b.w || !b.h) return
     // A hand resize is an arrangement (see Dashboard.handArranged).
     d.handArranged = true
-    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const screen = resizeScreenBounds(b, { allowX: canvasScrollEnabled(d.allowXScroll), allowY: canvasScrollEnabled(d.allowYScroll) })
+    const windows = windowIds(d)
+    // A window resizes over whatever is underneath; neighbours stay put.
+    if (windows.has(itemId)) {
+      const self = d.widgets.find((x) => x.id === itemId && !x.groupId)
+      if (!self) return
+      const fw = Math.max(MIN_PX.w, desiredW) / b.w
+      const fh = Math.max(MIN_PX.h, desiredH) / b.h
+      const right = self.fx + self.fw
+      const bottom = self.fy + self.fh
+      Object.assign(self, {
+        fx: fromLeft ? right - fw : self.fx,
+        fy: fromTop ? bottom - fh : self.fy,
+        fw,
+        fh
+      })
+      return
+    }
     // Compute against the gesture's starting layout so the cascade is stable
     // across frames (the "fixed" far edges don't drift as items move).
+    // Windows are left out: they aren't tiles, so a resize must neither push
+    // them nor refuse because it grew underneath one.
     const base = resizeSnapshot && resizeSnapshot.itemId === itemId ? resizeSnapshot.items : topLevelGeom(d)
-    const rects: PxRect[] = base.map((it) => ({
-      id: it.id,
-      x: it.fx * b.w,
-      y: it.fy * b.h,
-      w: it.fw * b.w,
-      h: it.fh * b.h
-    }))
+    const rects: PxRect[] = base
+      .filter((it) => !windows.has(it.id))
+      .map((it) => ({
+        id: it.id,
+        x: it.fx * b.w,
+        y: it.fy * b.h,
+        w: it.fw * b.w,
+        h: it.fh * b.h
+      }))
     // Push neighbours from whichever edge is dragged (fromLeft/fromTop pick the
     // fixed corner), overlapping them by 1px so borders merge into a single seam
     // (matching the drag magnet) instead of a doubled 2px divider.
@@ -2459,7 +2633,11 @@ export function useDashboards() {
       memberIds: members.map((m) => m.id),
       activeWidgetId: members[0]!.id
     }
-    for (const m of members) m.groupId = group.id
+    for (const m of members) {
+      m.groupId = group.id
+      // A group is a tiled container again — window mode doesn't survive the join.
+      clearWindowMode(m)
+    }
     if (layout === 'group') {
       // Freeze the arrangement: each member's geometry becomes its position
       // relative to the bounding box…
@@ -2488,6 +2666,7 @@ export function useDashboards() {
     const widget = d.widgets.find((w) => w.id === widgetId)
     if (!group || !widget || widget.groupId) return
     snapshot()
+    clearWindowMode(widget)
     if (group.layout === 'group') {
       // Current canvas rects of existing members + the incoming (free) widget.
       const existing = group.memberIds
@@ -2663,35 +2842,71 @@ export function useDashboards() {
    * Create a fresh screen pre-populated with code-carrying widgets, tiled into a
    * proportional grid, and make it active. Each spec's `code` is a render(ctx)
    * module written straight into a widget record (like addImageWidget) — so this
-   * is the no-AI path for programmatically spinning up a whole dashboard (the Bots
-   * panel's "monitor this bot" action). Returns the new screen id, or null when
-   * there's nothing to place. Records are written BEFORE the boxes are pushed so a
-   * mounting WidgetBox always finds its code.
+   * is the no-AI path for programmatically spinning up a whole dashboard. A spec
+   * may instead name an `existingWidgetId` whose record the caller already wrote
+   * (the automations migration converts first, places second): it is placed as-is,
+   * nothing is minted. Returns the screen id, or null when there's nothing to
+   * place. Records are written BEFORE the boxes are pushed so a mounting WidgetBox
+   * always finds its code.
    */
   async function createScreenWithWidgets(
     name: string,
-    widgets: { title: string; code: string; prompt?: string }[]
+    widgets: ScreenWidgetSpec[],
+    opts?: { reuse?: boolean }
   ): Promise<string | null> {
-    if (!widgets.length) return null
+    // With `reuse`, a screen of that name (any workspace) takes the widgets instead of
+    // a new one, and a record already on SOME screen is left where the user put it.
+    const placedIds = new Set<string>()
+    if (opts?.reuse) {
+      for (const ws of workspaces.value) for (const s of ws.dashboards) for (const w of s.widgets) placedIds.add(w.id)
+    }
+    const pending = widgets.filter((spec) => !('existingWidgetId' in spec) || !placedIds.has(spec.existingWidgetId))
+    const existing = opts?.reuse ? findScreenByName(name) : null
+    if (!pending.length) return existing?.screen.id ?? null
     snapshot()
-    const d = createDashboard(name)
-    const tiles = tileMembers(widgets.length)
-    for (let i = 0; i < widgets.length; i++) {
-      const spec = widgets[i]!
-      const widgetId = uid()
-      const version: WidgetVersion = {
-        id: uid(),
-        prompt: spec.prompt ?? spec.title,
-        code: spec.code,
-        createdAt: Date.now()
+    const d = existing?.screen ?? createDashboard(name)
+    const b = bounds()
+    const tiles = existing ? null : tileMembers(pending.length)
+    for (let i = 0; i < pending.length; i++) {
+      const spec = pending[i]!
+      let widgetId: string
+      if ('existingWidgetId' in spec) {
+        widgetId = spec.existingWidgetId
+      } else {
+        widgetId = uid()
+        const version: WidgetVersion = {
+          id: uid(),
+          prompt: spec.prompt ?? spec.title,
+          code: spec.code,
+          createdAt: Date.now()
+        }
+        await createWidgetRecord(widgetId, [version], version.id)
       }
-      await createWidgetRecord(widgetId, [version], version.id)
-      const t = tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 }
+      // A fresh screen is tiled proportionally; a reused one keeps its layout and the
+      // newcomers take the next free slots.
+      const t = tiles
+        ? (tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 })
+        : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
       d.widgets.push({ id: widgetId, title: spec.title, fx: t.fx, fy: t.fy, fw: t.fw, fh: t.fh })
     }
-    dashboards.value.push(d)
-    activeId.value = d.id
+    if (!existing) {
+      dashboards.value.push(d)
+      activeId.value = d.id
+    } else if (existing.workspace.id === activeWorkspace.value.id) {
+      activeId.value = d.id
+    }
     return d.id
+  }
+
+  /** A screen by (trimmed) name, searching the active workspace first. */
+  function findScreenByName(name: string): { screen: Dashboard; workspace: Workspace } | null {
+    const wanted = name.trim()
+    const ordered = [activeWorkspace.value, ...workspaces.value.filter((w) => w.id !== activeWorkspace.value.id)]
+    for (const ws of ordered) {
+      const screen = ws.dashboards.find((s) => s.name.trim() === wanted)
+      if (screen) return { screen, workspace: ws }
+    }
+    return null
   }
 
   return {
@@ -2723,6 +2938,7 @@ export function useDashboards() {
     addImageWidget,
     addSiteWidget,
     applyStarterCode,
+    applyInstalledWidget,
     addBoardElement,
     updateBoardElement,
     removeBoardElement,
@@ -2745,6 +2961,8 @@ export function useDashboards() {
     toggleWidgetLock,
     toggleWidgetHeader,
     toggleWidgetHidden,
+    toggleWidgetFloating,
+    raiseFloatingWidget,
     moveWidgetToScreen,
     moveWidgetToWorkspace,
     clearWidgets,

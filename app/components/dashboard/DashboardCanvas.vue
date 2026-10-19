@@ -2,12 +2,13 @@
 import { whenIdle } from '~/utils/idle'
 import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
@@ -91,6 +92,8 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   toggleWidgetHidden,
+  toggleWidgetFloating,
+  raiseFloatingWidget,
   clearWidgets,
   addImageWidget,
   addBoardElement,
@@ -141,6 +144,12 @@ const { links } = useLinks()
 const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
+
+/** Focus a free widget, and if it is a window bring it to the front of that stack. */
+function focusWidgetBox(id: string) {
+  focusedWidgetId.value = id
+  raiseFloatingWidget(props.dashboard.id, id)
+}
 const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
@@ -216,9 +225,9 @@ const boardElements = computed(() => props.dashboard.boardElements ?? [])
 // Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
 // widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
 // magnet, plus `locked` so a box that would refuse to be rearranged is never
-// offered as a swap partner.
+// offered as a swap partner, and `floating` so a window is skipped the same way.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked })),
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
 
@@ -550,8 +559,8 @@ const flow = computed(() => {
 })
 const reflowRects = computed(() => flow.value.rects)
 
-const allowXScroll = computed(() => !!props.dashboard.allowXScroll)
-const allowYScroll = computed(() => !!props.dashboard.allowYScroll)
+const allowXScroll = computed(() => canvasScrollEnabled(props.dashboard.allowXScroll))
+const allowYScroll = computed(() => canvasScrollEnabled(props.dashboard.allowYScroll))
 
 // Canvas zoom. Forced back to 100% while reflowing: the phone stack is a
 // single column sized to the viewport, so scaling it is either a horizontal
@@ -1176,6 +1185,16 @@ function insertFromPalette(kind: BoardElementKind) {
   onInsertBoardKind(kind, { above: occupied })
 }
 
+// Camera / website / app skip the welcome hero: the new box opens on its chat,
+// with a one-line draft the user can send or rewrite. The title stays the
+// "Widget N" placeholder so the first message still names it.
+function startFromPalette(kind: PaletteStarter) {
+  const id = addWidget(props.dashboard.id)
+  if (!id) return
+  useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))
+  useWidgetView().set(id, 'prompt')
+}
+
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -1546,6 +1565,7 @@ async function confirmRemoveWidget() {
           :locked="locked"
           @add-widget="addWidget(props.dashboard.id)"
           @insert="insertFromPalette"
+          @start="startFromPalette"
         />
       </div>
 
@@ -1571,7 +1591,7 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
-        @focus="focusedWidgetId = w.id"
+        @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
         @drag-end="endGesture()"
@@ -1585,6 +1605,7 @@ async function confirmRemoveWidget() {
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"
         @toggle-hidden="toggleWidgetHidden(props.dashboard.id, w.id)"
+        @toggle-floating="toggleWidgetFloating(props.dashboard.id, w.id)"
       />
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap
@@ -1676,6 +1697,7 @@ async function confirmRemoveWidget() {
     v-if="active && workspaceActive && !locked"
     @add-widget="addWidget(props.dashboard.id)"
     @insert="insertFromPalette"
+    @start="startFromPalette"
   />
 
   <UiContextMenu

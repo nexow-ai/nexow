@@ -68,6 +68,15 @@ export default defineEventHandler(async (event) => {
   }
 
   // run-now
+  // Migrated: the widget app runs in its place now; a legacy run would spend
+  // credits on a loop the user no longer sees. Point the caller at the widget.
+  if (row.migrated_to) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'This agent was converted to a widget app — run it from there',
+      data: { reason: 'migrated', widgetId: row.migrated_to }
+    })
+  }
   if (!row.enabled) {
     throw createError({ statusCode: 400, statusMessage: 'Resume this agent before running it' })
   }

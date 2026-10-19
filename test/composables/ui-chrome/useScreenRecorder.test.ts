@@ -378,6 +378,19 @@ describe('starting', () => {
     expect(order).toEqual(['display', 'mic', 'camera'])
   })
 
+  it('skips the camera bubble for one take without forgetting the preference', async () => {
+    const api = await mountRecorder()
+    api.cameraRequested.value = true
+    api.micRequested.value = false
+    await api.start({ includeCamera: false })
+
+    // The camera widget already holds the device. A second getUserMedia here
+    // often fails, and the take would be a screen with a missing bubble.
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(api.cameraLive.value).toBe(false)
+    expect(api.cameraRequested.value).toBe(true)
+  })
+
   it('takes whole screens out of the picker', async () => {
     const api = await mountRecorder()
     await startWith(api)

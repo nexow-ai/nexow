@@ -31,6 +31,8 @@ import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widge
 import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
+import { isAppVersion } from '~/widgets/apps/tree'
+import { markWidgetApp, useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -115,6 +117,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // which unmounts the prompt panel, so no panel instance has to reactively show
   // the post-generation history. Sharing it would only duplicate the code in memory.
   const record = ref<WidgetRecord | null>(null)
+  // Captured here (setup context) because refresh() runs from async continuations.
+  const appState = useWidgetAppState()
 
   const activeVersion = computed<WidgetVersion | null>(() => {
     const r = record.value
@@ -209,6 +213,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
+    // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
+    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value))
     return selectedVersion.value?.code ?? ''
   }
 
@@ -225,6 +231,24 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // Tell other tabs this widget's code changed so their mounted runtime reloads
     // it from IndexedDB (reload / last-writer-wins, not a merge).
     broadcastStoreChange('widgets', widgetId())
+    redeployIfLive()
+  }
+
+  // DEPLOY ON COMMIT. The FIRST deploy is always the explicit button in the Backend
+  // tab — it starts jobs running under the user's account, which no edit should do
+  // on its own. Once a deployment exists, every commit of an app tree redeploys it,
+  // so the backend never silently runs code the editor no longer shows. Fire and
+  // forget: the deployments row flips to `deploying` and the Backend tab's live
+  // refresh carries the outcome; a failure here is the tab's to show, not the
+  // commit's to block on.
+  function redeployIfLive(): void {
+    const head = record.value
+    const active = activeVersion.value
+    if (!head || !active || !isAppVersion(active)) return
+    const state = head.app?.status?.state
+    if (state !== 'live' && state !== 'error' && state !== 'deploying') return
+    void $fetch<unknown>('/api/widgets/apps/deploy', { method: 'POST', body: { widgetId: widgetId(), versionId: active.id } })
+      .catch((err: unknown) => { console.warn('[nexow] widget app redeploy on commit failed', err) })
   }
 
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
@@ -351,6 +375,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     await setActiveVersion(widgetId(), versionId)
     await refresh()
     broadcastStoreChange('widgets', widgetId())
+    redeployIfLive()
     return true
   }
 
@@ -396,6 +421,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
+    redeployIfLive()
     return { savedVersion: true }
   }
 
@@ -428,6 +454,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
+    redeployIfLive()
     return { savedVersion: true }
   }
 
@@ -466,6 +493,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
+    redeployIfLive()
     return { ...plan, savedVersion: true }
   }
 

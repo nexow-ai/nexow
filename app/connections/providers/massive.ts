@@ -152,13 +152,13 @@ function massiveRequestOnce<T>(
       if (k !== 'apiKey' && k !== 'apikey') qs.set(k, String(v))
     }
     qs.set('apiKey', apiKey)
-    return $fetch(`${MASSIVE_BASE_URL}${path}?${qs}`)
+    return $fetch<unknown>(`${MASSIVE_BASE_URL}${path}?${qs}`) as Promise<T>
   }
   // Default: forward through the stateless Nitro proxy.
-  return $fetch('/api/connections/massive', {
+  return $fetch<unknown>('/api/connections/massive', {
     method: 'POST',
     body: { apiKey, path, params }
-  })
+  }) as Promise<T>
 }
 
 /** Reach Massive through the shared rate gate, retrying 429s with backoff.

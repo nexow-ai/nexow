@@ -301,25 +301,13 @@ describe('PrivacySection', () => {
 
     it('confirms the move back to the cloud', async () => {
       state.mode.value = 'local'
-      state.deactivate.mockResolvedValueOnce({ botsRestored: 3 })
+      state.deactivate.mockResolvedValueOnce({})
       const wrapper = await mount()
       toggle(wrapper).vm.$emit('update:modelValue', false)
       await wrapper.vm.$nextTick()
       wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('confirm')
 
       await vi.waitFor(() => expect(wrapper.text()).toContain('Cloud storage is on'))
-      expect(wrapper.text()).toContain('3 bots')
-    })
-
-    it('flags bots that could not be restored', async () => {
-      state.mode.value = 'local'
-      state.deactivate.mockResolvedValueOnce({ botsRestoreFailed: true })
-      const wrapper = await mount()
-      toggle(wrapper).vm.$emit('update:modelValue', false)
-      await wrapper.vm.$nextTick()
-      wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('confirm')
-
-      await vi.waitFor(() => expect(wrapper.find('.border-warning\\/40').exists()).toBe(true))
     })
   })
 

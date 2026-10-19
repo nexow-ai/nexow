@@ -16,7 +16,8 @@
 //     model, content hash) instead of arriving authorless, and everything older
 //     becomes ancestry rather than being dropped.
 //   * The per-kind install rules that are deliberate refusals, not omissions: a bot
-//     and an agent arrive PAUSED / undeployed, and a theme is filed but NOT applied
+//     and an agent listing convert into app widgets that arrive PAUSED / undeployed,
+//     and a theme is filed but NOT applied
 //     — switching someone's whole UI because they pressed Add would be hostile.
 //   * A priced asset the caller hasn't bought comes back as the paywall answer, so
 //     the card can open checkout instead of showing an error for something working
@@ -61,11 +62,6 @@ const libraries = {
   loadLibrary: vi.fn(async () => {})
 }
 
-const bots = { create: vi.fn(async (_input: Record<string, unknown>) => ({ id: 'bot-1' })) }
-const agents = {
-  create: vi.fn(async (_name: string) => ({ id: 'agent-1' })),
-  update: vi.fn(async (_id: string, _patch: Record<string, unknown>) => {})
-}
 const appearance = {
   addUserTheme: vi.fn((_name: string, _prefs: unknown): { id: string } | null => ({ id: 'theme-1' })),
   patchUserTheme: vi.fn((_id: string, _patch: Record<string, unknown>) => {})
@@ -76,8 +72,6 @@ mockNuxtImport('useMarketplaceAssets', () => () => market)
 mockNuxtImport('useScreenLibrary', () => () => ({ addScreenEntry: libraries.addScreenEntry }))
 mockNuxtImport('useWorkspaceLibrary', () => () => ({ addWorkspaceEntry: libraries.addWorkspaceEntry }))
 mockNuxtImport('useWidgetLibrary', () => () => ({ loadLibrary: libraries.loadLibrary }))
-mockNuxtImport('useBots', () => () => bots)
-mockNuxtImport('useAgents', () => () => agents)
 mockNuxtImport('useAppearance', () => () => appearance)
 
 // ---- fixtures ---------------------------------------------------------------
@@ -146,9 +140,6 @@ describe('useAssetInstall', () => {
     libraries.addScreenEntry.mockClear()
     libraries.addWorkspaceEntry.mockClear()
     libraries.loadLibrary.mockClear()
-    bots.create.mockClear()
-    agents.create.mockClear()
-    agents.update.mockClear()
     appearance.addUserTheme.mockReset()
     appearance.addUserTheme.mockReturnValue({ id: 'theme-1' })
     appearance.patchUserTheme.mockClear()
@@ -378,8 +369,9 @@ describe('useAssetInstall', () => {
       expect(entry.origin).toMatchObject({ assetId: 'asset-1', rootId: 'root-1', version: 4, authorUsername: 'alice' })
     })
 
-    // Either target recreates a bot PAUSED in the installer's own fleet.
-    it('recreates a bot paused, never running', async () => {
+    // A legacy bot listing goes through the bot → app-widget converter and lands as a
+    // WIDGET — on the canvas here — paused in its manifest and NOT deployed.
+    it('converts a bot listing into a paused app widget on the canvas', async () => {
       market.fetchForInstallOrPrice.mockResolvedValue({
         result: installResult({
           kind: 'bot',
@@ -398,8 +390,26 @@ describe('useAssetInstall', () => {
       })
 
       expect(await useAssetInstall().installFromMarketplace('asset-1', 'canvas')).toBe('bot')
-      const input = bots.create.mock.calls[0]![0]
-      expect(input).toMatchObject({ title: 'BTC breakout', schedule: '15m', enabled: false })
+      expect(dash.deployWidgetArtifact).toHaveBeenCalledTimes(1)
+      const [input, , install, origin] = dash.deployWidgetArtifact.mock.calls[0]! as unknown as [
+        { title: string; versions: { prompt: string; files?: { path: string; code: string }[]; provenance?: { origin: string } }[]; lineage?: { id: string } },
+        unknown,
+        unknown,
+        Record<string, unknown>
+      ]
+      expect(input.title).toBe('BTC breakout')
+      expect(input.versions).toHaveLength(1)
+      expect(input.versions[0]!.prompt).toBe('Converted from bot')
+      expect(input.versions[0]!.provenance).toMatchObject({ origin: 'import' })
+      const manifest = JSON.parse(input.versions[0]!.files!.find((f) => f.path === 'app.json')!.code) as { legacy: Record<string, unknown>; jobs: unknown }
+      expect(manifest.legacy).toMatchObject({ kind: 'bot', processor: 'threshold', enabled: false })
+      expect(manifest.jobs).toEqual({ tick: { schedule: '15m' } })
+      // A lineage of its own (no install stamp to copy), and a migration origin that
+      // credits the listing without naming it as a publish parent.
+      expect(input.lineage?.id).toBeTruthy()
+      expect(install).toBeUndefined()
+      expect(origin).toMatchObject({ kind: 'widget', source: 'migration', legacyKind: 'bot', legacyAssetId: 'asset-1', legacyRootAssetId: 'root-1', authorUsername: 'alice' })
+      expect(origin.assetId).toBeUndefined()
     })
 
     it('refuses a bot payload it cannot make sense of', async () => {
@@ -407,12 +417,12 @@ describe('useAssetInstall', () => {
         result: installResult({ kind: 'bot', payload: { kind: 'bot', processor: 'not-a-processor', source: { provider: 'binance' } } })
       })
       expect(await useAssetInstall().installFromMarketplace('asset-1', 'canvas')).toBeNull()
-      expect(bots.create).not.toHaveBeenCalled()
+      expect(dash.deployWidgetArtifact).not.toHaveBeenCalled()
     })
 
-    // An agent arrives in the Agents panel, NOT deployed: the first run is always
-    // something its new owner chose.
-    it('recreates an agent with its harness, undeployed', async () => {
+    // A legacy agent listing converts into an app widget — filed in the library here —
+    // NOT deployed: the first run is always something its new owner chose.
+    it('converts an agent listing into an undeployed app widget in the library', async () => {
       market.fetchForInstallOrPrice.mockResolvedValue({
         result: installResult({
           kind: 'agent',
@@ -432,11 +442,21 @@ describe('useAssetInstall', () => {
       })
 
       expect(await useAssetInstall().installFromMarketplace('asset-1', 'library')).toBe('agent')
-      expect(agents.create).toHaveBeenCalledWith('Funding watcher')
-      const patch = agents.update.mock.calls[0]![1] as { spec: { instructions: string }; icon: string }
-      expect(agents.update.mock.calls[0]![0]).toBe('agent-1')
-      expect(patch.spec.instructions).toBe('Watch BTC funding.')
-      expect(patch.icon).toBe('i-lucide-radar')
+      expect(dash.deployWidgetArtifact).not.toHaveBeenCalled()
+      expect(libraries.loadLibrary).toHaveBeenCalledTimes(1)
+      const entry = (await getLibrary()).find((e) => e.title === 'Funding watcher')!
+      expect(entry.versions).toHaveLength(1)
+      expect(entry.versions[0]!.prompt).toBe('Converted from agent')
+      const files = entry.versions[0]!.files!
+      const manifest = JSON.parse(files.find((f) => f.path === 'app.json')!.code) as { legacy: Record<string, unknown>; jobs: unknown; permissions: Record<string, unknown> }
+      // The listing's cadence rides the triggers harness, which this one leaves off —
+      // so the converted backend is run-now only, exactly as Deploy would have made it.
+      expect(manifest.legacy).toMatchObject({ kind: 'agent', cadence: 'manual' })
+      expect(manifest.jobs).toBeUndefined()
+      expect(manifest.permissions.ai).toMatchObject({ webSearch: true })
+      expect(files.find((f) => f.path === 'docs/legacy/agent.json')!.code).toContain('Watch BTC funding.')
+      expect(entry.origin).toMatchObject({ kind: 'widget', source: 'migration', legacyKind: 'agent', legacyAssetId: 'asset-1' })
+      expect(entry.origin?.assetId).toBeUndefined()
     })
 
     it('refuses an agent payload with neither instructions nor a harness', async () => {
@@ -444,7 +464,7 @@ describe('useAssetInstall', () => {
         result: installResult({ kind: 'agent', payload: { kind: 'agent', title: 'Empty', instructions: '', harnesses: [] } })
       })
       expect(await useAssetInstall().installFromMarketplace('asset-1', 'canvas')).toBeNull()
-      expect(agents.create).not.toHaveBeenCalled()
+      expect(dash.deployWidgetArtifact).not.toHaveBeenCalled()
     })
 
     // Switching someone's entire UI because they pressed Add would be a hostile

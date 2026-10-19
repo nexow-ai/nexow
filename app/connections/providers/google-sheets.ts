@@ -50,7 +50,7 @@ function authFromConn(conn: ProviderConnection | null): SheetsAuth {
 }
 
 function sheetsCall<T>(auth: SheetsAuth, body: Record<string, unknown>): Promise<T> {
-  return $fetch('/api/connections/google-sheets', {
+  return $fetch<unknown>('/api/connections/google-sheets', {
     method: 'POST',
     body: { credential: auth.credential, ...body }
   }) as Promise<T>

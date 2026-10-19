@@ -606,3 +606,53 @@ describe('finishGenerationResult — keeps the file tree', () => {
     expect(version.files?.[1]!.code).toBe('export const a = 1')
   })
 })
+
+// A rescued turn carries the CLI transcript a connected tab would have recorded: the
+// timeline rows on the assistant doc, and — new — a date and an author on both docs
+// (a background-built turn used to read as undated and anonymous).
+describe('persistBuildResult — the turn timeline', () => {
+  it('writes events, at and author on the chat docs', async () => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const before = Date.now()
+    await persistBuildResult(makeDb(), {
+      userId: 'u1',
+      widgetId: 'w1',
+      turnId: 'turn-9',
+      userText: 'a tide chart',
+      text: 'Built it.',
+      code: 'export async function render(ctx){}',
+      thinking: '',
+      actions: [{ kind: 'probe', detail: 'tides.example', done: true }],
+      events: [
+        { id: 't1', type: 'tool', name: 'probe_url', input: { url: 'https://tides.example/v1' }, status: 'done', ms: 40, meta: { status: 200 } },
+        { id: 'x1', type: 'text', text: 'Built it.', done: true }
+      ],
+      usage: null,
+      durationMs: 10,
+      model: 'claude-test'
+    })
+    const chat = docsOf('widget-chat').map((d) => (d.data as { message: Record<string, unknown> }).message)
+    expect(chat).toHaveLength(2)
+    for (const m of chat) {
+      expect(m.author).toEqual({ id: 'u1' })
+      expect(m.at as number).toBeGreaterThanOrEqual(before)
+    }
+    const assistant = chat.find((m) => m.role === 'assistant')!
+    expect(assistant.events).toEqual([
+      { id: 't1', type: 'tool', name: 'probe_url', input: { url: 'https://tides.example/v1' }, status: 'done', ms: 40, meta: { status: 200 } },
+      { id: 'x1', type: 'text', text: 'Built it.', done: true }
+    ])
+    expect(assistant.actions).toEqual([{ kind: 'probe', detail: 'tides.example', done: true }])
+    expect(chat.find((m) => m.role === 'user')).not.toHaveProperty('events')
+  })
+})
+
+describe('pushProgress — the live checkpoint column', () => {
+  it('updates the job row and never throws', async () => {
+    const { pushProgress } = await import('~~/server/utils/widgetBuildJobs')
+    const job = seedJob({ id: 'job-p' })
+    await pushProgress(makeDb(), 'job-p', { events: [{ id: 'x', type: 'text', text: 'hi', done: false }], at: 42 })
+    expect((job as unknown as { progress: { at: number } }).progress).toEqual({ events: [{ id: 'x', type: 'text', text: 'hi', done: false }], at: 42 })
+    await expect(pushProgress({ from: () => { throw new Error('db down') } } as never, 'job-p', { events: [], at: 1 })).resolves.toBeUndefined()
+  })
+})

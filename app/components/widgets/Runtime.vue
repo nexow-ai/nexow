@@ -685,7 +685,7 @@ onBeforeUnmount(() => {
       class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center text-white"
     >
       <UIcon
-        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'phone' ? 'i-lucide-smartphone' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
+        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'pc' ? 'i-lucide-monitor' : embeddedMedia.kind === 'phone' ? 'i-lucide-smartphone' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
         class="size-6 text-white/80"
       />
       <p class="max-w-full truncate text-xs font-medium text-white/80">{{ embeddedMedia.title }}</p>

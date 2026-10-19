@@ -172,7 +172,7 @@ async function robinhoodFetch(
     body?: unknown
   }
 ): Promise<unknown> {
-  return $fetch('/api/connections/robinhood', {
+  return $fetch<unknown>('/api/connections/robinhood', {
     method: 'POST',
     body: {
       apiKey: conn.apiKey,

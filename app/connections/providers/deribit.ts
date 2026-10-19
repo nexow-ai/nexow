@@ -214,7 +214,7 @@ async function deribitPrivate(
   params: Record<string, unknown>
 ): Promise<unknown> {
   const auth = deribitAuth(conn)
-  return $fetch('/api/connections/deribit', {
+  return $fetch<unknown>('/api/connections/deribit', {
     method: 'POST',
     body: { apiKey: auth.apiKey, secret: auth.secret, environment: auth.environment, method, params }
   })
@@ -237,7 +237,7 @@ async function deribitHistory(params: DataParams): Promise<Candle[]> {
   // back from now (a little padding so the forming bar is included).
   const end = Date.now()
   const start = end - (limit + 1) * deribitResolutionSeconds(resolution) * 1000
-  const result = (await $fetch('/api/connections/deribit', {
+  const result = (await $fetch<unknown>('/api/connections/deribit', {
     method: 'POST',
     body: {
       // Pin LIVE explicitly: the proxy picks its host from `environment` and

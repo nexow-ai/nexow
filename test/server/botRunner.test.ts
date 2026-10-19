@@ -17,12 +17,12 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 const executeBotMock = vi.hoisted(() => vi.fn())
 const writeSinkRowsMock = vi.hoisted(() => vi.fn(async (..._args: any[]) => 1))
 
-// botSink is loaded for real (toSinkRows stays honest), and it imports `pg` — whose
+// connectionSink is loaded for real (toSinkRows stays honest), and it imports `pg` — whose
 // CJS/ESM interop blows up under vitest. Stub the driver; nothing here connects.
 vi.mock('pg', () => ({ Client: class {}, default: { Client: class {} } }))
 vi.mock('~~/server/utils/botRuntime', () => ({ executeBot: executeBotMock }))
-vi.mock('~~/server/utils/botSink', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~~/server/utils/botSink')>()),
+vi.mock('~~/server/utils/widgetApps/connectionSink', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetApps/connectionSink')>()),
   writeSinkRows: writeSinkRowsMock
 }))
 vi.mock('~~/server/utils/secretBox', () => ({

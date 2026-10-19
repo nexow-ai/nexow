@@ -3,7 +3,7 @@
 // A platform-mode chat build whose browser disconnected keeps running server-side
 // (see server/utils/widgetBuildJobs.ts). This composable is how ANY signed-in device
 // knows that: it mirrors the user's ACTIVE (queued/running) jobs into shared state,
-// keyed by widget id, over one realtime channel per tab (the useBotSignals pattern,
+// keyed by widget id, over one realtime channel per tab (the useAppSignals pattern,
 // started/stopped from plugins/widget-build-jobs.client.ts).
 //
 // Events are treated as ADVISORY, notify-then-fetch style (the user_docs precedent):
@@ -15,7 +15,9 @@
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { onWake } from '~/sync/wake'
+import { isPendingBrowserTool, type PendingBrowserTool } from '~/codegen/replTool'
 
 export interface ActiveWidgetBuild {
   jobId: string
@@ -23,6 +25,24 @@ export interface ActiveWidgetBuild {
   /** Coarse live phase (thinking / reading-docs / writing) pushed by the runner. */
   phase: string | null
   updatedAt: number
+  /** When the job was created — the elapsed clock of a build this tab did not start. */
+  createdAt?: number
+  /** The run's checkpointed timeline (see server/utils/widgetBuildJobs progress), so a
+   *  build running elsewhere paints its rows here in near-realtime. */
+  events?: WidgetTurnEvent[]
+  /** When that progress was written. */
+  progressAt?: number
+  /** A run_js call the server-side loop is waiting on THIS account's tab to run. */
+  pendingTool?: PendingBrowserTool
+}
+
+/** The row's `progress` column as the runner writes it; anything else is ignored. */
+function parseProgress(raw: unknown): { events: WidgetTurnEvent[]; at: number } | null {
+  if (!raw || typeof raw !== 'object') return null
+  const p = raw as { events?: unknown; at?: unknown }
+  if (!Array.isArray(p.events)) return null
+  const events = p.events.filter((e): e is WidgetTurnEvent => !!e && typeof e === 'object' && typeof (e as { id?: unknown }).id === 'string' && typeof (e as { type?: unknown }).type === 'string')
+  return { events, at: typeof p.at === 'number' ? p.at : 0 }
 }
 
 /** Why a widget's most recent build gave up, and when — so the chat card can say
@@ -45,7 +65,7 @@ const FAILURE_WINDOW_MS = 60 * 60_000
 
 let channel: RealtimeChannel | null = null
 // Which user the live channel is FILTERED on (account switches go A→B without
-// passing through null — the useBotSignals rebind pattern).
+// passing through null — the useAppSignals rebind pattern).
 let channelUserId: string | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let channelSeq = 0
@@ -213,7 +233,7 @@ export function useWidgetBuildJobs() {
     const [{ data, error }, failed] = await Promise.all([
       supabase
         .from('widget_build_jobs')
-        .select('id, widget_id, status, phase, turn_id, updated_at')
+        .select('id, widget_id, status, phase, turn_id, updated_at, created_at, progress, pending_tool')
         .eq('user_id', userId)
         .in('status', ['queued', 'running']),
       recentFailures(userId)
@@ -248,11 +268,17 @@ export function useWidgetBuildJobs() {
       // result still arrives through replication (and persistBuildResult is idempotent
       // on the turn id, so nothing duplicates).
       if (Number.isFinite(updatedAt) && now - updatedAt > STALE_BUILD_MS) continue
+      const createdAt = Date.parse((row as { created_at?: string }).created_at ?? '')
+      const progress = parseProgress((row as { progress?: unknown }).progress)
+      const pendingTool = (row as { pending_tool?: unknown }).pending_tool
       next[row.widget_id] = {
         jobId: row.id,
         status: row.status as 'queued' | 'running',
         phase: row.phase,
-        updatedAt
+        updatedAt,
+        ...(Number.isFinite(createdAt) ? { createdAt } : {}),
+        ...(progress ? { events: progress.events, progressAt: progress.at } : {}),
+        ...(isPendingBrowserTool(pendingTool) && typeof pendingTool.result !== 'string' ? { pendingTool } : {})
       }
     }
     builds.value = next
@@ -261,13 +287,16 @@ export function useWidgetBuildJobs() {
     pruneStale()
   }
 
-  // Coalesce event bursts (claim + phase updates land close together).
+  // Coalesce event bursts (claim + phase updates land close together). While a build
+  // is active its progress checkpoints land every ~1.5 s, so the refetch is held to at
+  // most one per second — the rows repaint in near-realtime without a fetch per event.
   function scheduleRefresh(userId: string): void {
     if (refreshTimer) return
+    const active = Object.keys(builds.value).length > 0
     refreshTimer = setTimeout(() => {
       refreshTimer = null
       void refresh(userId)
-    }, 200)
+    }, active ? 1_000 : 200)
   }
 
   /**

@@ -11,6 +11,8 @@
 //     one widget for another in place);
 //   - released anywhere else → the box keeps the spot it was dropped on and
 //     whatever it landed on is shoved aside (the host's `onArrange`).
+// A window (`floating`) skips both: it keeps the release spot, overlaps whatever
+// is underneath, and is never offered as a swap partner.
 // The magnet still snaps a near-miss edge into a 1px border merge, so deliberate
 // alignment keeps clicking into place. Border/corner resizing updates the full
 // rect in one patch, keeping opposite edges fixed as needed and avoiding mixed
@@ -82,6 +84,8 @@ export function useWidgetDrag(opts: {
   // `prefer` is the axis the drop travelled along, so the shove carries on in the
   // direction the user was pushing rather than dropping a box out of its row.
   onArrange?: (prefer: 'x' | 'y' | null) => void
+  /** Window mode: the drop overlaps freely. No swap, no shove, no magnet. */
+  floating?: () => boolean
   // ---- Teleport gesture (free widgets only; see useWidgetTeleport) ------------
   // Dragging the box over a screen tab / workspace square moves the widget there
   // instead of repositioning it. While `hovering()` the box FREEZES where it is,
@@ -244,7 +248,7 @@ export function useWidgetDrag(opts: {
     // Back to front: the last box painted is the one the user sees on top.
     for (let i = sibs.length - 1; i >= 0; i--) {
       const s = sibs[i]
-      if (!s || s.id === self || s.locked) continue
+      if (!s || s.id === self || s.locked || s.floating) continue
       const x = s.fx * cw
       const y = s.fy * ch
       if (pt.x >= x && pt.x <= x + s.fw * cw && pt.y >= y && pt.y <= y + s.fh * ch) return s.id
@@ -286,10 +290,18 @@ export function useWidgetDrag(opts: {
     }
     const rawX = Math.min(Math.max(0, target.x), maxX)
     const rawY = Math.min(Math.max(0, target.y), maxY)
-    const next = resolveDragRect({ x: cur.x, y: cur.y, w, h }, rawX, rawY, others)
-
-    // Light up the box under the pointer as the swap partner this drop would take.
-    swap.setSwap(opts.widgetId(), freeSwapTargetAt(pending.clientX, pending.clientY))
+    // A window tracks the pointer exactly — no magnet into the tiling, and no
+    // swap highlight, because releasing it never trades places or shoves.
+    const next = resolveDragRect(
+      { x: cur.x, y: cur.y, w, h },
+      rawX,
+      rawY,
+      opts.floating?.() ? [] : others
+    )
+    swap.setSwap(
+      opts.widgetId(),
+      opts.floating?.() ? null : freeSwapTargetAt(pending.clientX, pending.clientY)
+    )
 
     const patch: Partial<Widget> = {}
     if (Math.abs(next.x - cur.x) > 0.01) patch.fx = next.x / cw
@@ -348,7 +360,9 @@ export function useWidgetDrag(opts: {
     // With neighbour-pushing on, ANY edge routes through the cascade engine
     // (onResize). The cascade only grows toward bottom-right, so the store mirrors
     // the layout for left/top edges — `fromLeft`/`fromTop` select the fixed corner.
-    if (opts.pushNeighbors?.()) {
+    // A window grows over its neighbours instead of pushing them. The cascade
+    // (and the clamp-at-neighbour fallback) are both tiling behaviour.
+    if (opts.pushNeighbors?.() && !opts.floating?.()) {
       let w = origW
       let h = origH
       if (movesRight) w = origW + dx
@@ -359,7 +373,7 @@ export function useWidgetDrag(opts: {
       return
     }
 
-    const next = resolveResizeRect(edge, dx, dy, otherRects(), cw, ch)
+    const next = resolveResizeRect(edge, dx, dy, opts.floating?.() ? [] : otherRects(), cw, ch)
     const patch: Partial<Widget> = {}
     if (Math.abs(next.x - origX) > 0.01) patch.fx = next.x / cw
     if (Math.abs(next.y - origY) > 0.01) patch.fy = next.y / ch
@@ -614,10 +628,11 @@ export function useWidgetDrag(opts: {
         // spots they occupied when the gesture began, not mid-flight geometry.
         if (!reflowGesture) restoreOrigin()
         opts.onSwap?.(target)
-      } else if (!teleported && !reflowGesture) {
+      } else if (!teleported && !reflowGesture && !opts.floating?.()) {
         // Dropped on open canvas: it stays exactly where it was released and the
         // host makes room for it by shoving whatever it landed on out of the way,
-        // in the direction the drop itself was travelling.
+        // in the direction the drop itself was travelling. A window skips this —
+        // the overlap is what the user asked for.
         opts.onArrange?.(travelAxis())
       }
       opts.onDragEnd?.()

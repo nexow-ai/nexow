@@ -29,7 +29,7 @@
   // runs the task(s) mapped to the firing cron expression, but because
   // nitro.cloudflare.deployConfig is false the deploy uses THIS file (not Nitro's
   // generated wrangler.json) — so every cron trigger must be declared here:
-  //   * * * * *   → bots:tick, widgets:build, agents:tick, copilot:run, phones:tick
+  //   * * * * *   → bots:tick, widgets:build, widgets:apps, agents:tick, copilot:run, phones:tick, vms:meter
   //   */5 * * * * → billing:sweep (reconcile credit holds/lots)
   //   17 3 * * *  → docs:purge (delete user_docs tombstones older than 30 days)
   "triggers": {
@@ -42,6 +42,31 @@
   "routes": [
     { "pattern": "x.nexow.ai", "custom_domain": true }
   ],
+  // Widget app backends run as user Workers in a Workers for Platforms dispatch
+  // namespace (server/utils/widgetApps/wfpEngine.ts invokes them through this
+  // DISPATCHER binding; the outbound Worker, workers/widget-apps-outbound, gets
+  // the two parameters per invocation and refuses undeclared egress).
+  //
+  // THE NAMESPACES DO NOT EXIST UNTIL SOMEONE CREATES THEM, and a deploy that
+  // references a missing namespace fails the WHOLE Worker deploy (not just this
+  // feature). Once per account, before the first deploy of each environment:
+  //   wrangler dispatch-namespace create nexow-widgets
+  //   wrangler dispatch-namespace create nexow-widgets-stg
+  //   wrangler dispatch-namespace create nexow-widgets-dev
+  // The outbound Worker must also be deployed BEFORE this Worker (deploy.yml and
+  // the deploy:* scripts do it in that order) because a service binding to a
+  // Worker that does not exist is refused too.
+  // Workers for Platforms is a PAID add-on on the Cloudflare account.
+  "dispatch_namespaces": [
+    {
+      "binding": "DISPATCHER",
+      "namespace": "nexow-widgets",
+      "outbound": {
+        "service": "nexow-widgets-outbound",
+        "parameters": ["allowedHosts", "deploymentId"]
+      }
+    }
+  ],
   "env": {
     // Workers Free allows 5 cron triggers per account. Production keeps the
     // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.
@@ -51,6 +76,16 @@
       "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-dev.nexow.ai", "custom_domain": true }
+      ],
+      "dispatch_namespaces": [
+        {
+          "binding": "DISPATCHER",
+          "namespace": "nexow-widgets-dev",
+          "outbound": {
+            "service": "nexow-widgets-outbound-dev",
+            "parameters": ["allowedHosts", "deploymentId"]
+          }
+        }
       ]
     },
     "stg": {
@@ -59,6 +94,16 @@
       "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-stg.nexow.ai", "custom_domain": true }
+      ],
+      "dispatch_namespaces": [
+        {
+          "binding": "DISPATCHER",
+          "namespace": "nexow-widgets-stg",
+          "outbound": {
+            "service": "nexow-widgets-outbound-stg",
+            "parameters": ["allowedHosts", "deploymentId"]
+          }
+        }
       ]
     }
   }

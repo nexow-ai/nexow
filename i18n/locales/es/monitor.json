@@ -3,6 +3,10 @@
     "title": "Monitor",
     "close": "Cerrar monitor",
     "now": "ahora",
+    "tabs": {
+      "overview": "Resumen",
+      "backends": "Backends"
+    },
     "app": {
       "title": "Aplicación",
       "blurb": "Lo que esta pestaña le cuesta al navegador ahora mismo, muestreado cada segundo.",
@@ -151,6 +155,49 @@
       "session": "Tiempo de sesión",
       "sessionHint": "Cuánto lleva abierta esta pestaña, según performance.now(). Se reinicia con una recarga completa.",
       "unavailable": "No lo reporta este navegador"
+    },
+    "backends": {
+      "title": "Backends",
+      "blurb": "Cada backend de widget que has desplegado: su estado, sus tareas programadas y sus últimas ejecuciones. Se actualiza en vivo a medida que llegan las ejecuciones.",
+      "refresh": "Actualizar backends",
+      "loading": "Cargando tus backends…",
+      "loadError": "No se pudieron cargar tus backends: {error}",
+      "retry": "Reintentar",
+      "empty": "Todavía no has desplegado ningún backend de widget.",
+      "emptyHint": "Cualquier widget puede tener un backend: pídelo en su chat («revisa esto cada hora», «guarda una lista compartida») y despliégalo desde la pestaña Backend del widget.",
+      "statsLabel": "Resumen de backends",
+      "stats": {
+        "live": "En vivo",
+        "paused": "En pausa",
+        "failing": "Fallando",
+        "jobsToday": "Tareas hoy",
+        "errorsToday": "Errores hoy",
+        "aiTokensToday": "Tokens de IA hoy",
+        "todayHint": "Los totales de hoy se cuentan desde la medianoche UTC."
+      },
+      "attention": "{n} problema requiere tu atención | {n} problemas requieren tu atención",
+      "showAttention": "Ver solo estos",
+      "showAll": "Ver todos",
+      "list": "Despliegues",
+      "lastRun": "última ejecución: {time}",
+      "neverRun": "sin ejecuciones todavía",
+      "jobs": "{n} tarea | {n} tareas",
+      "open": "Abrir",
+      "openAria": "Abrir {name} en su pestaña Backend",
+      "openMissing": "Ese widget ya no está en este dispositivo.",
+      "openBlocked": "No se pudo abrir ese widget aquí: inténtalo desde una de tus pantallas sin bloquear.",
+      "noWidget": "Sin widget asociado",
+      "offCanvas": "No está en ninguna pantalla",
+      "onScreen": "{screen} · {workspace}",
+      "pauseReason": {
+        "user": "Pausado por ti",
+        "failing": "Pausado tras fallos repetidos",
+        "credits": "Pausado: sin créditos",
+        "plan": "Pausado: supera el límite de backends de tu plan",
+        "privacy": "Pausado: modo privado",
+        "migrated": "Pausado: migrado"
+      },
+      "runs": "Ejecuciones recientes"
     }
   }
 }

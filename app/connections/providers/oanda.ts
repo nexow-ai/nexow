@@ -108,7 +108,7 @@ async function oandaFetch(
       const qs = new URLSearchParams()
       for (const [k, v] of Object.entries(opts.query ?? {})) qs.set(k, String(v))
       const url = `${OANDA_HOSTS[auth.environment]}${opts.path}${qs.toString() ? `?${qs}` : ''}`
-      return await $fetch(url, {
+      return await $fetch<unknown>(url, {
         method,
         headers: {
           Authorization: `Bearer ${auth.apiKey}`,
@@ -119,7 +119,7 @@ async function oandaFetch(
       })
     }
     // Default: forward through the stateless Nitro proxy (it adds the headers).
-    return await $fetch('/api/connections/oanda', {
+    return await $fetch<unknown>('/api/connections/oanda', {
       method: 'POST',
       body: { apiKey: auth.apiKey, environment: auth.environment, path: opts.path, query: opts.query, method, body: opts.body }
     })

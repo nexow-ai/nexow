@@ -59,6 +59,7 @@ const emit = defineEmits<{
   toggleLock: []
   toggleHeader: []
   toggleHidden: []
+  toggleFloating: []
 }>()
 
 // Read-only when either the dashboard or this individual widget is locked.
@@ -242,6 +243,7 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   zoom: () => canvas.zoom.value,
   onSwap: (targetId) => emit('swap', targetId),
   onArrange: (prefer) => emit('arrange', prefer),
+  floating: () => !!props.widget.floating,
   teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
@@ -725,6 +727,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomIn'),
         icon: 'i-lucide-zoom-in',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-in'),
         disabled: isTiled.value || z >= ZOOM_MAX,
         onSelect: () => setZoom(z + ZOOM_STEP)
       },
@@ -732,6 +735,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
         label: t('widget.zoomOut'),
         icon: 'i-lucide-zoom-out',
         keepOpen: true,
+        kbds: kbdsFor('canvas-zoom-out'),
         disabled: isTiled.value || z <= ZOOM_MIN,
         onSelect: () => setZoom(z - ZOOM_STEP)
       },
@@ -741,6 +745,7 @@ const zoomSection = computed<ContextMenuItem | null>(() => {
             {
               label: t('widget.resetZoom', { pct }),
               icon: 'i-lucide-rotate-ccw',
+              kbds: kbdsFor('canvas-zoom-reset'),
               onSelect: () => setZoom(1)
             }
           ]
@@ -786,6 +791,20 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
     icon: props.widget.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
     kbds: kbdsFor('toggle-widget-lock'),
     onSelect: () => emit('toggleLock')
+  }
+})
+
+// Window mode — a free widget can sit on top of the tiling and be dragged
+// without the drop shoving everyone else. Hidden on a locked box (it can't
+// move) and on a group member (the group owns the layout).
+const floatMenuItem = computed<ContextMenuItem | null>(() => {
+  if (isLocked.value || props.widget.groupId) return null
+  return {
+    type: 'checkbox' as const,
+    label: t('widget.floatAsWindow'),
+    icon: 'i-lucide-app-window',
+    checked: !!props.widget.floating,
+    onSelect: () => emit('toggleFloating')
   }
 })
 
@@ -1049,6 +1068,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     disabled: isPrompt.value,
     onSelect: withBody(rerenderWidget)
   })
+  if (floatMenuItem.value) main.push(floatMenuItem.value)
 
   const footer: ContextMenuItem[] = [
     {
@@ -1082,7 +1102,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',
       isSettling ? 'widget-box--settling' : '',
-      closing ? 'widget-box--closing' : ''
+      closing ? 'widget-box--closing' : '',
+      widget.floating ? 'widget-box--window' : ''
     ]"
     :style="{
       // While the box is being dragged on the free canvas it keeps the layout position
@@ -1108,9 +1129,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         dragging: !!(dragOffset || dragging),
         raised,
         active,
-        othersRaised
+        othersRaised,
+        floating: !!widget.floating,
+        floatZ: widget.floatZ
       }),
-      isolation: raised ? 'isolate' : undefined
+      isolation: raised || widget.floating ? 'isolate' : undefined
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"
@@ -1423,6 +1446,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 .widget-box--arranging {
   transition-duration: 560ms !important;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* A window sits on the dashboard rather than in the seam. The z-index does
+   the stacking; the shadow is what makes the lift readable. */
+.widget-box--window > :first-child {
+  box-shadow:
+    0 18px 44px -16px rgb(0 0 0 / 0.45),
+    0 6px 16px -8px rgb(0 0 0 / 0.28);
 }
 
 .widget-box--arranging > :first-child {

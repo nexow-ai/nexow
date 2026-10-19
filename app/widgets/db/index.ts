@@ -20,11 +20,13 @@
 // never know which backend served them, and getDb() itself stays IDB-only — in
 // cloud mode nothing reaches it through these functions.
 
+import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import * as collab from '~/sync/collabDb'
 import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
@@ -242,8 +244,17 @@ export interface WidgetChatMessage {
   /** When the build landed (mirrors the version's createdAt, kept on the message
    *  so the timestamp survives even after that version is pruned from history). */
   builtAt?: number
-  /** The recorded actions the agent took on this turn (connectors, searches, …). */
+  /** The recorded actions the agent took on this turn (connectors, searches, …).
+   *  Kept for readers that predate `events` (publish, remix, library preview); derived
+   *  from the timeline when one exists. */
   actions?: WidgetChatAction[]
+  /**
+   * The ordered timeline of this assistant turn — prose, reasoning, every tool call with
+   * its result, subagent lanes, the todo list — as the transcript renders it. Capped per
+   * TURN_EVENT_CAPS on persist (see ~/codegen/turnEvents). Absent on turns recorded
+   * before timelines existed; those render from `actions`/`thinking`/`content`.
+   */
+  events?: WidgetTurnEvent[]
   /**
    * Concrete problems found in the code this turn produced (lintWidgetCode).
    *
@@ -282,6 +293,11 @@ export interface WidgetChatMessage {
    *  closed page, which for any other terminal outcome is a guess and sends the user
    *  looking in the wrong place; this replaces it with what actually happened. */
   reason?: string
+  /** What an otherwise unclassified failure said: the server's message or the exception
+   *  text (see aiFailureDetail). Shown under a "build failed" title instead of the
+   *  "check your connection" copy, which is reserved for a request that reached nothing
+   *  and is what every server-side failure used to read as. Absent for a network drop. */
+  errorDetail?: string
   /** Platform mode without a session — show the sign-in / add-key gate instead of text. */
   authRequired?: boolean
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
@@ -456,6 +472,12 @@ export interface WidgetRecord {
    * it survives them.
    */
   icon?: WidgetIconSpec
+  /**
+   * Which backend deployment THIS copy talks to and what it was last seen doing — see
+   * ~/widgets/apps/record. Head-only and per copy: not archived, not copied, because a
+   * deployment belongs to an account rather than to the code.
+   */
+  app?: WidgetAppState
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -1036,6 +1058,22 @@ export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | n
   const record: WidgetRecord = existing
     ? { ...existing, api: next }
     : { widgetId, versions: [], activeVersionId: null, ...(next ? { api: next } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace (or clear, with null) this copy's app state — see WidgetRecord.app. Same
+ *  three-backend dispatch as setWidgetApiSpec. */
+export async function setWidgetApp(widgetId: string, state: WidgetAppState | null): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetApp(_collab(widgetId)!, widgetId, state)
+  if (isCloudMode()) return cloud.setWidgetApp(widgetId, state)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const next = normalizeWidgetAppState(state) ?? undefined
+  const record: WidgetRecord = existing
+    ? { ...existing, app: next }
+    : { widgetId, versions: [], activeVersionId: null, ...(next ? { app: next } : {}) }
   await tx.store.put(record)
   await tx.done
 }

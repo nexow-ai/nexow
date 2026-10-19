@@ -68,7 +68,7 @@ export function openDataProvider(opts: OpenDataProviderOpts): MarketProvider {
 
 /** Ping a public HTTPS URL through the open-HTTP proxy (avoids CORS). */
 export async function pingOpenHttp(url: string): Promise<void> {
-  const res = (await $fetch('/api/connections/http', {
+  const res = (await $fetch<unknown>('/api/connections/http', {
     method: 'POST',
     body: { url, as: 'json', cacheSeconds: 0 }
   })) as { status?: number }

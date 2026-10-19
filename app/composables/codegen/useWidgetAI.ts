@@ -30,12 +30,14 @@ import { CODEGEN_MAX_TOKENS, turnModel } from '~/codegen/config'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
+import { createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '~/codegen/turnEvents'
 import { loadDoc } from '~/connections/connectionDocs'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
 import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
+import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import {
   useWidgetGeneration,
   beginWidgetAbort,
@@ -115,6 +117,7 @@ import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } f
 import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
 import { sanitizeCode } from '~/codegen/sanitize'
 import { widgetCollabId } from '~/sync/collabRouting'
+import { answerBrowserTool, runWidgetConsole } from '~/composables/widgets/useWidgetConsole'
 
 /**
  * Announce a browser-run (BYOK) build so the account's OTHER devices can see it.
@@ -151,7 +154,7 @@ export function useWidgetAI(widgetId: string) {
   const { model, mode, apiKey } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, streamPath, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, streamPath, error, phase, thinking, docReads, searches, probes, agents, startedAt, events, outputChars } = useWidgetGeneration(widgetId)
 
   /** Mark done the entry this onToolEnd matches. Tool calls run CONCURRENTLY inside
    *  a round (and the verifier probes alongside the model's own), so "the most
@@ -167,10 +170,11 @@ export function useWidgetAI(widgetId: string) {
   }
 
   /** Upsert an agent's lane (one row per agent id, latest state wins). */
-  function applyAgent(ev: { id: string; state: 'working' | 'done'; count?: number; issues?: number }): void {
+  function applyAgent(ev: { id: string; state: 'working' | 'done' | 'failed'; count?: number; issues?: number; role?: string; title?: string; tokens?: number; ms?: number; summary?: string }): void {
     const arr = agents.value.slice()
     const i = arr.findIndex((a) => a.id === ev.id)
-    const lane = { id: ev.id, state: ev.state, count: ev.count, issues: ev.issues }
+    const prev = i >= 0 ? arr[i]! : undefined
+    const lane = { ...prev, id: ev.id, state: ev.state, count: ev.count ?? prev?.count, issues: ev.issues ?? prev?.issues, role: ev.role ?? prev?.role, title: ev.title ?? prev?.title, tokens: ev.tokens ?? prev?.tokens, ms: ev.ms ?? prev?.ms, summary: ev.summary ?? prev?.summary }
     if (i >= 0) arr[i] = lane
     else arr.push(lane)
     agents.value = arr
@@ -343,7 +347,11 @@ export function useWidgetAI(widgetId: string) {
     webSearch?: boolean
     /** Turbo: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed. */
     speed?: 'fast'
-  }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[] }> {
+    /** Plan mode: the model plans (todo list + approach) and writes no files this turn. */
+    plan?: boolean
+    /** Files the user @-mentioned — inlined in full for the model by the server. */
+    mentionedFiles?: string[]
+  }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[]; events: WidgetTurnEvent[] }> {
     const controller = beginWidgetAbort(widgetId)
     generating.value = true
     streamedCode.value = ''
@@ -356,6 +364,15 @@ export function useWidgetAI(widgetId: string) {
     searches.value = []
     probes.value = []
     agents.value = []
+    startedAt.value = Date.now()
+    events.value = []
+    outputChars.value = 0
+    // The turn's timeline, built in place on the shared reactive array so the transcript
+    // paints the pending message live; copied onto the message when the turn settles.
+    const recorder = createTurnRecorder({ getEvents: () => events.value })
+    // The platform transport reports the CURRENT round's cumulative prose; the recorder
+    // wants deltas. A full that no longer extends the last one is a new block.
+    let lastFull = ''
 
     // The durable record of what the agent DID this turn — persisted on the chat
     // message so the transcript survives reloads + cloud sync (not just the live feed).
@@ -382,10 +399,22 @@ export function useWidgetAI(widgetId: string) {
     // executors, so what the model sees never depends on who holds the key.
     const draft = createRepoDraft(input.previousFiles?.length ? input.previousFiles : versionFiles(null))
     // Private-mode executor: reads docs in-browser and applies the file tools locally.
-    const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
+    // A draft that reports what its last write did (the loop's transcript meta) — feature
+    // detected, so an older draft module still works with bare strings.
+    type MetaDraft = { lastChange?: unknown; lastOk?: boolean }
+    const withMeta = (content: string): string | ToolExecution => {
+      const d = draft as unknown as MetaDraft
+      if (!('lastChange' in d)) return content
+      const change = d.lastChange as (Record<string, unknown> & { op?: string }) | null | undefined
+      const meta = change
+        ? Object.fromEntries(['lines', 'bytes', 'line', 'replacements', 'added', 'removed'].filter((k) => typeof change[k] === 'number').map((k) => [k, change[k]]))
+        : undefined
+      return { content, ok: d.lastOk !== false, ...(meta && Object.keys(meta).length ? { meta } : {}) }
+    }
+    const executeTool = async (name: string, toolInput: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
       if (isRepoTool(name)) {
         const before = draft.revision
-        const result = draft.apply(name, toolInput)
+        const result = (draft.apply as (n: string, i: Record<string, unknown>, scope?: string) => string)(name, toolInput, ctx?.agent)
         if (draft.revision !== before) {
           capturedFiles = draft.snapshot()
           capturedCode = entryCode({ files: capturedFiles })
@@ -395,12 +424,12 @@ export function useWidgetAI(widgetId: string) {
           phase.value = 'writing'
         }
         // Only a WRITE earns the nudge (mirrors the server executors).
-        if (draft.revision === before) return result
+        if (draft.revision === before) return withMeta(result)
         const unprobed = unprobedHttpUrls(scannableCode({ files: draft.snapshot() }), probedUrls)
         const warn = unprobedTreeWarning(unprobed, probeWarned)
-        if (!warn) return result
+        if (!warn) return withMeta(result)
         probeWarned = true
-        return `${result}\n\n${warn}`
+        return withMeta(`${result}\n\n${warn}`)
       }
       if (name === 'write_widget') {
         const code = String((toolInput as { code?: unknown })?.code ?? '')
@@ -421,6 +450,12 @@ export function useWidgetAI(widgetId: string) {
         const result = writeWidgetToolResult(unprobed, probeWarned)
         if (unprobed.length) probeWarned = true
         return result
+      }
+      if (name === 'run_js') {
+        // BYOK: the loop runs in this tab, so the console is right here.
+        const { text, outcome } = await runWidgetConsole(widgetId, toolInput)
+        if (outcome.plot) recorder.plot(outcome.plot)
+        return { content: text, ok: outcome.ok }
       }
       if (name === 'probe_url') probedUrls.push(String((toolInput as { url?: unknown })?.url ?? ''))
       return docExec(name, toolInput)
@@ -463,6 +498,9 @@ export function useWidgetAI(widgetId: string) {
           deep: input.deepThink,
           webSearch: input.webSearch,
           speed: run.speed,
+          // Plan mode + @-mentioned files (the server inlines those in full).
+          ...(input.plan ? { plan: true } : {}),
+          ...(input.mentionedFiles?.length ? { mentionedFiles: input.mentionedFiles } : {}),
           // Durable-build job fields (platform mode): bind the turn to this widget so
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
@@ -481,10 +519,41 @@ export function useWidgetAI(widgetId: string) {
         tools: WIDGET_CHAT_TOOLS,
         executeTool,
         signal: controller.signal,
-        onText: (full) => { input.onText?.(full) },
-        onThinking: (delta) => { thinking.value += delta },
+        plan: input.plan,
+        // The browser loop's own deadline for spawning subagents (mirrors the route's).
+        deadlineAt: Date.now() + 300_000,
+        onText: (full) => {
+          if (full.startsWith(lastFull)) {
+            const delta = full.slice(lastFull.length)
+            if (delta) {
+              recorder.text(delta)
+              outputChars.value += delta.length
+            }
+          } else {
+            recorder.textBoundary()
+            recorder.text(full)
+            outputChars.value += full.length
+          }
+          lastFull = full
+          input.onText?.(full)
+        },
+        onTurnBoundary: () => {
+          lastFull = ''
+          recorder.textBoundary()
+        },
+        onThinking: (delta) => {
+          thinking.value += delta
+          recorder.thinking(delta)
+        },
+        onTodo: (items) => { recorder.todo(items) },
+        onPlot: (spec) => { recorder.plot(spec) },
+        // Platform: the server-side loop parked a run_js for this tab (see replTool.ts).
+        onBrowserTool: (ask) => { void answerBrowserTool(widgetId, ask, { onPlot: (spec) => recorder.plot(spec) }) },
+        onRoundUsage: (u, info) => { recorder.usage(u, info) },
         onPhase: (p) => { phase.value = p },
-        onToolStart: ({ name, input: toolInput, agent }) => {
+        onToolStart: (ev) => {
+          recorder.toolStart(ev)
+          const { name, input: toolInput, agent } = ev
           if (name === 'get_venue_doc') {
             phase.value = 'reading-docs'
             const path = String((toolInput as { path?: unknown })?.path ?? '')
@@ -511,7 +580,9 @@ export function useWidgetAI(widgetId: string) {
             streamedCode.value = ''
           }
         },
-        onToolEnd: ({ name, input: toolInput }) => {
+        onToolEnd: (ev) => {
+          recorder.toolEnd(ev)
+          const { name, input: toolInput } = ev
           const label = toolInputLabel(toolInput)
           if (name === 'probe_url') {
             const host = probeHostLabel(label)
@@ -527,8 +598,11 @@ export function useWidgetAI(widgetId: string) {
           markDone(docReads, (d) => d.path === label)
           finishAction('connector')
         },
-        // Concurrent agent lanes (the verifier) for the builder tab.
-        onAgent: applyAgent,
+        // Concurrent agent lanes (the verifier, subagents) for the task cards.
+        onAgent: (ev) => {
+          applyAgent(ev)
+          recorder.agent({ id: ev.id, state: ev.state, role: ev.role as 'research' | 'review' | 'verifier' | undefined, title: ev.title, count: ev.count, issues: ev.issues, tokens: ev.tokens, ms: ev.ms, summary: ev.summary })
+        },
         onApiSpec: input.onApiSpec,
         // The verifier: lints the written module (provider-aware in BYOK mode) and
         // probes its unverified endpoints while the model writes its prose, then
@@ -537,12 +611,14 @@ export function useWidgetAI(widgetId: string) {
           lint: buildVerifierLint(input.providers),
           snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
         },
-        onSearchStart: ({ query }) => {
+        onSearchStart: ({ toolUseId, query, agent }) => {
+          recorder.searchStart({ id: toolUseId, query, agent })
           phase.value = 'reading-docs'
           searches.value = [...searches.value, { query: query ?? '', done: false }]
           actions.push({ kind: 'web-search', detail: query, done: false })
         },
-        onSearchResult: ({ results, error: searchError }) => {
+        onSearchResult: ({ toolUseId, results, error: searchError, agent }) => {
+          recorder.searchEnd({ id: toolUseId, results, error: searchError, agent })
           const arr = searches.value.slice()
           for (let i = arr.length - 1; i >= 0; i--) {
             if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
@@ -566,17 +642,33 @@ export function useWidgetAI(widgetId: string) {
         },
         onWidgetCodeDelta: (code, path) => {
           if (code) {
+            const file = path ?? ''
+            // Each delta is the file so far: count its growth toward the status line's
+            // token estimate. A shorter snapshot is a new write starting over.
+            const before = file === streamPath.value ? streamedCode.value.length : 0
+            outputChars.value += Math.max(0, code.length - (code.length < before ? 0 : before))
             streamedCode.value = code
-            streamPath.value = path ?? ''
+            streamPath.value = file
+            recorder.writeStream(file)
             phase.value = 'writing'
           }
         },
         onUsage: trackUsage
       })
       phase.value = 'done'
-      return { text, code: capturedCode, files: capturedFiles, usage, thinking: thinking.value, actions }
+      const settled = recorder.settle()
+      // The legacy chip list is derived from the timeline; a build the server reported
+      // only as a `widget` record (no tool rows) still earns its 'writing' chip.
+      const derived = recorder.actions()
+      if (capturedCode && !derived.some((a) => a.kind === 'writing')) derived.push({ kind: 'writing', done: true })
+      return { text, code: capturedCode, files: capturedFiles, usage, thinking: thinking.value, actions: derived.length ? derived : actions, events: settled }
     } catch (e) {
-      if (controller.signal.aborted) throw e
+      if (controller.signal.aborted) {
+        // Keep what the timeline has: the stopped turn is shown as it ended.
+        events.value = recorder.settle({ stopped: true })
+        throw e
+      }
+      events.value = recorder.settle()
       error.value = e instanceof Error ? e.message : String(e)
       phase.value = 'error'
       throw e
@@ -610,7 +702,7 @@ export function useWidgetAI(widgetId: string) {
       // platform mode goes through the route, which also stops the sweep re-running the turn.
       if (mode.value === 'private') void settleByokBuild(turnId, true)
       else {
-        void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
+        void $fetch<unknown>('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
           // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
           // persistBuildResult's turn-id idempotency stops it duplicating anything.
         })
@@ -628,6 +720,7 @@ export function useWidgetAI(widgetId: string) {
    * spent (a cache write; no output), or null when nothing was sent.
    */
   async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean; speed?: 'fast' }): Promise<TokenUsage | null> {
+    await settleAiMode()
     const run = turnModel(model.value, input.speed)
     if (mode.value === 'private') {
       if (!apiKey.value) return null

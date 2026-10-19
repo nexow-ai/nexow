@@ -76,7 +76,7 @@ export async function handleSimpleKeyedProxy(body: SimpleKeyedProxyBody, cfg: Si
   try {
     // Timeout mirrors openHttp's 10s: FRED/Data.gov are prone to hanging, and a
     // proxy with no deadline occupies the Worker for as long as the platform allows.
-    return await $fetch(url, { method: 'GET', headers, timeout: 10_000 })
+    return await $fetch<unknown>(url, { method: 'GET', headers, timeout: 10_000 })
   } catch (err: unknown) {
     throw createError(proxyErrorResponse(err, cfg.label))
   }

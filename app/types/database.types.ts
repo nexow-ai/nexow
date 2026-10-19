@@ -673,6 +673,8 @@ export interface Database {
           status: string
           payload: Json
           phase: string | null
+          progress: Json | null
+          pending_tool: Json | null
           error: string | null
           attempts: number
           lease_until: string | null
@@ -692,6 +694,8 @@ export interface Database {
           status?: string
           payload: Json
           phase?: string | null
+          progress?: Json | null
+          pending_tool?: Json | null
           error?: string | null
           attempts?: number
           lease_until?: string | null
@@ -711,6 +715,8 @@ export interface Database {
           status?: string
           payload?: Json
           phase?: string | null
+          progress?: Json | null
+          pending_tool?: Json | null
           error?: string | null
           attempts?: number
           lease_until?: string | null
@@ -1338,6 +1344,7 @@ export interface Database {
           attempts: number
           consecutive_failures: number
           pause_reason: string | null
+          migrated_to: string | null
           paused_at: string | null
           created_at: string
           updated_at: string
@@ -1367,6 +1374,7 @@ export interface Database {
           attempts?: number
           consecutive_failures?: number
           pause_reason?: string | null
+          migrated_to?: string | null
           paused_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1396,6 +1404,7 @@ export interface Database {
           attempts?: number
           consecutive_failures?: number
           pause_reason?: string | null
+          migrated_to?: string | null
           paused_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1409,6 +1418,7 @@ export interface Database {
           snapshot: Json
           enabled: boolean
           pause_reason: string | null
+          migrated_to: string | null
           next_run_at: string | null
           lease_until: string | null
           attempts: number
@@ -1426,6 +1436,7 @@ export interface Database {
           snapshot: Json
           enabled?: boolean
           pause_reason?: string | null
+          migrated_to?: string | null
           next_run_at?: string | null
           lease_until?: string | null
           attempts?: number
@@ -1443,6 +1454,7 @@ export interface Database {
           snapshot?: Json
           enabled?: boolean
           pause_reason?: string | null
+          migrated_to?: string | null
           next_run_at?: string | null
           lease_until?: string | null
           attempts?: number
@@ -1830,6 +1842,8 @@ export interface Database {
           current_period_end: string | null
           cancel_at_period_end: boolean
           updated_at: string
+          vm_terms_version: number | null
+          vm_terms_accepted_at: string | null
         }
         Insert: {
           user_id: string
@@ -1841,6 +1855,8 @@ export interface Database {
           current_period_end?: string | null
           cancel_at_period_end?: boolean
           updated_at?: string
+          vm_terms_version?: number | null
+          vm_terms_accepted_at?: string | null
         }
         Update: {
           user_id?: string
@@ -1852,6 +1868,8 @@ export interface Database {
           current_period_end?: string | null
           cancel_at_period_end?: boolean
           updated_at?: string
+          vm_terms_version?: number | null
+          vm_terms_accepted_at?: string | null
         }
         Relationships: []
       }
@@ -3026,11 +3044,524 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Widget apps: one deployed backend per (lineage, deployer) — status, the
+       *  manifest snapshot the host enforces, plan limits, sweep lease/health (0166).
+       *  Deployer-read only; every write is the service role's. */
+      virtual_machines: {
+        Row: {
+          id: string
+          user_id: string
+          vm_key: string
+          os: string
+          size: string
+          provider: string
+          region: string
+          status: string
+          suspend_mode: string
+          server_id: string | null
+          snapshot_id: string | null
+          snapshot_size_gb: number | null
+          ipv4: string | null
+          price_cents_per_hour: number
+          running_since: string | null
+          last_metered_at: string | null
+          session_charged: number
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          last_error: string | null
+          pause_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          vm_key: string
+          os: string
+          size: string
+          provider: string
+          region: string
+          status?: string
+          suspend_mode?: string
+          server_id?: string | null
+          snapshot_id?: string | null
+          snapshot_size_gb?: number | null
+          ipv4?: string | null
+          price_cents_per_hour: number
+          running_since?: string | null
+          last_metered_at?: string | null
+          session_charged?: number
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          last_error?: string | null
+          pause_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          vm_key?: string
+          os?: string
+          size?: string
+          provider?: string
+          region?: string
+          status?: string
+          suspend_mode?: string
+          server_id?: string | null
+          snapshot_id?: string | null
+          snapshot_size_gb?: number | null
+          ipv4?: string | null
+          price_cents_per_hour?: number
+          running_since?: string | null
+          last_metered_at?: string | null
+          session_charged?: number
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          last_error?: string | null
+          pause_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      widget_app_deployments: {
+        Row: {
+          id: string
+          lineage_id: string
+          deployer_id: string
+          widget_id: string | null
+          slug: string
+          manifest: Json
+          version_id: string | null
+          tree_hash: string | null
+          script_name: string
+          status: string
+          status_error: string | null
+          plan_key: string | null
+          limits: Json | null
+          enabled: boolean
+          pause_reason: string | null
+          consecutive_failures: number
+          lease_until: string | null
+          attempts: number
+          last_run_at: string | null
+          last_ok_at: string | null
+          last_status: string | null
+          last_error: string | null
+          created_at: string
+          updated_at: string
+          deployed_at: string | null
+        }
+        Insert: {
+          id?: string
+          lineage_id: string
+          deployer_id: string
+          widget_id?: string | null
+          slug: string
+          manifest: Json
+          version_id?: string | null
+          tree_hash?: string | null
+          status?: string
+          status_error?: string | null
+          plan_key?: string | null
+          limits?: Json | null
+          enabled?: boolean
+          pause_reason?: string | null
+          consecutive_failures?: number
+          lease_until?: string | null
+          attempts?: number
+          last_run_at?: string | null
+          last_ok_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          created_at?: string
+          updated_at?: string
+          deployed_at?: string | null
+        }
+        Update: {
+          lineage_id?: string
+          deployer_id?: string
+          widget_id?: string | null
+          slug?: string
+          manifest?: Json
+          version_id?: string | null
+          tree_hash?: string | null
+          status?: string
+          status_error?: string | null
+          plan_key?: string | null
+          limits?: Json | null
+          enabled?: boolean
+          pause_reason?: string | null
+          consecutive_failures?: number
+          lease_until?: string | null
+          attempts?: number
+          last_run_at?: string | null
+          last_ok_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          updated_at?: string
+          deployed_at?: string | null
+        }
+        Relationships: []
+      }
+      /** One row per declared job of a widget app: its own cadence and claim (0166). */
+      widget_app_jobs: {
+        Row: {
+          deployment_id: string
+          name: string
+          schedule: string
+          interval_ms: number
+          enabled: boolean
+          next_run_at: string | null
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          pause_reason: string | null
+          last_run_at: string | null
+          last_ok_at: string | null
+          last_status: string | null
+          last_error: string | null
+        }
+        Insert: {
+          deployment_id: string
+          name: string
+          schedule: string
+          interval_ms: number
+          enabled?: boolean
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          last_run_at?: string | null
+          last_ok_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+        }
+        Update: {
+          schedule?: string
+          interval_ms?: number
+          enabled?: boolean
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          last_run_at?: string | null
+          last_ok_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+        }
+        Relationships: []
+      }
+      /** Widget app invocations — the Logs tab (0166). Deployer-read; in the realtime
+       *  publication. */
+      widget_app_runs: {
+        Row: {
+          id: string
+          deployment_id: string
+          deployer_id: string
+          trigger: string
+          name: string
+          status: string
+          started_at: string
+          finished_at: string | null
+          duration_ms: number | null
+          wa_calls: number
+          logs: Json
+          error: string | null
+          caller_id: string | null
+          summary: string | null
+          events: Json | null
+          usage: Json | null
+          model: string | null
+        }
+        Insert: {
+          id?: string
+          deployment_id: string
+          deployer_id: string
+          trigger: string
+          name: string
+          status: string
+          started_at?: string
+          finished_at?: string | null
+          duration_ms?: number | null
+          wa_calls?: number
+          logs?: Json
+          error?: string | null
+          caller_id?: string | null
+          summary?: string | null
+          events?: Json | null
+          usage?: Json | null
+          model?: string | null
+        }
+        Update: {
+          finished_at?: string | null
+          duration_ms?: number | null
+          wa_calls?: number
+          logs?: Json
+          error?: string | null
+          summary?: string | null
+          events?: Json | null
+          usage?: Json | null
+          model?: string | null
+        }
+        Relationships: []
+      }
+      /** ctx.db documents (0166). Reads are RLS-gated by the collection's declared
+       *  audience (private.can_read_app_rows); writes only via widget_app_rows_put /
+       *  widget_app_rows_delete. Removals are tombstones. */
+      widget_app_rows: {
+        Row: {
+          deployment_id: string
+          collection: string
+          id: string
+          data: Json
+          created_by: string | null
+          deleted: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          deployment_id: string
+          collection: string
+          id: string
+          data?: Json
+          created_by?: string | null
+          deleted?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          data?: Json
+          created_by?: string | null
+          deleted?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Live-row ledger per widget app, maintained by the rows RPCs (0166). */
+      widget_app_quota: {
+        Row: {
+          deployment_id: string
+          rows: number
+        }
+        Insert: {
+          deployment_id: string
+          rows?: number
+        }
+        Update: {
+          rows?: number
+        }
+        Relationships: []
+      }
+      /** Widget app roster (0166): status flips, never deletes. Self or deployer reads. */
+      widget_app_members: {
+        Row: {
+          deployment_id: string
+          user_id: string
+          role: string
+          status: string
+          joined_at: string
+          updated_at: string
+        }
+        Insert: {
+          deployment_id: string
+          user_id: string
+          role?: string
+          status?: string
+          joined_at?: string
+          updated_at?: string
+        }
+        Update: {
+          role?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Per-deployment sealed secrets (0166). Service role only — no client policy. */
+      widget_app_secrets: {
+        Row: {
+          deployment_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_fingerprint: string | null
+          updated_at: string
+        }
+        Insert: {
+          deployment_id: string
+          name: string
+          ciphertext: string
+          iv: string
+          key_fingerprint?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ciphertext?: string
+          iv?: string
+          key_fingerprint?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** ctx.wallet payment intents (0166); `id` is the on-chain memo. */
+      widget_app_payments: {
+        Row: {
+          id: string
+          deployment_id: string
+          payer_id: string | null
+          to_wallet: string
+          amount_base: number
+          signature: string | null
+          slot: number | null
+          status: string
+          reason: string | null
+          created_at: string
+          verified_at: string | null
+        }
+        Insert: {
+          id?: string
+          deployment_id: string
+          payer_id?: string | null
+          to_wallet: string
+          amount_base: number
+          signature?: string | null
+          slot?: number | null
+          status?: string
+          reason?: string | null
+          created_at?: string
+          verified_at?: string | null
+        }
+        Update: {
+          signature?: string | null
+          slot?: number | null
+          status?: string
+          reason?: string | null
+          verified_at?: string | null
+        }
+        Relationships: []
+      }
+      /** Per-day widget app metering (0166), written through widget_app_usage_bump. */
+      widget_app_usage: {
+        Row: {
+          deployment_id: string
+          day: string
+          trigger: string
+          invocations: number
+          errors: number
+          wall_ms: number
+          wa_calls: number
+          ai_tokens: number
+        }
+        Insert: {
+          deployment_id: string
+          day?: string
+          trigger: string
+          invocations?: number
+          errors?: number
+          wall_ms?: number
+          wa_calls?: number
+          ai_tokens?: number
+        }
+        Update: {
+          invocations?: number
+          errors?: number
+          wall_ms?: number
+          wa_calls?: number
+          ai_tokens?: number
+        }
+        Relationships: []
+      }
+      /** ctx.notify / ctx.emit delivery to the deployer's devices (0166) — the
+       *  agent_signals shape; recipient-read, in the realtime publication. */
+      widget_app_signals: {
+        Row: {
+          id: string
+          deployment_id: string
+          user_id: string
+          topic: string
+          payload: Json
+          delivery: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          deployment_id: string
+          user_id: string
+          topic: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
+        }
+        Update: {
+          payload?: Json
+          delivery?: string
+        }
+        Relationships: []
+      }
+      /** Camera widget photos and videos (0167). Bytes live in the private camera-roll bucket. */
+      camera_roll: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          source: string
+          filter_id: string
+          mime: string
+          storage_path: string
+          width: number
+          height: number
+          duration_ms: number
+          bytes: number
+          created_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          kind: string
+          source: string
+          filter_id?: string
+          mime: string
+          storage_path: string
+          width?: number
+          height?: number
+          duration_ms?: number
+          bytes: number
+          created_at?: string
+        }
+        Update: {
+          filter_id?: string
+          storage_path?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      debit_credits: {
+        Args: {
+          p_user_id: string
+          p_amount: number
+          p_kind: string
+          p_model: string
+          p_label: string
+          p_usage: Json
+          p_idempotency_key: string
+        }
+        Returns: number
+      }
+      accept_vm_terms: {
+        Args: { p_user: string; p_version: number }
+        Returns: boolean
+      }
+
       /** Delete anonymous performance samples older than the retention (0163, service role
        *  only; 7-day floor). Returns how many rows it removed. */
       purge_old_perf_samples: {
@@ -3938,6 +4469,82 @@ export interface Database {
       cancel_connection_request: {
         Args: { p_request: string }
         Returns: string
+      }
+      /** The canonical deployment of a widget lineage — the marketplace originator's
+       *  when live, else the oldest — or null (0166, service role). */
+      widget_app_canonical: {
+        Args: { p_lineage: string }
+        Returns: string | null
+      }
+      /** owner / admin / member / user / anon for one viewer of one app (0166, service role). */
+      widget_app_role: {
+        Args: { p_deployment: string; p_viewer: string | null }
+        Returns: string
+      }
+      /** The ACTIVE deployment id under /<username>/apps/<slug>, or null (0166, service role). */
+      resolve_widget_app: {
+        Args: { p_username: string; p_slug: string }
+        Returns: string | null
+      }
+      /** ctx.app.join — the one authenticated write; honours membership.join and raises
+       *  notSignedIn / notDeployed / joinClosed / banned (0166). */
+      widget_app_join: {
+        Args: { p_deployment: string }
+        Returns: Json
+      }
+      /** Discovery for /<username>/apps/<slug>: name, join mode, canonical flag and the
+       *  caller's standing; `{found:false}` when nothing is live (0166). */
+      widget_app_info: {
+        Args: { p_username: string; p_slug: string }
+        Returns: Json
+      }
+      /** ctx.db write: upsert one document under the plan's row cap; null when the cap
+       *  refuses a new row (0166, service role). */
+      widget_app_rows_put: {
+        Args: {
+          p_deployment: string
+          p_collection: string
+          p_id: string
+          p_data: Json
+          p_created_by: string | null
+          p_row_cap: number
+        }
+        Returns: Json
+      }
+      /** ctx.db delete: tombstone one document; false when nothing was live (0166). */
+      widget_app_rows_delete: {
+        Args: { p_deployment: string; p_collection: string; p_id: string }
+        Returns: boolean
+      }
+      /** ctx.db find: live documents matching the bounded where DSL (0166). */
+      widget_app_rows_find: {
+        Args: {
+          p_deployment: string
+          p_collection: string
+          p_where: Json | null
+          p_sort: string | null
+          p_limit: number | null
+          p_offset: number | null
+        }
+        Returns: Json
+      }
+      /** ctx.db count over the same where DSL (0166). */
+      widget_app_rows_count: {
+        Args: { p_deployment: string; p_collection: string; p_where: Json | null }
+        Returns: number
+      }
+      /** Upsert-add today's metering counters for one trigger kind (0166, service role). */
+      widget_app_usage_bump: {
+        Args: {
+          p_deployment: string
+          p_trigger: string
+          p_invocations: number
+          p_errors: number
+          p_wall_ms: number
+          p_wa_calls: number
+          p_ai_tokens: number
+        }
+        Returns: undefined
       }
     }
     Enums: {

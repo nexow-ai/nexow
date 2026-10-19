@@ -237,7 +237,7 @@ export function useScreenCollab() {
 
   async function addMember(sessionId: string, profileId: string): Promise<{ error?: CollabErrorKey }> {
     try {
-      await $fetch('/api/screens/collab/members', {
+      await $fetch<unknown>('/api/screens/collab/members', {
         method: 'POST',
         body: { sessionId, profileId }
       })

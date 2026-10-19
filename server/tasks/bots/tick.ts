@@ -89,6 +89,9 @@ export default defineTask({
       .from('bots')
       .select('*')
       .eq('enabled', true)
+      // A migrated bot is already paused (pause_reason 'migrated'), but its widget
+      // app runs in its place now — never tick it, whatever a later toggle does.
+      .is('migrated_to', null)
       .lte('next_run_at', nowIso)
       .or(leaseFree)
       .order('next_run_at', { ascending: true })

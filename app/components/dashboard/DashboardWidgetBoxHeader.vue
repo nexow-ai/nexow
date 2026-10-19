@@ -19,6 +19,7 @@ import {
 } from '~/composables/widgets/useWidgetEditorTab'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
@@ -75,18 +76,24 @@ const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
 const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
 
-// A phone widget has no chat, code, wires or stats to open — its one editor is
-// the phone's settings, so the cluster collapses to that single button.
+// App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
+// the shared map is written wherever the active version is read. A phone widget has no
+// chat, code, wires or stats to open — its one editor is the phone's settings.
+const appState = useWidgetAppState()
+const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
 const phoneWidgets = usePhoneWidgets()
-const editorTabButtons = computed(() =>
-  phoneWidgets.isPhoneWidget(props.widgetId)
-    ? [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
-    : WIDGET_EDITOR_TABS.map((id) => ({
+const editorTabButtons = computed(() => {
+  if (phoneWidgets.isPhoneWidget(props.widgetId)) {
+    return [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
+  }
+  return WIDGET_EDITOR_TABS
+    .filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
+    .map((id) => ({
       id,
       icon: WIDGET_EDITOR_TAB_META[id].icon,
       labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
     }))
-)
+})
 
 function openEditorTab(tab: WidgetEditorTab) {
   editorTabs.open(props.widgetId, tab)
@@ -302,7 +309,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
         id: 'close',
         icon: props.widgetLocked ? 'i-lucide-lock' : 'i-lucide-x',
         label: props.widgetLocked ? t('widget.unlockWidget') : t('widget.closeWidget'),
-        kbds: props.widgetLocked ? undefined : kbdsFor('remove-widget'),
+        kbds: props.widgetLocked ? kbdsFor('toggle-widget-lock') : kbdsFor('remove-widget'),
         danger: !props.widgetLocked,
         onSelect: () => props.widgetLocked ? emit('toggleLock') : emit('remove')
       }]
@@ -360,6 +367,7 @@ function onDblClick(e: MouseEvent) {
              for its account / status detail (standard connections + custom fetch). -->
         <WidgetsConnectionsIcons v-if="shows('connections')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsPublicBadge v-if="shows('publicBadge')" :widgets="[{ id: widgetId, title }]" />
+        <WidgetsAppBadge v-if="shows('publicBadge') && isApp" :widget-id="widgetId" />
         <WidgetsPublishLinks v-if="shows('publishLinks')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
       </div>
@@ -582,7 +590,7 @@ function onDblClick(e: MouseEvent) {
         <UTooltip
           v-if="shows('close') && (!isLocked || (widgetLocked && !dashboardLocked))"
           :text="widgetLocked ? $t('widget.unlockWidget') : $t('widget.closeWidget')"
-          :kbds="widgetLocked ? undefined : kbdsFor('remove-widget')"
+          :kbds="widgetLocked ? kbdsFor('toggle-widget-lock') : kbdsFor('remove-widget')"
         >
           <UiLockCloseButton
             :locked="!!widgetLocked"

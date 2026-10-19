@@ -43,6 +43,50 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NUXT_SECRETS_KEY --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NUXT_SECRETS_KEY --env stg`  (stg — `nexow-stg`)
 
+## Widget apps: Workers for Platforms (optional)
+
+### `NUXT_CF_ACCOUNT_ID` (optional)
+
+- `wrangler secret put NUXT_CF_ACCOUNT_ID`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_CF_ACCOUNT_ID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_CF_ACCOUNT_ID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_CF_API_TOKEN` (optional)
+
+- `wrangler secret put NUXT_CF_API_TOKEN`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_CF_API_TOKEN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_CF_API_TOKEN --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_WIDGET_APPS_SIGNING_KEY` (optional)
+
+- `wrangler secret put NUXT_WIDGET_APPS_SIGNING_KEY`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_WIDGET_APPS_SIGNING_KEY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_WIDGET_APPS_SIGNING_KEY --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_WIDGET_APPS_NAMESPACE` (optional)
+
+- `wrangler secret put NUXT_WIDGET_APPS_NAMESPACE`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_WIDGET_APPS_NAMESPACE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_WIDGET_APPS_NAMESPACE --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_WIDGET_APPS_SERVICE_NAME` (optional)
+
+- `wrangler secret put NUXT_WIDGET_APPS_SERVICE_NAME`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_WIDGET_APPS_SERVICE_NAME --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_WIDGET_APPS_SERVICE_NAME --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_WIDGET_APPS_ENGINE` (optional)
+
+- `wrangler secret put NEXOW_WIDGET_APPS_ENGINE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_WIDGET_APPS_ENGINE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_WIDGET_APPS_ENGINE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_WIDGET_APPS_ORIGIN` (optional)
+
+- `wrangler secret put NEXOW_WIDGET_APPS_ORIGIN`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_WIDGET_APPS_ORIGIN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_WIDGET_APPS_ORIGIN --env stg`  (stg — `nexow-stg`)
+
 ## Server request guard (all optional; sensible defaults)
 
 ### `NEXOW_PLATFORM_CODEGEN` (required)
@@ -158,6 +202,12 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_RUM_RPM`  (production (top-level) — `nexow`)
 - `wrangler secret put NEXOW_RUM_RPM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_RUM_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_WIDGET_APP_RPM` (optional)
+
+- `wrangler secret put NEXOW_WIDGET_APP_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_WIDGET_APP_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_WIDGET_APP_RPM --env stg`  (stg — `nexow-stg`)
 
 ### `NEXOW_PHONE_RPM` (optional)
 

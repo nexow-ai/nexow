@@ -121,6 +121,9 @@ const FILTERS: { key: KindFilter, labelKey: string, icon: string }[] = [
   { key: 'all', labelKey: 'links.filterAll', icon: 'i-lucide-grid-2x2' },
   { key: 'widget', labelKey: 'links.filterWidgets', icon: 'i-lucide-layout-dashboard' },
   { key: 'connection', labelKey: 'links.filterConnections', icon: 'i-lucide-plug' },
+  { key: 'backend', labelKey: 'links.filterBackends', icon: 'i-lucide-server' },
+  // The pre-conversion kinds: an attachment made before bots and agents became
+  // widgets keeps its kind, so the chip stays until the last one is gone.
   { key: 'bot', labelKey: 'links.filterBots', icon: 'i-lucide-bot' },
   { key: 'agent', labelKey: 'links.filterAgents', icon: 'i-lucide-brain-circuit' }
 ]
@@ -161,6 +164,7 @@ const hasMatches = computed(() => widgetMatches.value.length > 0 || sourceMatche
  *  create a bot you already have. */
 const EMPTY_KIND_KEY: Partial<Record<KindFilter, string>> = {
   widget: 'links.noWidgetsToLink',
+  backend: 'links.noBackendsYet',
   bot: 'links.noBotsYet',
   agent: 'links.noAgentsYet'
 }
@@ -187,7 +191,7 @@ const loadingKind = computed(
  *  out whether you own any agents costs a click on a filter that may then tell you
  *  "none" — the counts answer that before you press anything. */
 const kindCounts = computed<Record<KindFilter, number>>(() => {
-  const counts = { all: 0, widget: inventory.widgets.value.length, connection: 0, bot: 0, agent: 0 }
+  const counts = { all: 0, widget: inventory.widgets.value.length, connection: 0, bot: 0, agent: 0, backend: 0 }
   for (const s of inventory.sources.value) counts[s.kind]++
   counts.all = counts.widget + inventory.sources.value.length
   return counts
@@ -200,14 +204,16 @@ const myLinks = computed(() =>
 const KIND_ICON: Record<AttachmentKind, string> = {
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
+  agent: 'i-lucide-brain-circuit',
+  backend: 'i-lucide-server'
 }
 
 /** Singular, for a single row — the filter chips' plurals read wrong on one item. */
 const KIND_LABEL_KEY: Record<AttachmentKind, string> = {
   connection: 'links.kindConnection',
   bot: 'links.kindBot',
-  agent: 'links.kindAgent'
+  agent: 'links.kindAgent',
+  backend: 'links.kindBackend'
 }
 
 interface AttachmentRow {

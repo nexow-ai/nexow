@@ -11,7 +11,7 @@
 // Account panel share one list without a provider. record() is fire-and-forget: a
 // notice must never break or delay the thing that raised it.
 
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   addNoticeEvent,
   clearNoticeEvents,
@@ -29,6 +29,27 @@ const _entries = ref<NoticeEvent[]>([])
 const _loaded = ref(false)
 let _loading: Promise<void> | null = null
 let _applierBound = false
+
+/**
+ * The unread watermark for ALERT notices — the one kind that asks for attention (a
+ * backend's ctx.notify, a quota warning). Device-local on purpose: "seen" is a fact
+ * about this screen, not the account, and it replaced the alert inbox's
+ * `nexow-inbox-seen` when backend alerts moved into this history. Alerts newer than
+ * it count toward the app-icon badge (useAppBadge) until the Notices tab is opened.
+ */
+const SEEN_KEY = 'nexow-notices-seen'
+
+function readSeen(): number {
+  if (typeof localStorage === 'undefined') return 0
+  try {
+    const v = Number(localStorage.getItem(SEEN_KEY))
+    return Number.isFinite(v) ? v : 0
+  } catch {
+    return 0
+  }
+}
+
+const _lastSeen = ref<number>(readSeen())
 
 /** The device-local log this store replaces. Drained into the store on first load. */
 const LEGACY_KEY = 'nexow-notice-history'
@@ -152,7 +173,21 @@ export function useNoticeHistory() {
     await clearNoticeEvents()
   }
 
-  return { entries: _entries, loaded: _loaded, load, refresh, record, clear }
+  /** Alert notices newer than the watermark — the badge's share of the history. */
+  const unreadAlerts = computed(() =>
+    _entries.value.reduce((n, e) => n + (e.kind === 'alert' && e.at > _lastSeen.value ? 1 : 0), 0)
+  )
+
+  /** Mark everything currently in the history as seen (the Notices tab on open). */
+  function markSeen(): void {
+    _lastSeen.value = Date.now()
+    if (typeof localStorage === 'undefined') return
+    try {
+      localStorage.setItem(SEEN_KEY, String(_lastSeen.value))
+    } catch { /* private mode / quota — the in-memory watermark still clears the badge */ }
+  }
+
+  return { entries: _entries, loaded: _loaded, lastSeen: _lastSeen, unreadAlerts, load, refresh, record, clear, markSeen }
 }
 
 /** Test hook: drop the singleton so each case starts from an empty history. */
@@ -160,6 +195,7 @@ export function __resetNoticeHistory(): void {
   _entries.value = []
   _loaded.value = false
   _loading = null
+  _lastSeen.value = readSeen()
 }
 
 export { isNoticeEvent, type NoticeEvent }

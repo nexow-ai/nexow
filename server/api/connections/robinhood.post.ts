@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await $fetch(`${ROBINHOOD_HOST}${pathWithQuery}`, {
+    return await $fetch<unknown>(`${ROBINHOOD_HOST}${pathWithQuery}`, {
       method: method as 'GET' | 'POST',
       headers: {
         'x-api-key': apiKey,

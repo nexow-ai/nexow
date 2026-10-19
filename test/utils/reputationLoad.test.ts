@@ -41,6 +41,7 @@ function chain(table: string) {
       state.filters.push({ table, column, value })
       return links
     },
+    neq: () => links,
     or: () => links,
     limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => {

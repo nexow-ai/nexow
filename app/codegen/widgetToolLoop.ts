@@ -8,10 +8,13 @@
 // two modes can never drift in which tools exist, how thinking blocks are carried
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
-import { FAST_MODE_BETA, cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
+import { PLOT_DATA_TOOL, RUN_JS_TOOL, parsePlotSpec, type PlotSpec } from './replTool'
+import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
 import { CodegenOutputTruncatedError } from './credits'
-import { usageFromMessage, type TokenUsage } from './usage'
+import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
+import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, stripFencedCode, type SubagentRole } from './agentBrief'
+import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type WidgetTodoItem, type WidgetToolMeta } from './turnEvents'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
 import { canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
 
@@ -279,6 +282,85 @@ export const REPO_TOOLS: ToolDef[] = [
   MOVE_FILE_TOOL
 ]
 
+// ───────────────────────── planning + delegation tools ─────────────────────────
+// Both are handled INSIDE the loop (like write_api_spec), never by an executor, so the
+// three executors cannot drift. They sit in the static chat toolset — not armed per
+// call — because the prewarm routes send WIDGET_CHAT_TOOLS too, and the tools array is
+// part of the cache prefix: arming them per call would put the warm-up and the turn
+// on different prefixes.
+
+/** The model's todo list for the turn (Claude Code's TodoWrite): replaced whole on
+ *  every call, rendered as a live checklist in the transcript. */
+export const SET_TODOS_TOOL: ToolDef = {
+  name: 'set_todos',
+  description:
+    'Replace your todo list for this turn (the whole list, every call). Call it before the first '
+    + 'file tool on any request needing 3+ steps, with 3–7 short items, then again only when an '
+    + "item's status changes. The user sees it as a live checklist, so never repeat it in prose.",
+  input_schema: {
+    type: 'object',
+    properties: {
+      items: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 10,
+        items: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: 'One step, imperative, under 80 characters.' },
+            status: { type: 'string', enum: ['pending', 'in_progress', 'done'] }
+          },
+          required: ['text', 'status']
+        }
+      }
+    },
+    required: ['items']
+  }
+}
+
+/** Delegation (Claude Code's Task): a nested loop with the SAME cached prefix, a role
+ *  brief as its only message, a tool whitelist, its own time box and a share of the
+ *  turn's round budget. See runSubagent. */
+export const RUN_AGENT_TOOL: ToolDef = {
+  name: 'run_agent',
+  description:
+    'Delegate a self-contained task to an agent that shares your context but cannot write files, '
+    + "delegate or set todos. role 'research': find AND verify a data source or API shape; returns "
+    + "ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED. role 'review': read the current files and "
+    + 'report defects as numbered findings, or NO ISSUES. The agent sees none of this conversation: '
+    + "put everything it needs in task (venue, URL, file names, the user's words). Calls in one "
+    + 'message run in parallel. Max 3 per turn.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      role: { type: 'string', enum: ['research', 'review'] },
+      task: { type: 'string', description: 'Everything the agent needs, self-contained. Under 2000 characters.' }
+    },
+    required: ['role', 'task']
+  }
+}
+
+/** Subagents one turn may spawn. */
+export const MAX_SUBAGENTS_PER_TURN = 3
+/** Model rounds the turn's subagents may spend between them, on top of the parent's
+ *  maxRounds + 1 repair round. The credit gate reserves the same number (route + sweep). */
+export const SUBAGENT_ROUND_BUDGET = 10
+/** Rounds the parent always keeps for itself (its answer + the verifier's repair). */
+const PARENT_RESERVE = 2
+/** Wall-clock box per child; research probes real endpoints, review only reads. */
+const SUBAGENT_TIMEOUT_MS: Record<SubagentRole, number> = { research: 100_000, review: 60_000 }
+/** No child starts with less than this left in the turn: it would time out, then the
+ *  route's timeout would requeue the WHOLE turn to the sweep and spend it all again. */
+const MIN_SUBAGENT_TIME_MS = 120_000
+/** Safety margin kept between a child's time box and the turn's deadline. */
+const SUBAGENT_DEADLINE_MARGIN_MS = 15_000
+/** A parent whose output budget was capped this low by the credit gate runs alone. */
+const SUBAGENT_MIN_PARENT_MAX_TOKENS = 16_000
+const SUBAGENT_MAX_TOKENS = 8_000
+const SUBAGENT_RESULT_MAX_CHARS = 4_000
+const SUBAGENT_SUMMARY_MAX_CHARS = 1_500
+const SUBAGENT_TITLE_MAX_CHARS = 80
+
 /** Chat-mode toolset: read references and probe endpoints on demand, AND edit the widget's
  *  files through tools, so prose and code stay on separate channels. */
 export const WIDGET_CHAT_TOOLS: ToolDef[] = [
@@ -286,6 +368,10 @@ export const WIDGET_CHAT_TOOLS: ToolDef[] = [
   PROBE_URL_TOOL,
   SEARCH_PUBLIC_APIS_TOOL,
   ...REPO_TOOLS,
+  SET_TODOS_TOOL,
+  RUN_AGENT_TOOL,
+  RUN_JS_TOOL,
+  PLOT_DATA_TOOL,
   // Kept, and kept LAST, as a deprecated alias that writes the entry file. The
   // widgets:build sweep replays payloads recorded before the file tools existed, and a
   // model with a strong prior may still reach for it; both must keep working.
@@ -428,8 +514,17 @@ export interface WidgetToolLoopOptions {
   history?: ChatTurn[]
   /** Tools to expose; pass [] to run a plain single-turn generation. */
   tools: ToolDef[]
-  /** Resolve a tool call to a string result fed back to the model. */
-  executeTool: (name: string, input: Record<string, unknown>) => Promise<string>
+  /** Resolve a tool call to the result fed back to the model: a string, or a ToolExecution
+   *  carrying `ok` and structured `meta` for the transcript row. `ctx.agent` names the
+   *  subagent lane calling (absent = the builder), so a draft can scope its reads. */
+  executeTool: (name: string, input: Record<string, unknown>, ctx?: ToolCallContext) => Promise<string | ToolExecution>
+  /** Plan mode: this turn plans and changes nothing — the write tools (and write_api_spec)
+   *  are refused with a steer; reads, probes, docs, search and delegation still run. */
+  plan?: boolean
+  /** Arms run_agent (chat mode). `deadlineAt` is the turn's hard end (epoch ms): no child
+   *  starts without MIN_SUBAGENT_TIME_MS left, and every child's box is clamped to it.
+   *  Absent = delegation is off for this run (one-shot mode, the sweep's re-runs). */
+  agents?: { deadlineAt: number; budget?: RoundBudget }
   /** The VERIFIER agent (chat mode): as soon as write_widget lands, lint the module
    *  and probe its unverified ctx.data.http() endpoints — concurrently with the
    *  model writing its prose — then spend up to `maxRepairRounds` automatic extra
@@ -469,15 +564,30 @@ export interface WidgetToolLoopOptions {
    * something that is then silently dropped. See ~/codegen/apiSpecTool.
    */
   onApiSpec?: (spec: WidgetApiSpec) => void
-  /** A tool call is about to run (before executeTool). `agent` attributes it to a
-   *  concurrent lane ('verifier'); absent = the main builder. */
-  onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
-  /** A tool call finished (after executeTool resolves/throws). */
-  onToolEnd?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  /** A tool call is about to run (before executeTool). `id` is the tool_use id (synthetic
+   *  for the verifier's probes); `agent` attributes it to a concurrent lane — 'verifier' or a
+   *  subagent's tool_use id; absent = the main builder. */
+  onToolStart?: (info: { id?: string; name: string; input: Record<string, unknown>; agent?: string }) => void
+  /** A tool call finished (after executeTool resolves/throws, or a refusal): whether it
+   *  succeeded, what the model was told, structured meta for the row, and how long it took. */
+  onToolEnd?: (info: {
+    id?: string
+    name: string
+    input: Record<string, unknown>
+    ok: boolean
+    result: string
+    meta?: WidgetToolMeta
+    ms: number
+    agent?: string
+  }) => void
+  /** The model replaced its todo list (set_todos) — the whole list, every time. */
+  onTodo?: (items: WidgetTodoItem[]) => void
+  /** The model drew a chart inline (plot_data) — validated and capped. */
+  onPlot?: (spec: PlotSpec) => void
   /** The model kicked off a web_search server-tool call (query known). */
-  onSearchStart?: (info: { toolUseId: string; query?: string }) => void
+  onSearchStart?: (info: { toolUseId: string; query?: string; agent?: string }) => void
   /** A web_search returned (or errored) — results for the recorded action list. */
-  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string }) => void
+  onSearchResult?: (info: { toolUseId: string; results: WidgetSearchResult[]; error?: string; agent?: string }) => void
   /** Incremental write_file / write_widget tool input as the model streams the source
    *  (chat mode). See WidgetCodePatch: `replace` opens a file, `append` extends
    *  it. NEVER the whole snapshot per event — that was quadratic (see below). */
@@ -488,13 +598,88 @@ export interface WidgetToolLoopOptions {
   /** Fired after each completed assistant turn with THAT TURN's token usage (tool
    *  turns included — they're billed too). The caller accumulates; turns whose
    *  response carries no usage (fakes/partials) report nothing. */
-  onUsage?: (turnUsage: TokenUsage) => void
+  onUsage?: (turnUsage: TokenUsage, info: { round: number; agent?: string }) => void
   /** Hard cap on assistant turns (tool round-trips + 1). */
   maxRounds?: number
   /** Aborts the in-flight generation — wired by the server route to a client
    *  disconnect (ReadableStream.cancel) or an overall timeout, so an abandoned or
    *  stalled run stops spending tokens. */
   signal?: AbortSignal
+}
+
+/**
+ * The model rounds one turn may spend, shared between the builder and its subagents.
+ * The parent takes one per model call; a child takes one too but must leave
+ * PARENT_RESERVE behind, so a research agent can never consume the parent's answer
+ * round or the verifier's repair round.
+ */
+export interface RoundBudget {
+  /** Claim one round; false when none is left past `reserve`. */
+  take(reserve?: number): boolean
+  readonly remaining: number
+}
+
+export function createRoundBudget(total: number): RoundBudget {
+  let remaining = Math.max(0, Math.floor(total))
+  return {
+    take(reserve = 0) {
+      if (remaining - reserve <= 0) return false
+      remaining--
+      return true
+    },
+    get remaining() {
+      return remaining
+    }
+  }
+}
+
+/** A refusal for a tool the current lane may not call, or null to proceed. */
+type ToolPolicy = (name: string) => string | null
+
+const WRITE_TOOL_NAMES = new Set(['write_file', 'edit_file', 'delete_file', 'move_file', 'write_widget', 'write_api_spec'])
+
+/** Plan mode: nothing that changes the widget. */
+function planModePolicy(name: string): string | null {
+  return WRITE_TOOL_NAMES.has(name)
+    ? 'Plan mode: this turn plans and does not change files. Put this change in set_todos and the approach; the user will answer "Build it" to run it.'
+    : null
+}
+
+/** A subagent lane: its role's whitelist, and never delegation or todos. */
+function rolePolicy(role: SubagentRole): ToolPolicy {
+  const allowed = SUBAGENT_TOOLS[role]
+  return (name) => {
+    if (name === 'run_agent') return 'Agents cannot delegate. Finish your own task and report.'
+    if (allowed.includes(name)) return null
+    return `Tool '${name}' is not available to the ${role} agent. Use only: ${allowed.join(', ')}. If you already have what you need, reply with your report now.`
+  }
+}
+
+/** Coerce an executor's answer into the structured form. */
+function normalizeToolResult(out: string | ToolExecution): ToolExecution {
+  return typeof out === 'string' ? { content: out } : out
+}
+
+/** set_todos input → a clean list, or null when the shape is wrong. */
+function normalizeTodos(input: Record<string, unknown>): WidgetTodoItem[] | null {
+  const raw = input.items
+  if (!Array.isArray(raw) || !raw.length) return null
+  const items: WidgetTodoItem[] = []
+  for (const it of raw.slice(0, 10)) {
+    const o = (it ?? {}) as { text?: unknown; status?: unknown }
+    const text = typeof o.text === 'string' ? o.text.trim() : ''
+    const status = o.status === 'in_progress' || o.status === 'done' ? o.status : o.status === 'pending' ? 'pending' : null
+    if (!text || !status) return null
+    items.push({ text, status })
+  }
+  return items.length ? items : null
+}
+
+/** What runWidgetToolLoop knows about itself when it runs as a subagent. */
+interface LoopInternals {
+  depth: number
+  budget: RoundBudget
+  policy: ToolPolicy | null
 }
 
 /**
@@ -763,7 +948,7 @@ export function widgetPrewarmRequest(base: ReturnType<typeof widgetRequestBase>,
  * verbatim in the next request, which the API requires when extended thinking and
  * tool use are combined.
  */
-export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<string> {
+export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?: LoopInternals): Promise<string> {
   // Chat mode seeds the loop with the full conversation; one-shot mode with a single
   // built user message. Either way the loop appends assistant/tool turns from here.
   const isChat = Boolean(opts.history?.length)
@@ -772,6 +957,15 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     : [{ role: 'user', content: opts.userContent }]
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = ''
+  // Who this loop is: the builder (depth 0) or a subagent lane. The round budget is
+  // shared down the tree; the policy is the lane's tool whitelist (or plan mode's).
+  const depth = internals?.depth ?? 0
+  const budget = internals?.budget ?? opts.agents?.budget ?? createRoundBudget(maxRounds + 1 + SUBAGENT_ROUND_BUDGET)
+  const policy: ToolPolicy | null = internals?.policy ?? (opts.plan ? planModePolicy : null)
+  const timeLeft = () => (opts.agents?.deadlineAt ?? Number.POSITIVE_INFINITY) - Date.now()
+  let roundNo = 0
+  let spawned = 0
+  let lastTodos: string | null = null
   // Model, thinking, effort, system and tools — the cache prefix, shared with the
   // pre-warm (see widgetRequestBase). write_api_spec is offered ONLY when the caller
   // passed onApiSpec, so an executor that cannot persist a spec never invites the model
@@ -808,6 +1002,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
    * to any later run whose code still calls the same endpoint.
    */
   const verifierVerdicts = new Map<string, string | null>()
+  let verifierProbeNo = 0
 
   /** Lint + probe the written tree. Started (never awaited) the moment a round
    *  changes it, so it overlaps the model's next round; the repair phase below is
@@ -830,14 +1025,18 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
           const verdicts = await Promise.all(
             targets.map(async (url) => {
               const input = { url }
-              opts.onToolStart?.({ name: 'probe_url', input, agent: 'verifier' })
+              const id = `verifier-${++verifierProbeNo}`
+              const began = Date.now()
+              opts.onToolStart?.({ id, name: 'probe_url', input, agent: 'verifier' })
               let out: string
+              let ok = true
               try {
-                out = await opts.executeTool('probe_url', input)
+                out = normalizeToolResult(await opts.executeTool('probe_url', input, { agent: 'verifier' })).content
               } catch (e) {
+                ok = false
                 out = `Probe failed before reaching the API: ${e instanceof Error ? e.message : String(e)}`
               }
-              opts.onToolEnd?.({ name: 'probe_url', input, agent: 'verifier' })
+              opts.onToolEnd?.({ id, name: 'probe_url', input, ok, result: out, meta: toolMetaFromResult('probe_url', out), ms: Date.now() - began, agent: 'verifier' })
               const verdict = probeIssue(url, out)
               verifierVerdicts.set(url, verdict)
               return verdict
@@ -859,31 +1058,196 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     })()
   }
 
+  type ToolResultBlock = { type: 'tool_result'; tool_use_id?: string; content: string; is_error?: boolean }
+
   /** Execute one tool call and shape its tool_result. Shared by the round runner's
-   *  parallel dispatch below. */
-  const executeOne = async (tu: ContentBlock): Promise<{ type: 'tool_result'; tool_use_id?: string; content: string }> => {
+   *  parallel dispatch below. Every path — refusal, invalid input, internal tool,
+   *  executor — emits exactly one onToolStart and one onToolEnd, so the transcript is
+   *  a complete account of what the model asked for. */
+  const executeOne = async (tu: ContentBlock, raw: string | undefined): Promise<ToolResultBlock> => {
     const name = tu.name ?? ''
     const input = (tu.input ?? {}) as Record<string, unknown>
+    const id = tu.id
+    const began = Date.now()
+    opts.onToolStart?.({ id, name, input })
+    const end = (ok: boolean, result: string, meta?: WidgetToolMeta) => {
+      opts.onToolEnd?.({ id, name, input, ok, result, meta: meta ?? toolMetaFromResult(name, result), ms: Date.now() - began })
+    }
+    const refuse = (content: string): ToolResultBlock => {
+      end(false, content)
+      return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content }
+    }
+    // Strict-parse an eager-streamed input first (the API did not validate it), then
+    // the lane's policy — a plan-mode write or a subagent reaching past its whitelist.
+    const bad = invalidToolInput(tools.find((t) => t.name === name) as ToolDef | undefined, tu.input, raw)
+    if (bad) return refuse(bad)
+    const refusal = policy?.(name) ?? null
+    if (refusal) return refuse(refusal)
     if (name === 'probe_url' && typeof input.url === 'string') probed.push(input.url)
     if (name === 'write_widget' && typeof input.code === 'string' && input.code.trim()) writtenCode = input.code
-    opts.onToolStart?.({ name, input })
     // Handled HERE, not in any executor's dispatcher: all four executors share
     // this loop, so arming it once arms it everywhere and none of them can
     // answer "Unknown tool: write_api_spec" (see ~/codegen/apiSpecTool).
     if (name === 'write_api_spec' && opts.onApiSpec) {
       const outcome = applyApiSpecTool(input)
       if (outcome.spec) opts.onApiSpec(outcome.spec)
-      opts.onToolEnd?.({ name, input })
+      end(Boolean(outcome.spec), outcome.message)
       return { type: 'tool_result' as const, tool_use_id: tu.id, content: outcome.message }
     }
-    let out: string
-    try {
-      out = await opts.executeTool(name, input)
-    } catch (e) {
-      out = `Error reading doc: ${e instanceof Error ? e.message : String(e)}`
+    if (name === 'set_todos') {
+      const items = normalizeTodos(input)
+      if (!items) return refuse('set_todos needs items: [{ text, status: "pending" | "in_progress" | "done" }], 1 to 10 of them.')
+      const key = JSON.stringify(items)
+      if (key === lastTodos) {
+        const msg = 'Todo list unchanged — call set_todos only when a status changes.'
+        end(true, msg)
+        return { type: 'tool_result' as const, tool_use_id: tu.id, content: msg }
+      }
+      lastTodos = key
+      opts.onTodo?.(items)
+      const msg = `Todos: ${items.filter((it) => it.status === 'done').length}/${items.length} done.`
+      end(true, msg)
+      return { type: 'tool_result' as const, tool_use_id: tu.id, content: msg }
     }
-    opts.onToolEnd?.({ name, input })
-    return { type: 'tool_result' as const, tool_use_id: tu.id, content: out }
+    if (name === 'plot_data') {
+      const spec = parsePlotSpec(input)
+      if (!spec) return refuse('plot_data needs type (line|bar|area|scatter) and series: [{ name, values: number[] }] with at least one finite number.')
+      opts.onPlot?.(spec)
+      const msg = `Plotted ${spec.series.length} series (${spec.series[0]!.values.length} points) as a ${spec.type} chart in the chat.`
+      end(true, msg)
+      return { type: 'tool_result' as const, tool_use_id: tu.id, content: msg }
+    }
+    if (name === 'run_agent') return runSubagent(tu, input, end)
+    let out: ToolExecution
+    try {
+      // The tool_use id rides along so a browser-executed tool (run_js) can be keyed by it.
+      out = normalizeToolResult(await opts.executeTool(name, input, { toolUseId: id }))
+    } catch (e) {
+      out = { content: `Error reading doc: ${e instanceof Error ? e.message : String(e)}`, ok: false }
+    }
+    end(out.ok !== false, out.content, out.meta)
+    return { type: 'tool_result' as const, tool_use_id: tu.id, content: out.content }
+  }
+
+  // Identical (role, task) calls in one round share a single child — the model
+  // occasionally asks twice; both get the same report.
+  let roundAgents = new Map<string, Promise<ToolResultBlock>>()
+
+  /**
+   * Delegate to a subagent: a NESTED loop over the same client with the same request
+   * prefix — `base` (model, thinking, effort, system, tools, speed) and `history[0]` (the
+   * cached stable context block) — so its first round reads the parent's cache entry
+   * instead of writing a new one. Only the last message differs: the role brief. The
+   * lane's tool whitelist is enforced by `policy` (the brief states it too); its deltas,
+   * boundaries, thinking and code patches never reach the parent's callbacks — only tool
+   * events (tagged with this call's id), usage (billed to the turn) and the final report.
+   */
+  const runSubagent = (
+    tu: ContentBlock,
+    input: Record<string, unknown>,
+    end: (ok: boolean, result: string, meta?: WidgetToolMeta) => void
+  ): Promise<ToolResultBlock> => {
+    const refuse = (content: string): ToolResultBlock => {
+      end(false, content)
+      return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content }
+    }
+    const role: SubagentRole = input.role === 'review' ? 'review' : 'research'
+    const task = typeof input.task === 'string' ? input.task.trim() : ''
+    if (!isChat || depth > 0) return Promise.resolve(refuse('Agents cannot delegate. Finish your own task and report.'))
+    if (!opts.agents) return Promise.resolve(refuse('Delegation is off for this run — research with probe_url / search_public_apis / get_venue_doc yourself.'))
+    if (!task) return Promise.resolve(refuse('run_agent needs a task: everything the agent must know, self-contained.'))
+    if (opts.maxTokens < SUBAGENT_MIN_PARENT_MAX_TOKENS) return Promise.resolve(refuse('Delegation is off for this turn (output budget too small). Continue yourself.'))
+    const key = `${role}\n${task}`
+    const shared = roundAgents.get(key)
+    if (shared) {
+      return shared.then((r) => {
+        end(!r.is_error, r.content)
+        return { ...r, tool_use_id: tu.id }
+      })
+    }
+    if (spawned >= MAX_SUBAGENTS_PER_TURN) {
+      return Promise.resolve(refuse(`Delegation budget for this turn is used up (${MAX_SUBAGENTS_PER_TURN} agents). Continue the work yourself with probe_url / search_public_apis / get_venue_doc.`))
+    }
+    const left = timeLeft()
+    if (left < MIN_SUBAGENT_TIME_MS) {
+      return Promise.resolve(refuse(`Not enough time is left in this turn to run an agent (${Math.max(0, Math.round(left / 1000))}s). Continue yourself; probe what you must and ship.`))
+    }
+    spawned++
+    const laneId = tu.id ?? `agent-${spawned}`
+    const run = (async (): Promise<ToolResultBlock> => {
+      const began = Date.now()
+      // A real AbortController: the child's stream must STOP when its box ends — an
+      // abandoned promise would keep streaming and billing after the parent moved on.
+      const ac = new AbortController()
+      const onParentAbort = () => ac.abort()
+      opts.signal?.addEventListener('abort', onParentAbort)
+      const box = Math.min(SUBAGENT_TIMEOUT_MS[role], Math.max(1000, timeLeft() - SUBAGENT_DEADLINE_MARGIN_MS))
+      const timer = setTimeout(() => ac.abort(), box)
+      let childUsage = zeroUsage()
+      let report = ''
+      let failed = false
+      opts.onAgent?.({ id: laneId, role, title: task.slice(0, SUBAGENT_TITLE_MAX_CHARS), state: 'working' })
+      try {
+        report = await runWidgetToolLoop(
+          {
+            ...opts,
+            history: [opts.history![0]!, { role: 'user', content: buildAgentBrief({ role, task, webSearch: Boolean(opts.serverTools?.length) }) }],
+            maxRounds: SUBAGENT_MAX_ROUNDS[role],
+            maxTokens: Math.min(opts.maxTokens, Math.max(SUBAGENT_MAX_TOKENS, codegenMinOutputTokens(opts.model, Boolean(opts.thinking)))),
+            executeTool: (n, i, c) => opts.executeTool(n, i, { ...c, agent: laneId }),
+            plan: undefined,
+            agents: undefined,
+            verify: undefined,
+            onApiSpec: undefined,
+            onTodo: undefined,
+            onPlot: undefined,
+            onWidgetCodeDelta: undefined,
+            onPhase: undefined,
+            onThinking: undefined,
+            onTurnBoundary: undefined,
+            onAgent: undefined,
+            onDelta: () => {},
+            onToolStart: (e) => opts.onToolStart?.({ ...e, agent: laneId }),
+            onToolEnd: (e) => opts.onToolEnd?.({ ...e, agent: laneId }),
+            onSearchStart: (e) => opts.onSearchStart?.({ ...e, agent: laneId }),
+            onSearchResult: (e) => opts.onSearchResult?.({ ...e, agent: laneId }),
+            onUsage: (u, info) => {
+              childUsage = addUsage(childUsage, u)
+              opts.onUsage?.(u, { round: info.round, agent: laneId })
+            },
+            signal: ac.signal
+          },
+          { depth: depth + 1, budget, policy: rolePolicy(role) }
+        )
+      } catch {
+        // Timed out, aborted, or the API failed: the model gets what the child managed.
+        failed = true
+      } finally {
+        clearTimeout(timer)
+        opts.signal?.removeEventListener('abort', onParentAbort)
+      }
+      let text = report.trim()
+      if (role === 'review' && text) text = stripFencedCode(text)
+      if (text.length > SUBAGENT_RESULT_MAX_CHARS) {
+        text = `${text.slice(0, SUBAGENT_RESULT_MAX_CHARS)}\n…(trimmed to ${SUBAGENT_RESULT_MAX_CHARS} chars — ask for a narrower task if you need more)`
+      }
+      opts.onAgent?.({
+        id: laneId,
+        role,
+        state: failed && !text ? 'failed' : 'done',
+        ms: Date.now() - began,
+        tokens: childUsage.outputTokens,
+        ...(text ? { summary: text.slice(0, SUBAGENT_SUMMARY_MAX_CHARS) } : {})
+      })
+      if (!text) {
+        end(false, 'The agent produced no report.')
+        return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content: 'The agent produced no report.' }
+      }
+      end(true, text)
+      return { type: 'tool_result', tool_use_id: tu.id, content: text }
+    })()
+    roundAgents.set(key, run)
+    return run
   }
 
   /** One model round: stream a turn, surface its activity, and — on a tool turn —
@@ -891,6 +1255,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
    *  the previous prose when the model answers with tools alone, and replace it
    *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
   const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
+    const round = ++roundNo
+    roundAgents = new Map()
     const stream = widgetMessagesApi(opts.client, base).stream(
       {
         ...base,
@@ -989,7 +1355,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // round settles, so the stage shows the closing lines rather than stopping short.
     flushCode()
     const turnUsage = usageFromMessage(msg)
-    if (turnUsage) opts.onUsage?.(turnUsage)
+    if (turnUsage) opts.onUsage?.(turnUsage, { round })
     // A tools-only repair round leaves the settled prose in place.
     if (turnText || !repair) lastTurnText = turnText
 
@@ -1035,12 +1401,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     // tool_use block order either way.
     opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
-    const results = await Promise.all(toolUses.map((tu) => {
-      const bad = invalidToolInput(tools.find((t) => t.name === tu.name) as ToolDef | undefined, tu.input, rawInput[content.indexOf(tu)])
-      return bad
-        ? { type: 'tool_result' as const, tool_use_id: tu.id, is_error: true, content: bad }
-        : executeOne(tu)
-    }))
+    const results = await Promise.all(toolUses.map((tu) => executeOne(tu, rawInput[content.indexOf(tu)])))
     messages.push({ role: 'user', content: results })
     // A changed tree arms (or re-arms) the verifier, which then runs concurrently
     // with the model's next round — usually its prose summary. The executor's
@@ -1060,6 +1421,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   for (let round = 0; round < maxRounds; round++) {
     // Stop before opening another turn if the consumer went away or we timed out.
     if (opts.signal?.aborted) throw new Error('Generation aborted')
+    // The shared budget: a child leaves PARENT_RESERVE rounds for the builder and stops
+    // (reporting what it has) when they are all that is left.
+    if (!budget.take(depth > 0 ? PARENT_RESERVE : 0)) break
     if (round > 0) opts.onTurnBoundary?.()
     const r = await runRound()
     if (r === 'final') break
@@ -1083,6 +1447,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       const issues = await pending
       verifyRun = null
       if (!issues.length || repair >= maxRepairs || opts.signal?.aborted) break
+      if (!budget.take()) break
       opts.onPhase?.('repairing')
       messages.push({ role: 'user', content: buildVerifierRepairPrompt(issues) })
       // The round's write_widget (if any) re-arms verifyRun, which the next

@@ -68,6 +68,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
 
     select() { return this }
     eq(col: string, value: unknown) { this.filters.push({ col, values: [value] }); return this }
+    neq(col: string, value: unknown) { this.filters.push({ col: '__neq__', values: [{ col, value }] }); return this }
     or(expr: string) {
       const alternatives = expr.split(',').map((part) => {
         const [col, , value] = part.split('.')
@@ -84,6 +85,10 @@ vi.mock('~~/server/utils/supabaseService', () => {
       return this.filters.every((f) => {
         if (f.col === '__or__') {
           return (f.values as Array<{ col: string; value: unknown }>).some((alt) => row[alt.col] === alt.value)
+        }
+        if (f.col === '__neq__') {
+          const { col, value } = (f.values as Array<{ col: string; value: unknown }>)[0]!
+          return row[col] !== value
         }
         return f.values.includes(row[f.col])
       })

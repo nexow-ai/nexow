@@ -203,7 +203,7 @@ async function tradestationFetch(
   opts: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; query?: Record<string, string | number>; body?: unknown }
 ): Promise<unknown> {
   const auth = tradestationAuth(conn)
-  return $fetch('/api/connections/tradestation', {
+  return $fetch<unknown>('/api/connections/tradestation', {
     method: 'POST',
     body: {
       apiKey: auth.apiKey,

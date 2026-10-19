@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
   const url = qs.size ? `${BASE_URL}${path}?${qs}` : `${BASE_URL}${path}`
 
   try {
-    return await $fetch(url, {
+    return await $fetch<unknown>(url, {
       method: 'GET',
       headers: { 'x-api-key': apiKey, 'User-Agent': 'Nexow/1.0' }
     })
