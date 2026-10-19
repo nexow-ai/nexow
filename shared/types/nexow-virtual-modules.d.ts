@@ -10,13 +10,15 @@ declare module '#nexow-changelog' {
 }
 
 /** The widget app prelude sources uploaded with every user Worker
- *  (server/widgetApps/prelude/{index,ctx}.mjs). Read at build time; nodeHost.mjs
+ *  (server/widgetApps/prelude/{index,ctx,processors}.mjs). Read at build time; nodeHost.mjs
  *  is node-only and is never part of this module. */
 declare module '#nexow-widget-apps-prelude' {
   /** server/widgetApps/prelude/index.mjs — uploaded as `prelude.mjs`. */
   export const index: string
   /** server/widgetApps/prelude/ctx.mjs — uploaded as `ctx.mjs`. */
   export const ctx: string
-  const prelude: { index: string; ctx: string }
+  /** server/widgetApps/prelude/processors.mjs (generated) — uploaded as `processors.mjs`. */
+  export const processors: string
+  const prelude: { index: string; ctx: string; processors: string }
   export default prelude
 }

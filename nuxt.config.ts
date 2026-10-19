@@ -254,7 +254,10 @@ export default defineNuxtConfig({
         return [
           `export const index = ${JSON.stringify(read('index.mjs'))}`,
           `export const ctx = ${JSON.stringify(read('ctx.mjs'))}`,
-          'export default { index, ctx }'
+          // `@nexow/processors`, generated from app/widgets/apps/processors.ts
+          // (scripts/gen-widget-processors.mjs).
+          `export const processors = ${JSON.stringify(read('processors.mjs'))}`,
+          'export default { index, ctx, processors }'
         ].join('\n')
       }
     },

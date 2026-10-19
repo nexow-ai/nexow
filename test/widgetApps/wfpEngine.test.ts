@@ -87,7 +87,7 @@ describe('wfpEngine.deploy', () => {
     expect(call.init.body).toBeInstanceOf(FormData)
 
     const parts = await partsOf(call.init.body as FormData)
-    expect(Object.keys(parts).sort()).toEqual(['backend/index.js', 'backend/lib/greet.js', 'ctx.mjs', 'metadata', 'prelude.mjs'])
+    expect(Object.keys(parts).sort()).toEqual(['backend/index.js', 'backend/lib/greet.js', 'ctx.mjs', 'metadata', 'prelude.mjs', 'processors.mjs'])
 
     expect(parts.metadata!.type).toBe('application/json')
     const metadata = JSON.parse(parts.metadata!.text)
@@ -110,6 +110,7 @@ describe('wfpEngine.deploy', () => {
     const dir = preludeDir()
     expect(parts['prelude.mjs']).toEqual({ type: 'application/javascript+module', name: 'prelude.mjs', text: readFileSync(join(dir, 'index.mjs'), 'utf8') })
     expect(parts['ctx.mjs']).toEqual({ type: 'application/javascript+module', name: 'ctx.mjs', text: readFileSync(join(dir, 'ctx.mjs'), 'utf8') })
+    expect(parts['processors.mjs']).toEqual({ type: 'application/javascript+module', name: 'processors.mjs', text: readFileSync(join(dir, 'processors.mjs'), 'utf8') })
     expect(parts['prelude.mjs']!.text).toContain("from './ctx.mjs'")
     expect(parts['prelude.mjs']!.text).toContain("import('./backend/index.js')")
     // nodeHost.mjs is node-only and must never be uploaded.
@@ -118,6 +119,21 @@ describe('wfpEngine.deploy', () => {
     for (const m of MODULES) {
       expect(parts[m.path]).toEqual({ type: 'application/javascript+module', name: m.path, text: m.code })
     }
+  })
+
+  it('uploads a backend import of @nexow/processors rewritten to the shipped processors.mjs', async () => {
+    const { fetch, calls } = fakeFetch([{ status: 200, body: { success: true, errors: [], result: {} } }])
+    const engine = wfpEngine(null, { ...CONFIG, fetch })
+    const modules = [
+      { path: 'backend/index.js', code: "import { PROCESSORS } from '@nexow/processors'\nimport { rule } from './lib/rule.js'\nexport default { jobs: { tick: async () => [Object.keys(PROCESSORS).length, rule()] } }\n" },
+      { path: 'backend/lib/rule.js', code: "import { rsiValue } from \"@nexow/processors\"\nexport const rule = () => typeof rsiValue\n" }
+    ]
+    expect(await engine.deploy({ deployment, modules, secrets: {} })).toEqual({ ok: true })
+    const parts = await partsOf(calls[0]!.init.body as FormData)
+    expect(parts['backend/index.js']!.text).toContain("from '../processors.mjs'")
+    expect(parts['backend/lib/rule.js']!.text).toContain('from "../../processors.mjs"')
+    expect(Object.values(parts).some((p) => p.text.includes('@nexow/processors') && p.name.startsWith('backend/'))).toBe(false)
+    expect(parts['processors.mjs']!.text).toContain('export {')
   })
 
   it('maps a Cloudflare refusal to { ok:false, error } with the first legible message — never throws', async () => {

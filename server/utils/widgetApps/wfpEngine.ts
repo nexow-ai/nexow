@@ -17,6 +17,10 @@
 //                       virtual module — Workers have no filesystem and `?raw` is not a
 //                       Nitro loader (see nuxt.config.ts). nodeHost.mjs is node-only and
 //                       is deliberately NOT uploaded.
+//   processors.mjs      the `@nexow/processors` library (generated from
+//                       app/widgets/apps/processors.ts), inlined the same way; backend
+//                       imports of the bare specifier are rewritten to it
+//                       (platformImports.ts) — no bare-specifier resolution is relied on.
 //   backend/**          the author's modules at their own paths, so the prelude's
 //                       `import('./backend/index.js')` and the author's relative imports
 //                       resolve unchanged.
@@ -31,8 +35,9 @@
 // the declared hosts as a comma-separated parameter; service bindings bypass it,
 // so `env.NEXOW` is unaffected.
 
-import { ctx as PRELUDE_CTX, index as PRELUDE_INDEX } from '#nexow-widget-apps-prelude'
+import { ctx as PRELUDE_CTX, index as PRELUDE_INDEX, processors as PRELUDE_PROCESSORS } from '#nexow-widget-apps-prelude'
 import type { DeployInput, DeployResult, EngineDeployment, InvokeInput, WidgetAppEngine } from './engine'
+import { linkPlatformImports, PLATFORM_PROCESSORS_MODULE } from './platformImports'
 
 export const CF_API_BASE = 'https://api.cloudflare.com/client/v4'
 /** User Workers pin the same date as the platform Worker (wrangler.jsonc). */
@@ -246,7 +251,8 @@ export function wfpEngine(env: WfpEnv | null | undefined, config: WfpConfig): Wi
     }
     addModule(PRELUDE_MAIN_MODULE, PRELUDE_INDEX)
     addModule(PRELUDE_CTX_MODULE, PRELUDE_CTX)
-    for (const m of input.modules) addModule(m.path, m.code)
+    addModule(PLATFORM_PROCESSORS_MODULE, PRELUDE_PROCESSORS)
+    for (const m of linkPlatformImports(input.modules)) addModule(m.path, m.code)
 
     try {
       const { status, body, text } = await cfCall('PUT', scriptUrl(config, input.deployment.scriptName), form)

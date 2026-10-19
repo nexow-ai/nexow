@@ -9,6 +9,8 @@
 //     package.json      {"type":"module"} — `.js` must load as ESM here exactly as the
 //                       upload treats it; without this Node would sniff each file
 //     index.mjs ctx.mjs nodeHost.mjs      the prelude
+//     processors.mjs                      `@nexow/processors`; backend imports of it are
+//                                         rewritten to this file (platformImports.ts)
 //     backend/index.js backend/…          the author's modules, relative imports intact
 //     bindings.json     WA_MANIFEST, WA_DEPLOYMENT_ID and the secret values (0600)
 //
@@ -30,8 +32,9 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { DeployInput, DeployResult, EngineDeployment, InvokeInput, WidgetAppEngine } from './engine'
+import { linkPlatformImports, PLATFORM_PROCESSORS_MODULE } from './platformImports'
 
-const PRELUDE_FILES = ['index.mjs', 'ctx.mjs', 'nodeHost.mjs'] as const
+const PRELUDE_FILES = ['index.mjs', 'ctx.mjs', 'nodeHost.mjs', PLATFORM_PROCESSORS_MODULE] as const
 const ROOT_DIRNAME = 'nexow-widget-apps'
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 /** Module paths the engine accepts: under `backend/`, portable characters, no `..`. */
@@ -121,7 +124,7 @@ export function nodeEngine(options: NodeEngineOptions = {}): WidgetAppEngine {
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'package.json'), '{"type":"module"}\n')
       for (const [name, code] of prelude) await writeFile(join(dir, name), code)
-      for (const m of input.modules) {
+      for (const m of linkPlatformImports(input.modules)) {
         const target = resolve(dir, m.path)
         await mkdir(dirname(target), { recursive: true })
         await writeFile(target, m.code)

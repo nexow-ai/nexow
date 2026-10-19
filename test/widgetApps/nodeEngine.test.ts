@@ -17,6 +17,9 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { nodeEngine, preludeDir } from '~~/server/utils/widgetApps/nodeEngine'
 import { chooseEngine, widgetAppEngine, type EngineDeployment } from '~~/server/utils/widgetApps/engine'
+import { fromBot } from '~/widgets/apps/convert/fromBot'
+import { backendFiles } from '~/widgets/apps/tree'
+import { BOT_ID, docFor } from '../widgets/apps/convert/harness'
 
 interface Seen { path: string; token: string | undefined; body: any }
 
@@ -94,7 +97,7 @@ function invocation(path: string, body: unknown, deadlineMs = 10_000) {
 describe('nodeEngine', () => {
   it('finds the prelude sources on disk', () => {
     const dir = preludeDir()
-    for (const f of ['index.mjs', 'ctx.mjs', 'nodeHost.mjs']) expect(existsSync(join(dir, f))).toBe(true)
+    for (const f of ['index.mjs', 'ctx.mjs', 'nodeHost.mjs', 'processors.mjs']) expect(existsSync(join(dir, f))).toBe(true)
   })
 
   it('deploy materialises prelude + modules + bindings; invoke runs api and job through Nexow', async () => {
@@ -155,6 +158,19 @@ describe('nodeEngine', () => {
     expect(existsSync(join(root, 'dep-x'))).toBe(false)
     const notDeployed = await (await engine.invoke({ deployment: { ...deployment, id: 'dep-x' }, request: invocation('/describe', {}), limits: { cpuMs: 1, subRequests: 1 }, egressHosts: [] })).json()
     expect(notDeployed.error.message).toContain('not materialised')
+  })
+
+  it('a converted bot — which imports @nexow/processors — deploys and loads (the module ships beside the prelude)', async () => {
+    const engine = nodeEngine({ rootDir: root, nexowOrigin: origin })
+    const out = fromBot({ botId: BOT_ID, doc: docFor('threshold'), enabled: true })
+    const bot = { id: 'dep-node-bot', scriptName: 'w-dep-node-bot', manifest: out.manifest } as unknown as EngineDeployment
+    const modules = backendFiles(out.files).map((f) => ({ path: f.path, code: f.code }))
+    expect(modules.find((m) => m.path === 'backend/index.js')!.code).toContain("from '@nexow/processors'")
+    expect(await engine.deploy({ deployment: bot, modules, secrets: {} })).toEqual({ ok: true })
+    expect(existsSync(join(root, bot.id, 'processors.mjs'))).toBe(true)
+    const described = await (await engine.invoke({ deployment: bot, request: invocation('/describe', {}), limits: { cpuMs: 50, subRequests: 20 }, egressHosts: [] })).json()
+    expect(described).toMatchObject({ ok: true, result: { jobs: ['tick'] } })
+    await engine.remove(bot)
   })
 
   it('remove deletes the deployment directory', async () => {
