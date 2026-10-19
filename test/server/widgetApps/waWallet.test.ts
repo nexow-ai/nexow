@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeFakeDb, rowsIn } from './fakeAppDb'
-import { DEPLOYMENT_ID, MEMBER, deploymentRow, installSigningKey, makeWaEvent, mintToken } from './waHarness'
+import { DEPLOYMENT_ID, MEMBER, deploymentRow, installSigningKey, makeWaEvent, manifest, mintToken } from './waHarness'
 
 const fake = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import('./fakeAppDb').makeFakeDb> }))
 vi.mock('#supabase/server', () => ({ serverSupabaseServiceRole: () => fake.db.client }))
@@ -24,6 +24,18 @@ vi.mock('~~/server/utils/solana', () => ({
     if (chain.throws) throw chain.throws
     return chain.verdict
   })
+}))
+
+// The payment.verified event runs a second invocation of the backend; capture it
+// instead of running an engine.
+const events = vi.hoisted(() => ({ invoked: [] as Array<Record<string, unknown>>, runs: [] as Array<Record<string, unknown>> }))
+vi.mock('~~/server/utils/widgetApps/deployments', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetApps/deployments')>()),
+  invokeDeployment: vi.fn(async (i: Record<string, unknown>) => {
+    events.invoked.push(i)
+    return { envelope: { ok: true, result: null, logs: [], usage: { waCalls: 0, wallMs: 1 } }, durationMs: 1, token: {} }
+  }),
+  recordRun: vi.fn(async (_s: unknown, run: Record<string, unknown>) => { events.runs.push(run) })
 }))
 
 let body: unknown = {}
@@ -58,6 +70,8 @@ beforeEach(() => {
   chain.verdict = { ok: true, amountPaid: '2500000', slot: 123 }
   chain.throws = null
   chain.calls = []
+  events.invoked = []
+  events.runs = []
 })
 
 describe('_wa/wallet/intent', () => {
@@ -77,6 +91,44 @@ describe('_wa/wallet/intent', () => {
     expect((await intent({ amountUsdc: 1e9 })).envelope.error.code).toBe('badRequest')
     expect((await intent({ amountUsdc: 1, payerId: 'nope' })).envelope.error.code).toBe('badRequest')
     expect(rowsIn(fake.db, 'widget_app_payments')).toHaveLength(1)
+  })
+})
+
+describe('payment.verified event', () => {
+  function declare(events: string[]) {
+    rowsIn(fake.db, 'widget_app_deployments').splice(0, 1, deploymentRow({ manifest: manifest({ events }) }))
+  }
+
+  it('fires once, on the transition, with the payer as the caller and the payment as input', async () => {
+    declare(['payment.verified'])
+    body = { intent: { amountUsdc: 2.5 } }
+    const made = makeWaEvent(await mintToken())
+    const id = (await (await import('~~/server/routes/_wa/wallet/intent.post')).default(made.event as never) as any).result.paymentId as string
+    expect((await verify({ paymentId: id, signature: SIG })).envelope.result).toEqual({ status: 'verified', slot: 123 })
+    await vi.waitFor(() => expect(events.runs).toHaveLength(1))
+    expect(events.invoked).toHaveLength(1)
+    const call = events.invoked[0]!
+    expect(call).toMatchObject({ kind: 'event', name: 'payment.verified', trigger: 'event' })
+    expect((call.input as Record<string, unknown>).paymentId).toBe(id)
+    expect((call.input as Record<string, unknown>).signature).toBe(SIG)
+    expect((call.budget as Record<string, unknown>).depth).toBe(1)
+    expect(events.runs[0]).toMatchObject({ trigger: 'event', name: 'payment.verified', status: 'ok' })
+    // Re-verifying the same proof is idempotent and fires nothing new.
+    await verify({ paymentId: id, signature: SIG })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(events.invoked).toHaveLength(1)
+  })
+
+  it('fires nothing when the manifest does not declare it, nor for a rejection', async () => {
+    declare([])
+    const a = (await intent({ amountUsdc: 2.5 })).envelope.result.paymentId as string
+    await verify({ paymentId: a, signature: SIG })
+    declare(['payment.verified'])
+    chain.verdict = { ok: false, reason: 'memoMismatch' }
+    const b = (await intent({ amountUsdc: 2.5 })).envelope.result.paymentId as string
+    expect((await verify({ paymentId: b, signature: SIG2 })).envelope.result).toEqual({ status: 'rejected', reason: 'memoMismatch' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(events.invoked).toHaveLength(0)
   })
 })
 

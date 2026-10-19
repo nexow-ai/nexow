@@ -13,7 +13,8 @@
 
 import { defineEventHandler } from 'h3'
 import { solanaSettings, verifyUsdcPayment } from '../../../utils/solana'
-import { appTable } from '../../../utils/widgetApps/deployments'
+import { appRpc, appTable, invokeDeployment, recordRun, runStatusOf } from '../../../utils/widgetApps/deployments'
+import type { InvocationRole } from '../../../utils/widgetApps/invocationToken'
 import { USDC_BASE, type PaymentRow } from '../../../utils/widgetApps/payments'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
 
@@ -24,7 +25,13 @@ const PAYMENT_ID_MAX_CHARS = 64
 
 export type VerifyOutcome = { status: 'verified'; slot: number | null } | { status: 'rejected'; reason: string } | { status: 'pending'; reason: string }
 
-export default defineEventHandler(defineWaRoute('wallet/verify', async ({ body, deployment, supabase }, event): Promise<VerifyOutcome> => {
+/** The lifecycle event a backend may declare to be told a payment settled. */
+export const PAYMENT_VERIFIED_EVENT = 'payment.verified'
+/** Invocation depth past which no further event is fired: an event handler that
+ *  verifies yet another payment is fine, a chain of them is not. */
+const MAX_EVENT_DEPTH = 2
+
+export default defineEventHandler(defineWaRoute('wallet/verify', async ({ body, deployment, manifest, payload, supabase }, event): Promise<VerifyOutcome> => {
   const proof = body.proof && typeof body.proof === 'object' && !Array.isArray(body.proof) ? (body.proof as Record<string, unknown>) : {}
   const paymentId = typeof proof.paymentId === 'string' ? proof.paymentId : ''
   const signature = typeof proof.signature === 'string' ? proof.signature.trim() : ''
@@ -71,15 +78,86 @@ export default defineEventHandler(defineWaRoute('wallet/verify', async ({ body, 
   }
   if (!verdict.ok) return reject(verdict.reason)
 
-  const { error: writeError } = await payments()
-    .update({ status: 'verified', signature, slot: verdict.slot, reason: null, verified_at: new Date().toISOString() })
+  const verifiedAt = new Date().toISOString()
+  const { data: settled, error: writeError } = await payments()
+    .update({ status: 'verified', signature, slot: verdict.slot, reason: null, verified_at: verifiedAt })
     .eq('id', paymentId)
     .eq('status', 'pending')
+    .select('id')
   if (writeError) {
     // 23505 = the unique signature index: another intent claimed it between our
     // read and this write.
     if ((writeError as { code?: string }).code === '23505') return reject('replay')
     throw new WaRefusal(200, `payment update failed: ${writeError.message}`, 'dbError')
   }
+
+  // `payment.verified` fires on the pending → verified TRANSITION only — the
+  // conditional update above is the lock, so a racing second verify that also
+  // reached the chain updates nothing and fires nothing. It runs AFTER this reply
+  // (waitUntil): the handler that called verify is still waiting on us, and making
+  // it wait on a second invocation of its own Worker would spend its deadline on
+  // somebody else's work.
+  const transitioned = Array.isArray(settled) && settled.length > 0
+  if (transitioned && (manifest.events ?? []).includes(PAYMENT_VERIFIED_EVENT) && payload.b.depth < MAX_EVENT_DEPTH) {
+    const fire = firePaymentVerified({
+      supabase,
+      env: (event.context.cloudflare?.env ?? null) as Record<string, unknown> | null,
+      deployment,
+      depth: payload.b.depth + 1,
+      payment: { paymentId, signature, slot: verdict.slot, amountUsdc: intent.amount_base / USDC_BASE, to: intent.to_wallet, payerId: intent.payer_id, verifiedAt }
+    })
+    if (typeof event.waitUntil === 'function') event.waitUntil(fire)
+    else void fire
+  }
   return { status: 'verified', slot: verdict.slot }
 }))
+
+
+/** Run the backend's `payment.verified` handler and record it like any event run.
+ *  Never throws: a failing handler is the app's run log, not this route's error. */
+export async function firePaymentVerified(i: {
+  supabase: Parameters<typeof invokeDeployment>[0]['supabase']
+  env: Record<string, unknown> | null
+  deployment: Parameters<typeof invokeDeployment>[0]['deployment']
+  depth: number
+  payment: { paymentId: string; signature: string; slot: number | null; amountUsdc: number; to: string; payerId: string | null; verifiedAt: string }
+}): Promise<void> {
+  try {
+    // The payer is the caller the handler sees in ctx.auth, with their standing in
+    // THIS app — so "grant the payer access" reads the right person without the
+    // handler having to trust an id in the event body.
+    let role: InvocationRole = 'anon'
+    if (i.payment.payerId) {
+      const { data } = await appRpc(i.supabase, 'widget_app_role', { p_deployment: i.deployment.id, p_viewer: i.payment.payerId })
+      role = data === 'owner' || data === 'admin' || data === 'member' || data === 'user' ? data : 'user'
+    }
+    const startedAt = new Date().toISOString()
+    const { envelope, durationMs } = await invokeDeployment({
+      supabase: i.supabase,
+      env: i.env,
+      deployment: i.deployment,
+      kind: 'event',
+      name: PAYMENT_VERIFIED_EVENT,
+      trigger: 'event',
+      caller: { id: i.payment.payerId, role },
+      input: i.payment,
+      budget: { depth: i.depth }
+    })
+    await recordRun(i.supabase, {
+      deployment_id: i.deployment.id,
+      deployer_id: i.deployment.deployer_id,
+      trigger: 'event',
+      name: PAYMENT_VERIFIED_EVENT,
+      status: runStatusOf(envelope),
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      duration_ms: durationMs,
+      wa_calls: envelope.usage.waCalls,
+      logs: envelope.logs,
+      error: envelope.ok ? null : envelope.error?.message ?? 'error',
+      caller_id: i.payment.payerId
+    })
+  } catch (err) {
+    console.warn('[widget-apps] payment.verified event failed', i.deployment.id, err instanceof Error ? err.message : err)
+  }
+}
