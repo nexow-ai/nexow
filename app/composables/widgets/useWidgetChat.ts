@@ -205,14 +205,18 @@ export function useWidgetChat(widgetId: () => string) {
   const { model: aiModel, mode: aiMode } = useApiKey()
   const attachments = useWidgetChatAttachments(widgetId)
 
-  const messages = chatMessages
-  const sending = computed(() => generating.value)
-
   // Composer state that must outlive any one instance of this composable (it is built
   // by the chat panel, the runtime host's auto-repair scope, the Docs tab, the links
   // rebuild bar and the Copilot's tool deps): a queue of prompts typed mid-turn, the
-  // build/plan mode for the next turn, and local notes. All per widget, none persisted.
-  const { queue, mode, notes } = composerState(widgetId())
+  // build/plan mode for the next turn, local notes, and whether a send() is running.
+  // All per widget, none persisted.
+  const { queue, mode, notes, inFlight } = composerState(widgetId())
+
+  const messages = chatMessages
+  // Busy from the moment a turn is sent, not from when the AI layer starts: assembling
+  // the context (venue briefs, the repo, recent issues) can take seconds, and a second
+  // Enter in that window used to start a parallel turn instead of queueing.
+  const sending = computed(() => generating.value || inFlight.value)
 
   function enqueue(item: Omit<QueuedPrompt, 'id' | 'at'>): QueuedPrompt {
     const q: QueuedPrompt = { id: uid(), at: Date.now(), ...item }
@@ -265,7 +269,7 @@ export function useWidgetChat(widgetId: () => string) {
    *  microtask so the settling turn's own finally has fully unwound first. */
   function drainQueue(): void {
     const next = queue.value[0]
-    if (!next || generating.value || builds.value[widgetId()]) return
+    if (!next || generating.value || inFlight.value || builds.value[widgetId()]) return
     queue.value = queue.value.slice(1)
     queueMicrotask(() => {
       if (next.attachments?.length) attachments.restage(next.attachments)
@@ -730,7 +734,26 @@ export function useWidgetChat(widgetId: () => string) {
     }
   }
 
+  /** Run one turn. One at a time per widget, across every instance of this composable;
+   *  a prompt queued behind it goes out once it has fully settled. */
   async function send(
+    text: string,
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+  ): Promise<{ builtVersion: boolean } | null> {
+    if (inFlight.value) return null
+    inFlight.value = true
+    try {
+      return await runTurn(text, opts)
+    } finally {
+      inFlight.value = false
+      // A prompt typed while this turn ran goes out now that the composer is free. Here,
+      // after the flag clears: from inside the turn, the queued send would be refused
+      // by the very turn it waited for, after being taken off the queue.
+      drainQueue()
+    }
+  }
+
+  async function runTurn(
     text: string,
     opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
   ): Promise<{ builtVersion: boolean } | null> {
@@ -977,6 +1000,15 @@ export function useWidgetChat(widgetId: () => string) {
       // assembled from async venue briefs and cannot be rebuilt just to redraw a badge.
       const promptTokens = estimateContextTokens(apiMessages)
 
+      // Stop pressed while the context was assembling: there is no request to abort yet,
+      // so stop() only released the turn id. Don't send it: retract the empty turn as a
+      // Stop on an empty reply would (the caller hands the prompt back to the composer).
+      if (activeTurnId.value !== turnId) {
+        chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
+        persist({ replace: true })
+        return null
+      }
+
       started = true
       // Turbo is read once per turn: the request and the usage record must agree on it.
       const turbo = prefs.value.turbo
@@ -1204,8 +1236,6 @@ export function useWidgetChat(widgetId: () => string) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true })
         persist()
       }
-      // A prompt typed while this turn ran goes out now that the composer is free.
-      drainQueue()
     }
   }
 
@@ -1251,7 +1281,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Retry the last turn (after a transient failure): drop the failed assistant
    *  reply and its user message, then resend that message so a fresh turn runs. */
   async function retry(): Promise<{ builtVersion: boolean } | null> {
-    if (generating.value) return null
+    if (sending.value) return null
     // Walk back to the most recent user message (the turn that failed is last).
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
@@ -1284,7 +1314,7 @@ export function useWidgetChat(widgetId: () => string) {
    *  everything after it so the user can edit and resend. App-sent auto-repair
    *  turns are skipped — editing those would only re-queue a system prompt. */
   function editLastPrompt(): string | null {
-    if (generating.value) return null
+    if (sending.value) return null
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
       const m = chatMessages.value[i]!

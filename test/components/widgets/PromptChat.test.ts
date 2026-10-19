@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
 // PromptChat owns the auto-title-on-first-message flow (moved out of PromptPanel):
@@ -536,6 +537,23 @@ describe('WidgetsPromptChat', () => {
     await wrapper.find('[aria-label="Stop"]').trigger('click')
     await nextTick()
     expect(wrapper.find('textarea').element.value).toBe('then add a dark theme')
+  })
+
+  it('Stop keeps both the stopped prompt and the ones queued behind it, in the order they were typed', async () => {
+    let settle!: (v: null) => void
+    // send() resolves null for a turn that never reached the thread; the mock's type says it cannot.
+    send.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve as unknown as (v: null) => void }))
+    stop.mockReturnValueOnce([{ id: 'q1', text: 'also make it bold', at: 1 }])
+    const wrapper = await mount()
+    await submit(wrapper, 'add the word World')
+    sending.value = true
+    await nextTick()
+    await wrapper.find('[aria-label="Stop"]').trigger('click')
+    // The stopped turn produced nothing, so send() resolves empty and its prompt comes back.
+    sending.value = false
+    settle(null)
+    await flushPromises()
+    expect(wrapper.find('textarea').element.value).toBe('add the word World\n\nalso make it bold')
   })
 
   it('Shift+Tab flips plan mode and the badge says so; a plan turn is sent flagged', async () => {

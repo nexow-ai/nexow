@@ -77,7 +77,9 @@ const h = vi.hoisted(() => ({
   /** The per-turn flags each ai.chat call carried. */
   chatCalls: [] as { plan?: boolean; mentionedFiles?: string[] }[],
   /** What the turn builder was asked to put in the prompt, per send. */
-  turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[]
+  turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  /** Holds a turn in context assembly (the venue-brief read) until resolved. */
+  briefsGate: null as Promise<void> | null
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -190,7 +192,10 @@ vi.mock('~/composables/connections/useConnections', () => ({
     },
     connectedVenueBriefs: async () => [],
     connectedVenueDocs: () => [],
-    venueBriefs: async () => [],
+    venueBriefs: async () => {
+      if (h.briefsGate) await h.briefsGate
+      return []
+    },
     venueDocs: () => []
   })
 }))
@@ -306,6 +311,7 @@ beforeEach(() => {
   h.compactions = []
   h.chatCalls = []
   h.turnParts = []
+  h.briefsGate = null
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
   h.compactAborts = false
   // Composer state is module-level per widget: start every case clean.
@@ -898,6 +904,37 @@ describe('queue, plan mode and the settled timeline', () => {
     expect(users).toEqual(['first', 'second', 'third'])
     expect(h.chatCalls.map((x) => x.plan)).toEqual([false, true, false])
     expect(c.queue.value).toEqual([])
+  })
+
+  it('is busy from the moment a turn is sent: a second send while the first assembles is refused', async () => {
+    let release!: () => void
+    h.briefsGate = new Promise<void>((r) => { release = r })
+    const c = chat()
+    const first = c.send('first')
+    await new Promise((r) => setTimeout(r, 0))
+    // Still assembling: the AI layer has not started, yet the composer must read busy.
+    expect(h.chatCalls).toHaveLength(0)
+    expect(c.sending.value).toBe(true)
+    expect(await c.send('second')).toBeNull()
+    release()
+    await first
+    expect(h.chatCalls).toHaveLength(1)
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['first'])
+    expect(c.sending.value).toBe(false)
+  })
+
+  it('Stop while the turn is still assembling sends nothing and retracts the turn', async () => {
+    let release!: () => void
+    h.briefsGate = new Promise<void>((r) => { release = r })
+    const c = chat()
+    const first = c.send('first')
+    await new Promise((r) => setTimeout(r, 0))
+    c.stop()
+    release()
+    expect(await first).toBeNull()
+    expect(h.chatCalls).toHaveLength(0)
+    expect(thread()).toEqual([])
+    expect(c.sending.value).toBe(false)
   })
 
   it('Stop takes the queue first and hands it back, so nothing fires after an interrupt', async () => {

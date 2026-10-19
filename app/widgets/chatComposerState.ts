@@ -34,6 +34,9 @@ export interface ComposerState {
   queue: Ref<QueuedPrompt[]>
   mode: Ref<ChatMode>
   notes: Ref<ChatNote[]>
+  /** A send() is running for this widget, from the first line on: assembling a turn's
+   *  context can take seconds before the AI layer reports `generating`. */
+  inFlight: Ref<boolean>
 }
 
 const _composerState = new Map<string, ComposerState>()
@@ -41,7 +44,7 @@ const _composerState = new Map<string, ComposerState>()
 export function composerState(widgetId: string): ComposerState {
   let state = _composerState.get(widgetId)
   if (!state) {
-    state = { queue: ref([]), mode: ref<ChatMode>('build'), notes: ref([]) }
+    state = { queue: ref([]), mode: ref<ChatMode>('build'), notes: ref([]), inFlight: ref(false) }
     _composerState.set(widgetId, state)
   }
   return state

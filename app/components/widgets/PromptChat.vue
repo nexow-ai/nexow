@@ -254,8 +254,10 @@ async function onSend(payload: ComposerSubmit | string) {
   }
 
   const result = await sent
-  // Give the text back when the turn was refused before it reached the thread.
-  if (!result && messages.value.length <= threadLength) setDraft(msg)
+  // Give the text back when the turn was refused or stopped before it reached the
+  // thread, ahead of anything already in the draft: Stop has put the prompts queued
+  // behind it there, and they follow it in the order they were typed.
+  if (!result && messages.value.length <= threadLength) setDraft(draft.value.trim() ? `${msg}\n\n${draft.value}` : msg)
   transcript.value?.scrollToBottom()
 }
 
