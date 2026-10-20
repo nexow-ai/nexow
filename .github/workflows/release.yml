@@ -106,9 +106,22 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Deploy skips a [release-commit] head (and a GITHUB_TOKEN push triggers no
-      # workflow), so dispatch it explicitly for the released version.
-      - name: Deploy the released Worker
+      # workflow), so dispatch it explicitly for every host. sync-dev-with-main
+      # already back-merged main → `dev`; fast-forward `stg` the same way so
+      # x.nexow.ai / x-stg / x-dev all ship the released build.
+      - name: Deploy the released Workers
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run Deploy --ref main -f environment=main
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main stg
+          if git merge-base --is-ancestor origin/stg origin/main; then
+            git push origin "refs/remotes/origin/main:refs/heads/stg"
+          else
+            echo "::warning::stg has diverged from main — skip fast-forward; deploy tip as-is"
+          fi
+          for env in main stg dev; do
+            gh workflow run Deploy --ref "$env" -f environment="$env"
+          done
