@@ -341,20 +341,20 @@ function onRetry() {
 
 /* On a light surface the same mixes read as paint, not glow. Pull them back
    so the aurora stays a wash and the type stays the loudest thing. */
-:global(html:not(.dark)) .boot-blob--a {
+html:not(.dark) .boot-blob--a {
   background: color-mix(in oklch, var(--ui-primary) 32%, transparent);
 }
-:global(html:not(.dark)) .boot-blob--b {
+html:not(.dark) .boot-blob--b {
   background: color-mix(in oklch, #7c3aed 20%, transparent);
 }
-:global(html:not(.dark)) .boot-blob--c {
+html:not(.dark) .boot-blob--c {
   background: color-mix(in oklch, #22d3ee 22%, transparent);
 }
-:global(html:not(.dark)) .boot-blob--d {
+html:not(.dark) .boot-blob--d {
   background: color-mix(in oklch, #818cf8 16%, transparent);
 }
-:global(html:not(.dark)) .boot-halo { opacity: 0.42; }
-:global(html:not(.dark)) .boot-grain { opacity: 0.07; }
+html:not(.dark) .boot-halo { opacity: 0.42; }
+html:not(.dark) .boot-grain { opacity: 0.07; }
 
 .boot-grid {
   background-image: radial-gradient(

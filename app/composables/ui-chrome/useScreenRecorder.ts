@@ -421,6 +421,11 @@ export function isRecordingScreen(): boolean {
     && target.value.kind === 'dashboard'
 }
 
+/** No take live, finalizing or waiting to be saved — a page reload would lose nothing. */
+export function isScreenRecorderIdle(): boolean {
+  return state.value === 'idle'
+}
+
 /**
  * Stop the take that is running, from a surface that does not mount the
  * recorder composable (the camera widget's record button).
