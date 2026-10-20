@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.43.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.43.1-dev.1...v0.43.1-dev.2) (2026-10-20)
+
+
+### Bug Fixes
+
+* **db:** enable row level security on credit_unit_migrations ([91a11b4](https://github.com/nexow-ai/nexow/commit/91a11b4643b50eac57f6fa26ecb3d5e668ed5e18))
+
 ## [0.43.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.43.0...v0.43.1-dev.1) (2026-10-20)
 
 
