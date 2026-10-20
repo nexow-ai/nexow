@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.46.0](https://github.com/nexow-ai/nexow/compare/v0.45.0...v0.46.0) (2026-10-20)
+
+
+### Bug Fixes
+
+* **ci:** deploy all three hosts after a main release ([0b21ca5](https://github.com/nexow-ai/nexow/commit/0b21ca5829c0f57ac9a8b41281bf7c4f61e4d879))
+
 ## [0.45.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.45.0...v0.45.1-dev.1) (2026-10-20)
 
 
