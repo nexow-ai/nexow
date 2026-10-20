@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.43.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.43.1-dev.2...v0.43.1-dev.3) (2026-10-20)
+
+
+### Bug Fixes
+
+* **ui:** drop :global so light-theme and CRT styles apply ([a83c8cb](https://github.com/nexow-ai/nexow/commit/a83c8cb0697509e02e88edc7e4d71bb49a4d0317))
+
 ## [0.43.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.43.1-dev.1...v0.43.1-dev.2) (2026-10-20)
 
 
