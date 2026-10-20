@@ -53,7 +53,7 @@ describe('AccountBadgeModal — credit rewards', () => {
     await nextTick()
     await nextTick()
 
-    expect(document.querySelector('[data-testid="badge-reward"]')?.textContent).toContain('+10,000 credits')
+    expect(document.querySelector('[data-testid="badge-reward"]')?.textContent).toContain('+200 credits')
     expect(bodyText()).toContain('added to your credit balance')
   })
 
@@ -71,9 +71,9 @@ describe('AccountBadgeModal — credit rewards', () => {
 
     const rows = rewardRows()
     expect(rows).toHaveLength(3)
-    expect(rows[0]).toContain('+2,500 credits')
-    expect(rows[1]).toContain('+10,000 credits')
-    expect(rows[2]).toContain('+40,000 credits')
+    expect(rows[0]).toContain('+50 credits')
+    expect(rows[1]).toContain('+200 credits')
+    expect(rows[2]).toContain('+800 credits')
   })
 
   it('prices a LOCKED badge too — the detail view is how someone decides to chase it', async () => {
@@ -89,7 +89,7 @@ describe('AccountBadgeModal — credit rewards', () => {
     await nextTick()
 
     expect(rewardRows()).toHaveLength(3)
-    expect(rewardRows()[0]).toContain('+2,500 credits')
+    expect(rewardRows()[0]).toContain('+50 credits')
     // Nothing was just paid, so no celebration pill.
     expect(document.querySelector('[data-testid="badge-reward"]')).toBeNull()
   })
