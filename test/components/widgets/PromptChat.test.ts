@@ -54,7 +54,7 @@ const reset = vi.fn()
 // staged on the next turn. Both are per-widget stores of their own, mocked here so
 // the component test drives them directly instead of through localStorage + a
 // FileReader.
-const prefs = ref<any>({ reasoningLevel: 'fast', webSearch: false, venueIds: [] })
+const prefs = ref<any>({ reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] })
 const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
@@ -234,7 +234,7 @@ beforeEach(() => {
   mode.value = 'build'
   notes.value = []
   stop.mockReturnValue([])
-  prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+  prefs.value = { reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] }
   stagedAttachments.value = []
   userId.value = 'me'
   vi.clearAllMocks()
@@ -443,11 +443,11 @@ describe('WidgetsPromptChat', () => {
     })
 
     it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
-      prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+      prefs.value = { reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] }
       const off = await mount()
       expect(off.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('false')
 
-      prefs.value = { reasoningLevel: 'balanced', webSearch: false, venueIds: [] }
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] }
       const on = await mount()
       expect(on.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('true')
     })

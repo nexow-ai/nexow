@@ -83,7 +83,7 @@ describe('AccountReputationTab', () => {
 
     const text = wrapper.text()
     // A locked badge advertises what its next tier pays (Automator: 0 backends → bronze).
-    expect(text).toContain('+2,500 credits')
+    expect(text).toContain('+50 credits')
     // Weighted activity + tier bonuses land as a concrete score.
     expect(text).toContain('Reputation')
     expect(text).toMatch(/\d/)

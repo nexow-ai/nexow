@@ -588,7 +588,8 @@ export default defineNuxtConfig({
     // precaching, and the page then reloaded itself (the "app loads twice" bug), and
     // the hourly update check could do the same mid-session, killing in-flight
     // Copilot runs. In prompt mode the new worker waits; plugins/pwa-update.client.ts
-    // watches $pwa.needRefresh and offers a "Restart now" notice instead.
+    // watches $pwa.needRefresh, offers a "Restart now" notice, and otherwise applies
+    // the update the next time the app is hidden.
     registerType: 'prompt',
     includeAssets: ['favicon.png', 'favicon-black.png', 'logo-black.png', 'logo-white.png', 'apple-touch-icon.png'],
     manifest: {
@@ -603,8 +604,9 @@ export default defineNuxtConfig({
       theme_color: '#18181b',
       // The Android launch splash. Matched to theme_color so the whole cold
       // start is one surface instead of a white flash under a dark title bar.
-      // The installed icon is the black wordmark on white, so it stays readable
-      // on this dark splash.
+      // The installed icons are the white X mark on black. One set for every
+      // device: no browser honours a light/dark variant for manifest or
+      // apple-touch icons (only the tab favicon below switches with the scheme).
       background_color: '#18181b',
       display: 'standalone',
       start_url: '/',

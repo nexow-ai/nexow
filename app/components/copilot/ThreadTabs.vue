@@ -176,7 +176,7 @@ onMounted(revealActive)
 }
 
 /* CRT skin: the active thread glows like the rest of the terminal chrome. */
-:global(.copilot-crt) .copilot-tab--active {
+.copilot-crt .copilot-tab--active {
   border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
   box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--ui-primary) 35%, transparent);
 }
