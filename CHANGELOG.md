@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.45.0](https://github.com/nexow-ai/nexow/compare/v0.44.0...v0.45.0) (2026-10-20)
+
+
+### Bug Fixes
+
+* **db:** enable row level security on credit_unit_migrations ([91a11b4](https://github.com/nexow-ai/nexow/commit/91a11b4643b50eac57f6fa26ecb3d5e668ed5e18))
+* **pwa:** apply waiting updates when the app is backgrounded ([189dece](https://github.com/nexow-ai/nexow/commit/189dece5ec86f122ebda7d02677d835f480e2a3d))
+* **ui:** drop :global so light-theme and CRT styles apply ([a83c8cb](https://github.com/nexow-ai/nexow/commit/a83c8cb0697509e02e88edc7e4d71bb49a4d0317))
+
 ## [0.43.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.43.1-dev.2...v0.43.1-dev.3) (2026-10-20)
 
 
