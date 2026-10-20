@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.43.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.43.0...v0.43.1-dev.1) (2026-10-20)
+
+
+### Bug Fixes
+
+* **pwa:** apply waiting updates when the app is backgrounded ([189dece](https://github.com/nexow-ai/nexow/commit/189dece5ec86f122ebda7d02677d835f480e2a3d))
+
 # [0.43.0](https://github.com/nexow-ai/nexow/compare/v0.42.0...v0.43.0) (2026-10-19)
 
 
