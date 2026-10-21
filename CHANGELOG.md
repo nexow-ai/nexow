@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.46.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.46.0...v0.46.1-dev.1) (2026-10-21)
+
+
+### Bug Fixes
+
+* **widgets:** stop the mobile embed stylesheet breaking well-built widgets ([9b337b0](https://github.com/nexow-ai/nexow/commit/9b337b0b8040deaa40dbc1ee78cc7f9cfe2dabbd)), closes [#root](https://github.com/nexow-ai/nexow/issues/root) [#root](https://github.com/nexow-ai/nexow/issues/root)
+
 # [0.46.0](https://github.com/nexow-ai/nexow/compare/v0.45.0...v0.46.0) (2026-10-20)
 
 
