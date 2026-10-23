@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.46.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.46.1-dev.1...v0.46.1-dev.2) (2026-10-23)
+
+
+### Features
+
+* **widgets:** pre-warm a turn the mobile app sends as `turn` ([f17c814](https://github.com/nexow-ai/nexow/commit/f17c8143fb318f82f7b6df3947e49559ec83a169))
+
 ## [0.46.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.46.0...v0.46.1-dev.1) (2026-10-21)
 
 
