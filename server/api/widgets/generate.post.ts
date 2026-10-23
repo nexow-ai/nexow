@@ -51,8 +51,8 @@ import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } f
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { requestUserId } from '../../utils/requestUser'
-import { isWidgetTurn, messagesForTurn, type WidgetTurnRequest } from '../../utils/widgetTurn'
-import { turnVenueContextFor } from '../../utils/turnContext'
+import type { WidgetTurnRequest } from '../../utils/widgetTurn'
+import { applyWidgetTurn } from '../../utils/turnRequest'
 import { createProgressPump } from '../../utils/widgetBuildProgress'
 import {
   createBuildJob,
@@ -136,32 +136,9 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody<GenerateBody>(event)
   // A client that cannot assemble a chat turn sends `turn`; the route builds the same
-  // messages the web would, so everything below runs the ordinary chat path.
-  //
-  // Such a client sends no venue context either, so the route reads the caller's own
-  // connections and builds the cards, briefs and doc index the web tab would have
-  // sent (utils/turnContext.ts). Without them the model was told the account had
-  // nothing connected and wrote demo data where OANDA was asked for. Best-effort: a
-  // context that cannot be read, or that would not fit the request caps, leaves the
-  // turn exactly as it was before.
-  if (body && !Array.isArray(body.messages) && isWidgetTurn(body.turn)) {
-    const previous = { code: body.previousCode, files: body.previousFiles }
-    if (!body.providers?.length) {
-      const relevantTo = [body.turn.text, body.previousCode ?? '', ...(body.previousFiles ?? []).map((f) => f.code)].join('\n')
-      const context = await turnVenueContextFor(event, relevantTo)
-      if (context) {
-        const messages = messagesForTurn(body.turn, previous, context)
-        if (!validateWidgetChatBody({ ...body, messages, docIndex: context.docIndex })) {
-          body.providers = context.providers
-          body.docIndex = context.docIndex
-          body.messages = messages
-        }
-      }
-    }
-    body.messages ??= messagesForTurn(body.turn, previous, { providers: body.providers, docIndex: body.docIndex })
-    body.userText ??= body.turn.text
-    body.label ??= body.turn.text.slice(0, 200)
-  }
+  // messages the web would — venue context included — so everything below runs the
+  // ordinary chat path (utils/turnRequest.ts, shared with the pre-warm route).
+  if (body) await applyWidgetTurn(event, body)
   // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
   const isChat = Array.isArray(body?.messages) && body.messages.length > 0
   const prompt = (body?.prompt ?? '').trim()
