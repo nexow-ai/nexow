@@ -1,7 +1,7 @@
 {
   "slug": "gdelt-news-map",
   "title": "World news map",
-  "description": "Any topic's global coverage mapped and timelined from GDELT, coloured by tone. Keyless.",
+  "description": "Any topic's global coverage from GDELT, mapped by source country and timelined with tone. Keyless.",
   "category": "news",
   "tags": [
     "gdelt",
@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v7",
-  "codeHash": "c5e0520dac5881b1",
+  "activeVersionId": "v8",
+  "codeHash": "a21fa0b658caf309",
   "lineage": {
     "id": "1d860ff1-521a-4634-9da7-f94bd0ab0dc4",
     "createdAt": 1786830288205,
@@ -79,6 +79,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 6
+    },
+    {
+      "createdAt": 1792868413434,
+      "origin": "manual",
+      "codeHash": "a21fa0b658caf309",
+      "authorUsername": "nexow",
+      "n": 7
     }
   ],
   "versions": [
@@ -164,6 +171,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "c5e0520dac5881b1"
+      }
+    },
+    {
+      "id": "v8",
+      "file": "v8.js",
+      "createdAt": 1792868413434,
+      "prompt": "It now opens on \"Could not reach GDELT\" and an empty map: the GEO 2.0 endpoint (api/v2/geo/geo) answers 404 — GDELT has retired it. Rebuild the map on the DOC API, which still works, without losing the look: map, brushable timeline, article list. DOC answers slowly (often 15–20 s) and rate-limits erratically, so show a loading state, do not call it an error before GDELT has had time to answer, and retry a 429 instead of giving up.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a21fa0b658caf309"
       }
     }
   ],
