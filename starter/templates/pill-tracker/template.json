@@ -37,5 +37,13 @@
         "codeHash": "2ee0a61ce9201249"
       }
     }
-  ]
+  ],
+  "asset": {
+    "id": "e269bc0b-1dfa-4783-b80d-cc0539a34255",
+    "rootId": "e269bc0b-1dfa-4783-b80d-cc0539a34255",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:03:41.089513+00:00"
+  }
 }
