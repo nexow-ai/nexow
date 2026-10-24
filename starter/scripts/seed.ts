@@ -70,24 +70,43 @@ function log(msg: string) {
   console.log(dryRun ? `[dry-run] ${msg}` : msg)
 }
 
-/** The publish payload: the artifact as the app would send it. */
+/** `profile_posts_artifact_len`: the backing post's artifact, as text, is capped here. */
+const ARTIFACT_MAX_CHARS = 200_000
+
+/**
+ * The publish payload: the artifact as the app would send it.
+ *
+ * The examples exist to be taken apart: every version's code and the conversation that
+ * produced it. A long-lived widget can outgrow the backing post's artifact cap, though,
+ * and then only its active version is published — the folder, and the workspaces seeded
+ * from it, keep the whole rail.
+ */
 function payloadFor(widget: PackWidget): Record<string, unknown> {
+  const full = artifactFor(widget, 'all')
+  if (JSON.stringify(full).length <= ARTIFACT_MAX_CHARS) return full
+  console.log(`    ${widget.slug}: over the ${ARTIFACT_MAX_CHARS}-character artifact cap — publishing the active version only`)
+  return artifactFor(widget, 'latest')
+}
+
+function artifactFor(widget: PackWidget, versions: 'all' | 'latest'): Record<string, unknown> {
   const { template, code, chat } = widget
+  const published =
+    versions === 'latest' ? template.versions.filter((v) => v.id === template.activeVersionId) : template.versions
+  const ids = new Set(published.map((v) => v.id))
+  const turns = versions === 'latest' ? chat.filter((t) => !t.versionId || ids.has(t.versionId)) : chat
   return {
     kind: 'widget',
     title: template.title,
     activeVersionId: template.activeVersionId,
-    versions: template.versions.map((v) => ({
+    versions: published.map((v) => ({
       id: v.id,
       prompt: v.prompt ?? '',
       code: code.get(v.id) ?? '',
       createdAt: v.createdAt,
       ...(v.provenance ? { provenance: v.provenance } : {})
     })),
-    // The examples exist to be taken apart: every version's code and the conversation
-    // that produced it. Anything narrower and the pack teaches nothing.
-    scope: { versions: 'all', chat: true },
-    ...(chat.length ? { chat } : {}),
+    scope: { versions, chat: true },
+    ...(turns.length ? { chat: turns } : {}),
     ...(template.lineage ? { lineage: template.lineage } : {}),
     ...(template.history?.length ? { history: template.history } : {}),
     ...(template.connectors?.length ? { connectors: template.connectors } : {}),
