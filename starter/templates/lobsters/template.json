@@ -1,0 +1,41 @@
+{
+  "slug": "lobsters",
+  "title": "Lobsters",
+  "description": "The Lobsters tech front page.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "6d41d1d57463fd9c",
+  "lineage": {
+    "id": "6552ea05-9d4f-48d6-ba6e-00cb26b7e77f",
+    "createdAt": 1792836949839,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836949839,
+      "origin": "manual",
+      "codeHash": "6d41d1d57463fd9c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836949839,
+      "prompt": "An editorial reader for lobste.rs, the invite-only tech link aggregator, built on its public keyless JSON. Hottest, Newest and Active streams sit under serif masthead tabs with a sliding crimson underline. A swipeable tag rail ranks the tags on the current page (tap one to open that tag's full stream, with a colored banner showing its description and category), and a 'mix' card breaks the front page down by tag category as a stacked bar, with tweened story and comment totals, the top tag and the loudest thread. Stories are grouped in one ledger card: upvote score, serif title, domain, submitter with an author badge, age, comment count and tag chips colored by category. Tapping a story slides up a sheet (swipe down to dismiss) with the description, Read and lobste.rs buttons and the full threaded discussion: depth rails, OP badges, tap a header to fold a branch, paged comments. A tag browser groups every lobste.rs tag by category and lets you hide tags you never want to see. Long-press any story or tap the bookmark to keep it in a persistent Saved list with undo. Infinite scroll, read stories fade, skeletons, error messages and Retry everywhere.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6d41d1d57463fd9c"
+      }
+    }
+  ]
+}

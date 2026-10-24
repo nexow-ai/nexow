@@ -1,0 +1,41 @@
+{
+  "slug": "eisenhower",
+  "title": "Priority Matrix",
+  "description": "Sort your tasks into urgent and important, and do the right one first.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "989cfb248ddb6f14",
+  "lineage": {
+    "id": "191f78ec-bc18-41d9-ad5a-57ba95fec9a0",
+    "createdAt": 1792831947240,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831947240,
+      "origin": "manual",
+      "codeHash": "989cfb248ddb6f14",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831947240,
+      "prompt": "A phone-first Eisenhower matrix with its own look: four colored squares on a warm dot-grid page, urgency across the top (Urgent / Not urgent) and importance down the side (Important / Not important), with red Do first, blue Schedule, amber Delegate and slate Drop. A header shows the date, a Done pill with today's count and a four-color balance bar with how much of your open work is important and urgent. Add tasks from a composer pinned to the bottom, picking the square with a four-way segmented control. Long-press a task and drag it to another square (it drops exactly between two tasks, the target lights up) or onto the Done pill; tap the circle to tick it off with a little burst, and clearing Do first sets off confetti. Tap a task to edit its wording or pick its square on a mini matrix, mark it done or delete it; tap a square's title for everything in it with advice and a quick add. Moves, deletes and completions can be undone, finished tasks live in a Done list grouped by day where you can put them back. The first launch shows clearly labeled example tasks you can drag around and clear in one tap; an empty matrix offers 'Try an example'. Everything is stored privately on the account, works in light and dark mode and adapts to a compact card that shows the top tasks per square.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "989cfb248ddb6f14"
+      }
+    }
+  ]
+}

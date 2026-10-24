@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A private password studio with its own ink-and-magenta keycap look. An ink hero card shows the result in large monospace with digits and symbols colour-coded, a decode animation on every new roll, a five-step strength meter, the entropy in bits (tweened) and the average time to crack it offline (100 billion guesses a second), plus a big Copy button that turns green on success and a dice button for a fresh roll; a show/hide eye, and the password is masked again whenever the app goes to the background. Four modes: Password (6 to 64 characters with a slider and steppers, keycap toggles for upper, lower, digits and symbols, every selected kind guaranteed and counted exactly, optional 'avoid look-alikes'), Passphrase (3 to 10 words from the 2,048-word BIP-39 list, separators hyphen, dot, underscore, space or random digits, optional capitals and a number), PIN (4 to 12 digits, rated for a lockout-protected device, skipping 1234, 1111, 1212, years and top PINs) and Check (type or paste a password you use: an on-device estimate that spots common passwords, dictionary words, leetspeak, sequences, repeats and years, shows how a cracker would split it, online and offline crack times and concrete tips, with one-tap examples). Recipes save named settings (never a password) to reuse in one tap, with delete and undo; first launch shows three clearly labelled example recipes, hideable in one tap. 'This session' lists recent results in memory only, tap to copy. All randomness from crypto.getRandomValues with rejection sampling; nothing is sent anywhere. Light and dark, compact card view.",
+    "at": 1792838517937,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Password Generator was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Strong passwords and passphrases, generated on your device. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838518937,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

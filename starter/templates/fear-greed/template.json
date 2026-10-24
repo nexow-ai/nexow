@@ -1,0 +1,41 @@
+{
+  "slug": "fear-greed",
+  "title": "Fear & Greed",
+  "description": "The crypto Fear & Greed index today, with its last 30 days.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "02a56de00712a49b",
+  "lineage": {
+    "id": "b5c6c4c3-025d-44bf-9087-dc1fbe0e36e1",
+    "createdAt": 1792834119820,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834119820,
+      "origin": "manual",
+      "codeHash": "02a56de00712a49b",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834119820,
+      "prompt": "A live read of the crypto market's mood, built on the keyless Crypto Fear & Greed Index from alternative.me (fetched through ctx.data.http, refreshed when the daily 00:00 UTC reading lands). The hero is a segmented 240° dial with the five zones (Extreme Fear 0-25, Fear 26-46, Neutral 47-54, Greed 55-75, Extreme Greed 76-100): a puck sweeps to today's value with a spring, ticks fill in along the spectrum, and the big number sits over its zone label, the change vs yesterday, a 'since your last visit' delta and a countdown to the next reading. Three tiles compare yesterday, last week and last month. 'Your read' lets you log how you feel about crypto each day on a fear-to-greed slider with the crowd's value marked, then tells you whether you are in step with the market, more fearful or greedier, with your average gap and lean over time (one store key per day). A 30-day mood calendar shows each day as a colored tile you can tap, with the current zone streak and a days-per-zone bar. A trend chart with 30D / 90D / 1Y / All (every day since Feb 2018, loaded on demand) draws zone-colored bars or a spectrum-gradient line, your reads as violet rings, and scrubs under a finger; below it average, high, low, a percentile for today and fear-vs-greed day counts. An info sheet explains what feeds the index. Loading skeleton, offline mode with the last saved real readings, an error state with Retry, and a clearly labelled on-device sample preview; ink-violet accent so the UI never reads as data, light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "02a56de00712a49b"
+      }
+    }
+  ]
+}

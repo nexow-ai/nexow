@@ -1,0 +1,41 @@
+{
+  "slug": "pushups",
+  "title": "Push-ups",
+  "description": "A push-up counter with a progressive daily challenge.",
+  "category": "sport",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "f86c109daecc1d9c",
+  "lineage": {
+    "id": "3438f474-2c41-46db-a359-b9a947412c6b",
+    "createdAt": 1792835914772,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792835914772,
+      "origin": "manual",
+      "codeHash": "f86c109daecc1d9c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792835914772,
+      "prompt": "A push-up counter and 6-week progression plan with a volt-lime-on-ink scoreboard look. Put the phone on the floor and touch a big round pad with your chest or nose at the bottom of each rep: the count jumps, a ring fills toward the set's target, it beeps and buzzes (both can be turned off), a bounce guard ignores double touches, and −1 fixes a miscount. Reach the target and the set saves itself after three seconds unless you keep going, then a rest timer counts down (45 s to 2 min, +15 s or skip) and beeps you back in. A max test places you at one of five levels (Starter to Elite), or you can pick a level in one tap, and builds an 18-workout plan of five sets each, ending with an at-least set. It climbs a little every session and moves on only when you hit that last set; a staircase shows the six weeks and the final retest. Quick sets count free reps toward a daily goal (50 by default). The home screen shows today's reps tweening up against the goal, sets, best set and the last 7 days, a 14-day bar chart with a dashed goal line (tap a day for details), lifetime reps, best set, max-test gains, best day, a day streak and a workout log you can prune with undo. A workout in progress survives a reload and the rest timer keeps exact time in the background. Confetti when you finish. The first launch shows clearly labeled example workouts you can clear in one tap. Everything is stored privately in the widget, it works in light and dark mode and it shrinks to a compact today card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f86c109daecc1d9c"
+      }
+    }
+  ]
+}

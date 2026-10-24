@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A mobile Hacker News reader built on the official keyless HN Firebase API. Top, New, Best, Ask and Show tabs on a sliding segmented control; the #1 story opens the page as a bold orange lead card with tweened points and comments, followed by ranked story cards showing points, a heat bar (points per hour, so rising stories stand out), Ask/Show tags, the domain, author, age and comment count. Tapping a story slides up a thread sheet (swipe down to dismiss) with the article link, the post text for Ask HN, and the full comment tree: color-coded depth rails, OP badges, tap a header to fold a branch, \"Show N replies\" to load deeper, and paged top-level comments. Long-press any story or tap the bookmark in a thread to keep it in a persistent Saved list with undo. Stories you opened fade, pull down or tap refresh to update, infinite scroll loads 20 more at a time, with skeletons, error messages and Retry everywhere.",
+    "at": 1792836477380,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Hacker News was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Hacker News top stories with their comment threads. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792836478380,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

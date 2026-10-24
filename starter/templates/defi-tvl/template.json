@@ -1,0 +1,41 @@
+{
+  "slug": "defi-tvl",
+  "title": "DeFi TVL",
+  "description": "Total value locked in DeFi, by chain and by protocol, from DefiLlama.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "012615528b142e9f",
+  "lineage": {
+    "id": "8e6143da-8d87-4be9-8f71-41a0b5b769ee",
+    "createdAt": 1792834394613,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834394613,
+      "origin": "manual",
+      "codeHash": "012615528b142e9f",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834394613,
+      "prompt": "A live DeFi TVL dashboard for phones, powered by DefiLlama's public API (no key). The hero shows total value locked across DeFi with a tweened number, a change pill and a scrubbable area chart over 7D / 30D / 90D / 1Y / All — drag across it to read any day. A dominance bar shows where the money sits by chain. Tabs rank the top chains (share of DeFi) and the top protocols (parents rolled up, filterable by category such as Lending, Liquid Staking, Dexs, Bridge, Restaking). Tapping a chain opens a sheet with its own TVL history, 24h / 7d / 30d / 1y changes, all-time high and drawdown, and its biggest protocols; tapping a protocol shows its chain split, share of DeFi and mcap/TVL. Pin favourite chains or protocols to the top; on later visits each row shows its change since your last check. Skeleton while loading, cached numbers on reload, clear error with Retry, refresh every 10 minutes while open, light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "012615528b142e9f"
+      }
+    }
+  ]
+}

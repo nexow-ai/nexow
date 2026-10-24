@@ -1,0 +1,41 @@
+{
+  "slug": "wins",
+  "title": "Wins",
+  "description": "Note your small wins and watch the weekly count grow.",
+  "category": "journal",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "da8bf17b04917417",
+  "lineage": {
+    "id": "7d82f0ab-ba0d-414a-bfbe-387545756d28",
+    "createdAt": 1792833261276,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833261276,
+      "origin": "manual",
+      "codeHash": "da8bf17b04917417",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833261276,
+      "prompt": "A small-wins journal that makes progress visible. Log a win in a few taps from a bottom sheet: one line of text (or a tap on a suggestion like “Went for a walk outside”), a category (Work, Health, People, Learning, Home, Me time), how big it felt (Small, Solid, Big) and the day; star it to make it a highlight. The hero card is the week at a glance: a big tweened counter of this week’s wins against the previous week, a progress ring toward an adjustable weekly goal, and a seven-day skyline (weeks start on your locale’s first day) where every win is a tile stacked on its day in its category colour (bigger wins are taller, starred ones carry a gold dot), with arrows to browse past weeks. A new win drops onto today’s column with a confetti burst, a bigger one when it hits the weekly goal. Below: one-tap suggestion chips, a swipeable strip of highlight cards, the week’s wins grouped by day with a star toggle on each, and stats for the daily streak, best week, all-time wins, goal progress and where your wins come from over the last four weeks. First launch shows clearly marked example wins that clear in one tap (with Undo); everything is saved in the widget’s storage, one key per win.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "da8bf17b04917417"
+      }
+    }
+  ]
+}

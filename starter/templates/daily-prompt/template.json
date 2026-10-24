@@ -1,0 +1,41 @@
+{
+  "slug": "daily-prompt",
+  "title": "Daily Prompt",
+  "description": "One journaling question a day, with every answer kept in an archive.",
+  "category": "journal",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "f2dad6ba033c1599",
+  "lineage": {
+    "id": "966c3283-df35-40b2-9d0a-9c6b1417c479",
+    "createdAt": 1792833282451,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833282451,
+      "origin": "manual",
+      "codeHash": "f2dad6ba033c1599",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833282451,
+      "prompt": "A daily journaling prompt that feels like a letterpress notebook. Each day brings one reflective question from a built-in deck of 84 across six themes (Self, Gratitude, Growth, People, Memory, Future), shown big in serif type on a berry-ink card with the day's number; not feeling it, swap for another one up to twice a day. Write your answer on a ruled page with a margin line and a live word count (the draft is kept if you leave), save it with an ink-splash stamp, and edit it later. When a question comes back around, the answer you gave last time is shown beside it. A month calendar marks answered days and favorites and lets you tap a missed day to catch up on that day's question; stats show total answers, best run and words written, with a streak pill in the header. The Archive tab lists every answer by month with search that highlights matches, theme and favorite filters, a 'Surprise me' button and a reading sheet with newer/older navigation, favorite, edit and delete with undo. First launch shows clearly marked example answers you can clear in one tap; everything is saved in the widget's storage, one key per day.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f2dad6ba033c1599"
+      }
+    }
+  ]
+}

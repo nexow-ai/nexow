@@ -1,0 +1,41 @@
+{
+  "slug": "drum-pad",
+  "title": "Drum Pad",
+  "description": "Eight drum pads and a step sequencer to make beats.",
+  "category": "fun",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "a2ddf0ac42754336",
+  "lineage": {
+    "id": "b1575f64-1446-4b95-808c-10c9cca92b6e",
+    "createdAt": 1792850078573,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792850078573,
+      "origin": "manual",
+      "codeHash": "a2ddf0ac42754336",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792850078573,
+      "prompt": "A pocket groovebox with its own hardware look: eight drum pads (kick, snare, clap, hi-hat, open hat, tom, rim, cowbell) whose sounds are synthesized live with Web Audio, no samples and no network. A retro LCD shows the beat name, a big BPM readout, swing, hit count, a live oscilloscope and a 16-step LED playhead. Transport with Play/Stop, BPM stepper (hold to scroll) and Rec, which drops your pad taps on the grid in time while it plays. An 8-lane overview matrix with a moving playhead; tap a lane to edit its 16 big steps, hold a step for an accent, plus per-lane volume, mute and clear. Four kits (Classic, Punchy, Deep, Lo-Fi), tempo, swing, master volume, tap tempo, Surprise me, and clear with Undo. A Beats sheet with seven example grooves (Boom Bap, House, Trap, Breakbeat, Dembow, More Cowbell, Lo-Fi Sunday) and your saved beats with mini pattern previews. First launch loads Boom Bap, marked Example and removable in one tap. Your current beat survives reloads. Light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a2ddf0ac42754336"
+      }
+    }
+  ]
+}

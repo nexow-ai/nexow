@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "An interactive periodic table of all 118 elements that works fully offline. The whole table fits the phone screen: drag a finger across it and a magnifier bubble plus a live inspector (tucked into the empty space above the transition metals) show each element as you pass; lift to open its sheet, or switch to a zoomed, sideways-scrolling table with names and numbers. Recolor the table four ways: by family (tap a family to highlight it), by state of matter at any temperature (a slider from 0 to 6,000 K with presets like liquid nitrogen, boiling water, lava and the Sun's surface, plus live solid/liquid/gas counts), by electronegativity as a heat map, and by discovery year with a slider and a 'play history' replay from antiquity to today (Mendeleev's 1869 table included). Each element sheet shows an animated Bohr model, the electron configuration and electrons per shell, atomic mass, electronegativity, melting and boiling points in K/°C/°F, density, state at 25 °C, group, period and block, the discovery year, a short fact and previous/next navigation, with a star to pin favorites. Includes search by name, symbol or number, an element of the day, an 'explored' progress ring, and a 'Find it' quiz with streaks and confetti. Light and dark themes.",
+    "at": 1792838286263,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Periodic Table was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. An interactive periodic table with a card for every element. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838287263,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

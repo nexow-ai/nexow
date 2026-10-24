@@ -1,0 +1,41 @@
+{
+  "slug": "snake",
+  "title": "Snake",
+  "description": "Swipe-to-steer Snake that speeds up with every apple, with a portal mode and a best score per mode.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "abe6ed72dd2f717d",
+  "lineage": {
+    "id": "4922295f-ef2d-4a84-92f9-44c3cea0281d",
+    "createdAt": 1792831357755,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831357755,
+      "origin": "manual",
+      "codeHash": "abe6ed72dd2f717d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831357755,
+      "prompt": "A premium Snake for phones: swipe anywhere on the board (or use the arrow keys) to steer, with swipe-and-hold steering and a short input buffer so quick turns never get lost. The snake is drawn as a smooth gradient tube with eyes, a tongue that flicks when an apple is straight ahead, and frame-interpolated movement. Every apple adds a segment and makes the snake faster (up to x2.5), and points scale with speed; every 5th apple drops a golden apple worth +50 that fades after 6 seconds. Two modes: Classic (walls end the run) and Portal (edges wrap around). First launch shows a live demo snake playing behind the menu. Pause and resume, an unfinished run comes back after a reload, a run-over sheet with length, apples, time and top speed, confetti on a new best. Best score per mode, lifetime stats and a sparkline of recent runs are saved; if the widget is published, a top-10 leaderboard. Fresh lime-to-aqua look that works in light and dark mode.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "abe6ed72dd2f717d"
+      }
+    }
+  ]
+}

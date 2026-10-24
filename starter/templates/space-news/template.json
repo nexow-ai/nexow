@@ -1,0 +1,41 @@
+{
+  "slug": "space-news",
+  "title": "Space News",
+  "description": "Spaceflight news and the next rocket launches.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "46b807e8ea07c2fb",
+  "lineage": {
+    "id": "8075b4de-4f44-43ed-9e0c-2a593f9b240b",
+    "createdAt": 1792836478736,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836478736,
+      "origin": "manual",
+      "codeHash": "46b807e8ea07c2fb",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836478736,
+      "prompt": "A mission-control style spaceflight app built on two keyless sources, Launch Library 2 (The Space Devs) and the Spaceflight News API. The next launch opens the page as a deep-space hero card (static starfield, a small planet with an orbiting satellite) with its status (Go, TBC, TBD, Hold, In flight), provider, rocket, mission, pad and a live T-minus clock in days, hours, minutes and seconds computed from the launch time, so it stays right after backgrounding; coarse launch dates show 'No earlier than' instead of a fake countdown. Below, a swipeable strip of launch tickets with Upcoming and Recent tabs (date, local time, rocket, mission, status color, relative time, outcome for past launches). Headlines come with topic chips (All, Starship, Artemis, Space Station, Mars, Moon, China, Europe, Telescopes), a big lead story and image rows, with infinite loading. Tapping a launch opens a sheet with the image, a countdown, the launch window, provider, pad and site, orbit, mission description, webcast and info links, and the news coverage linked to that launch; tapping an article opens a sheet with its summary, author, linked launches and a Read full story link. Watch launches and save articles into a persistent 'mission log' with live countdowns and undo; read stories fade. Skeletons, rate-limit aware error messages and Retry everywhere, light and dark themes.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "46b807e8ea07c2fb"
+      }
+    }
+  ]
+}

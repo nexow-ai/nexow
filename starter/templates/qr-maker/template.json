@@ -1,0 +1,41 @@
+{
+  "slug": "qr-maker",
+  "title": "QR Maker",
+  "description": "Turn text, a link or Wi-Fi details into a QR code.",
+  "category": "tools",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "823874dc5a892640",
+  "lineage": {
+    "id": "e7395a18-cff0-482b-9f1f-333eafd2ed51",
+    "createdAt": 1792838642535,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792838642535,
+      "origin": "manual",
+      "codeHash": "823874dc5a892640",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792838642535,
+      "prompt": "A QR code maker with its own look: a graphite camera viewfinder with signal-orange corner brackets that holds the code on a white paper sticker, with an optional label underneath (such as Scan to join Wi-Fi) and a short line of detail. Four kinds of code: a link (https:// is added for you and the hint shows exactly what opens), Wi-Fi (network name, WPA/WPA3, WEP or open, show or hide the password, hidden network) so guests join from their camera without typing, free text, and a contact card (vCard with name, phone, email and company). The code redraws live as you type, and a ripple and scan-line sweep play when you switch type or load a code. A live readout shows the QR version, size, error-correction level and bytes, a capacity meter fills toward the limit, and there is a clear message when the content is too long. Style it with six inks, square, rounded or dot modules, error correction L/M/Q/H (each explained in plain words) and a custom label. Save image makes a PNG at 512, 1080 or 2048 px with the label printed under it, then lets you press and hold to save it to Photos, share it, download it on desktop, or copy the link, password or vCard. Save keeps a code with its style in a Saved codes grid of live mini previews: tap one to edit it, update it or save it as new, and delete it with undo. On first launch every tab shows example content marked Example (cleared in one tap) and the grid shows four example codes you can remove. The QR encoder is hand-written and runs on the device, so nothing is uploaded; saved codes are stored privately on the account. It works in light and dark mode and adapts to a compact card that shows just the code.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "823874dc5a892640"
+      }
+    }
+  ]
+}

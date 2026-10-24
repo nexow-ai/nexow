@@ -1,0 +1,41 @@
+{
+  "slug": "dice-3d",
+  "title": "Dice 3D",
+  "description": "Roll physical 3D dice, from D6 to D20.",
+  "category": "fun",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "b9e2a9d00f5d24aa",
+  "lineage": {
+    "id": "6c94d94b-6477-4144-b36c-ba2b8542f3ed",
+    "createdAt": 1792850201756,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792850201756,
+      "origin": "manual",
+      "codeHash": "b9e2a9d00f5d24aa",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792850201756,
+      "prompt": "A tabletop dice roller with real 3D dice on a felt tray: D4, D6, D8, D10, D12 and D20 in a jewel-toned resin set (ivory D6 with ruby pips, ruby D20, sapphire D10…), rendered with three.js with soft shadows and glossy clearcoat. Every roll is a small rigid-body simulation — gravity, bounces off the tray walls, friction, spin and dice knocking into each other — and the face that lands up is the result, never a number picked separately. Roll with the big button, tap the felt, flick across it to throw in that direction, or tap a single die to reroll just that one. Build a pool of up to 10 dice from a rack, add a modifier, and choose Sum, Keep highest, Keep lowest or Drop lowest; the big total counts up, each die shows as a coloured chip and dice that don't count go matte. One-tap examples (Attack 1d20+5, Fireball 8d6, Advantage, Ability score 4d6 drop lowest, Board game 2d6, Full set), saved named rolls that become chips, a history sheet with stats (rolls, natural 20s, best total), confetti and a chime on a natural 20 or a max roll, synthesised clack sounds with a mute toggle, and light and dark felt. The dice drop onto the tray on first launch so it is alive before the first touch.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b9e2a9d00f5d24aa"
+      }
+    }
+  ]
+}

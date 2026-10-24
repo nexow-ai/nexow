@@ -1,0 +1,41 @@
+{
+  "slug": "loan-calc",
+  "title": "Loan Calculator",
+  "description": "Monthly payment, total interest and the full amortisation schedule of a loan.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "4cc0ed29fe7c0ed0",
+  "lineage": {
+    "id": "672c956a-9378-44ec-a1b1-f54312b935a1",
+    "createdAt": 1792834125020,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834125020,
+      "origin": "manual",
+      "codeHash": "4cc0ed29fe7c0ed0",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834125020,
+      "prompt": "A fixed-rate loan calculator with its own statement-navy and copper look. A navy slab shows the monthly payment with tweened numbers, a ring splitting the total cost into principal and interest, the number of payments, the payoff month, and the principal, interest and total cost. Set the loan with four tactile controls: amount (slider from $1K to $2M, or type it, even as 350k), interest rate (APR), term (3 to 30-year shortcuts or any number of years or months) and an optional extra payment each month, plus the month of the first payment; an extra payment shows how much sooner the loan ends and how much interest it saves. One-tap presets for a home, car, student or personal loan. A scrubbable amortization chart shows the balance left against the interest paid so far (with the no-extra path dashed and the tipping point where payments go mostly to principal), or a stacked principal / interest bar per calendar year. The schedule lists every year with principal, interest and balance and opens into its months, with totals. Save loans to a Compare list that shows each one's monthly payment and how much more or less interest it costs than the loan on screen; tap to load, delete with undo. Currency formatting for USD, EUR, GBP, CAD, AUD, CHF, JPY and INR. The first launch shows a clearly labeled example home loan and two example comparisons, cleared in one tap. Everything is calculated on the device, saved loans are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "4cc0ed29fe7c0ed0"
+      }
+    }
+  ]
+}

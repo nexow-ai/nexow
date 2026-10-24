@@ -1,0 +1,41 @@
+{
+  "slug": "tilt-maze-3d",
+  "title": "Tilt Maze 3D",
+  "description": "Roll a ball through a 3D maze by tilting it with your finger or your phone's gyroscope.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "0dacc5bd6e4def75",
+  "lineage": {
+    "id": "31beb841-7f1f-4d9d-bdd5-fadc2e0493b9",
+    "createdAt": 1792832082134,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832082134,
+      "origin": "manual",
+      "codeHash": "0dacc5bd6e4def75",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832082134,
+      "prompt": "A 3D marble labyrinth you tilt to play: drag anywhere on the board (a small joystick follows your finger) or turn on Tilt phone to steer with the device's motion sensors where they are available, and roll a glossy coral marble through violet walls into a glowing mint goal hole. Real-time three.js scene with soft shadows, a board that visibly leans as you steer, rolling physics with wall bounces and clicks, 40 seeded mazes that grow from 5x7 to 10x14, and traps from level 4 placed exactly where an overshoot past a turn would carry the marble. Each level has a par time for one to three stars, a saved best time and fall count, a levels sheet with stars and locks, a running clock that pauses when you leave, confetti and a chime on a flawless roll, synthesised sounds with a mute toggle, and light and dark boards. A demo marble solves small mazes behind the title so it feels alive before the first touch. Star leaderboard when the widget is published.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "0dacc5bd6e4def75"
+      }
+    }
+  ]
+}

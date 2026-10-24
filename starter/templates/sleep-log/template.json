@@ -1,0 +1,41 @@
+{
+  "slug": "sleep-log",
+  "title": "Sleep Log",
+  "description": "Log bedtime and wake-up, and watch your sleep hours and seven-day average.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "3b9006521f964647",
+  "lineage": {
+    "id": "06678876-7f17-444d-83df-bc31bb1694dc",
+    "createdAt": 1792832831320,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832831320,
+      "origin": "manual",
+      "codeHash": "3b9006521f964647",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832831320,
+      "prompt": "A sleep diary that feels like a native night-time app. Log a night in two taps on a 24-hour dial: drag the moon to your bedtime and the sun to your wake-up time (or drag the arc to shift both), pick the night from a strip of recent mornings and rate how you slept from Awful to Great. A night-sky hero card shows last night on a mini clock ring with the time asleep, bedtime and wake-up, the rating and how it compares with your nightly goal. Below, the last 7 nights as duration bars against a dashed goal line (the missing part of a short night is outlined), switchable to a schedule view of floating bedtime-to-wake bars; then the 7-day averages: time asleep, bedtime, wake-up, sleep debt or surplus, bedtime consistency and the best night. An adjustable goal, a goal streak with a star burst when a night meets it, and a full history with a timeline bar per night. First launch shows clearly marked example nights you can clear in one tap; everything is saved in the widget's storage, one key per night.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "3b9006521f964647"
+      }
+    }
+  ]
+}

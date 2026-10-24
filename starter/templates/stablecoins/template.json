@@ -1,0 +1,41 @@
+{
+  "slug": "stablecoins",
+  "title": "Stablecoin Supply",
+  "description": "Stablecoin supply and market share, from DefiLlama.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "c6027268b29fab2a",
+  "lineage": {
+    "id": "53c28b31-7d53-42fb-a4af-19a5dad76cd3",
+    "createdAt": 1792835956718,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792835956718,
+      "origin": "manual",
+      "codeHash": "c6027268b29fab2a",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792835956718,
+      "prompt": "A live stablecoin dashboard from DefiLlama's keyless stablecoin API (via ctx.data.http): the total on-chain dollar supply with 24-hour, 7-day and 30-day change and a colour ribbon of each issuer's market share; a stacked chart of the top issuers over time that switches between Supply in dollars and Share in percent across 90D, 1Y, 3Y and All, scrubbable with a finger while the legend reads out every band for that day; the biggest 30-day mints and burns as diverging bars; a peg check listing dollar coins trading more than 0.5% off $1; where stablecoins live by chain; and the full ranked list filterable by backing (fiat, crypto, algorithmic) with a detail sheet per coin showing its own one-year supply curve, peg price and top chains, plus a personal watchlist saved per coin. Loading skeleton, error with Retry, an offline snapshot and a clearly labelled on-device sample preview; nothing invented is shown as live.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "c6027268b29fab2a"
+      }
+    }
+  ]
+}

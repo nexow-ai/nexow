@@ -1,0 +1,41 @@
+{
+  "slug": "color-palette",
+  "title": "Color Palette",
+  "description": "Harmonious colour palettes with one-tap hex copy.",
+  "category": "tools",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "d925a8eb1c3dbd09",
+  "lineage": {
+    "id": "8b574606-7152-492c-bc34-f6eda95b4489",
+    "createdAt": 1792838889161,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792838889161,
+      "origin": "manual",
+      "codeHash": "d925a8eb1c3dbd09",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792838889161,
+      "prompt": "A phone-first palette generator for designers and anyone picking colors. The palette fills the screen as stacked paint bands, each showing its hex code and a friendly color name (Linen, Honey, Tomato, Teal, Navy) in automatically contrasting ink. Tap Generate, or swipe the palette left, for a fresh harmonious set; swipe right or tap Undo to step back. Lock any band to keep it and its hue anchors the next generation. Choose the harmony rule — Surprise me, Analogous, Monochrome, Complementary, Split complementary, Triadic or Square — and 3 to 8 colors. Colors are built in OKLCH (perceptual lightness, chroma and hue) on a pale-tint-to-deep-shade ladder and gamut-mapped to sRGB, all calculated on the device with no network. Tap a band to copy its hex; the adjust button opens a sheet with HEX, RGB, HSL and OKLCH values to copy, lightness / chroma / hue sliders with live gradient tracks, a tints-and-shades row and a hex input (edited colors lock automatically). Below the palette: a harmony wheel plotting each color's hue and chroma with the rule's geometry, temperature and light-range facts; the three best text pairs with WCAG contrast ratios and AAA / AA / large-text badges; and one-tap export as a HEX list, CSS variables, Tailwind colors or a JSON array. Tap the heart to save a palette privately to your library, load or delete saved ones with Undo; four clearly labelled example palettes can be loaded or hidden. Light and dark mode, the UI accent borrows the palette's most colorful member, and a compact card shows just the bands and Generate.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "d925a8eb1c3dbd09"
+      }
+    }
+  ]
+}

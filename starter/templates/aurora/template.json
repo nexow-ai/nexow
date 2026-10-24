@@ -1,0 +1,41 @@
+{
+  "slug": "aurora",
+  "title": "Aurora Watch",
+  "description": "Aurora watch: the Kp index and the chance of seeing the northern lights, from NOAA.",
+  "category": "weather-world",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "c86ee16607072a17",
+  "lineage": {
+    "id": "2c427e97-5e62-4858-b812-6e16e900de7d",
+    "createdAt": 1792837524860,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837524860,
+      "origin": "manual",
+      "codeHash": "c86ee16607072a17",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837524860,
+      "prompt": "A polished aurora-hunting app on NOAA Space Weather Prediction Center JSON (keyless, via ctx.data.http). The hero is an always-night polar map of the live OVATION auroral oval (1° grid, glowing green to rose by probability) over coastlines and a live day/night terminator, turned so your spot sits at the bottom; tap it to make the aurora shimmer. Below it: the tweened odds of aurora overhead now, a plain-English verdict, the current Kp, the Kp your spot needs (from its geomagnetic latitude) and how dark the sky is. A 'Tonight' card works out the spot's next dark window (sun below -12°), the peak forecast Kp inside it and hour-by-hour cloud cover from Open-Meteo, into a Strong odds / Good odds / Long shot / Clouded out verdict. A Planetary Kp card shows the 1-minute Kp estimate on a 0-9 storm scale plus real-time solar wind speed, Bz and Bt, and opens a 'How Kp works' sheet with the latitude ladder. A 3-hour Kp bar chart covers the past day and next 3 days, coloured by storm level, with your spot's dark hours shaded, a 'needed here' line and finger scrub, plus NOAA's G-scale daily outlook. Saved spots as chips with their live odds, searchable through the Open-Meteo geocoder; first launch shows five example spots (Tromsø, Fairbanks, Reykjavik, Edinburgh, Hobart) with live data, removable in one tap with undo. Loading skeletons, Retry on every error, offline fallback to the last forecast, light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "c86ee16607072a17"
+      }
+    }
+  ]
+}

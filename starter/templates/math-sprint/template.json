@@ -1,0 +1,41 @@
+{
+  "slug": "math-sprint",
+  "title": "Math Sprint",
+  "description": "Mental maths against the clock: as many answers as you can in 60 seconds.",
+  "category": "learning",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "559c35a0541b657f",
+  "lineage": {
+    "id": "13d68b87-3b6f-4c96-ae48-958b5b2effdf",
+    "createdAt": 1792838342672,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792838342672,
+      "origin": "manual",
+      "codeHash": "559c35a0541b657f",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792838342672,
+      "prompt": "A 60-second mental maths sprint with ten levels and a math-notebook identity: graph-paper page, electric ink-blue accent and highlighter-yellow answers. Levels climb from Warm-up (sums to 10), Teens, Take away and Plus & minus to times tables 2–5 and 6–9, Divide, All four, Double digits and Grandmaster (big multiplication, squares, division to 144); each level has a target that unlocks the next and three stars to earn. A sprint opens with a 3-2-1 count-in, then a burning fuse timer (stored as an end timestamp, frozen while the app is in the background) and a custom on-screen keypad so the phone keyboard never covers the question: answers check themselves with no Enter key, a correct one bounces the card and adds +1, wrong digits shake and clear, Skip and Delete keys, a streak counter, and a trail of the last three answers with their times. The end sheet tweens the score, fills the stars, shows accuracy, time per answer and best streak, a bar for every answer coloured by speed, the facts that took longest, and offers Sprint again, Try the next level when one unlocks, or Drill the slow ones (a sprint that mixes those facts back in); confetti of maths symbols on a new best or unlock. Home shows the level hero with a rolling example ticker, a 10-tile level keypad with stars and locks, a bar chart of the level's recent scores against its target line, Tricky facts aggregated from recent sprints, all-time totals, a day streak and the recent sprint list with a detail sheet per sprint. First launch explains the rules and offers a clearly marked, removable sample progress preview. Sprints live in ctx.store one key each; the paused sprint and selected level in ctx.state; leaderboard per level via ctx.usage only when published; Retry state if storage fails; light and dark themes.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "559c35a0541b657f"
+      }
+    }
+  ]
+}

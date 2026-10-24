@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "Build a travel log that lights up every country you have visited on a dot-matrix world map. Load the country list (names, flags, regions, capitals, area, coordinates) from the open REST Countries dataset (mledoze/countries on jsDelivr) and Natural Earth borders (world-atlas) through ctx.data.http, plus World Bank population as an optional extra, each with loading, error and Retry states. Tap a country on the map or search the full list to mark it 'Been there' or 'Want to go', with the year of the first visit and a one-line memory. Show stats: country count, share of the world's 195 states, continents covered, percent of land seen and how many people live in the places you have been, a continent progress board, passport-style stamps inked per continent, a wishlist that glows blue on the map and an optional dotted route through your trips in order. First launch is pre-filled with clearly marked sample trips that clear in one tap, with Undo. One ctx.store key per country so devices merge cleanly; English UI, light and dark.",
+    "at": 1792834106825,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Travel Log was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Light up every country you have visited on a world map, with flags and stats. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792834107825,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

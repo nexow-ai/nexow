@@ -1,0 +1,41 @@
+{
+  "slug": "hn-top",
+  "title": "Hacker News",
+  "description": "Hacker News top stories with their comment threads.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "b0774c03a96269a7",
+  "lineage": {
+    "id": "0511c5df-b626-46ed-a5de-644f5536fedf",
+    "createdAt": 1792836478380,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836478380,
+      "origin": "manual",
+      "codeHash": "b0774c03a96269a7",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836478380,
+      "prompt": "A mobile Hacker News reader built on the official keyless HN Firebase API. Top, New, Best, Ask and Show tabs on a sliding segmented control; the #1 story opens the page as a bold orange lead card with tweened points and comments, followed by ranked story cards showing points, a heat bar (points per hour, so rising stories stand out), Ask/Show tags, the domain, author, age and comment count. Tapping a story slides up a thread sheet (swipe down to dismiss) with the article link, the post text for Ask HN, and the full comment tree: color-coded depth rails, OP badges, tap a header to fold a branch, \"Show N replies\" to load deeper, and paged top-level comments. Long-press any story or tap the bookmark in a thread to keep it in a persistent Saved list with undo. Stories you opened fade, pull down or tap refresh to update, infinite scroll loads 20 more at a time, with skeletons, error messages and Retry everywhere.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b0774c03a96269a7"
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "slug": "five-letters",
+  "title": "Five Letters",
+  "description": "Guess the five-letter word in six tries: one daily word for everyone, plus endless free play.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "d7189eea45782bef",
+  "lineage": {
+    "id": "605ef47a-c1e6-44bd-8e73-94d9518bdda9",
+    "createdAt": 1792831223686,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831223686,
+      "origin": "manual",
+      "codeHash": "d7189eea45782bef",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831223686,
+      "prompt": "A polished five-letter word game in the spirit of Wordle. One daily word, the same for everyone and new at local midnight (numbered \"Daily #N\"), plus unlimited free play with random words. Six tries; tiles flip to green (right spot), amber (in the word) or gray (not in it), with a pop as you type, a shake and toast for short or unknown words, a bounce and square-confetti burst on a win. On-screen QWERTY keyboard that colors its keys, plus physical keyboard support. Hard mode (revealed hints must be reused) and a high-contrast orange/blue palette in settings. Statistics per mode: played, win %, current and best streak, guess distribution bars and a last-14-days strip for the daily; a countdown to the next word; a shareable emoji grid with a Copy button. First launch opens a short how-to with a one-tap \"Try an example\" round that plays itself up to your move. Progress survives reloads; a top-solvers list lights up when the widget is published. Fully offline: local answer list and dictionary, no network.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "d7189eea45782bef"
+      }
+    }
+  ]
+}

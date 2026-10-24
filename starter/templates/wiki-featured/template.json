@@ -1,0 +1,41 @@
+{
+  "slug": "wiki-featured",
+  "title": "Wikipedia Today",
+  "description": "Wikipedia's article of the day, the news and the picture of the day.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "03e2a21ccbc65568",
+  "lineage": {
+    "id": "828530f8-7ee9-4e26-850b-03865e1b20b4",
+    "createdAt": 1792836656641,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836656641,
+      "origin": "manual",
+      "codeHash": "03e2a21ccbc65568",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836656641,
+      "prompt": "A daily-paper take on English Wikipedia's front page, read from the keyless Wikimedia feed API (en.wikipedia.org/api/rest_v1/feed/featured/YYYY/MM/DD) through ctx.data.http, with every image through ctx.image. A serif masthead with the date and a seven-day strip (arrows or a sideways swipe step back through the last 30 editions) sits above a sticky section bar that follows the scroll: the featured article with a big photo and a drop-cap summary; the picture of the day, which opens a full-screen viewer with caption, photographer and licence (swipe down to close); In the news, numbered stories with their lead photo; yesterday's most-read top 10 with view counts, a 5-day sparkline and a 'surging' badge when an article's traffic jumps; On this day as a timeline with how many years ago; and a Did you know card you can shuffle. Tap anything to open a reader sheet with the full summary, a views chart for trending articles, related articles from the same story, and an Open on Wikipedia link. Bookmark articles into a Saved list kept in ctx.store. Shimmer skeleton while loading, Retry on every error, and an offline fallback to the last edition. Light paper and dark ink themes with a lapis-blue accent.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "03e2a21ccbc65568"
+      }
+    }
+  ]
+}

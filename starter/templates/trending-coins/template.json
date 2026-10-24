@@ -1,0 +1,41 @@
+{
+  "slug": "trending-coins",
+  "title": "Trending Coins",
+  "description": "The coins everyone is looking up right now, from CoinGecko's trending list.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "12f0fb8c848fdb4d",
+  "lineage": {
+    "id": "cc9c4e41-9105-4260-a56e-440807a5a00f",
+    "createdAt": 1792834024469,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834024469,
+      "origin": "manual",
+      "codeHash": "12f0fb8c848fdb4d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834024469,
+      "prompt": "A live board of the coins people are searching for most on CoinGecko right now. The #1 trending coin gets a hero card with its price, 24h change and 7-day chart; a diverging pulse chart shows at a glance how the whole trending list is doing today, with hot sectors in a swipeable strip. Every coin has a 7-day sparkline, price and 24h change, with rank-movement badges (new, up, down) since your last visit and sorting by trend, gainers, losers or market cap. Tap any coin for a detail sheet with a scrubbable 7-day chart, 1h/24h/7d changes, 24h range, market cap, volume and distance from the all-time high. Star a coin to spot it at today's price and track how it performed after it trended. Data from CoinGecko's public API, refreshed every few minutes, with loading, error and retry states.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "12f0fb8c848fdb4d"
+      }
+    }
+  ]
+}

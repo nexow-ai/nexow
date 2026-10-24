@@ -1,0 +1,41 @@
+{
+  "slug": "moon-phase",
+  "title": "Moon",
+  "description": "Tonight's moon phase, its illumination and the next full and new moons.",
+  "category": "weather-world",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "a0c8415e54dfd3d7",
+  "lineage": {
+    "id": "9ac436c8-821b-4672-a0c3-ef9e3027efce",
+    "createdAt": 1792837318565,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837318565,
+      "origin": "manual",
+      "codeHash": "a0c8415e54dfd3d7",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837318565,
+      "prompt": "A moon-phase app with its own midnight-ink and moonlight-champagne look, where a realistically shaded Moon is the hero: the disk is rendered pixel by pixel with its real seas, bright craters and Tycho's rays, a soft terminator and faint earthshine, inside a ring dial that shows where tonight sits in the 29.5-day cycle. Turn the ring with a finger to travel through time (the Moon, phase name, tweened illumination and every card follow), step a day with the arrows, tap a day in the scrolling strip of mini moons or in the month calendar, and tap Now to come back; tap the Moon to label its seas. For the chosen city (about fifty worldwide, picked by the device time zone, searchable in a sheet) it shows today's moonrise, moonset and highest point with compass directions, an altitude curve across the day with the horizon, and whether the Moon is up right now. Tiles give the Earth–Moon distance on a near/far bar with the next closest or farthest date and the apparent size, and the day of the lunar cycle on a phase bar. Coming up lists the next new, first-quarter, full and last-quarter moons to the minute with countdowns, and Full moons ahead names the next twelve (Hunter's, Harvest, Cold Moon...) with Supermoon, Micromoon and Blue Moon badges; star any of them to keep a countdown in Your moon nights. The view flips for the southern sky automatically or by choice. Everything is calculated on the device from Meeus lunar theory (no network), starred nights are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a0c8415e54dfd3d7"
+      }
+    }
+  ]
+}

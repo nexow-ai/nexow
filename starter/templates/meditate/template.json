@@ -1,0 +1,41 @@
+{
+  "slug": "meditate",
+  "title": "Meditate",
+  "description": "A meditation timer with soft bells and a streak of days.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "fac787c61daa3474",
+  "lineage": {
+    "id": "7cada695-4662-4b74-adda-37a05d84bd26",
+    "createdAt": 1792833475472,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833475472,
+      "origin": "manual",
+      "codeHash": "fac787c61daa3474",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833475472,
+      "prompt": "A calm meditation timer for a phone. Pick how long to sit on a snapping minute dial (or a preset), choose a bell — singing bowl, temple gong, bright chime or woodblock — optional interval bells, a settle-in countdown and a soft ambience (rain, ocean waves, warm noise), all synthesised on the device with Web Audio. The session screen is a breathing orb inside a progress ring that ripples each time a bell rings, with pause, +1 minute and end (save or discard). Time is derived from a stored start timestamp so it stays exact across pauses, backgrounding and reloads. Each day you sit adds a bead to a 28-bead mala that shows your daily streak; a completion screen asks how you feel, and a week chart against a daily goal, totals and an editable history (log a sit by hand, delete with undo) sit below. First launch shows clearly marked example sessions that can be cleared in one tap.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "fac787c61daa3474"
+      }
+    }
+  ]
+}

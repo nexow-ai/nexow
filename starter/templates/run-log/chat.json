@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A running log that makes every run count. Log a run in seconds: pick the day from a strip of recent dates, type the distance (or tap 1 mi, 5K, 10K, Half) and the time as h:mm:ss, and watch the pace appear live with how it compares to your usual pace; tag it Easy, Tempo, Long, Intervals or Race, rate how it felt and add a short note. The hero is a running track that fills lap-style as this week's distance climbs toward an adjustable weekly goal (tap it to change the goal, with your 4-week average as a hint), with runs, average pace and a like-for-like change versus last week. A 12-week volume chart switches between distance (with a dashed goal line), time and a pace trend; tap any week to read it. Personal bests show your best 1 mile, 5K, 10K and half marathon (estimated from the average pace of runs at least that long, and said plainly), the longest run and the biggest week, plus a weekly streak; a new best gets a NEW badge, a toast and a confetti burst, and so does hitting the weekly goal. Below, every run is grouped by week with distance, time, pace and a pace bar against your usual pace; tap a run to edit or delete it (with undo). mi / km switch. First launch shows clearly marked example runs you can clear in one tap (with undo) or bring back with Try an example; everything is saved in the widget's private storage, one key per run.",
+    "at": 1792835900696,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Run Log was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Log your runs and see your pace and weekly distance. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792835901696,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

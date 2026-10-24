@@ -1,0 +1,41 @@
+{
+  "slug": "tally",
+  "title": "Tally Counter",
+  "description": "Several named tally counters, one tap each.",
+  "category": "tools",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "23bc6f7ff152d4fe",
+  "lineage": {
+    "id": "37ba852e-b4d1-4afb-9620-6a4aa2474d18",
+    "createdAt": 1792839279515,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792839279515,
+      "origin": "manual",
+      "codeHash": "23bc6f7ff152d4fe",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792839279515,
+      "prompt": "A phone-first tally counter with its own electric-lime look, for counting several named things at once (reps, glasses of water, coffees, laps, pages) with a history for each. The focused counter sits in a graphite clicker: rolling odometer drums show the total, a big press button in the counter's colour adds its step (+1, +2, +5, +10 or +25, a little '+N' floats up on each press), a minus button and a reset sit on either side, and the line under the drums shows today's count, the daily goal as segmented pips and when you last tapped. Under it every counter is a row with today's tally marks drawn in groups of five, its total and its own quick + button; tap a row to focus it. The History section for the focused counter shows today, the last 7 days, the daily average and the best day, a 14-day bar chart with the goal line, an 18-week heat map and a log of recent taps where quick bursts fold into one line and resets show what the total was. A bottom sheet (swipe down to dismiss) creates or edits a counter with quick presets, a colour, the step, an optional daily goal and the current total; minus, resets, edits of the total, deleting a counter and clearing the examples can all be undone. Reaching the daily goal fires confetti once a day, and crossing each hundred gets a small burst. The first launch shows four clearly labeled example counters with history that clear in one tap; the empty state offers one-tap presets and 'Try an example'. Everything is stored privately on the account (one key per counter and per day so devices merge cleanly), works in light and dark mode and shrinks to a compact clicker card with previous/next arrows.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "23bc6f7ff152d4fe"
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A phone-first day planner with its own dusk look (orchid to coral). A big date header with a seven-day strip (each day shows a little bar of how full it is) and prev / next / Today navigation. A gradient 'Now' card tells you what you should be doing right now with a live progress bar and time left, what's next and in how long, a 24-hour ribbon of the whole day with a now marker (tap it to jump to that hour), and how much is planned and done. Below, an hourly timeline with a live now-line that moves every minute, past time softly shaded and the current block outlined. Tap empty time to add a block there, or use the + button for the next free slot; the sheet has quick suggestions, a start time with -15 / +15 steppers, duration chips from 15 minutes to 4 hours, six colors (Work, Meeting, Health, Personal, Learning, Rest) and an overlap warning. Hold a block to lift and move it in 15-minute steps (the page auto-scrolls near the edges), drag its bottom grip to resize, tap its circle to check it off with a small burst (finishing the whole day sets off confetti), tap it to edit, mark done or delete with undo. Overlapping blocks sit side by side. Any day can be planned; an empty day offers one tap to copy the last planned day or to try an example day. The first launch shows a clearly labeled example day around the current time that clears in one tap. Everything is stored privately, one record per block, works in light and dark mode and shrinks to a Now card plus the next blocks on a small card.",
+    "at": 1792832166270,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Day Planner was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Plan your day in time blocks and see where you are right now. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792832167270,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -1,0 +1,41 @@
+{
+  "slug": "sticky-notes",
+  "title": "Sticky Notes",
+  "description": "A wall of colourful sticky notes you can write, recolour and rearrange.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "6b0a16b99bc279e7",
+  "lineage": {
+    "id": "6b40ce97-e0be-4d4f-a59a-410cee8db9ff",
+    "createdAt": 1792831627325,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831627325,
+      "origin": "manual",
+      "codeHash": "6b0a16b99bc279e7",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831627325,
+      "prompt": "A wall of colourful sticky notes on a dotted corkboard-style background, written in a handwritten font (switchable to a clean one). Notes sit slightly tilted in a two-column grid (or a denser three-column one) with a peeling corner, and the font shrinks as a note fills up. Tap a note and it widens in place into an editor: type freely, pick one of six colours, start a checklist line, pin it to the top, nudge it earlier or later, or delete it with Undo. Lines written as [ ] become tappable checkboxes right on the wall, with a progress count and a \"Done!\" stamp when the list is complete. Long-press any note to pick it up and drag it to a new spot while the others slide out of the way, or drop it on the bin that appears at the bottom. Filter by colour, search your notes, and start from a set of example notes that are clearly marked and cleared in one tap. Each note is saved on its own so edits sync cleanly across devices; works in light and dark mode and as a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6b0a16b99bc279e7"
+      }
+    }
+  ]
+}

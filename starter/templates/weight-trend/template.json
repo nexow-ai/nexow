@@ -1,0 +1,41 @@
+{
+  "slug": "weight-trend",
+  "title": "Weight Trend",
+  "description": "Log your weight and see the smoothed trend behind the daily noise.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "62f8488b9b11b3cd",
+  "lineage": {
+    "id": "7150ec83-df84-486c-b168-f3e07ed00aa6",
+    "createdAt": 1792833472149,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833472149,
+      "origin": "manual",
+      "codeHash": "62f8488b9b11b3cd",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833472149,
+      "prompt": "A weigh-in tracker that shows the real direction behind the daily noise. Log a weight in seconds by sliding a scale tape under a fixed needle (with inertia, ±0.1 nudges, or tap the big number to type), pick the day from a strip of recent dates, and see live where the trend will land. The trend is an exponentially smoothed moving average (10% per day, gap-aware, the Hacker's Diet method). A gauge hero sweeps from your starting weight to your goal with the needle on today's trend weight, the weekly rate (green when it moves toward the goal) and the last weigh-in versus the trend. A chart with 1M / 3M / 1Y / All ranges draws weigh-ins as dots, the trend as a smooth gradient line, thin above/below-trend strokes and a dashed goal line; drag a finger across it to read any day. Below: 7- and 30-day trend change, distance to goal with an estimated arrival date at the current pace, a 14-day weigh-in consistency strip with the current streak, and a month-grouped history where each row shows how far that day sat from the trend. lb / kg switch, adjustable goal, a confetti burst on a new 30-day low or when the trend crosses the goal. First launch shows clearly marked example weigh-ins you can clear in one tap (with undo) or bring back with Try an example; everything is saved in the widget's storage, one key per day.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "62f8488b9b11b3cd"
+      }
+    }
+  ]
+}

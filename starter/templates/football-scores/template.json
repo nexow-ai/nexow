@@ -1,0 +1,41 @@
+{
+  "slug": "football-scores",
+  "title": "Football Scores",
+  "description": "Today's scores from the big football leagues.",
+  "category": "sport",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "1fb95bb8992104b4",
+  "lineage": {
+    "id": "5729ab55-ae56-4546-bc98-88850e38f5df",
+    "createdAt": 1792836364523,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836364523,
+      "origin": "manual",
+      "codeHash": "1fb95bb8992104b4",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836364523,
+      "prompt": "A matchday app for today's football across the major leagues, read live from ESPN's public site API (keyless, via ctx.data.http). A floodlit spotlight match on a mowed-pitch card tinted with both clubs' colours, a seven-day date strip with matchday dots, and a league picker (All, Premier League, Champions League, LaLiga, Serie A, Bundesliga, Ligue 1, Europa League, MLS, Eredivisie, Liga Portugal) with live and game counts. Rows show kick-off in local time, live minute with a pulsing dot, FT and penalties, and flash when a goal goes in; live games poll every 30 seconds and pause off-screen. Tap a match for a sheet with scorers, a two-sided goal and card timeline, mirrored possession and shot stats, recap, form, venue and TV. A Table view shows standings with qualification and relegation zones. Follow teams to pin their games to the top. Skeletons, empty days with next-matchday jump, per-league error and Retry. Light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "1fb95bb8992104b4"
+      }
+    }
+  ]
+}

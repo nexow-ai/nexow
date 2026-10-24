@@ -1,0 +1,41 @@
+{
+  "slug": "minesweeper",
+  "title": "Minesweeper",
+  "description": "Minesweeper for thumbs: tap to dig, long-press to flag, three board sizes and best times.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "39ecfbc486c58b88",
+  "lineage": {
+    "id": "898bd7e1-66ac-4f7d-a2e0-4bfd4bd2566a",
+    "createdAt": 1792830547706,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792830547706,
+      "origin": "manual",
+      "codeHash": "39ecfbc486c58b88",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792830547706,
+      "prompt": "A polished, phone-first Minesweeper: tap a tile to reveal it, long-press to plant a flag (or flip the bottom Reveal/Flag switch so taps flag), and tap a number whose mines are all flagged to clear around it. Three board sizes made for a portrait phone — Easy 9×9 with 10 mines, Medium 10×14 with 22, Hard 12×18 with 42 — and the first tap is always safe and opens an area. A glossy cobalt board with coral flags, a mines-left counter, a clock that pauses when you leave and a progress bar across the top. Cascading reveals, a long-press ring, a staggered mine reveal and shake when you hit one, and confetti with a celebration sheet when you clear the field. Your game in progress is restored where you left off, and each size keeps its own records: best time, win rate, streak and your recent winning times. If the widget is published, a fastest-times leaderboard per size. Works beautifully in light and dark mode.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "39ecfbc486c58b88"
+      }
+    }
+  ]
+}

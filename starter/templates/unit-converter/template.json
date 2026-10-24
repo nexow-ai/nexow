@@ -1,0 +1,41 @@
+{
+  "slug": "unit-converter",
+  "title": "Unit Converter",
+  "description": "Convert length, weight, temperature, cooking measures and more.",
+  "category": "tools",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "782c232ab8be8b6e",
+  "lineage": {
+    "id": "16ad6d32-93da-40bc-b548-4880ec5e6128",
+    "createdAt": 1792838692697,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792838692697,
+      "origin": "manual",
+      "codeHash": "782c232ab8be8b6e",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792838692697,
+      "prompt": "A tape-measure unit converter with its own tape-yellow and graphite look. A yellow tape card shows the value you type and its conversion in big tabular numbers; drag the ruler along its bottom edge to scrub the value tick by tick (with a flick of momentum and a red index mark), swap the direction in one tap, or pick any unit from a bottom sheet that previews the answer in every unit. Seven families: length, weight, temperature, cooking, speed, area and data. Cooking converts volume to weight through the density of the chosen ingredient (flour, sugar, brown sugar, butter, milk, honey, olive oil, rice, oats, cocoa, powdered sugar or water) and shows kitchen fractions like 1 ½ cups; feet and pounds also read as 5 ft 11 in or 7 lb 8 oz. Typing accepts 1 1/2, ¾ or 2.5k. Under the tape: a For scale comparison against everyday things (an apple, a school bus, a marathon, highway traffic, an MP3 song), a thermometer with freezing, body, boiling and oven marks for temperatures, one-tap quick picks, the value in every unit of the family, and pinned conversions with delete and undo. A Precise toggle shows up to 10 significant digits. The first launch opens on 5 km to miles with three clearly labeled example pins, cleared in one tap. Everything is calculated on the device, pins are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "782c232ab8be8b6e"
+      }
+    }
+  ]
+}

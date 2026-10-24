@@ -1,0 +1,41 @@
+{
+  "slug": "travel-log",
+  "title": "Travel Log",
+  "description": "Light up every country you have visited on a world map, with flags and stats.",
+  "category": "journal",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "f2c5f8af7bd91ba1",
+  "lineage": {
+    "id": "7603ad13-c647-4560-93f3-1b2fe30ae648",
+    "createdAt": 1792834107825,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834107825,
+      "origin": "manual",
+      "codeHash": "f2c5f8af7bd91ba1",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834107825,
+      "prompt": "Build a travel log that lights up every country you have visited on a dot-matrix world map. Load the country list (names, flags, regions, capitals, area, coordinates) from the open REST Countries dataset (mledoze/countries on jsDelivr) and Natural Earth borders (world-atlas) through ctx.data.http, plus World Bank population as an optional extra, each with loading, error and Retry states. Tap a country on the map or search the full list to mark it 'Been there' or 'Want to go', with the year of the first visit and a one-line memory. Show stats: country count, share of the world's 195 states, continents covered, percent of land seen and how many people live in the places you have been, a continent progress board, passport-style stamps inked per continent, a wishlist that glows blue on the map and an optional dotted route through your trips in order. First launch is pre-filled with clearly marked sample trips that clear in one tap, with Undo. One ctx.store key per country so devices merge cleanly; English UI, light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f2c5f8af7bd91ba1"
+      }
+    }
+  ]
+}
