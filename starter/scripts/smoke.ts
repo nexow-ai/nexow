@@ -5,6 +5,8 @@
  *   bun run dev                                  # in another terminal
  *   bun run starter:smoke                        # exits non-zero on any issue
  *   bun run starter:smoke --slug weather-forecast --settle 20000
+ *   bun run starter:smoke --library              # also the template library (starter/templates)
+ *   bun run starter:smoke --covers               # and write each one's cover.jpg
  *
  * Widget code is model-authored, and the failures that matter are invisible to a
  * reviewer reading it: a module that throws on boot, an animation loop that re-arms
@@ -41,10 +43,20 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { smokeVerdict, type SmokeVerdict } from '../../app/widgets/smokeTest'
-import { PACK_DIR, presentSlugs, readWidget } from './lib/pack'
+import { COVER_FILE, librarySlugs, PACK_DIR, presentSlugs, readWidget, widgetDir } from './lib/pack'
 
 const args = process.argv.slice(2)
 const headed = args.includes('--headed')
+/** Smoke the template library (starter/templates) as well as the pack. */
+const library = args.includes('--library')
+/**
+ * Also write each widget's marketplace cover (`cover.jpg` in its folder): the widget
+ * running in the light theme, screenshotted by the browser at COVER_SIZE CSS px once it
+ * has settled. A real screenshot rather than the sandbox's html-to-image capture, which
+ * cannot rasterize a canvas-heavy widget or one with remote images reliably.
+ */
+const covers = args.includes('--covers')
+const COVER_SIZE = 390
 const ROOT = resolve(PACK_DIR, '..')
 const OUT_DIR = resolve(PACK_DIR, '.smoke')
 
@@ -86,10 +98,12 @@ async function runInPage(input: {
   moduleGraphUrl: string
   code: string
   settleMs: number
+  /** Render visible at this square size in the light theme and hold for a screenshot. */
+  coverSize: number
 }): Promise<Observed> {
   // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
   // and evaluates it there, so it may only touch browser globals and `input`.
-  const { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs } = input
+  const { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs, coverSize } = input
   // Built through `new Function` rather than written as a literal `import()`: this
   // module is transpiled by jiti, which rewrites a literal dynamic import into its own
   // helper — and that helper does not exist in the browser this function is shipped to.
@@ -154,7 +168,9 @@ async function runInPage(input: {
 
   const iframe = document.createElement('iframe')
   iframe.setAttribute('sandbox', 'allow-scripts')
-  iframe.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;border:0;z-index:-1'
+  iframe.style.cssText = coverSize
+    ? `position:fixed;left:0;top:0;width:${coverSize}px;height:${coverSize}px;border:0;z-index:2147483647;background:#ffffff`
+    : 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;border:0;z-index:-1'
   iframe.srcdoc = mod.sandboxSrcdoc()
   const logs: { level: string; message: string; at: number }[] = []
   const store = new Map<string, unknown>()
@@ -287,19 +303,32 @@ async function runInPage(input: {
     mode: 'widget',
     entryUrl: linked.entryUrl,
     ...(linked.imports ? { imports: linked.imports } : {}),
-    // The default dark palette (app/widgets/theme.ts). A widget reads ctx.theme.colors
-    // in its first line; handing it null is a host bug, not a widget failure.
-    theme: {
-      dark: true,
-      colors: {
-        background: '#0a0a0a',
-        text: '#e5e5e5',
-        grid: '#262626',
-        up: '#22c55e',
-        down: '#ef4444',
-        accent: '#3b82f6'
-      }
-    },
+    // The default palettes (app/widgets/theme.ts) — dark for a smoke run, light for a
+    // cover. A widget reads ctx.theme.colors in its first line; handing it null is a
+    // host bug, not a widget failure.
+    theme: coverSize
+      ? {
+          dark: false,
+          colors: {
+            background: '#ffffff',
+            text: '#171717',
+            grid: '#e5e5e5',
+            up: '#16a34a',
+            down: '#dc2626',
+            accent: '#2563eb'
+          }
+        }
+      : {
+          dark: true,
+          colors: {
+            background: '#0a0a0a',
+            text: '#e5e5e5',
+            grid: '#262626',
+            up: '#22c55e',
+            down: '#ef4444',
+            accent: '#3b82f6'
+          }
+        },
     state: {},
     user: {},
     appOrigin: window.location.origin
@@ -324,7 +353,9 @@ async function runInPage(input: {
     }
   }
   subs.clear()
-  iframe.remove()
+  // Cover mode leaves the frame on screen for the host's screenshot, which removes it.
+  if (coverSize) (window as unknown as { __smokeFrame?: HTMLIFrameElement }).__smokeFrame = iframe
+  else iframe.remove()
   window.removeEventListener('message', onMessage)
   return {
     logs,
@@ -353,7 +384,7 @@ async function loadPuppeteer() {
 
 async function main() {
   const only = arg('--slug', '')
-  const slugs = presentSlugs().filter((s) => !only || s === only)
+  const slugs = [...presentSlugs(), ...(library ? librarySlugs() : [])].filter((s) => !only || s === only)
   if (!slugs.length) {
     console.error(only
       ? `No folder for ${only}. Build it with \`bun run starter:build --slug ${only}\`.`
@@ -390,7 +421,7 @@ async function main() {
         ?? [...widget.code.values()].pop()
         ?? ''
       process.stdout.write(`  ${slug} `)
-      const args = { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs: SETTLE_MS }
+      const args = { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs: SETTLE_MS, coverSize: covers ? COVER_SIZE : 0 }
       // "Execution context was destroyed" = the dev server full-reloaded the page
       // underneath us — an HMR update that could not hot-apply, a Vite dep
       // re-optimization, or simply someone editing the repo while this runs (writing a
@@ -401,6 +432,19 @@ async function main() {
       for (let attempt = 0; attempt < 3 && !observed; attempt++) {
         try {
           observed = (await page.evaluate(runInPage, args)) as Observed
+          if (covers && !observed.error) {
+            const jpeg = await page.screenshot({
+              type: 'jpeg',
+              quality: 82,
+              clip: { x: 0, y: 0, width: COVER_SIZE, height: COVER_SIZE }
+            })
+            writeFileSync(resolve(widgetDir(slug), COVER_FILE), jpeg)
+          }
+          await page.evaluate(() => {
+            const w = window as { __smokeFrame?: HTMLIFrameElement }
+            w.__smokeFrame?.remove()
+            w.__smokeFrame = undefined
+          })
         } catch (err) {
           const message = String((err as { message?: string })?.message ?? err)
           const reloaded = /Execution context was destroyed|Target closed|detached Frame/i.test(message)

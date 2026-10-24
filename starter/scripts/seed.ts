@@ -9,6 +9,13 @@
  *   bun run starter:seed --announce --yes         # also post each publish to the feed
  *   bun run starter:seed --no-stamp --yes         # scratch project: don't rewrite the folder
  *
+ * It applies the pack (starter/widgets, registered `starter = true`) AND the template
+ * library (starter/templates, registered `starter = false`: in the Templates menu, never
+ * seeded into a new account). A folder's `cover.jpg` becomes the listing's cover —
+ * uploaded to the official account's public media folder and published as `media[0]`;
+ * a cover added or changed on an already published template is set on that listing the
+ * way the app's own listing editor does it (`updateListing`), without a new version.
+ *
  * The folder is the source of truth; this makes a project agree with it. Production is
  * seeded by publishing from the app itself and capturing with `starter:pull`; this is
  * what brings a dev, staging or fresh local project up to the same pack.
@@ -24,8 +31,28 @@
  * what everyone else's publishes do.
  */
 
-import { manifestSlugs, presentSlugs, readManifest, readWidget, stampAsset, type PackWidget } from './lib/pack'
-import { confirmWrite, ensureOfficialAccount, official, OFFICIAL_USERNAME, projectRef, service } from './lib/supa'
+import {
+  coverObjectPath,
+  isLibrarySlug,
+  librarySlugs,
+  manifestSlugs,
+  presentSlugs,
+  readCover,
+  readManifest,
+  readWidget,
+  stampAsset,
+  type PackWidget
+} from './lib/pack'
+import {
+  confirmWrite,
+  ensureOfficialAccount,
+  official,
+  officialProfileId,
+  OFFICIAL_USERNAME,
+  projectRef,
+  publicClient,
+  service
+} from './lib/supa'
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
@@ -93,8 +120,40 @@ async function publish(
   }
 }
 
+/** The public bucket covers are uploaded to — the one all public user media lives in. */
+const MEDIA_BUCKET = 'profile-posts'
+
+/** Library templates sort after the whole pack; the menu breaks the tie by slug. */
+const LIBRARY_SORT = 1000
+
+/** A listing gallery as the publish RPC and the app read it: `[{ type, url }]`. */
+type Media = { type: 'image' | 'video'; url: string; caption?: string }[]
+
+function firstMediaUrl(value: unknown): string {
+  const first = Array.isArray(value) ? value[0] : null
+  return first && typeof first === 'object' && typeof (first as { url?: unknown }).url === 'string'
+    ? (first as { url: string }).url
+    : ''
+}
+
+/**
+ * Upload a cover as the official account. Content-addressed (see coverObjectPath), so
+ * an object that is already there IS this cover and is left alone.
+ */
+async function uploadCover(
+  client: NonNullable<Awaited<ReturnType<typeof official>>['client']>,
+  path: string,
+  bytes: Buffer
+): Promise<void> {
+  const { error } = await client.storage
+    .from(MEDIA_BUCKET)
+    .upload(path, bytes, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })
+  if (error && !/exists|duplicate/i.test(error.message)) throw new Error(`cover upload failed: ${error.message}`)
+}
+
 /** Where this slug sits in the pack, for the registry row. */
 function placementOf(slug: string): { screen: string; sort: number } {
+  if (isLibrarySlug(slug)) return { screen: '', sort: LIBRARY_SORT }
   const manifest = readManifest()
   let sort = 0
   for (const screen of manifest.screens) {
@@ -108,7 +167,7 @@ function placementOf(slug: string): { screen: string; sort: number } {
 
 async function main() {
   const only = arg('--slug')
-  const slugs = only ? [only] : presentSlugs()
+  const slugs = only ? [only] : [...presentSlugs(), ...librarySlugs()]
   if (!slugs.length) {
     console.error('starter/widgets is empty — nothing to seed. Capture a widget with `starter:pull` first.')
     process.exit(1)
@@ -128,31 +187,98 @@ async function main() {
   const admin = service()
   const { data: registry, error: registryError } = await admin
     .from('widget_templates')
-    .select('slug, asset_id, root_id, version, code_hash')
+    .select('slug, asset_id, root_id, version, code_hash, starter')
   if (registryError) throw new Error(registryError.message)
   const registered = new Map((registry ?? []).map((row) => [row.slug, row]))
 
+  // What each registered listing shows as its cover today, read like any visitor would.
+  const galleries = new Map<string, unknown>()
+  const assetIds = (registry ?? []).map((row) => row.asset_id)
+  for (let i = 0; i < assetIds.length; i += 100) {
+    const { data, error } = await publicClient()
+      .from('marketplace_assets')
+      .select('id, media')
+      .in('id', assetIds.slice(i, i + 100))
+    if (error) throw new Error(`could not read listing covers: ${error.message}`)
+    for (const row of data ?? []) galleries.set(row.id, row.media)
+  }
+
+  // The cover each folder asks for, by its content — known before anything is written,
+  // so the drift check below can compare it with what the listing already shows.
+  const officialId = await officialProfileId()
+  const covers = new Map<string, { path: string; bytes: Buffer; media: Media }>()
+  for (const slug of slugs) {
+    const bytes = readCover(slug)
+    if (!bytes) continue
+    const path = coverObjectPath(officialId, slug, bytes)
+    const url = admin.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl
+    covers.set(slug, { path, bytes, media: [{ type: 'image', url }] })
+  }
+
+  const codeChanged = (slug: string) => registered.get(slug)?.code_hash !== readWidget(slug).template.codeHash
+  const coverChanged = (slug: string) => {
+    const want = covers.get(slug)?.media[0]?.url
+    const row = registered.get(slug)
+    return !!want && !!row && firstMediaUrl(galleries.get(row.asset_id)) !== want
+  }
+  const flagChanged = (slug: string) => {
+    const row = registered.get(slug)
+    return !!row && row.starter !== !isLibrarySlug(slug)
+  }
+
   // Nothing to do at all? Say so before demanding --yes for a no-op.
-  const pending = slugs.filter((slug) => registered.get(slug)?.code_hash !== readWidget(slug).template.codeHash)
+  const pending = slugs.filter((slug) => codeChanged(slug) || coverChanged(slug) || flagChanged(slug))
   if (!pending.length) {
     console.log(`  ✓ all ${slugs.length} template(s) already match this project`)
     return
   }
-  if (!dryRun) confirmWrite(`publish ${pending.length} widget(s)`)
+  if (!dryRun) confirmWrite(`apply ${pending.length} template(s)`)
 
   const { client } = dryRun ? { client: null } : await official()
 
   for (const slug of slugs) {
     const widget = readWidget(slug)
     const existing = registered.get(slug)
-    if (existing?.code_hash === widget.template.codeHash) {
-      console.log(`  · ${slug} unchanged`)
+    const cover = covers.get(slug)
+    const starter = !isLibrarySlug(slug)
+
+    if (!codeChanged(slug)) {
+      if (!coverChanged(slug) && !flagChanged(slug)) {
+        console.log(`  · ${slug} unchanged`)
+        continue
+      }
+      // Same code: nothing to version. Only how the listing is presented, or whether
+      // the pack includes it, has moved.
+      if (coverChanged(slug) && cover && existing) {
+        log(`${slug}: set cover on ${existing.asset_id}`)
+        if (!dryRun && client) {
+          await uploadCover(client, cover.path, cover.bytes)
+          // Exactly what the app's listing editor does (useMarketplaceAssets.updateListing):
+          // the author patching `media`, one of the columns 0137 leaves writable.
+          const { data, error } = await client
+            .from('marketplace_assets')
+            .update({ media: cover.media })
+            .eq('id', existing.asset_id)
+            .select('id')
+          if (error || !data?.length) throw new Error(`${slug}: could not set the cover — ${error?.message ?? 'no row updated'}`)
+        }
+      }
+      if (flagChanged(slug)) {
+        log(`${slug}: starter → ${starter}`)
+        if (!dryRun) {
+          const { error } = await admin.from('widget_templates').update({ starter }).eq('slug', slug)
+          if (error) throw new Error(`${slug}: ${error.message}`)
+        }
+      }
+      if (!dryRun) console.log(`  ✓ ${slug} updated`)
       continue
     }
 
     const parentId = existing?.asset_id ?? null
-    log(`${slug}: ${parentId ? `new version of ${parentId}` : 'first publish'} (${widget.template.versions.length} versions, ${widget.chat.length} turns)`)
+    log(`${slug}: ${parentId ? `new version of ${parentId}` : 'first publish'} (${widget.template.versions.length} versions, ${widget.chat.length} turns${cover ? ', cover' : ''}${starter ? '' : ', library'})`)
     if (dryRun || !client) continue
+
+    if (cover) await uploadCover(client, cover.path, cover.bytes)
 
     const { data, error } = await publish(client, {
       p_kind: 'widget',
@@ -171,7 +297,7 @@ async function main() {
       p_visibility: 'public',
       p_price_usdc: 0,
       p_seller_wallet: null,
-      p_media: [],
+      p_media: cover?.media ?? [],
       p_subcategory: '',
       p_royalty_bps: 0
     })
@@ -188,7 +314,7 @@ async function main() {
       code_hash: widget.template.codeHash,
       screen: where.screen,
       sort: where.sort,
-      starter: true,
+      starter,
       enabled: true
     })
     if (upsertError) throw new Error(`${slug}: ${upsertError.message}`)
