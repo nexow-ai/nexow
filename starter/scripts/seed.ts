@@ -107,6 +107,11 @@ function payloadFor(widget: PackWidget): Record<string, unknown> {
  *
  * So: sleep past the window and try again rather than making the operator re-run and
  * guess which half landed. The guard's window is a minute, hence 65s.
+ *
+ * The same guard also caps FORTY posts an hour, which a pack plus a library of a
+ * hundred-odd templates goes straight through. Retrying for a little over an hour
+ * rides that window out too, so a full seed finishes unattended instead of failing
+ * every template after the fortieth.
  */
 async function publish(
   client: NonNullable<Awaited<ReturnType<typeof official>>['client']>,
@@ -114,7 +119,7 @@ async function publish(
 ): Promise<{ data: unknown; error: { message: string } | null }> {
   for (let attempt = 0; ; attempt++) {
     const result = await client.rpc('publish_marketplace_asset', params as never)
-    if (!result.error || !/rate_limited/i.test(result.error.message) || attempt >= 4) return result
+    if (!result.error || !/rate_limited/i.test(result.error.message) || attempt >= 60) return result
     process.stdout.write('    rate limited — waiting 65s\n')
     await new Promise((r) => setTimeout(r, 65_000))
   }
