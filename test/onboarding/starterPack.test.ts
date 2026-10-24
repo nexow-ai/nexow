@@ -279,6 +279,9 @@ describe('the committed starter pack', () => {
 
   it.each(present)('%s parses, runs and carries its conversation', (slug) => {
     expectPublishableFolder(resolve(WIDGETS, slug), slug)
+    // A cover is captured from the widget showing real data, so one whose source is
+    // down can go without until it is back; when there is one it must be a real JPEG.
+    if (existsSync(resolve(WIDGETS, slug, 'cover.jpg'))) expectJpegCover(resolve(WIDGETS, slug))
   })
 
   // `starter:seed` stamps every template it publishes, so a pack with SOME stamps is a
