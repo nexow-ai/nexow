@@ -55,14 +55,32 @@ describe('generate route', () => {
   it('turns a `turn` body into chat messages before choosing the mode', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync('server/api/widgets/generate.post.ts', 'utf8')
-    const turnAt = src.indexOf('isWidgetTurn(body.turn)')
+    const turnAt = src.indexOf('await applyWidgetTurn(event, body)')
     const modeAt = src.indexOf('const isChat =')
     expect(turnAt).toBeGreaterThan(0)
     expect(turnAt).toBeLessThan(modeAt)
-    // The turn is now assembled in two steps — with the caller's venue context when it
-    // can be read and fits the caps, else without — so the assignment is spelled
-    // `??=` (see turnContext.test.ts for the context itself).
-    expect(src).toContain('body.messages ??= messagesForTurn(body.turn')
-    expect(src.indexOf('turnVenueContextFor(event')).toBeLessThan(modeAt)
+  })
+})
+
+describe('applyWidgetTurn', () => {
+  it('builds with the venue context it can read, and without when it cannot', async () => {
+    const { applyWidgetTurn } = await import('../../server/utils/turnRequest')
+    const providers = [{ id: 'oanda', name: 'OANDA', summary: 'FX', connected: true }]
+    const withContext: Record<string, unknown> = { turn: { text: 'EUR/USD' } }
+    await applyWidgetTurn({} as never, withContext, { contextFor: async () => ({ providers: providers as never, docIndex: [] }) })
+    expect(withContext.messages).toEqual(messagesForTurn({ text: 'EUR/USD' }, {}, { providers: providers as never, docIndex: [] }))
+    expect(withContext.providers).toBe(providers)
+    expect(withContext.userText).toBe('EUR/USD')
+
+    const without: Record<string, unknown> = { turn: { text: 'a clock' } }
+    await applyWidgetTurn({} as never, without, { contextFor: async () => null })
+    expect(without.messages).toEqual(messagesForTurn({ text: 'a clock' }, {}))
+  })
+
+  it('leaves a body that already carries messages alone', async () => {
+    const { applyWidgetTurn } = await import('../../server/utils/turnRequest')
+    const body: Record<string, unknown> = { turn: { text: 'x' }, messages: [{ role: 'user', content: 'kept' }] }
+    await applyWidgetTurn({} as never, body, { contextFor: async () => { throw new Error('not read') } })
+    expect(body.messages).toEqual([{ role: 'user', content: 'kept' }])
   })
 })

@@ -26,7 +26,7 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
@@ -51,8 +51,8 @@ import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } f
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { requestUserId } from '../../utils/requestUser'
-import { isWidgetTurn, messagesForTurn, type WidgetTurnRequest } from '../../utils/widgetTurn'
-import { turnVenueContextFor } from '../../utils/turnContext'
+import type { WidgetTurnRequest } from '../../utils/widgetTurn'
+import { applyWidgetTurn } from '../../utils/turnRequest'
 import { createProgressPump } from '../../utils/widgetBuildProgress'
 import {
   createBuildJob,
@@ -61,7 +61,8 @@ import {
   jobWasCancelled,
   markJobError,
   requeueJob,
-  requeueTimeoutOnce
+  requeueTimeoutOnce,
+  retryLighterOrFail
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
 import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
@@ -136,32 +137,13 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody<GenerateBody>(event)
   // A client that cannot assemble a chat turn sends `turn`; the route builds the same
-  // messages the web would, so everything below runs the ordinary chat path.
-  //
-  // Such a client sends no venue context either, so the route reads the caller's own
-  // connections and builds the cards, briefs and doc index the web tab would have
-  // sent (utils/turnContext.ts). Without them the model was told the account had
-  // nothing connected and wrote demo data where OANDA was asked for. Best-effort: a
-  // context that cannot be read, or that would not fit the request caps, leaves the
-  // turn exactly as it was before.
-  if (body && !Array.isArray(body.messages) && isWidgetTurn(body.turn)) {
-    const previous = { code: body.previousCode, files: body.previousFiles }
-    if (!body.providers?.length) {
-      const relevantTo = [body.turn.text, body.previousCode ?? '', ...(body.previousFiles ?? []).map((f) => f.code)].join('\n')
-      const context = await turnVenueContextFor(event, relevantTo)
-      if (context) {
-        const messages = messagesForTurn(body.turn, previous, context)
-        if (!validateWidgetChatBody({ ...body, messages, docIndex: context.docIndex })) {
-          body.providers = context.providers
-          body.docIndex = context.docIndex
-          body.messages = messages
-        }
-      }
-    }
-    body.messages ??= messagesForTurn(body.turn, previous, { providers: body.providers, docIndex: body.docIndex })
-    body.userText ??= body.turn.text
-    body.label ??= body.turn.text.slice(0, 200)
-  }
+  // messages the web would — venue context included — so everything below runs the
+  // ordinary chat path (utils/turnRequest.ts, shared with the pre-warm route).
+  // The mobile app sends `turn` for the server to assemble; the web never does. Read
+  // before applyWidgetTurn fills `messages` in. App turns think at APP_BUILD_EFFORT and
+  // get a lighter run after a timeout; web turns are left exactly as they were.
+  const fromApp = Boolean(body?.turn)
+  if (body) await applyWidgetTurn(event, body)
   // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
   const isChat = Array.isArray(body?.messages) && body.messages.length > 0
   const prompt = (body?.prompt ?? '').trim()
@@ -501,6 +483,7 @@ export default defineEventHandler(async (event) => {
               turnId,
               userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined,
               ...(body.plan === true ? { plan: true } : {}),
+              ...(fromApp ? { app: true } : {}),
               ...(Array.isArray(body.mentionedFiles) && body.mentionedFiles.length ? { mentionedFiles: body.mentionedFiles } : {})
             }
           })
@@ -546,7 +529,7 @@ export default defineEventHandler(async (event) => {
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,
-          effort: body.deep ? 'high' : undefined,
+          effort: body.deep ? 'high' : fromApp && !body.fast ? APP_BUILD_EFFORT : undefined,
           // Web search is chat-only and gated behind the composer toggle.
           serverTools: isChat && body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
           system,
@@ -710,6 +693,7 @@ export default defineEventHandler(async (event) => {
         // settles); only settle + surface here for a timeout / upstream / credit failure.
         if (!cancelled) {
           await settleGate(usage, outChars)
+          let retrying = false
           if (jobDb && jobId) {
             // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
             // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
@@ -718,13 +702,21 @@ export default defineEventHandler(async (event) => {
             // WIDGET_BUILD_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
             // error — and re-running it was never going to make it fit.
             //
-            // So: hand a timeout to the sweep ONCE (a genuinely stalled upstream can succeed on
-            // a second try), then stop and say what actually happened. A dead connection still
+            // So: hand a timeout to the sweep ONCE (an app turn as a lighter run — less
+            // thinking, what overran there), then stop and say what actually happened. A dead connection still
             // requeues normally — that is the cancel() path, not this one.
             // A credit-gate 402 is terminal for this attempt (retrying won't help until the
             // balance changes) — mark it error, don't requeue.
-            if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
+            if (ac.signal.aborted && fromApp) retrying = await retryLighterOrFail(jobDb, jobId)
+            else if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
+          }
+          // The lighter run owns the turn now. End the stream with no outcome, the way a
+          // dropped connection ends it, so the client follows the job (web and app both
+          // do) instead of painting a failure over a build that is still under way.
+          if (retrying) {
+            try { controller.close() } catch { /* the consumer already went away */ }
+            return
           }
           // Say what went wrong ON THE WIRE, then close cleanly. controller.error()
           // here reported nothing at all: the status was long since sent as 200 and
@@ -834,7 +826,8 @@ export default defineEventHandler(async (event) => {
           // rejection from the loop itself (the fallback timeout firing, an upstream
           // error) reaching here instead, which never got a chance to settle.
           await openGate.finish({ usage, outChars, label })
-          if (ac.signal.aborted) await requeueTimeoutOnce(jobDb!, jobId!)
+          if (ac.signal.aborted && fromApp) await retryLighterOrFail(jobDb!, jobId!)
+          else if (ac.signal.aborted) await requeueTimeoutOnce(jobDb!, jobId!)
           else await requeueJob(jobDb!, jobId!)
           console.error('[widget-build] detached finish failed — handed to the sweep', jobId, err)
         } finally {

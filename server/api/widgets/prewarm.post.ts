@@ -3,6 +3,10 @@
 // tools, the stable context block — with a `max_tokens: 0` call, so the turn itself
 // starts warm. Measured on a ~60k-token prefix: first token 7.1 s cold, ~1 s warm.
 //
+// A client that cannot assemble the turn (the mobile app) sends what it would send to
+// /api/widgets/generate — `turn` and the code it amends — and the block is built here
+// the way that route builds it (utils/turnRequest.ts).
+//
 // A route of its own, like summarize/title: no build job, no stream, no tools run.
 // Credit-gated like every operator-keyed call; the cache write it bills is the one the
 // turn would otherwise make itself, moved earlier.
@@ -10,11 +14,14 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CHAT_SYSTEM } from '../../../app/codegen/widgetPrompt'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
+import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetPrewarmBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { applyWidgetTurn, leadingContextBlock, type TurnCarrier } from '../../utils/turnRequest'
+import type { WidgetTurnRequest } from '../../utils/widgetTurn'
+import type { WidgetFile } from '../../../app/widgets/files'
 
 interface PrewarmBody {
   stable?: string
@@ -24,6 +31,10 @@ interface PrewarmBody {
   webSearch?: boolean
   /** 'fast' for a Turbo turn — speed is part of the cached prefix. */
   speed?: string
+  /** Instead of `stable`: the turn as the mobile app sends it to generate. */
+  turn?: WidgetTurnRequest
+  previousCode?: string
+  previousFiles?: WidgetFile[]
 }
 
 export default defineEventHandler(async (event) => {
@@ -34,6 +45,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody<PrewarmBody>(event)
+  const early = validateWidgetPrewarmBody(body)
+  if (early) throw createError({ statusCode: early.statusCode, statusMessage: early.message })
+  if (body && typeof body.stable !== 'string' && body.turn) {
+    // Only the fields generate reads to build the turn — never `messages` or
+    // `providers` from the caller, which would let it pick the block.
+    const carrier: TurnCarrier = { turn: body.turn, previousCode: body.previousCode, previousFiles: body.previousFiles }
+    await applyWidgetTurn(event, carrier)
+    const block = leadingContextBlock(carrier.messages)
+    if (block) body.stable = block
+  }
   const stable = typeof body?.stable === 'string' ? body.stable : ''
   if (!stable.trim()) throw createError({ statusCode: 400, statusMessage: 'Missing stable context' })
   const violation = validateWidgetPrewarmBody(body)
@@ -48,7 +69,8 @@ export default defineEventHandler(async (event) => {
   const base = widgetRequestBase({
     model,
     thinking: !body.fast,
-    effort: body.deep ? 'high' : undefined,
+    // Same effort generate sends for this turn (an app turn: APP_BUILD_EFFORT).
+    effort: body.deep ? 'high' : body.turn && !body.fast ? APP_BUILD_EFFORT : undefined,
     system: WIDGET_CHAT_SYSTEM,
     tools: WIDGET_CHAT_TOOLS,
     serverTools: body.webSearch ? [WEB_SEARCH_TOOL] : undefined,

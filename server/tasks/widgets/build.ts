@@ -25,7 +25,7 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { BuildTimeoutError, executeBuildJob, markJobError, BUILD_LEASE_MS, BUILD_TRUNCATED_MESSAGE } from '../../utils/widgetBuildJobs'
+import { BuildTimeoutError, executeBuildJob, markJobError, retryLighterOrFail, BUILD_LEASE_MS, BUILD_TRUNCATED_MESSAGE } from '../../utils/widgetBuildJobs'
 import { CodegenOutputTruncatedError } from '../../../app/codegen/credits'
 
 // Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
@@ -205,17 +205,26 @@ export default defineTask({
             await executeBuildJob(supabase, job)
             summary.ok++
           } catch (err) {
-            // A turn that ran out of wall clock is TERMINAL on the spot. Re-running it
-            // cannot make it fit, and treating it as transient is what turned one
-            // over-budget build into four full model runs across ten minutes — each
-            // opening its own credit gate — before saying anything to the user.
-            //
-            // A turn that ran out of OUTPUT BUDGET is terminal for the identical
-            // reason: the cap is a function of the request, so the re-run truncates at
-            // the same point. Both are "this turn cannot fit", differing only in which
-            // budget ran out first.
-            if (err instanceof BuildTimeoutError || err instanceof CodegenOutputTruncatedError) {
-              await markJobError(supabase, job.id, err instanceof BuildTimeoutError ? err.message : BUILD_TRUNCATED_MESSAGE)
+            // A turn that ran out of wall clock is never re-run AS IS — treating it as
+            // transient is what turned one over-budget build into four full model runs
+            // across ten minutes, each opening its own credit gate. A web turn is
+            // terminal on the spot; an app turn gets one lighter run (less thinking,
+            // which is what overran there), then it is terminal.
+            if (err instanceof BuildTimeoutError) {
+              const payload = job.payload as { app?: boolean; lite?: boolean } | null
+              if (payload?.app === true && payload.lite !== true) {
+                await retryLighterOrFail(supabase, job.id, job.payload)
+                summary.requeued++
+              } else {
+                await markJobError(supabase, job.id, err.message)
+                summary.failed++
+              }
+              continue
+            }
+            // A turn that ran out of OUTPUT BUDGET is terminal on the spot: the cap is a
+            // function of the request, so the re-run truncates at the same point.
+            if (err instanceof CodegenOutputTruncatedError) {
+              await markJobError(supabase, job.id, BUILD_TRUNCATED_MESSAGE)
               summary.failed++
               continue
             }
