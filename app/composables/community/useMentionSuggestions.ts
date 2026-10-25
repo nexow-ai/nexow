@@ -7,6 +7,7 @@
 import { ref, watch, type Ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import { extractMentionQuery, tokenizeSocialText } from '~/utils/community/textTokens'
+import { NEXOW_USERNAME, pinNexow } from '~/utils/community/nexowMention'
 
 export interface MentionSuggestion {
   id: string
@@ -34,6 +35,23 @@ export function useMentionSuggestions(text: Ref<string>) {
   // username (lowercase) → profile, or null for a confirmed miss.
   const profileCache = new Map<string, MentionSuggestion | null>()
 
+  // The official @nexow profile, pinned first while the query is a prefix of its
+  // handle. Looked up once (and only once the user starts typing @n…); absent until
+  // the account exists, in which case nothing is pinned.
+  let nexowLookup: Promise<MentionSuggestion | null> | null = null
+  function nexowProfile(): Promise<MentionSuggestion | null> {
+    nexowLookup ??= (async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('username', NEXOW_USERNAME)
+        .eq('is_official', true)
+        .maybeSingle()
+      return data ?? null
+    })().catch(() => null)
+    return nexowLookup
+  }
+
   function close() {
     open.value = false
     suggestions.value = []
@@ -41,15 +59,24 @@ export function useMentionSuggestions(text: Ref<string>) {
 
   async function search(query: string) {
     const current = ++seq
-    const { data, error } = await supabase.rpc('search_profiles', { p_query: query, p_limit: LIMIT })
+    const pinnable = NEXOW_USERNAME.startsWith(query.toLowerCase())
+    const [result, nexow] = await Promise.all([
+      // search_profiles needs >= 2 chars; a one-letter query only shows the pin.
+      query.length >= 2
+        ? supabase.rpc('search_profiles', { p_query: query, p_limit: LIMIT })
+        : Promise.resolve({ data: [] as MentionSuggestion[], error: null }),
+      pinnable ? nexowProfile() : Promise.resolve(null)
+    ])
     if (current !== seq) return
-    if (error || !data?.length) {
+    const { data, error } = result
+    const rows = pinNexow(query, (error ? [] : data ?? []) as MentionSuggestion[], nexow, LIMIT)
+    if (!rows.length) {
       close()
       return
     }
     // Someone already @mentioned in the draft can't be picked again.
     const already = new Set(completeMentionTokens(text.value ?? ''))
-    suggestions.value = data.filter((row) => !!row.username && !already.has(row.username.toLowerCase()))
+    suggestions.value = rows.filter((row) => !!row.username && !already.has(row.username.toLowerCase()))
     highlighted.value = 0
     open.value = suggestions.value.length > 0
   }
@@ -92,8 +119,9 @@ export function useMentionSuggestions(text: Ref<string>) {
     const draft = value ?? ''
     confirmTimer = setTimeout(() => { void confirmMentions(draft) }, DEBOUNCE_MS)
     const query = extractMentionQuery(draft)
-    // search_profiles needs >= 2 chars; below that just close quietly.
-    if (!query || query.length < 2) {
+    // search_profiles needs >= 2 chars; below that just close quietly — except a
+    // one-letter prefix of @nexow, which shows the pinned official account.
+    if (!query || (query.length < 2 && !NEXOW_USERNAME.startsWith(query.toLowerCase()))) {
       seq++
       close()
       return

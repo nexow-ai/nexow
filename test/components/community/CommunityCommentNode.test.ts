@@ -253,3 +253,42 @@ describe('CommunityCommentNode — the thread below it', () => {
     expect(wrapper.emitted('edit')).toEqual([[reply, 'strongly agreed']])
   })
 })
+
+describe('CommunityCommentNode — @nexow', () => {
+  it('badges the official account', async () => {
+    const official = await mount({
+      comment: comment({ author: { username: 'nexow', display_name: 'Nexow', avatar_url: null, is_official: true } }),
+      viewerId: null
+    })
+    expect(official.text()).toContain('Official')
+
+    const plain = await mount({ comment: comment(), viewerId: null })
+    expect(plain.text()).not.toContain('Official')
+  })
+
+  it('shows the state its thread provides under the asking comment, and asks the thread to retry', async () => {
+    const { NEXOW_REPLIES_KEY } = await import('~/composables/community/useNexowReplies')
+    const retried: (string | null)[] = []
+    const writing = await mountSuspended(CommentNode, {
+      props: { comment: comment(), viewerId: null },
+      global: { provide: { [NEXOW_REPLIES_KEY as symbol]: { view: () => ({ kind: 'writing' }), retry: async () => {} } } }
+    }) as unknown as VueWrapper
+    expect(writing.text()).toContain('Nexow is writing…')
+
+    const failed = await mountSuspended(CommentNode, {
+      props: { comment: comment(), viewerId: 'u-1' },
+      global: {
+        provide: {
+          [NEXOW_REPLIES_KEY as symbol]: {
+            view: () => ({ kind: 'failed', code: 'insufficient_credits', canRetry: true }),
+            retry: async (id: string | null) => { retried.push(id) }
+          }
+        }
+      }
+    }) as unknown as VueWrapper
+    expect(failed.text()).toContain("you're out of credits")
+    expect(failed.text()).toContain('Get credits')
+    await buttonWith(failed, 'Retry')!.trigger('click')
+    expect(retried).toEqual(['c-1'])
+  })
+})

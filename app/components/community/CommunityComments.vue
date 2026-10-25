@@ -5,6 +5,7 @@
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
+import { NEXOW_REPLIES_KEY, nexowReplyView, useNexowReplies } from '~/composables/community/useNexowReplies'
 
 const props = defineProps<{ postId: string }>()
 
@@ -25,6 +26,23 @@ const {
   toggleLike,
   startRealtime
 } = useCommunityComments(props.postId)
+
+// @nexow: "writing…" under the message that asked, the requester's failure line,
+// and the kick after a send that called it (useNexowReplies).
+const nexowReplies = useNexowReplies(props.postId)
+const nexowNow = ref(Date.now())
+let nexowClock: ReturnType<typeof setInterval> | null = null
+function nexowViewFor(commentId: string | null) {
+  return nexowReplyView(nexowReplies.forComment(commentId), auth.userId.value, nexowNow.value)
+}
+async function retryNexow(commentId: string | null) {
+  const row = nexowReplies.forComment(commentId)
+  if (row && !(await nexowReplies.retry(row))) {
+    notify({ level: 'error', title: t('community.nexow.failed') })
+  }
+}
+provide(NEXOW_REPLIES_KEY, { view: nexowViewFor, retry: retryNexow })
+const postNexowView = computed(() => nexowViewFor(null))
 
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
@@ -67,6 +85,13 @@ const commentBranches = computed<CommentBranch[]>(() => {
 onMounted(() => {
   void load()
   startRealtime()
+  void nexowReplies.load()
+  nexowReplies.start()
+  nexowClock = setInterval(() => { nexowNow.value = Date.now() }, 30_000)
+})
+
+onBeforeUnmount(() => {
+  if (nexowClock) clearInterval(nexowClock)
 })
 
 function authorName(comment: CommunityComment): string {
@@ -105,11 +130,13 @@ async function send() {
     if (!auth.isAuthenticated.value) openAuth('email')
     return
   }
-  const { error } = await add(draft.value, replyingTo.value?.id ?? null)
+  const text = draft.value
+  const { error, id } = await add(text, replyingTo.value?.id ?? null)
   if (error) {
     if (error !== 'empty') notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
     return
   }
+  if (id) void nexowReplies.afterSend(text, { commentId: id })
   draft.value = ''
   replyingTo.value = null
 }
@@ -140,6 +167,12 @@ async function onEdit(comment: CommunityComment, body: string) {
 
 <template>
   <div class="mt-3 border-t border-[color-mix(in_oklch,gray_40%,transparent)] pt-3">
+    <CommunityNexowReplyStatus
+      v-if="postNexowView"
+      class="mb-2"
+      :view="postNexowView"
+      @retry="retryNexow(null)"
+    />
     <div v-if="loading && !comments.length" class="flex justify-center py-3">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
     </div>

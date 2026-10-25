@@ -74,6 +74,7 @@ const PROFILE = {
   profile_theme: null,
   showcase_badges: [],
   storage_mode: 'cloud',
+  is_official: false,
   payout_wallet: null,
   marketplace_terms_version: null,
   marketplace_terms_wallet: null,

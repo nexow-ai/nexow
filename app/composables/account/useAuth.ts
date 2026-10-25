@@ -44,6 +44,8 @@ export interface Profile {
    *  profile rows, matching the DB Row typing in database.types.ts. */
   showcase_badges: unknown
   storage_mode: string
+  /** The official @nexow account (0176); false for everyone else. */
+  is_official: boolean
   updated_at: string
 }
 // The marketplace identity — payout wallet and signed seller terms — used to live on
