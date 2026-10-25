@@ -161,7 +161,8 @@ export function useCommunityComments(postId: string) {
    *  the same bound server-side). Returns an i18n error code, or {} on success. */
   async function edit(comment: CommunityComment, text: string): Promise<{ error?: string }> {
     const body = text.trim()
-    if (!body) return { error: 'empty' }
+    // A widget comment (0174) may be the widget alone.
+    if (!body && !comment.artifact) return { error: 'empty' }
     if (!isPostEditable(comment.created_at)) return { error: 'expired' }
     const updatedAt = new Date().toISOString()
     const { error } = await supabase

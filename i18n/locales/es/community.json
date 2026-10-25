@@ -371,6 +371,10 @@
       "edited": "editado",
       "empty": "Aún no hay comentarios.",
       "showEarlier": "Ver comentarios anteriores",
+      "widget": {
+        "run": "Ejecutar",
+        "stop": "Detener"
+      },
       "errors": {
         "failed": "No se pudo publicar tu comentario.",
         "notSignedIn": "Inicia sesión para comentar.",

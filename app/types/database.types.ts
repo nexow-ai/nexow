@@ -353,6 +353,8 @@ export interface Database {
           profile_id: string
           parent_id: string | null
           body: string
+          // A widget attached to the comment (0174), sanitized at rest.
+          artifact: Json | null
           like_count: number
           created_at: string
           updated_at: string
@@ -363,6 +365,7 @@ export interface Database {
           profile_id: string
           parent_id?: string | null
           body: string
+          artifact?: Json | null
           like_count?: number
           created_at?: string
           updated_at?: string
@@ -373,6 +376,7 @@ export interface Database {
           profile_id?: string
           parent_id?: string | null
           body?: string
+          artifact?: Json | null
           like_count?: number
           created_at?: string
           updated_at?: string
