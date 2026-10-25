@@ -65,6 +65,7 @@ const jobFns = vi.hoisted(() => ({
   markJobError: vi.fn(async () => {}),
   pushProgress: vi.fn(async () => {}),
   requeueJob: vi.fn(async () => {}),
+  requeueTimeoutOnce: vi.fn(async () => {}),
   retryLighterOrFail: vi.fn(async () => {})
 }))
 vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
@@ -187,6 +188,7 @@ beforeEach(() => {
   jobFns.markJobError.mockClear().mockResolvedValue(undefined)
   jobFns.pushProgress.mockClear().mockResolvedValue(undefined)
   jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
   jobFns.retryLighterOrFail.mockClear().mockResolvedValue(undefined)
 })
 
@@ -682,12 +684,12 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     vi.useRealTimers()
   })
 
-  // The route's own clock ran out. The job gets one lighter run, and the stream must not
-  // say "failed" over a build that is still under way: ending with no outcome is what
-  // makes the web and the app follow the job, as they do after a dropped connection.
-  async function timeOut(lighterQueued: boolean) {
+  // The route's own clock ran out on an APP turn (it sent `turn`). The job gets one
+  // lighter run, and the stream must not say "failed" over a build still under way:
+  // ending with no outcome is what makes the app follow the job.
+  async function timeOut(body: Record<string, unknown>, lighterQueued = false) {
     vi.useFakeTimers()
-    bodyToReturn = chatBodyWithWidget()
+    bodyToReturn = body
     let fail!: (e: unknown) => void
     streamState.finalMessage = vi.fn(() => new Promise((_, reject) => { fail = reject }))
     jobFns.retryLighterOrFail.mockResolvedValue(lighterQueued as never)
@@ -698,16 +700,42 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     vi.useRealTimers()
     return records(await drain(result))
   }
+  const appBody = () => ({ ...chatBodyWithWidget(), turn: { text: 'a BTC chart' } })
 
-  it('a timed-out turn handed a lighter run ends with no outcome, so the client follows it', async () => {
-    const events = await timeOut(true)
+  it('a timed-out app turn handed a lighter run ends with no outcome, so the app follows it', async () => {
+    const events = await timeOut(appBody(), true)
     expect(jobFns.retryLighterOrFail).toHaveBeenCalledWith(expect.anything(), 'job-1')
     expect(events.some((e) => e.t === 'error' || e.t === 'done')).toBe(false)
   })
 
-  it('a timed-out turn with no retry left says so on the wire', async () => {
-    const events = await timeOut(false)
+  it('a timed-out app turn with no retry left says so on the wire', async () => {
+    const events = await timeOut(appBody(), false)
     expect(events.some((e) => e.t === 'error')).toBe(true)
+  })
+
+  it('a timed-out web turn keeps its old handling', async () => {
+    const events = await timeOut(chatBodyWithWidget())
+    expect(jobFns.retryLighterOrFail).not.toHaveBeenCalled()
+    expect(jobFns.requeueTimeoutOnce).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(events.some((e) => e.t === 'error')).toBe(true)
+  })
+
+  // Only the app's builds think at medium: the web keeps the API's default.
+  it('an app turn thinks at medium effort and is marked as one on its job', async () => {
+    bodyToReturn = appBody()
+    streamState.deltas = ['Built it.']
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    expect(streamState.streamArgs).toMatchObject({ output_config: { effort: 'medium' } })
+    expect(jobFns.createBuildJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ payload: expect.objectContaining({ app: true }) }))
+  })
+
+  it('a web turn sends no effort and is not marked as an app turn', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    streamState.deltas = ['Built it.']
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    expect(streamState.streamArgs).not.toHaveProperty('output_config')
+    const payload = (jobFns.createBuildJob.mock.calls.at(-1) as unknown as [unknown, { payload: Record<string, unknown> }])[1].payload
+    expect(payload).not.toHaveProperty('app')
   })
 
   it('an early disconnect still aborts and hands the job to the sweep (unchanged)', async () => {

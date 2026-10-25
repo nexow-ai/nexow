@@ -1176,18 +1176,13 @@ describe('fast mode (Turbo)', () => {
   })
 })
 
-// Left unset, the API's default effort is 'high', and a new widget spent its whole wall
-// clock thinking: 160 s, then 298 s and cut off by the timeout with nothing built.
+// The request base adds no effort of its own: the web leaves the API's default, and the
+// app's medium (APP_BUILD_EFFORT) is chosen by the route, which knows where a turn came from.
 describe('build effort', () => {
-  it('thinks at medium effort unless the turn asks for more or less', () => {
+  it('sends only the effort a turn asks for', () => {
     const base = (effort?: string) =>
-      widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, effort, system: 's', tools: [] }).output_config
-    expect(base()).toEqual({ effort: 'medium' })
-    expect(base('high')).toEqual({ effort: 'high' })
-    expect(base('low')).toEqual({ effort: 'low' })
-  })
-
-  it('sends no effort where the model rejects it', () => {
-    expect(widgetRequestBase({ model: 'claude-haiku-4-5', thinking: true, system: 's', tools: [] })).not.toHaveProperty('output_config')
+      widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, effort, system: 's', tools: [] })
+    expect(base()).not.toHaveProperty('output_config')
+    expect(base('medium').output_config).toEqual({ effort: 'medium' })
   })
 })

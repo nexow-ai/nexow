@@ -553,7 +553,24 @@ describe('job lifecycle', () => {
     expect(await jobWasCancelled(db, 'j2')).toBe(true)
   })
 
-  it('a timeout gets ONE lighter run, then fails with a reason', async () => {
+  it('a timeout is requeued ONCE, then failed with a reason', async () => {
+    const { requeueTimeoutOnce } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+
+    // First timeout: worth one retry — a stalled upstream often clears.
+    const first = seedJob({ id: 'j-fresh', status: 'running', attempts: 0 })
+    await requeueTimeoutOnce(db, first.id)
+    expect(first.status).toBe('queued')
+
+    // Second: re-running was never going to make an over-long prompt fit, and each attempt is a
+    // full paid turn. Stop, and say something the user can act on.
+    const again = seedJob({ id: 'j-again', status: 'running', attempts: 1 })
+    await requeueTimeoutOnce(db, again.id)
+    expect(again.status).toBe('error')
+    expect(again.error).toMatch(/time limit/i)
+  })
+
+  it('an app timeout gets ONE lighter run, then fails with a reason', async () => {
     const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
     const db = makeDb()
 

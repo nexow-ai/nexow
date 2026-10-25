@@ -207,12 +207,18 @@ export default defineTask({
           } catch (err) {
             // A turn that ran out of wall clock is never re-run AS IS — treating it as
             // transient is what turned one over-budget build into four full model runs
-            // across ten minutes, each opening its own credit gate. It gets one lighter
-            // run (less thinking, which is what overran), then it is terminal.
+            // across ten minutes, each opening its own credit gate. A web turn is
+            // terminal on the spot; an app turn gets one lighter run (less thinking,
+            // which is what overran there), then it is terminal.
             if (err instanceof BuildTimeoutError) {
-              await retryLighterOrFail(supabase, job.id, job.payload)
-              if ((job.payload as { lite?: boolean } | null)?.lite === true) summary.failed++
-              else summary.requeued++
+              const payload = job.payload as { app?: boolean; lite?: boolean } | null
+              if (payload?.app === true && payload.lite !== true) {
+                await retryLighterOrFail(supabase, job.id, job.payload)
+                summary.requeued++
+              } else {
+                await markJobError(supabase, job.id, err.message)
+                summary.failed++
+              }
               continue
             }
             // A turn that ran out of OUTPUT BUDGET is terminal on the spot: the cap is a

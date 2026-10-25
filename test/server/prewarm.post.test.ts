@@ -112,6 +112,8 @@ describe('POST /api/widgets/prewarm', () => {
     const base = () => widgetRequestBase({
       model: 'claude-sonnet-4-6',
       thinking: true,
+      // The effort generate sends an app turn — part of the prefix being warmed.
+      effort: 'medium',
       system: WIDGET_CHAT_SYSTEM,
       tools: WIDGET_CHAT_TOOLS
     })

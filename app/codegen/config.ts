@@ -53,8 +53,9 @@ export function turnModel(model: string, speed?: unknown): { model: string; bill
 }
 
 /**
- * Output effort for a widget build with thinking on, unless the turn asks for another
- * (deep think: 'high'; a lighter retry after a timeout: 'low').
+ * Output effort for a widget build FROM THE MOBILE APP with thinking on, unless the turn
+ * asks for another (deep think: 'high'; a lighter retry after a timeout: 'low'). Web
+ * builds keep the API's default on purpose.
  *
  * Left unset, the API's default is 'high', and on a new widget the model spent its whole
  * wall clock reasoning before writing a line: Sonnet 4.6 writes ~86 tok/s, so 12k–25k
@@ -63,9 +64,9 @@ export function turnModel(model: string, speed?: unknown): { model: string; bill
  * the next one 298 s and was cut off with nothing built. 'medium' is what the Copilot
  * already runs by default (copilotContract).
  */
-export const BUILD_EFFORT = 'medium'
+export const APP_BUILD_EFFORT = 'medium'
 
-/** The effort a build retried after running out of wall clock runs at. */
+/** The effort an app build retried after running out of wall clock runs at. */
 export const LIGHT_BUILD_EFFORT = 'low'
 
 /** Thinking budget for the pre-adaptive models, which need an explicit token count.

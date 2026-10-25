@@ -38,6 +38,7 @@ import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoD
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
+  APP_BUILD_EFFORT,
   DEFAULT_CODEGEN_MODEL,
   LIGHT_BUILD_EFFORT,
   codegenMinOutputTokens,
@@ -81,6 +82,9 @@ export interface WidgetBuildPayload {
   turnId?: string | null
   /** Plan mode: the re-run refuses the write tools too. */
   plan?: boolean
+  /** The turn came from the mobile app (it sent `turn`): it thinks at APP_BUILD_EFFORT,
+   *  and a timeout gets a lighter run (retryLighterOrFail). Web turns never set it. */
+  app?: boolean
   /** Set by retryLighterOrFail: this re-run follows a turn that ran out of wall clock,
    *  and thinks at LIGHT_BUILD_EFFORT so it fits where the first one did not. */
   lite?: boolean
@@ -203,7 +207,7 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
 }
 
 /**
- * A turn hit OUR OWN timeout: run it once more, thinking less — or, if that was already
+ * An APP turn hit OUR OWN timeout: run it once more, thinking less — or, if that was already
  * the lighter run, fail it with a reason.
  *
  * Re-running the same request was pointless and used to happen up to MAX_ATTEMPTS times:
@@ -247,6 +251,34 @@ export async function retryLighterOrFail(db: Db, jobId: string, payload?: unknow
     .select('id')
   if (error) console.error('[widget-build] lighter requeue failed', jobId, error)
   return !error && !!data?.length
+}
+
+/**
+ * Requeue a turn that hit OUR OWN timeout — at most once, then fail it with a reason.
+ *
+ * A timeout was previously classified as transient and identical to a dead connection, so the
+ * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
+ * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
+ * text, no captured code) — so a prompt that simply does not fit in WIDGET_BUILD_TIMEOUT_MS cost up
+ * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
+ *
+ * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
+ * connection) often succeeds on a second try. Beyond that the honest answer is to stop and say
+ * so, which is also actionable — "ask for a smaller change" is advice the user can act on,
+ * whereas "build kept failing" after four charges is not.
+ */
+export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
+  const { data, error } = await db
+    .from('widget_build_jobs')
+    .select('attempts')
+    .eq('id', jobId)
+    .maybeSingle()
+  if (error) return
+  if ((data?.attempts ?? 0) >= 1) {
+    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
+    return
+  }
+  await requeueJob(db, jobId)
 }
 
 /** Mark a turn cancelled from server code (the route's own cancel path can also reach
@@ -819,7 +851,7 @@ async function runBuildJob(
       speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
-      effort: payload.lite ? LIGHT_BUILD_EFFORT : payload.deep ? 'high' : undefined,
+      effort: payload.lite ? LIGHT_BUILD_EFFORT : payload.deep ? 'high' : payload.app && thinkingOn ? APP_BUILD_EFFORT : undefined,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
       userContent: '',

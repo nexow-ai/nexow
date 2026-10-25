@@ -26,7 +26,7 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
@@ -61,6 +61,7 @@ import {
   jobWasCancelled,
   markJobError,
   requeueJob,
+  requeueTimeoutOnce,
   retryLighterOrFail
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
@@ -138,6 +139,10 @@ export default defineEventHandler(async (event) => {
   // A client that cannot assemble a chat turn sends `turn`; the route builds the same
   // messages the web would — venue context included — so everything below runs the
   // ordinary chat path (utils/turnRequest.ts, shared with the pre-warm route).
+  // The mobile app sends `turn` for the server to assemble; the web never does. Read
+  // before applyWidgetTurn fills `messages` in. App turns think at APP_BUILD_EFFORT and
+  // get a lighter run after a timeout; web turns are left exactly as they were.
+  const fromApp = Boolean(body?.turn)
   if (body) await applyWidgetTurn(event, body)
   // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
   const isChat = Array.isArray(body?.messages) && body.messages.length > 0
@@ -478,6 +483,7 @@ export default defineEventHandler(async (event) => {
               turnId,
               userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined,
               ...(body.plan === true ? { plan: true } : {}),
+              ...(fromApp ? { app: true } : {}),
               ...(Array.isArray(body.mentionedFiles) && body.mentionedFiles.length ? { mentionedFiles: body.mentionedFiles } : {})
             }
           })
@@ -523,7 +529,7 @@ export default defineEventHandler(async (event) => {
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,
-          effort: body.deep ? 'high' : undefined,
+          effort: body.deep ? 'high' : fromApp && !body.fast ? APP_BUILD_EFFORT : undefined,
           // Web search is chat-only and gated behind the composer toggle.
           serverTools: isChat && body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
           system,
@@ -696,12 +702,13 @@ export default defineEventHandler(async (event) => {
             // WIDGET_BUILD_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
             // error — and re-running it was never going to make it fit.
             //
-            // So: hand a timeout to the sweep ONCE, as a lighter run (less thinking — what
-            // overran), then stop and say what actually happened. A dead connection still
+            // So: hand a timeout to the sweep ONCE (an app turn as a lighter run — less
+            // thinking, what overran there), then stop and say what actually happened. A dead connection still
             // requeues normally — that is the cancel() path, not this one.
             // A credit-gate 402 is terminal for this attempt (retrying won't help until the
             // balance changes) — mark it error, don't requeue.
-            if (ac.signal.aborted) retrying = await retryLighterOrFail(jobDb, jobId)
+            if (ac.signal.aborted && fromApp) retrying = await retryLighterOrFail(jobDb, jobId)
+            else if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
           }
           // The lighter run owns the turn now. End the stream with no outcome, the way a
@@ -819,7 +826,8 @@ export default defineEventHandler(async (event) => {
           // rejection from the loop itself (the fallback timeout firing, an upstream
           // error) reaching here instead, which never got a chance to settle.
           await openGate.finish({ usage, outChars, label })
-          if (ac.signal.aborted) await retryLighterOrFail(jobDb!, jobId!)
+          if (ac.signal.aborted && fromApp) await retryLighterOrFail(jobDb!, jobId!)
+          else if (ac.signal.aborted) await requeueTimeoutOnce(jobDb!, jobId!)
           else await requeueJob(jobDb!, jobId!)
           console.error('[widget-build] detached finish failed — handed to the sweep', jobId, err)
         } finally {
