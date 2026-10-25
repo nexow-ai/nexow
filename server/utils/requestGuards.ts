@@ -314,6 +314,9 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/connections/firecrawl')) return 'scrape'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
+  // "@nexow, start now" — runs only the caller's own queued reply, paid from their
+  // credits; the community budget keeps a client from hammering it.
+  if (p.startsWith('/api/nexow/')) return 'community'
   // Marketing-site newsletter signup + contact form.
   if (p === '/api/newsletter') return 'community'
   if (p === '/api/contact') return 'community'
