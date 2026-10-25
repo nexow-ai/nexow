@@ -52,6 +52,22 @@ export function turnModel(model: string, speed?: unknown): { model: string; bill
     : { model, billingModel: model }
 }
 
+/**
+ * Output effort for a widget build with thinking on, unless the turn asks for another
+ * (deep think: 'high'; a lighter retry after a timeout: 'low').
+ *
+ * Left unset, the API's default is 'high', and on a new widget the model spent its whole
+ * wall clock reasoning before writing a line: Sonnet 4.6 writes ~86 tok/s, so 12k–25k
+ * thinking tokens is 150–300 s, against WIDGET_BUILD_TIMEOUT_MS of 300 s. Measured in
+ * prod (2026-10-24/25): one "live weather dashboard" thought 160 s on its first round,
+ * the next one 298 s and was cut off with nothing built. 'medium' is what the Copilot
+ * already runs by default (copilotContract).
+ */
+export const BUILD_EFFORT = 'medium'
+
+/** The effort a build retried after running out of wall clock runs at. */
+export const LIGHT_BUILD_EFFORT = 'low'
+
 /** Thinking budget for the pre-adaptive models, which need an explicit token count.
  *  Sits well under CODEGEN_MAX_TOKENS, as the API requires. */
 export const CODEGEN_THINKING_BUDGET = 8000

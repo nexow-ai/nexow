@@ -61,7 +61,7 @@ import {
   jobWasCancelled,
   markJobError,
   requeueJob,
-  requeueTimeoutOnce
+  retryLighterOrFail
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
 import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
@@ -687,6 +687,7 @@ export default defineEventHandler(async (event) => {
         // settles); only settle + surface here for a timeout / upstream / credit failure.
         if (!cancelled) {
           await settleGate(usage, outChars)
+          let retrying = false
           if (jobDb && jobId) {
             // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
             // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
@@ -695,13 +696,20 @@ export default defineEventHandler(async (event) => {
             // WIDGET_BUILD_TIMEOUT_MS therefore cost up to 4x and took minutes to reach a terminal
             // error — and re-running it was never going to make it fit.
             //
-            // So: hand a timeout to the sweep ONCE (a genuinely stalled upstream can succeed on
-            // a second try), then stop and say what actually happened. A dead connection still
+            // So: hand a timeout to the sweep ONCE, as a lighter run (less thinking — what
+            // overran), then stop and say what actually happened. A dead connection still
             // requeues normally — that is the cancel() path, not this one.
             // A credit-gate 402 is terminal for this attempt (retrying won't help until the
             // balance changes) — mark it error, don't requeue.
-            if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
+            if (ac.signal.aborted) retrying = await retryLighterOrFail(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
+          }
+          // The lighter run owns the turn now. End the stream with no outcome, the way a
+          // dropped connection ends it, so the client follows the job (web and app both
+          // do) instead of painting a failure over a build that is still under way.
+          if (retrying) {
+            try { controller.close() } catch { /* the consumer already went away */ }
+            return
           }
           // Say what went wrong ON THE WIRE, then close cleanly. controller.error()
           // here reported nothing at all: the status was long since sent as 200 and
@@ -811,7 +819,7 @@ export default defineEventHandler(async (event) => {
           // rejection from the loop itself (the fallback timeout firing, an upstream
           // error) reaching here instead, which never got a chance to settle.
           await openGate.finish({ usage, outChars, label })
-          if (ac.signal.aborted) await requeueTimeoutOnce(jobDb!, jobId!)
+          if (ac.signal.aborted) await retryLighterOrFail(jobDb!, jobId!)
           else await requeueJob(jobDb!, jobId!)
           console.error('[widget-build] detached finish failed — handed to the sweep', jobId, err)
         } finally {

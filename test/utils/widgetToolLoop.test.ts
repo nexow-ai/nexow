@@ -1175,3 +1175,19 @@ describe('fast mode (Turbo)', () => {
     expect(widgetPrewarmRequest(base, 'ctx')).toMatchObject({ speed: 'fast', betas: ['fast-mode-2026-02-01'], max_tokens: 0 })
   })
 })
+
+// Left unset, the API's default effort is 'high', and a new widget spent its whole wall
+// clock thinking: 160 s, then 298 s and cut off by the timeout with nothing built.
+describe('build effort', () => {
+  it('thinks at medium effort unless the turn asks for more or less', () => {
+    const base = (effort?: string) =>
+      widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, effort, system: 's', tools: [] }).output_config
+    expect(base()).toEqual({ effort: 'medium' })
+    expect(base('high')).toEqual({ effort: 'high' })
+    expect(base('low')).toEqual({ effort: 'low' })
+  })
+
+  it('sends no effort where the model rejects it', () => {
+    expect(widgetRequestBase({ model: 'claude-haiku-4-5', thinking: true, system: 's', tools: [] })).not.toHaveProperty('output_config')
+  })
+})

@@ -65,7 +65,7 @@ const jobFns = vi.hoisted(() => ({
   markJobError: vi.fn(async () => {}),
   pushProgress: vi.fn(async () => {}),
   requeueJob: vi.fn(async () => {}),
-  requeueTimeoutOnce: vi.fn(async () => {})
+  retryLighterOrFail: vi.fn(async () => {})
 }))
 vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
@@ -187,7 +187,7 @@ beforeEach(() => {
   jobFns.markJobError.mockClear().mockResolvedValue(undefined)
   jobFns.pushProgress.mockClear().mockResolvedValue(undefined)
   jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
-  jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
+  jobFns.retryLighterOrFail.mockClear().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -680,6 +680,34 @@ async function awaitStreamOpen(stream: ReadableStream): Promise<void> {
 describe('POST /api/widgets/generate — disconnect handling (durable chat builds)', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  // The route's own clock ran out. The job gets one lighter run, and the stream must not
+  // say "failed" over a build that is still under way: ending with no outcome is what
+  // makes the web and the app follow the job, as they do after a dropped connection.
+  async function timeOut(lighterQueued: boolean) {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    let fail!: (e: unknown) => void
+    streamState.finalMessage = vi.fn(() => new Promise((_, reject) => { fail = reject }))
+    jobFns.retryLighterOrFail.mockResolvedValue(lighterQueued as never)
+    const result = await handler(fakeEvent()) as ReadableStream
+    await awaitStreamOpen(result)
+    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS + 1)
+    fail(new Error('aborted'))
+    vi.useRealTimers()
+    return records(await drain(result))
+  }
+
+  it('a timed-out turn handed a lighter run ends with no outcome, so the client follows it', async () => {
+    const events = await timeOut(true)
+    expect(jobFns.retryLighterOrFail).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(events.some((e) => e.t === 'error' || e.t === 'done')).toBe(false)
+  })
+
+  it('a timed-out turn with no retry left says so on the wire', async () => {
+    const events = await timeOut(false)
+    expect(events.some((e) => e.t === 'error')).toBe(true)
   })
 
   it('an early disconnect still aborts and hands the job to the sweep (unchanged)', async () => {

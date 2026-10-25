@@ -39,6 +39,7 @@ import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type 
 import {
   CODEGEN_MAX_TOKENS,
   DEFAULT_CODEGEN_MODEL,
+  LIGHT_BUILD_EFFORT,
   codegenMinOutputTokens,
   isCodegenModel,
   turnModel
@@ -80,6 +81,9 @@ export interface WidgetBuildPayload {
   turnId?: string | null
   /** Plan mode: the re-run refuses the write tools too. */
   plan?: boolean
+  /** Set by retryLighterOrFail: this re-run follows a turn that ran out of wall clock,
+   *  and thinks at LIGHT_BUILD_EFFORT so it fits where the first one did not. */
+  lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
 }
@@ -199,31 +203,50 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
 }
 
 /**
- * Requeue a turn that hit OUR OWN timeout — at most once, then fail it with a reason.
+ * A turn hit OUR OWN timeout: run it once more, thinking less — or, if that was already
+ * the lighter run, fail it with a reason.
  *
- * A timeout was previously classified as transient and identical to a dead connection, so the
- * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
- * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
- * text, no captured code) — so a prompt that simply does not fit in WIDGET_BUILD_TIMEOUT_MS cost up
- * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
+ * Re-running the same request was pointless and used to happen up to MAX_ATTEMPTS times:
+ * each attempt opened a fresh credit gate and spent a full turn's tokens, and nothing from
+ * the timed-out attempt was reused, so a turn that did not fit cost up to 4x and took
+ * minutes to reach a terminal error. What does not fit, though, is almost always the
+ * REASONING, not the code: a new widget is a few thousand tokens of module after many
+ * more of thinking. So the one retry differs where it matters — LIGHT_BUILD_EFFORT —
+ * and gets its own clock.
  *
- * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
- * connection) often succeeds on a second try. Beyond that the honest answer is to stop and say
- * so, which is also actionable — "ask for a smaller change" is advice the user can act on,
- * whereas "build kept failing" after four charges is not.
+ * Keyed on the payload's `lite` flag, not on `attempts`: a turn the sweep rescued from a
+ * dropped connection (the phone locked) has already spent an attempt without ever having
+ * timed out, and still deserves its lighter retry. The sweep's MAX_ATTEMPTS still bounds
+ * the total.
+ *
+ * Resolves true when the lighter run was queued — the turn is still under way.
  */
-export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
+export async function retryLighterOrFail(db: Db, jobId: string, payload?: unknown): Promise<boolean> {
+  let current = payload
+  if (current === undefined) {
+    const { data, error } = await db
+      .from('widget_build_jobs')
+      .select('payload')
+      .eq('id', jobId)
+      .maybeSingle()
+    if (error) return false
+    current = data?.payload
+  }
+  const body = (current && typeof current === 'object' ? current : {}) as WidgetBuildPayload
+  if (body.lite === true) {
+    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
+    return false
+  }
   const { data, error } = await db
     .from('widget_build_jobs')
-    .select('attempts')
+    .update({ status: 'queued', lease_until: null, payload: { ...body, lite: true } as unknown as Json })
     .eq('id', jobId)
-    .maybeSingle()
-  if (error) return
-  if ((data?.attempts ?? 0) >= 1) {
-    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
-    return
-  }
-  await requeueJob(db, jobId)
+    // As requeueJob: never revive a turn that settled or was cancelled meanwhile.
+    .eq('status', 'running')
+    .is('cancelled_at', null)
+    .select('id')
+  if (error) console.error('[widget-build] lighter requeue failed', jobId, error)
+  return !error && !!data?.length
 }
 
 /** Mark a turn cancelled from server code (the route's own cancel path can also reach
@@ -796,7 +819,7 @@ async function runBuildJob(
       speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
-      effort: payload.deep ? 'high' : undefined,
+      effort: payload.lite ? LIGHT_BUILD_EFFORT : payload.deep ? 'high' : undefined,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
       userContent: '',

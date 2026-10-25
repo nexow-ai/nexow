@@ -9,7 +9,7 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { PLOT_DATA_TOOL, RUN_JS_TOOL, parsePlotSpec, type PlotSpec } from './replTool'
-import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
+import { BUILD_EFFORT, FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
 import { CodegenOutputTruncatedError } from './credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity } from './activity'
@@ -886,8 +886,12 @@ export function widgetRequestBase(opts: {
 }) {
   const thinking = normalizeThinking(opts.thinking, opts.model)
   // Where thinking cannot be switched off, "reasoning off" means "think as little as
-  // possible": effort low, which is also what keeps its first token quick.
-  const effort = normalizeEffort(opts.effort ?? (!opts.thinking && isAlwaysThinkingModel(opts.model) ? 'low' : undefined), opts.model)
+  // possible": effort low, which is also what keeps its first token quick. With
+  // thinking on and no effort asked for, BUILD_EFFORT — never the API's own default.
+  const effort = normalizeEffort(
+    opts.effort ?? (opts.thinking ? BUILD_EFFORT : isAlwaysThinkingModel(opts.model) ? 'low' : undefined),
+    opts.model
+  )
   const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
   const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
   return {
