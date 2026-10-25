@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.46.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.46.1-dev.2...v0.46.1-dev.3) (2026-10-25)
+
+
+### Bug Fixes
+
+* **widgets:** limit the build effort change to the mobile app ([b8994af](https://github.com/nexow-ai/nexow/commit/b8994af98143ff5cca18e7e18acca4283bb13cc2))
+* **widgets:** stop builds spending their whole clock thinking ([17068af](https://github.com/nexow-ai/nexow/commit/17068af32f55901425e60dcc2782ba1ce5475795))
+
 ## [0.46.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.46.1-dev.1...v0.46.1-dev.2) (2026-10-23)
 
 
