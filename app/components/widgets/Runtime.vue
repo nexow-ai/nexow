@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
-import { versionFiles, type WidgetFile } from '~/widgets/files'
+import { ENTRY_PATH, versionFiles, type WidgetFile } from '~/widgets/files'
 import { cdnPreloadUrls } from '~/widgets/preload'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
@@ -146,7 +146,13 @@ const frameKey = computed(() => `${buildFrameKey(files.value, frameDark.value)}:
 // The document the iframe boots. Carries preload hints for the widget's CDN libraries so they
 // start downloading while the host handshake is still in flight (see withModulePreloads) — a
 // pure function of the code, so it changes exactly when frameKey does and never reloads a frame.
-const srcdoc = computed(() => sandboxSrcdoc({ fillRootChild: !!props.fillViewport, preloads: cdnPreloadUrls(files.value) }))
+// The entry module rides along so a widget that declares `// nexow:mobile-ready` skips the
+// mobile embed's rescue stylesheet (see isMobileReady) — also a pure function of the code.
+const srcdoc = computed(() => sandboxSrcdoc({
+  fillRootChild: !!props.fillViewport,
+  entryCode: files.value.find((f) => f.path === ENTRY_PATH)?.code ?? props.code,
+  preloads: cdnPreloadUrls(files.value)
+}))
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the

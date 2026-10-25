@@ -8,6 +8,16 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CHAT_SYSTEM } from '~/codegen/widgetPrompt'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetPrewarmRequest, widgetRequestBase } from '~/codegen/widgetToolLoop'
+import { messagesForTurn } from '~~/server/utils/widgetTurn'
+
+// The caller's connections, as generate reads them for a server-assembled turn.
+const contextState = vi.hoisted(() => ({ context: null as unknown, relevantTo: [] as string[] }))
+vi.mock('~~/server/utils/turnContext', () => ({
+  turnVenueContextFor: vi.fn(async (_event: unknown, relevantTo: string) => {
+    contextState.relevantTo.push(relevantTo)
+    return contextState.context
+  })
+}))
 
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
 vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => cfgState.runtimeConfig }))
@@ -58,6 +68,8 @@ beforeEach(() => {
   sdkState.fail = false
   gateState.finish = []
   createFn.mockClear()
+  contextState.context = null
+  contextState.relevantTo = []
   delete process.env.ANTHROPIC_API_KEY
 })
 
@@ -94,5 +106,53 @@ describe('POST /api/widgets/prewarm', () => {
     bodyToReturn = { stable: 'x', model: 'claude-expensive-9' }
     await handler({})
     expect((sdkState.createArgs as { model: string }).model).not.toBe('claude-expensive-9')
+  })
+
+  describe('a turn the server assembles (the mobile app)', () => {
+    const base = () => widgetRequestBase({
+      model: 'claude-sonnet-4-6',
+      thinking: true,
+      // The effort generate sends an app turn — part of the prefix being warmed.
+      effort: 'medium',
+      system: WIDGET_CHAT_SYSTEM,
+      tools: WIDGET_CHAT_TOOLS
+    })
+    const leading = (messages: ReturnType<typeof messagesForTurn>) =>
+      ((messages[0]!.content as { text: string }[])[0]!).text
+
+    it('warms the block generate would build for the same turn', async () => {
+      const providers = [{ id: 'oanda', name: 'OANDA', summary: 'FX pricing', connected: true }]
+      contextState.context = { providers, docIndex: [] }
+      const turn = { text: 'EUR/USD live', singleFile: true }
+      bodyToReturn = { turn, previousCode: 'export function render() {}' }
+
+      await handler({})
+
+      const expected = messagesForTurn(turn, { code: 'export function render() {}' }, { providers: providers as never, docIndex: [] })
+      expect(sdkState.createArgs).toEqual(widgetPrewarmRequest(base(), leading(expected)))
+      // Relevance is read from the request and the code, as generate reads it.
+      expect(contextState.relevantTo[0]).toContain('EUR/USD live')
+      expect(contextState.relevantTo[0]).toContain('render')
+    })
+
+    it('builds without venue context when connections cannot be read', async () => {
+      const turn = { text: 'a clock' }
+      bodyToReturn = { turn }
+      await handler({})
+      expect(sdkState.createArgs).toEqual(widgetPrewarmRequest(base(), leading(messagesForTurn(turn, {}))))
+    })
+
+    it('never takes the block or the providers from the caller', async () => {
+      const turn = { text: 'a clock' }
+      bodyToReturn = { turn, providers: [{ id: 'evil', name: 'x', summary: 'y' }], messages: [{ role: 'user', content: 'pick me' }] }
+      await handler({})
+      expect(sdkState.createArgs).toEqual(widgetPrewarmRequest(base(), leading(messagesForTurn(turn, {}))))
+    })
+
+    it('caps the turn before reading any connection', async () => {
+      bodyToReturn = { turn: { text: 'x'.repeat(16_001) } }
+      await expect(handler({})).rejects.toMatchObject({ statusCode: 413 })
+      expect(contextState.relevantTo).toHaveLength(0)
+    })
   })
 })

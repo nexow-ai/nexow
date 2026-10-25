@@ -38,7 +38,9 @@ import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoD
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
+  APP_BUILD_EFFORT,
   DEFAULT_CODEGEN_MODEL,
+  LIGHT_BUILD_EFFORT,
   codegenMinOutputTokens,
   isCodegenModel,
   turnModel
@@ -80,6 +82,12 @@ export interface WidgetBuildPayload {
   turnId?: string | null
   /** Plan mode: the re-run refuses the write tools too. */
   plan?: boolean
+  /** The turn came from the mobile app (it sent `turn`): it thinks at APP_BUILD_EFFORT,
+   *  and a timeout gets a lighter run (retryLighterOrFail). Web turns never set it. */
+  app?: boolean
+  /** Set by retryLighterOrFail: this re-run follows a turn that ran out of wall clock,
+   *  and thinks at LIGHT_BUILD_EFFORT so it fits where the first one did not. */
+  lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
 }
@@ -196,6 +204,53 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
     .eq('status', 'running')
     .is('cancelled_at', null)
   if (error) console.error('[widget-build] requeue failed', jobId, error)
+}
+
+/**
+ * An APP turn hit OUR OWN timeout: run it once more, thinking less — or, if that was already
+ * the lighter run, fail it with a reason.
+ *
+ * Re-running the same request was pointless and used to happen up to MAX_ATTEMPTS times:
+ * each attempt opened a fresh credit gate and spent a full turn's tokens, and nothing from
+ * the timed-out attempt was reused, so a turn that did not fit cost up to 4x and took
+ * minutes to reach a terminal error. What does not fit, though, is almost always the
+ * REASONING, not the code: a new widget is a few thousand tokens of module after many
+ * more of thinking. So the one retry differs where it matters — LIGHT_BUILD_EFFORT —
+ * and gets its own clock.
+ *
+ * Keyed on the payload's `lite` flag, not on `attempts`: a turn the sweep rescued from a
+ * dropped connection (the phone locked) has already spent an attempt without ever having
+ * timed out, and still deserves its lighter retry. The sweep's MAX_ATTEMPTS still bounds
+ * the total.
+ *
+ * Resolves true when the lighter run was queued — the turn is still under way.
+ */
+export async function retryLighterOrFail(db: Db, jobId: string, payload?: unknown): Promise<boolean> {
+  let current = payload
+  if (current === undefined) {
+    const { data, error } = await db
+      .from('widget_build_jobs')
+      .select('payload')
+      .eq('id', jobId)
+      .maybeSingle()
+    if (error) return false
+    current = data?.payload
+  }
+  const body = (current && typeof current === 'object' ? current : {}) as WidgetBuildPayload
+  if (body.lite === true) {
+    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
+    return false
+  }
+  const { data, error } = await db
+    .from('widget_build_jobs')
+    .update({ status: 'queued', lease_until: null, payload: { ...body, lite: true } as unknown as Json })
+    .eq('id', jobId)
+    // As requeueJob: never revive a turn that settled or was cancelled meanwhile.
+    .eq('status', 'running')
+    .is('cancelled_at', null)
+    .select('id')
+  if (error) console.error('[widget-build] lighter requeue failed', jobId, error)
+  return !error && !!data?.length
 }
 
 /**
@@ -796,7 +851,7 @@ async function runBuildJob(
       speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
-      effort: payload.deep ? 'high' : undefined,
+      effort: payload.lite ? LIGHT_BUILD_EFFORT : payload.deep ? 'high' : payload.app && thinkingOn ? APP_BUILD_EFFORT : undefined,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
       userContent: '',

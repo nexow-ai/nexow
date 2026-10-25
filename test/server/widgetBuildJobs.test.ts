@@ -569,6 +569,41 @@ describe('job lifecycle', () => {
     expect(again.status).toBe('error')
     expect(again.error).toMatch(/time limit/i)
   })
+
+  it('an app timeout gets ONE lighter run, then fails with a reason', async () => {
+    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+
+    // First timeout: re-run, thinking less — the reasoning is what overran.
+    const first = seedJob({ id: 'j-fresh', status: 'running', attempts: 0, payload: { messages: [] } })
+    expect(await retryLighterOrFail(db, first.id)).toBe(true)
+    expect(first.status).toBe('queued')
+    expect((first.payload as { lite?: boolean }).lite).toBe(true)
+
+    // The lighter run timed out too: each attempt is a full paid turn. Stop, and say
+    // something the user can act on.
+    first.status = 'running'
+    expect(await retryLighterOrFail(db, first.id)).toBe(false)
+    expect(first.status).toBe('error')
+    expect(first.error).toMatch(/time limit/i)
+  })
+
+  it('a turn rescued from a dropped connection still gets its lighter run', async () => {
+    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    // attempts: 1 — the sweep took it over when the phone locked; it never timed out before.
+    const job = seedJob({ id: 'j-rescued', status: 'running', attempts: 1, payload: { messages: [] } })
+    expect(await retryLighterOrFail(db, job.id, job.payload)).toBe(true)
+    expect(job.status).toBe('queued')
+  })
+
+  it('never revives a turn cancelled while it timed out', async () => {
+    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const job = seedJob({ id: 'j-stop', status: 'cancelled', cancelled_at: new Date().toISOString(), payload: { messages: [] } })
+    expect(await retryLighterOrFail(db, job.id)).toBe(false)
+    expect(job.status).toBe('cancelled')
+  })
 })
 
 // finishGenerationResult is the tail every SERVER-persisted build goes through — the

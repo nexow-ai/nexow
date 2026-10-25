@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.46.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.46.1-dev.2...v0.46.1-dev.3) (2026-10-25)
+
+
+### Bug Fixes
+
+* **widgets:** limit the build effort change to the mobile app ([b8994af](https://github.com/nexow-ai/nexow/commit/b8994af98143ff5cca18e7e18acca4283bb13cc2))
+* **widgets:** stop builds spending their whole clock thinking ([17068af](https://github.com/nexow-ai/nexow/commit/17068af32f55901425e60dcc2782ba1ce5475795))
+
+## [0.46.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.46.1-dev.1...v0.46.1-dev.2) (2026-10-23)
+
+
+### Features
+
+* **widgets:** pre-warm a turn the mobile app sends as `turn` ([f17c814](https://github.com/nexow-ai/nexow/commit/f17c8143fb318f82f7b6df3947e49559ec83a169))
+
+## [0.46.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.46.0...v0.46.1-dev.1) (2026-10-21)
+
+
+### Bug Fixes
+
+* **widgets:** stop the mobile embed stylesheet breaking well-built widgets ([9b337b0](https://github.com/nexow-ai/nexow/commit/9b337b0b8040deaa40dbc1ee78cc7f9cfe2dabbd)), closes [#root](https://github.com/nexow-ai/nexow/issues/root) [#root](https://github.com/nexow-ai/nexow/issues/root)
+
 # [0.46.0](https://github.com/nexow-ai/nexow/compare/v0.45.0...v0.46.0) (2026-10-20)
 
 

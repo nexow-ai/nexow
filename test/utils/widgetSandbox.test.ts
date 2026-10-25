@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, replFrameKey, sandboxCsp, sandboxSrcdoc } from '~/widgets/sandbox'
+import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, isMobileReady, replFrameKey, sandboxCsp, sandboxSrcdoc } from '~/widgets/sandbox'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -173,12 +173,61 @@ describe('SANDBOX_SRCDOC', () => {
     expect(desktop).not.toContain('-webkit-overflow-scrolling:touch')
     expect(desktop).not.toContain('min-height:44px')
     expect(mobile).toContain('-webkit-overflow-scrolling:touch')
-    expect(mobile).toContain('#root table{display:block')
-    expect(mobile).toContain('#root>:only-child{min-height:100%')
+    expect(mobile).toContain(':where(#root) :where(table){display:block')
+    expect(mobile).toContain(':where(#root>:only-child){min-height:100%}')
     expect(mobile).not.toContain('#root>*:first-child{min-height:100%')
-    expect(mobile).toContain('font-size:max(16px,1em)')
+    // 16px stays FORCED on text fields (iOS focus zoom) — but no longer on buttons.
+    expect(mobile).toContain('#root select,#root textarea{font-size:max(16px,1em)}')
     expect(mobile).toContain('min-height:44px')
-    expect(mobile).toContain('max-width:calc(100vw - 24px)')
+    expect(mobile).toContain('max-height:calc(100dvh - 24px)')
+  })
+
+  // These rules used to ship and broke well-built widgets in the iOS app (grey Leaflet maps,
+  // canvas circles drawn as ellipses, crushed scroll strips, inflated chips, mid-word wraps,
+  // narrowed bottom sheets, a second scroller). They were removed deliberately.
+  it('no longer ships the destructive mobile rescue rules', () => {
+    const mobile = sandboxSrcdoc({ fillRootChild: true })
+
+    expect(mobile).not.toContain('#root *{max-width:100%')
+    expect(mobile).not.toMatch(/#root canvas,#root svg\{max-height/)
+    expect(mobile).not.toContain('max-width:calc(100vw - 24px)')
+    expect(mobile).not.toContain('max-width:calc(100vw - 16px)')
+    expect(mobile).not.toContain('min-width:44px')
+    expect(mobile).not.toContain('overflow-wrap:anywhere')
+    expect(mobile).not.toContain('overflow:visible!important')
+    expect(mobile).not.toContain('overflow:auto!important')
+    expect(mobile).not.toMatch(/button[^{}]*\{[^}]*font-size/)
+    // Map libraries are excluded from the descendant rules.
+    expect(mobile).toContain('.leaflet-container *')
+    // The canvas height cap survives only for a lone canvas with no inline height.
+    expect(mobile).toContain('canvas:only-child:not([style*="height"])')
+  })
+
+  it('skips the rescue stylesheet for a widget that declares // nexow:mobile-ready', () => {
+    const plain = sandboxSrcdoc()
+    const ready = sandboxSrcdoc({
+      fillRootChild: true,
+      entryCode: '// A trading ladder\n// nexow:mobile-ready\nexport function render(ctx) {}\n'
+    })
+    const notReady = sandboxSrcdoc({ fillRootChild: true, entryCode: 'export function render(ctx) {}\n' })
+
+    expect(ready).toBe(plain)
+    expect(ready).not.toContain('-webkit-overflow-scrolling:touch')
+    expect(notReady).toContain('-webkit-overflow-scrolling:touch')
+    // Idempotent either way: building twice gives the same document.
+    expect(sandboxSrcdoc({ fillRootChild: true, entryCode: 'x' })).toBe(notReady)
+  })
+
+  it('recognises the mobile-ready directive only as its own line near the top', () => {
+    expect(isMobileReady('// nexow:mobile-ready\nexport function render(){}')).toBe(true)
+    expect(isMobileReady('  //nexow:mobile-ready  \r\nexport function render(){}')).toBe(true)
+    expect(isMobileReady(`${'// pad\n'.repeat(19)}// nexow:mobile-ready\n`)).toBe(true)
+    // Past the first 20 lines, inside other text, or absent: not ready.
+    expect(isMobileReady(`${'// pad\n'.repeat(20)}// nexow:mobile-ready\n`)).toBe(false)
+    expect(isMobileReady("const s = '// nexow:mobile-ready'\n")).toBe(false)
+    expect(isMobileReady('// nexow:mobile-ready-ish\n')).toBe(false)
+    expect(isMobileReady('')).toBe(false)
+    expect(isMobileReady(undefined)).toBe(false)
   })
 
   it('wires the host-rendered media embed channel', () => {

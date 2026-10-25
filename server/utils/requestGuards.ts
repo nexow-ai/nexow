@@ -527,9 +527,15 @@ export function validateWidgetSummarizeBody(body: unknown): Violation | null {
  *  takes the same cap as one in a chat turn — a block a turn may send can be warmed. */
 export function validateWidgetPrewarmBody(body: unknown): Violation | null {
   const b = asRecord(body)
+  const turn = asRecord(b.turn)
   return (
     capString('stable', b.stable, FIELD_CAPS.text)
     ?? capString('model', b.model, 128)
+    // A `turn` is read the way generate reads one: the same caps, before the route
+    // spends a connections read on it.
+    ?? capString('turn.text', turn.text, FIELD_CAPS.prompt)
+    ?? capString('previousCode', b.previousCode, FIELD_CAPS.code)
+    ?? (b.previousFiles === undefined ? null : validateWidgetChatBody({ previousFiles: b.previousFiles }))
   )
 }
 
