@@ -1208,7 +1208,7 @@ function scoresRender(el, opts){
   function css(){
     const c = (currentTheme && currentTheme.colors) || {}, dark = !!(currentTheme && currentTheme.dark);
     const tx = c.text || (dark ? '#e5e5e5' : '#171717'), ac = c.accent || (dark ? '#3b82f6' : '#2563eb'), ln = c.grid || (dark ? '#262626' : '#e5e5e5');
-    style.textContent = '.nx-scores{--nx-tx:' + tx + ';--nx-ac:' + ac + ';--nx-ln:' + ln + ';color:var(--nx-tx);font:inherit;font-variant-numeric:tabular-nums;text-align:left}'
+    style.textContent = '.nx-scores{--nx-tx:' + tx + ';--nx-ac:' + ac + ';--nx-ln:' + ln + ';color:var(--nx-tx);font:15px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;text-align:left;padding:12px;box-sizing:border-box}'
       + '.nx-scores .nx-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}'
       + '.nx-scores .nx-t{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin:0}'
       + '.nx-scores .nx-tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--nx-tx) 8%,transparent)}'
