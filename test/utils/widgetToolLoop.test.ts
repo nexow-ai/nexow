@@ -1175,3 +1175,14 @@ describe('fast mode (Turbo)', () => {
     expect(widgetPrewarmRequest(base, 'ctx')).toMatchObject({ speed: 'fast', betas: ['fast-mode-2026-02-01'], max_tokens: 0 })
   })
 })
+
+// The request base adds no effort of its own: the web leaves the API's default, and the
+// app's medium (APP_BUILD_EFFORT) is chosen by the route, which knows where a turn came from.
+describe('build effort', () => {
+  it('sends only the effort a turn asks for', () => {
+    const base = (effort?: string) =>
+      widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, effort, system: 's', tools: [] })
+    expect(base()).not.toHaveProperty('output_config')
+    expect(base('medium').output_config).toEqual({ effort: 'medium' })
+  })
+})

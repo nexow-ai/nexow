@@ -14,7 +14,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CHAT_SYSTEM } from '../../../app/codegen/widgetPrompt'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
+import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetPrewarmBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -69,7 +69,8 @@ export default defineEventHandler(async (event) => {
   const base = widgetRequestBase({
     model,
     thinking: !body.fast,
-    effort: body.deep ? 'high' : undefined,
+    // Same effort generate sends for this turn (an app turn: APP_BUILD_EFFORT).
+    effort: body.deep ? 'high' : body.turn && !body.fast ? APP_BUILD_EFFORT : undefined,
     system: WIDGET_CHAT_SYSTEM,
     tools: WIDGET_CHAT_TOOLS,
     serverTools: body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
