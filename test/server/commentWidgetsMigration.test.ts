@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const sql = readFileSync(join(process.cwd(), 'supabase', 'migrations', '0174_comment_widgets.sql'), 'utf8')
+const sql = readFileSync(join(process.cwd(), 'supabase', 'migrations', '0175_comment_widgets.sql'), 'utf8')
 
 function fn(name: string): string {
   const start = sql.indexOf(`create or replace function ${name}(`)
