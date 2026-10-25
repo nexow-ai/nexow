@@ -144,11 +144,12 @@ export async function official(): Promise<{ client: SupabaseClient; userId: stri
 
 /**
  * Create the official account if this project doesn't have it yet, and make sure its
- * profile carries the official username.
+ * profile carries the official username and the official flag.
  *
- * `handle_new_user` (0001/0007) seeds the profile from `user_metadata.username`, so a
- * fresh create needs nothing more. An account that already exists (a project seeded
- * before this script grew the step) gets its username asserted instead.
+ * Since 0176 the `nexow` handle is reserved for a row with `is_official = true`, so
+ * sign-up can no longer seed it from `user_metadata.username` (handle_new_user would
+ * hit `username_reserved`). The account is created without a handle, then stamped
+ * with handle, name and flag in ONE update, run with the service key.
  */
 export async function ensureOfficialAccount(): Promise<string> {
   const admin = service()
@@ -157,10 +158,14 @@ export async function ensureOfficialAccount(): Promise<string> {
 
   const existing = await admin
     .from('profiles')
-    .select('id, username')
+    .select('id, username, is_official')
     .eq('username', OFFICIAL_USERNAME)
     .maybeSingle()
   if (existing.data?.id) {
+    if (existing.data.is_official !== true) {
+      const flagged = await admin.from('profiles').update({ is_official: true }).eq('id', existing.data.id)
+      if (flagged.error) console.warn(`  ! could not mark @${OFFICIAL_USERNAME} official: ${flagged.error.message}`)
+    }
     console.log(`  ✓ official account @${OFFICIAL_USERNAME} already exists`)
     return existing.data.id
   }
@@ -169,18 +174,18 @@ export async function ensureOfficialAccount(): Promise<string> {
     email,
     password,
     email_confirm: true,
-    user_metadata: { username: OFFICIAL_USERNAME, display_name: 'Nexow' }
+    user_metadata: { display_name: 'Nexow' }
   })
   if (created.error || !created.data.user) {
     console.error(`Could not create the official account: ${created.error?.message}`)
     process.exit(1)
   }
   const userId = created.data.user.id
-  // Belt and braces: if the trigger ever stops seeding the username, the pack would
-  // publish under an anonymous author and every install would credit nobody.
+  // The handle is stamped here, not by handle_new_user (see above). Without it the
+  // pack would publish under an anonymous author and every install would credit nobody.
   const patched = await admin
     .from('profiles')
-    .update({ username: OFFICIAL_USERNAME, display_name: 'Nexow' })
+    .update({ username: OFFICIAL_USERNAME, display_name: 'Nexow', is_official: true })
     .eq('id', userId)
   if (patched.error) {
     console.error(`Created the account but could not stamp its username: ${patched.error.message}`)
