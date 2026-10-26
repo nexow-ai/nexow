@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A QR code maker with its own look: a graphite camera viewfinder with signal-orange corner brackets that holds the code on a white paper sticker, with an optional label underneath (such as Scan to join Wi-Fi) and a short line of detail. Four kinds of code: a link (https:// is added for you and the hint shows exactly what opens), Wi-Fi (network name, WPA/WPA3, WEP or open, show or hide the password, hidden network) so guests join from their camera without typing, free text, and a contact card (vCard with name, phone, email and company). The code redraws live as you type, and a ripple and scan-line sweep play when you switch type or load a code. A live readout shows the QR version, size, error-correction level and bytes, a capacity meter fills toward the limit, and there is a clear message when the content is too long. Style it with six inks, square, rounded or dot modules, error correction L/M/Q/H (each explained in plain words) and a custom label. Save image makes a PNG at 512, 1080 or 2048 px with the label printed under it, then lets you press and hold to save it to Photos, share it, download it on desktop, or copy the link, password or vCard. Save keeps a code with its style in a Saved codes grid of live mini previews: tap one to edit it, update it or save it as new, and delete it with undo. On first launch every tab shows example content marked Example (cleared in one tap) and the grid shows four example codes you can remove. The QR encoder is hand-written and runs on the device, so nothing is uploaded; saved codes are stored privately on the account. It works in light and dark mode and adapts to a compact card that shows just the code.",
+    "at": 1792838641535,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "QR Maker was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Turn text, a link or Wi-Fi details into a QR code. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838642535,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "slug": "compound",
+  "title": "Compound Interest",
+  "description": "An interactive compound-interest simulator: rate, duration, monthly deposits.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "9c60f4261d4fc9a5",
+  "lineage": {
+    "id": "d24f8120-8972-4a2c-a9e3-d867744cebe4",
+    "createdAt": 1792834749718,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834749718,
+      "origin": "manual",
+      "codeHash": "9c60f4261d4fc9a5",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834749718,
+      "prompt": "An interactive compound-interest simulator with its own lagoon-cyan and orchid-magenta look, where the curve is the hero: a full-bleed stacked chart shows what you put in against the growth piling up on top, marks the snowball point where growth overtakes your own deposits, and can be scrubbed year by year while the big gradient balance above it follows your finger. Set the horizon by dragging a year ruler (1 to 60 years) or the plus and minus buttons, and tune the starting amount, monthly deposit and yearly return with sliders or by typing (even 25k), with one-tap return shortcuts (savings, bonds, stocks, bold) and daily, monthly, quarterly or yearly compounding. Flip on today's money to take inflation out and see the real value as a dashed line. A What if card prices the classic levers in one glance, start five years sooner, add 100 a month, earn 1% more, or wait five years, and applies any of them with a tap and undo. One-tap scenarios (retire rich, college fund, coffee habit, one lump sum, savings account), a year-by-year table with deposits, growth and balance, a Millionaire badge with a confetti burst when the plan crosses a million, and saved plans you can load, delete with undo, or pin to draw as a dashed comparison curve. Currency formatting for USD, EUR, GBP, CAD, AUD, CHF, JPY and INR. The first launch shows a clearly labeled example plan and two example saved plans, cleared in one tap. Everything is calculated on the device, saved plans are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "9c60f4261d4fc9a5"
+      }
+    }
+  ],
+  "asset": {
+    "id": "f9ecce21-b88a-4deb-b5b8-0e0c2076ee62",
+    "rootId": "f9ecce21-b88a-4deb-b5b8-0e0c2076ee62",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:03:14.434793+00:00"
+  }
+}

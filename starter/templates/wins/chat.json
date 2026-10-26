@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A small-wins journal that makes progress visible. Log a win in a few taps from a bottom sheet: one line of text (or a tap on a suggestion like “Went for a walk outside”), a category (Work, Health, People, Learning, Home, Me time), how big it felt (Small, Solid, Big) and the day; star it to make it a highlight. The hero card is the week at a glance: a big tweened counter of this week’s wins against the previous week, a progress ring toward an adjustable weekly goal, and a seven-day skyline (weeks start on your locale’s first day) where every win is a tile stacked on its day in its category colour (bigger wins are taller, starred ones carry a gold dot), with arrows to browse past weeks. A new win drops onto today’s column with a confetti burst, a bigger one when it hits the weekly goal. Below: one-tap suggestion chips, a swipeable strip of highlight cards, the week’s wins grouped by day with a star toggle on each, and stats for the daily streak, best week, all-time wins, goal progress and where your wins come from over the last four weeks. First launch shows clearly marked example wins that clear in one tap (with Undo); everything is saved in the widget’s storage, one key per win.",
+    "at": 1792833260276,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Wins was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Note your small wins and watch the weekly count grow. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792833261276,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

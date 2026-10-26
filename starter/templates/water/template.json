@@ -1,0 +1,49 @@
+{
+  "slug": "water",
+  "title": "Water",
+  "description": "Count today's glasses against a goal, with a streak and a history.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "b5e3d6e76767f216",
+  "lineage": {
+    "id": "6f7e17d7-02cb-4bf2-bfed-3f87850f9e35",
+    "createdAt": 1792832789310,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832789310,
+      "origin": "manual",
+      "codeHash": "b5e3d6e76767f216",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832789310,
+      "prompt": "A calm, tide-blue water tracker for the phone. The hero is a segmented goal ring — one segment per glass — wrapped around a round vessel of liquid that sloshes, bubbles and rises every time you drink, with the glass count tweening up in the middle and the volume underneath. A pace line tells you whether you're ahead of, on or behind pace for the time of day. Log a half glass, a glass or a bottle in one tap (remove the last drink or undo from the toast), and reaching the goal sets off a splash of droplets. A 'Today' card shows each drink as a drop on a 6 AM to midnight timeline plus a list you can prune; 'Last 7 days' shows bars against a dashed goal line, a day streak, the average glasses and the week's volume, and tapping a day shows its total. A settings sheet (swipe down to dismiss) sets the daily goal in glasses, the glass size and fluid ounces or milliliters; past days keep the goal they had. The first launch shows clearly labeled example drinks you can clear in one tap. Everything is stored privately, rolls over at midnight, works in light and dark mode and shrinks to a compact card with the vessel, two add buttons and a week of mini bars.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b5e3d6e76767f216"
+      }
+    }
+  ],
+  "asset": {
+    "id": "14795174-4ea9-46a3-acf5-1369f8deee4d",
+    "rootId": "14795174-4ea9-46a3-acf5-1369f8deee4d",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:17:06.363126+00:00"
+  }
+}

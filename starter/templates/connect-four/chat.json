@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A night-arcade Connect Four: you drop coral discs against a gold minimax AI with three levels — Chill (forgiving, it misses threats), Sharp (alpha-beta search six moves deep) and Ruthless (iterative-deepening alpha-beta under a time budget). Tap or drag across a column to aim, release to drop: discs fall behind the violet board face with a small bounce, and the winning four lights up with a glowing line and confetti. A versus bar shows whose turn it is and the AI \"thinking\" state, a status line warns when the AI threatens four, Undo takes back your last move and the AI's reply, and three hints per game mark your strongest column. Who starts alternates every game. Resigning or switching level mid-game counts as a loss. A result sheet offers a rematch or the next level up; your record per level (wins, losses, draws, streak, best streak, fastest win) and your recent games as mini boards are saved on the device, and a leaderboard of wins appears only when the widget is published. Adapts to a compact card layout, keyboard friendly (1–7, arrows, U, H, N), light and dark mode.",
+    "at": 1792831297040,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Connect Four was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Connect Four against a minimax AI with three levels, from forgiving to ruthless. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831298040,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

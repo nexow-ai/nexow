@@ -1,0 +1,49 @@
+{
+  "slug": "crypto-heatmap",
+  "title": "Crypto Heatmap",
+  "description": "The top 50 coins as a heatmap, coloured by their 24-hour change.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "0adade6b860b48bb",
+  "lineage": {
+    "id": "f85855ac-5443-413b-ba65-381af1d64360",
+    "createdAt": 1792834773754,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834773754,
+      "origin": "manual",
+      "codeHash": "0adade6b860b48bb",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834773754,
+      "prompt": "A live crypto market heatmap for the phone: the top 50 coins from CoinGecko's public API as a squarified treemap, each tile sized by market cap (or a balanced square-root view, or 24h volume) and colored red to green by its 1h, 24h or 7d change, with logos, prices and percentages that scale with the tile. A market mood card on top shows the cap-weighted move, a one-word read of the market and up/down breadth with the best and worst coin; below the map, the biggest gainers and losers and a 'Your coins' list of starred coins with 7-day sparklines (one tap stars BTC, ETH and SOL to start). Tapping any tile opens a coin sheet with a scrubbable 7-day chart, 1h/24h/7d changes, the 24h range, market cap, volume, supply and distance from the all-time high. Prices refresh every minute while visible with a countdown ring, tiles flash when they tick, and options cover top 25/50/100, USD/EUR/GBP/JPY and hiding stablecoins; loading skeleton, rate-limit and offline states with Retry.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "0adade6b860b48bb"
+      }
+    }
+  ],
+  "asset": {
+    "id": "c05ee3bf-6da0-4b52-9276-a3c2692c2b2d",
+    "rootId": "c05ee3bf-6da0-4b52-9276-a3c2692c2b2d",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:03:19.549615+00:00"
+  }
+}

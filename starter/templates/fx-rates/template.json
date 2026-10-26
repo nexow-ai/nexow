@@ -1,0 +1,49 @@
+{
+  "slug": "fx-rates",
+  "title": "Currency Converter",
+  "description": "Currency converter with the European Central Bank's reference rates.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "44abf0a92aeaa63d",
+  "lineage": {
+    "id": "6c0fa8dc-39f1-42ae-bdef-605a1321bc06",
+    "createdAt": 1792834047386,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792834047386,
+      "origin": "manual",
+      "codeHash": "44abf0a92aeaa63d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792834047386,
+      "prompt": "A polished currency converter on the European Central Bank reference rates (Frankfurter, keyless, via ctx.data.http). A boarding-pass style ticket shows what you convert on top and what you get on a cobalt slab below, with a swap button on the perforation and a custom keypad sheet with quick amounts. A 1M / 3M / 1Y chart of the pair with change, high / low and a finger scrub; pinned favourites list your amount in each currency with its 30-day sparkline and change, tap one to make it the target. Searchable currency picker with stars, undo on removal, offline fallback to the last ECB snapshot, loading skeletons and Retry on errors. Light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "44abf0a92aeaa63d"
+      }
+    }
+  ],
+  "asset": {
+    "id": "9b9baca9-79b1-403d-b15b-b94df1e6b90f",
+    "rootId": "9b9baca9-79b1-403d-b15b-b94df1e6b90f",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:09:21.710003+00:00"
+  }
+}

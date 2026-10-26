@@ -1,0 +1,49 @@
+{
+  "slug": "one-line",
+  "title": "One Line a Day",
+  "description": "One line a day, and a look back at what you wrote on this day in past years.",
+  "category": "journal",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "cbd949d28b215583",
+  "lineage": {
+    "id": "ca2afb3d-429f-4719-bc42-64c595d6946e",
+    "createdAt": 1792833281573,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833281573,
+      "origin": "manual",
+      "codeHash": "cbd949d28b215583",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833281573,
+      "prompt": "A five-year diary in your pocket: write one line a day and see what you wrote on this same date in every other year. Today's page is a ruled paper card with a gold ribbon bookmark where you write up to 200 characters in a serif hand (a ring counts what's left, Enter keeps it) and the line inks itself in with a small ink-splash, bigger on streak milestones. Under it, \"On this day\" stacks the same date from past years as a timeline (1 year ago, 2 years ago…), each tappable to open that page; when there's nothing yet, a note promises today's line will be waiting there next year. A strip of the last three weeks lets you fill in or edit a missed day, \"Surprise me\" opens a random old page, and a year card shows lines this year, the current and best streak and month-by-month bars of days written. \"Lately\" lists the most recent pages and \"Every line\" opens a swipe-to-dismiss sheet with the whole archive grouped by month and searchable with highlighted matches. Edits and deletes come with Undo; an unsent line is kept as a draft. First launch shows clearly marked example lines you can clear in one tap. Everything is stored in the widget, one key per day, warm cranberry-on-paper in light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "cbd949d28b215583"
+      }
+    }
+  ],
+  "asset": {
+    "id": "5de79367-2f81-41d3-b449-6e66089a69e7",
+    "rootId": "5de79367-2f81-41d3-b449-6e66089a69e7",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:03:38.598121+00:00"
+  }
+}

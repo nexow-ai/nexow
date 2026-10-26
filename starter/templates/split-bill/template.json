@@ -1,0 +1,49 @@
+{
+  "slug": "split-bill",
+  "title": "Split the Bill",
+  "description": "Split the bill: total plus tip, divided by the number of people.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "4cb2b7fefbffe0ee",
+  "lineage": {
+    "id": "751bec08-6a4d-4973-917c-dd225b1e5ec4",
+    "createdAt": 1792833658634,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833658634,
+      "origin": "manual",
+      "codeHash": "4cb2b7fefbffe0ee",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833658634,
+      "prompt": "A paper-receipt bill splitter for the end of a dinner out. Enter the bill before tax and tip, set the tax (percent or a fixed amount from the receipt) and the tip with quick 15/18/20/25% chips or a slider, calculated before or after tax. Split three ways: evenly, by shares (2 shares for the big eater, 1/2 or 0 for the birthday guest) or item by item, each dish shared between the people who had it. Every person's share is allocated to the cent so the shares add up exactly to the receipt total, with an optional round-up of each share. Mark who paid the whole bill and tick people off as they pay you back, with a little confetti when everyone is square. The receipt shows a coloured split bar, each person's food/tax/tip breakdown, and a share sheet that copies a clean plain-text summary. Opens on a clearly marked example dinner that one tap clears, works in several currencies, and keeps the bill, people and items on the device's widget store so it survives reloads. Pure calculation: no network, no account.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "4cb2b7fefbffe0ee"
+      }
+    }
+  ],
+  "asset": {
+    "id": "d6273783-9ad7-4ab7-9951-f983abea9ec6",
+    "rootId": "d6273783-9ad7-4ab7-9951-f983abea9ec6",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:07:04.873105+00:00"
+  }
+}

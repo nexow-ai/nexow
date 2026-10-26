@@ -1,0 +1,49 @@
+{
+  "slug": "subscriptions",
+  "title": "Subscriptions",
+  "description": "Every subscription in one list, with the monthly and yearly total.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "26bdfe5aab616c28",
+  "lineage": {
+    "id": "59ae9dad-332f-4776-904a-a5c7929fdb02",
+    "createdAt": 1792833733325,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833733325,
+      "origin": "manual",
+      "codeHash": "26bdfe5aab616c28",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833733325,
+      "prompt": "A phone-first subscription tracker with its own ink-and-lime look: every recurring charge in one place, with what you pay per month and per year and when each one renews. An ink 'statement card' carries the big total (tap it, or the Monthly / Yearly switch, to flip between the two), the same figure per day, a stacked bar split by category and the next charge coming up. A renewal calendar shows each charge day as colored monograms, with the amount still to come this month; tap a day to see what renews then, or page ahead to the coming months. The list of plans sorts by next renewal, cost or name, and flags charges due in the next few days and free trials about to turn into a first payment. 'Where it goes' breaks the monthly spend down by category with your priciest plan and what the next 30 days will cost. A bottom sheet (swipe down to dismiss) adds or edits a subscription with a live preview: name, price, weekly / monthly / quarterly / yearly billing, next charge date with quick picks, free-trial and paused switches, category and color, plus one-tap popular services at typical prices you adjust to yours. Removing a plan shows what you save in a year, with undo. The first launch shows clearly labeled examples you can edit or clear in one tap; the empty state offers 'Try an example' and popular services. Prices are what you type, everything is computed on the device and stored privately on the account, with a currency picker, light and dark mode and a compact card layout.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "26bdfe5aab616c28"
+      }
+    }
+  ],
+  "asset": {
+    "id": "edcff887-c061-448e-8b8b-99c9409a9652",
+    "rootId": "edcff887-c061-448e-8b8b-99c9409a9652",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:08:11.886246+00:00"
+  }
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A premium Snake for phones: swipe anywhere on the board (or use the arrow keys) to steer, with swipe-and-hold steering and a short input buffer so quick turns never get lost. The snake is drawn as a smooth gradient tube with eyes, a tongue that flicks when an apple is straight ahead, and frame-interpolated movement. Every apple adds a segment and makes the snake faster (up to x2.5), and points scale with speed; every 5th apple drops a golden apple worth +50 that fades after 6 seconds. Two modes: Classic (walls end the run) and Portal (edges wrap around). First launch shows a live demo snake playing behind the menu. Pause and resume, an unfinished run comes back after a reload, a run-over sheet with length, apples, time and top speed, confetti on a new best. Best score per mode, lifetime stats and a sparkline of recent runs are saved; if the widget is published, a top-10 leaderboard. Fresh lime-to-aqua look that works in light and dark mode.",
+    "at": 1792831356755,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Snake was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Swipe-to-steer Snake that speeds up with every apple, with a portal mode and a best score per mode. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831357755,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -600,7 +600,7 @@ export const BRIEFS: StarterBrief[] = [
   {
     slug: 'gdelt-news-map',
     title: 'World news map',
-    description: 'Any topic\'s global coverage mapped and timelined from GDELT, coloured by tone. Keyless.',
+    description: 'Any topic\'s global coverage from GDELT, mapped by source country and timelined with tone. Keyless.',
     category: 'news',
     tags: ['gdelt', 'news', 'map', 'timeline'],
     venues: ['gdelt'],

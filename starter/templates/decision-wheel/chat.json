@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A carnival-marquee prize wheel for everyday decisions. Tap the golden SPIN hub or flick the wheel with your finger: it spins with a satisfying ease-out, a pointer that ticks over every slice (with an optional click sound and a light buzz on Android), chasing marquee bulbs, then lands on a weighted random pick with a pop-in result card and a confetti burst. Save as many wheels as you like (each its own question), switch between them with chips, and edit one in a bottom sheet: rename it, add options one by one or paste several separated by commas, make a slice bigger (x1 to x3), remove options, and choose one of five palettes (Marquee, Sorbet, Neon, Lagoon, Ember). Classic mode, or Elimination mode where each pick leaves the wheel until you put everyone back; remove a winner from the list in one tap with Undo; shuffle the order. Each wheel keeps its recent spins with a tally of what came up most. First launch shows three example wheels, clearly tagged Example and removable in one tap; an empty library offers six ready-made templates or a blank wheel. Everything is stored on the device account (no network). Looks great in light and dark, and shrinks to a compact wheel on small cards.",
+    "at": 1792850172776,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Decision Wheel was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Spin a wheel to decide, with lists you can save. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792850173776,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]
