@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "Classic Klondike solitaire on a rich claret card-room felt, made for a phone. Choose Draw 1 (relaxed) or Draw 3 (the classic challenge). Drag any face-up card or run of cards onto a column or a foundation with live drop highlighting, or simply tap a card and it jumps to the best legal spot — home first, then a column — with a little shake when it has nowhere to go. Tap the stock to turn cards (with a remaining-cards badge) and tap it again to recycle the waste. Face-down cards flip automatically, columns squeeze to fit the screen, and every move animates. Unlimited undo, a Hint button that glows the suggested card and its target, Windows-style scoring with floating +points, a move counter and a timer that only runs while you play and stops in the background. When every card is revealed an Auto-finish button sends everything home, and a win plays the bouncing-cards cascade before a results sheet with your time, moves, score and badges for new bests and streaks. Statistics per mode: games won, win rate, best time, fewest moves, current and best streak, recent wins, plus a fastest-players leaderboard that appears only when the widget is published. Restart the same deal or start a new one; the game in progress resumes exactly where you left it. Compact card layout, light and dark mode, keyboard shortcuts.",
+    "at": 1792831284102,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Solitaire was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Classic Klondike solitaire, Draw 1 or Draw 3, with drag and drop, tap-to-move and undo. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831285102,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

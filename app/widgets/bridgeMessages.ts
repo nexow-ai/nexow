@@ -35,6 +35,8 @@ export type BridgeMessage =
   | { type: 'store:request'; reqId: unknown; method: unknown; key?: unknown; value?: unknown }
   // ctx.usage — cross-player data for a PUBLISHED widget (record/list).
   | { type: 'usage:request'; reqId: unknown; method: unknown; params?: unknown }
+  // ctx.scores — a mini-game's world leaderboard (submit/board).
+  | { type: 'scores:request'; reqId: unknown; method: unknown; params?: unknown }
   // ctx.api — call a published widget API (get/post/self/selfPost/info). The
   // widget sends PATH PARTS, never a URL: the host builds the address, so this
   // channel cannot be aimed at an app route and called with the viewer's session.
@@ -114,6 +116,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'data:request',
   'store:request',
   'usage:request',
+  'scores:request',
   'api:request',
   'room:request',
   'room:subscribe',

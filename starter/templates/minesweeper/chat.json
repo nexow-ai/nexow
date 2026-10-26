@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A polished, phone-first Minesweeper: tap a tile to reveal it, long-press to plant a flag (or flip the bottom Reveal/Flag switch so taps flag), and tap a number whose mines are all flagged to clear around it. Three board sizes made for a portrait phone — Easy 9×9 with 10 mines, Medium 10×14 with 22, Hard 12×18 with 42 — and the first tap is always safe and opens an area. A glossy cobalt board with coral flags, a mines-left counter, a clock that pauses when you leave and a progress bar across the top. Cascading reveals, a long-press ring, a staggered mine reveal and shake when you hit one, and confetti with a celebration sheet when you clear the field. Your game in progress is restored where you left off, and each size keeps its own records: best time, win rate, streak and your recent winning times. If the widget is published, a fastest-times leaderboard per size. Works beautifully in light and dark mode.",
+    "at": 1792830546706,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Minesweeper was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Minesweeper for thumbs: tap to dig, long-press to flag, three board sizes and best times. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792830547706,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

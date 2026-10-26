@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A phone-first countdown app with its own magenta look: days left until the events you care about, each with its own emoji and colour. The soonest event gets a big gradient hero card painted in its colour, with the day count in huge type (tap it to count in weeks, hours or weekends instead), a live days / hours / minutes / seconds ticker, the date and a bar showing how much of the wait is already behind you. Under it, 'The road ahead' lays every upcoming event on a timeline from today with month marks, and a two-column grid of tinted tiles shows each countdown with its number, title, date and progress. Events can be all-day or at a set time, and can repeat every year (birthdays, anniversaries, holidays) so they roll over to next year by themselves; events that have passed move to a collapsible 'Looking back' list that counts the days since. A bottom sheet (swipe down to dismiss) creates or edits a countdown with a live preview, quick dates (+1 week, +1 month, +100 days, New Year), a colour palette and an emoji grid; deletes and clearing can be undone. When an event's day arrives the hero says 'Today!' and confetti falls once. The first launch shows clearly labeled example countdowns you can edit or clear in one tap; the empty state offers one-tap Christmas and New Year plus Vacation and Birthday presets. Everything is computed on the device and stored privately on the account, works in light and dark mode and adapts to a compact card.",
+    "at": 1792832149347,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Countdowns was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Days left until the events you are waiting for, with live countdowns. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792832150347,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

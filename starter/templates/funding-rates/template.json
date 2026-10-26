@@ -1,0 +1,49 @@
+{
+  "slug": "funding-rates",
+  "title": "Funding Rates",
+  "description": "Funding rates of the major perpetual futures, from Binance's public API.",
+  "category": "markets",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "cf9b88b26bc7f4e5",
+  "lineage": {
+    "id": "c256ba7b-8185-402f-973d-43ad773b5754",
+    "createdAt": 1792836044220,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836044220,
+      "origin": "manual",
+      "codeHash": "cf9b88b26bc7f4e5",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836044220,
+      "prompt": "A live board of perpetual-futures funding rates for the major coins, annualised so they are easy to compare. A tilt hero shows who is paying across your board (longs or shorts), volume-weighted, with a ticking countdown to the next funding settlement. Each coin row has its mark price, 24h change, a funding tape of recent settlements and the live rate as APR, per 8h or per day, sortable by hottest, highest, lowest or volume. Tap a coin for a detail sheet with a scrubbable 30-day funding history against the 0.01%/8h baseline, 24h/7d/30d averages, how often longs paid, and a carry calculator that shows what a long or short of any size pays or earns per settlement, per day and per year. A market-extremes card lists the liquid perps with the most extreme funding on the exchange, and you can add or remove any perpetual from your board. Data from Binance's public USD-M futures API (keyless, with Hyperliquid's public API as a labelled fallback where Binance is region-blocked), refreshed every minute, with loading, error and retry states.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "cf9b88b26bc7f4e5"
+      }
+    }
+  ],
+  "asset": {
+    "id": "fc0c3de4-d78f-4d84-8a5f-9dbf260e839f",
+    "rootId": "fc0c3de4-d78f-4d84-8a5f-9dbf260e839f",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:09:20.04586+00:00"
+  }
+}

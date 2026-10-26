@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A polished currency converter on the European Central Bank reference rates (Frankfurter, keyless, via ctx.data.http). A boarding-pass style ticket shows what you convert on top and what you get on a cobalt slab below, with a swap button on the perforation and a custom keypad sheet with quick amounts. A 1M / 3M / 1Y chart of the pair with change, high / low and a finger scrub; pinned favourites list your amount in each currency with its 30-day sparkline and change, tap one to make it the target. Searchable currency picker with stars, undo on removal, offline fallback to the last ECB snapshot, loading skeletons and Retry on errors. Light and dark.",
+    "at": 1792834046386,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Currency Converter was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Currency converter with the European Central Bank's reference rates. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792834047386,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

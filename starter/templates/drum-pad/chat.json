@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A pocket groovebox with its own hardware look: eight drum pads (kick, snare, clap, hi-hat, open hat, tom, rim, cowbell) whose sounds are synthesized live with Web Audio, no samples and no network. A retro LCD shows the beat name, a big BPM readout, swing, hit count, a live oscilloscope and a 16-step LED playhead. Transport with Play/Stop, BPM stepper (hold to scroll) and Rec, which drops your pad taps on the grid in time while it plays. An 8-lane overview matrix with a moving playhead; tap a lane to edit its 16 big steps, hold a step for an accent, plus per-lane volume, mute and clear. Four kits (Classic, Punchy, Deep, Lo-Fi), tempo, swing, master volume, tap tempo, Surprise me, and clear with Undo. A Beats sheet with seven example grooves (Boom Bap, House, Trap, Breakbeat, Dembow, More Cowbell, Lo-Fi Sunday) and your saved beats with mini pattern previews. First launch loads Boom Bap, marked Example and removable in one tap. Your current beat survives reloads. Light and dark.",
+    "at": 1792850077573,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Drum Pad was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Eight drum pads and a step sequencer to make beats. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792850078573,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

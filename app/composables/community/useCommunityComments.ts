@@ -58,10 +58,15 @@ export function useCommunityComments(postId: string) {
     if (!unique.length) return byId
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, display_name, avatar_url')
+      .select('id, username, display_name, avatar_url, is_official')
       .in('id', unique)
     for (const row of data ?? []) {
-      byId.set(row.id, { username: row.username, display_name: row.display_name, avatar_url: row.avatar_url })
+      byId.set(row.id, {
+        username: row.username,
+        display_name: row.display_name,
+        avatar_url: row.avatar_url,
+        is_official: row.is_official === true
+      })
     }
     return byId
   }
@@ -138,20 +143,22 @@ export function useCommunityComments(postId: string) {
     }
   }
 
-  /** Add a comment. Returns an i18n error code, or {} on success. */
-  async function add(text: string, parentId: string | null = null): Promise<{ error?: string }> {
+  /** Add a comment. Returns an i18n error code, or the new comment's id. */
+  async function add(text: string, parentId: string | null = null): Promise<{ error?: string; id?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const body = text.trim()
     if (!body) return { error: 'empty' }
     posting.value = true
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('profile_post_comments')
         .insert({ post_id: postId, profile_id: uid, parent_id: parentId, body })
+        .select('id')
+        .single()
       if (error) return { error: 'failed' }
       await reload()
-      return {}
+      return { id: data?.id }
     } finally {
       posting.value = false
     }
@@ -161,7 +168,8 @@ export function useCommunityComments(postId: string) {
    *  the same bound server-side). Returns an i18n error code, or {} on success. */
   async function edit(comment: CommunityComment, text: string): Promise<{ error?: string }> {
     const body = text.trim()
-    if (!body) return { error: 'empty' }
+    // A widget comment (0174) may be the widget alone.
+    if (!body && !comment.artifact) return { error: 'empty' }
     if (!isPostEditable(comment.created_at)) return { error: 'expired' }
     const updatedAt = new Date().toISOString()
     const { error } = await supabase

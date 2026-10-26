@@ -1,0 +1,49 @@
+{
+  "slug": "iss-tracker",
+  "title": "ISS Tracker",
+  "description": "Where the International Space Station is right now, live on a map.",
+  "category": "weather-world",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "a853ccb0a2894b57",
+  "lineage": {
+    "id": "0ed417cb-cd52-4195-bcc6-0dfe477102b7",
+    "createdAt": 1792837694652,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837694652,
+      "origin": "manual",
+      "codeHash": "a853ccb0a2894b57",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837694652,
+      "prompt": "A live International Space Station tracker built for mobile on keyless data from wheretheiss.at. The top of the screen is a theme-aware world map (Natural Earth outline) that follows the station by default, with a World view toggle: the ISS marker pulses at its live position (refreshed every 5 seconds) and points along its heading, with its visibility footprint, the last 45 minutes of ground track as a solid line and the next orbit dashed, the soft day/night terminator, the sun's zenith point, and a pill saying which country or open water it is over. Below, tweened telemetry tiles (altitude, speed, latitude, longitude, with a km / mi toggle) and swipeable facts: in sunlight or in Earth's shadow, the local time below, minutes per orbit and sunrises per day, the footprint width. Then the next pass over my city: a live countdown, rise / peak / set directions and the peak elevation, a mini sky-dome of the pass, and a badge saying whether it will be visible to the naked eye, in daylight, or in Earth's shadow, all computed with SGP4 from the station's latest orbital elements and the sun's position. An Upcoming list covers the next three days with an All / Visible filter; tapping a pass opens a sheet with a large sky dome, times in the city's own time zone and what to look for. A city picker with search, popular one-tap cities, saved cities with undo on remove, and New York as a clearly marked, removable example on first launch. Loading, offline (last known position) and error states with Retry, light and dark themes.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a853ccb0a2894b57"
+      }
+    }
+  ],
+  "asset": {
+    "id": "4a09d6ea-18ad-4b9a-8086-6fd9adcae38e",
+    "rootId": "4a09d6ea-18ad-4b9a-8086-6fd9adcae38e",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:10:34.781694+00:00"
+  }
+}

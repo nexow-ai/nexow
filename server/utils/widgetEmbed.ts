@@ -4,6 +4,7 @@ import type { Database } from '~/types/database.types'
 import type { WidgetDataItem, WidgetVersion } from '~/widgets/db'
 import type { WidgetFile } from '~/widgets/files'
 import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
+import { gameKeyFor } from '~/widgets/scores'
 
 type Db = SupabaseClient<Database>
 
@@ -26,6 +27,10 @@ export interface WidgetEmbedPayload {
   /** Venue ids the widget's runtime has requested (the head's `venues`, recorded
    *  by the bridge — see useWidgetConnections). Absent when none were recorded. */
   venues?: string[]
+  /** The ctx.scores board this widget plays on: the head's lineage id, else the
+   *  widget's own id (~/widgets/scores). Read here because the embed page has no
+   *  local record to resolve it from. */
+  gameKey?: string
   updatedAt?: string | null
 }
 
@@ -145,6 +150,7 @@ export function widgetEmbedFromDocs(
     ?? versions[versions.length - 1]
   if (!version) return null
   const venues = arrayValue(head?.venues).filter((v): v is string => typeof v === 'string' && v.length > 0)
+  const gameKey = gameKeyFor(stringValue(objectValue(head?.lineage)?.id), widgetId)
 
   return {
     id: widgetId,
@@ -155,6 +161,7 @@ export function widgetEmbedFromDocs(
     state: stateFromRow(stateRow),
     storeItems: storeItemsFromRows(widgetId, dataRows),
     ...(venues.length ? { venues } : {}),
+    ...(gameKey ? { gameKey } : {}),
     updatedAt: headRow?.updated_at ?? null
   }
 }

@@ -1,0 +1,49 @@
+{
+  "slug": "blocks",
+  "title": "Blocks",
+  "description": "Falling-blocks puzzle with swipe controls: clear lines, chain combos, beat your best.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "3d226d228b7aa71d",
+  "lineage": {
+    "id": "281fdeb5-e721-47b2-82ab-068871074e3f",
+    "createdAt": 1792831224984,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831224984,
+      "origin": "manual",
+      "codeHash": "3d226d228b7aa71d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831224984,
+      "prompt": "A falling-block line clearer built for the phone: tap the board to rotate, swipe left or right to slide, drag down to soft drop, flick down to slam a piece, flick up (or tap Hold) to keep one for later, with an on-screen pad for press-and-hold moves. A glossy candy-block set on a dark arcade screen whose tint shifts with every level, a ghost piece showing where you'll land, a 7-bag randomizer, wall kicks, lock delay, a three-piece preview and a hold slot. Clear 10 lines to level up and speed up; start at level 1, 5 or 10. Doubles, triples, quads, T-spins, combos, back-to-back bonuses and all clears each get their own pop, particles and shake. A self-playing demo runs behind the title so it feels alive before your first tap. Saved best score, a chart of recent games, lifetime stats, confetti on a new best, an unfinished game kept and resumed paused, and a top-10 leaderboard when the widget is published.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "3d226d228b7aa71d"
+      }
+    }
+  ],
+  "asset": {
+    "id": "af37607d-81f3-4c46-9fa9-97aff85d74e7",
+    "rootId": "af37607d-81f3-4c46-9fa9-97aff85d74e7",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:00:53.432862+00:00"
+  }
+}

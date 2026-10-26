@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A live stablecoin dashboard from DefiLlama's keyless stablecoin API (via ctx.data.http): the total on-chain dollar supply with 24-hour, 7-day and 30-day change and a colour ribbon of each issuer's market share; a stacked chart of the top issuers over time that switches between Supply in dollars and Share in percent across 90D, 1Y, 3Y and All, scrubbable with a finger while the legend reads out every band for that day; the biggest 30-day mints and burns as diverging bars; a peg check listing dollar coins trading more than 0.5% off $1; where stablecoins live by chain; and the full ranked list filterable by backing (fiat, crypto, algorithmic) with a detail sheet per coin showing its own one-year supply curve, peg price and top chains, plus a personal watchlist saved per coin. Loading skeleton, error with Retry, an offline snapshot and a clearly labelled on-device sample preview; nothing invented is shown as live.",
+    "at": 1792835955718,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Stablecoin Supply was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Stablecoin supply and market share, from DefiLlama. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792835956718,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

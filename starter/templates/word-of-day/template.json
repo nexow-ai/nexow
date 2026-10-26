@@ -1,0 +1,49 @@
+{
+  "slug": "word-of-day",
+  "title": "Word of the Day",
+  "description": "A word a day, with its definition and pronunciation.",
+  "category": "learning",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "5bad032724a6f88e",
+  "lineage": {
+    "id": "8e10af01-df23-4f3f-ac42-9fef3d8bd724",
+    "createdAt": 1792838459259,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792838459259,
+      "origin": "manual",
+      "codeHash": "5bad032724a6f88e",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792838459259,
+      "prompt": "A daily vocabulary app built around one remarkable English word a day, picked from a curated list of 270 so everyone gets the same word on the same date. The word sits big in a serif face with a hand-drawn highlighter stroke, next to a heart to keep it. Definitions, IPA, usage examples, synonyms, antonyms and origin come live from the keyless Free Dictionary API (api.dictionaryapi.dev, Wiktionary data) through ctx.data.http, falling back to Wiktionary's own keyless definition API (with the Commons recordings listed by the keyless MediaWiki API, as mp3 transcodes) when it is down; pronunciation recordings play through ctx.audio with US/UK/AU accent chips, and the device voice reads the word when there is no recording. A seven-day strip with each day's initial (arrows or a sideways swipe) goes back four weeks, with a dot on days you opened and a flame streak in the header. Look up any word in a search sheet, tap a related word to follow it with a back stack, keep favourites in ctx.store (a one-tap 'Try three examples' fills the list with clearly marked, removable sample words), and practise them in a five-round 'which word means…' quiz (topped up with the past days' words on a first run) with a best score. Shimmer skeleton while loading, Retry and 'Hear it' on errors, an offline copy of recent words. Plum and highlighter-yellow on soft lilac paper in light, deep aubergine in dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "5bad032724a6f88e"
+      }
+    }
+  ],
+  "asset": {
+    "id": "e64a74ca-1ab6-4776-95b3-636922db547b",
+    "rootId": "e64a74ca-1ab6-4776-95b3-636922db547b",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:18:13.900473+00:00"
+  }
+}

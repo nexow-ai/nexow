@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A moon-phase app with its own midnight-ink and moonlight-champagne look, where a realistically shaded Moon is the hero: the disk is rendered pixel by pixel with its real seas, bright craters and Tycho's rays, a soft terminator and faint earthshine, inside a ring dial that shows where tonight sits in the 29.5-day cycle. Turn the ring with a finger to travel through time (the Moon, phase name, tweened illumination and every card follow), step a day with the arrows, tap a day in the scrolling strip of mini moons or in the month calendar, and tap Now to come back; tap the Moon to label its seas. For the chosen city (about fifty worldwide, picked by the device time zone, searchable in a sheet) it shows today's moonrise, moonset and highest point with compass directions, an altitude curve across the day with the horizon, and whether the Moon is up right now. Tiles give the Earth–Moon distance on a near/far bar with the next closest or farthest date and the apparent size, and the day of the lunar cycle on a phase bar. Coming up lists the next new, first-quarter, full and last-quarter moons to the minute with countdowns, and Full moons ahead names the next twelve (Hunter's, Harvest, Cold Moon...) with Supermoon, Micromoon and Blue Moon badges; star any of them to keep a countdown in Your moon nights. The view flips for the southern sky automatically or by choice. Everything is calculated on the device from Meeus lunar theory (no network), starred nights are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+    "at": 1792837317565,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Moon was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Tonight's moon phase, its illumination and the next full and new moons. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792837318565,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]
