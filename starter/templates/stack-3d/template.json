@@ -1,5 +1,10 @@
 {
   "slug": "stack-3d",
+  "lineage": {
+    "id": "ml-b1c2a53b29374e75bc46dcebf813cd5d",
+    "createdAt": 1792929600000,
+    "originAuthorUsername": "nexow"
+  },
   "title": "Stack",
   "description": "One-tap 3D stacking arcade: slice, stack, chain perfect drops and climb the world leaderboard.",
   "category": "games",
